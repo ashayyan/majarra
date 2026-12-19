@@ -39,6 +39,7 @@ import { meetingRequestSchemas } from './meetings.js';
 import { trophyRequestSchemas } from './trophies.js';
 import { browserRequestSchemas } from './browser.js';
 import { pcRequestSchemas } from './pc.js';
+import { machineRequestSchemas } from './machine.js';
 import { godModeRequestSchemas } from './god-mode.js';
 import { askBarRequestSchemas } from './ask-bar.js';
 import { yesRulesRequestSchemas } from './yes-rules.js';
@@ -249,6 +250,8 @@ export const ipcRequestSchemas = {
   ...deepLinkRequestSchemas,
   // Trophies and the season pass (2026-12-17): read, mark seen, wear a cosmetic reward.
   ...trophyRequestSchemas,
+  // Machines (2026-12-19): where a bot works (this PC, WSL, a server over SSH, a container). Only the person sets these.
+  ...machineRequestSchemas,
 } as const satisfies Record<IpcChannelName, z.ZodType>;
 
 // Fails to compile if a schema exists for a name that channels.ts does not list.

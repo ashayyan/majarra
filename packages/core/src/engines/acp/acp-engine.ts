@@ -41,6 +41,7 @@ import {
 import { AcpPeer } from './acp-peer.js';
 import { JsonRpcClosedError, JsonRpcError, JSON_RPC_METHOD_NOT_FOUND, type AcpLogEntry } from './json-rpc.js';
 import { spawnSpecFor } from './spawn-spec.js';
+import type { EngineLauncher } from '../../machines/machine-engines.js';
 
 /** Client-side file access the agent may call (`fs/*`). Every call is approved first. */
 export interface AcpClientFs {
@@ -87,6 +88,11 @@ export interface AcpEngineOptions {
   readonly log?: (entry: AcpLogEntry) => void;
   /** For tests: the platform used to build the spawn command. */
   readonly platform?: NodeJS.Platform;
+  /**
+   * Machines (2026-12-19): start the agent on another machine instead; `command` is then its plain
+   * name there and `cwd` this PC's folder. No client file access is offered with it.
+   */
+  readonly launcher?: EngineLauncher;
 }
 
 /** Longest wait for `initialize` (an npx launch may download the agent first). */
@@ -287,9 +293,10 @@ export class AcpEngine implements EngineAdapter {
     this.#options = options;
     this.id = options.id ?? 'acp';
     this.#store = options.sessionStore ?? memoryStore();
-    this.#cwd = path.resolve(options.cwd ?? process.cwd());
+    // Machines (2026-12-19): on another machine the agent is told the folder as that machine names it.
+    this.#cwd = options.launcher ? options.launcher.cwd(options.cwd) : path.resolve(options.cwd ?? process.cwd());
     // Validate the launch now (a shim with unsafe characters throws here, not on the first turn).
-    spawnSpecFor({ command: options.command, args: options.args ?? [] }, options.platform);
+    if (!options.launcher) spawnSpecFor({ command: options.command, args: options.args ?? [] }, options.platform);
   }
 
   async detect(): Promise<EngineDetectResult> {
@@ -418,8 +425,9 @@ export class AcpEngine implements EngineAdapter {
   }
 
   #spawn(): AgentProcess {
-    const { command, args = [], env, platform } = this.#options;
-    const spec = spawnSpecFor({ command, args }, platform);
+    const { command, args = [], env, platform, launcher } = this.#options;
+    const there = launcher?.launch(command, args, this.#options.cwd);
+    const spec = there ? { file: there.command, args: there.args, windowsVerbatimArguments: false } : spawnSpecFor({ command, args }, platform);
     const child = spawn(spec.file, [...spec.args], {
       stdio: ['pipe', 'pipe', 'pipe'],
       shell: false,
@@ -428,7 +436,8 @@ export class AcpEngine implements EngineAdapter {
       // Own process group on POSIX so a cancel can kill the whole tree; Windows uses taskkill /T.
       detached: process.platform !== 'win32',
       env: { ...process.env, ...env },
-      cwd: this.#cwd,
+      // On another machine the folder is named in the launch; this one may not exist here.
+      ...(there === undefined && { cwd: this.#cwd }),
     });
     let resolveReady: (r: ReadyResult) => void = () => undefined;
     const ready = new Promise<ReadyResult>((resolve) => (resolveReady = resolve));

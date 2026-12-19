@@ -20,8 +20,9 @@ export function createCodexBotEngine(options: CodexBotEngineOptions): CodexEngin
   const policy = enginePolicy('codex');
   if (!policy?.termsChecked || policy.acpAgentId !== null) throw new Error('Engine codex is not enabled');
   const { resolveDeps, ...rest } = options;
-  const found = resolveCliCommand('codex', resolveDeps);
-  const command = found?.command ?? (resolveDeps.platform === 'win32' ? 'codex.exe' : 'codex');
+  // On another machine (2026-12-19) the CLI is found there, by its plain name.
+  const found = options.launcher ? null : resolveCliCommand('codex', resolveDeps);
+  const command = found?.command ?? (resolveDeps.platform === 'win32' && !options.launcher ? 'codex.exe' : 'codex');
   return new CodexEngine({
     ...rest,
     id: 'codex',

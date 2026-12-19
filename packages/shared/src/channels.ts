@@ -274,6 +274,15 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'trophies.get',
   'trophies.seen',
   'trophies.equip',
+  'machine.list',
+  'machine.add',
+  'machine.remove',
+  'machine.check',
+  'machine.wslDistros',
+  'machine.ofBot',
+  'machine.setForBot',
+  'machine.ofThread',
+  'machine.setForThread',
 ] as const);
 
 export type IpcChannelName = (typeof IPC_CHANNEL_NAMES)[number];

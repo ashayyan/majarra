@@ -24,6 +24,7 @@ import { ENGINE_NAME } from './engineNames';
 import { installedEngines } from '../engines/api';
 import { PcAppsSection } from '../pc/PcAppsSection';
 import { BotFilesSection } from './BotFilesSection';
+import { MachinePicker } from '../settings/MachinePicker';
 import { fillTemplate } from '../galaxy/model';
 import { RunCostLine, useEngineUsage } from '../usage/RunCostLine';
 import { LOCALE_DIR, useLocale, useT, type MessageKey } from '../i18n';
@@ -1026,6 +1027,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
                   </div>
                 </fieldset>
 
+                {bot && <MachinePicker bridge={bridge} botId={bot.id} />}
                 {bot && <PcAppsSection bridge={bridge} botId={bot.id} />}
                 {bot && <BotFilesSection bridge={bridge} botId={bot.id} />}
               </div>

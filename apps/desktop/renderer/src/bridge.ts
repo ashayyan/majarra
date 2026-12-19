@@ -9,6 +9,7 @@
 import type { Locale } from './i18n/locales';
 import { PLAN_UNIT_NAMES, type EnginePlanUnitsView, type PlanUnitName } from './galaxy/model';
 import type { TeamRoleView } from './teams/model';
+import type { MachineBridgeRequests } from './settings/machines';
 
 export const BRIDGE_CHANNELS = Object.freeze([
   'app.ping',
@@ -282,6 +283,15 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'trophies.get',
   'trophies.seen',
   'trophies.equip',
+  'machine.list',
+  'machine.add',
+  'machine.remove',
+  'machine.check',
+  'machine.wslDistros',
+  'machine.ofBot',
+  'machine.setForBot',
+  'machine.ofThread',
+  'machine.setForThread',
 ] as const);
 
 /** Mirrors THREAD_PAGE_MAX in packages/shared/src/tool.ts: most messages one thread.get page holds. */
@@ -492,7 +502,8 @@ export interface MemoryPinnedUsage {
 
 export type BridgeChannel = (typeof BRIDGE_CHANNELS)[number];
 
-export interface BridgeRequests {
+/** Machines (2026-12-19): the machine.* requests live with their reader in settings/machines.ts. */
+export interface BridgeRequests extends MachineBridgeRequests {
   'app.ping': { nonce?: string };
   'engine.detect': Record<string, never>;
   /** P3-B6: which engines offered only once installed main found on PATH; ids only. */

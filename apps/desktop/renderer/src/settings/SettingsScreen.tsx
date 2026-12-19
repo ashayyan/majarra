@@ -21,6 +21,7 @@ import { BotSessionsSection } from './BotSessionsSection';
 import { VoiceSection } from './VoiceSection';
 import { ModelApisSection } from './ModelApisSection';
 import { DevinSection } from './DevinSection';
+import { MachinesSection } from './MachinesSection';
 import { UpdatesSection } from './UpdatesSection';
 import { LearnedSection } from './LearnedSection';
 import { AccountsSection } from '../accounts/AccountsSection';
@@ -41,7 +42,7 @@ const GROUP_NAME: Readonly<Record<SettingsGroup, MessageKey>> = {
  * do not mix: General (language, notifications, background, brief, ask bar, voice), Bots and
  * safety (what needs a yes, what they learned, bots talking to each other, sites they stay signed
  * in to), Accounts (the AI accounts in order, their limits and switching), Phone and chat apps
- * (phone, Slack, Telegram) and Advanced (model APIs, updates). Each
+ * (phone, Slack, Telegram) and Advanced (model APIs, machines, your own server, updates). Each
  * section saves on its own; Esc goes back to the conversation.
  */
 export function SettingsScreen({
@@ -153,6 +154,7 @@ export function SettingsScreen({
       <>
         <ModelApisSection bridge={bridge} />
         <DevinSection bridge={bridge} />
+        <MachinesSection bridge={bridge} />
         <OwnServerSection bridge={bridge} />
         <UpdatesSection bridge={bridge} />
       </>

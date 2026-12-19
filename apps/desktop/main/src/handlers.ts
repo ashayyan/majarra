@@ -174,6 +174,7 @@ import {
   type IpcHandlers,
 } from './ipc-router.js';
 import type { LocaleSettings } from './locale.js';
+import { machineHandlers, type MachinesForIpc } from './machines.js';
 import { auditCopyJson, auditCopyName, type AuditSaver } from './audit-export.js';
 import type { OnboardingSettings } from './onboarding.js';
 import type { AutoReviewSettings, YesRulesSettings } from './yes-rules.js';
@@ -462,6 +463,8 @@ export interface HandlerContext {
   browser?: BrowserForIpc;
   /** Control of the PC (P11-B10). Without it, pc.* answer NOT_IMPLEMENTED. */
   pc?: PcForIpc;
+  /** Machines (2026-12-19): where a bot or a chat works. */
+  machines?: MachinesForIpc;
   /** God mode (2026-12-17). Without it, godMode.* answer NOT_IMPLEMENTED. */
   godMode?: GodModeForIpc;
   /** The ask bar (P12-B1). Without it, askBar.* answer NOT_IMPLEMENTED. */
@@ -2845,6 +2848,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const trophiesIpc = trophyHandlers(ctx.trophies, notYet);
   const browser = browserHandlers(ctx.browser, notYet);
   const pcControl = pcHandlers(ctx.pc, ctx.audit, notYet);
+  const machinesIpc = machineHandlers(ctx.machines, ctx.audit, notYet);
   const godModeIpc = godModeHandlers(ctx.godMode, notYet);
   const askBar = askBarHandlers(ctx.askBar, notYet, ctx.attachments);
   const attachmentsOf = ctx.attachments;
@@ -2894,6 +2898,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...accountsIpc,
       ...meetingsIpc,
       ...trophiesIpc,
+      ...machinesIpc,
       ...browser,
       ...pcControl,
       ...godModeIpc,
@@ -3113,6 +3118,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...accountsIpc,
     ...meetingsIpc,
     ...trophiesIpc,
+    ...machinesIpc,
     ...browser,
     ...pcControl,
     ...godModeIpc,

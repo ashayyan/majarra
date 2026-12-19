@@ -355,6 +355,17 @@ function makeHandlers(): IpcHandlers {
     'trophies.get': vi.fn(async () => { throw new Error('unused'); }),
     'trophies.seen': vi.fn(async () => ({ seen: 0 })),
     'trophies.equip': vi.fn(async () => ({ equipped: { theme: null, skins: {}, badges: {} } })),
+    'machine.list': vi.fn(async () => ({ machines: [] })),
+    'machine.add': vi.fn(async () => {
+      throw new Error('unused');
+    }),
+    'machine.remove': vi.fn(async () => ({ machines: [] })),
+    'machine.check': vi.fn(async ({ id }: { id: string }) => ({ machineId: id, reachable: true, os: 'windows' as const, clis: [], problem: null })),
+    'machine.wslDistros': vi.fn(async () => ({ available: false, distros: [] })),
+    'machine.ofBot': vi.fn(async ({ botId }: { botId: string }) => ({ botId, machineId: null })),
+    'machine.setForBot': vi.fn(async ({ botId, machineId }: { botId: string; machineId: string | null }) => ({ botId, machineId })),
+    'machine.ofThread': vi.fn(async ({ threadId }: { threadId: string }) => ({ threadId, machineId: null })),
+    'machine.setForThread': vi.fn(async ({ threadId, machineId }: { threadId: string; machineId: string | null }) => ({ threadId, machineId })),
     'browser.get': vi.fn(async () => BROWSER),
     'browser.takeControl': vi.fn(async () => ({ ...BROWSER, control: 'person' as const, step: 'You took control' })),
     'browser.handBack': vi.fn(async () => BROWSER),

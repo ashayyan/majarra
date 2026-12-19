@@ -49,6 +49,11 @@ export interface TerminalManagerOptions {
   /** The chat's worktree folder, or undefined when it has none. */
   readonly cwdFor: (threadId: string) => string | undefined;
   readonly shell?: TerminalShell;
+  /**
+   * Machines (2026-12-19): the chat's shell on its machine (wsl.exe, ssh, docker exec), started in
+   * `cwd`; undefined for this PC's own shell.
+   */
+  readonly shellFor?: (threadId: string, cwd: string) => TerminalShell | undefined;
   readonly env?: NodeJS.ProcessEnv;
   readonly max?: number;
   readonly bufferMax?: number;
@@ -143,7 +148,13 @@ export class TerminalManager {
     if (this.#sessions.size >= (this.#o.max ?? TERMINALS_MAX)) return { terminal: null, problem: 'limit' };
     const spawnPty = this.#pty();
     if (!spawnPty) return { terminal: null, problem: 'unavailable' };
-    const shell = this.#o.shell ?? defaultTerminalShell();
+    let there: TerminalShell | undefined;
+    try {
+      there = this.#o.shellFor?.(threadId, cwd);
+    } catch {
+      return { terminal: null, problem: 'failed' };
+    }
+    const shell = there ?? this.#o.shell ?? defaultTerminalShell();
     let pty: PtyProcess;
     try {
       pty = spawnPty(shell.file, shell.args, { name: 'xterm-256color', cols, rows, cwd, env: terminalEnv(this.#o.env) });
