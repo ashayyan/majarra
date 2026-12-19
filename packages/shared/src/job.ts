@@ -7,7 +7,12 @@ import { z } from 'zod';
  */
 
 export const JOB_GOAL_MAX = 4000;
-export const JOB_ITEMS_MAX = 20;
+/** Agents (2026-12-19): steps in one plan, tasks and their subtasks together. */
+export const JOB_ITEMS_MAX = 60;
+/** Agents (2026-12-19): how deep a plan's tree goes: a task, its subtasks, and theirs. */
+export const JOB_TREE_DEPTH_MAX = 3;
+/** Agents (2026-12-19): who a step is planned for: the chat's bot itself, or helpers it starts. */
+export const JOB_ITEM_BY = ['self', 'helpers'] as const;
 export const JOB_ITEM_TITLE_MAX = 300;
 export const BLOCK_QUESTION_MAX = 500;
 export const BLOCK_PREPARED_MAX = 2000;
@@ -109,19 +114,49 @@ export type Evidence = z.infer<typeof evidenceSchema>;
 
 const appKeySchema = z.string().regex(APP_KEY);
 
+const planItemSchema = z.strictObject({
+  title: z.string().trim().min(1).max(JOB_ITEM_TITLE_MAX),
+  /**
+   * What proves the step done. Agents (2026-12-19): a task with subtasks may leave it out; it is
+   * then done once every subtask passed its own check.
+   */
+  evidence: evidenceSchema.optional(),
+  /** P11-B8: the connected apps the step needs; missing ones are asked for before any work. */
+  needs: z.array(appKeySchema).max(STEP_APPS_MAX).optional(),
+  /** P11-B8: the step books or buys something, so it waits for the person's yes to the exact purchase. */
+  pays: z.boolean().optional(),
+  /** Agents (2026-12-19): the index of the task this one is a subtask of, an earlier step in the plan. */
+  parent: z.number().int().min(0).max(JOB_ITEMS_MAX - 1).optional(),
+  /** Agents (2026-12-19): the bot does the step itself, or hands it to helpers with its delegate tool. */
+  by: z.enum(JOB_ITEM_BY).optional(),
+});
+
+/** How many tasks above a step: 0 for a top-level task. Assumes every parent comes earlier. */
+export function planDepth(plan: readonly { readonly parent?: number | null | undefined }[], index: number): number {
+  let depth = 0;
+  for (let at = plan[index]?.parent; at !== undefined && at !== null; at = plan[at]?.parent) depth += 1;
+  return depth;
+}
+
 export const planSchema = z
-  .array(
-    z.strictObject({
-      title: z.string().trim().min(1).max(JOB_ITEM_TITLE_MAX),
-      evidence: evidenceSchema,
-      /** P11-B8: the connected apps the step needs; missing ones are asked for before any work. */
-      needs: z.array(appKeySchema).max(STEP_APPS_MAX).optional(),
-      /** P11-B8: the step books or buys something, so it waits for the person's yes to the exact purchase. */
-      pays: z.boolean().optional(),
-    }),
-  )
+  .array(planItemSchema)
   .min(1)
-  .max(JOB_ITEMS_MAX);
+  .max(JOB_ITEMS_MAX)
+  .superRefine((plan, ctx) => {
+    const hasChildren = new Set(plan.flatMap((item) => (item.parent === undefined ? [] : [item.parent])));
+    plan.forEach((item, index) => {
+      if (item.parent !== undefined && item.parent >= index) {
+        ctx.addIssue({ code: 'custom', path: [index, 'parent'], message: 'a subtask comes after its task' });
+        return;
+      }
+      if (planDepth(plan, index) >= JOB_TREE_DEPTH_MAX) {
+        ctx.addIssue({ code: 'custom', path: [index, 'parent'], message: `at most ${JOB_TREE_DEPTH_MAX} levels` });
+      }
+      if (item.evidence === undefined && !hasChildren.has(index)) {
+        ctx.addIssue({ code: 'custom', path: [index, 'evidence'], message: 'a step without subtasks needs evidence' });
+      }
+    });
+  });
 export type JobPlan = z.infer<typeof planSchema>;
 
 /**
@@ -186,7 +221,8 @@ const jobRef = z.string().min(1).max(128);
 export const jobItemViewSchema = z.strictObject({
   position: z.number().int().min(0).max(JOB_ITEMS_MAX),
   title: z.string().min(1).max(JOB_ITEM_TITLE_MAX),
-  evidence: evidenceSchema,
+  /** Null for a task whose subtasks prove it (agents, 2026-12-19). */
+  evidence: evidenceSchema.nullable(),
   status: z.enum(JOB_ITEM_STATUSES),
   attempts: z.number().int().min(0),
   lastFailure: z.string().max(JOB_DETAIL_MAX).nullable(),
@@ -196,6 +232,10 @@ export const jobItemViewSchema = z.strictObject({
   pays: z.boolean(),
   /** P12-D1: the step's work is done and it is waiting for its mail or queue item. */
   waiting: z.literal(true).optional(),
+  /** Agents (2026-12-19): the task this step is a subtask of, by position; absent for a top-level task. */
+  parent: z.number().int().min(0).max(JOB_ITEMS_MAX).optional(),
+  /** Agents (2026-12-19): planned for the bot itself or for helpers. */
+  by: z.enum(JOB_ITEM_BY).optional(),
 });
 export type JobItemView = z.infer<typeof jobItemViewSchema>;
 
@@ -210,8 +250,8 @@ export const jobUsageSchema = z.strictObject({
 });
 export type JobUsageView = z.infer<typeof jobUsageSchema>;
 
-/** P11-B11: at most this many helpers in a job's view, the latest (a delegate call hands out at most 6). */
-export const JOB_HELPERS_MAX = 60;
+/** P11-B11: at most this many helpers in a job's view, the latest. */
+export const JOB_HELPERS_MAX = 200;
 /** P11-B11: a helper's title, as the delegate tool takes it. */
 export const JOB_HELPER_TITLE_MAX = 80;
 export const JOB_HELPER_STATUSES = Object.freeze(['running', 'done', 'error', 'cancelled', 'budget'] as const);
@@ -223,6 +263,10 @@ export const jobHelperSchema = z.strictObject({
   status: z.enum(JOB_HELPER_STATUSES),
   threadId: jobRef,
   costUsd: z.number().min(0),
+  /** Agents (2026-12-19): the step whose turn started it, by position; absent for planning. */
+  step: z.number().int().min(0).max(JOB_ITEMS_MAX).optional(),
+  /** Agents (2026-12-19): 1 for a helper of the job's bot, 2 for a helper's own helper. */
+  depth: z.number().int().min(1).max(2).optional(),
 });
 export type JobHelperView = z.infer<typeof jobHelperSchema>;
 
@@ -241,6 +285,8 @@ export const jobViewSchema = z.strictObject({
   usage: jobUsageSchema,
   /** P11-B11: the helpers the job's runs started, oldest first; their spend and usage are in the totals above. */
   helpers: z.array(jobHelperSchema).max(JOB_HELPERS_MAX),
+  /** Agents (2026-12-19): started with goal mode on: a failing step keeps getting new tries instead of asking. */
+  persist: z.boolean().optional(),
   createdAt: z.string().max(64),
   updatedAt: z.string().max(64),
 });
@@ -253,6 +299,11 @@ export const jobRequestSchemas = {
     goal: z.string().trim().min(1).max(JOB_GOAL_MAX),
     /** Stop and ask once the job's runs reported this much (USD). None: the bot's own budget still applies. */
     budgetUsd: z.number().positive().max(JOB_BUDGET_MAX_USD).optional(),
+    /**
+     * Agents (2026-12-19): the composer's Goal mode. The job keeps going until every check passes;
+     * it stops only to ask what only the person can do, at a plan limit or budget, or when stopped.
+     */
+    persist: z.boolean().optional(),
   }),
   // The thread's newest job, finished or not; null when it never had one.
   'job.get': z.strictObject({ threadId: z.uuid() }),

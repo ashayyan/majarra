@@ -8,6 +8,7 @@ import { formatCount, markEstimate } from '../usage/format';
 import { isJobActive, type SiteWarningView } from './api';
 import type { JobProblem, JobState } from './useJob';
 import { ConnectApps } from './ConnectApps';
+import { currentPosition, helpersOf, jobTree, type JobNode } from './tree';
 
 /** A translated line with one bot- or person-written value in it, isolated in its own direction. */
 function Slotted({ template, slot, value, ltr = false }: { template: string; slot: string; value: string; ltr?: boolean }) {
@@ -44,8 +45,14 @@ export function problemKey(problem: JobProblem): MessageKey {
   return PROBLEM_COPY[problem.code] ?? 'jobErrOther';
 }
 
-/** The first item not done yet: the one being worked while the job runs. */
-const currentIndex = (job: JobView) => job.items.findIndex((i) => i.status !== 'done');
+/**
+ * The item being worked while the job runs: the first open one whose subtasks are all done
+ * (agents, 2026-12-19), else the first one not done.
+ */
+const currentIndex = (job: JobView) => {
+  const at = currentPosition(job);
+  return at >= 0 ? job.items.findIndex((i) => i.position === at) : job.items.findIndex((i) => i.status !== 'done');
+};
 
 /** The job's state in words, as its status line says it. */
 export function jobStatusText(job: JobView, t: (key: MessageKey) => string): string {
@@ -99,21 +106,32 @@ function evidenceValue(e: JobEvidence): string {
   return e.name;
 }
 
-function JobItem({ job, item, index }: { job: JobView; item: JobItemView; index: number }) {
+/** Agents (2026-12-19): who a step is planned for, in words. */
+const BY_WORDS = { self: 'agentsByBot', helpers: 'agentsByHelpers' } as const satisfies Record<string, MessageKey>;
+
+function JobItem({ job, node, onOpenThread }: { job: JobView; node: JobNode; onOpenThread?: ((threadId: string) => void) | undefined }) {
   const t = useT();
+  const { item, children } = node;
+  const index = job.items.findIndex((i) => i.position === item.position);
   const state = itemStateKey(job, item, index);
-  const evidence = evidenceValue(item.evidence);
+  const helpers = helpersOf(job, item.position);
+  const subtasksDone = children.filter((c) => c.item.status === 'done').length;
   return (
-    <li className="job-item" data-status={item.status} data-state={state}>
+    <li className="job-item" data-status={item.status} data-state={state} data-subtasks={children.length > 0 ? children.length : undefined}>
       <span className="job-item-mark" aria-hidden="true" />
       <div className="job-item-body">
         <p className="job-item-title">
           <bdi>{item.title}</bdi>
         </p>
         <p className="job-item-state">{t(state)}</p>
-        <p className="job-item-evidence">
-          <Slotted template={t(EVIDENCE_COPY[item.evidence.kind])} slot="value" value={evidence} ltr />
-        </p>
+        {item.evidence ? (
+          <p className="job-item-evidence">
+            <Slotted template={t(EVIDENCE_COPY[item.evidence.kind])} slot="value" value={evidenceValue(item.evidence)} ltr />
+          </p>
+        ) : (
+          <p className="job-item-evidence">{fillTemplate(t('agentsSubtasksProve'), { done: String(subtasksDone), total: String(children.length) })}</p>
+        )}
+        {(item.by !== undefined || helpers.length > 0) && <p className="job-item-by">{t(BY_WORDS[helpers.length > 0 ? 'helpers' : (item.by ?? 'self')])}</p>}
         {item.needs.length > 0 && (
           <p className="job-item-needs">
             <Slotted template={t('jobItemNeeds')} slot="value" value={item.needs.join(', ')} ltr />
@@ -133,6 +151,14 @@ function JobItem({ job, item, index }: { job: JobView; item: JobItemView; index:
         )}
         {item.status !== 'done' && item.attempts > 0 && item.lastFailure && (
           <p className="job-item-attempts">{fillTemplate(t('jobAttempts'), { count: String(item.attempts) })}</p>
+        )}
+        {helpers.length > 0 && <JobHelpers helpers={helpers} label={t('agentsStepHelpers')} onOpenThread={onOpenThread} />}
+        {children.length > 0 && (
+          <ol className="job-items job-subitems" aria-label={fillTemplate(t('agentsSubtasksLabel'), { title: item.title })}>
+            {children.map((child) => (
+              <JobItem key={child.item.position} job={job} node={child} onOpenThread={onOpenThread} />
+            ))}
+          </ol>
         )}
       </div>
     </li>
@@ -487,17 +513,25 @@ const HELPER_WORDS: Record<JobHelperStatus, MessageKey> = {
  * P11-B11: the helpers the job's runs handed parts to, each with its title, how it stands and what
  * it spent. Their spend and usage are already in the job's lines above.
  */
-function JobHelpers({ helpers }: { helpers: readonly JobHelperView[] }) {
+function JobHelpers({
+  helpers,
+  label,
+  onOpenThread,
+}: {
+  helpers: readonly JobHelperView[];
+  label?: string;
+  onOpenThread?: ((threadId: string) => void) | undefined;
+}) {
   const t = useT();
   const id = useId();
   return (
     <div className="job-helpers">
       <h4 id={id} className="job-helpers-title">
-        {t('jobHelpersLabel')}
+        {label ?? t('jobHelpersLabel')}
       </h4>
       <ul aria-labelledby={id}>
         {helpers.map((h) => (
-          <li key={h.threadId} className="job-helper" data-status={h.status}>
+          <li key={h.threadId} className="job-helper" data-status={h.status} data-depth={h.depth === 2 ? 2 : undefined}>
             <bdi className="job-helper-name" dir="auto">
               {h.title}
             </bdi>
@@ -506,6 +540,17 @@ function JobHelpers({ helpers }: { helpers: readonly JobHelperView[] }) {
               <bdi className="job-helper-cost" dir="ltr">
                 {formatCost(h.costUsd)}
               </bdi>
+            )}
+            {onOpenThread && (
+              // Agents (2026-12-19): the helper's own chat, where its work is.
+              <button
+                type="button"
+                className="btn btn-ghost btn-small job-helper-open"
+                aria-label={fillTemplate(t('agentsOpenHelperNamed'), { title: h.title })}
+                onClick={() => onOpenThread(h.threadId)}
+              >
+                {t('agentsOpenHelper')}
+              </button>
             )}
           </li>
         ))}
@@ -521,6 +566,8 @@ interface JobPanelProps {
   onFormClose: () => void;
   /** What the composer holds: the goal starts from it. */
   draft: string;
+  /** Agents (2026-12-19): open a helper's own chat. Absent: helpers show without a way to open them. */
+  onOpenThread?: ((threadId: string) => void) | undefined;
 }
 
 /**
@@ -530,7 +577,7 @@ interface JobPanelProps {
  * here with Continue. Stop while it works. Never asks for a card or a password: those steps are the
  * person's own, in their own browser.
  */
-export function JobPanel({ state, formOpen, onFormClose, draft }: JobPanelProps) {
+export function JobPanel({ state, formOpen, onFormClose, draft, onOpenThread }: JobPanelProps) {
   const t = useT();
   const id = useId();
   const { job } = state;
@@ -580,11 +627,13 @@ export function JobPanel({ state, formOpen, onFormClose, draft }: JobPanelProps)
         )
       )}
       {job.usage.runs > 0 && <JobUsageLine job={job} />}
-      {job.helpers.length > 0 && <JobHelpers helpers={job.helpers} />}
+      {job.persist === true && active && <p className="job-goal-mode small">{t('agentsGoalModeOnJob')}</p>}
+      {/* Helpers a step started show under that step; the rest (started while planning) here. */}
+      {job.helpers.some((h) => h.step === undefined) && <JobHelpers helpers={job.helpers.filter((h) => h.step === undefined)} onOpenThread={onOpenThread} />}
       {job.items.length > 0 && (
         <ol className="job-items" aria-label={t('jobStepsLabel')}>
-          {job.items.map((item, index) => (
-            <JobItem key={item.position} job={job} item={item} index={index} />
+          {jobTree(job.items).map((node) => (
+            <JobItem key={node.item.position} job={job} node={node} onOpenThread={onOpenThread} />
           ))}
         </ol>
       )}

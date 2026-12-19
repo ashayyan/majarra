@@ -21,6 +21,8 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'thread.fork',
   'thread.setModel',
   'thread.setMode',
+  'thread.helpers',
+  'thread.setHelpers',
   'approval.decide',
   'settings.getYesRules',
   'settings.setYesRules',
@@ -527,6 +529,10 @@ export interface BridgeRequests {
   'thread.setModel': { threadId: string; model: string | null };
   /** A chat's mode for its later messages; null is the bot's level, or a plain chat's default. Not a room's chat. */
   'thread.setMode': { threadId: string; mode: ChatMode | null };
+  /** Agents (2026-12-19): a chat's helper limits. Resolves HelperLimitsView. */
+  'thread.helpers': { threadId: string };
+  /** Agents (2026-12-19): set them; null goes back to the defaults. Resolves HelperLimitsView. */
+  'thread.setHelpers': { threadId: string; limits: HelperLimitsView | null };
   'approval.decide': { approvalId: string; decision: 'approve' | 'deny'; always?: true };
   /** P12-L1: which actions need a yes. Resolves YesRulesView. */
   'settings.getYesRules': Record<string, never>;
@@ -885,7 +891,7 @@ export interface BridgeRequests {
    * JobView; JOB_OPEN when the thread already has an unfinished job, NOT_FOUND for an unknown
    * thread. budgetUsd (>0, up to JOB_BUDGET_MAX_USD): stop and ask once the job spent this much.
    */
-  'job.start': { threadId: string; goal: string; budgetUsd?: number };
+  'job.start': { threadId: string; goal: string; budgetUsd?: number; persist?: boolean };
   /** The thread's newest job, finished or not, or null. */
   'job.get': { threadId: string };
   /**
@@ -1730,7 +1736,7 @@ export interface ConnectionView {
 
 /** Mirrors packages/shared/src/job.ts (P11-B1, P11-B2, P11-F1). */
 export const JOB_GOAL_MAX = 4000;
-export const JOB_ITEMS_MAX = 20;
+export const JOB_ITEMS_MAX = 60;
 export const JOB_ITEM_TITLE_MAX = 300;
 export const BLOCK_QUESTION_MAX = 500;
 export const BLOCK_PREPARED_MAX = 2000;
@@ -1746,7 +1752,7 @@ export const JOB_MAIL_MATCH_MAX = 200;
 export const JOB_STATUSES = Object.freeze(['planning', 'running', 'blocked', 'done', 'failed', 'cancelled'] as const);
 export const JOB_ITEM_STATUSES = Object.freeze(['open', 'done', 'failed'] as const);
 /** Mirrors JOB_HELPERS_MAX, JOB_HELPER_TITLE_MAX and JOB_HELPER_STATUSES in shared (P11-B11). */
-export const JOB_HELPERS_MAX = 60;
+export const JOB_HELPERS_MAX = 200;
 export const JOB_HELPER_TITLE_MAX = 80;
 export const JOB_HELPER_STATUSES = Object.freeze(['running', 'done', 'error', 'cancelled', 'budget'] as const);
 export type JobHelperStatus = (typeof JOB_HELPER_STATUSES)[number];
@@ -1796,7 +1802,8 @@ export interface JobBlock {
 export interface JobItemView {
   position: number;
   title: string;
-  evidence: JobEvidence;
+  /** Null for a task its subtasks prove (agents, 2026-12-19). */
+  evidence: JobEvidence | null;
   status: JobItemStatus;
   attempts: number;
   lastFailure: string | null;
@@ -1807,7 +1814,23 @@ export interface JobItemView {
   pays: boolean;
   /** P12-D1: the step's work is done and it is waiting for its mail or queue item. */
   waiting?: true;
+  /** Agents (2026-12-19): the task this step is a subtask of, by position. */
+  parent?: number;
+  /** Agents (2026-12-19): planned for the bot itself or for helpers. */
+  by?: JobItemBy;
 }
+
+/** Agents (2026-12-19): who a step is planned for. */
+export const JOB_ITEM_BY = Object.freeze(['self', 'helpers'] as const);
+export type JobItemBy = (typeof JOB_ITEM_BY)[number];
+
+/** Agents (2026-12-19): mirrors shared HelperLimits: helpers one call may start, and at once. */
+export interface HelperLimitsView {
+  perTask: number;
+  parallel: number;
+}
+export const HELPERS_PER_TASK_MAX = 50;
+export const HELPERS_PARALLEL_MAX = 8;
 
 /** Same shape as JobUsageView in @majarra/shared (P11-F4). */
 export interface JobUsageView {
@@ -1825,6 +1848,10 @@ export interface JobHelperView {
   /** The helper's own chat. */
   threadId: string;
   costUsd: number;
+  /** Agents (2026-12-19): the step whose turn started it, by position. */
+  step?: number;
+  /** Agents (2026-12-19): 1 for the job's bot's helper, 2 for a helper's own helper. */
+  depth?: number;
 }
 
 /** Same shape as JobView in @majarra/shared (job.start, job.get and the job.updated push). */
@@ -1843,6 +1870,8 @@ export interface JobView {
   usage: JobUsageView;
   /** P11-B11: the helpers the job's runs started, oldest first; their spend and usage are in the totals. */
   helpers: JobHelperView[];
+  /** Agents (2026-12-19): started with Goal mode on. */
+  persist?: boolean;
   createdAt: string;
   updatedAt: string;
 }

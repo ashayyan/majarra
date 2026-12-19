@@ -791,6 +791,7 @@ export {
   type PcToolsOptions,
 } from './pc/pc-tools.js';
 export {
+  DELEGATE_BOT_NAME_MAX,
   DELEGATE_BUDGET_MAX,
   DELEGATE_PARALLEL,
   DELEGATE_PROMPT_MAX,

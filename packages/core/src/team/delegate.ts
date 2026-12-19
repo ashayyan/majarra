@@ -1,10 +1,24 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
-import { THREAD_TITLE_MAX } from '@majarra/shared';
+import {
+  CHAT_MODES,
+  HELPERS_DEPTH_MAX,
+  HELPERS_PARALLEL_DEFAULT,
+  HELPERS_PARALLEL_MAX,
+  HELPERS_PER_TASK_MAX,
+  THREAD_TITLE_MAX,
+  helperLimitsOf,
+  type ChatMode,
+  type HelperLimits,
+  type PolicyLevel,
+} from '@majarra/shared';
 import { BotBudgetReachedError, RUN_COST_SQL, runCostFrom } from '../ledger/bot-budget.js';
 import { SpendingCapReachedError } from '../ledger/spending-caps.js';
 import type { Orchestrator, RunOutcome } from '../orchestrator/orchestrator.js';
+import { resolveApprovalLevel, resolveChatMode } from '../policy/approval-policy.js';
+import { botNameKey, type BotStore } from '../store/bots.js';
 import type { ThreadStore } from '../store/threads.js';
+import { lowerLevel } from './handoff.js';
 
 /**
  * P8-B5: a bot hands separate parts of its work to helpers that run at the same time.
@@ -14,27 +28,40 @@ import type { ThreadStore } from '../store/threads.js';
  * helpers keep the chat's own mode and model. Every helper turn goes through the orchestrator,
  * so approvals, the bot's daily budget, the spending caps and the audit log hold as usual.
  *
- * - At most `maxParallel` (3) helpers run at once; up to DELEGATE_TASKS_MAX parts per call.
- * - One budget for the whole call: no part starts once the helpers together reached it, and
- *   when their spending reaches it mid-run every running helper is stopped.
- * - A helper never delegates again, and a room's chat cannot delegate (no single bot asked).
+ * Agents (owner, 2026-12-19): no fixed cap of 6 any more. Each chat sets how many parts one call
+ * may hand out (default 16, at most 50) and how many run at once (default 3, at most 8); a
+ * helper's own call keeps its top chat's limits. A part can name another bot to do it; that
+ * helper starts at the lower of the asking chat's level and that bot's own, like a handoff.
+ *
+ * - At most the chat's `parallel` helpers run at once; up to its `perTask` parts per call.
+ * - An optional budget for the whole call (a paid API key): no part starts once the helpers,
+ *   their own helpers included, reached it, and when they reach it mid-run every running helper
+ *   is stopped. Without one, only the bot's budget, the spending caps and plan limits apply.
+ * - A helper may split its part once more (HELPERS_DEPTH_MAX 2); a helper's helper never
+ *   delegates. A room's chat cannot delegate (no single bot asked).
  * - Cancelling the call (the asking run was stopped) stops every helper.
  * - The result is structured: per part its status, its reply (cut to DELEGATE_REPLY_MAX) and cost.
  */
 
-export const DELEGATE_PARALLEL = 3;
-export const DELEGATE_TASKS_MAX = 6;
+/** The default number of helpers at once; a chat may set up to HELPERS_PARALLEL_MAX. */
+export const DELEGATE_PARALLEL = HELPERS_PARALLEL_DEFAULT;
+/** The most parts any one call may hand out; a chat's own limit is usually lower. */
+export const DELEGATE_TASKS_MAX = HELPERS_PER_TASK_MAX;
 export const DELEGATE_TITLE_MAX = 80;
 export const DELEGATE_PROMPT_MAX = 4_000;
 export const DELEGATE_REPLY_MAX = 4_000;
 /** The most one call may let its helpers spend together, in USD. */
 export const DELEGATE_BUDGET_MAX = 20;
+/** Longest bot name a part may give. */
+export const DELEGATE_BOT_NAME_MAX = 80;
 
 export type DelegateStatus = 'done' | 'error' | 'cancelled' | 'budget';
 
 export interface DelegateTask {
   readonly title: string;
   readonly prompt: string;
+  /** Agents (2026-12-19): another bot to do this part, by name; absent: the asking bot itself. */
+  readonly bot?: string;
 }
 
 export interface DelegateOutcome {
@@ -50,23 +77,33 @@ export interface DelegateOutcome {
 export interface DelegateResult {
   readonly tasks: readonly DelegateOutcome[];
   readonly spentUsd: number;
-  readonly budgetUsd: number;
+  /** Null when the call set no budget (a subscription's plan limits apply instead). */
+  readonly budgetUsd: number | null;
 }
 
-export type DelegateErrorCode = 'NO_THREAD' | 'IN_ROOM' | 'NESTED' | 'BAD_TASKS' | 'BAD_BUDGET';
+export type DelegateErrorCode = 'NO_THREAD' | 'IN_ROOM' | 'NESTED' | 'BAD_TASKS' | 'BAD_BUDGET' | 'TOO_MANY' | 'NO_BOT';
 
-const MESSAGES: Readonly<Record<DelegateErrorCode, string>> = {
+const MESSAGES: Readonly<Record<Exclude<DelegateErrorCode, 'TOO_MANY'>, string>> = {
   NO_THREAD: 'Delegating works only from a chat.',
   IN_ROOM: "A room's chat cannot hand work to helpers yet. Ask in a bot's own chat.",
-  NESTED: 'A helper cannot hand its part on to more helpers. Do the part yourself.',
-  BAD_TASKS: `Give 1 to ${String(DELEGATE_TASKS_MAX)} parts, each with a title of 1 to ${String(DELEGATE_TITLE_MAX)} characters and a prompt of 1 to ${String(DELEGATE_PROMPT_MAX)}.`,
-  BAD_BUDGET: `The budget is more than 0 and at most $${String(DELEGATE_BUDGET_MAX)}.`,
+  NESTED: "A helper's helper cannot hand its part on to more helpers. Do the part yourself.",
+  BAD_TASKS: `Give 1 to ${String(DELEGATE_TASKS_MAX)} parts, each with a title of 1 to ${String(DELEGATE_TITLE_MAX)} characters and a prompt of 1 to ${String(DELEGATE_PROMPT_MAX)}, and optionally a bot's name.`,
+  BAD_BUDGET: `The budget is more than 0 and at most $${String(DELEGATE_BUDGET_MAX)}, or left out.`,
+  NO_BOT: 'A part names a bot that does not exist (or more than one has that name). Use a name this tool lists, or leave bot out to do it as yourself.',
 };
 
 /** Written for the bot that called the tool. */
 export class DelegateError extends Error {
-  constructor(readonly code: DelegateErrorCode) {
-    super(MESSAGES[code]);
+  constructor(
+    readonly code: DelegateErrorCode,
+    /** For TOO_MANY: how many parts this chat allows in one call. */
+    readonly limit?: number,
+  ) {
+    super(
+      code === 'TOO_MANY'
+        ? `This chat lets one call hand out at most ${String(limit ?? 0)} parts. Group the work into fewer parts, or do some yourself.`
+        : MESSAGES[code],
+    );
     this.name = 'DelegateError';
   }
 }
@@ -75,6 +112,9 @@ export interface DelegatorOptions {
   readonly db: DatabaseSync;
   readonly threads: Pick<ThreadStore, 'create' | 'choice'>;
   readonly orchestrator: Pick<Orchestrator, 'send' | 'cancelThread'>;
+  /** Agents (2026-12-19): lets a part name another bot. Absent: every part is the asking bot's. */
+  readonly bots?: Pick<BotStore, 'list' | 'get'>;
+  /** A ceiling under the chat's own setting (tests); never above HELPERS_PARALLEL_MAX. */
   readonly maxParallel?: number;
   /** How often the shared budget is checked while helpers run. */
   readonly pollMs?: number;
@@ -94,26 +134,48 @@ export function readTasks(input: unknown): DelegateTask[] {
   if (!Array.isArray(input) || input.length < 1 || input.length > DELEGATE_TASKS_MAX) throw new DelegateError('BAD_TASKS');
   return input.map((raw: unknown) => {
     if (typeof raw !== 'object' || raw === null) throw new DelegateError('BAD_TASKS');
-    const { title, prompt } = raw as Record<string, unknown>;
+    const { title, prompt, bot } = raw as Record<string, unknown>;
     if (typeof title !== 'string' || typeof prompt !== 'string') throw new DelegateError('BAD_TASKS');
     const t = title.trim();
     const p = prompt.trim();
     if (t.length < 1 || t.length > DELEGATE_TITLE_MAX || p.length < 1 || p.length > DELEGATE_PROMPT_MAX) throw new DelegateError('BAD_TASKS');
-    // A title names a chat: no line breaks or control characters.
+    // A title names a chat and a name names a bot: no line breaks or control characters.
     if (/\p{Cc}/u.test(t)) throw new DelegateError('BAD_TASKS');
-    return { title: t, prompt: p };
+    if (bot === undefined || bot === null) return { title: t, prompt: p };
+    if (typeof bot !== 'string') throw new DelegateError('BAD_TASKS');
+    const b = bot.trim();
+    if (b.length === 0) return { title: t, prompt: p };
+    if (b.length > DELEGATE_BOT_NAME_MAX || /\p{Cc}/u.test(b)) throw new DelegateError('BAD_TASKS');
+    return { title: t, prompt: p, bot: b };
   });
 }
 
-export function readBudget(input: unknown): number {
+/** A call's budget in USD, or null when it sets none. */
+export function readBudget(input: unknown): number | null {
+  if (input === undefined || input === null) return null;
   if (typeof input !== 'number' || !Number.isFinite(input) || input <= 0 || input > DELEGATE_BUDGET_MAX) throw new DelegateError('BAD_BUDGET');
   return input;
+}
+
+/** Every run under a helper's chat: its own helpers' and theirs, all the way down. */
+const DESCENDANT_RUNS_SQL = `WITH RECURSIVE d(child, run) AS (
+    SELECT child_thread_id, run_id FROM delegate_task WHERE parent_thread_id = ?
+    UNION ALL
+    SELECT t.child_thread_id, t.run_id FROM delegate_task t JOIN d ON t.parent_thread_id = d.child
+  ) SELECT run FROM d WHERE run IS NOT NULL`;
+
+/** What a part's helper is: which bot, and the mode and model its chat starts with. */
+interface HelperSeat {
+  readonly botId: string | null;
+  readonly mode?: ChatMode;
+  readonly model?: string;
 }
 
 export class Delegator {
   readonly #db: DatabaseSync;
   readonly #threads: DelegatorOptions['threads'];
   readonly #orchestrator: DelegatorOptions['orchestrator'];
+  readonly #bots: DelegatorOptions['bots'];
   readonly #maxParallel: number;
   readonly #pollMs: number;
   readonly #now: () => Date;
@@ -124,7 +186,8 @@ export class Delegator {
     this.#db = options.db;
     this.#threads = options.threads;
     this.#orchestrator = options.orchestrator;
-    this.#maxParallel = Math.max(1, Math.min(options.maxParallel ?? DELEGATE_PARALLEL, DELEGATE_PARALLEL));
+    this.#bots = options.bots;
+    this.#maxParallel = Math.max(1, Math.min(options.maxParallel ?? HELPERS_PARALLEL_MAX, HELPERS_PARALLEL_MAX));
     this.#pollMs = options.pollMs ?? 500;
     this.#now = options.now ?? (() => new Date());
     this.#newId = options.newId ?? randomUUID;
@@ -136,33 +199,146 @@ export class Delegator {
     return this.#db.prepare('SELECT 1 FROM delegate_task WHERE child_thread_id = ?').get(threadId) !== undefined;
   }
 
-  /** Whether a thread may delegate: a chat that exists, is not a room's and is not a helper's. */
+  /** The chats above a thread, nearest first: a helper's asking chat, and its asking chat… */
+  #above(threadId: string): string[] {
+    const up = this.#db.prepare('SELECT parent_thread_id AS id FROM delegate_task WHERE child_thread_id = ?');
+    const chain: string[] = [];
+    let at = threadId;
+    // A chain is at most HELPERS_DEPTH_MAX long; the bound only guards against a bad row.
+    for (let i = 0; i <= HELPERS_DEPTH_MAX + 1; i++) {
+      const row = up.get(at) as { id: string } | undefined;
+      if (!row || chain.includes(row.id)) break;
+      chain.push(row.id);
+      at = row.id;
+    }
+    return chain;
+  }
+
+  /** 0 for a person's chat, 1 for its helper, 2 for a helper's helper. */
+  depth(threadId: string): number {
+    return this.#above(threadId).length;
+  }
+
+  /** The chat's helper limits; a helper's chat has its top chat's. */
+  limits(threadId: string): HelperLimits {
+    const top = this.#above(threadId).at(-1) ?? threadId;
+    const row = this.#db.prepare('SELECT helpers_per_task AS per, helpers_parallel AS par FROM thread WHERE id = ?').get(top) as
+      | { per: number | null; par: number | null }
+      | undefined;
+    return helperLimitsOf(row?.per, row?.par);
+  }
+
+  /** Sets a person's chat's helper limits; null goes back to the defaults. */
+  setLimits(threadId: string, limits: HelperLimits | null): HelperLimits {
+    const refused = this.check(threadId);
+    if (refused === 'NO_THREAD' || refused === 'IN_ROOM') throw new DelegateError(refused);
+    if (this.isHelper(threadId)) throw new DelegateError('NESTED');
+    const clean = limits === null ? null : helperLimitsOf(limits.perTask, limits.parallel);
+    this.#db
+      .prepare('UPDATE thread SET helpers_per_task = ?, helpers_parallel = ? WHERE id = ?')
+      .run(clean?.perTask ?? null, clean?.parallel ?? null, threadId);
+    return this.limits(threadId);
+  }
+
+  /**
+   * Whether a thread may delegate: a chat that exists, is not a room's, and is not a helper's
+   * helper (depth HELPERS_DEPTH_MAX).
+   */
   check(threadId: string): DelegateErrorCode | null {
     const row = this.#db.prepare('SELECT room_id FROM thread WHERE id = ?').get(threadId) as { room_id: string | null } | undefined;
     if (row === undefined) return 'NO_THREAD';
     if (row.room_id !== null) return 'IN_ROOM';
-    if (this.isHelper(threadId)) return 'NESTED';
+    if (this.depth(threadId) >= HELPERS_DEPTH_MAX) return 'NESTED';
     return null;
   }
 
-  async run(input: { threadId: string; tasks: readonly DelegateTask[]; budgetUsd: number; signal?: AbortSignal }): Promise<DelegateResult> {
+  /** The other bots a part may name, for the tool's description. */
+  botNames(threadId: string): string[] {
+    if (this.#bots === undefined) return [];
+    const own = (this.#db.prepare('SELECT bot_id FROM thread WHERE id = ?').get(threadId) as { bot_id: string | null } | undefined)?.bot_id;
+    try {
+      return this.#bots
+        .list()
+        .filter((b) => b.id !== own)
+        .map((b) => b.name)
+        .slice(0, 20);
+    } catch {
+      return [];
+    }
+  }
+
+  /** The asking chat's level, as the orchestrator would start its run (outside a room). */
+  #askingLevel(threadId: string, botId: string | null): PolicyLevel {
+    try {
+      const chosen = this.#threads.choice(threadId)?.mode;
+      if (chosen !== undefined) return resolveChatMode(chosen);
+      const bot = botId === null || this.#bots === undefined ? null : this.#bots.get(botId);
+      return bot ? resolveApprovalLevel(bot.approvalLevel) : 'ask_risky';
+    } catch {
+      return 'ask_always';
+    }
+  }
+
+  /**
+   * Who does each part. The asking bot keeps the chat's own mode and model. Another bot named by
+   * the part starts at the lower of the asking chat's level and its own, so a helper never has
+   * more access than the chat that asked.
+   */
+  #seats(threadId: string, parentBot: string | null, tasks: readonly DelegateTask[]): HelperSeat[] {
+    const choice = this.#threads.choice(threadId) ?? {};
+    const same: HelperSeat = {
+      botId: parentBot,
+      ...(choice.mode !== undefined && { mode: choice.mode }),
+      ...(choice.model !== undefined && { model: choice.model }),
+    };
+    if (!tasks.some((t) => t.bot !== undefined)) return tasks.map(() => same);
+    const live = this.#bots?.list() ?? [];
+    const asking = this.#askingLevel(threadId, parentBot);
+    return tasks.map((task) => {
+      if (task.bot === undefined) return same;
+      const key = botNameKey(task.bot);
+      const matches = live.filter((b) => botNameKey(b.name) === key);
+      if (matches.length !== 1) throw new DelegateError('NO_BOT');
+      const [to] = matches as [(typeof matches)[number]];
+      if (to.id === parentBot) return same;
+      const own = resolveApprovalLevel(to.approvalLevel);
+      const level = lowerLevel(asking, own);
+      const mode: ChatMode | undefined =
+        level === own ? undefined : (CHAT_MODES as readonly string[]).includes(level) ? (level as ChatMode) : 'ask_always';
+      return { botId: to.id, ...(mode !== undefined && { mode }) };
+    });
+  }
+
+  async run(input: { threadId: string; tasks: readonly DelegateTask[]; budgetUsd?: number | null; signal?: AbortSignal }): Promise<DelegateResult> {
     const refused = this.check(input.threadId);
     if (refused !== null) throw new DelegateError(refused);
     const tasks = readTasks(input.tasks);
     const budgetUsd = readBudget(input.budgetUsd);
+    const limits = this.limits(input.threadId);
+    if (tasks.length > limits.perTask) throw new DelegateError('TOO_MANY', limits.perTask);
     const parent = this.#db.prepare('SELECT title, bot_id FROM thread WHERE id = ?').get(input.threadId) as {
       title: string;
       bot_id: string | null;
     };
-    const choice = this.#threads.choice(input.threadId) ?? {};
+    const seats = this.#seats(input.threadId, parent.bot_id, tasks);
+    const parallel = Math.min(limits.parallel, this.#maxParallel);
 
     const outcomes: (DelegateOutcome | undefined)[] = tasks.map(() => undefined);
     const started: Started[] = [];
     const running = new Set<Started>();
     let stop: 'budget' | 'cancelled' | null = null;
 
+    const below = this.#db.prepare(DESCENDANT_RUNS_SQL);
+    // A helper's cost includes its own helpers', so a split part stays inside the call's budget.
     const spent = (): number =>
-      exact(started.reduce((sum, s) => sum + (s.runId === null ? 0 : runCostFrom(this.#runCost, s.runId)), 0));
+      exact(
+        started.reduce((sum, s) => {
+          if (s.runId === null) return sum;
+          const nested = (below.all(s.threadId) as { run: string }[]).reduce((n, r) => n + runCostFrom(this.#runCost, r.run), 0);
+          return sum + runCostFrom(this.#runCost, s.runId) + nested;
+        }, 0),
+      );
+    const over = (): boolean => budgetUsd !== null && spent() >= budgetUsd;
     const halt = (why: 'budget' | 'cancelled'): void => {
       if (stop !== null) return;
       stop = why;
@@ -172,7 +348,7 @@ export class Delegator {
     if (input.signal?.aborted) halt('cancelled');
     input.signal?.addEventListener('abort', onAbort, { once: true });
     const watch = setInterval(() => {
-      if (running.size > 0 && spent() >= budgetUsd) halt('budget');
+      if (running.size > 0 && over()) halt('budget');
     }, this.#pollMs);
 
     let next = 0;
@@ -181,17 +357,18 @@ export class Delegator {
         const index = next++;
         const task = tasks[index];
         if (task === undefined) return;
-        if (stop === null && spent() >= budgetUsd) halt('budget');
+        if (stop === null && over()) halt('budget');
         if (stop !== null) {
           outcomes[index] = { title: task.title, status: stop, reply: notStarted(stop), costUsd: 0, threadId: null };
           continue;
         }
-        outcomes[index] = await this.#one(input.threadId, parent, choice, task, started, running, () => stop);
-        if (spent() >= budgetUsd) halt('budget');
+        const seat = seats[index] ?? { botId: parent.bot_id };
+        outcomes[index] = await this.#one(input.threadId, parent, seat, task, started, running, () => stop);
+        if (over()) halt('budget');
       }
     };
     try {
-      await Promise.all(Array.from({ length: Math.min(this.#maxParallel, tasks.length) }, () => worker()));
+      await Promise.all(Array.from({ length: Math.min(parallel, tasks.length) }, () => worker()));
     } finally {
       clearInterval(watch);
       input.signal?.removeEventListener('abort', onAbort);
@@ -202,8 +379,8 @@ export class Delegator {
 
   async #one(
     parentId: string,
-    parent: { title: string; bot_id: string | null },
-    choice: NonNullable<ReturnType<ThreadStore['choice']>>,
+    parent: { title: string },
+    seat: HelperSeat,
     task: DelegateTask,
     started: Started[],
     running: Set<Started>,
@@ -211,9 +388,9 @@ export class Delegator {
   ): Promise<DelegateOutcome> {
     const child = this.#threads.create({
       title: helperTitle(task.title, parent.title),
-      ...(parent.bot_id !== null && { botId: parent.bot_id }),
-      ...(choice.mode !== undefined && { mode: choice.mode }),
-      ...(choice.model !== undefined && { model: choice.model }),
+      ...(seat.botId !== null && { botId: seat.botId }),
+      ...(seat.mode !== undefined && { mode: seat.mode }),
+      ...(seat.model !== undefined && { model: seat.model }),
     });
     const id = this.#newId();
     const at = this.#now().toISOString();

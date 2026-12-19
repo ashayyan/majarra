@@ -33,7 +33,7 @@ describe('chat header menu', () => {
     await user.click(more);
     const menu = screen.getByRole('menu', { name: words.chatMore });
     expect(more).toHaveAttribute('aria-expanded', 'true');
-    expect([...menu.querySelectorAll('[role^="menuitem"]')].map((el) => el.textContent)).toEqual([words.jobStartOpen, words.cmdCode, words.godOpen, words.chatNew]);
+    expect([...menu.querySelectorAll('[role^="menuitem"]')].map((el) => el.textContent)).toEqual([words.jobStartOpen, words.cmdCode, words.godOpen, words.agentsHelpersOpen, words.chatNew]);
     expect(screen.getByText(words.jobStartOpen)).toHaveFocus();
 
     await user.keyboard('{End}');
