@@ -838,17 +838,27 @@ export type {
   LocalMcpView,
 } from './local-mcp.js';
 export {
+  BROWSER_ACT_PROBLEMS,
+  BROWSER_ACTIONS,
   BROWSER_CONTROLS,
   BROWSER_PLACE_MAX,
   BROWSER_STEP_MAX,
+  BROWSER_TAB_ID_MAX,
+  BROWSER_TABS_MAX,
+  BROWSER_TITLE_MAX,
   BROWSER_URL_MAX,
   browserRequestSchemas,
   browserResponseSchemas,
   browserStateSchema,
+  browserTabSchema,
+  type BrowserAction,
+  type BrowserActProblem,
+  type BrowserActResponse,
   type BrowserChannel,
   type BrowserControlState,
   type BrowserPlaceResponse,
   type BrowserState,
+  type BrowserTabView,
 } from './browser.js';
 export {
   PC_APP_INPUT_MAX,

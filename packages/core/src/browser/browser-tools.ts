@@ -1,6 +1,6 @@
 import type { McpToolHints } from '../mcp/client/mcp-client.js';
 import type { BridgeCallContext, BridgeToolResult } from '../mcp/mcp-bridge.js';
-import { BLANK, BrowserRefusedError, type BotBrowser } from './bot-browser.js';
+import { BLANK, BROWSER_TABS_MAX, BrowserRefusedError, type BotBrowser } from './bot-browser.js';
 import type { PageResume } from './page-resume.js';
 import type { ScreenQueue } from './screen-queue.js';
 
@@ -25,14 +25,19 @@ export const BROWSER_TYPE_MAX = 5_000;
 /** Longest step a bot may ask the person to do. */
 export const BROWSER_ASK_MAX = 200;
 
-/** Where the bots' browser comes from (BrowserHost.browser in the app). */
+/**
+ * Where a bot's browser comes from (BotBrowsers in the app). Every bot has its own; a chat with no
+ * bot, or a call from outside any chat, gets the shared one (null).
+ */
 export interface BrowserToolsOptions {
-  readonly browser: () => BotBrowser;
+  readonly browser: (botId: string | null) => BotBrowser;
   /**
-   * P12-C4: the page that was open when the browser last closed, handed over once (BrowserHost in
-   * the app). Absent: resume has nothing to go back to.
+   * P12-C4: the page that was open when that bot's browser last closed, handed over once
+   * (BotBrowsers in the app). Absent: resume has nothing to go back to.
    */
-  readonly lastPage?: () => PageResume | null;
+  readonly lastPage?: (botId: string | null) => PageResume | null;
+  /** The bot a chat belongs to, so its calls reach that bot's browser. Absent: the shared one. */
+  readonly botOf?: (threadId: string) => string | null;
   /**
    * P12-C2: the screen's line. With it, one chat at a time uses the browser and another chat's
    * step waits its turn. Absent: every step runs at once (tests, a single-chat host).
@@ -50,6 +55,7 @@ interface ToolSpec {
 }
 
 const TARGET = { type: 'string', minLength: 1, maxLength: BROWSER_TARGET_MAX, description: 'A CSS selector for the element.' };
+const TAB = { type: 'integer', minimum: 1, description: 'The tab number, as tabs lists it.' };
 
 const TOOLS: Readonly<Record<string, ToolSpec>> = {
   open: {
@@ -64,8 +70,28 @@ const TOOLS: Readonly<Record<string, ToolSpec>> = {
     hints: { readOnly: true, openWorld: true },
   },
   where: {
-    description: "Majarra's browser: the address open now and who has control (you, the person, or stopped).",
+    description: "Majarra's browser: the address open now, its title, and who has control (you, the person, or stopped).",
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    hints: { readOnly: true },
+  },
+  tabs: {
+    description: `Majarra's browser: the tabs open in your own browser, with the one you act on now. You keep up to ${BROWSER_TABS_MAX}.`,
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    hints: { readOnly: true },
+  },
+  new_tab: {
+    description: "Majarra's browser: open a web page in a new tab of your own browser; you act on that tab from then on. https and public addresses only.",
+    inputSchema: { type: 'object', properties: { url: { type: 'string', minLength: 1, maxLength: 2048 } }, required: ['url'], additionalProperties: false },
+    hints: { readOnly: true, openWorld: true },
+  },
+  switch_tab: {
+    description: "Majarra's browser: act on another of your tabs from now on. The person sees that tab.",
+    inputSchema: { type: 'object', properties: { tab: TAB }, required: ['tab'], additionalProperties: false },
+    hints: { readOnly: true },
+  },
+  close_tab: {
+    description: "Majarra's browser: close one of your tabs.",
+    inputSchema: { type: 'object', properties: { tab: TAB }, required: ['tab'], additionalProperties: false },
     hints: { readOnly: true },
   },
   click: {
@@ -121,14 +147,27 @@ export function untrustedPageText(url: string, text: string): string {
 }
 
 export class BrowserTools {
-  readonly #browser: () => BotBrowser;
-  readonly #lastPage: (() => PageResume | null) | undefined;
+  readonly #browser: (botId: string | null) => BotBrowser;
+  readonly #lastPage: ((botId: string | null) => PageResume | null) | undefined;
+  readonly #botOf: ((threadId: string) => string | null) | undefined;
   readonly #screen: ScreenQueue | undefined;
 
   constructor(options: BrowserToolsOptions) {
     this.#browser = options.browser;
     this.#lastPage = options.lastPage;
+    this.#botOf = options.botOf;
     this.#screen = options.screen;
+  }
+
+  /** Whose browser a call reaches: the chat's bot, or the shared one. */
+  #owner(context?: BridgeCallContext): string | null {
+    const threadId = context?.threadId;
+    if (threadId === undefined || this.#botOf === undefined) return null;
+    try {
+      return this.#botOf(threadId);
+    } catch {
+      return null;
+    }
   }
 
   /** The browser's tools as the bridge lists them. */
@@ -155,9 +194,10 @@ export class BrowserTools {
     if (!this.owns(name)) return failed('Majarra has no such browser tool.');
     if (signal?.aborted) return failed('The call was cancelled.');
     const tool = name.slice(BROWSER_TOOL_PREFIX.length);
+    const owner = this.#owner(context);
     try {
-      if (this.#screen === undefined) return await this.#run(tool, args);
-      const done = await this.#screen.run(context?.threadId ?? NO_CHAT, () => this.#run(tool, args), signal);
+      if (this.#screen === undefined) return await this.#told(owner, tool, args);
+      const done = await this.#screen.run(context?.threadId ?? NO_CHAT, () => this.#told(owner, tool, args), signal);
       if (done.ok) return done.value;
       if (signal?.aborted) return failed('The call was cancelled.');
       const line = done.ahead === 0 ? '' : done.ahead === 1 ? ' 1 more chat waits ahead of this one.' : ` ${done.ahead} more chats wait ahead of this one.`;
@@ -170,8 +210,20 @@ export class BrowserTools {
     }
   }
 
-  async #run(tool: string, args: Readonly<Record<string, unknown>>): Promise<Result> {
-    const browser = this.#browser();
+  /** Run the step; the first step after the person hands back also says what they changed. */
+  async #told(owner: string | null, tool: string, args: Readonly<Record<string, unknown>>): Promise<Result> {
+    const browser = this.#browser(owner);
+    const note = browser.control === 'bot' ? browser.takeHandBackNote() : null;
+    try {
+      const result = await this.#run(browser, owner, tool, args);
+      return note === null ? result : { ...result, text: `${note}\n\n${result.text}` };
+    } catch (error) {
+      if (note !== null && error instanceof BrowserRefusedError) return failed(`${note}\n\n${error.message}`);
+      throw error;
+    }
+  }
+
+  async #run(browser: BotBrowser, owner: string | null, tool: string, args: Readonly<Record<string, unknown>>): Promise<Result> {
     switch (tool) {
       case 'open': {
         const url = stringArg(args, 'url', 2048);
@@ -184,7 +236,9 @@ export class BrowserTools {
         return ok(untrustedPageText(browser.url, text));
       }
       case 'where': {
-        const where = browser.url === BLANK ? 'No page is open.' : `The page open now is ${browser.url}.`;
+        const title = browser.title;
+        const titled = title === '' ? '' : ` (titled "${title}")`;
+        const where = browser.url === BLANK ? 'No page is open.' : `The page open now is ${browser.url}${titled}.`;
         const who =
           browser.control === 'person'
             ? `The person has control${browser.step !== null ? ` for: ${browser.step}` : ''}. Wait until they hand back.`
@@ -192,6 +246,29 @@ export class BrowserTools {
               ? 'The browser was stopped.'
               : 'You have control.';
         return ok(`${where} ${who}`);
+      }
+      case 'tabs': {
+        const tabs = browser.tabs();
+        if (tabs.length === 0) return ok('No tab is open.');
+        const lines = tabs.map((t) => `${t.id}. ${t.url === BLANK ? 'empty tab' : t.url}${t.title === '' ? '' : ` (${t.title})`}${t.active ? ' [you act on this one]' : ''}`);
+        return ok(`Your tabs (${tabs.length} of ${BROWSER_TABS_MAX}):\n${lines.join('\n')}`);
+      }
+      case 'new_tab': {
+        const url = stringArg(args, 'url', 2048);
+        if (url === null) return failed('Give the address to open as url.');
+        await browser.newTab(url);
+        return ok(`Opened ${browser.url} in a new tab.`);
+      }
+      case 'switch_tab':
+      case 'close_tab': {
+        const tab = args.tab;
+        if (typeof tab !== 'number' || !Number.isInteger(tab) || tab < 1) return failed('Give the tab number as tab, as tabs lists it.');
+        if (tool === 'switch_tab') {
+          browser.switchTab(tab);
+          return ok(`Now on tab ${tab}: ${browser.url}.`);
+        }
+        await browser.closeTab(tab);
+        return ok(`Closed tab ${tab}.`);
       }
       case 'click': {
         const target = stringArg(args, 'target', BROWSER_TARGET_MAX);
@@ -207,7 +284,7 @@ export class BrowserTools {
         return ok(`Typed ${text.length} characters.`);
       }
       case 'resume': {
-        const page = this.#lastPage?.() ?? null;
+        const page = this.#lastPage?.(owner) ?? null;
         if (page === null) return failed('There is no earlier page to go back to.');
         const { filled, skipped } = await browser.restore(page);
         const left = skipped > 0 ? ` ${skipped} could not be filled again and were left empty.` : '';
