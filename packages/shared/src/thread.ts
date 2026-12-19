@@ -34,7 +34,7 @@ import type { DevinHealthState, DevinView } from './devin.js';
 import type { AccountSettings, AccountView, AccountsChatResponse, AccountsListResponse, AccountsSignInResponse, AccountsCheckSignInResponse } from './accounts.js';
 import type { TrophiesEquipResponse, TrophiesSeenResponse, TrophyState } from './trophies.js';
 import type { MeetingsGetResponse, MeetingsSeriesResponse, MeetingsSummaryResponse } from './meetings.js';
-import type { BrowserPlaceResponse, BrowserState } from './browser.js';
+import type { BrowserActResponse, BrowserPlaceResponse, BrowserState } from './browser.js';
 import type { BotPcAppsView, PcState } from './pc.js';
 import type { GodModeState } from './god-mode.js';
 import type { DeepLinkPayload } from './deep-link.js';
@@ -450,6 +450,8 @@ export interface IpcResponses extends ModelTeamResponses {
   'browser.handBack': BrowserState;
   'browser.close': BrowserState;
   'browser.place': BrowserPlaceResponse;
+  'browser.act': BrowserActResponse;
+  'browser.clear': BrowserState;
   'pc.get': PcState;
   'pc.apps': BotPcAppsView;
   'pc.setApps': BotPcAppsView;

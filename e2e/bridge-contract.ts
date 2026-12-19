@@ -272,6 +272,8 @@ export const EXPECTED_CHANNELS: readonly string[] = [
   'browser.handBack',
   'browser.close',
   'browser.place',
+  'browser.act',
+  'browser.clear',
   'pc.get',
   'pc.apps',
   'pc.setApps',

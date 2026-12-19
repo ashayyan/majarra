@@ -262,6 +262,8 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'browser.handBack',
   'browser.close',
   'browser.place',
+  'browser.act',
+  'browser.clear',
   'pc.get',
   'pc.apps',
   'pc.setApps',
@@ -1056,16 +1058,20 @@ export interface BridgeRequests {
   'meetings.forget': { id: string };
   /** Forget a whole series. Resolves { forgotten: number }. */
   'meetings.forgetSeries': { series: string };
-  /** Majarra's own browser (P11-B9). Resolves BrowserView. */
-  'browser.get': Record<string, never>;
-  /** The person takes control; the bots wait. Resolves BrowserView. */
-  'browser.takeControl': Record<string, never>;
+  /** A bot's own browser (P11-B9); botId null or absent is the shared one. Resolves BrowserView. */
+  'browser.get': BrowserRef;
+  /** The person takes control; that bot waits. Resolves BrowserView. */
+  'browser.takeControl': BrowserRef;
   /** The person hands back; the bot resumes on the same page. Resolves BrowserView. */
-  'browser.handBack': Record<string, never>;
-  /** Close the browser. Resolves BrowserView. */
-  'browser.close': Record<string, never>;
-  /** Where the view sits in the window, in CSS pixels, or hidden. Resolves { placed }. */
-  'browser.place': { visible: boolean; x: number; y: number; width: number; height: number };
+  'browser.handBack': BrowserRef;
+  /** Close that bot's pages; its sign-ins stay. Resolves BrowserView. */
+  'browser.close': BrowserRef;
+  /** Where that bot's view sits in the window, in CSS pixels, or hidden. Resolves { placed }. */
+  'browser.place': BrowserRef & { visible: boolean; x: number; y: number; width: number; height: number };
+  /** The person, holding control: back, forward, reload, paste, an address or a tab. Resolves BrowserActView. */
+  'browser.act': BrowserRef & { action: BrowserAction; url?: string; tabId?: number };
+  /** Close that bot's pages and forget its cookies and sign-ins. Resolves BrowserView. */
+  'browser.clear': BrowserRef;
   /** Control of the PC (P11-B10). Resolves PcView. */
   'pc.get': Record<string, never>;
   /** The apps one bot may use. Resolves BotPcApps. */
@@ -1298,12 +1304,42 @@ export type BrowserControl = (typeof BROWSER_CONTROLS)[number];
 export const BROWSER_URL_MAX = 2048;
 export const BROWSER_STEP_MAX = 200;
 export const BROWSER_PLACE_MAX = 10_000;
+export const BROWSER_TITLE_MAX = 300;
+export const BROWSER_TABS_MAX = 8;
+export const BROWSER_TAB_ID_MAX = 1_000_000;
+export const BROWSER_ACTIONS = Object.freeze(['back', 'forward', 'reload', 'paste', 'go', 'newTab', 'switchTab', 'closeTab'] as const);
+export type BrowserAction = (typeof BROWSER_ACTIONS)[number];
+export const BROWSER_ACT_PROBLEMS = Object.freeze(['not-in-control', 'address', 'tab-limit', 'unknown-tab', 'closed'] as const);
+export type BrowserActProblem = (typeof BROWSER_ACT_PROBLEMS)[number];
+
+/** Whose browser: a bot's id, or null (or absent) for the shared one. */
+export interface BrowserRef {
+  botId?: string | null;
+}
+
+export interface BrowserTabView {
+  id: number;
+  url: string;
+  title: string;
+  active: boolean;
+}
 
 export interface BrowserView {
   open: boolean;
   url: string;
   control: BrowserControl;
   step: string | null;
+  botId: string | null;
+  title: string;
+  tabs: BrowserTabView[];
+  canGoBack: boolean;
+  canGoForward: boolean;
+}
+
+export interface BrowserActView {
+  done: boolean;
+  problem: BrowserActProblem | null;
+  view: BrowserView;
 }
 
 /** Mirrors packages/shared/src/phone.ts (P11-B2). */

@@ -98,3 +98,24 @@ export function createBotSessions(target: BotSessionTarget): BotSessions {
     },
   };
 }
+
+/**
+ * Every bot has a browser partition of its own; the sign-ins list reads them all as one jar. A
+ * sign-out removes the site from every bot's browser; signing out of everything clears them all.
+ */
+export function combinedSessionTarget(targets: () => readonly BotSessionTarget[]): BotSessionTarget {
+  return {
+    cookies: {
+      async get(filter) {
+        const all = await Promise.all(targets().map((t) => t.cookies.get(filter).catch((): JarCookie[] => [])));
+        return all.flat();
+      },
+      async remove(url, name) {
+        await Promise.all(targets().map((t) => t.cookies.remove(url, name).catch(() => undefined)));
+      },
+    },
+    async clearStorageData(options) {
+      await Promise.all(targets().map((t) => t.clearStorageData(options).catch(() => undefined)));
+    },
+  };
+}

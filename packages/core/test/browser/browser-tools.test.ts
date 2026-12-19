@@ -65,10 +65,14 @@ function setup(redirects: Record<string, string> = {}) {
 }
 
 describe('BrowserTools', () => {
-  it('lists six tools under a prefix no connected app can make', async () => {
+  it('lists its tools under a prefix no connected app can make', async () => {
     const { tools } = setup();
     const names = (await tools.list()).map((t) => t.name);
-    expect(names).toEqual(['open', 'read', 'where', 'click', 'type', 'resume', 'ask_person'].map((n) => `${BROWSER_TOOL_PREFIX}${n}`));
+    expect(names).toEqual(
+      ['open', 'read', 'where', 'tabs', 'new_tab', 'switch_tab', 'close_tab', 'click', 'type', 'resume', 'ask_person'].map(
+        (n) => `${BROWSER_TOOL_PREFIX}${n}`,
+      ),
+    );
     // An app's part of a name is lower-case letters and digits only, never an underscore.
     for (const n of names) expect(connectorTool(`mcp__majarra__${n}`)?.server).toBe('majarra');
     for (const t of await tools.list()) expect(t.inputSchema).toMatchObject({ type: 'object', additionalProperties: false });
@@ -139,9 +143,16 @@ describe('BrowserTools', () => {
     });
     expect((await call('where')).text).toBe('The page open now is https://shop.example/. The person has control for: Sign in with your password. Wait until they hand back.');
     const r = await call('click', { target: '#go' });
-    expect(r).toEqual({ text: 'The person has control of the browser right now. Wait until they hand it back.', isError: true });
+    expect(r).toEqual({
+      text: 'The person has control of your browser right now, so nothing was done. Wait until they hand it back, then check where you are.',
+      isError: true,
+    });
     browser()?.handBack();
-    expect((await call('click', { target: '#go' })).isError).toBe(false);
+    const after = await call('click', { target: '#go' });
+    expect(after.isError).toBe(false);
+    // The first step after the hand-back says what the person left, once.
+    expect(after.text).toMatch(/^The person handed control back on the same page\. The page open now is https:\/\/shop\.example\/\./);
+    expect((await call('where')).text).toBe('The page open now is https://shop.example/. You have control.');
   });
 
   it('opens a fresh browser after a stop', async () => {
@@ -256,7 +267,7 @@ describe('withBrowserTools', () => {
   it('still offers the browser when the apps cannot be listed', async () => {
     const { tools } = setup();
     const names = (await withBrowserTools(apps([], true), tools).list()).map((t) => t.name);
-    expect(names).toHaveLength(7);
+    expect(names).toHaveLength(11);
   });
 
   it('is exported from the package', () => {

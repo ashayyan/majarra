@@ -1462,7 +1462,7 @@ export function ChatView({
       {terminalOpen && state.threadId && !room && code.worktree && (
         <TerminalPanel key={state.threadId} bridge={bridge} threadId={state.threadId} onClose={() => setTerminalOpen(false)} />
       )}
-      <BrowserPanel bridge={bridge} />
+      <BrowserPanel bridge={bridge} botId={room ? null : skillBotId} />
 
       {state.load === 'error' && (
         <SuhailNote

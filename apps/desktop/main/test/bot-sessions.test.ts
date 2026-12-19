@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { cookieHost, createBotSessions, siteOf, type BotSessionTarget, type JarCookie } from '../src/bot-sessions.js';
+import { combinedSessionTarget, cookieHost, createBotSessions, siteOf, type BotSessionTarget, type JarCookie } from '../src/bot-sessions.js';
 
 // P12-M1: the bots' browser keeps sign-ins; the person sees which sites and can sign it out.
 function jar(cookies: JarCookie[]) {
@@ -80,5 +80,38 @@ describe('P12-M1 sites the bots are signed in to', () => {
     expect(await sessions.signOutAll()).toEqual({ removed: 5 });
     expect(target.clearStorageData).toHaveBeenCalledWith();
     expect(await sessions.list()).toEqual({ sites: [] });
+  });
+});
+
+describe("every bot's own browser in one sign-ins list", () => {
+  it('lists the sites of every bot partition, and signs a site out of all of them', async () => {
+    const a = jar([{ domain: '.github.com', name: 'logged_in', path: '/' }]);
+    const b = jar([
+      { domain: 'github.com', name: 'user_session', path: '/' },
+      { domain: 'www.noon.com', name: 'n' },
+    ]);
+    const sessions = createBotSessions(combinedSessionTarget(() => [a.target, b.target]));
+    expect(await sessions.list()).toEqual({
+      sites: [
+        { site: 'github.com', cookies: 2 },
+        { site: 'noon.com', cookies: 1 },
+      ],
+    });
+    expect(await sessions.signOut('github.com')).toEqual({ removed: 2 });
+    expect(a.live).toEqual([]);
+    expect(b.live.map((c) => c.name)).toEqual(['n']);
+    expect(await sessions.signOutAll()).toEqual({ removed: 1 });
+    expect(b.live).toEqual([]);
+  });
+
+  it('one partition failing to read does not hide the others', async () => {
+    const a = jar([{ domain: 'github.com', name: 'x' }]);
+    const broken: BotSessionTarget = {
+      cookies: { get: async () => Promise.reject(new Error('gone')), remove: async () => undefined },
+      clearStorageData: async () => Promise.reject(new Error('gone')),
+    };
+    const sessions = createBotSessions(combinedSessionTarget(() => [broken, a.target]));
+    expect((await sessions.list()).sites).toEqual([{ site: 'github.com', cookies: 1 }]);
+    await expect(sessions.signOutAll()).resolves.toEqual({ removed: 1 });
   });
 });

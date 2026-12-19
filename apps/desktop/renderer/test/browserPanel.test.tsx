@@ -1,7 +1,8 @@
 /**
- * P11-B9: Majarra's own browser in the chat. The panel shows only while a page is open, reports
- * where the page should be drawn, and passes control to and from the person; it never sends an
- * address or input for the page.
+ * P11-B9: a bot's own browser in its chat. The panel shows only while a page is open, reports
+ * where the page should be drawn, shows who drives and the tabs, and passes control to and from
+ * the person. Only while the person holds control does it send an address or a tab step, and main
+ * judges it.
  */
 import { Profiler } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
@@ -27,13 +28,24 @@ function recording(bridge: MajarraBridge) {
   return { wrapped, calls };
 }
 
-const OPEN: BrowserView = { open: true, url: 'https://shop.example.com/cart', control: 'bot', step: null };
+const BOT = '0b5f3a52-6f0e-4b5c-9a7e-1c2d3e4f5a6b';
+const OPEN: BrowserView = {
+  open: true,
+  url: 'https://shop.example.com/cart',
+  control: 'bot',
+  step: null,
+  botId: BOT,
+  title: 'Your cart',
+  tabs: [{ id: 1, url: 'https://shop.example.com/cart', title: 'Your cart', active: true }],
+  canGoBack: false,
+  canGoForward: false,
+};
 
-function show(browser?: BrowserView, locale: Locale = 'en') {
+function show(browser?: BrowserView, locale: Locale = 'en', botId: string | null = BOT) {
   const bridge = createMockBridge(browser ? { browser } : {});
   const view = render(
     <I18nProvider locale={locale}>
-      <BrowserPanel bridge={bridge} />
+      <BrowserPanel bridge={bridge} botId={botId} />
     </I18nProvider>,
   );
   return { bridge, ...view };
@@ -60,6 +72,10 @@ describe('readBrowserView', () => {
     expect(readBrowserView({ ...OPEN, control: 'admin' })).toBeNull();
     expect(readBrowserView({ ...OPEN, url: 'x'.repeat(3000) })).toBeNull();
     expect(readBrowserView({ ...OPEN, step: 5 })).toBeNull();
+    expect(readBrowserView({ ...OPEN, botId: 'not-a-bot' })).toBeNull();
+    expect(readBrowserView({ ...OPEN, tabs: Array.from({ length: 9 }, (_, i) => ({ id: i + 1, url: '', title: '', active: false })) })).toBeNull();
+    expect(readBrowserView({ ...OPEN, tabs: [{ id: 1, url: '', title: '', active: true, extra: 1 }] })).toBeNull();
+    expect(readBrowserView({ ...OPEN, botId: null })).toMatchObject({ botId: null });
     expect(readBrowserView(null)).toBeNull();
   });
 });
@@ -78,12 +94,20 @@ describe('BrowserPanel', () => {
     expect(container.innerHTML).toBe('');
   });
 
-  it('shows the page address and that a bot has it, and places the view', async () => {
+  it('shows the page address, its tabs and that the bot drives, and places the view', async () => {
     const { bridge } = show(OPEN);
     await settle();
     expect(screen.getByRole('region', { name: en.browserTitle })).toBeTruthy();
-    expect(screen.getByText('https://shop.example.com/cart')).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: en.botBrowserAddress })).toHaveValue('https://shop.example.com/cart');
+    expect(screen.getByRole('textbox', { name: en.botBrowserAddress })).toHaveAttribute('readonly');
+    expect(screen.getByRole('tab', { name: 'Your cart' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText(en.botBrowserDriving)).toBeTruthy();
+    expect(screen.getByText(en.botBrowserOwn)).toBeTruthy();
     expect(screen.getByRole('status').textContent).toContain(en.browserBotHas);
+    // While the bot drives, the person's bar does nothing.
+    expect(screen.getByRole('button', { name: en.botBrowserBack })).toBeDisabled();
+    expect(screen.getByRole('tab', { name: 'Your cart' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: en.botBrowserPaste })).toBeNull();
     expect(bridge.browserPlace()).toMatchObject({ visible: true });
   });
 
@@ -94,20 +118,102 @@ describe('BrowserPanel', () => {
     await settle();
     expect(bridge.browserState().control).toBe('person');
     expect(screen.getByRole('status').textContent).toContain(en.browserPersonHas);
+    expect(screen.getByText(en.botBrowserYouHave)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: en.browserHandBack }));
     await settle();
     expect(bridge.browserState().control).toBe('bot');
     expect(screen.getByRole('button', { name: en.browserTakeControl })).toBeTruthy();
   });
 
-  it('close hides the panel and the view', async () => {
+  it('hiding the panel hides the view but keeps the browser open, and shows it again', async () => {
+    const { bridge } = show(OPEN);
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: en.botBrowserHide }));
+    await settle();
+    expect(bridge.browserState().open).toBe(true);
+    expect(bridge.browserPlace()).toMatchObject({ visible: false });
+    expect(screen.getByText(en.botBrowserHidden)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: en.botBrowserShow }));
+    await settle();
+    expect(bridge.browserPlace()).toMatchObject({ visible: true });
+  });
+
+  it('clears the browser only after the person says yes', async () => {
     const { bridge, container } = show(OPEN);
     await settle();
-    fireEvent.click(screen.getByRole('button', { name: en.browserClose }));
+    fireEvent.click(screen.getByRole('button', { name: en.botBrowserClear }));
+    fireEvent.click(screen.getByRole('button', { name: en.botBrowserClearNo }));
+    expect(bridge.browserState().open).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: en.botBrowserClear }));
+    fireEvent.click(screen.getByRole('button', { name: en.botBrowserClearYes }));
     await settle();
     expect(bridge.browserState().open).toBe(false);
     expect(container.innerHTML).toBe('');
     expect(bridge.browserPlace()).toMatchObject({ visible: false });
+  });
+
+  it('in the person\'s control: opens an address, opens, switches and closes tabs, and pastes', async () => {
+    const { wrapped, calls } = recording(createMockBridge({ browser: { ...OPEN, control: 'person', step: 'Sign in' } }));
+    render(
+      <I18nProvider locale="en">
+        <BrowserPanel bridge={wrapped} botId={BOT} />
+      </I18nProvider>,
+    );
+    await settle();
+    const address = screen.getByRole('textbox', { name: en.botBrowserAddress });
+    expect(address).not.toHaveAttribute('readonly');
+    fireEvent.focus(address);
+    fireEvent.change(address, { target: { value: 'http://plain.example/' } });
+    fireEvent.click(screen.getByRole('button', { name: en.botBrowserGo }));
+    await settle();
+    expect(screen.getByRole('alert').textContent).toBe(en.botBrowserBadAddress);
+    fireEvent.change(address, { target: { value: 'https://shop.example.com/login' } });
+    fireEvent.click(screen.getByRole('button', { name: en.botBrowserGo }));
+    await settle();
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: en.botBrowserNewTab }));
+    await settle();
+    expect(screen.getAllByRole('tab')).toHaveLength(2);
+    expect(screen.getByRole('tab', { name: en.botBrowserEmptyTab })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByRole('tab', { name: 'Your cart' }));
+    await settle();
+    expect(screen.getByRole('tab', { name: 'Your cart' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getAllByRole('button', { name: en.botBrowserCloseTab })[1] as HTMLElement);
+    await settle();
+    expect(screen.getAllByRole('tab')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: en.botBrowserPaste }));
+    await settle();
+    const acts = calls.filter(([c]) => c === 'browser.act').map(([, p]) => p);
+    expect(acts).toEqual([
+      { botId: BOT, action: 'go', url: 'http://plain.example/' },
+      { botId: BOT, action: 'go', url: 'https://shop.example.com/login' },
+      { botId: BOT, action: 'newTab' },
+      { botId: BOT, action: 'switchTab', tabId: 1 },
+      { botId: BOT, action: 'closeTab', tabId: 2 },
+      { botId: BOT, action: 'paste' },
+    ]);
+  });
+
+  it('says when the tabs are full', async () => {
+    const tabs = Array.from({ length: 8 }, (_, i) => ({ id: i + 1, url: `https://s${i}.example/`, title: `Site ${i}`, active: i === 0 }));
+    show({ ...OPEN, control: 'person', tabs });
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: en.botBrowserNewTab }));
+    await settle();
+    expect(screen.getByRole('alert').textContent).toBe(en.botBrowserTabLimit);
+    expect(screen.getAllByRole('tab')).toHaveLength(8);
+  });
+
+  it('shows the shared browser for a chat with no bot, and names no bot in its calls', async () => {
+    const { wrapped, calls } = recording(createMockBridge({ browser: { ...OPEN, botId: null } }));
+    render(
+      <I18nProvider locale="en">
+        <BrowserPanel bridge={wrapped} />
+      </I18nProvider>,
+    );
+    await settle();
+    expect(screen.getByText(en.botBrowserShared)).toBeTruthy();
+    for (const [channel, payload] of calls) if (channel === 'browser.get') expect(payload).toEqual({});
   });
 
   it('keeps reading the browser while shown, so a page the bot opens later appears', async () => {
@@ -141,7 +247,7 @@ describe('BrowserPanel', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(BROWSER_POLL_MS);
     });
-    expect(screen.getByText(OPEN.url)).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: en.botBrowserAddress })).toHaveValue(OPEN.url);
     const before = commits;
     await act(async () => {
       await vi.advanceTimersByTimeAsync(BROWSER_POLL_MS * 3);
@@ -158,11 +264,11 @@ describe('BrowserPanel', () => {
     expect(screen.getByRole('button', { name: ar.browserHandBack })).toBeTruthy();
   });
 
-  it('every browser call it makes carries no address or input', async () => {
+  it('while the bot drives, every call names only the bot: no address or input', async () => {
     const { wrapped, calls } = recording(createMockBridge({ browser: OPEN }));
     render(
       <I18nProvider locale="en">
-        <BrowserPanel bridge={wrapped} />
+        <BrowserPanel bridge={wrapped} botId={BOT} />
       </I18nProvider>,
     );
     await settle();
@@ -170,8 +276,8 @@ describe('BrowserPanel', () => {
     await settle();
     expect(calls.length).toBeGreaterThan(2);
     for (const [channel, payload] of calls) {
-      if (channel === 'browser.place') expect(Object.keys(payload as object).sort()).toEqual(['height', 'visible', 'width', 'x', 'y']);
-      else expect(payload).toEqual({});
+      if (channel === 'browser.place') expect(Object.keys(payload as object).sort()).toEqual(['botId', 'height', 'visible', 'width', 'x', 'y']);
+      else expect(payload).toEqual({ botId: BOT });
     }
   });
 });

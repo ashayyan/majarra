@@ -338,6 +338,8 @@ describe('mock bridge', () => {
       'browser.handBack',
       'browser.close',
       'browser.place',
+      'browser.act',
+      'browser.clear',
       'pc.get',
       'pc.apps',
       'pc.setApps',
