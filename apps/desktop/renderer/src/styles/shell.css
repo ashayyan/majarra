@@ -192,6 +192,16 @@
   font-size: 14px;
 }
 
+/* The magnifier shows only where the label is visually hidden (compact and narrow). */
+.btn-palette-icon {
+  display: none;
+}
+
+.shell--compact .btn-palette-icon,
+.shell--narrow .btn-palette-icon {
+  display: inline-block;
+}
+
 .btn-palette[aria-disabled='true'] {
   color: var(--sand);
 }
@@ -828,15 +838,16 @@
 }
 
 /* Narrow: the title bar fits one row — Stop all becomes a glyph, the palette loses its
-   keycaps (no keyboard on touch), and the dev sample chip stays out of the way. */
-.shell--narrow .btn-stop-label,
+   keycaps (no keyboard on touch), and the dev sample chip stays out of the way. Stop all's
+   words stay in the accessibility tree (below), so the kill switch keeps its name. */
 .shell--narrow .btn-palette .keys,
 .shell--narrow .brand-sample {
   display: none;
 }
 
 .shell--narrow .brand-ar,
-.shell--narrow .kpi-today-label {
+.shell--narrow .kpi-today-label,
+.shell--narrow .btn-stop-label {
   position: absolute;
   inline-size: 1px;
   block-size: 1px;

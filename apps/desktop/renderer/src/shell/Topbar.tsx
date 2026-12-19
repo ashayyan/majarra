@@ -96,6 +96,8 @@ function PaletteButton({ open, onOpen }: { open: boolean; onOpen: () => void }) 
       aria-keyshortcuts={SHORTCUTS.palette.aria}
       onClick={onOpen}
     >
+      {/* Below wide the label is read only by screen readers, so the icon keeps the chip from looking empty. */}
+      <LineIcon name="search" className="btn-palette-icon" />
       <span className="btn-palette-label">{t('paletteOpen')}</span>
       <Keys keys={SHORTCUTS.palette.keys} />
     </button>
