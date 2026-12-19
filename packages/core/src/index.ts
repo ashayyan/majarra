@@ -707,7 +707,11 @@ export {
   type BrowserDriver,
   type BrowserLogEntry,
   type BrowserRefusal,
+  type BrowserTab,
+  type BrowserTabsDriver,
+  BROWSER_TABS_MAX,
 } from './browser/bot-browser.js';
+export { BOT_PARTITION_PREFIX, botPartition, isBotIdForPartition, isBotPartition } from './browser/bot-partitions.js';
 export {
   RESUME_FIELDS_MAX,
   RESUME_TEXT_MAX,

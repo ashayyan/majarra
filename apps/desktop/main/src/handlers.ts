@@ -139,6 +139,8 @@ import {
   type ConnectionView,
   catalogueEntryViewSchema,
   type CatalogueEntryView,
+  type BrowserAction,
+  type BrowserActProblem,
   type BrowserState,
   type PcState,
   type GodModeState,
@@ -2174,19 +2176,48 @@ function askBarHandlers(
   };
 }
 
-/** Majarra's own browser for the window (P11-B9); main's BrowserHost fits it. */
+/**
+ * Majarra's own browser, one per bot (P11-B9); main's BotBrowsers fits it. A null bot is the shared
+ * browser of chats with no bot.
+ */
 export interface BrowserForIpc {
-  state(): BrowserState;
-  takeControl(): BrowserState;
-  handBack(): BrowserState;
-  close(): Promise<BrowserState>;
-  place(place: { visible: boolean; x: number; y: number; width: number; height: number }): boolean;
+  state(botId: string | null): BrowserState;
+  takeControl(botId: string | null): BrowserState;
+  handBack(botId: string | null): BrowserState;
+  close(botId: string | null): Promise<BrowserState>;
+  place(botId: string | null, place: { visible: boolean; x: number; y: number; width: number; height: number }): boolean;
+  act(
+    botId: string | null,
+    action: BrowserAction,
+    input: { url?: string; tabId?: number },
+  ): Promise<{ done: boolean; problem: BrowserActProblem | null; view: BrowserState }>;
+  clear(botId: string | null): Promise<BrowserState>;
+  /** A deleted bot's browser goes with it. */
+  forgetBot(botId: string): Promise<void>;
 }
+
+/** bot.delete, then the bot's browser is cleared. A failed clear never fails the delete. */
+function forgettingBrowser(del: IpcHandlers['bot.delete'], browser: BrowserForIpc): IpcHandlers['bot.delete'] {
+  return async (input) => {
+    const result = await del(input);
+    await browser.forgetBot(input.botId).catch(() => undefined);
+    return result;
+  };
+}
+
+type BrowserIpcChannel =
+  | 'browser.get'
+  | 'browser.takeControl'
+  | 'browser.handBack'
+  | 'browser.close'
+  | 'browser.place'
+  | 'browser.act'
+  | 'browser.clear';
 
 function browserHandlers(
   browser: BrowserForIpc | undefined,
   notYet: (channel: string) => () => Promise<never>,
-): Pick<IpcHandlers, 'browser.get' | 'browser.takeControl' | 'browser.handBack' | 'browser.close' | 'browser.place'> {
+): Pick<IpcHandlers, BrowserIpcChannel> {
   if (!browser) {
     return {
       'browser.get': notYet('browser.get'),
@@ -2194,14 +2225,22 @@ function browserHandlers(
       'browser.handBack': notYet('browser.handBack'),
       'browser.close': notYet('browser.close'),
       'browser.place': notYet('browser.place'),
+      'browser.act': notYet('browser.act'),
+      'browser.clear': notYet('browser.clear'),
     };
   }
+  const bot = (input: { botId?: string | null | undefined }): string | null => input.botId ?? null;
   return {
-    'browser.get': async () => browser.state(),
-    'browser.takeControl': async () => browser.takeControl(),
-    'browser.handBack': async () => browser.handBack(),
-    'browser.close': async () => browser.close(),
-    'browser.place': async ({ visible, x, y, width, height }) => ({ placed: browser.place({ visible, x, y, width, height }) }),
+    'browser.get': async (input) => browser.state(bot(input)),
+    'browser.takeControl': async (input) => browser.takeControl(bot(input)),
+    'browser.handBack': async (input) => browser.handBack(bot(input)),
+    'browser.close': async (input) => browser.close(bot(input)),
+    'browser.place': async ({ visible, x, y, width, height, ...input }) => ({
+      placed: browser.place(bot(input), { visible, x, y, width, height }),
+    }),
+    'browser.act': async ({ action, url, tabId, ...input }) =>
+      browser.act(bot(input), action, { ...(url !== undefined && { url }), ...(tabId !== undefined && { tabId }) }),
+    'browser.clear': async (input) => browser.clear(bot(input)),
   };
 }
 
@@ -2869,6 +2908,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       }
     : { 'brief.get': notYet('brief.get'), 'brief.set': notYet('brief.set'), 'brief.now': notYet('brief.now') };
   const bot = botHandlers(ctx.bots, ctx.orchestrator, ctx.audit, notYet, ctx.askSmallModel ?? null, ctx.installedEngines);
+  // A deleted bot's own browser goes with it: its pages, cookies and sign-ins.
+  if (ctx.bots && ctx.browser) bot['bot.delete'] = forgettingBrowser(bot['bot.delete'], ctx.browser);
   const botPack = botPackHandlers(ctx.bots, ctx.audit, notYet, ctx.knownSecrets ?? (() => []), ctx.checkedPackKeys ?? []);
   const room = roomHandlers(ctx.rooms, ctx.audit, notYet);
   const audit = auditHandlers(ctx.audit, ctx.saveAuditCopy, ctx.now ?? (() => new Date()), notYet);

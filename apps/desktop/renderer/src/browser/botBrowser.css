@@ -1,0 +1,123 @@
+/* A bot's own browser: who drives, its tabs, and the person's bar while they hold control. */
+.bb-head {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--s-3);
+}
+
+.bb-head-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.bb-whose,
+.bb-hidden-note {
+  margin: 0;
+  font: 400 12px/1.4 var(--f-body);
+  color: var(--muted);
+}
+
+.bb-badge {
+  flex: none;
+  padding-block: 2px;
+  padding-inline: var(--s-2);
+  border-radius: var(--radius-s);
+  border: 1px solid var(--line);
+  font: 600 12px/1.4 var(--f-body);
+  color: var(--sky);
+}
+
+.bb-badge[data-control='person'] {
+  color: var(--gold);
+  border-color: var(--gold);
+}
+
+.bb-quiet {
+  background: transparent;
+  color: var(--muted);
+}
+
+.bb-tabs {
+  display: flex;
+  gap: var(--s-1);
+  overflow-x: auto;
+  min-inline-size: 0;
+}
+
+.bb-tab {
+  display: flex;
+  align-items: center;
+  flex: 0 1 180px;
+  min-inline-size: 72px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--surface);
+}
+
+.bb-tab[data-active='true'] {
+  border-color: var(--canopus);
+  background: var(--night);
+}
+
+.bb-tab > button[role='tab'] {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: start;
+  background: transparent;
+  border: 0;
+  color: inherit;
+}
+
+.bb-tab-close,
+.bb-tab-new {
+  flex: none;
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+}
+
+.bb-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  min-inline-size: 0;
+}
+
+.bb-url {
+  flex: 1;
+  min-inline-size: 0;
+  block-size: var(--control-h);
+  padding-inline: var(--s-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--night);
+  color: var(--canopus);
+  font: 400 12px/1.4 var(--f-body);
+}
+
+.bb-url[readonly] {
+  color: var(--muted);
+}
+
+.bb-ask {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.bb-hidden {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.bb-hidden .bb-hidden-note {
+  flex: 1;
+}

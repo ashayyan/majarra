@@ -10,6 +10,7 @@ import {
   BOT_VIEW_PREFERENCES,
   BOT_WORLD_ID,
   botRequestAllowed,
+  botViewPreferences,
   type BotContentsLike,
   type BotSessionLike,
   ElectronBotDriver,
@@ -74,6 +75,17 @@ function navigate(listener: ((e: { preventDefault(): void }, url?: string) => vo
   listener?.({ preventDefault: () => (prevented = true) }, url);
   return prevented;
 }
+
+describe("a bot's own view preferences", () => {
+  it('keep every lockdown and change only the partition, to a bot partition', () => {
+    const own = botViewPreferences('persist:bot-0b5f3a52-6f0e-4b5c-9a7e-1c2d3e4f5a6b');
+    expect(own).toEqual({ ...BOT_VIEW_PREFERENCES, partition: 'persist:bot-0b5f3a52-6f0e-4b5c-9a7e-1c2d3e4f5a6b' });
+    expect(botViewPreferences(BOT_PARTITION).partition).toBe(BOT_PARTITION);
+    for (const bad of ['', 'persist:majarra-print', 'persist:bot-x', 'bot-0b5f3a52-6f0e-4b5c-9a7e-1c2d3e4f5a6b']) {
+      expect(() => botViewPreferences(bad)).toThrow();
+    }
+  });
+});
 
 describe('bot view preferences', () => {
   it('uses the bots partition, no preload, and the same lockdown as the app window', () => {

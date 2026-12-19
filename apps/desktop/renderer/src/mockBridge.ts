@@ -93,7 +93,10 @@ import {
   PHONE_SERVER_MAX,
   SLACK_OWNER_PATTERN,
   GOOGLE_CLIENT_ID_PATTERN,
+  BROWSER_ACTIONS,
   BROWSER_PLACE_MAX,
+  BROWSER_TABS_MAX,
+  type BrowserActProblem,
   type BrowserView,
   type JobView,
   type MajarraBridge,
@@ -606,8 +609,8 @@ export interface MockBridgeOptions {
   meetings?: readonly MockMeeting[];
   /** Trophies and the season pass (2026-12-17). Default: a sample with a few lit, one not yet seen. */
   trophies?: TrophyStateView;
-  /** Majarra's own browser as the mock starts it (P11-B9). Default: closed. */
-  browser?: BrowserView;
+  /** Majarra's own browser as the mock starts it (P11-B9), for every bot alike. Default: closed. */
+  browser?: Partial<BrowserView>;
   /** Control of the PC (P11-B10): apps per bot id, bots holding control, driver ready. Default none, none, not ready. */
   pcApps?: Readonly<Record<string, readonly string[]>>;
   pcActive?: readonly string[];
@@ -2010,8 +2013,16 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   let meetings: MockMeeting[] = [...(options.meetings ?? [])];
   const seriesKey = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
   const inSeries = (s: string) => meetings.filter((m) => seriesKey(m.series) === seriesKey(s)).sort((a, b) => b.heldOn.localeCompare(a.heldOn));
-  const closedBrowser: BrowserView = { open: false, url: '', control: 'stopped', step: null };
-  let browserState: BrowserView = { ...(options.browser ?? closedBrowser) };
+  const closedBrowser: BrowserView = { open: false, url: '', control: 'stopped', step: null, botId: null, title: '', tabs: [], canGoBack: false, canGoForward: false };
+  const startTabs = (b: Partial<BrowserView>) => b.tabs ?? (b.open ? [{ id: 1, url: b.url ?? '', title: b.title ?? '', active: true }] : []);
+  let browserState: BrowserView = { ...closedBrowser, ...options.browser, tabs: startTabs(options.browser ?? {}) };
+  // One browser stands in for every bot's; a call may name the bot (or null for the shared one).
+  const browserKeys = (payload: unknown, keys: readonly string[]) => {
+    const p = payload as Record<string, unknown> | null;
+    const named = p !== null && typeof p === 'object' && Object.hasOwn(p, 'botId');
+    if (named && p.botId !== null && !isBotId(p.botId)) return false;
+    return hasKeys(payload, named ? [...keys, 'botId'] : keys);
+  };
   let browserPlace: { visible: boolean; x: number; y: number; width: number; height: number } | null = null;
   const isCoord = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= BROWSER_PLACE_MAX;
   let phoneTopics = 0;
@@ -4576,28 +4587,56 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         telegram = { ...telegram, enabled: false, token: false, paired: 0, pairing: null, state: 'off', failure: null };
         return { ok: true, data: { ...telegram } };
       case 'browser.get':
-        if (!hasKeys(payload, [])) return badSecret(channel);
+        if (!browserKeys(payload, [])) return badSecret(channel);
         return { ok: true, data: { ...browserState } };
       case 'browser.takeControl':
-        if (!hasKeys(payload, [])) return badSecret(channel);
+        if (!browserKeys(payload, [])) return badSecret(channel);
         if (browserState.open) browserState = { ...browserState, control: 'person', step: 'You took control' };
         return { ok: true, data: { ...browserState } };
       case 'browser.handBack':
-        if (!hasKeys(payload, [])) return badSecret(channel);
+        if (!browserKeys(payload, [])) return badSecret(channel);
         if (browserState.control === 'person') browserState = { ...browserState, control: 'bot', step: null };
         return { ok: true, data: { ...browserState } };
       case 'browser.close':
-        if (!hasKeys(payload, [])) return badSecret(channel);
+        if (!browserKeys(payload, [])) return badSecret(channel);
         browserState = { ...closedBrowser };
         return { ok: true, data: { ...browserState } };
       case 'browser.place': {
         if (typeof payload !== 'object' || payload === null) return badSecret(channel);
         const p = payload as Record<string, unknown>;
-        if (!hasKeys(p, ['visible', 'x', 'y', 'width', 'height']) || typeof p.visible !== 'boolean') return badSecret(channel);
+        if (!browserKeys(p, ['visible', 'x', 'y', 'width', 'height']) || typeof p.visible !== 'boolean') return badSecret(channel);
         if (![p.x, p.y, p.width, p.height].every(isCoord)) return badSecret(channel);
         browserPlace = { visible: p.visible, x: p.x as number, y: p.y as number, width: p.width as number, height: p.height as number };
         return { ok: true, data: { placed: browserState.open } };
       }
+      case 'browser.act': {
+        const p = payload as Record<string, unknown>;
+        const extra = ['url', 'tabId'].filter((k) => p !== null && typeof p === 'object' && Object.hasOwn(p, k));
+        if (!browserKeys(payload, ['action', ...extra]) || !(BROWSER_ACTIONS as readonly unknown[]).includes(p.action)) return badSecret(channel);
+        const answer = (problem: BrowserActProblem | null) => ({ ok: true as const, data: { done: problem === null, problem, view: { ...browserState } } });
+        if (!browserState.open) return answer('closed');
+        if (browserState.control !== 'person') return answer('not-in-control');
+        const tabs = browserState.tabs;
+        if (p.action === 'go') {
+          if (typeof p.url !== 'string' || !p.url.startsWith('https://')) return answer('address');
+          browserState = { ...browserState, url: p.url, canGoBack: true, tabs: tabs.map((t) => (t.active ? { ...t, url: p.url as string } : t)) };
+        } else if (p.action === 'newTab') {
+          if (tabs.length >= BROWSER_TABS_MAX) return answer('tab-limit');
+          const id = Math.max(0, ...tabs.map((t) => t.id)) + 1;
+          browserState = { ...browserState, url: 'about:blank', title: '', tabs: [...tabs.map((t) => ({ ...t, active: false })), { id, url: 'about:blank', title: '', active: true }] };
+        } else if (p.action === 'switchTab' || p.action === 'closeTab') {
+          const tab = tabs.find((t) => t.id === p.tabId);
+          if (!tab) return answer('unknown-tab');
+          const left = p.action === 'closeTab' && tabs.length > 1 ? tabs.filter((t) => t !== tab) : tabs;
+          const on = p.action === 'switchTab' ? tab : (left.find((t) => t.active) ?? left[left.length - 1] ?? tab);
+          browserState = { ...browserState, url: on.url, title: on.title, tabs: left.map((t) => ({ ...t, active: t.id === on.id })) };
+        }
+        return answer(null);
+      }
+      case 'browser.clear':
+        if (!browserKeys(payload, [])) return badSecret(channel);
+        browserState = { ...closedBrowser };
+        return { ok: true, data: { ...browserState } };
       case 'askBar.get':
         if (!hasKeys(payload, [])) return badSecret(channel);
         return { ok: true, data: { ...askBarView } };

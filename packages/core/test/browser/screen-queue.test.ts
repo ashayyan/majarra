@@ -108,7 +108,14 @@ describe('P12-C2 one task per screen at a time', () => {
 
 describe('P12-C2 the browser tools take turns by chat', () => {
   const fakeBrowser = () =>
-    ({ url: 'https://example.com/', control: 'bot', step: null, read: () => Promise.resolve('hello') }) as unknown as BotBrowser;
+    ({
+      url: 'https://example.com/',
+      title: '',
+      control: 'bot',
+      step: null,
+      read: () => Promise.resolve('hello'),
+      takeHandBackNote: () => null,
+    }) as unknown as BotBrowser;
 
   it("tells the second chat's bot the browser is busy, and runs nothing", async () => {
     const c = clock();

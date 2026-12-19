@@ -360,8 +360,10 @@ function makeHandlers(): IpcHandlers {
     'browser.get': vi.fn(async () => BROWSER),
     'browser.takeControl': vi.fn(async () => ({ ...BROWSER, control: 'person' as const, step: 'You took control' })),
     'browser.handBack': vi.fn(async () => BROWSER),
-    'browser.close': vi.fn(async () => ({ open: false, url: '', control: 'stopped' as const, step: null })),
+    'browser.close': vi.fn(async () => BROWSER_CLOSED),
     'browser.place': vi.fn(async () => ({ placed: true })),
+    'browser.act': vi.fn(async () => ({ done: false, problem: 'not-in-control' as const, view: BROWSER })),
+    'browser.clear': vi.fn(async () => BROWSER_CLOSED),
     'pc.get': vi.fn(async () => ({ ready: false, active: [] })),
     'pc.apps': vi.fn(async ({ botId }: { botId: string }) => ({ botId, apps: [] })),
     'pc.setApps': vi.fn(async ({ botId, apps }: { botId: string; apps: string[] }) => ({ botId, apps })),
@@ -411,7 +413,18 @@ const VOICE = {
   ready: false,
 };
 
-const BROWSER = { open: true, url: 'https://example.com/', control: 'bot' as const, step: null };
+const BROWSER = {
+  open: true,
+  url: 'https://example.com/',
+  control: 'bot' as const,
+  step: null,
+  botId: null,
+  title: '',
+  tabs: [{ id: 1, url: 'https://example.com/', title: '', active: true }],
+  canGoBack: false,
+  canGoForward: false,
+};
+const BROWSER_CLOSED = { ...BROWSER, open: false, url: '', control: 'stopped' as const, tabs: [] };
 
 const ASK_BAR = { enabled: true, accelerator: 'Control+Alt+Space', registered: true, problem: null, offer: null, point: false, pointApps: [] };
 const TELEGRAM = {
