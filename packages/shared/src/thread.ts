@@ -18,6 +18,7 @@ import type {
 } from './routine.js';
 import type { EngineDetectResult, EngineErrorCode, EngineInstalledResponse } from './engine.js';
 import type { JobAnswerResponse, JobCancelResponse, JobView } from './job.js';
+import type { HelperLimits } from './agents.js';
 import type { ConnectionListResponse, ConnectionRevokeAllResponse, ConnectionRevokeResponse, ConnectionView } from './connection.js';
 import type { CatalogueRefreshResponse, CatalogueSearchResponse } from './catalogue.js';
 import type { AskBarItem, AskBarState } from './ask-bar.js';
@@ -371,6 +372,8 @@ export interface IpcResponses extends ModelTeamResponses {
   'job.answer': JobAnswerResponse;
   'job.cancel': JobCancelResponse;
   'job.siteWarnings': SiteWarningsResponse;
+  'thread.helpers': HelperLimits;
+  'thread.setHelpers': HelperLimits;
   'connection.list': ConnectionListResponse;
   'connection.connect': ConnectionView;
   'connection.revoke': ConnectionRevokeResponse;

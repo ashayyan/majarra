@@ -2,7 +2,7 @@ import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'reac
 import { fillTemplate } from '../galaxy/model';
 import { useLocale, useT, type MessageKey } from '../i18n';
 import { clarifyAnswer, readClarify, togglePick, type ClarifyPicks, type ClarifyQuestion } from './clarify';
-import { readTodos, todoProgress, type TodoList, type TodoStatus } from './todos';
+import { readTodos, todoProgress, todoTree, type TodoList, type TodoNode, type TodoStatus } from './todos';
 import type { ToolDetails } from './toolDetails';
 import type { ToolEntry } from './chatState';
 
@@ -61,6 +61,25 @@ const TODO_STATUS: Record<TodoStatus, MessageKey> = {
 };
 
 /** The run's latest checklist, one card that changes in place as the run updates it. */
+/** Agents (2026-12-19): one level of the checklist; a task's subtasks sit in a list inside it. */
+function TodoBranch({ nodes, of }: { nodes: readonly TodoNode[]; of?: string }) {
+  const t = useT();
+  return (
+    <ul className={of === undefined ? 'todo-list' : 'todo-list todo-sublist'} aria-label={of === undefined ? undefined : fillTemplate(t('agentsSubtasksLabel'), { title: of })}>
+      {nodes.map(({ item, children }, i) => (
+        <li key={i} className="todo-item" data-status={item.status} data-level={item.level > 0 ? item.level : undefined}>
+          <span className="todo-mark" aria-hidden="true" />
+          <bdi className="todo-text" dir="auto">
+            {item.text}
+          </bdi>
+          <span className={item.status === 'in_progress' ? 'todo-state' : 'sr-only'}>{t(TODO_STATUS[item.status])}</span>
+          {children.length > 0 && <TodoBranch nodes={children} of={item.text} />}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function TodoCard({ list }: { list: TodoList }) {
   const t = useT();
   const headId = useId();
@@ -78,17 +97,7 @@ export function TodoCard({ list }: { list: TodoList }) {
           <bdi dir="auto">{list.note}</bdi>
         </p>
       )}
-      <ul className="todo-list">
-        {list.items.map((item, i) => (
-          <li key={i} className="todo-item" data-status={item.status}>
-            <span className="todo-mark" aria-hidden="true" />
-            <bdi className="todo-text" dir="auto">
-              {item.text}
-            </bdi>
-            <span className={item.status === 'in_progress' ? 'todo-state' : 'sr-only'}>{t(TODO_STATUS[item.status])}</span>
-          </li>
-        ))}
-      </ul>
+      <TodoBranch nodes={todoTree(list.items)} />
     </section>
   );
 }

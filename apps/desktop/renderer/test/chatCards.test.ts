@@ -20,9 +20,9 @@ describe('readTodos', () => {
     });
     expect(list).toEqual({
       items: [
-        { text: 'Read the notes', status: 'done' },
-        { text: 'Write it', status: 'in_progress' },
-        { text: 'Send it', status: 'pending' },
+        { text: 'Read the notes', status: 'done', level: 0 },
+        { text: 'Write it', status: 'in_progress', level: 0 },
+        { text: 'Send it', status: 'pending', level: 0 },
       ],
     });
     expect(list && todoProgress(list)).toEqual({ done: 1, total: 3 });
@@ -31,8 +31,8 @@ describe('readTodos', () => {
   it("reads Codex's plan updates, with the note on why", () => {
     expect(readTodos('update_plan', { explanation: 'Two steps', plan: [{ step: 'A', status: 'inProgress' }, { step: 'B', status: 'pending' }] })).toEqual({
       items: [
-        { text: 'A', status: 'in_progress' },
-        { text: 'B', status: 'pending' },
+        { text: 'A', status: 'in_progress', level: 0 },
+        { text: 'B', status: 'pending', level: 0 },
       ],
       note: 'Two steps',
     });

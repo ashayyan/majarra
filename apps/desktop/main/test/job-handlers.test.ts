@@ -212,13 +212,14 @@ describe('job.* (P11-F1)', () => {
       budgetUsd: null,
       planAttempts: 0,
       clarified: false,
+      persist: false,
       block: null,
       answer: null,
-      items: [{ position: 0, title: 't', evidence: { kind: 'check', name: 'tests' }, status: 'open', attempts: 1, lastFailure: 'x'.repeat(900), proof: null, needs: [], pays: false, waitSince: null }],
+      items: [{ position: 0, title: 't', evidence: { kind: 'check', name: 'tests' }, status: 'open', attempts: 1, lastFailure: 'x'.repeat(900), proof: null, needs: [], pays: false, waitSince: null, parent: null, by: null }],
       spentUsd: 0,
       spentEstimated: true,
       usage: { inputTokens: 900, outputTokens: 120, workMs: 4000, runs: 1 },
-      helpers: [{ title: 'Compare prices', status: 'done', threadId: 'c6c0f6d4-6f2e-4a4e-9d43-2f3f7c1e9b10', costUsd: 0.02 }],
+      helpers: [{ title: 'Compare prices', status: 'done', threadId: 'c6c0f6d4-6f2e-4a4e-9d43-2f3f7c1e9b10', costUsd: 0.02, step: null, depth: 1 }],
       createdAt: 'a',
       updatedAt: 'b',
     };
@@ -228,7 +229,25 @@ describe('job.* (P11-F1)', () => {
     // P11-F4: so does whether part of the spend is an estimate.
     expect(toJobView(job)?.spentEstimated).toBe(true);
     // P11-B11: and the helpers, each with its title, state, chat and cost.
-    expect(toJobView(job)?.helpers).toEqual([{ title: 'Compare prices', status: 'done', threadId: 'c6c0f6d4-6f2e-4a4e-9d43-2f3f7c1e9b10', costUsd: 0.02 }]);
+    expect(toJobView(job)?.helpers).toEqual([{ title: 'Compare prices', status: 'done', threadId: 'c6c0f6d4-6f2e-4a4e-9d43-2f3f7c1e9b10', costUsd: 0.02, depth: 1 }]);
+    // Agents (2026-12-19): a subtask names its task and who it is planned for; a helper its step; Goal mode shows.
+    const tree: Job = {
+      ...job,
+      persist: true,
+      items: [
+        { ...(job.items[0] as Job['items'][number]), evidence: null, by: 'helpers' },
+        { ...(job.items[0] as Job['items'][number]), position: 1, parent: 0, by: 'self' },
+      ],
+      helpers: [{ ...(job.helpers[0] as Job['helpers'][number]), step: 1, depth: 2 }],
+    };
+    const treeView = toJobView(tree);
+    expect(treeView?.persist).toBe(true);
+    expect(treeView?.items.map((i) => [i.evidence, i.parent, i.by])).toEqual([
+      [null, undefined, 'helpers'],
+      [{ kind: 'check', name: 'tests' }, 0, 'self'],
+    ]);
+    expect(treeView?.helpers[0]).toMatchObject({ step: 1, depth: 2 });
+    expect(toJobView(job)).not.toHaveProperty('persist');
     expect(toJobView({ ...job, goal: '' })).toBeNull();
     // P12-D1: a waiting step shows only that it waits, never since when.
     expect(toJobView(job)?.items[0]).not.toHaveProperty('waiting');

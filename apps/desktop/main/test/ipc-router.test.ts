@@ -46,6 +46,8 @@ function makeHandlers(): IpcHandlers {
     })),
     'thread.setModel': vi.fn(async () => ({ id: THREAD, title: 't', createdAt: AT, updatedAt: AT })),
     'thread.setMode': vi.fn(async () => ({ id: THREAD, title: 't', createdAt: AT, updatedAt: AT })),
+    'thread.helpers': vi.fn(async () => ({ perTask: 16, parallel: 3 })),
+    'thread.setHelpers': vi.fn(async () => ({ perTask: 16, parallel: 3 })),
     'approval.decide': vi.fn(async (p: { approvalId: string }) => ({ approvalId: p.approvalId, decision: 'denied' as const })),
     'settings.getLocale': vi.fn(async () => ({ locale: 'ar' as const })),
     'settings.setLocale': vi.fn(async (p: { locale: 'ar' | 'en' }) => ({ locale: p.locale })),

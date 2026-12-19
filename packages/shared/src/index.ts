@@ -603,6 +603,8 @@ export {
   CHECK_NAME,
   JOB_GOAL_MAX,
   JOB_ITEMS_MAX,
+  JOB_ITEM_BY,
+  JOB_TREE_DEPTH_MAX,
   JOB_ITEM_TITLE_MAX,
   JOB_ANSWER_MAX,
   JOB_BUDGET_MAX_USD,
@@ -627,6 +629,7 @@ export {
   jobUsageSchema,
   jobViewSchema,
   parseJobUpdatedPayload,
+  planDepth,
   planSchema,
   type BlockKind,
   type BotBlock,
@@ -646,6 +649,20 @@ export {
   type JobUsageView,
   type JobView,
 } from './job.js';
+export {
+  DEFAULT_HELPER_LIMITS,
+  HELPERS_DEPTH_MAX,
+  HELPERS_PARALLEL_DEFAULT,
+  HELPERS_PARALLEL_MAX,
+  HELPERS_PER_TASK_DEFAULT,
+  HELPERS_PER_TASK_MAX,
+  agentsRequestSchemas,
+  agentsResponseSchemas,
+  helperLimitsOf,
+  helperLimitsSchema,
+  type AgentsChannel,
+  type HelperLimits,
+} from './agents.js';
 export {
   CONNECTION_ERROR_CODES,
   CONNECTION_NAME_MAX,

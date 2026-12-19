@@ -177,11 +177,17 @@ describe('delegate (P8-B5)', () => {
     expect(threads.choice(result.tasks[0]?.threadId ?? '')).toEqual({ mode: 'ask_always', model: 'claude-haiku-4-5' });
   });
 
-  it('a helper cannot delegate, nor can a room; bad parts and budgets are refused', async () => {
+  it("a helper may split its part once more, but a helper's helper cannot; nor can a room; bad parts and budgets are refused", async () => {
     const parent = threads.create({ title: 'Top' }).id;
     const result = await delegator.run({ threadId: parent, tasks: tasks('a'), budgetUsd: 1 });
     const helper = result.tasks[0]?.threadId ?? '';
-    await expect(delegator.run({ threadId: helper, tasks: tasks('b'), budgetUsd: 1 })).rejects.toMatchObject({ code: 'NESTED' });
+    expect(delegator.depth(parent)).toBe(0);
+    expect(delegator.depth(helper)).toBe(1);
+    const second = await delegator.run({ threadId: helper, tasks: tasks('b'), budgetUsd: 1 });
+    expect(second.tasks[0]?.status).toBe('done');
+    const grandchild = second.tasks[0]?.threadId ?? '';
+    expect(delegator.depth(grandchild)).toBe(2);
+    await expect(delegator.run({ threadId: grandchild, tasks: tasks('c'), budgetUsd: 1 })).rejects.toMatchObject({ code: 'NESTED' });
 
     const bot = bots.create({ name: 'Lead', avatar: 'sky' });
     const room = new RoomStore(db).create({ name: 'Team', memberIds: [bot.id] });
@@ -197,6 +203,9 @@ describe('delegate (P8-B5)', () => {
     expect(readTasks([{ title: ' t ', prompt: ' p ' }])).toEqual([{ title: 't', prompt: 'p' }]);
     for (const bad of [0, -1, 21, Number.NaN, '1']) expect(() => readBudget(bad)).toThrow(DelegateError);
     expect(readBudget(0.5)).toBe(0.5);
+    expect(readBudget(undefined)).toBeNull();
+    expect(() => readTasks([{ title: 't', prompt: 'p', bot: 'a\nb' }])).toThrow(DelegateError);
+    expect(readTasks([{ title: 't', prompt: 'p', bot: ' Researcher ' }])).toEqual([{ title: 't', prompt: 'p', bot: 'Researcher' }]);
   });
 
   it('the thread list names the parent of each helper chat, and nothing else', async () => {
@@ -236,6 +245,105 @@ describe('delegate (P8-B5)', () => {
   });
 });
 
+describe('helpers without the fixed cap (agents, 2026-12-19)', () => {
+  const many = (n: number) => Array.from({ length: n }, (_, i) => ({ title: `Part ${String(i + 1)}`, prompt: 'part a' }));
+
+  it('one call hands out as many parts as the chat allows (16 by default), 3 at a time', async () => {
+    const parent = threads.create({ title: 'Eight things' }).id;
+    expect(delegator.limits(parent)).toEqual({ perTask: 16, parallel: 3 });
+    const result = await delegator.run({ threadId: parent, tasks: many(16) });
+    expect(result.tasks).toHaveLength(16);
+    expect(result.tasks.every((t) => t.status === 'done')).toBe(true);
+    expect(engine.most).toBe(3);
+    // No budget given: none is kept, and the spend is still reported.
+    expect(result.budgetUsd).toBeNull();
+    expect(result.spentUsd).toBe(0.32);
+    await expect(delegator.run({ threadId: parent, tasks: many(17) })).rejects.toMatchObject({ code: 'TOO_MANY', limit: 16 });
+  });
+
+  it("the chat's own limits: more parts per call and more at once, up to 50 and 8", async () => {
+    const parent = threads.create({ title: 'Big job' }).id;
+    expect(delegator.setLimits(parent, { perTask: 20, parallel: 5 })).toEqual({ perTask: 20, parallel: 5 });
+    const result = await delegator.run({ threadId: parent, tasks: many(20) });
+    expect(result.tasks.every((t) => t.status === 'done')).toBe(true);
+    expect(engine.most).toBe(5);
+    // A helper's own call keeps its top chat's limits.
+    const helper = result.tasks[0]?.threadId ?? '';
+    expect(delegator.limits(helper)).toEqual({ perTask: 20, parallel: 5 });
+    expect(() => delegator.setLimits(helper, { perTask: 2, parallel: 1 })).toThrow(DelegateError);
+    // Out of range is read as the default; null goes back to the defaults.
+    expect(delegator.setLimits(parent, { perTask: 99, parallel: 0 })).toEqual({ perTask: 16, parallel: 3 });
+    expect(delegator.setLimits(parent, null)).toEqual({ perTask: 16, parallel: 3 });
+    expect(DELEGATE_TASKS_MAX).toBe(50);
+  });
+
+  it("a budget covers the helpers' own helpers too", async () => {
+    const parent = threads.create({ title: 'Nested spend' }).id;
+    // While the first part runs, its helper splits its part: that helper's own helper spends $0.05.
+    const splitting = {
+      send: (input: Parameters<Orchestrator['send']>[0]) => {
+        const run = orchestrator.send(input);
+        if (input.text === 'part a') {
+          const child = threads.create({ title: 'Half (helper)' }).id;
+          const at = new Date().toISOString();
+          db.prepare("INSERT INTO run (id, thread_id, engine, status, started_at) VALUES ('nested-run', ?, 'fake', 'done', ?)").run(child, at);
+          db.prepare(
+            "INSERT INTO usage_event (id, run_id, engine, source, input_tokens, output_tokens, cost_usd, created_at) VALUES ('nested-use', 'nested-run', 'fake', 'result', 1, 1, 0.05, ?)",
+          ).run(at);
+          db.prepare(
+            "INSERT INTO delegate_task (id, parent_thread_id, child_thread_id, run_id, title, status, created_at, updated_at) VALUES ('nested', ?, ?, 'nested-run', 'Half', 'done', ?, ?)",
+          ).run(input.threadId, child, at, at);
+        }
+        return run;
+      },
+      cancelThread: (id: string) => orchestrator.cancelThread(id),
+    };
+    const one = new Delegator({ db, threads, orchestrator: splitting, pollMs: 5, maxParallel: 1 });
+    const result = await one.run({ threadId: parent, tasks: tasks('a', 'b'), budgetUsd: 0.05 });
+    // The nested spend alone reaches the budget: the first part is stopped and the second never starts.
+    expect(result.tasks.map((t) => t.status)).toEqual(['budget', 'budget']);
+    expect(result.tasks[1]?.threadId).toBeNull();
+    expect(result.spentUsd).toBeGreaterThanOrEqual(0.05);
+  });
+
+  it('a part can name another bot, which starts at the lower of the two levels', async () => {
+    const withBots = new Delegator({ db, threads, orchestrator, bots, pollMs: 5 });
+    const lead = bots.create({ name: 'Lead', avatar: 'sky', approvalLevel: 'just_do_it' });
+    const researcher = bots.create({ name: 'Researcher', avatar: 'sky', approvalLevel: 'just_do_it' });
+    const parent = threads.create({ title: 'Mixed', botId: lead.id, mode: 'ask_always' }).id;
+    const result = await withBots.run({
+      threadId: parent,
+      tasks: [
+        { title: 'Mine', prompt: 'part a' },
+        { title: 'Theirs', prompt: 'part b', bot: 'researcher' },
+      ],
+    });
+    const [mine, theirs] = result.tasks;
+    expect(threads.list().find((t) => t.id === mine?.threadId)?.botId).toBe(lead.id);
+    expect(threads.list().find((t) => t.id === theirs?.threadId)?.botId).toBe(researcher.id);
+    // Never more access than the chat that asked.
+    expect(threads.choice(theirs?.threadId ?? '')?.mode).toBe('ask_always');
+    expect(withBots.botNames(parent)).toEqual(['Researcher']);
+    await expect(withBots.run({ threadId: parent, tasks: [{ title: 'x', prompt: 'part a', bot: 'Nobody' }] })).rejects.toMatchObject({ code: 'NO_BOT' });
+    // Without the bot list, naming a bot is refused rather than ignored.
+    await expect(delegator.run({ threadId: parent, tasks: [{ title: 'x', prompt: 'part a', bot: 'Researcher' }] })).rejects.toMatchObject({ code: 'NO_BOT' });
+  });
+
+  it("the tool's schema and description follow the chat's limits", async () => {
+    const tools = new DelegateTools({ delegator });
+    const parent = threads.create({ title: 'Top' }).id;
+    delegator.setLimits(parent, { perTask: 30, parallel: 4 });
+    const [tool] = await tools.list({ threadId: parent });
+    expect(tool?.description).toMatch(/up to 30 parts in one call, 4 at once/);
+    expect(tool?.description).toMatch(/may split its own part once more/);
+    const schema = tool?.inputSchema as { required: string[]; properties: { tasks: { maxItems: number } } };
+    expect(schema.properties.tasks.maxItems).toBe(30);
+    expect(schema.required).toEqual(['tasks']);
+    const call = await tools.call('team__delegate', { tasks: many(31) }, new AbortController().signal, { threadId: parent });
+    expect(call).toMatchObject({ isError: true, text: expect.stringMatching(/at most 30 parts/) });
+  });
+});
+
 describe('the delegate tool on the bridge (P8-B5)', () => {
   it('is listed on a chat that may delegate and nowhere else', async () => {
     const tools = new DelegateTools({ delegator });
@@ -246,7 +354,12 @@ describe('the delegate tool on the bridge (P8-B5)', () => {
     expect(await tools.list({ threadId: 'missing' })).toEqual([]);
 
     const result = await delegator.run({ threadId: parent, tasks: tasks('a'), budgetUsd: 1 });
-    expect(await tools.list({ threadId: result.tasks[0]?.threadId ?? '' })).toEqual([]);
+    const helper = result.tasks[0]?.threadId ?? '';
+    // A helper may split its part once; its own helper may not.
+    const [own] = await tools.list({ threadId: helper });
+    expect(own?.description).toMatch(/cannot split their parts again/);
+    const nested = await delegator.run({ threadId: helper, tasks: tasks('b'), budgetUsd: 1 });
+    expect(await tools.list({ threadId: nested.tasks[0]?.threadId ?? '' })).toEqual([]);
 
     const room = new RoomStore(db).create({ name: 'Team', memberIds: [bot.id] });
     expect(await tools.list({ threadId: threads.create({ title: 'r', roomId: room.id }).id })).toEqual([]);
@@ -269,8 +382,10 @@ describe('the delegate tool on the bridge (P8-B5)', () => {
     ]);
 
     const helper = (db.prepare('SELECT child_thread_id AS id FROM delegate_task LIMIT 1').get() as { id: string }).id;
-    const nested = await tools.call('team__delegate', { tasks: tasks('a'), budgetUsd: 1 }, ac.signal, { threadId: helper });
-    expect(nested).toMatchObject({ isError: true, text: expect.stringMatching(/helper cannot/) });
+    await tools.call('team__delegate', { tasks: tasks('c') }, ac.signal, { threadId: helper });
+    const grandchild = (db.prepare('SELECT child_thread_id AS id FROM delegate_task WHERE parent_thread_id = ?').get(helper) as { id: string }).id;
+    const nested = await tools.call('team__delegate', { tasks: tasks('a'), budgetUsd: 1 }, ac.signal, { threadId: grandchild });
+    expect(nested).toMatchObject({ isError: true, text: expect.stringMatching(/helper's helper cannot/) });
     expect(await tools.call('team__delegate', { tasks: [], budgetUsd: 1 }, ac.signal, { threadId: parent })).toMatchObject({ isError: true });
     expect(await tools.call('team__delegate', { tasks: tasks('a'), budgetUsd: 100 }, ac.signal, { threadId: parent })).toMatchObject({ isError: true });
     expect(await tools.call('team__delegate', { tasks: tasks('a'), budgetUsd: 1 }, ac.signal)).toMatchObject({ isError: true });

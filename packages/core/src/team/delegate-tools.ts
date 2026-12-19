@@ -1,11 +1,11 @@
 import type { ServedTools } from '../browser/browser-tools.js';
 import type { McpToolHints } from '../mcp/client/mcp-client.js';
 import type { BridgeCallContext } from '../mcp/mcp-bridge.js';
+import { HELPERS_DEPTH_MAX, type HelperLimits } from '@majarra/shared';
 import {
+  DELEGATE_BOT_NAME_MAX,
   DELEGATE_BUDGET_MAX,
-  DELEGATE_PARALLEL,
   DELEGATE_PROMPT_MAX,
-  DELEGATE_TASKS_MAX,
   DELEGATE_TITLE_MAX,
   DelegateError,
   readBudget,
@@ -46,24 +46,33 @@ export interface ScreenPass {
   pass(from: string, to: string): boolean;
 }
 
-const DESCRIPTION =
-  `Hand separate parts of your work to helpers that work at the same time (${String(DELEGATE_PARALLEL)} at once, up to ${String(DELEGATE_TASKS_MAX)} parts). ` +
-  'Each helper is you in a new chat of its own, with your role, tools and approval rules, and sees only the prompt you give it, so make each prompt complete. ' +
-  'Use it only for parts that do not depend on each other. budgetUsd caps what all the helpers spend together; when they reach it the rest are stopped. ' +
-  "It returns each part's status, answer and cost when all are finished. Check the answers before you rely on them.";
+/**
+ * Agents (2026-12-19): the description names this chat's own limits, the bots a part may name,
+ * and whether the helpers may split their parts again.
+ */
+const delegateDescription = (limits: HelperLimits, names: readonly string[], depth: number): string =>
+  `Hand separate parts of your work to helpers (sub-agents) that work at the same time: up to ${String(limits.perTask)} parts in one call, ${String(limits.parallel)} at once. ` +
+  'Use as many helpers as the work needs, one part each; do small or tightly linked parts yourself. ' +
+  'Each helper works in a new chat of its own and sees only the prompt you give it, so make each prompt complete. ' +
+  `By default a helper is you, with your role, tools and approval rules. To give a part to another bot, set its "bot" to that bot's name (${names.length > 0 ? names.join(', ') : 'no other bots yet'}); it never gets more access than this chat. ` +
+  (depth + 1 < HELPERS_DEPTH_MAX ? 'A helper may split its own part once more. ' : 'Your helpers cannot split their parts again. ') +
+  'Use it only for parts that do not depend on each other. ' +
+  'budgetUsd is optional: set it when you run on a paid API key, to cap what all the helpers spend together; when they reach it the rest are stopped. ' +
+  "It returns each part's status, answer, cost and chat when all are finished. Check the answers before you rely on them.";
 
-const INPUT_SCHEMA: Readonly<Record<string, unknown>> = {
+const inputSchema = (limits: HelperLimits): Readonly<Record<string, unknown>> => ({
   type: 'object',
   properties: {
     tasks: {
       type: 'array',
       minItems: 1,
-      maxItems: DELEGATE_TASKS_MAX,
+      maxItems: limits.perTask,
       items: {
         type: 'object',
         properties: {
           title: { type: 'string', minLength: 1, maxLength: DELEGATE_TITLE_MAX },
           prompt: { type: 'string', minLength: 1, maxLength: DELEGATE_PROMPT_MAX },
+          bot: { type: 'string', minLength: 1, maxLength: DELEGATE_BOT_NAME_MAX, description: 'Another bot to do this part, by name. Leave out to do it as yourself.' },
         },
         required: ['title', 'prompt'],
         additionalProperties: false,
@@ -71,9 +80,9 @@ const INPUT_SCHEMA: Readonly<Record<string, unknown>> = {
     },
     budgetUsd: { type: 'number', exclusiveMinimum: 0, maximum: DELEGATE_BUDGET_MAX },
   },
-  required: ['tasks', 'budgetUsd'],
+  required: ['tasks'],
   additionalProperties: false,
-};
+});
 
 const handoffDescription = (names: readonly string[]): string =>
   'Hand a whole task to another bot (P12-H1). It works in a new chat of its own, with its own role and tools, and never with more access than you or it has. ' +
@@ -166,8 +175,22 @@ export class DelegateTools {
 
   list(context?: BridgeCallContext): Promise<{ name: string; description: string; inputSchema: Readonly<Record<string, unknown>> }[]> {
     const tools: { name: string; description: string; inputSchema: Readonly<Record<string, unknown>> }[] = [];
-    if (this.#allowed(context)) tools.push({ name: `${TEAM_TOOL_PREFIX}${DELEGATE}`, description: DESCRIPTION, inputSchema: INPUT_SCHEMA });
     const threadId = context?.threadId;
+    if (threadId !== undefined && this.#allowed(context)) {
+      let limits: HelperLimits;
+      let names: string[];
+      let depth: number;
+      try {
+        limits = this.#delegator.limits(threadId);
+        names = this.#delegator.botNames(threadId);
+        depth = this.#delegator.depth(threadId);
+      } catch {
+        limits = { perTask: 1, parallel: 1 };
+        names = [];
+        depth = HELPERS_DEPTH_MAX;
+      }
+      tools.push({ name: `${TEAM_TOOL_PREFIX}${DELEGATE}`, description: delegateDescription(limits, names, depth), inputSchema: inputSchema(limits) });
+    }
     if (threadId !== undefined && this.#handoff !== undefined && this.#handoffAllowed(context)) {
       let names: string[];
       try {
@@ -213,7 +236,7 @@ export class DelegateTools {
       const body = {
         spentUsd: result.spentUsd,
         budgetUsd: result.budgetUsd,
-        parts: result.tasks.map((t) => ({ title: t.title, status: t.status, costUsd: t.costUsd, answer: t.reply })),
+        parts: result.tasks.map((t) => ({ title: t.title, status: t.status, costUsd: t.costUsd, answer: t.reply, chat: t.threadId })),
       };
       return {
         text: `Your helpers' answers, one per part. They are your own work done in other chats; check them before you rely on them.\n\n${JSON.stringify(body, null, 2)}`,
