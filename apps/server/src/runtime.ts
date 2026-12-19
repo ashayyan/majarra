@@ -1,6 +1,13 @@
+import { mkdirSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
 import {
   AuditLog,
+  ClaudeAdapter,
+  ThreadBusyError,
+  createCodexBotEngine,
+  resolveClaudeCommand,
+  systemResolveDeps,
+  type EngineAdapter,
   BotBudget,
   BotStore,
   EngineRouter,
@@ -25,7 +32,12 @@ import {
   OWN_SERVER_ENGINES,
   OWN_SERVER_PROTOCOL,
   OWN_SERVER_REPLY_MAX,
+  PHONE_CHATS_MAX,
+  PHONE_MESSAGES_MAX,
   type OwnServerEngine,
+  type PhoneBot,
+  type PhoneChat,
+  type PhoneChatSummary,
   type OwnServerRun,
   type OwnServerStatus,
   type RoutinePush,
@@ -33,10 +45,16 @@ import {
 
 /**
  * The server's Majarra (P10-B5): the desktop's own stores, orchestrator and routine scheduler, run
- * with no window. Its engines are the model APIs only (the person's own keys, or a model server on
- * this machine); Claude Code and Codex stay on the PC (ROADMAP R6), and no vendor CLI token is ever
- * read or sent here.
+ * with no window. Its engines are the model APIs (the person's own keys, or a model server on this
+ * machine) and, since 2026-12-19, Claude Code and Codex when the person installed and signed in to
+ * them on this server themselves: their own sign-in, on this machine. No vendor CLI token is ever
+ * read, copied or sent anywhere by Majarra. Routines pushed from the desktop stay on model APIs.
  */
+
+/** Engines a bot made on the server (not pushed from the desktop) may use besides the model APIs. */
+export const SERVER_CLI_ENGINES = Object.freeze(['claude', 'codex'] as const);
+/** The server's CLI bots read files in their folder; acting tools wait for approvals on the phone (later). */
+const SERVER_CLAUDE_TOOLS: readonly string[] = ['Read', 'Glob', 'Grep'];
 
 export interface ServerRuntime {
   readonly db: DatabaseSync;
@@ -52,6 +70,15 @@ export interface ServerRuntime {
   /** Fires what is due now (the scheduler also does this on its own timer). */
   tick(): void;
   close(): void;
+  /** Phone chats (2026-12-19). */
+  bots(): PhoneBot[];
+  chats(): PhoneChatSummary[];
+  chat(id: string): PhoneChat | null;
+  /** Null: no such bot. Throws ThreadBusyError while the chat is still answering. */
+  startChat(botId: string, text: string): { chatId: string; runId: string } | null;
+  sendChat(chatId: string, text: string): { runId: string } | null;
+  /** A bot made on the server itself (`majarra-server bot`), for chats from the phone. */
+  addBot(input: { name: string; engine: string; model?: string; rolePrompt?: string }): PhoneBot;
 }
 
 export interface ServerRuntimeOptions {
@@ -61,6 +88,30 @@ export interface ServerRuntimeOptions {
   readonly now?: () => Date;
   /** False opens the stores without firing due routines (install and upgrade). Default true. */
   readonly schedule?: boolean;
+  /**
+   * The folder the server's Claude Code and Codex work in. Without it those engines are left out
+   * (tests); with it they start the CLI the person installed and signed in to on this server.
+   */
+  readonly cliWorkDir?: string;
+  /** Tests pass their own CLI engines. */
+  readonly cliEngines?: Readonly<Record<string, EngineAdapter>>;
+}
+
+function serverCliEngines(workDir: string): Record<string, EngineAdapter> {
+  mkdirSync(workDir, { recursive: true, mode: 0o700 });
+  const deps = systemResolveDeps();
+  const claude = resolveClaudeCommand(deps);
+  return {
+    // Not found now: started by its plain name, so a CLI installed later is picked up on restart.
+    claude: new ClaudeAdapter({
+      command: claude?.command ?? 'claude',
+      ...(claude !== null && { commandPrefixArgs: claude.prefixArgs }),
+      mcpConfig: '{"mcpServers":{}}',
+      tools: SERVER_CLAUDE_TOOLS,
+      cwd: workDir,
+    }),
+    codex: createCodexBotEngine({ resolveDeps: deps, cwd: workDir }),
+  };
 }
 
 const keyLabel = (engine: string): string => `api.${engine}.key`;
@@ -110,10 +161,11 @@ export async function openServerRuntime(options: ServerRuntimeOptions): Promise<
   } catch {
     // A failed rollup leaves caps reading yesterday's totals; the next run end rolls up again.
   }
+  const cli = options.cliEngines ?? (options.cliWorkDir !== undefined ? serverCliEngines(options.cliWorkDir) : {});
   const orchestrator = new Orchestrator({
     db,
     threads,
-    engine: new EngineRouter({ defaultEngine: 'ollama', engines }),
+    engine: new EngineRouter({ defaultEngine: 'ollama', engines: { ...engines, ...cli } }),
     onEvent: () => {},
     threadConfigFor: (threadId) => bots.threadConfig(threadId),
     onRunStarted: (run) => routineRuns.runStarted(run),
@@ -156,8 +208,60 @@ export async function openServerRuntime(options: ServerRuntimeOptions): Promise<
     return row === undefined ? null : { ...toRun(row), reply: null };
   };
 
+  const phoneText = (raw: string): string => redactor.text(raw).slice(0, OWN_SERVER_REPLY_MAX * 2);
+  const runningIn = db.prepare("SELECT 1 FROM run WHERE thread_id = ? AND status IN ('queued', 'running') LIMIT 1");
+  const lastErrorIn = db.prepare('SELECT status, error_code FROM run WHERE thread_id = ? ORDER BY started_at DESC, rowid DESC LIMIT 1');
+  const toSummary = (t: { id: string; title: string; botId?: string; updatedAt: string }): PhoneChatSummary => ({
+    id: t.id,
+    title: redactor.text(t.title).slice(0, 200),
+    botId: t.botId ?? null,
+    updatedAt: t.updatedAt,
+  });
+
   return {
     db,
+    bots: () => bots.list().map((b) => ({ id: b.id, name: b.name, engine: b.engine })),
+    // Only chats with a bot: a routine's chats are listed too, so the phone sees what ran.
+    chats: () => threads.list().filter((t) => t.botId !== undefined && t.roomId === undefined).slice(0, PHONE_CHATS_MAX).map(toSummary),
+    chat: (id) => {
+      const thread = threads.get(id, { limit: PHONE_MESSAGES_MAX * 2 });
+      if (thread === null || thread.roomId !== undefined) return null;
+      const last = lastErrorIn.get(id) as { status: string; error_code: string | null } | undefined;
+      return {
+        ...toSummary(thread),
+        running: runningIn.get(id) !== undefined,
+        error: last?.status === 'error' ? (last.error_code ?? 'UNKNOWN') : null,
+        messages: thread.messages
+          .filter((m) => m.role === 'user' || m.role === 'assistant')
+          .slice(-PHONE_MESSAGES_MAX)
+          .map((m) => ({ id: m.id, role: m.role as 'user' | 'assistant', text: phoneText(m.text), at: m.createdAt })),
+      };
+    },
+    startChat: (botId, text) => {
+      const bot = bots.get(botId);
+      if (bot === null) return null;
+      const thread = threads.create({ title: text.trim().slice(0, 60), botId: bot.id });
+      const run = orchestrator.send({ threadId: thread.id, text });
+      return { chatId: thread.id, runId: run.runId };
+    },
+    sendChat: (chatId, text) => {
+      const thread = threads.get(chatId, { limit: 1 });
+      if (thread === null || thread.roomId !== undefined) return null;
+      if (runningIn.get(chatId) !== undefined) throw new ThreadBusyError();
+      return { runId: orchestrator.send({ threadId: chatId, text }).runId };
+    },
+    addBot: (input) => {
+      const bot = bots.create({
+        name: input.name,
+        avatar: 'sky',
+        engine: input.engine as never,
+        ...(input.model !== undefined && { model: input.model }),
+        ...(input.rolePrompt !== undefined && { rolePrompt: input.rolePrompt }),
+        // Nobody may be at the phone to answer: a step that would ask is refused.
+        approvalLevel: 'ask_risky',
+      });
+      return { id: bot.id, name: bot.name, engine: bot.engine };
+    },
     status: (version) => ({
       version,
       protocol: OWN_SERVER_PROTOCOL,

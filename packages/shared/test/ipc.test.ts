@@ -288,6 +288,15 @@ describe('IPC allowlist', () => {
         'voice.transcribe',
         'usage.runs',
         'usage.today',
+        'machine.list',
+        'machine.add',
+        'machine.remove',
+        'machine.check',
+        'machine.wslDistros',
+        'machine.ofBot',
+        'machine.setForBot',
+        'machine.ofThread',
+        'machine.setForThread',
       ].sort(),
     );
   });

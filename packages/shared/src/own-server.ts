@@ -154,6 +154,51 @@ export const OWN_SERVER_ERRORS = Object.freeze([
 export type OwnServerError = (typeof OWN_SERVER_ERRORS)[number];
 
 /**
+ * Phone chats on the person's own server (2026-12-19). The small page the server serves calls
+ * these, signed with the phone's own Ed25519 key exactly like the desktop's requests: pairing is
+ * the only unsigned call. Texts are cut and redacted before they leave the server.
+ */
+export const PHONE_TEXT_MAX = 8000;
+/** Most chats one list holds, and most messages one chat shows (the newest). */
+export const PHONE_CHATS_MAX = 50;
+export const PHONE_MESSAGES_MAX = 100;
+
+const phoneText = z
+  .string()
+  .max(PHONE_TEXT_MAX)
+  .refine((t) => t.trim().length > 0);
+
+export const phoneStartSchema = z.strictObject({ botId: z.uuid(), text: phoneText });
+export const phoneSendSchema = z.strictObject({ text: phoneText });
+
+export interface PhoneBot {
+  readonly id: string;
+  readonly name: string;
+  readonly engine: string;
+}
+
+export interface PhoneChatSummary {
+  readonly id: string;
+  readonly title: string;
+  readonly botId: string | null;
+  readonly updatedAt: string;
+}
+
+export interface PhoneMessage {
+  readonly id: string;
+  readonly role: 'user' | 'assistant';
+  readonly text: string;
+  readonly at: string;
+}
+
+export interface PhoneChat extends PhoneChatSummary {
+  readonly running: boolean;
+  readonly messages: readonly PhoneMessage[];
+  /** The newest run ended in an error: its code only. */
+  readonly error: string | null;
+}
+
+/**
  * The desktop's side (P10-B5): Settings > Your own server. The pairing text goes from the
  * clipboard to main, which makes this PC's device key, pairs and keeps the key in the vault; no
  * key, pairing code or API key ever crosses IPC. A key goes to the server only when the person

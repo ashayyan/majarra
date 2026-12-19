@@ -45,6 +45,7 @@ import {
 import { MemoryCodexState, type CodexState, type CodexStoredThread } from './codex-state.js';
 import { GOAL_OBJECTIVE_MAX, GOAL_STOPPED_STATUSES, METHOD, type AskForApproval, type SandboxMode, type ThreadGoalSetParams } from './protocol.js';
 import { CodexRpc, RPC_METHOD_NOT_FOUND, type CodexLogEntry } from './rpc.js';
+import type { EngineLauncher } from '../../machines/machine-engines.js';
 
 /** In an AUTH_REQUIRED error's message when the CLI has no account: the UI offers `codex login`. */
 export const CODEX_NOT_SIGNED_IN = 'CODEX_NOT_SIGNED_IN';
@@ -75,6 +76,11 @@ export interface CodexEngineOptions {
   readonly goalIdleMs?: number;
   /** A goal run ends, and the goal is paused, after this many turns. Default 50. */
   readonly goalMaxTurns?: number;
+  /**
+   * Machines (2026-12-19): start `codex` on another machine instead of `command`; `cwd` is then
+   * this PC's folder and Codex is told the folder as that machine names it.
+   */
+  readonly launcher?: EngineLauncher;
 }
 
 /** Part of CANCEL_DEADLINE_MS spent waiting for the turn to end after turn/interrupt. */
@@ -311,7 +317,11 @@ export class CodexEngine implements EngineAdapter {
     this.id = options.id ?? 'codex';
     this.#state = options.state ?? new MemoryCodexState();
     const cwd = options.cwd ?? process.cwd();
-    this.#cwd = path.posix.isAbsolute(cwd) || path.win32.isAbsolute(cwd) ? cwd : path.resolve(cwd);
+    this.#cwd = options.launcher
+      ? options.launcher.cwd(options.cwd)
+      : path.posix.isAbsolute(cwd) || path.win32.isAbsolute(cwd)
+        ? cwd
+        : path.resolve(cwd);
   }
 
   async detect(): Promise<EngineDetectResult> {
@@ -410,8 +420,9 @@ export class CodexEngine implements EngineAdapter {
   }
 
   #spawn(): AppServer {
-    const { command, commandPrefixArgs = [], args = ['app-server'], env } = this.#options;
-    const child = spawn(command, [...commandPrefixArgs, ...args], {
+    const { command, commandPrefixArgs = [], args = ['app-server'], env, launcher } = this.#options;
+    const spec = launcher ? launcher.launch('codex', args, this.#options.cwd) : { command, args: [...commandPrefixArgs, ...args] };
+    const child = spawn(spec.command, [...spec.args], {
       stdio: ['pipe', 'pipe', 'pipe'],
       shell: false,
       windowsHide: true,

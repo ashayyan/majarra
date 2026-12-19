@@ -6,6 +6,7 @@ import type { RecordingStartResponse, RecordingStopResponse } from './recording.
 import type { BotSessionsListResponse, BotSessionsSignOutResponse } from './bot-sessions.js';
 import type { PipelineStartResponse } from './pipeline.js';
 import type { ModelTeamResponses } from './model-team.js';
+import type { MachineResponses } from './machine.js';
 import type { AuditExportResponse, AuditListResponse } from './audit.js';
 import type {
   ParseScheduleResponse,
@@ -208,7 +209,7 @@ export interface ThreadForkResponse {
 }
 
 /** What each channel's handler resolves to, so main and renderer agree on response shapes. */
-export interface IpcResponses extends ModelTeamResponses {
+export interface IpcResponses extends ModelTeamResponses, MachineResponses {
   'app.ping': AppPingResponse;
   'engine.detect': EngineDetectResult;
   'engine.installed': EngineInstalledResponse;

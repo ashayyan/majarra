@@ -149,6 +149,7 @@ import {
   AccountSwitcher,
   profileEnv,
 } from '@majarra/core';
+import { MachineEngines, MachineStore, type EngineLauncher } from '@majarra/core';
 import { UiaDriver } from '@majarra/uia';
 import { BotBrowsers } from './bot-browser-host.js';
 import { botViewPreferences, guardBotContents, hardenBotSession } from './bot-browser-view.js';
@@ -158,6 +159,7 @@ import { createWindowOpenHandler } from './external-links.js';
 import { createE2eEngine, createE2ePaintDelay } from './fake-script.js';
 import { createE2ePointer, createE2eShortcuts } from './e2e-hooks.js';
 import { createDefaultHandlers, toJobView } from './handlers.js';
+import { createMachines, machineShellFor } from './machines.js';
 import { createApiProviders } from './api-providers.js';
 import { createDevinAccount } from './devin-account.js';
 import { CHECKED_PACK_KEYS } from './bot-pack-keys.js';
@@ -883,11 +885,14 @@ if (!app.requestSingleInstanceLock()) {
     // P7-B4: a chat may work in its own git worktree, a copy of a folder the person picks, kept
     // under the bots' workspace (so Just do it treats it like the rest of the workspace).
     const worktrees = new WorktreeManager({ db: store.db, rootDir: path.join(app.getPath('userData'), 'workspace', 'worktrees') });
+    // Machines (2026-12-19): a bot or a chat may work in WSL, on a server over SSH or in a container.
+    const machineStore = new MachineStore(store.db);
     // P7-B6: the person's own terminal in a coding chat, in that chat's worktree. node-pty loads on
     // the first open only; where it is missing the terminal says so and nothing else changes.
     const terminals = new TerminalManager({
       loadPty: () => loadNodePty(terminalBase(app.isPackaged, process.resourcesPath, app.getAppPath()), log),
       cwdFor: (threadId) => worktrees.cwdFor(threadId),
+      shellFor: machineShellFor(machineStore),
       onEvent: (e) => {
         log({ event: e.kind === 'opened' ? 'terminal-opened' : 'terminal-ended' });
         if (e.kind === 'opened') audit.record({ kind: 'tool_call', summary: `terminal opened (${e.shell})` });
@@ -1113,6 +1118,14 @@ if (!app.requestSingleInstanceLock()) {
       cwd: (threadId: string) => worktrees.cwdFor(threadId) ?? workDir,
       ...(otlp !== null && { telemetry: otlp }),
     };
+    // Machines: the engines on this PC, and the same engines per machine (built on its first turn).
+    const onMachines = (router: (launcher: EngineLauncher | undefined) => EngineRouter): MachineEngines =>
+      new MachineEngines({
+        local: router(undefined),
+        build: (launcher) => router(launcher),
+        machineOf: (threadId) => machineStore.machineOf(threadId),
+        log: (entry) => log(entry),
+      });
     const orchestrator = new Orchestrator({
       db: store.db,
       threads: store.threads,
@@ -1120,13 +1133,15 @@ if (!app.requestSingleInstanceLock()) {
       // (ACP) are built on the first turn that needs them, from the CLI the person installed and
       // signed in to themselves (never downloaded or signed in here, AC5).
       // P7-B4: a chat with its own worktree has it snapshotted before each turn, for the turn's diff.
+      // Machines (2026-12-19): a chat on another machine gets the same engines, each starting its CLI there.
       engine: withWorktreeTurns(__MAJARRA_E2E__
         ? createE2eEngine(process.env, log)
-        : new EngineRouter({
+        : onMachines((launcher) => new EngineRouter({
             defaultEngine: 'claude',
             engines: {
               claude: createClaudeEngine({
                 ...claudeEngineOptions,
+                ...(launcher && { launcher }),
                 // P3-B12: the plan window Claude Code reports with each turn; never a message or account.
                 onPlanReading: (reading) => {
                   try {
@@ -1142,6 +1157,7 @@ if (!app.requestSingleInstanceLock()) {
                 createCodexBotEngine({
                   resolveDeps: systemResolveDeps(),
                   cwd: workDir,
+                  ...(launcher && { launcher }),
                   state: new SqliteCodexState(store.db),
                   log: (entry) => log({ ...entry, event: `codex-${entry.kind}`, engine: 'codex' }),
                 }),
@@ -1150,6 +1166,7 @@ if (!app.requestSingleInstanceLock()) {
                 createAcpBotEngine('copilot', {
                   resolveDeps: systemResolveDeps(),
                   cwd: workDir,
+                  ...(launcher && { launcher }),
                   log: (entry) => log({ ...entry, event: `acp-${entry.event}`, engine: 'copilot' }),
                 }),
               // P3-B6: the person's own OpenCode over its documented ACP mode (`opencode acp`), as a
@@ -1159,6 +1176,7 @@ if (!app.requestSingleInstanceLock()) {
                 createAcpBotEngine('opencode', {
                   resolveDeps: systemResolveDeps(),
                   cwd: workDir,
+                  ...(launcher && { launcher }),
                   log: (entry) => log({ ...entry, event: `acp-${entry.event}`, engine: 'opencode' }),
                 }),
               // Subscriptions (owner, 2026-12-19): Google Antigravity (`agy acp`, chat only, Gemini
@@ -1169,18 +1187,21 @@ if (!app.requestSingleInstanceLock()) {
                 createAcpBotEngine('antigravity', {
                   resolveDeps: systemResolveDeps(),
                   cwd: workDir,
+                  ...(launcher && { launcher }),
                   log: (entry) => log({ ...entry, event: `acp-${entry.event}`, engine: 'antigravity' }),
                 }),
               grok: () =>
                 createAcpBotEngine('grok', {
                   resolveDeps: systemResolveDeps(),
                   cwd: workDir,
+                  ...(launcher && { launcher }),
                   log: (entry) => log({ ...entry, event: `acp-${entry.event}`, engine: 'grok' }),
                 }),
               cursor: () =>
                 createAcpBotEngine('cursor', {
                   resolveDeps: systemResolveDeps(),
                   cwd: workDir,
+                  ...(launcher && { launcher }),
                   log: (entry) => log({ ...entry, event: `acp-${entry.event}`, engine: 'cursor' }),
                 }),
               // Devin works in its own machine on Cognition's servers: no Majarra tools reach it, and
@@ -1203,16 +1224,17 @@ if (!app.requestSingleInstanceLock()) {
                   // Readings are for the meter and the switch only.
                 }
               };
-              if (engine === 'claude') return createClaudeEngine({ ...claudeEngineOptions, env, onPlanReading: reading });
+              if (engine === 'claude') return createClaudeEngine({ ...claudeEngineOptions, env, onPlanReading: reading, ...(launcher && { launcher }) });
               return createCodexBotEngine({
                 resolveDeps: systemResolveDeps(),
                 cwd: workDir,
+                ...(launcher && { launcher }),
                 env,
                 state: new ProfileCodexState(reading),
                 log: (entry) => log({ ...entry, event: `codex-${entry.kind}`, engine: 'codex' }),
               });
             },
-          }), worktrees),
+          })), worktrees),
       onEvent: createRunEventSender(windows, {
         onDrop: (issues) => log({ event: 'run-event-dropped', issues }),
       }),
@@ -2047,6 +2069,8 @@ if (!app.requestSingleInstanceLock()) {
           meetings: meetingStore,
           // Trophies and the season pass: read, mark seen, wear a cosmetic reward.
           trophies: trophyStore,
+          // Machines (2026-12-19): where a bot or a chat works; only the person adds or picks one.
+          machines: createMachines({ store: machineStore, resolveDeps: () => systemResolveDeps() }),
           // P11-B9: watch Majarra's own browser, take and hand back control, close it.
           browser: browserHost,
           // The composer (2026-12-19): a chat's apps, the file viewer, a bot's sandboxed HTML visual.

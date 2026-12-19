@@ -1051,3 +1051,24 @@ export { TROPHY_NOTES_MAX, TrophyError, TrophyStore } from './trophies/trophy-st
 export type { RoutineFiringNote } from './trophies/trophy-store.js';
 export { CHALLENGES, seasonAt, TRACK, TROPHIES } from './trophies/catalog.js';
 export { arabicShare, CLEAN_MONTH_DAYS, CLEAN_MONTH_RUNS } from './trophies/evidence.js';
+// Machines (owner, 2026-12-19): where a bot works (this PC, WSL, a server over SSH, a container).
+export { MachineStore, MachineStoreError, type MachineStoreErrorCode } from './machines/machine-store.js';
+export {
+  MachineUnsupportedError,
+  POSIX_RUN,
+  PROBE_DONE,
+  machineCwd,
+  machineLaunch,
+  machineProbe,
+  machineTerminal,
+  parseProbe,
+  parseWslList,
+  problemOf,
+  runsPrograms,
+  shQuote,
+  sshOptions,
+  toWslPath,
+  type MachineCommand,
+} from './machines/machine-command.js';
+export { MACHINE_CHECK_MS, checkMachine, listWslDistros, localClis, runCommand, type CommandOutput as MachineCommandOutput, type MachineCheckDeps } from './machines/machine-probe.js';
+export { MachineEngines, launcherFor, type EngineLauncher, type MachineEnginesOptions } from './machines/machine-engines.js';
