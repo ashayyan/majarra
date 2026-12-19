@@ -318,6 +318,46 @@ export class AcpEngine implements EngineAdapter {
     await proc.peer.request('authenticate', { methodId });
   }
 
+  /**
+   * Whether the agent is signed in (owner, 2026-12-19): start it, `initialize`, then open a
+   * throwaway session (`session/new`); an auth_required answer means signed out. Never reads a
+   * credential file and sends no prompt. `not_installed` when the CLI could not start; `unknown`
+   * when it did not answer in time or answered something else. Never throws.
+   */
+  async probeSignIn(timeoutMs: number): Promise<'signed_in' | 'signed_out' | 'not_installed' | 'unknown'> {
+    const within = <T>(p: Promise<T>): Promise<T | 'timeout'> =>
+      new Promise((resolve) => {
+        const timer = setTimeout(() => resolve('timeout'), timeoutMs);
+        timer.unref?.();
+        p.then(
+          (v) => {
+            clearTimeout(timer);
+            resolve(v);
+          },
+          () => {
+            clearTimeout(timer);
+            resolve('timeout');
+          },
+        );
+      });
+    let proc: AgentProcess;
+    try {
+      proc = this.#ensureProcess().proc;
+    } catch {
+      return 'not_installed';
+    }
+    const ready = await within(proc.ready);
+    if (ready === 'timeout') return 'unknown';
+    if (!ready.ok) return ready.reason === 'spawn' ? 'not_installed' : 'unknown';
+    const answer = await within(
+      proc.peer.request('session/new', { cwd: this.#cwd, mcpServers: [] }).then(
+        (result) => (isRecord(result) && typeof result['sessionId'] === 'string' ? 'signed_in' : 'unknown'),
+        (error: unknown) => (error instanceof JsonRpcError && error.code === AUTH_REQUIRED ? 'signed_out' : 'unknown'),
+      ),
+    );
+    return answer === 'timeout' ? 'unknown' : (answer as 'signed_in' | 'signed_out' | 'unknown');
+  }
+
   start(request: EngineRunRequest, signal: AbortSignal): AsyncIterable<EngineEvent> {
     return this.#run(request, signal);
   }

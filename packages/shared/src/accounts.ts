@@ -15,7 +15,17 @@ import { API_ENGINES } from './bot.js';
  */
 
 /** What an account is. Each kind runs on one bot engine (BOT_ENGINES). */
-export const ACCOUNT_KINDS = Object.freeze(['claude_plan', 'codex_plan', 'copilot', 'devin', 'api_key', 'local'] as const);
+export const ACCOUNT_KINDS = Object.freeze([
+  'claude_plan',
+  'codex_plan',
+  'copilot',
+  'devin',
+  'api_key',
+  'local',
+  'google_plan',
+  'grok_plan',
+  'cursor_plan',
+] as const);
 export type AccountKind = (typeof ACCOUNT_KINDS)[number];
 
 /** Engines that run models on this PC; every other API engine needs the person's key. */
@@ -29,12 +39,42 @@ export const KIND_ENGINE: Readonly<Partial<Record<AccountKind, string>>> = Objec
   codex_plan: 'codex',
   copilot: 'copilot',
   devin: 'devin',
+  google_plan: 'antigravity',
+  grok_plan: 'grok',
+  cursor_plan: 'cursor',
 });
 
 /** Kinds whose CLI can run as a separate profile with its own config folder. */
 export const PROFILE_KINDS = Object.freeze(['claude_plan', 'codex_plan'] as const satisfies readonly AccountKind[]);
 /** Subscription kinds: two of one company in a row is the "same company rotation" setting. */
-export const PLAN_KINDS = Object.freeze(['claude_plan', 'codex_plan', 'copilot', 'devin'] as const satisfies readonly AccountKind[]);
+export const PLAN_KINDS = Object.freeze([
+  'claude_plan',
+  'codex_plan',
+  'copilot',
+  'devin',
+  'google_plan',
+  'grok_plan',
+  'cursor_plan',
+] as const satisfies readonly AccountKind[]);
+/**
+ * Subscriptions the person signs in to with the vendor's own CLI (owner, 2026-12-19: "sign in to
+ * use your own subscription, not an API key"). Devin is a plan too, but connects with a token
+ * pasted in its own section, so it is not here.
+ */
+export const SIGN_IN_KINDS = Object.freeze([
+  'claude_plan',
+  'codex_plan',
+  'copilot',
+  'google_plan',
+  'grok_plan',
+  'cursor_plan',
+] as const satisfies readonly AccountKind[]);
+export type SignInKind = (typeof SIGN_IN_KINDS)[number];
+
+/** Whether an account of this kind is a subscription (judged by plan limits, never by money caps). */
+export function isPlanKind(kind: AccountKind): boolean {
+  return (PLAN_KINDS as readonly string[]).includes(kind);
+}
 
 export const ACCOUNTS_MAX = 20;
 export const ACCOUNT_LABEL_MAX = 40;
@@ -58,6 +98,12 @@ export function accountCompany(kind: AccountKind, engine: string): string {
       return 'github';
     case 'devin':
       return 'cognition';
+    case 'google_plan':
+      return 'google';
+    case 'grok_plan':
+      return 'xai';
+    case 'cursor_plan':
+      return 'cursor';
     case 'local':
       return 'local';
     case 'api_key':
@@ -160,6 +206,16 @@ export type AccountSwitchAsk = z.output<typeof accountSwitchAskSchema>;
 export const ACCOUNT_SIGN_IN_PROBLEMS = Object.freeze(['not_a_profile', 'no_terminal', 'failed'] as const);
 export type AccountSignInProblem = (typeof ACCOUNT_SIGN_IN_PROBLEMS)[number];
 
+/**
+ * Whether a subscription account is signed in (owner, 2026-12-19), as main last checked it by
+ * asking the vendor's own CLI (its status command, or the ACP agent's session/new); never by
+ * reading a credential file. `unknown`: the check could not tell (timed out, or no way to ask).
+ */
+export const ACCOUNT_SIGN_IN_STATES = Object.freeze(['signed_in', 'signed_out', 'not_installed', 'unknown'] as const);
+export type AccountSignInState = (typeof ACCOUNT_SIGN_IN_STATES)[number];
+/** Most accounts one sign-in check answers for. */
+export const ACCOUNT_SIGN_IN_CHECKS_MAX = ACCOUNTS_MAX;
+
 export const accountRequestSchemas = {
   /** Accounts in the order a bot uses them (its own order, else the global one); no botId: global. */
   'accounts.list': z.strictObject({ botId: id.optional() }),
@@ -198,6 +254,11 @@ export const accountRequestSchemas = {
     .refine((s) => Object.keys(s).length > 0, { message: 'empty' }),
   /** Open a terminal window running the CLI's own login for this profile. */
   'accounts.signIn': z.strictObject({ accountId: id }),
+  /**
+   * Ask each subscription account's CLI whether it is signed in (no accountId: every subscription
+   * account). Short timeouts; the answer is kept on the account as needsSignIn.
+   */
+  'accounts.checkSignIn': z.strictObject({ accountId: id.optional() }),
   /** The chat's account, its switches (newest first) and a switch waiting for a yes. */
   'accounts.chat': z.strictObject({ threadId: id }),
   /** Answer a waiting switch: yes switches now, no stays on the account until it is full. */
@@ -219,6 +280,9 @@ export const accountResponseSchemas = {
   'accounts.reorder': z.strictObject({ ok: z.literal(true) }),
   'accounts.setSettings': accountSettingsSchema,
   'accounts.signIn': z.strictObject({ opened: z.boolean(), problem: z.enum(ACCOUNT_SIGN_IN_PROBLEMS).nullable() }),
+  'accounts.checkSignIn': z.strictObject({
+    results: z.array(z.strictObject({ accountId: id, state: z.enum(ACCOUNT_SIGN_IN_STATES) })).max(ACCOUNT_SIGN_IN_CHECKS_MAX),
+  }),
   'accounts.chat': z.strictObject({
     account: z.strictObject({ label: z.string().min(1).max(ACCOUNT_LABEL_MAX), kind: z.enum(ACCOUNT_KINDS) }).nullable(),
     switches: z.array(accountSwitchSchema).max(ACCOUNT_SWITCHES_MAX),
@@ -232,3 +296,4 @@ export type AccountChannel = keyof typeof accountRequestSchemas;
 export type AccountsListResponse = z.output<(typeof accountResponseSchemas)['accounts.list']>;
 export type AccountsChatResponse = z.output<(typeof accountResponseSchemas)['accounts.chat']>;
 export type AccountsSignInResponse = z.output<(typeof accountResponseSchemas)['accounts.signIn']>;
+export type AccountsCheckSignInResponse = z.output<(typeof accountResponseSchemas)['accounts.checkSignIn']>;

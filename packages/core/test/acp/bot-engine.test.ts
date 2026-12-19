@@ -34,6 +34,13 @@ describe('ACP bot engines (D26)', () => {
 
   it('refuses an engine that is not an enabled ACP engine', () => {
     expect(() => createAcpBotEngine('claude', { resolveDeps: deps('linux', '', []) })).toThrow();
-    expect(() => createAcpBotEngine('grok', { resolveDeps: deps('linux', '', []) })).toThrow();
+    expect(() => createAcpBotEngine('gemini', { resolveDeps: deps('linux', '', []) })).toThrow();
+    expect(() => createAcpBotEngine('qwen', { resolveDeps: deps('linux', '', []) })).toThrow();
+  });
+
+  it('builds the subscription engines (owner, 2026-12-19): Antigravity, Grok Build and Cursor', () => {
+    expect(createAcpBotEngine('antigravity', { resolveDeps: deps('linux', '/usr/bin', []), cwd: '/tmp' }).id).toBe('antigravity');
+    expect(createAcpBotEngine('grok', { resolveDeps: deps('linux', '/usr/bin', []), cwd: '/tmp' }).id).toBe('grok');
+    expect(createAcpBotEngine('cursor', { resolveDeps: deps('linux', '/usr/bin', []), cwd: '/tmp' }).id).toBe('cursor');
   });
 });

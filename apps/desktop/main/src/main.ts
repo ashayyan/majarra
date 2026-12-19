@@ -213,6 +213,9 @@ import {
   createAccountsIpc,
   gitState,
   openLoginTerminal,
+  probeSignIn,
+  agentSignIn,
+  systemSignInDeps,
   profileDirFor,
   systemLoginDeps,
   writeHandoverFile,
@@ -1115,6 +1118,28 @@ if (!app.requestSingleInstanceLock()) {
                   cwd: workDir,
                   log: (entry) => log({ ...entry, event: `acp-${entry.event}`, engine: 'opencode' }),
                 }),
+              // Subscriptions (owner, 2026-12-19): Google Antigravity (`agy acp`, chat only, Gemini
+              // models only), Grok Build (`grok agent stdio`) and Cursor (`cursor-agent acp`), each
+              // the person's installed CLI with its own sign-in; their terms rows keep them out of
+              // routines (checkEngineUse).
+              antigravity: () =>
+                createAcpBotEngine('antigravity', {
+                  resolveDeps: systemResolveDeps(),
+                  cwd: workDir,
+                  log: (entry) => log({ ...entry, event: `acp-${entry.event}`, engine: 'antigravity' }),
+                }),
+              grok: () =>
+                createAcpBotEngine('grok', {
+                  resolveDeps: systemResolveDeps(),
+                  cwd: workDir,
+                  log: (entry) => log({ ...entry, event: `acp-${entry.event}`, engine: 'grok' }),
+                }),
+              cursor: () =>
+                createAcpBotEngine('cursor', {
+                  resolveDeps: systemResolveDeps(),
+                  cwd: workDir,
+                  log: (entry) => log({ ...entry, event: `acp-${entry.event}`, engine: 'cursor' }),
+                }),
               // Devin works in its own machine on Cognition's servers: no Majarra tools reach it, and
               // its messages come back as text only.
               devin: () => devinEngine,
@@ -1945,6 +1970,10 @@ if (!app.requestSingleInstanceLock()) {
             botExists: (botId) => store.bots.get(botId) !== null,
             openLogin: (engine, dir) => openLoginTerminal(engine, dir, systemLoginDeps()),
             openFile: async (file) => (await shell.openPath(file)) === '',
+            // Subscriptions (owner, 2026-12-19): ask each CLI whether it is signed in, and let an
+            // ACP agent run its own advertised sign-in. Never reads a credential file.
+            probeSignIn: (engine, dir) => probeSignIn(engine, dir, systemSignInDeps(systemResolveDeps(), workDir)),
+            agentSignIn: (engine) => agentSignIn(engine, systemSignInDeps(systemResolveDeps(), workDir)),
           }),
           // P12-J3/J4: the person reads and forgets the meetings the bots recorded.
           meetings: meetingStore,

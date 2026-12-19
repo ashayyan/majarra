@@ -7,7 +7,9 @@ import {
   siAnthropic,
   siClaude,
   siDeepseek,
+  siCursor,
   siGithubcopilot,
+  siGoogle,
   siGooglegemini,
   siLmstudio,
   siMistralai,
@@ -32,6 +34,9 @@ export const ACCOUNT_LOGOS: Readonly<Record<string, AccountLogo>> = Object.freez
   deepseek: siDeepseek,
   openrouter: siOpenrouter,
   xai: siX,
+  antigravity: siGoogle,
+  grok: siX,
+  cursor: siCursor,
 });
 
 /** One or two letters for an engine with no logo, from its product name. */

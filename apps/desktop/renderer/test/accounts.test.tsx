@@ -196,3 +196,40 @@ describe('Chat switch notice', () => {
     expect(await screen.findByText(fill(en.accSwitched, { from: 'Claude Max', percent: '92', to: 'Codex Pro' }))).toBeInTheDocument();
   });
 });
+
+describe('Subscriptions (owner, 2026-12-19)', () => {
+  const subs = () => within(screen.getByRole('list', { name: en.subsListLabel })).getAllByRole('listitem');
+  const row = (kind: string) => subs().find((li) => li.dataset.subscription === kind) as HTMLElement;
+
+  it('lists every subscription first, checks whether each is signed in, and shows what its terms allow', async () => {
+    const { bridge, invoke } = spy();
+    renderSection(bridge);
+    expect(await screen.findByRole('heading', { name: en.subsTitle })).toBeInTheDocument();
+    expect(subs().map((li) => li.dataset.subscription)).toEqual(['claude_plan', 'codex_plan', 'copilot', 'google_plan', 'grok_plan', 'cursor_plan']);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith('accounts.checkSignIn', {}));
+    await waitFor(() => expect(within(row('claude_plan')).getByText(en.subsSignedIn)).toBeInTheDocument());
+    expect(within(row('google_plan')).getByText(en.subsNotAdded)).toBeInTheDocument();
+    expect(within(row('google_plan')).getByText(en.subsTermsAntigravity)).toBeInTheDocument();
+    expect(within(row('cursor_plan')).getByText(en.subsTermsCursor)).toBeInTheDocument();
+    expect(within(row('claude_plan')).queryByRole('button', { name: fill(en.subsSignInNamed, { name: 'Claude Code' }) })).toBeNull();
+  });
+
+  it('Sign in on a provider with no account adds it and runs its own sign-in; Check again asks for that account only', async () => {
+    const { bridge, invoke } = spy();
+    const user = renderSection(bridge);
+    await screen.findByRole('heading', { name: en.subsTitle });
+    await user.click(within(row('google_plan')).getByRole('button', { name: fill(en.subsSignInNamed, { name: 'Google Antigravity' }) }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith('accounts.add', { kind: 'google_plan', engine: 'antigravity', label: 'Google Antigravity' }));
+    expect(await screen.findByText(fill(en.subsSignInStarted, { name: 'Google Antigravity' }))).toBeInTheDocument();
+    expect(invoke).toHaveBeenCalledWith('accounts.signIn', { accountId: expect.any(String) });
+    await user.click(within(row('codex_plan')).getByRole('button', { name: fill(en.subsCheckAgainNamed, { name: 'Codex' }) }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith('accounts.checkSignIn', { accountId: SAMPLE_ACCOUNTS[1]?.accountId }));
+  });
+
+  it('reads the Arabic copy from ar.json', async () => {
+    const { bridge } = spy();
+    renderSection(bridge, 'ar');
+    expect(await screen.findByRole('heading', { name: ar.subsTitle })).toBeInTheDocument();
+    expect(screen.getByText(ar.subsIntro)).toBeInTheDocument();
+  });
+});

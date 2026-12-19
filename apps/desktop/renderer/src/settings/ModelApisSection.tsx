@@ -18,6 +18,9 @@ import {
  * this PC. A key is copied from the provider's site and Paste has main read the clipboard once,
  * keep the key in the vault and clear the clipboard, so no key is typed or shown here. Check lists
  * the provider's models: it sends no prompt and costs nothing.
+ *
+ * Subscriptions (owner, 2026-12-19): these are pay-as-you-go keys, not the person's plans, so the
+ * whole section sits folded under "Pay-as-you-go API keys (advanced)"; plans sign in under Accounts.
  */
 
 type Load = { status: 'loading' } | { status: 'error' } | { status: 'ready'; providers: ApiProviderView[] };
@@ -38,6 +41,17 @@ const HEALTH_WORDS: Record<ApiProviderHealth, MessageKey> = {
 };
 
 export function ModelApisSection({ bridge }: { bridge: MajarraBridge }) {
+  const t = useT();
+  return (
+    <details className="api-keys-advanced" data-api-keys-advanced>
+      <summary className="catalogue-title">{t('apiKeysAdvanced')}</summary>
+      <p className="field-hint">{t('apiKeysAdvancedHint')}</p>
+      <ModelApisBody bridge={bridge} />
+    </details>
+  );
+}
+
+function ModelApisBody({ bridge }: { bridge: MajarraBridge }) {
   const t = useT();
   const titleId = useId();
   const [load, setLoad] = useState<Load>({ status: 'loading' });
