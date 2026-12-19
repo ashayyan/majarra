@@ -86,7 +86,8 @@ for (const theme of ['dark', 'light'] as const) {
         // No password or token field anywhere; the only text field is the chat composer.
         await expect(page.locator('input[type="password"]')).toHaveCount(0);
         await expect(gate(page).locator('input, textarea, [contenteditable]')).toHaveCount(0);
-        await expect(page.locator('input, textarea, [contenteditable]')).toHaveCount(1);
+        // The one field is the composer; the "+" menu's hidden image picker is not a field to type in.
+        await expect(page.locator('input:not([type="file"]), textarea, [contenteditable]')).toHaveCount(1);
 
         await page.screenshot({ path: info.outputPath(`connect-${state}-${theme}-${width}.png`), fullPage: true });
       });

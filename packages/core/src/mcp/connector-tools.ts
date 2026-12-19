@@ -156,6 +156,16 @@ export class ConnectorTools {
     this.#now = options.now ?? Date.now;
   }
 
+  /** The connected apps and local servers whose tools are offered, by id and name (the composer's list). */
+  sources(): { readonly id: string; readonly name: string; readonly local: boolean }[] {
+    return this.#sources(true).map(({ id, name, local }) => ({ id, name, local }));
+  }
+
+  /** Which connection or local server an offered tool name belongs to, from the last list; null when unknown. */
+  connectionOf(name: string): string | null {
+    return this.#offered.get(name)?.connectionId ?? null;
+  }
+
   /** Every tool offered now, across the connected apps and the local servers. Never throws. */
   async list(): Promise<ConnectorToolView[]> {
     const sources = this.#sources(false);

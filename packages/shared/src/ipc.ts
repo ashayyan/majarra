@@ -39,6 +39,7 @@ import { accountRequestSchemas } from './accounts.js';
 import { meetingRequestSchemas } from './meetings.js';
 import { trophyRequestSchemas } from './trophies.js';
 import { browserRequestSchemas } from './browser.js';
+import { composerRequestSchemas } from './composer.js';
 import { pcRequestSchemas } from './pc.js';
 import { machineRequestSchemas } from './machine.js';
 import { godModeRequestSchemas } from './god-mode.js';
@@ -238,6 +239,8 @@ export const ipcRequestSchemas = {
   ...meetingRequestSchemas,
   // Majarra's own browser (P11-B9): watch it, take and hand back control, close it, place the view.
   ...browserRequestSchemas,
+  // The composer (2026-12-19): a chat's apps, the file viewer, and a bot's sandboxed HTML visual.
+  ...composerRequestSchemas,
   // Control of the PC (P11-B10): allowed apps per bot, start and stop. Only the person sets these.
   ...pcRequestSchemas,
   // God mode (2026-12-17): turned on only by the person, behind a warning and a typed phrase.

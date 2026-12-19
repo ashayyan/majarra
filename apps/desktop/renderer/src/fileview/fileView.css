@@ -1,0 +1,207 @@
+/* The file viewer (composer, 2026-12-19): a level 2 dialog like the skills pop-up, wider, with a
+   grid for CSV, an editor for text and Chromium's own PDF viewer. Logical sides only. */
+.fv-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  justify-items: center;
+  align-items: start;
+  padding-block-start: 5vh;
+  padding-inline: var(--s-4);
+}
+
+.fv-scrim {
+  position: fixed;
+  inset: 0;
+  background: rgb(0 0 0 / 0.5);
+}
+
+.fv-dialog {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  inline-size: min(1040px, 100%);
+  block-size: min(820px, 90vh);
+  padding: var(--s-4);
+  background: var(--surface);
+  color: var(--canopus);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  box-shadow: var(--elev-1);
+  overflow: hidden;
+}
+
+.fv-dialog:focus {
+  outline: none;
+}
+
+.fv-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.fv-head-text {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.fv-title {
+  margin: 0;
+  font: 600 16px/1.4 var(--f-body);
+  overflow-wrap: anywhere;
+}
+
+.fv-meta,
+.fv-status,
+.fv-confirm p {
+  margin: 0;
+}
+
+.fv-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--gold);
+  border-radius: var(--radius-s);
+}
+
+.fv-confirm p {
+  flex: 1 1 240px;
+}
+
+.fv-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  flex: 1;
+  min-block-size: 0;
+}
+
+.fv-problem {
+  margin: 0;
+  color: var(--rose);
+}
+
+.fv-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1);
+}
+
+.fv-toolbar [aria-pressed='true'] {
+  border-color: var(--gold);
+}
+
+.fv-at {
+  margin-inline-start: auto;
+}
+
+.fv-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+}
+
+.fv-grid {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  flex: 1;
+  min-block-size: 0;
+}
+
+.fv-grid-scroll {
+  flex: 1;
+  min-block-size: 0;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+}
+
+.fv-table {
+  border-collapse: collapse;
+  font: 400 13px/1.4 var(--f-body);
+}
+
+.fv-table td,
+.fv-table th {
+  padding: 0;
+  border: 1px solid var(--line);
+}
+
+.fv-rownum {
+  position: sticky;
+  inset-inline-start: 0;
+  min-inline-size: 3rem;
+  padding-inline: var(--s-1);
+  background: var(--raised);
+  color: var(--muted);
+  font-weight: 400;
+  text-align: center;
+}
+
+.fv-table tr[data-header] .fv-cell {
+  font-weight: 600;
+}
+
+.fv-table td[data-selected] {
+  outline: 2px solid var(--gold);
+  outline-offset: -2px;
+}
+
+.fv-cell {
+  inline-size: 10rem;
+  min-block-size: 28px;
+  padding-inline: var(--s-1);
+  border: 0;
+  background: transparent;
+  color: var(--canopus);
+  font: inherit;
+}
+
+.fv-cell:focus {
+  outline: none;
+  background: var(--raised);
+}
+
+.fv-editor,
+.fv-pdf-text {
+  flex: 1;
+  min-block-size: 0;
+  margin: 0;
+  padding: var(--s-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--base, var(--surface));
+  color: var(--canopus);
+  font: 400 13px/1.5 var(--f-mono, monospace);
+  white-space: pre-wrap;
+  overflow: auto;
+  resize: none;
+}
+
+.fv-editor:focus-visible,
+.fv-pdf-text:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
+.fv-pdf {
+  flex: 1;
+  min-block-size: 0;
+  inline-size: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+}
+
+.fv-preview {
+  flex: 1;
+  min-block-size: 0;
+  overflow: auto;
+}

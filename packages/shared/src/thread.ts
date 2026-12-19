@@ -99,6 +99,7 @@ import type {
   TerminalWriteResponse,
 } from './terminal.js';
 import type { AttachPickResponse } from './attachments.js';
+import type { ChatToolsResponse, FileViewOpenResponse, FileViewSaveResponse, VizFrameResponse } from './composer.js';
 import type { DocumentsGetResponse, DocumentsKeepResponse, DocumentsListResponse } from './documents.js';
 import type { ToolDetail, ToolSummary } from './tool.js';
 import type {
@@ -456,6 +457,11 @@ export interface IpcResponses extends ModelTeamResponses, MachineResponses {
   'browser.place': BrowserPlaceResponse;
   'browser.act': BrowserActResponse;
   'browser.clear': BrowserState;
+  'chatTools.get': ChatToolsResponse;
+  'chatTools.set': ChatToolsResponse;
+  'fileView.open': FileViewOpenResponse;
+  'fileView.save': FileViewSaveResponse;
+  'viz.frame': VizFrameResponse;
   'pc.get': PcState;
   'pc.apps': BotPcAppsView;
   'pc.setApps': BotPcAppsView;

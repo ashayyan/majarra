@@ -92,7 +92,7 @@ describe('attach an image (composer audit)', () => {
   it('a picked image is kept named, with a thumbnail main made and its pixel size', async () => {
     const store = new AttachmentStore();
     const answer = await createAttachmentPicker(deps(['/home/a/cat.png'], store))();
-    expect(answer.files).toEqual([{ id: expect.any(String), name: 'cat.png', kind: 'image', thumb: THUMB }]);
+    expect(answer.files).toEqual([{ id: expect.any(String), name: 'cat.png', kind: 'image', thumb: THUMB, size: 11 }]);
     expect(store.read([answer.files[0]?.id ?? '']).text).toContain('640×480');
   });
 

@@ -45,14 +45,28 @@ describe.each(['ar', 'en'] as const)('attach more than files (%s, composer audit
     await user.click(await screen.findByRole('menuitem', { name: item }));
   }
 
-  it('one "+" menu: Skills, files, a folder, a link or repo, then mode and model (Dec 17 tidy-up)', async () => {
+  it('one "+" menu in sections: attach, where to work, skills, apps, then mode and model (composer, 2026-12-19)', async () => {
     const { user } = setup(locale);
     await screen.findByRole('textbox', { name: c.chatPromptLabel });
     const plus = screen.getByRole('button', { name: c.chatPlusMenu });
     expect(plus).toHaveTextContent('+');
     await user.click(plus);
-    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual([c.chatSkills, c.chatAttachFiles, c.chatAttachFolder, c.chatAttachLink]);
+    const attach = screen.getByRole('group', { name: c.composerSecAttach });
+    expect(within(attach).getAllByRole('menuitem').map((m) => m.querySelector('.plus-item-label')?.textContent)).toEqual([
+      c.chatAttachFiles,
+      c.composerImages,
+      c.chatAttachFolder,
+      c.chatAttachLink,
+    ]);
+    const work = screen.getByRole('group', { name: c.composerSecWork });
+    expect(within(work).getByRole('menuitem', { name: c.composerRepoLocal })).toBeInTheDocument();
+    expect(within(work).getByRole('menuitem', { name: c.composerRepoGithub })).toBeInTheDocument();
+    expect(within(work).getByRole('menuitem', { name: c.composerOpenFile })).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: c.composerSecSkills })).getByRole('menuitem', { name: c.chatSkills })).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: c.composerSecApps })).getByText(c.composerAppsNone)).toBeInTheDocument();
     expect(screen.getByRole('menuitemcheckbox', { name: c.chatPicksMenu })).toBeInTheDocument();
+    // Every entry has its own icon, hidden from assistive tech.
+    for (const item of screen.getAllByRole('menuitem')) expect(item.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
     expect(screen.queryByRole('button', { name: c.chatAttachMenu })).toBeNull();
     expect(screen.queryByRole('button', { name: c.chatSkills })).toBeNull();
   });
@@ -62,7 +76,7 @@ describe.each(['ar', 'en'] as const)('attach more than files (%s, composer audit
     await choose(user, c.chatAttachFolder);
     expect(calls.find((x) => x.channel === 'attach.pick')?.payload).toEqual({ folder: true });
     const list = await screen.findByRole('list', { name: c.chatAttachedLabel });
-    expect(within(list).getByRole('listitem')).toHaveTextContent(`${c.chatAttachKindFolder}site`);
+    expect(within(list).getByRole('listitem')).toHaveTextContent(`site${c.chatAttachKindFolder}`);
     await user.click(screen.getByRole('textbox', { name: c.chatPromptLabel }));
     await user.keyboard('x{Enter}');
     await waitFor(() => expect(mock.sent.at(-1)).toEqual({ threadId: THREAD.id, text: 'x', attachments: [FOLDER_ID] }));
@@ -75,7 +89,7 @@ describe.each(['ar', 'en'] as const)('attach more than files (%s, composer audit
     await waitFor(() => expect(field).toHaveFocus());
     await user.type(field, 'https://github.com/a/tool{Enter}');
     const list = await screen.findByRole('list', { name: c.chatAttachedLabel });
-    expect(within(list).getByRole('listitem')).toHaveTextContent(`${c.chatAttachKindRepo}github.com/a/tool`);
+    expect(within(list).getByRole('listitem')).toHaveTextContent(`github.com/a/tool${c.chatAttachKindRepo}`);
     expect(calls.find((x) => x.channel === 'attach.url')?.payload).toEqual({ url: 'https://github.com/a/tool' });
     expect(screen.queryByRole('textbox', { name: c.chatAttachLinkLabel })).toBeNull();
     expect(screen.getByRole('textbox', { name: c.chatPromptLabel })).toHaveFocus();
@@ -109,7 +123,7 @@ describe.each(['ar', 'en'] as const)('attach more than files (%s, composer audit
     fireEvent.drop(form, { dataTransfer: { types: ['Files'], files: [note, image] } });
     const list = await screen.findByRole('list', { name: c.chatAttachedLabel });
     const items = within(list).getAllByRole('listitem');
-    expect(items.map((i) => i.textContent)).toEqual([`note.txt${c.chatAttachRemoveShort}`, `${c.chatAttachKindImage}shot.png${c.chatAttachRemoveShort}`]);
+    expect(items.map((i) => i.textContent)).toEqual(['note.txtTXT×', `shot.png${c.chatAttachKindImage}×`]);
     expect(items[1]?.querySelector('img')).toHaveAttribute('src', THUMB);
     const sent = calls.find((x) => x.channel === 'attach.drop')?.payload as { entries: { path: string; size: number; bytes?: Uint8Array }[] };
     expect(sent.entries.map((e) => [e.path, e.size, e.bytes?.byteLength])).toEqual([
@@ -125,7 +139,7 @@ describe.each(['ar', 'en'] as const)('attach more than files (%s, composer audit
     const image = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'image.png', { type: 'image/png' });
     fireEvent.paste(box, { clipboardData: { files: [image], getData: () => '' } });
     const list = await screen.findByRole('list', { name: c.chatAttachedLabel });
-    expect(within(list).getByRole('listitem')).toHaveTextContent(`${c.chatAttachKindImage}image.png`);
+    expect(within(list).getByRole('listitem')).toHaveTextContent(`image.png${c.chatAttachKindImage}`);
     expect(calls.filter((x) => x.channel === 'attach.drop')).toHaveLength(1);
     fireEvent.paste(box, { clipboardData: { files: [], getData: () => 'hi' } });
     expect(calls.filter((x) => x.channel === 'attach.drop')).toHaveLength(1);

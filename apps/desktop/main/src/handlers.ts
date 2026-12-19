@@ -1,3 +1,4 @@
+import type { ChatToolsForIpc, FileViewService } from './composer.js';
 import { randomUUID } from 'node:crypto';
 import { joinAskBarContexts, type AskBarStarted } from './ask-bar.js';
 import type { BotFileService } from './bot-files.js';
@@ -474,6 +475,8 @@ export interface HandlerContext {
   trophies?: TrophiesForIpc;
   /** Majarra's own browser (P11-B9). Without it, browser.* answer NOT_IMPLEMENTED. */
   browser?: BrowserForIpc;
+  /** The composer (2026-12-19). Without it, chatTools.*, fileView.* and viz.frame answer NOT_IMPLEMENTED. */
+  composer?: ComposerForIpc;
   /** Control of the PC (P11-B10). Without it, pc.* answer NOT_IMPLEMENTED. */
   pc?: PcForIpc;
   /** Machines (2026-12-19): where a bot or a chat works. */
@@ -2208,6 +2211,42 @@ function forgettingBrowser(del: IpcHandlers['bot.delete'], browser: BrowserForIp
   };
 }
 
+/** The composer's main side: a chat's apps, the file viewer, a bot's sandboxed HTML visual. */
+export interface ComposerForIpc {
+  chatTools: ChatToolsForIpc;
+  fileView: Pick<FileViewService, 'openAttachment' | 'openNamed' | 'pick' | 'save'>;
+  /** Keep a bot's HTML visual; answers its frame address. */
+  frame: (html: string) => string;
+}
+
+type ComposerIpcChannel = 'chatTools.get' | 'chatTools.set' | 'fileView.open' | 'fileView.save' | 'viz.frame';
+
+function composerHandlers(
+  composer: ComposerForIpc | undefined,
+  notYet: (channel: string) => () => Promise<never>,
+): Pick<IpcHandlers, ComposerIpcChannel> {
+  if (!composer) {
+    return {
+      'chatTools.get': notYet('chatTools.get'),
+      'chatTools.set': notYet('chatTools.set'),
+      'fileView.open': notYet('fileView.open'),
+      'fileView.save': notYet('fileView.save'),
+      'viz.frame': notYet('viz.frame'),
+    };
+  }
+  return {
+    'chatTools.get': async ({ threadId }) => composer.chatTools.get(threadId),
+    'chatTools.set': async ({ threadId, off }) => composer.chatTools.set(threadId, off),
+    'fileView.open': async (request) => {
+      if ('attachmentId' in request) return composer.fileView.openAttachment(request.attachmentId);
+      if ('pick' in request) return composer.fileView.pick();
+      return composer.fileView.openNamed(request.threadId, request.path);
+    },
+    'fileView.save': async ({ token, text }) => composer.fileView.save(token, text),
+    'viz.frame': async ({ html }) => ({ url: composer.frame(html) }),
+  };
+}
+
 type BrowserIpcChannel =
   | 'browser.get'
   | 'browser.takeControl'
@@ -2935,6 +2974,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
   const meetingsIpc = meetingHandlers(ctx.meetings, notYet);
   const trophiesIpc = trophyHandlers(ctx.trophies, notYet);
   const browser = browserHandlers(ctx.browser, notYet);
+  const composerIpc = composerHandlers(ctx.composer, notYet);
   const pcControl = pcHandlers(ctx.pc, ctx.audit, notYet);
   const machinesIpc = machineHandlers(ctx.machines, ctx.audit, notYet);
   const godModeIpc = godModeHandlers(ctx.godMode, notYet);
@@ -2989,6 +3029,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...trophiesIpc,
       ...machinesIpc,
       ...browser,
+      ...composerIpc,
       ...pcControl,
       ...godModeIpc,
       ...askBar,
@@ -3210,6 +3251,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...trophiesIpc,
     ...machinesIpc,
     ...browser,
+    ...composerIpc,
     ...pcControl,
     ...godModeIpc,
     ...askBar,

@@ -25,6 +25,8 @@ export const CONTENT_SECURITY_POLICY = [
   "img-src 'self' data:",
   "connect-src 'self'",
   "object-src 'none'",
+  // The composer (2026-12-19): only the app's own frames (a bot's sandboxed visual, a PDF).
+  "frame-src 'self'",
   "base-uri 'none'",
   "form-action 'none'",
   "frame-ancestors 'none'",
@@ -87,6 +89,8 @@ function lockedWebPreferences(preloadPath: string): NonNullable<BrowserWindowCon
     experimentalFeatures: false,
     navigateOnDragDrop: false,
     spellcheck: false,
+    // The file viewer (2026-12-19): Chromium's own PDF viewer, for a PDF frame on the app's origin.
+    plugins: true,
   };
 }
 

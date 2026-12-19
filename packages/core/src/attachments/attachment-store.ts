@@ -141,11 +141,11 @@ export class AttachmentStore {
       if (!format) return { refused: { name, reason: 'unreadable' } };
       const pixels = size && size.width > 0 && size.height > 0 ? `, ${size.width}×${size.height} pixels` : '';
       const text = `[${format}, ${sizeWords(bytes.byteLength)}${pixels}. The person attached this image; only its name and these details reach you here, so ask what it shows if that matters.]`;
-      return this.#keep(name, text, 'image');
+      return this.#keep(name, text, 'image', bytes.byteLength);
     }
     const read = readAttachmentText(name, bytes);
     if (!read.ok) return { refused: { name, reason: read.reason } };
-    return this.#keep(name, read.text, 'file');
+    return this.#keep(name, read.text, 'file', bytes.byteLength);
   }
 
   /**
@@ -179,7 +179,7 @@ export class AttachmentStore {
     return this.#keep(name || 'page', text, kind);
   }
 
-  #keep(name: string, text: string, kind: AttachKind): { file: AttachedFile } {
+  #keep(name: string, text: string, kind: AttachKind, size?: number): { file: AttachedFile } {
     this.#sweep();
     while (this.#kept.size >= ATTACH_KEEP_MAX) {
       const oldest = this.#kept.keys().next().value;
@@ -189,7 +189,7 @@ export class AttachmentStore {
     const id = randomUUID();
     const cut = text.length > ATTACH_TEXT_MAX;
     this.#kept.set(id, { name, text: cut ? text.slice(0, ATTACH_TEXT_MAX) : text, at: this.#now(), kind });
-    return { file: { id, name, ...(cut && { cut: true as const }), ...(kind !== 'file' && { kind }) } };
+    return { file: { id, name, ...(cut && { cut: true as const }), ...(kind !== 'file' && { kind }), ...(size !== undefined && { size }) } };
   }
 
   /** The note that a file over the size limit was refused before it was read. */

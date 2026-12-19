@@ -1,25 +1,64 @@
 /**
- * A small Markdown subset for chat replies: paragraphs, headings, lists, fenced code,
- * inline code, bold and links. It returns data, never HTML, so React escapes everything
- * and raw HTML in a reply shows as text.
+ * A small Markdown subset for chat replies: paragraphs, headings, lists, fenced code, tables
+ * (GitHub style), inline code, bold and links. It returns data, never HTML, so React escapes
+ * everything and raw HTML in a reply shows as text. A fenced block keeps its language, so the
+ * message can draw ```majarra-chart, ```majarra-dashboard and ```html as visuals.
  */
+export type CellAlign = 'start' | 'center' | 'end' | null;
+
 export type Block =
   | { kind: 'paragraph'; lines: string[] }
   | { kind: 'heading'; level: 1 | 2 | 3; text: string }
   | { kind: 'list'; ordered: boolean; items: string[] }
   /** `open` while the closing fence has not streamed in yet. */
-  | { kind: 'code'; lang: string; code: string; open: boolean };
+  | { kind: 'code'; lang: string; code: string; open: boolean }
+  /** A GitHub-style table: the header row, each column's alignment, and the body rows (same width). */
+  | { kind: 'table'; headers: string[]; align: CellAlign[]; rows: string[][] };
 
 export type Inline =
   | { kind: 'text'; text: string }
   | { kind: 'code'; text: string }
   | { kind: 'strong'; text: string }
-  | { kind: 'link'; text: string; href: string };
+  | { kind: 'link'; text: string; href: string }
+  /** A link to a file the viewer opens (a path, never a web address); main judges the path. */
+  | { kind: 'file'; text: string; path: string };
 
 const FENCE = /^```\s*([\w+#.-]*)\s*$/u;
 const HEADING = /^(#{1,6})\s+(.*)$/u;
 const BULLET = /^\s*[-*]\s+(.*)$/u;
 const NUMBERED = /^\s*\d+[.)]\s+(.*)$/u;
+const TABLE_RULE = /^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$/u;
+/** Most rows and columns a table keeps. */
+export const TABLE_ROWS_MAX = 500;
+export const TABLE_COLUMNS_MAX = 30;
+
+/** A table row's cells: outer pipes dropped, `\|` kept as a pipe. */
+export function tableCells(line: string): string[] {
+  let body = line.trim();
+  if (body.startsWith('|')) body = body.slice(1);
+  if (body.endsWith('|') && !body.endsWith('\\|')) body = body.slice(0, -1);
+  const cells: string[] = [];
+  let cell = '';
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i];
+    if (ch === '\\' && body[i + 1] === '|') {
+      cell += '|';
+      i++;
+    } else if (ch === '|') {
+      cells.push(cell.trim());
+      cell = '';
+    } else cell += ch;
+  }
+  cells.push(cell.trim());
+  return cells.slice(0, TABLE_COLUMNS_MAX);
+}
+
+/** True when lines[i] opens a table: a row with a pipe, then a rule row with as many columns. */
+function tableAt(lines: readonly string[], i: number): boolean {
+  const head = lines[i] ?? '';
+  const rule = lines[i + 1] ?? '';
+  return head.includes('|') && TABLE_RULE.test(rule) && rule.includes('-') && tableCells(rule).length === tableCells(head).length;
+}
 
 export function parseMarkdown(src: string): Block[] {
   const blocks: Block[] = [];
@@ -39,6 +78,22 @@ export function parseMarkdown(src: string): Block[] {
     }
     if (!line.trim()) {
       i++;
+      continue;
+    }
+    if (tableAt(lines, i)) {
+      const headers = tableCells(line);
+      const align = tableCells(lines[i + 1] ?? '').map((c): CellAlign => {
+        const left = c.startsWith(':');
+        const right = c.endsWith(':');
+        return left && right ? 'center' : right ? 'end' : left ? 'start' : null;
+      });
+      i += 2;
+      const rows: string[][] = [];
+      while (i < lines.length && (lines[i] ?? '').trim() !== '' && (lines[i] ?? '').includes('|')) {
+        const cells = tableCells(lines[i++] ?? '');
+        if (rows.length < TABLE_ROWS_MAX) rows.push(headers.map((_, c) => cells[c] ?? ''));
+      }
+      blocks.push({ kind: 'table', headers, align, rows });
       continue;
     }
     const heading = HEADING.exec(line);
@@ -62,12 +117,27 @@ export function parseMarkdown(src: string): Block[] {
       !FENCE.test(lines[i] ?? '') &&
       !HEADING.test(lines[i] ?? '') &&
       !BULLET.test(lines[i] ?? '') &&
-      !NUMBERED.test(lines[i] ?? '')
+      !NUMBERED.test(lines[i] ?? '') &&
+      !tableAt(lines, i)
     )
       para.push(lines[i++] ?? '');
     blocks.push({ kind: 'paragraph', lines: para });
   }
   return blocks;
+}
+
+/** Files the viewer opens from a link in a reply. */
+const VIEWABLE = /\.(csv|tsv|txt|md|markdown|json|jsonl|log|pdf|ya?ml|xml|sql|toml|ini)$/iu;
+
+/**
+ * A link target that names a file for the viewer: a relative or absolute path (or file:// address)
+ * ending in a format it opens. Never a web address or any other scheme. Main still judges it
+ * against the chat's own folder before anything is read.
+ */
+export function filePathHref(href: string): string | null {
+  const path = href.replace(/^file:\/\//iu, '');
+  if (/^[a-z][a-z0-9+.-]*:(?![\\/])/iu.test(path) || path.length > 1024 || [...path].some((ch) => ch.charCodeAt(0) < 0x20)) return null;
+  return VIEWABLE.test(path) ? path : null;
 }
 
 /** Only web links open; anything else (javascript:, file:, data:) is dropped. */
@@ -92,7 +162,9 @@ export function parseInline(text: string): Inline[] {
     else if (m[2] !== undefined) out.push({ kind: 'strong', text: m[2] });
     else {
       const href = safeHref(m[4] ?? '');
+      const file = href ? null : filePathHref(m[4] ?? '');
       if (href) out.push({ kind: 'link', text: m[3] ?? '', href });
+      else if (file) out.push({ kind: 'file', text: m[3] ?? '', path: file });
       else pushText(m[3] ?? '');
     }
     at = m.index + m[0].length;

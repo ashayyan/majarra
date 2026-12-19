@@ -1,3 +1,4 @@
+import { withVisualsNote } from './visuals-note.js';
 import { routineSkillName, routineSkillText } from '../skills/routine-skill.js';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
@@ -140,6 +141,11 @@ export interface OrchestratorOptions {
    * prompt. Asked once per thread, like threadConfigFor. Undefined sends none.
    */
   instructionsFor?: (threadId: string) => string | undefined;
+  /**
+   * A note that follows every thread's and room member's instructions (the composer's visuals,
+   * VISUALS_NOTE). Undefined adds nothing.
+   */
+  instructionsNote?: string;
   /**
    * The bot a thread belongs to (P2-B1): its id, role prompt and model, BotStore.threadConfig.
    * Asked once per thread; the answer is kept and sent byte-identical on every turn and prewarm,
@@ -459,6 +465,7 @@ export class Orchestrator {
   readonly #onQueueSent: OrchestratorOptions['onQueueSent'];
   readonly #policy: PolicyEngine;
   readonly #instructionsFor: ((threadId: string) => string | undefined) | undefined;
+  readonly #instructionsNote: string | undefined;
   readonly #threadConfigFor: OrchestratorOptions['threadConfigFor'];
   readonly #threadChoiceFor: OrchestratorOptions['threadChoiceFor'];
   readonly #botToBot: OrchestratorOptions['botToBot'];
@@ -492,6 +499,7 @@ export class Orchestrator {
     this.#frameTimers = options.frameTimers ?? systemFrameTimers;
     this.#newId = options.newId ?? (() => randomUUID());
     this.#instructionsFor = options.instructionsFor;
+    this.#instructionsNote = options.instructionsNote;
     this.#threadConfigFor = options.threadConfigFor;
     this.#threadChoiceFor = options.threadChoiceFor;
     this.#botToBot = options.botToBot;
@@ -1270,7 +1278,7 @@ export class Orchestrator {
     const cached = this.#configs.get(threadId);
     if (cached) return cached;
     const bot = this.#threadConfigFor?.(threadId);
-    const instructions = bot?.instructions ?? this.#instructionsFor?.(threadId);
+    const instructions = withVisualsNote(bot?.instructions ?? this.#instructionsFor?.(threadId), this.#instructionsNote);
     let choice: { readonly model?: string; readonly engine?: string; readonly effort?: TeamEffort } | undefined;
     try {
       choice = this.#threadChoiceFor?.(threadId);
@@ -1315,7 +1323,7 @@ export class Orchestrator {
       engineThreadId: `${threadId}:${member.botId}`,
       member: { botId: member.botId, name: member.name },
       botId: member.botId,
-      instructions: roomMemberInstructions(member.name, member.instructions),
+      instructions: withVisualsNote(roomMemberInstructions(member.name, member.instructions), this.#instructionsNote) ?? '',
       ...(member.model !== undefined && { model: member.model }),
       runModel: member.model ?? this.#model,
       ...(member.engine !== undefined && { engine: member.engine }),

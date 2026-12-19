@@ -37,7 +37,7 @@ describe('attachment dialog (P12-O3)', () => {
       'C:\\a\\huge.txt': ATTACH_FILE_BYTES_MAX + 1,
     });
     const answer = await pick();
-    expect(answer.files).toEqual([{ id: expect.any(String), name: 'plan.md' }]);
+    expect(answer.files).toEqual([{ id: expect.any(String), name: 'plan.md', size: 6 }]);
     expect(answer.refused).toEqual([
       { name: 'film.mp4', reason: 'not_text' },
       { name: 'huge.txt', reason: 'too_large' },

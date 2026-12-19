@@ -32,6 +32,8 @@ export const attachedFileSchema = z.strictObject({
   kind: z.enum(ATTACH_KINDS).optional(),
   /** An image's thumbnail, made by main; never the image itself. */
   thumb: z.string().max(ATTACH_THUMB_MAX).regex(ATTACH_THUMB_PATTERN).optional(),
+  /** A file's or image's size in bytes, for the chip above the message box. */
+  size: z.number().int().nonnegative().optional(),
 });
 
 /**
