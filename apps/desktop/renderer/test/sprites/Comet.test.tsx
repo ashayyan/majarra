@@ -23,7 +23,7 @@ describe('Comet sprite (BRAND.md §5, §6; UX.md §1.6)', () => {
     expect(head).toHaveAttribute('fill', 'var(--comet-head)');
     const tokens = readSrc('src/styles/tokens.css');
     expect(tokens).toMatch(/\[data-theme='dark'\][^}]*--comet-head:\s*#FFF4D6/);
-    expect(tokens).toMatch(/\[data-theme='light'\][^}]*--comet-head:\s*#8A5A00/);
+    expect(tokens).toMatch(/\[data-theme='light'\][^}]*--comet-head:\s*#8C4505/);
     const tailOpacities = new Set(
       rects.filter((r) => r.getAttribute('fill') === 'var(--gold)').map((r) => r.getAttribute('fill-opacity')),
     );

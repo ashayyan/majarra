@@ -205,7 +205,7 @@ import { createBackgroundMode, loginItemKind, startsInBackground, type Backgroun
 import { openBackgroundSettings } from './background-settings.js';
 import { createDueWakeKeeper } from './due-wake.js';
 import { openRoutinePause } from './routine-pause.js';
-import { suhailPng } from './tray-icon.js';
+import { trayPng } from './tray-icon.js';
 import { APP_USER_MODEL_ID, appIconPng, windowIconSource } from './app-icon.js';
 import {
   ProfileCodexState,
@@ -1345,8 +1345,8 @@ if (!app.requestSingleInstanceLock()) {
       },
       where: { kind: loginKind, execPath: process.execPath, defaultApp: Boolean(process.defaultApp), entry: process.argv[1] },
       makeTray: () => {
-        const icon = nativeImage.createFromBuffer(suhailPng(1), { scaleFactor: 1 });
-        icon.addRepresentation({ scaleFactor: 2, buffer: suhailPng(2) });
+        const icon = nativeImage.createFromBuffer(trayPng(1), { scaleFactor: 1 });
+        icon.addRepresentation({ scaleFactor: 2, buffer: trayPng(2) });
         return new Tray(icon);
       },
       buildMenu: (items) => Menu.buildFromTemplate(items),

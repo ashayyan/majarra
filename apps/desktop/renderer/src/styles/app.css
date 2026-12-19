@@ -78,21 +78,20 @@ body {
   color: var(--sand);
 }
 
-/* Pixel numbers: Jersey 10, 36px for main KPIs, 24px for secondary, never smaller (BRAND.md §4).
-   Smaller numbers use .num-small. */
-.num-pixel {
-  font-family: var(--f-num);
-  line-height: 1;
+/* Display numbers: Readex tabular figures, 36px main, 24px secondary. Smaller numbers use .num-small. */
+.num-display {
+  font-family: var(--f-display);
+  font-weight: 650;
+  line-height: 1.05;
   color: var(--gold);
-  letter-spacing: 0.04em;
   font-variant-numeric: tabular-nums;
 }
 
-.num-pixel--main {
+.num-display--main {
   font-size: 36px;
 }
 
-.num-pixel--secondary {
+.num-display--secondary {
   font-size: 24px;
 }
 
@@ -164,7 +163,7 @@ body {
 }
 
 .btn:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
+  outline: var(--focus-width) solid var(--primary);
   outline-offset: 2px;
 }
 
@@ -173,9 +172,10 @@ body {
 }
 
 .btn-primary {
-  background: var(--gold);
-  color: var(--on-gold);
+  background: var(--primary);
+  color: var(--on-primary);
   border: 0;
+  font-weight: 600;
 }
 
 /* Secondary: a quiet fill, no border, so the one gold button leads (STYLE.md §6). */

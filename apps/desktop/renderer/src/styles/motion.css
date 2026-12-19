@@ -121,15 +121,9 @@
     animation: motion-breathe 4.8s var(--ease-in-out) infinite;
   }
 
-  :root:not([data-motion='still']) .sprite-planet--thinking:not([data-still]) :is([data-part='body'], [data-part='ring']) {
-    animation: motion-spin 9s linear infinite;
-  }
-
-  /* The working bot's halo glows softly instead of blinking. */
-  :root:not([data-motion='still']) .sprite-planet--thinking:not([data-still]) .sprite-halo--pulse {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: motion-glow 1.8s var(--ease-in-out) infinite;
+  /* The working bot's bead ring glows softly: opacity only, the body itself never turns. */
+  :root:not([data-motion='still']) .sprite-planet--thinking:not([data-still]) .planet-think {
+    animation: motion-wait 1.8s var(--ease-in-out) infinite;
   }
 
   /* ---------- The galaxy turns: planets glide between orbit steps ---------- */

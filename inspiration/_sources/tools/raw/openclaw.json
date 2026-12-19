@@ -1,0 +1,415 @@
+{
+  "slug": "openclaw",
+  "url": "https://openclaw.ai/",
+  "status": "ok",
+  "errors": [],
+  "shots": [
+    "openclaw-1.jpg",
+    "openclaw-2.jpg",
+    "openclaw-3.jpg"
+  ],
+  "data": {
+    "title": "OpenClaw — Open-Source AI Assistant",
+    "metaDesc": "OpenClaw is an open-source AI agent that uses a computer to get work done. Build websites, automate your work and collaborate with your team from the app or a chat.",
+    "url": "https://openclaw.ai/",
+    "h1": {
+      "text": "The AI that really does things.",
+      "fontFamily": "Switzer, system-ui, sans-serif",
+      "fontSize": "76px",
+      "fontWeight": "600",
+      "letterSpacing": "-3.04px",
+      "textTransform": "none",
+      "lineHeight": "77.52px",
+      "color": "oklch(0.985 0 0)"
+    },
+    "h2": {
+      "text": "Product",
+      "fontFamily": "Switzer, system-ui, sans-serif",
+      "fontSize": "12px",
+      "fontWeight": "400",
+      "letterSpacing": "normal",
+      "textTransform": "none",
+      "lineHeight": "18px",
+      "color": "oklch(0.716 0 0)"
+    },
+    "body": {
+      "text": "OpenClaw uses a computer so you don’t have to.",
+      "fontFamily": "Switzer, system-ui, sans-serif",
+      "fontSize": "18.88px",
+      "fontWeight": "400",
+      "letterSpacing": "normal",
+      "textTransform": "none",
+      "lineHeight": "30.208px",
+      "color": "oklch(0.87 0 0)"
+    },
+    "nav": {
+      "text": "Install\nProduct\nResources\nCommunity\nDocs\n(opens in a new tab)",
+      "fontFamily": "Switzer, system-ui, sans-serif",
+      "fontSize": "16px",
+      "fontWeight": "400",
+      "letterSpacing": "normal",
+      "textTransform": "none",
+      "lineHeight": "25.6px",
+      "color": "oklch(0.985 0 0)"
+    },
+    "button": {
+      "text": "",
+      "fontFamily": "Arial",
+      "fontSize": "13.3333px",
+      "fontWeight": "400",
+      "letterSpacing": "normal",
+      "textTransform": "none",
+      "lineHeight": "normal",
+      "color": "oklch(0.716 0 0)"
+    },
+    "bodyBg": "oklch(0.135 0 0)",
+    "bodyColor": "oklch(0.985 0 0)",
+    "bodyFont": "Switzer, system-ui, sans-serif",
+    "bodyFontSize": "16px",
+    "htmlBg": "rgba(0, 0, 0, 0)",
+    "cssVars": {
+      "--oc-palette-ink-950": "#101012",
+      "--oc-palette-ink-900": "#19191c",
+      "--oc-palette-ink-850": "#202024",
+      "--oc-palette-ink-50": "#ededed",
+      "--oc-palette-ink-300": "#bcbcc4",
+      "--oc-palette-ink-500": "#9a9aa2",
+      "--oc-palette-paper-50": "#fff",
+      "--oc-palette-paper-100": "#f6f5f3",
+      "--oc-palette-paper-200": "#eceae6",
+      "--oc-palette-paper-950": "#17171a",
+      "--oc-palette-paper-700": "#46464e",
+      "--oc-palette-paper-600": "#63636c",
+      "--oc-palette-coral-dark-bright": "#f5654a",
+      "--oc-palette-coral-dark-mid": "#e05540",
+      "--oc-palette-coral-dark-deep": "#b23a28",
+      "--oc-palette-coral-light-bright": "#d84a31",
+      "--oc-palette-coral-light-mid": "#c24028",
+      "--oc-palette-coral-light-deep": "#9c3222",
+      "--oc-palette-sea-dark-bright": "#4fc8ae",
+      "--oc-palette-sea-dark-mid": "#2fa48d",
+      "--oc-palette-sea-light-bright": "#14806e",
+      "--oc-palette-sea-light-mid": "#0f6355",
+      "--oc-space-1": ".25rem",
+      "--oc-space-2": ".5rem",
+      "--oc-space-3": ".75rem",
+      "--oc-space-4": "1rem",
+      "--oc-space-5": "1.5rem",
+      "--oc-space-6": "2rem",
+      "--oc-space-7": "3rem",
+      "--oc-space-8": "4rem",
+      "--oc-font-size-xs": ".75rem",
+      "--oc-font-size-sm": ".8125rem",
+      "--oc-font-size-base": ".875rem",
+      "--oc-font-size-md": ".9375rem",
+      "--oc-font-size-lg": "1.0625rem",
+      "--oc-font-size-xl": "1.25rem",
+      "--oc-font-size-2xl": "1.5rem",
+      "--oc-font-size-3xl": "2rem",
+      "--oc-radius-sm": ".25rem",
+      "--oc-radius-md": ".5rem",
+      "--oc-radius-lg": ".75rem",
+      "--oc-radius-xl": "1rem",
+      "--oc-radius-full": "999px",
+      "--oc-radius-surface": ".5rem",
+      "--oc-radius-control": ".5rem",
+      "--oc-radius-inset": ".25rem",
+      "--oc-radius-round": "999px",
+      "--oc-shadow-sm": "0 1px 2px #0000001f",
+      "--oc-shadow-md": "0 8px 24px -6px #00000047",
+      "--oc-shadow-lg": "0 24px 48px -12px #0000006b",
+      "--oc-layer-popover": "20",
+      "--oc-layer-notification": "100",
+      "--oc-duration-fast": ".16s",
+      "--oc-duration-ui": ".2s",
+      "--oc-ease-out": "cubic-bezier(.23, 1, .32, 1)",
+      "--oc-control-min-height": "2.75rem",
+      "--oc-content-max": "75rem",
+      "--oc-content-narrow": "48rem",
+      "--oc-bg-page": "oklch(13.5% 0 0)",
+      "--oc-bg-surface": "oklch(17.8% 0 0)",
+      "--oc-bg-elevated": "oklch(20.5% 0 0)",
+      "--oc-bg-recessed": "color-mix(in oklch, oklch(13.5% 0 0) 86%, oklch(0% 0 0))",
+      "--oc-bg-contrast": "oklch(98.5% 0 0)",
+      "--oc-accent-primary": "#f5654a",
+      "--oc-accent-primary-hover": "#e05540",
+      "--oc-accent-primary-deep": "#b23a28",
+      "--oc-accent-secondary": "#4fc8ae",
+      "--oc-accent-secondary-deep": "#2fa48d",
+      "--oc-text-primary": "oklch(98.5% 0 0)",
+      "--oc-text-secondary": "oklch(87% 0 0)",
+      "--oc-text-muted": "oklch(71.6% 0 0)",
+      "--oc-text-inactive": "color-mix(in oklch, oklch(71.6% 0 0) 62%, transparent)",
+      "--oc-text-inverse": "oklch(13.5% 0 0)",
+      "--oc-text-link": "#f5654a",
+      "--oc-text-on-accent": "oklch(13.5% 0 0)",
+      "--oc-border-subtle": "oklch(26.9% 0 0)",
+      "--oc-border-strong": "color-mix(in oklch, oklch(98.5% 0 0) 32%, transparent)",
+      "--oc-border-accent": "#f5654a66",
+      "--oc-surface-card": "oklch(17.8% 0 0/.82)",
+      "--oc-surface-card-strong": "oklch(20.5% 0 0/.96)",
+      "--oc-surface-overlay": "oklch(0% 0 0/.3)",
+      "--oc-surface-modal-backdrop": "#0009",
+      "--oc-surface-interactive": "oklch(17.8% 0 0)",
+      "--oc-surface-interactive-hover": "oklch(23.9% 0 0)",
+      "--oc-control-bg": "oklch(17.8% 0 0)",
+      "--oc-control-bg-hover": "oklch(23.9% 0 0)",
+      "--oc-surface-accent-soft": "#f5654a24",
+      "--oc-surface-secondary-soft": "#4fc8ae24",
+      "--oc-chart-line": "oklch(100% 0 0/.1)",
+      "--oc-selection-bg": "#f5654a47",
+      "--oc-focus-ring": "oklch(93.5% 0 0/.72)",
+      "--bg-deep": "oklch(13.5% 0 0)",
+      "--bg-surface": "oklch(17.8% 0 0)",
+      "--bg-elevated": "oklch(20.5% 0 0)",
+      "--coral-bright": "#f5654a",
+      "--coral-mid": "#e05540",
+      "--coral-dark": "#b23a28",
+      "--cyan-bright": "#4fc8ae",
+      "--cyan-mid": "#2fa48d",
+      "--cyan-glow": "#4fc8ae59",
+      "--text-primary": "oklch(98.5% 0 0)",
+      "--text-secondary": "oklch(87% 0 0)",
+      "--text-muted": "oklch(71.6% 0 0)",
+      "--on-accent": "oklch(13.5% 0 0)",
+      "--border-subtle": "oklch(26.9% 0 0)",
+      "--border-accent": "#f5654a66",
+      "--surface-card": "oklch(17.8% 0 0/.82)",
+      "--surface-card-strong": "oklch(20.5% 0 0/.96)",
+      "--surface-overlay": "oklch(0% 0 0/.3)",
+      "--surface-interactive": "oklch(17.8% 0 0)",
+      "--surface-interactive-hover": "oklch(23.9% 0 0)",
+      "--surface-coral-soft": "#f5654a24",
+      "--surface-cyan-soft": "#4fc8ae24",
+      "--surface-inset-highlight": "#ededed0d",
+      "--chart-line": "oklch(100% 0 0/.1)",
+      "--oc-input-bg": "oklch(20.5% 0 0)",
+      "--oc-input-focus-border": "color-mix(in srgb, oklch(98.5% 0 0) 62%, transparent)",
+      "--oc-input-focus-ring": "color-mix(in srgb, oklch(98.5% 0 0) 22%, transparent)",
+      "--oc-font-display": "\"Switzer\", system-ui, sans-serif",
+      "--oc-font-body": "\"Switzer\", system-ui, sans-serif",
+      "--oc-font-serif": "\"Sentient\", Georgia, serif",
+      "--oc-font-mono": "ui-monospace, \"SF Mono\", \"Fira Code\", \"JetBrains Mono\", Menlo, monospace",
+      "--font-display": "\"Switzer\", system-ui, sans-serif",
+      "--font-body": "\"Switzer\", system-ui, sans-serif",
+      "--font-serif": "\"Sentient\", Georgia, serif",
+      "--font-mono": "ui-monospace, \"SF Mono\", \"Fira Code\", \"JetBrains Mono\", Menlo, monospace",
+      "--press-featured-gradient": "#f5654a0d",
+      "--logo-gradient-start": "#f5654a",
+      "--logo-gradient-end": "#b23a28",
+      "--logo-glow": "color-mix(in srgb, #f5654a 35%, transparent)",
+      "--community-invite-height": "0px"
+    },
+    "fontFaces": [],
+    "docFonts": [
+      {
+        "family": "Switzer",
+        "weight": "400",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "Switzer",
+        "weight": "500",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "Switzer",
+        "weight": "600",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "Switzer",
+        "weight": "700",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "Sentient",
+        "weight": "400",
+        "style": "italic",
+        "status": "loaded"
+      }
+    ],
+    "fontsUsed": [
+      "Arial",
+      "Switzer, system-ui, sans-serif",
+      "ui-monospace, \"SF Mono\", \"Fira Code\", \"JetBrains Mono\", Menlo, monospace",
+      "Sentient, Georgia, serif"
+    ],
+    "colorsUsed": [
+      "oklch(0.716 0 0)",
+      "rgb(245, 101, 74)",
+      "rgb(158, 158, 255)",
+      "oklch(0.87 0 0)",
+      "oklch(0.985 0 0)",
+      "rgb(255, 255, 255)",
+      "oklch(0.135 0 0)",
+      "color(srgb 0.639769 0.639889 0.639901 / 0.65)",
+      "color(srgb 0.837178 0.837332 0.837347)",
+      "color(srgb 0.639769 0.639889 0.6399 / 0.36)",
+      "color(srgb 0.639769 0.639889 0.6399 / 0.64)",
+      "color(srgb 0.639769 0.639889 0.6399 / 0.78)"
+    ],
+    "bgsUsed": [
+      "oklch(0.135 0 0)",
+      "color(srgb 0.0317787 0.0317919 0.0317931 / 0.58)",
+      "rgb(16, 16, 18)",
+      "rgb(245, 101, 74)",
+      "oklch(0.178 0 0)",
+      "rgba(245, 101, 74, 0.14)",
+      "color(srgb 0.0669618 0.0669829 0.0669849 / 0.08)",
+      "color(srgb 0.980129 0.980308 0.980325 / 0.45)",
+      "color(srgb 0.639769 0.639889 0.6399 / 0.18)",
+      "oklch(0.205 0 0)",
+      "oklch(0.269 0 0)",
+      "rgb(255, 255, 255)"
+    ],
+    "radiiUsed": [
+      "8px",
+      "50%",
+      "15% / 7%"
+    ],
+    "shadowsUsed": [
+      "rgba(0, 0, 0, 0.08) 0px 1px 2px 0px, rgba(0, 0, 0, 0.35) 0px 12px 28px -16px",
+      "rgba(0, 0, 0, 0.28) 0px 8px 24px -6px",
+      "rgb(245, 101, 74) 0px -2px 0px 0px inset"
+    ],
+    "filtersUsed": [
+      "blur(2px) none",
+      "none grayscale(1)"
+    ],
+    "libHints": {
+      "gsap": false,
+      "three": false,
+      "lenis": false,
+      "framerMotion": false,
+      "lottie": false,
+      "rive": false,
+      "spline": false,
+      "webgl": false,
+      "webflow": false,
+      "locomotive": false,
+      "barba": false,
+      "swiper": false
+    },
+    "scripts": [
+      "https://openclaw.ai/assets/Layout.astro_astro_type_script_index_0_lang.RIxARRKl.js",
+      "https://www.googletagmanager.com/gtag/js?id=G-3SK7X2YLSJ",
+      "https://openclaw.ai/assets/SiteTopbar.astro_astro_type_script_index_0_lang.C79bCDIF.js",
+      "https://openclaw.ai/assets/index.astro_astro_type_script_index_0_lang.BMqUESXN.js",
+      "https://openclaw.ai/assets/TestimonialMarquee.astro_astro_type_script_index_0_lang.BxsE9VDn.js",
+      "https://openclaw.ai/assets/CommunityInvite.astro_astro_type_script_index_0_lang.zqDPgdoj.js",
+      "https://openclaw.ai/assets/Layout.astro_astro_type_script_index_1_lang.BXT1-CYx.js"
+    ],
+    "headings": [
+      {
+        "tag": "H2",
+        "text": "Product"
+      },
+      {
+        "tag": "H2",
+        "text": "Resources"
+      },
+      {
+        "tag": "H2",
+        "text": "Community"
+      },
+      {
+        "tag": "H1",
+        "text": "The AI that really does things."
+      },
+      {
+        "tag": "H2",
+        "text": "WHAT IS OPENCLAW?"
+      },
+      {
+        "tag": "H3",
+        "text": "Give it a task"
+      },
+      {
+        "tag": "H3",
+        "text": "Teach it your process"
+      },
+      {
+        "tag": "H3",
+        "text": "Work together"
+      },
+      {
+        "tag": "H3",
+        "text": "Start with a chat"
+      },
+      {
+        "tag": "H2",
+        "text": "GET STARTED"
+      },
+      {
+        "tag": "H3",
+        "text": "Windows desktop app"
+      },
+      {
+        "tag": "H3",
+        "text": "Terminal"
+      }
+    ],
+    "transitions": [
+      {
+        "el": "BODY",
+        "t": "background-color 0.25s, color 0.25s"
+      },
+      {
+        "el": "A",
+        "t": "all"
+      },
+      {
+        "el": "BUTTON",
+        "t": "color 0.15s"
+      }
+    ],
+    "marquee": false,
+    "keyframes": [
+      "drawer-enter",
+      "dropdown-enter",
+      "scroll-left",
+      "scroll-right"
+    ],
+    "ogImage": "https://openclaw.ai/og-image.png",
+    "extLinks": [
+      "https://clawhub.ai/",
+      "https://github.com/openclaw/openclaw",
+      "https://www.reddit.com/r/openclaw/",
+      "https://clawhub.ai/",
+      "https://github.com/openclaw/openclaw",
+      "https://www.reddit.com/r/openclaw/",
+      "https://github.com/openclaw/openclaw",
+      "https://www.reddit.com/r/openclaw/",
+      "https://x.com/openclaw",
+      "https://github.com/openclaw/openclaw-windows-node/releases/download/v2026.12.8/OpenClawCompanion-Setup-x64.exe",
+      "https://apps.apple.com/app/openclaw-ai-that-does-things/id6780396132",
+      "https://play.google.com/store/apps/details?id=ai.openclaw.app",
+      "https://github.com/openclaw/openclaw-windows-node/releases/download/v2026.12.8/OpenClawCompanion-Setup-x64.exe",
+      "https://apps.apple.com/app/openclaw-ai-that-does-things/id6780396132",
+      "https://play.google.com/store/apps/details?id=ai.openclaw.app",
+      "https://github.com/openclaw/openclaw-windows-node/releases/download/v2026.12.8/OpenClawCompanion-Setup-x64.exe",
+      "https://github.com/openclaw/openclaw-windows-node/releases/download/v2026.12.8/OpenClawCompanion-Setup-arm64.exe",
+      "https://github.com/openclaw/openclaw/releases/download/v2026.12.14/OpenClaw-2026.12.14.dmg",
+      "https://github.com/openclaw/openclaw/releases/download/v2026.12.14/OpenClaw-2026.12.14-arm64.dmg",
+      "https://github.com/openclaw/openclaw/releases/download/v2026.12.14/OpenClaw-2026.12.14-x86_64.dmg",
+      "https://github.com/openclaw/openclaw/releases/download/v2026.12.15/OpenClaw-2026.12.15-amd64.AppImage",
+      "https://github.com/openclaw/openclaw/releases/download/v2026.12.15/OpenClaw-2026.12.15-amd64.deb",
+      "https://x.com/jdrhyne/status/2012778049406742632",
+      "https://x.com/danpeguine/status/2012565160586625345",
+      "https://x.com/georgedagg_/status/2012119327147798753",
+      "https://x.com/dreetje/status/2012535486401671588",
+      "https://x.com/pavandavuluri/status/2061993903629406606",
+      "https://x.com/rodrigofarinha/status/2050979564608700722",
+      "https://x.com/ashleywolf/status/2062588715768451426",
+      "https://x.com/bartslodyczka/status/2072155449890361612"
+    ],
+    "scrollHeight": 8274,
+    "lang": "en",
+    "dir": ""
+  }
+}

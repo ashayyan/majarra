@@ -8,6 +8,12 @@
   image-rendering: pixelated;
 }
 
+/* The sculptural cast (v3, Ember): smooth vector art, so the pixel rules lift for these two. */
+.sprite-planet,
+.sprite-suhail {
+  image-rendering: auto;
+}
+
 /* Line icons drawn in the text colour around them (P2-F2 chat and plus), so hover and focus recolour them. */
 .sprite-icon {
   --icon-ink: currentColor;
@@ -19,21 +25,107 @@ svg.sprite,
   overflow: visible;
 }
 
-/* Suhail idle: 2-frame twinkle, 2.4 s. */
-.sprite-suhail--idle {
-  animation: sprite-twinkle 2.4s steps(1) infinite;
+svg.sprite-planet,
+svg.sprite-suhail {
+  shape-rendering: auto;
 }
 
-@keyframes sprite-twinkle {
-  0% {
-    opacity: 1;
+/* Suhail: the engraved rays turn once a minute; still under reduced motion. */
+.sprite-suhail-rays {
+  transform-box: view-box;
+  transform-origin: 7.5px 7.5px;
+  animation: suhail-turn 60s linear infinite;
+}
+
+@keyframes suhail-turn {
+  to {
+    transform: rotate(360deg);
   }
+}
+
+/* Planet idle: a slow glance-and-settle every few seconds. */
+.planet-breathe {
+  animation: planet-breathe 7s ease-in-out infinite;
+}
+
+@keyframes planet-breathe {
+  0%, 82%, 100% { transform: translate(0, 0); }
+  88% { transform: translate(0.4px, -0.5px); }
+  94% { transform: translate(-0.3px, 0.2px); }
+}
+
+/* Idle eyes blink once in a long while; each colour keeps its own rhythm so the cast never
+   moves in unison. Only the eyes squash — the face aperture and ornaments never move. */
+.sprite-planet--idle .planet-eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: planet-blink 9s ease-in-out infinite;
+}
+
+.sprite-planet--oasis.sprite-planet--idle .planet-eyes {
+  animation-delay: -2.2s;
+}
+
+.sprite-planet--rose.sprite-planet--idle .planet-eyes {
+  animation-delay: -4.6s;
+}
+
+.sprite-planet--gold.sprite-planet--idle .planet-eyes {
+  animation-delay: -6.1s;
+}
+
+.sprite-planet--ember.sprite-planet--idle .planet-eyes {
+  animation-delay: -7.4s;
+}
+
+@keyframes planet-blink {
+  0%, 91%, 96%, 100% { transform: scaleY(1); }
+  93.5% { transform: scaleY(0.12); }
+}
+
+/* The motion hold and the OS setting both still the eyes. */
+.sprite-planet[data-still] .planet-eyes {
+  animation: none;
+}
+
+/* A reading bot's eyes glance down at its book; translate is separate from the blink's
+   transform animation, so both compose. */
+.sprite-planet[data-activity='reading'] .planet-eyes {
+  translate: 0 0.8px;
+}
+
+/* The writing pencil scratches in two short steps. */
+.planet-act-write {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: planet-write 900ms steps(2, end) infinite;
+}
+
+@keyframes planet-write {
   50% {
-    opacity: 0.55;
+    transform: translate(0.5px, -0.5px);
   }
-  100% {
-    opacity: 0.55;
+}
+
+/* Planet thinking: the bead ring orbits the head. */
+.planet-think-spin {
+  transform-box: view-box;
+  transform-origin: 12px 12px;
+  animation: planet-orbit 4.8s linear infinite;
+}
+
+@keyframes planet-orbit {
+  to {
+    transform: rotate(360deg);
   }
+}
+
+/* While the sky is not turning (held, hovered, focused, hidden, reduced motion) the nested
+   part animations pause with it, so a held sky is a still picture, not a slowed one. */
+.galaxy:not([data-turning]) .sprite-anim,
+.galaxy:not([data-turning]) .planet-eyes,
+.galaxy:not([data-turning]) [data-part='moons'] {
+  animation-play-state: paused !important;
 }
 
 /* Thinking: halo opacity pulse, 4 frames in 1.2 s. */
@@ -185,7 +277,8 @@ svg.sprite,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sprite-anim {
+  .sprite-anim,
+  .sprite-planet .planet-eyes {
     animation: none;
   }
 }

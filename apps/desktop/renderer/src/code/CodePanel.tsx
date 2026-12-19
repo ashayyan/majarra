@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import type { MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { ApprovalCard } from '../approval/ApprovalCard';
@@ -246,6 +246,9 @@ function WorktreeBody({ bridge, threadId, worktree, busy, confirming, setConfirm
   const target = worktree.targetBranch ?? worktree.baseBranch ?? '';
   // A new reply (a turn listed) or a commit reads the diff again.
   const version = `${worktree.turns[0]?.runId ?? ''}:${worktree.commits}:${worktree.uncommitted}`;
+  // The strip draws at most 12 stubs; heights are relative to the biggest of those shown.
+  const visibleTurns = worktree.turns.slice(0, 12);
+  const maxFiles = Math.max(1, ...visibleTurns.map((turn) => turn.files));
 
   const key = `${threadId}|${runId ?? ''}|${version}`;
   const diff = read !== null && read.key === key ? read.diff : 'loading';
@@ -313,6 +316,39 @@ function WorktreeBody({ bridge, threadId, worktree, busy, confirming, setConfirm
         {' · '}
         {fillTemplate(t('codeCommits'), { count: String(worktree.commits) })}
       </p>
+
+      {/* Local history only: one stub bar per run, its height the files it touched. The select
+          below still lists every turn; this strip is a quicker glance at the same source. */}
+      {worktree.turns.length > 0 && (
+        <div className="code-turns" role="group" aria-label={t('codeTurnsLabel')}>
+          {/* The heading is visible: the bars need the words, not just an aria name. */}
+          <span className="code-turns-title">{t('codeTurnsLabel')}</span>
+          <div className="code-turns-bars">
+            {visibleTurns.map((turn) => {
+              const label = fillTemplate(t('codeTurn'), {
+                time: TIME[locale].format(new Date(turn.createdAt)),
+                count: String(turn.files),
+              });
+              // Height encodes the run's share of the biggest shown run — a count over 12
+              // used to clamp flat at the top and hide the difference.
+              const share = (12 * turn.files) / maxFiles;
+              return (
+                <button
+                  key={turn.runId}
+                  type="button"
+                  className="code-turn"
+                  aria-pressed={runId === turn.runId}
+                  title={label}
+                  aria-label={label}
+                  onClick={() => setRunId(runId === turn.runId ? null : turn.runId)}
+                >
+                  <span className="code-turn-bar" aria-hidden="true" style={{ '--files': String(share) } as CSSProperties} />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <div className="code-controls">
         <label className="code-pick">

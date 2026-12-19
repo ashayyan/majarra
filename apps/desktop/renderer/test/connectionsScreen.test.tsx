@@ -104,6 +104,29 @@ describe('connected apps in four groups', () => {
     });
   }
 
+  it('the header GitHub shortcut opens Your own sign-ins at the GitHub section — twice', async () => {
+    const user = userEvent.setup();
+    // jsdom has no scrollIntoView: stand in, so the jump's scroll is observable.
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      renderScreen(createMockBridge());
+      const jump = document.querySelector<HTMLElement>('.connections-github');
+      if (!jump) throw new Error('no github jump button');
+      await user.click(jump);
+      const target = document.querySelector<HTMLElement>('[data-own-github]');
+      if (!target) throw new Error('no github section wrapper');
+      expect(target.tabIndex).toBe(-1);
+      await waitFor(() => expect(scroll).toHaveBeenCalled());
+      const calls = scroll.mock.calls.length;
+      // Already on the group: pressing the shortcut again scrolls to the section once more.
+      await user.click(jump);
+      await waitFor(() => expect(scroll.mock.calls.length).toBeGreaterThan(calls));
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+
   it('keeps an address being typed when the person looks at another group and comes back', async () => {
     const user = userEvent.setup();
     renderScreen(createMockBridge());

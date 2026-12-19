@@ -1,0 +1,421 @@
+{
+  "slug": "leeholmes",
+  "url": "https://www.leeholmes.uk/",
+  "status": "ok",
+  "errors": [],
+  "shots": [
+    "leeholmes-1.jpg",
+    "leeholmes-2.jpg",
+    "leeholmes-3.jpg"
+  ],
+  "data": {
+    "title": "Websites and Apps for Clothing Brands — Lee Holmes",
+    "metaDesc": "I design and build custom Shopify shops, apps and internal tools for clothing brands that have outgrown their setup.",
+    "url": "https://www.leeholmes.uk/",
+    "h1": {
+      "text": "Websites and apps for clothing brands that have outgrown their setupWebsites and apps for clothing brands that have outgrown their setupWebsites and apps for clothing brands that have outgrown their setupWebsites and apps for clothing brands that have outgrown their setupWebsites and apps for clothi",
+      "fontFamily": "ASModule-33576275b01d4fdd, \"ASModule-33576275b01d4fdd fallback: Arial\", sans-serif",
+      "fontSize": "71.68px",
+      "fontWeight": "400",
+      "letterSpacing": "normal",
+      "textTransform": "uppercase",
+      "lineHeight": "78.848px",
+      "color": "rgb(0, 0, 0)"
+    },
+    "h2": {
+      "text": "(WORK)",
+      "fontFamily": "\"Xanh Mono-3b6dc306b7387dcb\", \"Xanh Mono-3b6dc306b7387dcb fallback: Courier New\", monospace",
+      "fontSize": "16px",
+      "fontWeight": "400",
+      "letterSpacing": "normal",
+      "textTransform": "uppercase",
+      "lineHeight": "16px",
+      "color": "rgb(0, 0, 0)"
+    },
+    "body": {
+      "text": "(Available for new projects)",
+      "fontFamily": "\"Xanh Mono-3b6dc306b7387dcb\", \"Xanh Mono-3b6dc306b7387dcb fallback: Courier New\", monospace",
+      "fontSize": "16px",
+      "fontWeight": "400",
+      "letterSpacing": "normal",
+      "textTransform": "uppercase",
+      "lineHeight": "16px",
+      "color": "rgb(255, 255, 255)"
+    },
+    "nav": {
+      "text": "WorkServicesAbout",
+      "fontFamily": "NeueMontreal-ecd5f2582624b782, \"NeueMontreal-ecd5f2582624b782 fallback: Arial\", \"NeueMontreal-ecd5f2582624b782 fallback: Arial Bold\", sans-serif",
+      "fontSize": "16px",
+      "fontWeight": "400",
+      "letterSpacing": "normal",
+      "textTransform": "none",
+      "lineHeight": "24px",
+      "color": "rgb(0, 0, 0)"
+    },
+    "button": {
+      "text": "",
+      "fontFamily": "NeueMontreal-ecd5f2582624b782, \"NeueMontreal-ecd5f2582624b782 fallback: Arial\", \"NeueMontreal-ecd5f2582624b782 fallback: Arial Bold\", sans-serif",
+      "fontSize": "16px",
+      "fontWeight": "400",
+      "letterSpacing": "normal",
+      "textTransform": "none",
+      "lineHeight": "16px",
+      "color": "rgb(0, 0, 0)"
+    },
+    "bodyBg": "rgba(0, 0, 0, 0)",
+    "bodyColor": "rgb(0, 0, 0)",
+    "bodyFont": "NeueMontreal-ecd5f2582624b782, \"NeueMontreal-ecd5f2582624b782 fallback: Arial\", \"NeueMontreal-ecd5f2582624b782 fallback: Arial Bold\", sans-serif",
+    "bodyFontSize": "16px",
+    "htmlBg": "rgba(0, 0, 0, 0)",
+    "cssVars": {
+      "--font-as-module": "ASModule-33576275b01d4fdd,\"ASModule-33576275b01d4fdd fallback: Arial\",sans-serif",
+      "--font-as-module-2": "ASModule2-d465b6bd2960e148,\"ASModule2-d465b6bd2960e148 fallback: Arial\",sans-serif",
+      "--font-neue-montreal": "NeueMontreal-ecd5f2582624b782,\"NeueMontreal-ecd5f2582624b782 fallback: Arial\",\"NeueMontreal-ecd5f2582624b782 fallback: Arial Bold\",sans-serif",
+      "--font-xanh-mono": "\"Xanh Mono-3b6dc306b7387dcb\",\"Xanh Mono-3b6dc306b7387dcb fallback: Courier New\",monospace",
+      "--background": "#fff",
+      "--foreground": "#000",
+      "--page-max": "120rem",
+      "--page-gutter": ".75rem",
+      "--page-gutter-md": "1.25rem",
+      "--tw-ring-offset-shadow": "0 0 #0000",
+      "--tw-inset-shadow-alpha": "100%",
+      "--tw-ring-shadow": "0 0 #0000",
+      "--aspect-video": "16 / 9",
+      "--blur-lg": "16px",
+      "--tw-drop-shadow-alpha": "100%",
+      "--default-transition-timing-function": "cubic-bezier(.4, 0, .2, 1)",
+      "--tw-inset-ring-shadow": "0 0 #0000",
+      "--text-base--line-height": "calc(1.5 / 1)",
+      "--spacing": ".25rem",
+      "--color-neutral-200": "oklch(92.2% 0 0)",
+      "--tw-translate-z": "0",
+      "--tw-gradient-via": "rgba(0, 0, 0, 0)",
+      "--tw-scale-y": "1",
+      "--text-xl--line-height": "calc(1.75 / 1.25)",
+      "--text-sm": ".875rem",
+      "--tw-translate-y": "0",
+      "--blur-md": "12px",
+      "--ease-out": "cubic-bezier(0, 0, .2, 1)",
+      "--tw-inset-shadow": "0 0 #0000",
+      "--tw-ring-offset-color": "#fff",
+      "--tw-gradient-from": "rgba(0, 0, 0, 0)",
+      "--color-white": "#fff",
+      "--tw-shadow-alpha": "100%",
+      "--tw-gradient-to": "rgba(0, 0, 0, 0)",
+      "--leading-tight": "1.25",
+      "--tw-border-style": "solid",
+      "--tw-scale-z": "1",
+      "--font-weight-bold": "700",
+      "--tracking-normal": "0em",
+      "--tw-shadow": "0 0 #0000",
+      "--container-sm": "24rem",
+      "--tw-translate-x": "0",
+      "--tw-ring-offset-width": "0px",
+      "--text-sm--line-height": "calc(1.25 / .875)",
+      "--tw-gradient-via-position": "50%",
+      "--text-xs": ".75rem",
+      "--default-font-family": "NeueMontreal-ecd5f2582624b782,\"NeueMontreal-ecd5f2582624b782 fallback: Arial\",\"NeueMontreal-ecd5f2582624b782 fallback: Arial Bold\",sans-serif",
+      "--text-xs--line-height": "calc(1 / .75)",
+      "--color-black": "#000",
+      "--font-weight-medium": "500",
+      "--font-weight-normal": "400",
+      "--tw-scale-x": "1",
+      "--radius-xs": ".125rem",
+      "--tw-gradient-to-position": "100%",
+      "--default-transition-duration": ".15s",
+      "--font-display": "ASModule2-d465b6bd2960e148,\"ASModule2-d465b6bd2960e148 fallback: Arial\",sans-serif",
+      "--tw-space-y-reverse": "0",
+      "--text-xl": "1.25rem",
+      "--app-height": "900px",
+      "--container-7xl": "80rem",
+      "--text-base": "1rem",
+      "--tw-gradient-from-position": "0%",
+      "--default-mono-font-family": "\"Xanh Mono-3b6dc306b7387dcb\",\"Xanh Mono-3b6dc306b7387dcb fallback: Courier New\",monospace",
+      "--ease-in-out": "cubic-bezier(.4, 0, .2, 1)"
+    },
+    "fontFaces": [
+      {
+        "family": "ASModule-33576275b01d4fdd",
+        "src": "url(\"/_astro/fonts/96a17ade77b0470f.woff2\") format(\"woff2\")",
+        "weight": "normal"
+      },
+      {
+        "family": "\"ASModule-33576275b01d4fdd fallback: Arial\"",
+        "src": "local(\"Arial\")",
+        "weight": "normal"
+      },
+      {
+        "family": "ASModule2-d465b6bd2960e148",
+        "src": "url(\"/_astro/fonts/0962ce378087ac7f.woff2\") format(\"woff2\")",
+        "weight": "normal"
+      },
+      {
+        "family": "\"ASModule2-d465b6bd2960e148 fallback: Arial\"",
+        "src": "local(\"Arial\")",
+        "weight": "normal"
+      },
+      {
+        "family": "NeueMontreal-ecd5f2582624b782",
+        "src": "url(\"/_astro/fonts/31c7d357dbfaf1a6.woff\") format(\"woff\")",
+        "weight": "400"
+      },
+      {
+        "family": "NeueMontreal-ecd5f2582624b782",
+        "src": "url(\"/_astro/fonts/5e3f828f850a88c6.woff\") format(\"woff\")",
+        "weight": "500"
+      },
+      {
+        "family": "NeueMontreal-ecd5f2582624b782",
+        "src": "url(\"/_astro/fonts/12c82763b915e577.woff2\") format(\"woff2\")",
+        "weight": "700"
+      },
+      {
+        "family": "\"NeueMontreal-ecd5f2582624b782 fallback: Arial\"",
+        "src": "local(\"Arial\")",
+        "weight": "400"
+      },
+      {
+        "family": "\"NeueMontreal-ecd5f2582624b782 fallback: Arial\"",
+        "src": "local(\"Arial\")",
+        "weight": "500"
+      },
+      {
+        "family": "\"NeueMontreal-ecd5f2582624b782 fallback: Arial Bold\"",
+        "src": "local(\"Arial Bold\")",
+        "weight": "700"
+      },
+      {
+        "family": "\"Xanh Mono-3b6dc306b7387dcb\"",
+        "src": "url(\"/_astro/fonts/4102d197f5a9ca31.woff2\") format(\"woff2\")",
+        "weight": "400"
+      },
+      {
+        "family": "\"Xanh Mono-3b6dc306b7387dcb fallback: Courier New\"",
+        "src": "local(\"Courier New\")",
+        "weight": "400"
+      }
+    ],
+    "docFonts": [
+      {
+        "family": "ASModule-33576275b01d4fdd",
+        "weight": "normal",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "ASModule-33576275b01d4fdd fallback: Arial",
+        "weight": "normal",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "ASModule2-d465b6bd2960e148",
+        "weight": "normal",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "ASModule2-d465b6bd2960e148 fallback: Arial",
+        "weight": "normal",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "NeueMontreal-ecd5f2582624b782",
+        "weight": "400",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "NeueMontreal-ecd5f2582624b782",
+        "weight": "500",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "NeueMontreal-ecd5f2582624b782",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "NeueMontreal-ecd5f2582624b782 fallback: Arial",
+        "weight": "400",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "NeueMontreal-ecd5f2582624b782 fallback: Arial",
+        "weight": "500",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "NeueMontreal-ecd5f2582624b782 fallback: Arial Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Xanh Mono-3b6dc306b7387dcb",
+        "weight": "400",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "Xanh Mono-3b6dc306b7387dcb fallback: Courier New",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      }
+    ],
+    "fontsUsed": [
+      "NeueMontreal-ecd5f2582624b782, \"NeueMontreal-ecd5f2582624b782 fallback: Arial\", \"NeueMontreal-ecd5f2582624b782 fallback: Arial Bold\", sans-serif",
+      "\"Xanh Mono-3b6dc306b7387dcb\", \"Xanh Mono-3b6dc306b7387dcb fallback: Courier New\", monospace",
+      "ASModule-33576275b01d4fdd, \"ASModule-33576275b01d4fdd fallback: Arial\", sans-serif"
+    ],
+    "colorsUsed": [
+      "rgb(0, 0, 0)",
+      "rgb(255, 255, 255)",
+      "rgb(134, 134, 134)",
+      "rgb(118, 118, 118)"
+    ],
+    "bgsUsed": [
+      "rgb(255, 255, 255)",
+      "rgb(30, 30, 30)",
+      "rgb(0, 0, 0)"
+    ],
+    "radiiUsed": [
+      "4px",
+      "3.35544e+07px",
+      "2px"
+    ],
+    "shadowsUsed": [],
+    "filtersUsed": [
+      "none blur(0px)",
+      "none blur(0.65px)",
+      "none blur(2px)",
+      "none blur(5px)",
+      "none blur(2.5px)",
+      "none blur(1px)",
+      "none blur(0.5px)"
+    ],
+    "libHints": {
+      "gsap": false,
+      "three": false,
+      "lenis": false,
+      "framerMotion": false,
+      "lottie": false,
+      "rive": false,
+      "spline": false,
+      "webgl": true,
+      "webflow": false,
+      "locomotive": false,
+      "barba": false,
+      "swiper": false
+    },
+    "scripts": [
+      "https://www.leeholmes.uk/_astro/MobileMenu.astro_astro_type_script_index_0_lang.Dq8iV3E1.js",
+      "https://www.leeholmes.uk/_astro/Header.astro_astro_type_script_index_0_lang.CYOIqfME.js",
+      "https://www.leeholmes.uk/_astro/Video.astro_astro_type_script_index_0_lang.zXbowa0l.js",
+      "https://www.leeholmes.uk/_astro/LogoWall.astro_astro_type_script_index_0_lang.BrVQIBNg.js",
+      "https://www.leeholmes.uk/_astro/SectionHeading.astro_astro_type_script_index_0_lang.BcBfs1s9.js",
+      "https://www.leeholmes.uk/_astro/Process.astro_astro_type_script_index_0_lang.CPaSKXVy.js",
+      "https://www.leeholmes.uk/_astro/Testimonials.astro_astro_type_script_index_0_lang.CPIstsye.js",
+      "https://www.leeholmes.uk/_astro/Accordion.astro_astro_type_script_index_0_lang.zGjZOfKq.js",
+      "https://www.leeholmes.uk/_astro/CtaSection.astro_astro_type_script_index_0_lang.B7_lRxFF.js",
+      "https://www.leeholmes.uk/_astro/Layout.astro_astro_type_script_index_0_lang.CHInpkZZ.js",
+      "https://www.leeholmes.uk/_astro/index.astro_astro_type_script_index_0_lang.Bk21BUB5.js"
+    ],
+    "headings": [
+      {
+        "tag": "H1",
+        "text": "Websites and apps for clothing brands that have outgrown their setupWebsites and apps for clothing brands that have outgrown their setupWebsites and apps for cl"
+      },
+      {
+        "tag": "H1",
+        "text": "WEBSITES AND APPS FOR\nCLOTHING BRANDS THAT HAVE\nOUTGROWN THEIR SETUP\nWEBSITES AND APPS FOR\nCLOTHING BRANDS THAT HAVE\nOUTGROWN THEIR SETUP\nWEBSITES AND APPS FOR\n"
+      },
+      {
+        "tag": "H2",
+        "text": "(WORK)"
+      },
+      {
+        "tag": "H3",
+        "text": "DROP DEAD CLOTHING"
+      },
+      {
+        "tag": "H3",
+        "text": "ERFLING"
+      },
+      {
+        "tag": "H2",
+        "text": "(PROCESS)"
+      },
+      {
+        "tag": "H2",
+        "text": "(SERVICES)"
+      },
+      {
+        "tag": "H3",
+        "text": "WEBSITES AND STOREFRONTS"
+      },
+      {
+        "tag": "H3",
+        "text": "APPS AND PRODUCT DESIGN"
+      },
+      {
+        "tag": "H3",
+        "text": "THE TOOLS BEHIND THE SCENES"
+      },
+      {
+        "tag": "H2",
+        "text": "(TESTIMONIALS)"
+      },
+      {
+        "tag": "H2",
+        "text": "(ABOUT)"
+      }
+    ],
+    "transitions": [
+      {
+        "el": "BODY",
+        "t": "all"
+      },
+      {
+        "el": "A",
+        "t": "all"
+      },
+      {
+        "el": "BUTTON",
+        "t": "all"
+      }
+    ],
+    "marquee": false,
+    "keyframes": [
+      "translateX"
+    ],
+    "ogImage": "https://leeholmes.uk/og.jpg",
+    "extLinks": [
+      "https://cal.com/lee-holmes/intro?utm_source=site&utm_medium=cta&utm_content=hero_split",
+      "https://cal.com/lee-holmes/intro?utm_source=site&utm_medium=cta&utm_content=hero_split",
+      "https://wa.me/447597666690",
+      "https://cal.com/lee-holmes/intro?utm_source=site&utm_medium=cta&utm_content=hero_split",
+      "https://cal.com/lee-holmes/intro?utm_source=site&utm_medium=cta&utm_content=hero_split",
+      "https://cal.com/lee-holmes/intro?utm_source=site&utm_medium=cta&utm_content=hero_split",
+      "https://cal.com/lee-holmes/intro?utm_source=site&utm_medium=cta&utm_content=hero_split",
+      "https://cal.com/lee-holmes/intro?utm_source=site&utm_medium=cta&utm_content=hero_split",
+      "https://cal.com/lee-holmes/intro?utm_source=site&utm_medium=cta&utm_content=hero_split",
+      "https://www.youtube.com/@byleeholmes",
+      "https://www.instagram.com/byleeholmes",
+      "https://www.linkedin.com/in/leeh0lmes",
+      "https://x.com/byleeholmes",
+      "https://www.tiktok.com/@byleeholmes",
+      "https://cal.com/lee-holmes/intro?utm_source=site&utm_medium=cta&utm_content=hero_split",
+      "https://wa.me/447597666690"
+    ],
+    "scrollHeight": 12850,
+    "lang": "en-GB",
+    "dir": ""
+  }
+}

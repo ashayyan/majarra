@@ -13,8 +13,6 @@ export const START_FACES = Object.freeze([
   '500 16px "IBM Plex Sans Arabic"',
   '600 16px "IBM Plex Sans Arabic"',
   '600 20px "Readex Pro Variable"',
-  '400 16px "Pixelify Sans Variable"',
-  '400 16px "Jersey 10"',
 ] as const);
 
 /** Arabic, Latin and digits: one character set that touches every subset the first screen uses. */

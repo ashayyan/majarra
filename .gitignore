@@ -170,3 +170,6 @@ apps/desktop/main/build-terminal/
 
 # Agent worktrees (local only)
 .claude/worktrees/
+
+# Derived design-research image mirror (regenerate: node inspiration/catalog/build.mjs)
+research/

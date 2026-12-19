@@ -1,0 +1,282 @@
+{
+  "slug": "uxis-company",
+  "url": "https://www.uxis.company/",
+  "status": "ok",
+  "errors": [],
+  "shots": [
+    "uxis-company-1.jpg",
+    "uxis-company-2.jpg",
+    "uxis-company-3.jpg"
+  ],
+  "data": {
+    "title": "UXIS: User Experience for Software Interfaces",
+    "metaDesc": "We make the human-oriented interface design. UX / UI, product design, web design, design support for web and mobile applications.",
+    "url": "https://www.uxis.company/",
+    "h1": {
+      "text": "We specialize in creating human-centric designs.",
+      "fontFamily": "\"Intelligent Design Avertacy 1\", sans-serif",
+      "fontSize": "66.816px",
+      "fontWeight": "600",
+      "letterSpacing": "-1.3248px",
+      "textTransform": "none",
+      "lineHeight": "82.224px",
+      "color": "rgb(34, 34, 34)"
+    },
+    "h2": {
+      "text": "UX DESIGN",
+      "fontFamily": "\"Intelligent Design Avertacy 1\", sans-serif",
+      "fontSize": "34.272px",
+      "fontWeight": "600",
+      "letterSpacing": "-0.6912px",
+      "textTransform": "uppercase",
+      "lineHeight": "41.184px",
+      "color": "rgb(34, 34, 34)"
+    },
+    "body": {
+      "text": "Sound off",
+      "fontFamily": "\"Intelligent Design Avertacy 1\", sans-serif",
+      "fontSize": "14.4px",
+      "fontWeight": "600",
+      "letterSpacing": "normal",
+      "textTransform": "none",
+      "lineHeight": "20.592px",
+      "color": "rgb(255, 255, 255)"
+    },
+    "nav": null,
+    "button": {
+      "text": "Sound off",
+      "fontFamily": "\"Intelligent Design Avertacy 1\", sans-serif",
+      "fontSize": "14.4px",
+      "fontWeight": "600",
+      "letterSpacing": "normal",
+      "textTransform": "none",
+      "lineHeight": "20.592px",
+      "color": "rgb(255, 255, 255)"
+    },
+    "bodyBg": "rgb(255, 255, 255)",
+    "bodyColor": "rgb(34, 34, 34)",
+    "bodyFont": "\"Intelligent Design Avertacy\", sans-serif",
+    "bodyFontSize": "15.408px",
+    "htmlBg": "rgba(0, 0, 0, 0)",
+    "cssVars": {
+      "--black": "#222",
+      "--preloader-lines": "#222",
+      "--hero-preloader-lines": "#222",
+      "--white": "white",
+      "--black-2": "black"
+    },
+    "fontFaces": [
+      {
+        "family": "webflow-icons",
+        "src": "url(\"data:application/x-font-ttf;charset=utf-8;base64,AAEAAAALAIAAAwAwT1MvMg8SBiUAAAC8AAAAYGNtYXDpP+a4AAABHAAAAFxnYXNwAAAAEAAAAXgAAAAIZ2x5ZmhS2XEAAAGAAAADHGhlYWQTFw3HAAAEnAAAADZoaGVhCXYFgQAABNQAAAAkaG",
+        "weight": "400"
+      },
+      {
+        "family": "\"Averta Cy W 01 1\"",
+        "src": "url(\"https://cdn.prod.website-files.com/658af721191810b77772eeb2/658af721191810b77772eeb7_Averta-CY-W01-Bold_1.woff\") format(\"woff\")",
+        "weight": "700"
+      },
+      {
+        "family": "\"Intelligent Design Avertacy 1\"",
+        "src": "url(\"https://cdn.prod.website-files.com/658af721191810b77772eeb2/658af721191810b77772eeb8_Intelligent-Design-AvertaCY-Semibold_1.woff\") format(\"woff\")",
+        "weight": "600"
+      },
+      {
+        "family": "\"Intelligent Design Avertacy\"",
+        "src": "url(\"https://cdn.prod.website-files.com/658af721191810b77772eeb2/658af721191810b77772eeb9_Intelligent-Design-AvertaCY-Regular.woff\") format(\"woff\")",
+        "weight": "400"
+      }
+    ],
+    "docFonts": [
+      {
+        "family": "webflow-icons",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Averta Cy W 01 1",
+        "weight": "700",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "Intelligent Design Avertacy 1",
+        "weight": "600",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "Intelligent Design Avertacy",
+        "weight": "400",
+        "style": "normal",
+        "status": "loaded"
+      }
+    ],
+    "fontsUsed": [
+      "\"Intelligent Design Avertacy\", sans-serif",
+      "\"Intelligent Design Avertacy 1\", sans-serif"
+    ],
+    "colorsUsed": [
+      "rgb(34, 34, 34)",
+      "rgb(255, 255, 255)",
+      "rgba(255, 255, 255, 0.8)"
+    ],
+    "bgsUsed": [
+      "rgba(34, 34, 34, 0.8)",
+      "rgba(217, 217, 217, 0.1)",
+      "rgb(34, 34, 34)",
+      "rgb(255, 255, 255)",
+      "rgb(108, 75, 239)",
+      "rgb(204, 204, 204)",
+      "rgb(56, 152, 236)",
+      "rgb(221, 221, 221)",
+      "rgba(217, 217, 217, 0.098)",
+      "rgb(54, 150, 234)"
+    ],
+    "radiiUsed": [
+      "100px",
+      "35.136px",
+      "0px 0px 34.128px 34.128px",
+      "50%",
+      "38.304px",
+      "43.2px",
+      "14385.6px",
+      "14.4px",
+      "999px",
+      "34.128px 34.128px 0px 0px",
+      "42.912px",
+      "11.232px",
+      "21.7728px",
+      "41.184px"
+    ],
+    "shadowsUsed": [
+      "rgba(0, 0, 0, 0.1) 1px 1px 12px 0px",
+      "rgba(0, 0, 0, 0.34) 15px 18px 28px 8px"
+    ],
+    "filtersUsed": [
+      "blur(16px) none",
+      "none blur(10.08px)"
+    ],
+    "libHints": {
+      "gsap": true,
+      "three": false,
+      "lenis": true,
+      "framerMotion": false,
+      "lottie": false,
+      "rive": false,
+      "spline": false,
+      "webgl": false,
+      "webflow": true,
+      "locomotive": false,
+      "barba": false,
+      "swiper": false
+    },
+    "scripts": [
+      "https://www.gstatic.com/recaptcha/releases/HzvUlBBhftrPtgXS-eyBM8Au/recaptcha__en.js",
+      "https://www.googletagmanager.com/gtag/js?id=G-MSBHCBK6LW&gtg_health=1",
+      "https://www.uxis.company/nvhc9u4gxsagNjU4YWY3MjExOTE4MTBiNzc3NzJlZWIy/EL_z_Vmy_J7m7UDQsBJPEgTjos0",
+      "https://www.google.com/recaptcha/api.js",
+      "https://cdn.jsdelivr.net/npm/animejs@3.2.1/lib/anime.min.js",
+      "https://static.hotjar.com/c/hotjar-3825021.js?sv=6",
+      "https://cdn.jsdelivr.net/npm/@finsweet/cookie-consent@1/fs-cc.js",
+      "https://script.hotjar.com/modules.3b00393d397cfe9dd0bd.js",
+      "https://script.hotjar.com/browser-perf.8417c6bba72228fa2e29.js",
+      "https://d3e54v103j8qbb.cloudfront.net/js/jquery-3.5.1.min.dc5e7f18c8.js?site=658af721191810b77772eeb2",
+      "https://cdn.prod.website-files.com/658af721191810b77772eeb2/js/webflow.schunk.f2efb3c5440a81cf.js",
+      "https://cdn.prod.website-files.com/658af721191810b77772eeb2/js/webflow.schunk.5dc969270c31bdda.js",
+      "https://cdn.prod.website-files.com/658af721191810b77772eeb2/js/webflow.88aa088c.b9ae067c74bc5def.js",
+      "https://cdnjs.cloudflare.com/ajax/libs/gsap/3.11.3/gsap.min.js",
+      "https://cdn.jsdelivr.net/gh/studio-freight/lenis@1.0.23/bundled/lenis.min.js",
+      "https://unpkg.com/split-type",
+      "https://cdnjs.cloudflare.com/ajax/libs/gsap/3.11.3/ScrollTrigger.min.js"
+    ],
+    "headings": [
+      {
+        "tag": "H1",
+        "text": "We specialize in creating human-centric designs."
+      },
+      {
+        "tag": "H1",
+        "text": "We specialize in creating human-centric designs."
+      },
+      {
+        "tag": "H2",
+        "text": "UX DESIGN"
+      },
+      {
+        "tag": "H2",
+        "text": "UI DESIGN"
+      },
+      {
+        "tag": "H2",
+        "text": "TESTING"
+      },
+      {
+        "tag": "H2",
+        "text": "Our works"
+      },
+      {
+        "tag": "H3",
+        "text": "Workiom"
+      },
+      {
+        "tag": "H3",
+        "text": "Ted's Health"
+      },
+      {
+        "tag": "H3",
+        "text": "Telegram"
+      },
+      {
+        "tag": "H3",
+        "text": "Travelino"
+      },
+      {
+        "tag": "H2",
+        "text": "Learn. Build. Measure."
+      },
+      {
+        "tag": "H2",
+        "text": "Main direction"
+      }
+    ],
+    "transitions": [
+      {
+        "el": "BODY",
+        "t": "all"
+      },
+      {
+        "el": "A",
+        "t": "all"
+      }
+    ],
+    "marquee": false,
+    "keyframes": [
+      "spin",
+      "animation-header-underline",
+      "animate-button-ellipse"
+    ],
+    "ogImage": "https://cdn.prod.website-files.com/658af721191810b77772eeb2/65a3e25aa90dfb1d4e909526_Meta%20image.webp",
+    "extLinks": [
+      "https://www.uxis.academy/politika-konfidenciynosti#vykorystannia-cookie",
+      "https://www.linkedin.com/in/bohatskyi/",
+      "https://www.behance.net/obohatskyi",
+      "https://www.instagram.com/uxis.academy/",
+      "https://www.linkedin.com/in/maks-voloshynovskyi-9aa902159/",
+      "https://www.behance.net/maksvoloshynovskyi",
+      "https://clutch.co/profile/uxiscompany?_gl=1*pdu3rm*_ga*MTA1MDQwMzEyNi4xNjc0MTI1MzU3*_ga_D0WFGX8X3V*MTcwNTE2NTQyMy45MC4xLjE3MDUxNjY5MTQuMzYuMC4w*_fplc*a1NmSkVpQ1ZrWkg4NXY2TkYxOFFiV2pVc2U2aHNVUE83VWw2bXB5UmV2Q1RpOGdqYmNnN3lscTNqUm1xJTJGN2NPSGVJZWM2Szcxc0Z2N0loNWw4SGl4a0ElMkJlWDFkZjhyeUpJYzFxczJ5SkdvSG1QcDdOc1l2MXdDV0VtYUE5ZyUzRCUzRA..#reviews",
+      "https://www.linkedin.com/in/bohatskyi/",
+      "https://www.behance.net/obohatskyi",
+      "https://www.instagram.com/oleksandr.bohatskyi/",
+      "https://www.linkedin.com/in/maks-voloshynovskyi-9aa902159/",
+      "https://www.behance.net/maksvoloshynovskyi",
+      "https://www.linkedin.com/company/uxis",
+      "https://www.behance.net/uxiscompany",
+      "https://dribbble.com/uxis"
+    ],
+    "scrollHeight": 14000,
+    "lang": "en",
+    "dir": ""
+  }
+}

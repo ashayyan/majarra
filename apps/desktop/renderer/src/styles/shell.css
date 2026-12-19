@@ -23,13 +23,7 @@
   min-block-size: 100vh;
 }
 
-/* Night sky behind everything: sparse stars under 20% opacity (BRAND.md §5). */
-.sky {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-}
+/* No global star texture: the shell stays a quiet surface so text keeps the contrast. */
 
 .shell--wide {
   block-size: 100vh;
@@ -69,8 +63,11 @@
   align-items: center;
   gap: var(--s-4);
   min-inline-size: 0;
+  min-block-size: 56px;
   padding-block: var(--s-2);
   padding-inline: var(--s-5);
+  background: var(--surface);
+  border-block-end: 1px solid var(--line);
 }
 
 .brand {
@@ -98,9 +95,25 @@
 }
 
 .wordmark {
-  font: 600 16px/1 var(--f-pixel);
+  font: 600 14px/1 var(--f-display);
   color: var(--gold);
-  letter-spacing: 0.12em;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+/* Shown only on the plain Vite dev page, where fixtures stand in for the real ledger. */
+.brand-sample {
+  align-self: center;
+  padding: 1px var(--s-2);
+  border: 1px dotted var(--line);
+  border-radius: var(--radius-l);
+  color: var(--muted);
+  font-size: 0.75rem;
+  /* A dev-only tag: it shortens with an ellipsis rather than pushing the bar's actions out. */
+  max-inline-size: 9em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Today's cost: one quiet chip; the usage screen holds the rest of the day's numbers. */
@@ -214,6 +227,7 @@
 .stop-glyph {
   inline-size: 8px;
   block-size: 8px;
+  border-radius: 2px;
   background: var(--ember);
 }
 
@@ -230,11 +244,22 @@
   padding-inline: var(--s-5) var(--s-4);
 }
 
+.shell--wide .rail {
+  gap: 16px;
+  padding: 16px;
+  background: var(--surface);
+  border-inline-end: 1px solid var(--line);
+}
+
 .rail-galaxy {
   display: flex;
   flex-direction: column;
   gap: var(--s-4);
   min-inline-size: 0;
+}
+
+.shell--wide .rail-galaxy {
+  gap: 14px;
 }
 
 .rail-sun {
@@ -259,23 +284,16 @@
   min-inline-size: 0;
 }
 
-/* Section titles wear the board's small two-tone pixel square. */
+/* Section titles are quiet labels: hierarchy comes from scale and weight, not bullets. */
 .rail-heading {
   margin: 0;
   display: flex;
   align-items: center;
   gap: var(--s-2);
-  font: 700 14px/1.4 var(--f-display);
-  color: var(--sand);
-}
-
-.rail-heading::before {
-  content: '';
-  flex: none;
-  inline-size: 8px;
-  block-size: 8px;
-  background: var(--gold);
-  box-shadow: none;
+  font: 700 13px/1.4 var(--f-display);
+  color: var(--muted);
+  text-transform: none;
+  letter-spacing: 0.02em;
 }
 
 /* Bots on the orbit line: a dotted pixel spine through the planet centres. */
@@ -286,15 +304,6 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-}
-
-.orbit-list::before {
-  content: '';
-  position: absolute;
-  inset-block: 0;
-  inset-inline-start: 22px;
-  inline-size: 4px;
-  background: linear-gradient(var(--line) 4px, transparent 4px) 0 0 / 4px 8px repeat-y;
 }
 
 .orbit-bot {
@@ -340,8 +349,9 @@
 
 .state-dot {
   flex: none;
-  inline-size: 8px;
-  block-size: 8px;
+  inline-size: 7px;
+  block-size: 7px;
+  border-radius: 50%;
   background: var(--muted);
 }
 
@@ -436,23 +446,15 @@
   box-shadow: none;
   padding: 0;
   padding-block-start: var(--s-4);
-  border-block-start: 2px dashed var(--line);
+  border-block-start: 1px solid var(--line);
 }
 
 .rail .threads .section-title {
   display: flex;
   align-items: center;
   gap: var(--s-2);
-  font-size: 14px;
-}
-
-.rail .threads .section-title::before {
-  content: '';
-  flex: none;
-  inline-size: 8px;
-  block-size: 8px;
-  background: var(--gold);
-  box-shadow: none;
+  font-size: 13px;
+  color: var(--muted);
 }
 
 .rail .thread-item {
@@ -475,6 +477,10 @@
   gap: var(--s-4);
   padding-block: var(--s-5);
   padding-inline: var(--s-2) var(--s-5);
+}
+
+.shell--wide .content {
+  padding: clamp(12px, 1.7vw, 32px);
 }
 
 /* The engine gate stays mounted (aria-busy is read by tests) but takes no room once ready. */
@@ -503,9 +509,14 @@
   overflow-y: auto;
 }
 
+/* The thread reads on the canvas, not inside a card of its own. */
 .shell--wide .content > .chat {
   flex: 1 1 auto;
   min-block-size: 320px;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
 }
 
 /* Wide: the header stays one row, so the log keeps its height; the mode button gives way first. */
@@ -593,9 +604,25 @@
   background: var(--raised);
 }
 
+.rail-place {
+  min-block-size: 32px;
+  font-size: 13px;
+  gap: var(--s-2);
+}
+
+.rail-place .line-icon {
+  flex: none;
+  color: var(--muted);
+}
+
 .rail-place[aria-current='page'] {
-  background: var(--raised);
+  color: var(--canopus);
+  background: color-mix(in oklab, var(--gold) 13%, var(--surface));
   box-shadow: inset 2px 0 0 var(--gold);
+}
+
+.rail-place[aria-current='page'] .line-icon {
+  color: var(--gold);
 }
 
 .rail-place[aria-current='page']:dir(rtl) {
@@ -645,10 +672,17 @@
   margin: 0;
   margin-block-start: auto;
   padding: 0;
-  padding-block-start: var(--s-3);
+  /* The places stay in reach: pinned to the rail's foot over the lists, on the rail's own
+     surface, so a long bots list never scrolls them away. */
+  position: sticky;
+  inset-block-end: -16px;
+  margin-inline: -16px;
+  padding: var(--s-3) 16px;
+  background: var(--surface);
   border-block-start: 1px solid var(--line);
-  display: flex;
-  flex-direction: column;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--s-1);
 }
 
@@ -771,7 +805,7 @@
 
 .shell--compact .room-list {
   padding-block-start: var(--s-3);
-  border-block-start: 2px dashed var(--line);
+  border-block-start: 1px solid var(--line);
 }
 
 .shell--compact .galaxy-empty .sprite-sadu {
@@ -791,6 +825,14 @@
 .shell--narrow .topbar {
   gap: var(--s-2);
   padding-inline: var(--s-3);
+}
+
+/* Narrow: the title bar fits one row — Stop all becomes a glyph, the palette loses its
+   keycaps (no keyboard on touch), and the dev sample chip stays out of the way. */
+.shell--narrow .btn-stop-label,
+.shell--narrow .btn-palette .keys,
+.shell--narrow .brand-sample {
+  display: none;
 }
 
 .shell--narrow .brand-ar,
@@ -824,9 +866,6 @@
   gap: var(--s-2);
 }
 
-.shell--narrow .orbit-list::before {
-  display: none;
-}
 
 .shell--narrow .rail-sun,
 .shell--narrow .orbit-bot,

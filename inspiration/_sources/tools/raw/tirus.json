@@ -1,0 +1,320 @@
+{
+  "slug": "tirus",
+  "url": "https://tirus.app/",
+  "status": "ok",
+  "errors": [],
+  "shots": [
+    "tirus-1.jpg",
+    "tirus-2.jpg",
+    "tirus-3.jpg"
+  ],
+  "data": {
+    "title": "Tirus · Voice notes to tasks, for client follow-ups",
+    "metaDesc": "Talk for a minute after a call or meeting. Tirus, an iPhone app, turns your voice note into tasks with owners and dates, filed under the right client.",
+    "url": "https://tirus.app/",
+    "h1": {
+      "text": "One voice note after the call.\nEvery follow-up, sorted.",
+      "fontFamily": "\"DM Sans\", system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif",
+      "fontSize": "80px",
+      "fontWeight": "500",
+      "letterSpacing": "-2.4px",
+      "textTransform": "none",
+      "lineHeight": "84px",
+      "color": "rgb(22, 22, 22)"
+    },
+    "h2": {
+      "text": "Client details live in your\nhead, until they don’t.",
+      "fontFamily": "\"DM Sans\", system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif",
+      "fontSize": "48px",
+      "fontWeight": "500",
+      "letterSpacing": "-1.44px",
+      "textTransform": "none",
+      "lineHeight": "55.2px",
+      "color": "rgb(22, 22, 22)"
+    },
+    "body": {
+      "text": "Talk it through while it’s fresh. Tirus turns it into tasks with owners and dates, filed under the right client. Your recordings stay on your iPhone.",
+      "fontFamily": "\"DM Sans\", system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif",
+      "fontSize": "24px",
+      "fontWeight": "300",
+      "letterSpacing": "normal",
+      "textTransform": "none",
+      "lineHeight": "33.6px",
+      "color": "rgb(22, 22, 22)"
+    },
+    "nav": {
+      "text": "How it works\nYour data\nPricing\nFAQ\nSupport",
+      "fontFamily": "\"DM Sans\", system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif",
+      "fontSize": "18px",
+      "fontWeight": "400",
+      "letterSpacing": "normal",
+      "textTransform": "none",
+      "lineHeight": "18.9px",
+      "color": "rgb(22, 22, 22)"
+    },
+    "button": {
+      "text": "Download",
+      "fontFamily": "\"DM Sans\", system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif",
+      "fontSize": "18px",
+      "fontWeight": "500",
+      "letterSpacing": "normal",
+      "textTransform": "none",
+      "lineHeight": "18.9px",
+      "color": "rgb(255, 255, 255)"
+    },
+    "bodyBg": "rgb(248, 246, 240)",
+    "bodyColor": "rgb(22, 22, 22)",
+    "bodyFont": "\"DM Sans\", system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif",
+    "bodyFontSize": "18px",
+    "htmlBg": "rgb(248, 246, 240)",
+    "cssVars": {
+      "--paper": "#f8f6f0",
+      "--ink": "#161616",
+      "--ink-soft": "#696969",
+      "--placeholder": "#6b6b6b",
+      "--white": "#fff",
+      "--black": "#111",
+      "--orange": "#f49347",
+      "--orange-hover": "#f7a560",
+      "--accent-text": "#a64900",
+      "--pink-line": "#f8c8f8",
+      "--pink-wash": "#f8e7f8",
+      "--border": "#e1e1e1",
+      "--border-field": "#cfcfcf",
+      "--border-note": "#d7d7d7",
+      "--border-faq": "#d2d2d2",
+      "--error": "#a3271c",
+      "--success": "#1e9e57",
+      "--focus": "#161616",
+      "--font": "\"DM Sans\", system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif",
+      "--font-app": "-apple-system, BlinkMacSystemFont, \"SF Pro Text\", \"DM Sans\", sans-serif",
+      "--container": "1200px",
+      "--gutter": "24px",
+      "--section-gap": "96px",
+      "--radius-card": "24px",
+      "--radius-inner": "16px",
+      "--header-top": "32px",
+      "--header-width": "894px",
+      "--bar-pad-y": "16px",
+      "--bar-pad-y-slim": "10px",
+      "--line-gap": "12px",
+      "--line-height": "30px",
+      "--header-ease": "cubic-bezier(.625, .05, 0, 1)",
+      "--header-time": ".6s",
+      "--load-ease": "cubic-bezier(.16, 1, .3, 1)"
+    },
+    "fontFaces": [
+      {
+        "family": "\"DM Sans\"",
+        "src": "url(\"/_astro/dm-sans-latin-opsz-normal.Bf69Tn_J.woff2\") format(\"woff2-variations\")",
+        "weight": "100 1000"
+      },
+      {
+        "family": "\"DM Sans\"",
+        "src": "url(\"/_astro/dm-sans-latin-ext-opsz-normal.oos9povj.woff2\") format(\"woff2-variations\")",
+        "weight": "100 1000"
+      }
+    ],
+    "docFonts": [
+      {
+        "family": "DM Sans",
+        "weight": "100 1000",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "DM Sans",
+        "weight": "100 1000",
+        "style": "normal",
+        "status": "unloaded"
+      }
+    ],
+    "fontsUsed": [
+      "\"DM Sans\", system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif",
+      "-apple-system, BlinkMacSystemFont, \"SF Pro Text\", \"DM Sans\", sans-serif"
+    ],
+    "colorsUsed": [
+      "rgb(22, 22, 22)",
+      "rgb(255, 255, 255)",
+      "rgb(105, 105, 105)",
+      "rgb(155, 58, 168)",
+      "rgb(107, 107, 107)",
+      "rgb(0, 0, 0)",
+      "rgba(0, 0, 0, 0.5)",
+      "rgb(99, 99, 105)",
+      "rgb(196, 196, 199)"
+    ],
+    "bgsUsed": [
+      "rgb(22, 22, 22)",
+      "rgb(17, 17, 17)",
+      "rgb(255, 255, 255)",
+      "rgba(0, 0, 0, 0.1)",
+      "rgb(59, 130, 246)",
+      "rgba(255, 255, 255, 0.4)",
+      "rgb(248, 246, 240)",
+      "rgb(251, 106, 145)",
+      "rgba(255, 255, 255, 0.3)",
+      "rgb(255, 192, 160)",
+      "rgb(225, 225, 225)"
+    ],
+    "radiiUsed": [
+      "9px",
+      "1px",
+      "4px",
+      "999px",
+      "24px",
+      "12px",
+      "16px",
+      "322px",
+      "22px",
+      "50%",
+      "26px",
+      "40px",
+      "20px",
+      "9.8px"
+    ],
+    "shadowsUsed": [
+      "rgba(22, 22, 22, 0.14) 0px 10px 28px 0px, rgba(22, 22, 22, 0.05) 0px 0px 0px 1px",
+      "rgba(22, 22, 22, 0.06) 0px 10px 30px 0px",
+      "rgba(255, 255, 255, 0.35) 0px 1px 1px 0px inset, rgba(255, 255, 255, 0.06) 0px -6px 14px 0px inset, rgba(255, 255, 255, 0.08) 0px 8px 16px 0px inset, rgba(22, 2",
+      "rgba(22, 22, 22, 0.08) 0px 10px 30px 0px",
+      "rgba(251, 106, 145, 0.6) 0px 0px 2.00514px 0.751928px",
+      "rgba(251, 106, 145, 0.3) 0px 0px 0px 2px",
+      "rgba(255, 255, 255, 0.45) 0px 1px 1px 0px inset, rgba(255, 255, 255, 0.08) 0px -6px 14px 0px inset, rgba(255, 255, 255, 0.1) 0px 8px 16px 0px inset, rgba(22, 22",
+      "rgba(255, 192, 160, 0.4) 0px 0px 0px 2px",
+      "rgba(22, 22, 22, 0.04) 0px 6px 18px 0px"
+    ],
+    "filtersUsed": [
+      "blur(1px) none",
+      "blur(7px) none",
+      "none drop-shadow(rgba(40, 20, 10, 0.28) 0px 16px 26px)",
+      "blur(19px) saturate(1.6) none",
+      "blur(24px) none",
+      "blur(21px) saturate(1.6) none"
+    ],
+    "libHints": {
+      "gsap": false,
+      "three": false,
+      "lenis": false,
+      "framerMotion": false,
+      "lottie": false,
+      "rive": true,
+      "spline": false,
+      "webgl": true,
+      "webflow": false,
+      "locomotive": false,
+      "barba": false,
+      "swiper": false
+    },
+    "scripts": [
+      "https://tirus.app/_astro/arrive.d0U7pUDR.js",
+      "https://tirus.app/_astro/Hero.astro_astro_type_script_index_0_lang.DgSjLVB3.js",
+      "https://tirus.app/_astro/RecordScreen.astro_astro_type_script_index_0_lang.BEOwuRAy.js",
+      "https://tirus.app/_astro/Momentum.astro_astro_type_script_index_0_lang.B7m0Ua2d.js",
+      "https://tirus.app/_astro/Faq.astro_astro_type_script_index_0_lang.CxPfbEwt.js",
+      "https://tirus.app/_astro/LiveStone.astro_astro_type_script_index_0_lang.CciBmTF8.js",
+      "https://tirus.app/_astro/index.astro_astro_type_script_index_1_lang.CVmgMisv.js",
+      "https://tirus.app/_astro/index.astro_astro_type_script_index_2_lang.Dw_J3BQh.js",
+      "https://tirus.app/_astro/Base.astro_astro_type_script_index_0_lang.B5ch0ip2.js",
+      "https://tirus.app/_astro/Base.astro_astro_type_script_index_1_lang.DU5e0k9W.js",
+      "https://tirus.app/_astro/Base.astro_astro_type_script_index_2_lang.BW_OdHBE.js",
+      "https://tirus.app/_astro/Base.astro_astro_type_script_index_3_lang.CwM3wND8.js",
+      "https://tirus.app/_astro/Base.astro_astro_type_script_index_4_lang.BQ9UcWYk.js",
+      "https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092"
+    ],
+    "headings": [
+      {
+        "tag": "H1",
+        "text": "One voice note after the call.\nEvery follow-up, sorted."
+      },
+      {
+        "tag": "H2",
+        "text": "Client details live in your\nhead, until they don’t."
+      },
+      {
+        "tag": "H2",
+        "text": "Say it the way you’d tell a colleague."
+      },
+      {
+        "tag": "H2",
+        "text": "Know what you owe,\nand what you’re\nstill waiting for."
+      },
+      {
+        "tag": "H2",
+        "text": "Your recordings never leave your iPhone."
+      },
+      {
+        "tag": "H2",
+        "text": "Made for the client jugglers"
+      },
+      {
+        "tag": "H2",
+        "text": "See when a client’s\nmood starts to turn."
+      },
+      {
+        "tag": "H2",
+        "text": "Why I built Tirus"
+      },
+      {
+        "tag": "H2",
+        "text": "Free to start.\nPro when it’s part of your week."
+      },
+      {
+        "tag": "H3",
+        "text": "Free"
+      },
+      {
+        "tag": "H3",
+        "text": "PRO"
+      },
+      {
+        "tag": "H2",
+        "text": "Questions"
+      }
+    ],
+    "transitions": [
+      {
+        "el": "BODY",
+        "t": "all"
+      },
+      {
+        "el": "A",
+        "t": "all"
+      },
+      {
+        "el": "BUTTON",
+        "t": "all"
+      }
+    ],
+    "marquee": false,
+    "keyframes": [
+      "page-intro",
+      "page-leave",
+      "page-arrive",
+      "header-in",
+      "header-fade",
+      "line-wait",
+      "line-run",
+      "word-rise",
+      "load-up",
+      "rock-in",
+      "media-in",
+      "try-ring",
+      "m-draw",
+      "m-point"
+    ],
+    "ogImage": "https://tirus.app/og-2026-11.jpg",
+    "extLinks": [
+      "https://apps.apple.com/app/id6828028977",
+      "https://apps.apple.com/app/id6828028977",
+      "https://apps.apple.com/app/id6828028977",
+      "https://apps.apple.com/app/id6828028977",
+      "https://apps.apple.com/app/id6828028977",
+      "https://www.linkedin.com/in/stimela/",
+      "https://x.com/aramstimela"
+    ],
+    "scrollHeight": 10150,
+    "lang": "en",
+    "dir": ""
+  }
+}

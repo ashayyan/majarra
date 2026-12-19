@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocale, useSetLocale, useT } from './i18n';
-import { Starfield, Suhail } from './sprites';
+import { Suhail } from './sprites';
 import { useTheme } from './theme';
 import type { BotSummary, JobView, MajarraBridge, RoomSummary, RoutineFired, RoutineSummary, ThreadSummary } from './bridge';
 import { EMPTY_GALAXY, fillTemplate, type BotView, type GalaxyView, type RoomView } from './galaxy/model';
@@ -153,9 +153,10 @@ export function App({
             name: b.name,
             color: b.avatar,
             state: sky.states.get(b.id) ?? galaxy.bots.find((g) => g.id === b.id)?.state ?? 'idle',
+            activity: sky.activities.get(b.id),
           }))
         : galaxy.bots,
-    [liveBots, sky.states, galaxy.bots],
+    [liveBots, sky.states, sky.activities, galaxy.bots],
   );
   const openEditor = (bot: BotSummary | null) => {
     setBotStatus('');
@@ -652,10 +653,6 @@ export function App({
 
   return (
     <div className={`shell shell--${layout}`} data-view={view}>
-      <div className="sky" aria-hidden="true">
-        <Starfield scale={4} />
-      </div>
-
       <Topbar
         today={today}
         onStopAll={onStopAll}
@@ -678,7 +675,17 @@ export function App({
 
       {/* Esc cancels a run only while the thread is on screen; on the usage screen or logbook it goes back. */}
       <main className="content" data-view={view} {...(view === 'chat' ? threadScope : {})}>
-        {bridge && view === 'usage' && <UsageScreen bridge={bridge} today={today} onClose={closeUsage} />}
+        {bridge && view === 'usage' && (
+          <UsageScreen
+            bridge={bridge}
+            today={today}
+            onClose={closeUsage}
+            resolveThread={(id) => {
+              const th = threads.find((x) => x.id === id);
+              return th ? () => openThread(th) : undefined;
+            }}
+          />
+        )}
         {bridge && view === 'logbook' && (
           <LogbookScreen bridge={bridge} bots={liveBots} rooms={liveRooms} threads={threads} onClose={closeUsage} />
         )}
@@ -700,7 +707,9 @@ export function App({
         {bridge && view === 'documents' && <DocumentsScreen bridge={bridge} onClose={closeUsage} />}
         {bridge && view === 'meetings' && <MeetingsScreen bridge={bridge} onClose={closeUsage} />}
         {bridge && view === 'trophies' && <TrophiesScreen trophies={trophies} bots={railBots} onClose={closeUsage} />}
-        {bridge && openTrophies && <TrophyUnlock trophies={trophies} paused={view === 'trophies'} onOpen={openTrophies} />}
+        {bridge && openTrophies && (
+          <TrophyUnlock trophies={trophies} paused={view === 'trophies' || onboarding.open !== null} onOpen={openTrophies} />
+        )}
         {bridge && <EngineGate bridge={bridge} />}
         {bridge ? (
           <ChatView
@@ -757,6 +766,10 @@ export function App({
                           if (room) chatInRoom(room);
                         }}
                         onAddBot={liveBots ? () => openEditor(null) : undefined}
+                        today={today}
+                        activeThreads={sky.activeThreads}
+                        {...(openUsage ? { onOpenUsage: openUsage } : {})}
+                        {...(openConnections ? { onOpenConnections: openConnections } : {})}
                       />
                       </>
                     ),

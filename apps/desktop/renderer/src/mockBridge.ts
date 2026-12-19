@@ -605,6 +605,9 @@ export interface MockBridgeOptions {
   meetings?: readonly MockMeeting[];
   /** Trophies and the season pass (2026-12-17). Default: a sample with a few lit, one not yet seen. */
   trophies?: TrophyStateView;
+  /** Dev fixtures opt in: mark the sample's unseen rewards seen so no toast opens over the nav.
+      The raw default keeps the unseen star, so MockBridge tests cover the real announce path. */
+  sampleRewardsSeen?: boolean;
   /** Majarra's own browser as the mock starts it (P11-B9). Default: closed. */
   browser?: BrowserView;
   /** Control of the PC (P11-B10): apps per bot id, bots holding control, driver ready. Default none, none, not ready. */
@@ -2098,8 +2101,11 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   const voiceError = (code: string, message: string) => ({ ok: false, error: { code, message } });
   const deepLinkListeners = new Set<(payload: unknown) => void>();
   let waitingDeepLink: unknown = options.deepLink ?? null;
-  // Trophies: the mock keeps one state; get returns it, seen and equip change it.
+  // Trophies: the mock keeps one state; get returns it, seen and equip change it. Dev fixtures
+  // may mark the sample's unseen rewards seen up front so no toast opens over the nav, while
+  // trophies earned during the session still announce themselves.
   const trophyState: TrophyStateView = structuredClone(options.trophies ?? sampleTrophyState(bots.map((b) => b.id)));
+  if (options.sampleRewardsSeen) for (const t of trophyState.trophies) t.seen = true;
   const askBarDrafts: string[] = [];
   const askBarAsks: { threadId: string; text: string; botId?: string; job?: true; factCheck?: true; attachments?: string[] }[] = [];
   function emitAskBarDraft(payload: unknown) {

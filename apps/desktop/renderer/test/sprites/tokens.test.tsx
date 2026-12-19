@@ -86,16 +86,20 @@ describe('sprite motion rules (BRAND.md §6, UX.md §5)', () => {
     }
   });
 
-  it('every animation is stepped', () => {
+  it('moves stepped where the art is discrete, smoothly where it is engraved', () => {
     const animations = [...css.matchAll(/animation:\s*([^;]+);/g)].map((m) => (m[1] ?? '').trim()).filter((a) => a !== 'none');
     expect(animations.length).toBeGreaterThanOrEqual(5);
-    for (const a of animations) expect(a).toMatch(/steps\(\d+/);
+    // Smooth loops belong to the engraved bodies (a turning sun, breathing planet, orbiting
+    // beads, an idle blink); the stepped ones stay for the discrete comet, pulse and orbit kit.
+    const smooth = /^(suhail-turn|planet-breathe|planet-orbit|planet-blink)\s/;
+    for (const a of animations) expect(/steps\(\d+/.test(a) || smooth.test(a), a).toBe(true);
   });
 
-  it('brand timings: twinkle 2.4 s, pulse 1.2 s, orbit 24 s / 48, comet 3 s / 12', () => {
-    expect(css).toMatch(/animation:\s*sprite-twinkle 2\.4s steps\(1\) infinite/);
+  it('brand timings: sun turns once a minute, beads orbit ~5 s, comet stays 3 s / 12', () => {
+    expect(css).toMatch(/animation:\s*suhail-turn 60s linear infinite/);
+    expect(css).toMatch(/animation:\s*planet-breathe 7s ease-in-out infinite/);
+    expect(css).toMatch(/animation:\s*planet-orbit 4\.8s linear infinite/);
     expect(css).toMatch(/animation:\s*sprite-pulse 1\.2s steps\(1\) infinite/);
-    expect(css).toMatch(/animation:\s*sprite-orbit 24s steps\(48\) infinite/);
     expect(css).toMatch(/animation:\s*sprite-comet 3s steps\(12\) infinite/);
   });
 
@@ -108,7 +112,9 @@ describe('sprite motion rules (BRAND.md §6, UX.md §5)', () => {
   });
 
   it('prefers-reduced-motion: reduce stops every sprite animation', () => {
-    expect(css).toMatch(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*{\s*\.sprite-anim\s*{\s*animation:\s*none/);
+    expect(css).toMatch(
+      /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*{\s*\.sprite-anim,\s*\.sprite-planet \.planet-eyes\s*{\s*animation:\s*none/,
+    );
   });
 
   it('crisp pixels and logical properties only', () => {

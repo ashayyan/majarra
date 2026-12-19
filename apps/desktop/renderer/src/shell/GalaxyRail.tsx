@@ -1,9 +1,10 @@
 import { createContext, useContext, useEffect, useId, useState, type ReactNode } from 'react';
 import { useLocale, useT, type Locale, type MessageKey } from '../i18n';
 import { MAX_BOTS } from '../bridge';
-import { Constellation, Orbit, PixelIcon, Planet, SaduBand, Suhail } from '../sprites';
+import { Constellation, Orbit, Planet, SaduBand, Suhail } from '../sprites';
+import { LineIcon, type LineIconName } from '../icons/LineIcon';
 import type { Token } from '../sprites/art';
-import { fillTemplate, roomMembers, type BotState, type BotView, type RoomView } from '../galaxy/model';
+import { ACTIVITY_WORD, fillTemplate, roomMembers, type BotState, type BotView, type RoomView } from '../galaxy/model';
 import type { RoutineRunStatus } from '../bridge';
 import { RoutineMark, type RoutineTarget } from '../routines/RoutineMark';
 import { formatWhen } from '../routines/schedule';
@@ -63,6 +64,13 @@ const PLACE_NAME: Readonly<Record<RailPlace, MessageKey>> = {
   trophies: 'trophiesTitle',
   connections: 'connTitle',
   settings: 'settingsTitle',
+};
+
+const PLACE_ICON: Readonly<Record<RailPlace, LineIconName>> = {
+  usage: 'bars',
+  trophies: 'trophy',
+  connections: 'conn',
+  settings: 'gear',
 };
 
 /** A routine as the rail shows it (P5-F4). */
@@ -188,7 +196,7 @@ function RailTop({ nav }: { nav: RailNav }) {
         aria-keyshortcuts={SHORTCUTS.palette.aria}
         onClick={nav.onSearch}
       >
-        <PixelIcon name="search" scale={2} />
+        <LineIcon name="search" />
         {/* UX-14 (axe label-content-name-mismatch): the name is the visible words; the keycaps are
             said once, by aria-keyshortcuts, so they stay out of the name. */}
         <span className="rail-search-label">{t('railSearch')}</span>
@@ -198,7 +206,7 @@ function RailTop({ nav }: { nav: RailNav }) {
       </button>
       {nav.onNewChat && (
         <button type="button" className="rail-new-chat" onClick={nav.onNewChat}>
-          <PixelIcon name="plus" scale={2} />
+          <LineIcon name="plus" />
           {t('chatNew')}
         </button>
       )}
@@ -221,6 +229,7 @@ function RailPlaces({ nav, places }: { nav: RailNav; places: Partial<Record<Rail
             aria-current={nav.current === place ? 'page' : undefined}
             onClick={places[place]}
           >
+            <LineIcon name={PLACE_ICON[place]} />
             {t(PLACE_NAME[place])}
           </button>
         </li>
@@ -252,7 +261,7 @@ function FoldHeading({ id, label, folded, onToggle }: { id: string; label: strin
     <h2 id={id} className="rail-heading">
       <button type="button" className="rail-fold" aria-expanded={!folded} onClick={onToggle}>
         {label}
-        <PixelIcon name="chevron" scale={2} className="rail-fold-mark" />
+        <LineIcon name="chevron" className="rail-fold-mark" />
       </button>
     </h2>
   );
@@ -291,7 +300,7 @@ function BotOrbit({ bots, actions }: { bots: readonly BotView[]; actions?: BotAc
                 title={full ? t('botsFull') : t('botNew')}
                 onClick={full ? undefined : actions.onAdd}
               >
-                <PixelIcon name="plus" scale={2} />
+                <LineIcon name="plus" />
                 <span className="rail-bot-add-label">{t('botNew')}</span>
               </button>
             )}
@@ -324,14 +333,14 @@ function BotOrbit({ bots, actions }: { bots: readonly BotView[]; actions?: BotAc
       ) : shown.length === 0 ? null : (
         <ul className="orbit-list" aria-labelledby={headingId}>
           {shown.map((bot) => {
-            const word = t(STATE_WORD[bot.state]);
+            const word = t(bot.activity ? ACTIVITY_WORD[bot.activity] : STATE_WORD[bot.state]);
             const planet = (
               // The row says the name and state in words; the planet repeats it in pictures.
               <span className="orbit-planet" aria-hidden="true">
                 {bot.state === 'idle' ? (
-                  <Planet color={bot.color} scale={2} />
+                  <Planet color={bot.color} scale={2} activity={bot.activity} />
                 ) : (
-                  <Planet color={bot.color} scale={2} state={bot.state} label={word} />
+                  <Planet color={bot.color} scale={2} state={bot.state} label={word} activity={bot.activity} />
                 )}
               </span>
             );
@@ -378,7 +387,7 @@ function BotOrbit({ bots, actions }: { bots: readonly BotView[]; actions?: BotAc
                       title={fillTemplate(t('botChatWith'), { name: bot.name })}
                       onClick={() => actions.onChat(bot.id)}
                     >
-                      <PixelIcon name="chat" scale={2} />
+                      <LineIcon name="chat" />
                     </button>
                   </>
                 ) : (
@@ -477,7 +486,7 @@ function RoomList({
             title={t('roomNew')}
             onClick={actions.onAdd}
           >
-            <PixelIcon name="plus" scale={2} />
+            <LineIcon name="plus" />
             <span className="rail-bot-add-label">{t('roomNew')}</span>
           </button>
         )}
@@ -532,7 +541,7 @@ function RoomList({
                         title={fillTemplate(t('roomChatIn'), { name: room.name })}
                         onClick={() => actions.onChat(room.id)}
                       >
-                        <PixelIcon name="chat" scale={2} />
+                        <LineIcon name="chat" />
                       </button>
                     )}
                   </>
@@ -588,7 +597,7 @@ function RoutineList({ routines, actions }: { routines: readonly RoutineView[]; 
           title={t('routineNew')}
           onClick={actions.onAdd}
         >
-          <PixelIcon name="plus" scale={2} />
+          <LineIcon name="plus" />
           <span className="rail-bot-add-label">{t('routineNew')}</span>
         </button>
       </div>

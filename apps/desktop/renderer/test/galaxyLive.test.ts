@@ -1,13 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { botStates, EMPTY_SKY, HANDOFF_MS, skyReducer, type SkyAction, type SkyLive } from '../src/galaxy/live';
 
-const ev = (runId: string, kind: string, at: number, botId: string | null = 'b1', threadId = 't1'): SkyAction => ({
+const ev = (
+  runId: string,
+  kind: string,
+  at: number,
+  botId: string | null = 'b1',
+  threadId = 't1',
+  extra: { toolName?: string; completed?: boolean } = {},
+): SkyAction => ({
   type: 'event',
   threadId,
   botId,
   runId,
   kind,
   at,
+  ...extra,
 });
 const play = (...actions: SkyAction[]): SkyLive => actions.reduce(skyReducer, EMPTY_SKY);
 
@@ -67,5 +75,48 @@ describe('P2-F1 galaxy live state', () => {
     expect(botStates(sky).get('b1')).toBe('waiting');
     sky = skyReducer(sky, ev('r9', 'text_delta', 5, null));
     expect(botStates(sky).get('b1')).toBe('thinking');
+  });
+
+  it('text_delta marks the run writing, and a repeat keeps the same state object', () => {
+    const sky = play(ev('r1', 'text_delta', 0));
+    expect(sky.runs.get('r1')?.activity).toBe('writing');
+    expect(skyReducer(sky, ev('r1', 'text_delta', 1))).toBe(sky);
+  });
+
+  it('a read tool call marks the run reading; a non-read tool clears the mark', () => {
+    let sky = play(ev('r1', 'tool_call', 0, 'b1', 't1', { toolName: 'Read' }));
+    expect(sky.runs.get('r1')?.activity).toBe('reading');
+    sky = skyReducer(sky, ev('r1', 'tool_call', 1, 'b1', 't1', { toolName: 'webfetch' }));
+    expect(sky.runs.get('r1')?.activity).toBe('reading');
+    sky = skyReducer(sky, ev('r1', 'tool_call', 2, 'b1', 't1', { toolName: 'exec' }));
+    expect(sky.runs.get('r1')?.activity).toBeUndefined();
+  });
+
+  it('a usage line keeps the current activity; waiting overrides it', () => {
+    let sky = play(ev('r1', 'text_delta', 0), ev('r1', 'usage', 1));
+    expect(sky.runs.get('r1')?.activity).toBe('writing');
+    sky = skyReducer(sky, ev('r1', 'approval_request', 2));
+    expect(sky.runs.get('r1')?.state).toBe('waiting');
+    sky = skyReducer(sky, ev('r1', 'usage', 3));
+    expect(sky.runs.get('r1')?.state).toBe('waiting');
+  });
+
+  it('an error remembers the failing thread so See why opens it', () => {
+    const sky = play(ev('r1', 'text_delta', 0, 'b1', 't2'), ev('r1', 'error', 1, 'b1', 't2'));
+    expect(sky.errored.get('b1')).toBe('t2');
+  });
+
+  it('only a completed result is celebrated; cancelled and error are not', () => {
+    const sky = play(
+      ev('r1', 'text_delta', 0, 'b1', 't1'),
+      ev('r1', 'result', 1, 'b1', 't1', { completed: true }),
+      ev('r2', 'text_delta', 2, 'b2', 't2'),
+      ev('r2', 'result', 3, 'b2', 't2', { completed: false }),
+      ev('r3', 'text_delta', 4, 'b3', 't3'),
+      ev('r3', 'error', 5, 'b3', 't3'),
+    );
+    expect(sky.lastEnded.get('t1')).toMatchObject({ botId: 'b1', completed: true });
+    expect(sky.lastEnded.get('t2')?.completed).toBeUndefined();
+    expect(sky.lastEnded.get('t3')?.completed).toBeUndefined();
   });
 });

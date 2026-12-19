@@ -86,6 +86,8 @@ async function resolveBridge(): Promise<{ bridge: MajarraBridge | null; galaxy?:
         ...(step > 0 ? { stepMs: step } : {}),
         ...(slow ? { delayMs: { [slow === 'list' ? 'thread.list' : 'thread.get']: 60_000 } } : {}),
         ...(fail === 'thread.get' || fail === 'thread.list' ? { fail: { [fail]: 'INTERNAL' } } : {}),
+        // Dev fixture: the sample trophies arrive already seen, so no toast covers the rail.
+        sampleRewardsSeen: true,
         // P2-F2: ?bots=none starts with no bots, ?bots=full with MAX_BOTS (the editor's limit).
         ...(search.get('bots') === 'none' ? { bots: [] } : {}),
         ...(search.get('bots') === 'full' ? { bots: mock.FULL_SKY_BOTS } : {}),

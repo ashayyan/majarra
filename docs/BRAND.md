@@ -1,5 +1,7 @@
 # Majarra (مجرة) Brand v0.2
 
+> Historical proposal. For the desktop redesign use the [Ember identity](../design-redesign/brand/ember.md) and [design decisions](../design-redesign/research/design-interview.md). The palette, mark and pixel typography below are not the current desktop specification.
+
 Status: proposed 2026-12-14, replaces v0.1 (2026-12-10). Owner: Frontend.
 Why v0.2: the owner's review of the running app (2026-12-14) found "too much detail everywhere, huge buttons and
 huge settings", and the pixel treatment reads as "AI slop". Pixel art stays our idea; it moves from the whole

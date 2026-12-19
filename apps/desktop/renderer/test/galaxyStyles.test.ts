@@ -31,10 +31,13 @@ describe('P2-F1 galaxy styles (BRAND.md §5-§7)', () => {
     expect(block).toMatch(/outline:\s*var\(--focus-width\) solid var\(--gold\)/);
   });
 
-  it('has no smooth gradient: the horizon is hard bands', () => {
-    for (const g of css.matchAll(/linear-gradient\(([^;]+)\);/g)) {
-      // Every colour stop after the first names where it starts, so each band ends hard.
-      expect(g[1]).toMatch(/calc\(/);
-    }
+  it('keeps the sky a plain night with one warm haze — no bands, no star texture', () => {
+    const sky = css.slice(css.indexOf('.galaxy-sky {'), css.indexOf('}', css.indexOf('.galaxy-sky {')));
+    expect(sky).toMatch(/var\(--night\)/);
+    expect(sky).not.toMatch(/linear-gradient/);
+    // The halftone sweep is a background image, not a dot grid drawn in CSS.
+    const field = css.slice(css.indexOf('.galaxy-emberfield {'), css.indexOf('}', css.indexOf('.galaxy-emberfield {')));
+    expect(field).toMatch(/ember-field\.svg/);
+    expect(field).not.toMatch(/radial-gradient\(circle/);
   });
 });

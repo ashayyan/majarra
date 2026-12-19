@@ -78,7 +78,9 @@ export function skyGeometry(width: number, height: number, count: number): SkyGe
 
   const n = ringCount(count);
   const sun = (15 * (s + 1)) / 2;
-  const rx0 = n === 1 ? rx * 0.72 : Math.min(rx, Math.max(rx * 0.38, sun + half + 10));
+  // The innermost ring keeps a clear gap around the Sun's disc and corona, not just its edge.
+  const clear = sun + half + 26;
+  const rx0 = n === 1 ? Math.min(rx, Math.max(rx * 0.72, clear)) : Math.min(rx, Math.max(rx * 0.38, clear));
   const rings: Ring[] = Array.from({ length: n }, (_, k) => {
     const r = n === 1 ? rx0 : rx0 + ((rx - rx0) * k) / (n - 1);
     return { rx: snap(r, s), ry: snap(r * tilt, s), period: Math.round(INNER_PERIOD_MS * (r / rx0) ** 1.5) };

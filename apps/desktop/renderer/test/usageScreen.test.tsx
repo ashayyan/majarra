@@ -6,7 +6,7 @@ import { App } from '../src/App';
 import type { MajarraBridge } from '../src/bridge';
 import type { TodayUsage } from '../src/galaxy/model';
 import { I18nProvider, type Locale } from '../src/i18n';
-import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
+import { createMockBridge, SAMPLE_BOTS, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
 import { fetchRecentRuns, readUsageDay, readUsageRun, type UsageRun } from '../src/usage/api';
 import type { UsagePlanView } from '../src/usage/plans';
 import { sampleUsage } from '../src/usage/sampleUsage';
@@ -89,12 +89,12 @@ describe('usage readers', () => {
 });
 
 describe('UsageScreen', () => {
-  it('leads with today in Jersey 10: cost at 36 px, tokens and runs at 24 px, then the cap meter', async () => {
+  it('leads with today in display figures: cost at 36 px, tokens and runs at 24 px, then the cap meter', async () => {
     renderScreen(sampleBridge());
     const today = await screen.findByRole('group', { name: 'Today' });
-    expect(within(today).getByText('$0.09')).toHaveClass('num-pixel', 'num-pixel--main');
-    expect(within(today).getByText('82.8K')).toHaveClass('num-pixel--secondary');
-    expect(within(today).getByText('3')).toHaveClass('num-pixel--secondary');
+    expect(within(today).getByText('$0.09')).toHaveClass('num-display', 'num-display--main');
+    expect(within(today).getByText('82.8K')).toHaveClass('num-display--secondary');
+    expect(within(today).getByText('3')).toHaveClass('num-display--secondary');
     const meter = within(today).getByRole('meter', { name: 'Daily cap' });
     expect(meter).toHaveAttribute('aria-valuenow', '5');
     expect(meter).toHaveAttribute('aria-valuetext', '5% of the $2.00 cap');
@@ -105,6 +105,30 @@ describe('UsageScreen', () => {
     const today = await screen.findByRole('group', { name: 'Today' });
     expect(within(today).queryByRole('meter')).toBeNull();
     expect(within(today).getByText('No daily cap yet. Spending is counted, never stopped.')).toBeInTheDocument();
+  });
+
+  it('says what is left today in words, only when the figure is exact', async () => {
+    renderScreen(sampleBridge());
+    const today = await screen.findByRole('group', { name: 'Today' });
+    expect(within(today).getByText('$1.91 left today')).toHaveClass('usage-balance');
+  });
+
+  it('says the limit was reached at or over the cap, including a zero cap', async () => {
+    for (const costUsd of [0, 2, 2.5]) {
+      const { unmount } = renderScreen(sampleBridge(), 'en', vi.fn(), { tokens: 0, costUsd, capUsd: costUsd === 0 ? 0 : 2 });
+      const today = await screen.findByRole('group', { name: 'Today' });
+      expect(within(today).getByText('Daily limit reached')).toHaveClass('usage-balance');
+      unmount();
+    }
+  });
+
+  it('hides the left-today claim when part of the spend is estimated or uncosted', async () => {
+    for (const extra of [{ costEstimated: true }, { uncostedRuns: 2 }]) {
+      const { unmount } = renderScreen(sampleBridge(), 'en', vi.fn(), { ...TODAY, ...extra });
+      const today = await screen.findByRole('group', { name: 'Today' });
+      expect(within(today).queryByText(/left today/)).toBeNull();
+      unmount();
+    }
   });
 
   it('draws 14 day bars, today picked, with the takeaway as the chart description', async () => {
@@ -376,5 +400,103 @@ describe('opening the usage screen', () => {
     render(<Shell bridge={null} />);
     expect(screen.getByRole('group', { name: 'Today' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Open usage' })).toBeNull();
+  });
+});
+describe('the picked day: receipt, narrowing and thread links', () => {
+  it('the receipt reads the picked day and follows a new bar pick', async () => {
+    const user = userEvent.setup();
+    renderScreen(sampleBridge());
+    const receipt = await screen.findByRole('region', { name: 'The picked day' });
+    expect(receipt).toHaveTextContent('Fri 11 Dec');
+    expect(receipt).toHaveTextContent('$0.092');
+    await user.click(within(chart()).getByRole('button', { name: /^Wed 9 Dec:/ }));
+    expect(await screen.findByRole('region', { name: 'The picked day' })).toHaveTextContent('Wed 9 Dec');
+  });
+
+  it("opens a run's real conversation and leaves a stale thread as plain text", async () => {
+    const user = userEvent.setup();
+    const opened: string[] = [];
+    render(
+      <I18nProvider locale="en">
+        <main>
+          <UsageScreen
+            bridge={sampleBridge()}
+            today={TODAY}
+            onClose={() => {}}
+            resolveThread={(id) => (id === IDS[1] ? () => opened.push(id) : undefined)}
+          />
+        </main>
+      </I18nProvider>,
+    );
+    const runs = await screen.findByRole('table', { name: 'Runs on Fri 11 Dec' });
+    await user.click(within(runs).getByRole('button', { name: 'Fix CI on Windows runner' }));
+    expect(opened).toEqual([IDS[1]]);
+    // The other threads resolve to nothing: their titles stay text, never a dead control.
+    expect(within(runs).queryByRole('button', { name: 'خطة إطلاق النسخة الأولى' })).toBeNull();
+    expect(within(runs).getByText('خطة إطلاق النسخة الأولى')).toBeInTheDocument();
+  });
+
+  it('narrows the day by bot, says so, and All restores the full day', async () => {
+    const user = userEvent.setup();
+    const usage = sampleUsage(IDS, NOW, ['7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a01', '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a02']);
+    renderScreen(sampleBridge({ usage }));
+    const runs = await screen.findByRole('table', { name: 'Runs on Fri 11 Dec' });
+    const total = within(runs).getAllByRole('row').length;
+    const filter = screen.getByRole('group', { name: 'Narrow the runs by bot' });
+    await user.click(within(filter).getByRole('button', { name: 'General' }));
+    expect(within(runs).getAllByRole('row').length).toBeLessThan(total);
+    expect(screen.getByText(/of \d+ recent runs shown/)).toBeInTheDocument();
+    await user.click(within(filter).getByRole('button', { name: 'All' }));
+    expect(within(runs).getAllByRole('row').length).toBe(total);
+    // Picking another day resets the narrowing: the table remounts per day.
+    await user.click(within(filter).getByRole('button', { name: 'General' }));
+    await user.click(within(chart()).getByRole('button', { name: /^Wed 9 Dec:/ }));
+    await user.click(within(chart()).getByRole('button', { name: /^Fri 11 Dec:/ }));
+    const fresh = screen.getByRole('group', { name: 'Narrow the runs by bot' });
+    expect(within(fresh).getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('separates two bots that share a name, numbered and keyed by bot id', async () => {
+    const user = userEvent.setup();
+    const dupA = 'a1b2c3d4-1111-4a51-8b62-7c8d9e0f1a01';
+    const dupB = 'a1b2c3d4-2222-4a51-8b62-7c8d9e0f1a02';
+    const [b0, b1] = SAMPLE_BOTS;
+    if (!b0 || !b1) throw new Error('need two sample bots');
+    const usage = sampleUsage(IDS, NOW, [dupA, dupB]);
+    const bridge = sampleBridge({
+      usage,
+      bots: [
+        { ...b0, id: dupA, name: 'Twin' },
+        { ...b1, id: dupB, name: 'Twin' },
+      ],
+    });
+    renderScreen(bridge);
+    const runs = await screen.findByRole('table', { name: 'Runs on Fri 11 Dec' });
+    const filter = screen.getByRole('group', { name: 'Narrow the runs by bot' });
+    const total = within(runs).getAllByRole('row').length;
+    const first = within(filter).getByRole('button', { name: 'Twin 1' });
+    const second = within(filter).getByRole('button', { name: 'Twin 2' });
+    await user.click(second);
+    expect(within(runs).getAllByRole('row').length).toBeLessThan(total);
+    await user.click(first);
+    expect(within(runs).getAllByRole('row').length).toBeLessThan(total);
+    await user.click(within(filter).getByRole('button', { name: 'All' }));
+    expect(within(runs).getAllByRole('row').length).toBe(total);
+  });
+
+  it('a run opens a detail row with its reconciliation explained', async () => {
+    const user = userEvent.setup();
+    renderScreen(sampleBridge());
+    const runs = await screen.findByRole('table', { name: 'Runs on Fri 11 Dec' });
+    // The toggle names its visible time and thread; aria-controls exists only while open.
+    const toggle = within(runs).getAllByRole('button', { name: /Run at .+ in .+: show detail/ })[0] as HTMLElement;
+    expect(toggle).not.toHaveAttribute('aria-controls');
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const detail = runs.querySelector(`#${toggle.getAttribute('aria-controls')}`);
+    expect(detail).not.toBeNull();
+    // The explanation names the run's own conversation and its check.
+    expect(detail).toHaveTextContent('Fix CI on Windows runner');
+    expect(detail?.querySelectorAll('.usage-run-detail-list > div').length).toBeGreaterThanOrEqual(4);
   });
 });

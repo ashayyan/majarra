@@ -64,10 +64,10 @@ describe('P2-F1 galaxy home', () => {
     );
   });
 
-  it('marks states: a pulsing halo while working, a gold ring and a "your turn" mark while waiting', () => {
+  it('marks states: travelling beads while working, a gold ring and a "your turn" mark while waiting', () => {
     const { container } = renderHome();
     const planet = (id: string) => container.querySelector(`[data-bot="${id}"]`);
-    expect(planet('b2')?.querySelector('[data-motion="pulse"]')).not.toBeNull();
+    expect(planet('b2')?.querySelector('[data-motion="orbit"]')).not.toBeNull();
     expect(planet('b3')?.querySelector('.sprite-planet--waiting')).not.toBeNull();
     expect(planet('b3')?.querySelector('.galaxy-wait')).not.toBeNull();
     expect(planet('b1')?.querySelector('.galaxy-wait')).toBeNull();
@@ -137,6 +137,33 @@ describe('P2-F1 galaxy home', () => {
     expect(onOpenThread).toHaveBeenCalledWith(thread);
   });
 
+  it('a waiting bot opens the run’s own thread, never a stale "latest" chat', async () => {
+    const user = userEvent.setup();
+    // The bot's newest thread is a plain chat; the pending approval lives on an older one.
+    const stale = { id: 't-new', title: 'A newer chat', createdAt: '', updatedAt: '', botId: 'b3' };
+    const pending = { id: 't-old', title: 'The pending approval', createdAt: '', updatedAt: '', botId: 'b3' };
+    const today = { tokens: 10, costUsd: 0.1, capUsd: null };
+    const { onOpenThread } = renderHome('en', {
+      threads: [stale, pending],
+      activeThreads: new Map([['b3', 't-old']]),
+      today,
+    });
+    const needs = screen.getByRole('group', { name: 'Today at a glance' });
+    await user.click(within(needs).getByRole('button', { name: /Computer operator.*Review/ }));
+    expect(onOpenThread).toHaveBeenCalledWith(pending);
+    expect(onOpenThread).not.toHaveBeenCalledWith(stale);
+  });
+
+  it('a waiting bot whose thread we cannot name is a note, not a misleading link', async () => {
+    // activeThreads names a thread that is not in the rail list at all.
+    const stale = { id: 't-new', title: 'A newer chat', createdAt: '', updatedAt: '', botId: 'b3' };
+    const today = { tokens: 10, costUsd: 0.1, capUsd: null };
+    renderHome('en', { threads: [stale], activeThreads: new Map([['b3', 't-gone']]), today });
+    const needs = screen.getByRole('group', { name: 'Today at a glance' });
+    expect(within(needs).queryByRole('button', { name: /Computer operator/ })).toBeNull();
+    expect(within(needs).getByText('Computer operator')).toBeInTheDocument();
+  });
+
   it('the Sun opens the memory panel, a room opens its chat', async () => {
     const user = userEvent.setup();
     const { onOpenMemory, onChatRoom } = renderHome('en');
@@ -196,8 +223,8 @@ describe('P2-F1 galaxy home', () => {
     expect(at()).toBe(start);
     expect(vi.getTimerCount()).toBe(0);
     expect(screen.queryByRole('button', { name: 'Hold the sky' })).toBeNull();
-    const pulse = container.querySelector<SVGElement>('[data-motion="pulse"]');
-    expect(pulse?.style.animationName).toBe('none');
+    const beads = container.querySelector<SVGElement>('[data-motion="orbit"]');
+    expect(beads?.style.animationName).toBe('none');
     expect(container.querySelector('.galaxy-comet')).toHaveAttribute('data-still', 'true');
   });
 
@@ -261,7 +288,8 @@ describe('P2-F1 galaxy home in the shell', () => {
         event: { type: 'text_delta', text: 'hi', runId: 'run-1', seq: 0 },
       });
     });
-    expect(within(main).getByRole('button', { name: `${bot.name}, Working` })).toBeInTheDocument();
+    // Streaming text reads as writing, finer than the plain "working" state.
+    expect(within(main).getByRole('button', { name: `${bot.name}, Writing` })).toBeInTheDocument();
     act(() => {
       emit({
         threadId: '00000000-0000-4000-8000-000000000001',

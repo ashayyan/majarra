@@ -197,7 +197,7 @@ function Elapsed({ view }: { view: ActivityView }) {
     return () => clearInterval(id);
   }, [live, startedAt]);
   return (
-    <span ref={ref} className="num-pixel num-pixel--secondary run-meter-value" data-testid="run-elapsed">
+    <span ref={ref} className="num-display num-display--secondary run-meter-value" data-testid="run-elapsed">
       {live ? null : formatClock(elapsedMs ?? 0)}
     </span>
   );
@@ -218,7 +218,7 @@ function Usage({ view, t, locale }: { view: ActivityView; t: T; locale: Locale }
         <div className="run-meter">
           <span className="run-meter-label">{t('runPanelTokens')}</span>
           {usage ? (
-            <span className="num-pixel num-pixel--secondary run-meter-value">
+            <span className="num-display num-display--secondary run-meter-value">
               {COUNT.format(usage.inputTokens + usage.outputTokens)}
             </span>
           ) : (

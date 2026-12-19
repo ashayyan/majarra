@@ -1,10 +1,11 @@
 import { useT } from '../i18n';
-import { Moon, Orbit, Suhail } from '../sprites';
 import type { TodayUsage } from '../galaxy/model';
 import { SHORTCUTS } from '../keymap/keymap';
 import { Keys } from '../palette/CommandPalette';
 import { TodayKpi } from './TodayKpi';
-import { PixelIcon } from '../sprites/Icons';
+import { JeemMark } from '../icons/JeemMark';
+import { LineIcon } from '../icons/LineIcon';
+import { getBridge } from '../bridge';
 
 interface TopbarProps {
   today: TodayUsage;
@@ -50,16 +51,19 @@ function BrandMark() {
   const t = useT();
   return (
     <div className="brand">
-      {/* The logo mark: Suhail as the sun, a dotted orbit, one sky moon. The one turning orbit on screen. */}
-      <Orbit className="brand-mark" radius={10} scale={1} reach={6} startAngle={-30} center={<Suhail scale={1} />}>
-        <Moon scale={1} />
-      </Orbit>
+      {/* The mark: the jeem's bowl curling around a hot ember, paired with the wordmark. */}
+      <JeemMark className="brand-mark" size={32} />
       <h1 className="brand-name">
-        <span className="brand-ar">{t('appName')}</span>
+        {/* The paired mark is always Arabic مجرة + Latin Majarra, in both locales. */}
+        <span className="brand-ar" lang="ar" dir="rtl">
+          {t('brandArabic')}
+        </span>
         <span className="wordmark" lang="en" dir="ltr">
           {t('wordmark')}
         </span>
       </h1>
+      {/* Mock-mode browser fixtures are sample data, not a real ledger — say so next to the brand. */}
+      {import.meta.env.DEV && !getBridge() && <span className="brand-sample">{t('sampleData')}</span>}
     </div>
   );
 }
@@ -76,7 +80,7 @@ function MenuButton({ open, onOpen }: { open: boolean; onOpen: () => void }) {
       aria-expanded={open}
       onClick={onOpen}
     >
-      <PixelIcon name="menu" scale={2} />
+      <LineIcon name="menu" />
     </button>
   );
 }
@@ -110,7 +114,7 @@ function StopAllButton({ onStopAll }: { onStopAll: () => void }) {
       onClick={() => onStopAll()}
     >
       <span className="stop-glyph" aria-hidden="true" />
-      {t('stopAll')}
+      <span className="btn-stop-label">{t('stopAll')}</span>
     </button>
   );
 }

@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 260" preserveAspectRatio="none">
+  <!-- Screen-print halftone sweep: four curved bands of engraved dots that gather at the
+       lower right and thin as they rise toward the upper left, crossing at the lower third.
+       Dot size and hue do the graduating; a mask fades the trailing edge. Mirrored in RTL. -->
+  <defs>
+    <pattern id="ef-d1" width="7" height="7" patternUnits="userSpaceOnUse">
+      <circle cx="3.5" cy="3.5" r="0.7" fill="#FFC46B"/>
+    </pattern>
+    <pattern id="ef-d2" width="7" height="7" patternUnits="userSpaceOnUse">
+      <circle cx="3.5" cy="3.5" r="1.4" fill="#FFA85E"/>
+    </pattern>
+    <pattern id="ef-d3" width="7" height="7" patternUnits="userSpaceOnUse">
+      <circle cx="3.5" cy="3.5" r="2.1" fill="#FF8B45"/>
+    </pattern>
+    <pattern id="ef-d4" width="7" height="7" patternUnits="userSpaceOnUse">
+      <circle cx="3.5" cy="3.5" r="2.8" fill="#FF6A1A"/>
+    </pattern>
+    <linearGradient id="ef-taper" gradientUnits="userSpaceOnUse" x1="980" y1="240" x2="60" y2="30">
+      <stop offset="0" stop-color="#fff"/>
+      <stop offset="0.62" stop-color="#fff"/>
+      <stop offset="1" stop-color="#000"/>
+    </linearGradient>
+    <mask id="ef-fade">
+      <rect width="960" height="260" fill="url(#ef-taper)"/>
+    </mask>
+  </defs>
+  <g mask="url(#ef-fade)">
+    <path
+      d="M980 188 C 730 196 540 168 400 114 C 270 66 140 50 -20 62 L -20 84
+         C 190 60 350 82 480 128 C 620 176 820 204 980 208 Z"
+      fill="url(#ef-d1)"
+    />
+    <path
+      d="M980 210 C 740 216 560 186 420 132 C 290 84 150 66 -20 80 L -20 106
+         C 180 84 340 104 470 152 C 610 200 810 226 980 230 Z"
+      fill="url(#ef-d2)"
+    />
+    <path
+      d="M980 232 C 760 232 580 200 440 148 C 310 100 160 82 -20 100 L -20 130
+         C 170 108 330 126 460 174 C 600 224 800 248 980 250 Z"
+      fill="url(#ef-d3)"
+    />
+    <path
+      d="M980 250 C 780 244 600 210 460 160 C 330 112 170 96 -20 118 L -20 152
+         C 160 132 320 148 450 196 C 590 246 790 268 980 268 Z"
+      fill="url(#ef-d4)"
+    />
+  </g>
+</svg>

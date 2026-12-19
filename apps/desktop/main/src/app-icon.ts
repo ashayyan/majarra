@@ -1,9 +1,9 @@
 import { encodePng } from './png.js';
 
 /**
- * The app icon (2026-12-17): the brand mark, Suhail as the sun with a dotted orbit and one sky moon
- * (BRAND.md §7), on a night tile so it reads on light and dark taskbars. Pixel art scales only by
- * whole numbers, so the mark is drawn three times, each crisp at its own grid:
+ * The app icon, the Ember mark: the jeem's bowl curling around a hot ember — the same silhouette
+ * the renderer's icons/JeemMark.tsx draws — on a near-black rounded tile so it reads on light and
+ * dark taskbars. The path is rasterised once per art grid, so each size stays crisp:
  *   16 art px  -> 16 px
  *   24 art px  -> 24, 48 px
  *   32 art px  -> 32, 64, 128, 256, 512, 1024 px
@@ -13,19 +13,16 @@ import { encodePng } from './png.js';
 
 type Rgb = readonly [number, number, number];
 
-/** tokens.css values (theme-independent art palette plus the dark theme's night). */
+/** tokens.css, the Ember palette (theme-independent art colours plus the dark theme's night). */
 const C = {
-  night: [0x0d, 0x0e, 0x14],
-  surface: [0x14, 0x16, 0x1f],
-  raised: [0x1d, 0x20, 0x2c],
-  line: [0x2b, 0x2f, 0x3e],
-  sand: [0xc9, 0xc2, 0xb3],
-  gold: [0xe8, 0xb0, 0x4b],
-  goldHi: [0xf6, 0xd5, 0x8a],
-  canopus: [0xff, 0xf4, 0xd6],
-  sky: [0x79, 0xb2, 0xe6],
-  skyHi: [0xbf, 0xe0, 0xff],
-  skyLo: [0x2f, 0x5f, 0x8f],
+  night: [0x14, 0x0e, 0x0b],
+  surface: [0x22, 0x18, 0x13],
+  raised: [0x30, 0x22, 0x1b],
+  line: [0x49, 0x35, 0x2b],
+  primary: [0xff, 0x6a, 0x1a],
+  gold: [0xff, 0xc4, 0x6b],
+  goldLo: [0xa8, 0x5f, 0x14],
+  canopus: [0xfb, 0xf1, 0xe8],
 } as const satisfies Record<string, Rgb>;
 
 const mix = (a: Rgb, b: Rgb, t: number): Rgb => [
@@ -34,88 +31,108 @@ const mix = (a: Rgb, b: Rgb, t: number): Rgb => [
   Math.round(a[2] + (b[2] - a[2]) * t),
 ];
 
-/** Orbit dots: sand laid over the tile at about 60 %, opaque so small sizes stay crisp. */
-const ORBIT = mix(C.surface, C.sand, 0.62);
+/** The jeem's top edge catches the light; a quarter toward canopus reads as a lit rim. */
+const PRIMARY_HI = mix(C.primary, C.canopus, 0.28);
+/** The ember sits inside the bowl; a darker ring keeps it apart from the stroke at 16 px. */
+const EMBER_RIM = mix(C.primary, C.night, 0.35);
 
-/** Suhail at three sizes. # gold, o gold-hi, H canopus. The 15 px one is the tray's and the sprite's. */
-const STARS: Readonly<Record<'s' | 'm' | 'l', readonly string[]>> = {
-  s: ['....#....', '....#....', '...#o#...', '..#oHo#..', '##oHHHo##', '..#oHo#..', '...#o#...', '....#....', '....#....'],
-  m: [
-    '.....#.....',
-    '.....#.....',
-    '....###....',
-    '....#o#....',
-    '..##oHo##..',
-    '###oHHHo###',
-    '..##oHo##..',
-    '....#o#....',
-    '....###....',
-    '.....#.....',
-    '.....#.....',
-  ],
-  l: [
-    '.......#.......',
-    '.......#.......',
-    '......###......',
-    '......#o#......',
-    '.....##o##.....',
-    '....##ooo##....',
-    '..###ooHoo###..',
-    '####ooHHHoo####',
-    '..###ooHoo###..',
-    '....##ooo##....',
-    '.....##o##.....',
-    '......#o#......',
-    '......###......',
-    '.......#.......',
-    '.......#.......',
-  ],
-};
+/**
+ * The mark, same path the renderer's icons/JeemMark draws: one tapered calligraphic stroke that
+ * descends into the jeem's wide bowl, with the hot ember nested off centre like the نقطة.
+ */
+export const JEEM_BODY =
+  'M5 9Q9 2 16 5L28 10L27 14C15 13 7 17 8 22Q9 28 27 23C22 31 6 32 4 23Q2 15 17 11L12 9Q9 8 5 9Z';
+export const JEEM_EMBER = { cx: 17.8, cy: 19.4, r: 3.2 } as const;
 
-/** The sky moon, lit from the top-left: h sky-hi, b sky, l sky-lo. */
-const MOONS: Readonly<Record<'s' | 'm' | 'l', readonly string[]>> = {
-  s: ['.h.', 'hbl', '.l.'],
-  m: ['.hhb.', 'hhbbb', 'hbbbl', 'bbbll', '.bll.'],
-  l: ['.hhbb.', 'hhhbbb', 'hhbbbl', 'hbbbbl', 'bbbbll', '.bbll.'],
-};
+type Pt = readonly [number, number];
 
-const INK: Readonly<Record<string, Rgb>> = {
-  '#': C.gold,
-  o: C.goldHi,
-  H: C.canopus,
-  h: C.skyHi,
-  b: C.sky,
-  l: C.skyLo,
-};
+/** The path flattened to one polygon; M/L/Q/C/Z only, every curve straightened to short
+   chords. `detail` multiplies the chord count, so a 1024 px render gets real resolution
+   instead of the 32 px art's facets. */
+function jeemPolygon(detail = 1): Pt[] {
+  const tokens = JEEM_BODY.match(/[MLQCZ]|-?\d*\.?\d+/g) ?? [];
+  const pts: Pt[] = [];
+  let x = 0;
+  let y = 0;
+  let i = 0;
+  let cmd = '';
+  const num = () => Number(tokens[i++]);
+  while (i < tokens.length) {
+    const tk = tokens[i];
+    if (tk === 'M' || tk === 'L' || tk === 'Q' || tk === 'C' || tk === 'Z') {
+      cmd = tk;
+      i++;
+      if (cmd === 'Z') continue;
+    }
+    if (cmd === 'M' || cmd === 'L') {
+      x = num();
+      y = num();
+      pts.push([x, y]);
+      if (cmd === 'M') cmd = 'L';
+    } else if (cmd === 'Q') {
+      const cx = num();
+      const cy = num();
+      const ex = num();
+      const ey = num();
+      for (let k = 1; k <= 10 * detail; k++) {
+        const u = k / (10 * detail);
+        pts.push([
+          (1 - u) * (1 - u) * x + 2 * (1 - u) * u * cx + u * u * ex,
+          (1 - u) * (1 - u) * y + 2 * (1 - u) * u * cy + u * u * ey,
+        ]);
+      }
+      x = ex;
+      y = ey;
+    } else if (cmd === 'C') {
+      const c1x = num();
+      const c1y = num();
+      const c2x = num();
+      const c2y = num();
+      const ex = num();
+      const ey = num();
+      for (let k = 1; k <= 14 * detail; k++) {
+        const u = k / (14 * detail);
+        const w = 1 - u;
+        pts.push([
+          w * w * w * x + 3 * w * w * u * c1x + 3 * w * u * u * c2x + u * u * u * ex,
+          w * w * w * y + 3 * w * w * u * c1y + 3 * w * u * u * c2y + u * u * u * ey,
+        ]);
+      }
+      x = ex;
+      y = ey;
+    } else {
+      i++;
+    }
+  }
+  return pts;
+}
+
+const JEEM_POLY = jeemPolygon();
 
 interface Variant {
   grid: number;
   /** Corner radius of the tile, in art px. */
   corner: number;
-  star: 's' | 'm' | 'l';
-  /** Where the star's top-left pixel sits; the orbit is centred on the star's middle pixel. */
-  starAt: number;
-  orbitRadius: number;
-  orbitDots: number;
+  /** Clear art px kept around the mark on every side. */
+  pad: number;
 }
 
 const VARIANTS: Readonly<Record<'s' | 'm' | 'l', Variant>> = {
-  s: { grid: 16, corner: 3, star: 's', starAt: 3, orbitRadius: 6, orbitDots: 12 },
-  m: { grid: 24, corner: 4, star: 'm', starAt: 6, orbitRadius: 8, orbitDots: 16 },
-  l: { grid: 32, corner: 6, star: 'l', starAt: 8, orbitRadius: 11, orbitDots: 24 },
+  s: { grid: 16, corner: 3, pad: 2 },
+  m: { grid: 24, corner: 4, pad: 3 },
+  l: { grid: 32, corner: 6, pad: 4 },
 };
 
-/** The moon sits on the orbit up and toward the top-right, like a body caught mid-turn. */
-const MOON_ANGLE = (-40 * Math.PI) / 180;
-
-/** Every icon size this app ships, and which art draws it at which whole-number scale. */
+/** Every icon size this app ships. The three taskbar sizes keep the stepped pixel art;
+   everything larger draws the same mark at its real resolution. */
 export const ICON_SIZES = [16, 24, 32, 48, 64, 128, 256, 512, 1024] as const;
 export type IconSize = (typeof ICON_SIZES)[number];
 
-export function artFor(size: IconSize): { variant: 's' | 'm' | 'l'; scale: number } {
+export function artFor(size: IconSize): { variant: 's' | 'm' | 'l' | 'direct'; scale: number } {
   if (size === 16) return { variant: 's', scale: 1 };
-  if (size === 24 || size === 48) return { variant: 'm', scale: size / 24 };
-  return { variant: 'l', scale: size / 32 };
+  if (size === 24) return { variant: 'm', scale: 1 };
+  if (size === 32) return { variant: 'l', scale: 1 };
+  return { variant: 'direct', scale: 1 };
 }
 
 /** Inside the tile's rounded square (stepped corners, like the sprite kit's pixel circles). */
@@ -125,64 +142,108 @@ function inTile(x: number, y: number, n: number, r: number): boolean {
   return Math.hypot(x - cx, y - cy) <= r;
 }
 
+/**
+ * The jeem alone on a `grid x grid` field, a colour (or null, clear) per art pixel. The path's
+ * 0..32 space is scaled to fit inside `pad` art px of margin; the ember's dot and rim land after
+ * the stroke. Shared by the tiled app icon and the transparent tray PNG.
+ */
+export function jeemArt(grid: number, pad: number, poly: readonly Pt[] = JEEM_POLY): (Rgb | null)[] {
+  const pixels: (Rgb | null)[] = Array.from({ length: grid * grid }, () => null);
+  const scale = (grid - pad * 2) / 32;
+  const px = (gx: number, gy: number): Pt => [(gx + 0.5 - pad) / scale, (gy + 0.5 - pad) / scale];
+  const inside: boolean[] = new Array(grid * grid).fill(false);
+  // Scanline fill: each row's crossings sorted, pairs filled — the same even-odd rule as
+  // inJeem, at a fraction of its per-pixel cost on the 1024 px master.
+  for (let y = 0; y < grid; y++) {
+    const [, ay] = px(0, y);
+    const xs: number[] = [];
+    const n = poly.length;
+    for (let i = 0, j = n - 1; i < n; j = i++) {
+      const pi = poly[i];
+      const pj = poly[j];
+      if (!pi || !pj) continue;
+      const [xi, yi] = pi;
+      const [xj, yj] = pj;
+      if (yi > ay !== yj > ay) xs.push(((xj - xi) * (ay - yi)) / (yj - yi) + xi);
+    }
+    xs.sort((a, b) => a - b);
+    for (let x = 0; x < grid; x++) {
+      const [ax] = px(x, y);
+      let count = 0;
+      for (const cx of xs) {
+        if (ax < cx) break;
+        count++;
+      }
+      inside[y * grid + x] = count % 2 === 1;
+    }
+  }
+  for (let y = 0; y < grid; y++) {
+    for (let x = 0; x < grid; x++) {
+      if (!inside[y * grid + x]) continue;
+      // Rim light: the first filled row of the stroke catches it.
+      const litTop = y === 0 || !inside[(y - 1) * grid + x];
+      pixels[y * grid + x] = litTop ? PRIMARY_HI : C.primary;
+    }
+  }
+  // The ember: a gold dot nested in the bowl's hollow — off the stroke, not on it — ringed in a
+  // darker orange where it meets the jeem so the two stay apart at 16 px.
+  const [ex, ey] = [JEEM_EMBER.cx, JEEM_EMBER.cy];
+  const r = JEEM_EMBER.r;
+  const rim = r + Math.max(0.7, 1.4 / scale);
+  for (let y = 0; y < grid; y++) {
+    for (let x = 0; x < grid; x++) {
+      const [ax, ay] = px(x, y);
+      const d = Math.hypot(ax - ex, ay - ey);
+      if (d <= r) pixels[y * grid + x] = C.gold;
+      else if (d <= rim && inside[y * grid + x]) pixels[y * grid + x] = EMBER_RIM;
+    }
+  }
+  return pixels;
+}
+
 /** One art grid: a colour (or null, clear) per art pixel, rows top to bottom, `grid * grid` long. */
 export function drawArt(key: 's' | 'm' | 'l'): { grid: number; pixels: (Rgb | null)[] } {
   const v = VARIANTS[key];
-  const n = v.grid;
-  const pixels: (Rgb | null)[] = Array.from({ length: n * n }, () => null);
-  const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < n && y < n && inTile(x, y, n, v.corner);
-  const set = (x: number, y: number, c: Rgb) => {
-    if (inside(x, y)) pixels[y * n + x] = c;
-  };
+  return { grid: v.grid, pixels: tileArt(v.grid, v.pad, v.corner) };
+}
 
-  // Tile: night, with a light rim (brighter top-left, light from there) so it reads on dark taskbars too.
+/** The mark on its tile at any grid: the small sizes' stepped art and the large sizes' real render. */
+function tileArt(n: number, pad: number, corner: number, poly: readonly Pt[] = JEEM_POLY): (Rgb | null)[] {
+  const pixels = jeemArt(n, pad, poly);
+  const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < n && inTile(x, y, n, corner);
+
+  // Tile under the mark: night warming toward the surface, with a light rim (brighter top-left)
+  // so it reads on dark taskbars too. Clear pixels only — the mark stays on top.
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
-      if (!inside(x, y)) continue;
-      if (!inside(x - 1, y) || !inside(x, y - 1)) set(x, y, C.line);
-      else if (!inside(x + 1, y) || !inside(x, y + 1)) set(x, y, C.raised);
-      else set(x, y, mix(C.surface, C.night, Math.min(1, (x + y) / (2 * n))));
+      if (!inside(x, y) || pixels[y * n + x]) continue;
+      if (!inside(x - 1, y) || !inside(x, y - 1)) pixels[y * n + x] = C.line;
+      else if (!inside(x + 1, y) || !inside(x, y + 1)) pixels[y * n + x] = C.raised;
+      else pixels[y * n + x] = mix(C.surface, C.night, Math.min(1, (x + y) / (2 * n)));
     }
   }
-
-  const star = STARS[v.star];
-  const mid = v.starAt + (star.length - 1) / 2;
-
-  const moon = MOONS[key];
-  const moonHalf = (moon.length - 1) / 2;
-  const mx = Math.round(mid + v.orbitRadius * Math.cos(MOON_ANGLE) - moonHalf);
-  const my = Math.round(mid + v.orbitRadius * Math.sin(MOON_ANGLE) - moonHalf);
-
-  // Dotted orbit, offset half a step so no dot lands on the star's long rays; none under or beside the moon.
-  const step = (2 * Math.PI) / v.orbitDots;
-  for (let i = 0; i < v.orbitDots; i++) {
-    const a = (i + 0.5) * step;
-    const x = Math.round(mid + v.orbitRadius * Math.cos(a));
-    const y = Math.round(mid + v.orbitRadius * Math.sin(a));
-    if (Math.hypot(x - (mx + moonHalf), y - (my + moonHalf)) < moon.length / 2 + 1.2) continue;
-    set(x, y, ORBIT);
-  }
-
-  const paint = (rows: readonly string[], ox: number, oy: number) =>
-    rows.forEach((row, y) =>
-      [...row].forEach((ch, x) => {
-        const ink = INK[ch];
-        if (ink) set(ox + x, oy + y, ink);
-      }),
-    );
-  paint(star, v.starAt, v.starAt);
-  paint(moon, mx, my);
-  return { grid: n, pixels };
+  return pixels;
 }
 
 /** The icon at `size` px as RGBA, rows top to bottom. */
 export function appIconRgba(size: IconSize): Uint8Array {
   const { variant, scale } = artFor(size);
-  const art = drawArt(variant);
+  // 48 px and up: draw the mark at the real size — the same jeemArt at an eighth-size pad and
+  // a proportionate corner, with a finer polygon so the curves stay curves.
+  const pixels =
+    variant === 'direct'
+      ? tileArt(
+          size,
+          Math.max(1, Math.round(size / 8)),
+          Math.max(2, Math.round((size / 32) * 6)),
+          jeemPolygon(Math.max(1, Math.min(8, Math.round(size / 64)))),
+        )
+      : drawArt(variant).pixels;
+  const grid = variant === 'direct' ? size : { s: 16, m: 24, l: 32 }[variant];
   const out = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const c = art.pixels[Math.floor(y / scale) * art.grid + Math.floor(x / scale)];
+      const c = pixels[Math.floor(y / scale) * grid + Math.floor(x / scale)];
       if (!c) continue;
       const at = (y * size + x) * 4;
       out[at] = c[0];

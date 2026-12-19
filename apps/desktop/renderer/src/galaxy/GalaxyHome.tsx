@@ -10,11 +10,10 @@ import {
 } from 'react';
 import { useLocale, useT, type Locale, type MessageKey } from '../i18n';
 import type { ThreadSummary } from '../bridge';
-import { Badge, Dunes, Planet, PixelIcon, Starfield, Suhail, useReducedMotion, type BadgeArt, type SkinArt } from '../sprites';
+
+import { Badge, Planet, PixelIcon, Suhail, useReducedMotion, type BadgeArt, type SkinArt } from '../sprites';
 import type { EquippedView } from '../bridge';
-import { comet, type Pixel } from '../sprites/art';
-import { Pixels } from '../sprites/Pixels';
-import { fillTemplate, formatUsd, type BotState, type BotView, type RoomView } from './model';
+import { ACTIVITY_WORD, budgetUse, fillTemplate, formatTokens, formatUsd, type BotState, type BotView, type RoomView, type TodayUsage } from './model';
 import type { Handoff } from './live';
 import {
   bodyAt,
@@ -23,8 +22,6 @@ import {
   cometAt,
   linkDots,
   nextStepIn,
-  orbitDots,
-  skyStars,
   PLANET_FRAME,
   skyGeometry,
   type Point,
@@ -48,31 +45,6 @@ const HOLD_KEY = 'majarra.galaxy.hold';
 /** About how tall a planet's menu is (three items), to place it under or over the planet. */
 const MENU_HEIGHT = 170;
 
-const COMET_ART = comet();
-
-/** "Your turn" mark over a planet waiting for you: a gold speech bubble with a pixel "!". */
-const WAIT_ROWS = ['#######', '###.###', '###.###', '###.###', '#######', '###.###', '#######', '.##....', '.#.....'];
-const WAIT_ART: Pixel[] = WAIT_ROWS.flatMap((row, y) =>
-  [...row].flatMap((ch, x): Pixel[] => {
-    if (ch === '#') return [{ x, y, fill: 'var(--gold)' }];
-    return y < 7 && ch === '.' ? [{ x, y, fill: 'var(--night)' }] : [];
-  }),
-);
-
-/** Sun glow: three stepped discs of gold, one pixel each, no gradient (BRAND.md §5). */
-function corona(r: number): Pixel[] {
-  const out: Pixel[] = [];
-  const R = Math.ceil(r);
-  for (let y = -R; y <= R; y++) {
-    for (let x = -R; x <= R; x++) {
-      const d = Math.hypot(x, y);
-      if (d > r) continue;
-      out.push({ x, y, fill: 'var(--gold)', o: d <= r * 0.5 ? 0.16 : d <= r * 0.75 ? 0.1 : 0.06 });
-    }
-  }
-  return out;
-}
-
 export interface GalaxyHomeProps {
   /** Suhail's opening words for the time of day ("صباح الخير."), said before the sky's news. */
   greeting?: string;
@@ -94,6 +66,12 @@ export interface GalaxyHomeProps {
   reducedMotion?: boolean;
   /** Season rewards worn (2026-12-17): the galaxy's theme, and a skin or a badge per bot. */
   look?: EquippedView;
+  /** Today's ledger totals from main, for the compact spend line under the greeting. */
+  today?: TodayUsage;
+  onOpenUsage?: (() => void) | undefined;
+  onOpenConnections?: (() => void) | undefined;
+  /** botId -> the thread its live run runs in (a waiting approval's real conversation). */
+  activeThreads?: ReadonlyMap<string, string>;
 }
 
 /** One line in Suhail's voice: who is waiting for you, who is working, who stopped. */
@@ -152,6 +130,10 @@ export function GalaxyHome({
   onAddBot,
   reducedMotion,
   look,
+  today,
+  onOpenUsage,
+  onOpenConnections,
+  activeThreads,
 }: GalaxyHomeProps) {
   const t = useT();
   const locale = useLocale();
@@ -160,8 +142,6 @@ export function GalaxyHome({
   const skyRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState(FALLBACK);
   const g = useMemo(() => skyGeometry(size.width, size.height, bots.length), [size, bots.length]);
-  const dots = useMemo(() => orbitDots(g), [g]);
-  const stars = useMemo(() => skyStars(g), [g]);
 
   useLayoutEffect(() => {
     const el = skyRef.current;
@@ -349,6 +329,12 @@ export function GalaxyHome({
     entries[to]?.focus();
   };
   const latestThread = (botId: string) => threads.find((th) => th.botId === botId) ?? null;
+  /** A pending approval may not be the bot's newest chat: only the live run's own thread
+     (room threads included) resolves to a real conversation — never a "most recent" guess. */
+  const threadFor = (bot: BotView): ThreadSummary | null => {
+    const liveId = activeThreads?.get(bot.id);
+    return liveId ? (threads.find((th) => th.id === liveId) ?? null) : null;
+  };
   const act = (run: () => void) => () => {
     setMenu(null);
     run();
@@ -361,8 +347,7 @@ export function GalaxyHome({
     ({ '--x': `${p.x}px`, '--y': `${p.y}px`, ...(z === undefined ? {} : { zIndex: z }) }) as CSSProperties;
   const artW = Math.floor(g.width / s);
   const artH = Math.floor(g.height / s);
-  const glow = useMemo(() => corona(15 * 1.15), []);
-  const stateWord = (b: BotView) => t(STATE_WORD[b.state]);
+  const stateWord = (b: BotView) => t(b.activity ? ACTIVITY_WORD[b.activity] : STATE_WORD[b.state]);
   const named = (b: BotView) => fillTemplate(t('galaxyPlanetName'), { name: b.name, state: stateWord(b) });
   const saying = skySaying(bots, t, locale);
 
@@ -390,9 +375,20 @@ export function GalaxyHome({
       <p className="galaxy-say" aria-live="polite">
         {greeting ? `${greeting} ${saying}` : saying}
       </p>
+      {today !== undefined && (
+        <HomeStrip
+          bots={bots}
+          today={today}
+          threadFor={threadFor}
+          onOpenThread={onOpenThread}
+          onOpenUsage={onOpenUsage}
+          onOpenConnections={onOpenConnections}
+        />
+      )}
       <div
         ref={skyRef}
         className="galaxy-sky"
+        data-cast={bots.length <= 4 ? 'few' : undefined}
         style={{ '--s': `${s}px` } as CSSProperties}
         onPointerEnter={() => setPointerIn(true)}
         onPointerLeave={() => setPointerIn(false)}
@@ -402,23 +398,31 @@ export function GalaxyHome({
         }}
       >
         <div className="galaxy-backdrop" aria-hidden="true">
-          <Starfield scale={s} className="galaxy-stars" />
+          <div className="galaxy-emberfield" />
         </div>
         <svg
           className="galaxy-art"
           width={artW * s}
           height={artH * s}
           viewBox={`0 0 ${artW} ${artH}`}
-          shapeRendering="crispEdges"
           aria-hidden="true"
           focusable="false"
         >
-          <path className="galaxy-haze" d={stars.haze} />
-          <path className="galaxy-dust" d={stars.dust} />
-          <path className="galaxy-star" d={stars.bright} />
-          <path className="galaxy-orbit galaxy-orbit--far" d={dots.far} />
-          <g transform={`translate(${g.cx / s} ${g.cy / s})`}>
-            <Pixels pixels={glow} />
+          {g.rings.map((ring, i) => (
+            <ellipse
+              key={i}
+              className="galaxy-orbit"
+              data-ring={i}
+              cx={g.cx / s}
+              cy={g.cy / s}
+              rx={ring.rx / s}
+              ry={ring.ry / s}
+            />
+          ))}
+          {/* The Sun's engraved corona: two stepped rings, no gradient. */}
+          <g transform={`translate(${g.cx / s} ${g.cy / s})`} className="galaxy-corona">
+            <circle r={9.2} />
+            <circle r={11.4} />
           </g>
           {links.map((l, i) => (
             <path
@@ -430,7 +434,6 @@ export function GalaxyHome({
               d={l.d}
             />
           ))}
-          <path className="galaxy-orbit galaxy-orbit--near" d={dots.near} />
         </svg>
 
         <ul id={listId} className="galaxy-list" aria-label={t('galaxySkyLabel')} onKeyDown={onListKey}>
@@ -450,7 +453,7 @@ export function GalaxyHome({
               onFocus={() => setActiveKey('sun')}
               onClick={onOpenMemory}
             >
-              <Suhail scale={s + 1} reducedMotion={still} />
+              <Suhail scale={s + 1} reducedMotion={still || hold || hidden} />
               <span className="galaxy-sun-name">{t('galaxyYou')}</span>
             </button>
           </li>
@@ -496,29 +499,37 @@ export function GalaxyHome({
                       ? { state: 'idle' as const }
                       : { state: bot.state, label: stateWord(bot) })}
                     scale={s}
-                    reducedMotion={still}
+                    activity={bot.activity}
+                    reducedMotion={still || hold || hidden}
                     className="galaxy-planet-art"
                     skin={look?.skins[bot.id] as SkinArt | undefined}
                   />
                   {look?.badges[bot.id] && <Badge id={look.badges[bot.id] as BadgeArt} scale={s} className="galaxy-badge" />}
                   {bot.state === 'waiting' && (
                     <svg
-                      className="sprite galaxy-wait"
+                      className="galaxy-wait"
                       width={7 * s}
                       height={9 * s}
                       viewBox="0 0 7 9"
-                      shapeRendering="crispEdges"
                       aria-hidden="true"
                       focusable="false"
                     >
-                      <Pixels pixels={WAIT_ART} />
+                      {/* "Your turn": a small raised gold call, an exclamation in a bubble. */}
+                      <path
+                        d="M0.7 0.5h5.6v5H3.9L2.6 8V5.5H0.7Z"
+                        fill="var(--night)"
+                        stroke="var(--gold)"
+                        strokeWidth="0.7"
+                      />
+                      <path d="M3.5 1.9v1.9" stroke="var(--gold)" strokeWidth="0.8" strokeLinecap="round" />
+                      <circle cx="3.5" cy="4.5" r="0.45" fill="var(--gold)" />
                     </svg>
                   )}
                   {/* The name isolates inside, so the label keeps the sky's direction for its placement. */}
                   <span className="galaxy-planet-name">
                     <bdi>{bot.name}</bdi>
                   </span>
-                  {bot.state !== 'idle' && <span className="galaxy-planet-state">{stateWord(bot)}</span>}
+                  {(bot.state !== 'idle' || bot.activity) && <span className="galaxy-planet-state">{stateWord(bot)}</span>}
                 </button>
               </li>
             );
@@ -599,16 +610,16 @@ export function GalaxyHome({
                 width={12 * (s + 2)}
                 height={5 * (s + 2)}
                 viewBox="0 0 12 5"
-                shapeRendering="crispEdges"
                 focusable="false"
               >
-                <Pixels pixels={COMET_ART} />
+                {/* A warm head and a fading tapered tail; the comet flies head-first. */}
+                <path className="galaxy-comet-tail" d="M0.6 2.5 Q4 2.5 8.6 2.5" fill="none" />
+                <path className="galaxy-comet-tail galaxy-comet-tail--hi" d="M3.4 2.5 Q6 2.5 8.8 2.5" fill="none" />
+                <circle className="galaxy-comet-head" cx="9.6" cy="2.5" r="1.35" />
               </svg>
             </span>
           ))}
         </div>
-
-        <Dunes scale={s + 1} className="galaxy-dunes" />
 
         {menuBot && menuAt && (
           <div
@@ -684,3 +695,95 @@ export function GalaxyHome({
   );
 }
 
+/** The home's action strip: what needs you first, then who works and today's spend — an
+   editorial row, not KPI cards. Sits before the sky in DOM order so a keyboard meets it first. */
+function HomeStrip({
+  bots,
+  today,
+  threadFor,
+  onOpenThread,
+  onOpenUsage,
+  onOpenConnections,
+}: {
+  bots: readonly BotView[];
+  today: TodayUsage;
+  threadFor: (bot: BotView) => ThreadSummary | null;
+  onOpenThread: (thread: ThreadSummary) => void;
+  onOpenUsage?: (() => void) | undefined;
+  onOpenConnections?: (() => void) | undefined;
+}) {
+  const t = useT();
+  const needs = bots.filter((b) => b.state === 'waiting' || b.state === 'error');
+  const quiet = bots.filter((b) => b.state === 'idle');
+  const use = budgetUse(today);
+  const cap = use
+    ? fillTemplate(t(use.nearCap ? 'budgetNear' : 'budgetUsed'), {
+        percent: String(use.percent),
+        cap: formatUsd(today.capUsd ?? 0),
+      })
+    : t('usageCapNone');
+  return (
+    <div className="galaxy-now" role="group" aria-label={t('galaxyNowLabel')}>
+      {needs.length > 0 && (
+        <ul className="galaxy-now-list" aria-label={t('galaxyNowNeeds')}>
+          {needs.map((bot) => {
+            const thread = threadFor(bot);
+            // Only a resolvable thread gets a button; a waiting or errored run whose thread we
+            // cannot name stays a quiet note, not a link to an unrelated conversation.
+            const open = thread ? () => onOpenThread(thread) : undefined;
+            const inner = (
+              <>
+                <span className="galaxy-now-dot" style={{ background: `var(--art-${bot.color})` }} aria-hidden="true" />
+                <bdi className="galaxy-now-name">{bot.name}</bdi>
+                <span className="galaxy-now-verb">
+                  {open ? t(bot.state === 'waiting' ? 'galaxyNowReview' : 'galaxyNowSeeWhy') : t(STATE_WORD[bot.state])}
+                </span>
+              </>
+            );
+            return (
+              <li key={bot.id}>
+                {open ? (
+                  <button type="button" className="galaxy-now-item" data-state={bot.state} onClick={open}>
+                    {inner}
+                  </button>
+                ) : (
+                  <span className="galaxy-now-item" data-state={bot.state}>
+                    {inner}
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {/* Working names live in the greeting and the amount in the topbar chip; the strip keeps
+          what they don't say: who is quiet, how much of the cap is spent, tokens, links. */}
+      <p className="galaxy-now-meta">
+        {quiet.length > 0 && <span className="sand">{fillTemplate(t('galaxyNowQuiet'), { n: String(quiet.length) })}</span>}
+        <span className="galaxy-now-spend">
+          <span className="sand" data-near={use?.nearCap || undefined}>{cap}</span> · <span className="sand">{fillTemplate(t('galaxyNowTokens'), { n: formatTokens(today.tokens) })}</span>
+          {(today.uncostedRuns ?? 0) > 0 && (
+            <span className="sand" data-uncosted={today.uncostedRuns}>
+              {' '}
+              {fillTemplate(t('galaxyNowUncosted'), { n: String(today.uncostedRuns) })}
+            </span>
+          )}
+        </span>
+        {(onOpenUsage || onOpenConnections) && (
+          <span className="galaxy-now-links">
+            {onOpenUsage && (
+              <button type="button" className="galaxy-now-link" onClick={onOpenUsage}>
+                {t('galaxyNowUsage')}
+              </button>
+            )}
+            {onOpenConnections && (
+              <button type="button" className="galaxy-now-link" onClick={onOpenConnections}>
+                {t('connTitle')}
+              </button>
+            )}
+          </span>
+        )}
+      </p>
+    </div>
+  );
+}

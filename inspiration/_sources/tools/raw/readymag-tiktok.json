@@ -1,0 +1,236 @@
+{
+  "slug": "readymag-tiktok",
+  "url": "https://readymag.com/readymag/tiktok/",
+  "status": "ok",
+  "errors": [],
+  "shots": [
+    "readymag-tiktok-1.jpg",
+    "readymag-tiktok-2.jpg",
+    "readymag-tiktok-3.jpg"
+  ],
+  "data": {
+    "title": "Readymag on Tiktok",
+    "metaDesc": "Built with Readymag—a tool to design anything on the web.",
+    "url": "https://readymag.com/readymag/tiktok/",
+    "h1": null,
+    "h2": null,
+    "body": {
+      "text": "Some of the data collected by this provider is for the purposes of personalization and measuring advertising effectiveness. The provider may use the IP Addresses for ads measurement and ads personalization.",
+      "fontFamily": "-apple-system, system-ui, BlinkMacSystemFont, \"Segoe UI\", Ubuntu, \"Fira Sans\", Roboto, \"Avenir Next\", \"Helvetica Neue\", Helvetica, Arial, sans-serif",
+      "fontSize": "12px",
+      "fontWeight": "500",
+      "letterSpacing": "-0.08px",
+      "textTransform": "none",
+      "lineHeight": "16px",
+      "color": "rgb(255, 255, 255)"
+    },
+    "nav": null,
+    "button": {
+      "text": ".rmwidget.widget-button .common-button[data-id=\"685d983de2bd823859ff9295\"] {\n\tbackground-color: rgb(255,203,0);\n\tborder-radius: 50px;\n\tborder-width: 0px;\n\tborder-color: rgb(255,203,0);\n\tfont-family: custom_50073;\n\tfont-weight: 700;\n\tfont-style: normal;\n\tcolor: rgb(40,40,40);\n\tfont-size: 16px;\n\tlette",
+      "fontFamily": "\"Times New Roman\"",
+      "fontSize": "16px",
+      "fontWeight": "400",
+      "letterSpacing": "normal",
+      "textTransform": "none",
+      "lineHeight": "normal",
+      "color": "rgb(0, 0, 0)"
+    },
+    "bodyBg": "rgb(255, 255, 255)",
+    "bodyColor": "rgb(40, 40, 40)",
+    "bodyFont": "-apple-system, system-ui, BlinkMacSystemFont, \"Segoe UI\", Roboto, Ubuntu, Arial, sans-serif",
+    "bodyFontSize": "16px",
+    "htmlBg": "rgb(255, 255, 255)",
+    "cssVars": {
+      "--min-desktop-width": "769px"
+    },
+    "fontFaces": [
+      {
+        "family": "custom_50073",
+        "src": "url(\"https://c-p.rmcdn.net/custom-fonts/font-14994590-f6c9-4e4f-b855-fd4680f17edf.woff\") format(\"woff\")",
+        "weight": "700"
+      },
+      {
+        "family": "custom_115642",
+        "src": "url(\"https://c-p.rmcdn.net/custom-fonts/font-96975d5a-1af9-4bcc-b4f9-b850c7e61bad.ttf\") format(\"truetype\")",
+        "weight": "400"
+      },
+      {
+        "family": "custom_125029",
+        "src": "url(\"https://c-p.rmcdn.net/custom-fonts/font-389a5307-0885-450f-a3fc-64d7b9473089.woff\") format(\"woff\")",
+        "weight": "400"
+      },
+      {
+        "family": "custom_157067",
+        "src": "url(\"https://c-p.rmcdn.net/custom-fonts/font-78b9ee00-f5be-4c3b-b70f-51ebb85a1d4f.otf\") format(\"opentype\")",
+        "weight": "400"
+      },
+      {
+        "family": "\"Ohno Casual\"",
+        "src": "url(\"/dist/fonts/ohno-casual/medium.woff2\") format(\"woff2\"), url(\"/dist/fonts/ohno-casual/medium.woff\") format(\"woff\")",
+        "weight": "500"
+      },
+      {
+        "family": "\"Ohno Casual\"",
+        "src": "url(\"/dist/fonts/ohno-casual/medium.woff2\") format(\"woff2\"), url(\"/dist/fonts/ohno-casual/medium.woff\") format(\"woff\")",
+        "weight": "500"
+      },
+      {
+        "family": "Graphik",
+        "src": "url(\"https://c-p.rmcdn.net/hosted-fonts/typetoday/GraphikLC-Regular-Web.woff2\") format(\"woff2\"), url(\"https://c-p.rmcdn.net/hosted-fonts/typetoday/GraphikLC-Regular-Web.woff\") format(\"woff\")",
+        "weight": "400"
+      }
+    ],
+    "docFonts": [
+      {
+        "family": "custom_50073",
+        "weight": "700",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "custom_115642",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "custom_125029",
+        "weight": "400",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "custom_157067",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Ohno Casual",
+        "weight": "500",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Ohno Casual",
+        "weight": "500",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Graphik",
+        "weight": "400",
+        "style": "normal",
+        "status": "loaded"
+      }
+    ],
+    "fontsUsed": [
+      "-apple-system, system-ui, BlinkMacSystemFont, \"Segoe UI\", Ubuntu, \"Fira Sans\", Roboto, \"Avenir Next\", \"Helvetica Neue\", Helvetica, Arial, sans-serif"
+    ],
+    "colorsUsed": [
+      "rgb(255, 255, 255)",
+      "rgb(16, 50, 207)",
+      "rgb(20, 20, 20)"
+    ],
+    "bgsUsed": [
+      "rgb(255, 255, 255)",
+      "rgb(214, 214, 214)",
+      "rgba(0, 0, 0, 0.05)"
+    ],
+    "radiiUsed": [
+      "32px",
+      "60px",
+      "6px",
+      "12px"
+    ],
+    "shadowsUsed": [],
+    "filtersUsed": [],
+    "libHints": {
+      "gsap": false,
+      "three": false,
+      "lenis": false,
+      "framerMotion": false,
+      "lottie": false,
+      "rive": false,
+      "spline": false,
+      "webgl": false,
+      "webflow": false,
+      "locomotive": false,
+      "barba": false,
+      "swiper": false
+    },
+    "scripts": [
+      "https://analytics.tiktok.com/i18n/pixel/static/identify_14b81ed9.js",
+      "https://analytics.tiktok.com/i18n/pixel/static/main.MWNmOTJiZGY5MQ.js",
+      "https://analytics.tiktok.com/i18n/pixel/static/main.MWNmOTJiZGY5MQ.js",
+      "https://www.googletagmanager.com/gtag/js?id=AW-963910923&cx=c&gtm=4e6ch0h2",
+      "https://analytics.tiktok.com/i18n/pixel/events.js?sdkid=CVILVC3C77U1BR7NA8DG&lib=ttq",
+      "https://analytics.tiktok.com/i18n/pixel/events.js?sdkid=CQMAT8BC77U3Q8QKJ06G&lib=ttq",
+      "https://pixel.byspotify.com/ping.min.js",
+      "https://bzrcdn.openai.com/sdk/oaiq.min.js",
+      "https://connect.facebook.net/signals/config/1449790745970690?v=2.9.451&r=stable&domain=readymag.com&hme=2bce2dea3ba0746c8e86d56d719d9d40e07a31e69680ad8741fdaa160fc9a329&ex_mb=________________________________8AAAQAAAHIAADAEAADgAAAAAAAPAAUAABBI",
+      "https://connect.facebook.net/en_US/fbevents.js",
+      "https://consent.cookiebot.com/d4c2d48c-e2e7-4faf-94a1-c7397bef70a4/cc.js?renew=false&referer=readymag.com&dnt=false&init=false",
+      "https://www.googletagmanager.com/gtm.js?id=GTM-NPR9HT7",
+      "https://consent.cookiebot.com/uc.js",
+      "https://www.googletagmanager.com/gtag/js?id=G-4MHCHDVPXV",
+      "https://googleads.g.doubleclick.net/pagead/viewthroughconversion/963910923/?random=1797606642599&cv=11&fst=1797606642599&fmt=4&bg=ffffff&guid=ON&async=1&en=page_view&gtm=45be6ch0h2v880226167za200zb867722013zd867722013xecxf1&gcd=13l3l3l3l1l1&dma=0&tag_exp=115938466~115938468~120213116~120385423~123322203~125040403~125040411&u_w=1440&u_h=900&url=https%3A%2F%2Freadymag.com%2Freadymag%2Ftiktok%2F&rcb=11&frm=0&tiba=Readymag%20on%20Tiktok&did=dMWZhNz&gdid=dMWZhNz&hn=www.googleadservices.com&npa=0&us_privacy=1---&pscdl=noapi&auid=76770859.1797606643&uaa=x86&uab=64&uafvl=HeadlessChrome%3B159.0.8154.6%7CNot%252FA)Brand%3B8.0.0.0%7CChromium%3B159.0.8154.6&uamb=0&uam=&uap=Windows&uapv=10.0&uaw=0&data=event%3Dpage_view&ept=9",
+      "https://cdn.firstpromoter.com/fpr.js",
+      "https://st-p.rmcdn1.net/6c9ee8db/dist/viewer.js",
+      "https://cdn.segmentstream.com/sdk/v1/segmentstream.min.js"
+    ],
+    "headings": [],
+    "transitions": [
+      {
+        "el": "BODY",
+        "t": "all"
+      },
+      {
+        "el": "A",
+        "t": "all"
+      },
+      {
+        "el": "BUTTON",
+        "t": "all"
+      }
+    ],
+    "marquee": false,
+    "keyframes": [],
+    "ogImage": "https://c-p.rmcdn.net/50dad5df6b52d70000000006/Image-dbba1632-20e7-497d-b724-239f80107e96.png",
+    "extLinks": [
+      "https://www.cookiebot.com/en/what-is-behind-powered-by-cookiebot/?utm_source=banner_cb&utm_medium=referral&utm_content=v2",
+      "https://bandcamp.com/privacy",
+      "https://www.cloudflare.com/privacypolicy/",
+      "https://business.safety.google/privacy/",
+      "https://www.hotjar.com/legal/policies/privacy/",
+      "https://help.mail.ru/legal/terms/common/privacy",
+      "https://www.rudderstack.com/cookie-policy/",
+      "https://soundcloud.com/pages/privacy",
+      "https://stripe.com/privacy",
+      "https://admin.typeform.com/to/dwk6gt/",
+      "https://vimeo.com/privacy",
+      "https://yandex.com/legal/confidential/?lang=en",
+      "https://stripe.com/privacy",
+      "https://help.dropbox.com/security/cookies",
+      "https://admin.typeform.com/to/dwk6gt/",
+      "https://vimeo.com/privacy",
+      "https://vk.com/privacy/cookies",
+      "https://wistia.com/privacy",
+      "https://stripe.com/privacy",
+      "https://www.adobe.com/privacy.html",
+      "https://help.dropbox.com/security/cookies",
+      "https://business.safety.google/privacy/",
+      "https://www.hotjar.com/legal/policies/privacy/",
+      "https://help.mail.ru/legal/terms/common/privacy",
+      "https://www.rudderstack.com/cookie-policy/",
+      "https://www.tiktok.com/legal/privacy-policy?lang=en",
+      "https://twitter.com/en/privacy",
+      "https://admin.typeform.com/to/dwk6gt/",
+      "https://vimeo.com/privacy",
+      "https://wistia.com/privacy"
+    ],
+    "scrollHeight": 6895,
+    "lang": "",
+    "dir": ""
+  }
+}

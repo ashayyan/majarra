@@ -15,13 +15,16 @@ describe('brand fonts before the first paint (visual baseline steadiness)', () =
     expect(START_SAMPLE).toMatch(/[\u0600-\u06FF]/);
     expect(START_SAMPLE).toMatch(/[A-Za-z]/);
     expect(START_SAMPLE).toMatch(/[0-9]/);
-    for (const family of ['IBM Plex Sans Arabic', 'Readex Pro Variable', 'Pixelify Sans Variable', 'Jersey 10']) {
+    for (const family of ['IBM Plex Sans Arabic', 'Readex Pro Variable']) {
       expect(START_FACES.some((f) => f.includes(`"${family}"`))).toBe(true);
+    }
+    for (const gone of ['Pixelify', 'Jersey']) {
+      expect(START_FACES.some((f) => f.includes(gone))).toBe(false);
     }
   });
 
   it('a face that fails to load does not hold the app: the rest still count as ready', async () => {
-    const set = fontSet((font) => (font.includes('Jersey') ? Promise.reject(new Error('bad file')) : Promise.resolve([])));
+    const set = fontSet((font) => (font.includes('Readex') ? Promise.reject(new Error('bad file')) : Promise.resolve([])));
     expect(await loadStartFonts(set, () => new Promise(() => undefined))).toBe('ready');
   });
 

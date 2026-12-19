@@ -106,21 +106,23 @@ test('Arabic home: a list of planets with their states; arrows in reading order;
 
   // Live: a room member's run lights its planet, the next member's run flies a comet.
   await emit(page, run(BOTS[0]?.id ?? '', 'r1', 'text_delta', 0));
-  await expect(list.getByRole('button', { name: 'General، يعمل' })).toBeVisible();
+  await expect(list.getByRole('button', { name: 'General، يكتب' })).toBeVisible();
   await emit(page, { ...run(BOTS[0]?.id ?? '', 'r1', 'result', 1), event: { type: 'result', status: 'completed', runId: 'r1', seq: 1 } });
   await emit(page, run(BOTS[1]?.id ?? '', 'r2', 'text_delta', 0));
   await expect(page.locator('.galaxy-comet')).toHaveCount(1);
-  await expect(list.getByRole('button', { name: 'الباحث، يعمل' })).toBeVisible();
+  await expect(list.getByRole('button', { name: 'الباحث، يكتب' })).toBeVisible();
   await expect(page.locator('.galaxy-comet')).toHaveCount(0, { timeout: 5_000 });
 
   // One tab stop: Tab from the hold button's neighbour lands on the Sun; arrows go forward with ArrowLeft in Arabic.
+  // General's label is 'اكتملت المهمة' during the ~3s completion mark, then 'ساكن'.
+  const generalIdle = /General، (ساكن|اكتملت المهمة)/;
   await list.getByRole('button').first().focus();
   await page.keyboard.press('ArrowLeft');
-  await expect(list.getByRole('button', { name: 'General، ساكن' })).toBeFocused();
+  await expect(list.getByRole('button', { name: generalIdle })).toBeFocused();
   await page.keyboard.press('ArrowLeft');
-  await expect(list.getByRole('button', { name: 'الباحث، يعمل' })).toBeFocused();
+  await expect(list.getByRole('button', { name: 'الباحث، يكتب' })).toBeFocused();
   await page.keyboard.press('ArrowRight');
-  await expect(list.getByRole('button', { name: 'General، ساكن' })).toBeFocused();
+  await expect(list.getByRole('button', { name: generalIdle })).toBeFocused();
   await expect(list.locator('button[tabindex="0"]')).toHaveCount(1);
 
   // Enter: the menu, its first item focused; Enter again starts a chat with that bot.
@@ -179,7 +181,7 @@ test('reduced motion: nothing animates, the orbits hold, a hand-off is a still m
   await emit(page, run(BOTS[0]?.id ?? '', 'r1', 'text_delta', 0));
   await emit(page, { ...run(BOTS[0]?.id ?? '', 'r1', 'result', 1), event: { type: 'result', status: 'completed', runId: 'r1', seq: 1 } });
   await emit(page, run(BOTS[1]?.id ?? '', 'r2', 'text_delta', 0));
-  await expect(list.getByRole('button', { name: 'الباحث، يعمل' })).toBeVisible();
+  await expect(list.getByRole('button', { name: 'الباحث، يكتب' })).toBeVisible();
   await expect(page.locator('.galaxy-comet[data-still]')).toHaveCount(1);
   const where = () => page.locator('.galaxy-planet').evaluateAll((els) => els.map((e) => (e as HTMLElement).style.cssText).join('|'));
   const before = await where();

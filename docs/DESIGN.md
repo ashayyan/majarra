@@ -1,5 +1,7 @@
 # DESIGN.md — how Majarra looks and behaves, v2
 
+> For the current desktop direction, start with the [Ember brief](../design-redesign/README.md) and [screen map](../design-redesign/audit/screen-inventory.md). The observations below describe the earlier renderer.
+
 Status: proposed 2026-12-14. Owner: Frontend. Replaces UX.md §2 (app shell) and the component parts of BRAND v0.1.
 Tokens: [STYLE.md](./STYLE.md). Identity: [BRAND.md](./BRAND.md). Arabic copy: [ARABIC.md](./ARABIC.md).
 

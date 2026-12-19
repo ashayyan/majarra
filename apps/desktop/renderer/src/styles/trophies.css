@@ -432,49 +432,23 @@
   pointer-events: none;
 }
 
+/* A trophy theme tints the sky's horizon haze only: one shared wash, the theme picks the hue. */
 .galaxy[data-look='theme_dawn'] .galaxy-sky {
-  background: linear-gradient(
-    to top,
-    color-mix(in srgb, var(--ember) 22%, var(--night)) 0 calc(14 * var(--s)),
-    color-mix(in srgb, var(--gold) 16%, var(--night)) calc(14 * var(--s)) calc(26 * var(--s)),
-    color-mix(in srgb, var(--gold) 8%, var(--night)) calc(26 * var(--s)) calc(40 * var(--s)),
-    color-mix(in srgb, var(--gold) 3%, var(--night)) calc(40 * var(--s)) calc(56 * var(--s)),
-    var(--night) calc(56 * var(--s))
-  );
+  --horizon: var(--gold);
 }
 
 .galaxy[data-look='theme_oasis'] .galaxy-sky {
-  background: linear-gradient(
-    to top,
-    color-mix(in srgb, var(--oasis) 16%, var(--night)) 0 calc(14 * var(--s)),
-    color-mix(in srgb, var(--oasis) 9%, var(--night)) calc(14 * var(--s)) calc(26 * var(--s)),
-    color-mix(in srgb, var(--sky) 6%, var(--night)) calc(26 * var(--s)) calc(40 * var(--s)),
-    color-mix(in srgb, var(--sky) 3%, var(--night)) calc(40 * var(--s)) calc(56 * var(--s)),
-    var(--night) calc(56 * var(--s))
-  );
+  --horizon: var(--oasis);
 }
 
 .galaxy[data-look='theme_rose'] .galaxy-sky {
-  background: linear-gradient(
-    to top,
-    color-mix(in srgb, var(--rose) 20%, var(--night)) 0 calc(14 * var(--s)),
-    color-mix(in srgb, var(--rose) 12%, var(--night)) calc(14 * var(--s)) calc(26 * var(--s)),
-    color-mix(in srgb, var(--rose) 6%, var(--night)) calc(26 * var(--s)) calc(40 * var(--s)),
-    color-mix(in srgb, var(--sky) 3%, var(--night)) calc(40 * var(--s)) calc(56 * var(--s)),
-    var(--night) calc(56 * var(--s))
-  );
+  --horizon: var(--rose);
 }
 
-.galaxy[data-look='theme_dawn'] .galaxy-haze {
-  fill: var(--art-gold-hi);
-}
-
-.galaxy[data-look='theme_oasis'] .galaxy-haze {
-  fill: var(--art-oasis-hi);
-}
-
-.galaxy[data-look='theme_rose'] .galaxy-haze {
-  fill: var(--art-rose-hi);
+.galaxy[data-look] .galaxy-sky {
+  background:
+    radial-gradient(75% 52% at 50% 100%, color-mix(in srgb, var(--horizon, var(--gold)) 13%, transparent), transparent),
+    var(--night);
 }
 
 /* ---------- Living motion ---------- */
@@ -536,15 +510,11 @@
     animation: motion-breathe 4.8s var(--ease-in-out) infinite;
   }
 
-  /* Twin moons orbit their planet; a theme's haze drifts. */
+  /* Twin moons orbit their planet. */
   :root:not([data-motion='still']) .sprite-planet:not([data-still]) [data-part='moons'] {
     transform-box: view-box;
     transform-origin: center;
     animation: motion-spin 14s linear infinite;
-  }
-
-  :root:not([data-motion='still']) .galaxy[data-look] .galaxy-haze {
-    animation: trophy-drift 10s var(--ease-in-out) infinite;
   }
 }
 
@@ -598,15 +568,5 @@
 @keyframes trophy-fill {
   from {
     transform: scaleX(0);
-  }
-}
-
-@keyframes trophy-drift {
-  0%,
-  100% {
-    transform: translateX(0);
-  }
-  50% {
-    transform: translateX(6px);
   }
 }

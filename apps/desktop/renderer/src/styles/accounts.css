@@ -52,7 +52,8 @@
   align-self: center;
   min-inline-size: 1.5ch;
   color: var(--muted);
-  font-family: var(--f-num);
+  font-family: var(--f-display);
+  font-variant-numeric: tabular-nums;
   font-size: 1.25rem;
   text-align: center;
 }
@@ -74,7 +75,8 @@
 }
 
 .account-logo--letters {
-  font-family: var(--f-pixel);
+  font-family: var(--f-display);
+  font-weight: 600;
   font-size: 0.875rem;
 }
 

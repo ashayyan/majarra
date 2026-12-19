@@ -113,6 +113,19 @@ describe('CodePanel (P7-F1)', () => {
     expect(invoked(spy, 'worktree.diff').at(-1)).toEqual(['worktree.diff', { threadId: THREAD, runId: 'mock-worktree-run-1' }]);
   });
 
+  it('a turn bar in the history strip picks that run’s diff, and picks all again', async () => {
+    const { user, spy } = await withCopy();
+    const strip = screen.getByRole('group', { name: ar.codeTurnsLabel });
+    const bar = within(strip).getByRole('button');
+    await user.click(bar);
+    expect(bar).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => expect(invoked(spy, 'worktree.diff').at(-1)).toEqual(['worktree.diff', { threadId: THREAD, runId: 'mock-worktree-run-1' }]));
+    // The same source the select drives: pressing again returns to every change.
+    await user.click(bar);
+    expect(bar).toHaveAttribute('aria-pressed', 'false');
+    await waitFor(() => expect(invoked(spy, 'worktree.diff').at(-1)).toEqual(['worktree.diff', { threadId: THREAD, runId: null }]));
+  });
+
   it('commits on the chat’s branch', async () => {
     const { user, spy } = await withCopy();
     await user.type(screen.getByRole('textbox', { name: ar.codeCommitLabel }), 'Greet in Arabic');
@@ -257,9 +270,9 @@ describe('P7-F1 code panel styles', () => {
     for (const selector of ['.code-head', '.code-facts', '.code-pick']) expect(rule(selector)).toMatch(/flex-wrap:\s*wrap/);
   });
 
-  it('tokens only, square pixels, no motion, gold focus ring', () => {
+  it('tokens only, token-driven radii, no motion, gold focus ring', () => {
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b/i);
-    expect(css).not.toMatch(/border-radius:\s*[1-9]/);
+    expect(css).not.toMatch(/border-radius:\s*(?!0\b|var\()\S/);
     expect(css).not.toMatch(/transition:|animation:/);
     expect(css).toMatch(/\.code-input:focus-visible \{\s*outline: var\(--focus-width\) solid var\(--gold\)/);
   });

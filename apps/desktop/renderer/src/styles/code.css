@@ -98,6 +98,61 @@
   max-inline-size: 100%;
 }
 
+/* The run-history strip: a visible heading, then stub engraved bars whose height is the
+   files each run touched, relative to the biggest shown. */
+.code-turns {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  padding-block: var(--s-1) var(--s-2);
+}
+
+.code-turns-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.code-turns-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+}
+
+.code-turn {
+  display: flex;
+  align-items: flex-end;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.code-turn-bar {
+  inline-size: 10px;
+  block-size: calc(6px + var(--files, 0) * 3px);
+  max-block-size: 42px;
+  border-radius: var(--radius-s) var(--radius-s) 0 0;
+  background:
+    repeating-linear-gradient(-45deg, var(--control) 0 2px, transparent 2px 5px),
+    color-mix(in oklab, var(--muted) 22%, var(--night));
+}
+
+.code-turn:hover .code-turn-bar {
+  background:
+    repeating-linear-gradient(-45deg, var(--sand) 0 2px, transparent 2px 5px),
+    color-mix(in oklab, var(--muted) 30%, var(--night));
+}
+
+.code-turn[aria-pressed='true'] .code-turn-bar {
+  background: var(--primary);
+}
+
+.code-turn:focus-visible {
+  outline: var(--focus-width) solid var(--gold);
+  outline-offset: 2px;
+}
+
 .code-select,
 .code-input {
   min-inline-size: 0;

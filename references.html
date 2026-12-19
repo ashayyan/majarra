@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Majarra — Design catalog</title>
+<link rel="stylesheet" href="inspiration/catalog/catalog.css">
+<script defer src="inspiration/catalog/data.js"></script>
+<script defer src="inspiration/catalog/catalog.js"></script>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="masthead">
+    <div class="brand">
+      <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
+        <g stroke="#be3f1b" stroke-width="1">
+          <line x1="11" y1="0.5" x2="11" y2="4"/><line x1="11" y1="18" x2="11" y2="21.5"/>
+          <line x1="0.5" y1="11" x2="4" y2="11"/><line x1="18" y1="11" x2="21.5" y2="11"/>
+          <line x1="3.6" y1="3.6" x2="6.1" y2="6.1"/><line x1="15.9" y1="15.9" x2="18.4" y2="18.4"/>
+          <line x1="18.4" y1="3.6" x2="15.9" y2="6.1"/><line x1="6.1" y1="15.9" x2="3.6" y2="18.4"/>
+        </g>
+        <circle cx="11" cy="11" r="4.4" fill="#be3f1b"/>
+      </svg>
+      Majarra
+    </div>
+    <div class="mast-actions">
+      <button type="button" class="mbtn ghost" id="btn-sources" aria-pressed="false">Sources</button>
+      <button type="button" class="mbtn" id="btn-picks" aria-label="My picks">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path d="M6 3h12v18l-6-4.5L6 21z"/>
+        </svg>
+        My picks (<span class="count" id="picks-count">0</span>)
+      </button>
+    </div>
+  </header>
+
+  <section class="intro">
+    <div>
+      <h1>Design catalog</h1>
+      <p class="lede">Choose what fits Majarra. Save ideas, add notes, then export your picks.</p>
+    </div>
+    <svg class="intro-art" viewBox="0 0 400 150" role="img" aria-label="Astronomy plate: a hatched sun with tilted orbits and small stars">
+      <defs>
+        <pattern id="sunhatch" width="3.2" height="3.2" patternUnits="userSpaceOnUse" patternTransform="rotate(40)">
+          <rect width="3.2" height="3.2" fill="#be3f1b"/>
+          <line x1="0" y1="0" x2="0" y2="3.2" stroke="#8f2c11" stroke-width="0.9"/>
+        </pattern>
+      </defs>
+      <!-- dotted trajectory arcs -->
+      <ellipse class="fade" style="animation-delay:.55s" cx="200" cy="76" rx="150" ry="52" fill="none"
+        stroke="#172522" stroke-opacity=".3" stroke-width="1" stroke-dasharray="0.6 5.5" stroke-linecap="round" transform="rotate(-13 200 76)"/>
+      <!-- thin tilted orbits -->
+      <ellipse class="draw" cx="200" cy="76" rx="62" ry="20" fill="none" stroke="#172522" stroke-opacity=".6" stroke-width=".9" transform="rotate(-13 200 76)"/>
+      <ellipse class="draw draw-2" cx="200" cy="76" rx="100" ry="32" fill="none" stroke="#172522" stroke-opacity=".45" stroke-width=".9" transform="rotate(-13 200 76)"/>
+      <ellipse class="draw draw-3" cx="200" cy="76" rx="136" ry="45" fill="none" stroke="#172522" stroke-opacity=".3" stroke-width=".9" transform="rotate(-13 200 76)"/>
+      <!-- hatched sun -->
+      <circle class="fade fade-sun" cx="200" cy="76" r="26" fill="url(#sunhatch)" stroke="#172522" stroke-opacity=".55" stroke-width="1"/>
+      <!-- dark satellites on the orbits -->
+      <circle class="fade fade-sat1" cx="152" cy="64" r="4.2" fill="#172522"/>
+      <circle class="fade fade-sat2" cx="290" cy="93" r="3.2" fill="#172522"/>
+      <circle class="fade fade-sat3" cx="84" cy="88" r="3.6" fill="#172522"/>
+      <circle class="fade fade-sat3" cx="268" cy="43" r="2.5" fill="#172522"/>
+      <!-- little four-point stars -->
+      <path class="fade fade-star" d="M52 24 l1.6 4.6 4.6 1.6 -4.6 1.6 -1.6 4.6 -1.6 -4.6 -4.6 -1.6 4.6 -1.6z" fill="#172522"/>
+      <path class="fade fade-star" d="M346 30 l1.3 3.8 3.8 1.3 -3.8 1.3 -1.3 3.8 -1.3 -3.8 -3.8 -1.3 3.8 -1.3z" fill="#172522"/>
+      <path class="fade fade-star" d="M326 118 l1.5 4.3 4.3 1.5 -4.3 1.5 -1.5 4.3 -1.5 -4.3 -4.3 -1.5 4.3 -1.5z" fill="#172522"/>
+      <path class="fade fade-star" d="M66 108 l1.1 3.2 3.2 1.1 -3.2 1.1 -1.1 3.2 -1.1 -3.2 -3.2 -1.1 3.2 -1.1z" fill="#be3f1b"/>
+      <text class="fade fade-star" x="8" y="144" font-family="monospace" font-size="8" fill="#172522" fill-opacity=".55">fig. 01 — your sky</text>
+    </svg>
+  </section>
+
+  <div id="storage-warn" class="storage-warn" hidden>
+    Picks can't be written to this browser's storage — they'll stay only until this tab closes. Export to keep them.
+  </div>
+
+  <nav class="topnav" id="topnav" aria-label="Catalog topics"></nav>
+  <div class="topic-select-wrap">
+    <label class="sr-only" for="topic-select" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Topic</label>
+    <select id="topic-select" aria-label="Topic"></select>
+  </div>
+
+  <main>
+    <section id="topic-view">
+      <div class="sect-head">
+        <h2><span id="sect-title">Galaxy</span><span class="count" id="sect-count"></span></h2>
+        <div class="search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/>
+          </svg>
+          <input id="search" type="search" placeholder="Search the whole catalog…" aria-label="Search the whole catalog" autocomplete="off">
+        </div>
+      </div>
+      <div class="grid" id="grid"></div>
+    </section>
+
+    <section id="picks-view" class="hidden">
+      <div class="picks-head">
+        <h2>My picks</h2>
+        <div class="picks-tools">
+          <button type="button" class="toolbtn" id="btn-browse">← Back to browsing</button>
+          <button type="button" class="toolbtn primary" id="btn-export">Export Markdown</button>
+        </div>
+      </div>
+      <div id="picks-list"></div>
+    </section>
+
+    <section id="sources-view" class="hidden">
+      <div class="picks-head">
+        <h2>Sources</h2>
+        <div class="picks-tools">
+          <button type="button" class="toolbtn" id="btn-sources-back">← Back to browsing</button>
+        </div>
+      </div>
+      <p class="search-topics"><b>Earlier search topics</b> (paraphrased — exact prompts not retained): agent dashboard · GitHub repository connection · usage analytics · onboarding walkthrough · galaxy · AI agent websites · star charts · Arabic lettering</p>
+      <div id="sources-list"></div>
+    </section>
+  </main>
+
+  <dialog class="opt" id="dlg" aria-labelledby="dlg-title">
+    <div class="dlg-head">
+      <div>
+        <span class="plate-id" id="dlg-id">GA-01</span>
+        <h3 id="dlg-title">Option</h3>
+      </div>
+      <button type="button" class="dlg-close" id="dlg-close" aria-label="Close">×</button>
+    </div>
+    <div class="dlg-body" id="dlg-body"></div>
+    <div class="dlg-actions" id="dlg-actions"></div>
+  </dialog>
+
+  <footer class="site">
+    <span>Majarra design research — local catalog</span>
+    <span>sources: inspiration/_sources · inspiration/_taste → research/refs</span>
+  </footer>
+</div>
+</body>
+</html>

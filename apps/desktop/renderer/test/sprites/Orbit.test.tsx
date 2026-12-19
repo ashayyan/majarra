@@ -48,7 +48,7 @@ describe('Orbit (BRAND.md §5, §6)', () => {
   it('turns once per 24 s in 48 steps; bodies counter-turn so the light stays top-left', () => {
     const { container } = render(
       <Orbit radius={20}>
-        <Planet color="sky" />
+        <span data-body />
       </Orbit>,
     );
     expect(animated(container).map((el) => el.getAttribute('data-motion')).sort()).toEqual([
@@ -88,7 +88,7 @@ describe('Orbit (BRAND.md §5, §6)', () => {
   it('spinning={false} keeps it still (one orbit layer per screen)', () => {
     const { container } = render(
       <Orbit radius={12} spinning={false}>
-        <Planet color="sky" />
+        <span data-body />
       </Orbit>,
     );
     expect(allStill(container)).toBe(true);
@@ -97,7 +97,7 @@ describe('Orbit (BRAND.md §5, §6)', () => {
   it('reduced motion stops the orbit at its first frame', () => {
     const a = render(
       <Orbit radius={12} reducedMotion>
-        <Planet color="sky" />
+        <span data-body />
       </Orbit>,
     );
     expect(animated(a.container).length).toBe(2);

@@ -138,8 +138,8 @@ for (const theme of ['dark', 'light'] as const) {
       const chart = page.getByRole('figure');
       await expect(chart.locator('.usage-bar-btn')).toHaveCount(14);
       await expect(chart.locator('.usage-bar-btn[aria-pressed="true"]')).toHaveCount(1);
-      // Jersey 10 at 36 px for the main number, never below 24 px.
-      const sizes = await page.locator('.usage .num-pixel').evaluateAll((els) => els.map((e) => getComputedStyle(e).fontSize));
+      // The display face at 36 px for the main number, never below 24 px.
+      const sizes = await page.locator('.usage .num-display').evaluateAll((els) => els.map((e) => getComputedStyle(e).fontSize));
       expect(sizes[0]).toBe('36px');
       for (const s of sizes) expect(Number.parseFloat(s)).toBeGreaterThanOrEqual(24);
 

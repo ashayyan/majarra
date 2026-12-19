@@ -21,9 +21,12 @@ describe('P1-F3 usage styles (BRAND.md §3-§8)', () => {
     expect(css).not.toMatch(/\b(rgb|hsl)a?\((?!0 0 0 \/)/);
   });
 
-  it('paints the picked day in gold and every other day quietly', () => {
-    expect(rule(".usage-bar-btn[aria-pressed='true'] .usage-bar")).toMatch(/background:\s*var\(--gold\)/);
-    expect(rule('.usage-bar')).toMatch(/background:\s*var\(--line\)/);
+  it('paints the picked day in solid ember and every other day as a quiet engraving', () => {
+    expect(rule(".usage-bar-btn[aria-pressed='true'] .usage-bar")).toMatch(/background:\s*var\(--primary\)/);
+    expect(rule('.usage-bar')).toMatch(/repeating-linear-gradient/);
+    // The hatch must read: control strokes over a muted warm ground, 3:1 or better.
+    expect(rule('.usage-bar')).toMatch(/var\(--control\)/);
+    expect(rule('.usage-bar')).toMatch(/var\(--muted\)/);
   });
 
   it('moves only in steps, and not at all under reduced motion', () => {
@@ -42,8 +45,11 @@ describe('P1-F3 usage styles (BRAND.md §3-§8)', () => {
     }
   });
 
-  it('has square pixel corners and no smooth blur', () => {
-    expect(css).not.toMatch(/border-radius:\s*[1-9]/);
+  it('keeps to the small squircle radii and no smooth blur', () => {
+    for (const m of css.matchAll(/border-radius:\s*([^;]+);/g)) {
+      const v = (m[1] ?? '').trim();
+      expect(v === 'inherit' || /var\(--radius-[sml]\)/.test(v) || /^[0-9]px/.test(v), v).toBe(true);
+    }
     expect(css).not.toMatch(/blur\(/);
   });
 

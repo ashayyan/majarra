@@ -1,5 +1,7 @@
 # STYLE.md — Majarra visual tokens v2
 
+> Historical v2 reference. [Ember](../design-redesign/brand/ember.md) replaces these visual values for the desktop app. The live definitions are in [tokens.css](../apps/desktop/renderer/src/styles/tokens.css).
+
 Status: proposed 2026-12-14, replaces BRAND.md v0.1 sections 3, 4, 6 and 7 once UX-8 lands.
 Read with [DESIGN.md](./DESIGN.md) (how screens behave) and [BRAND.md](./BRAND.md) (who we are).
 Every value here becomes a CSS custom property in `apps/desktop/renderer/src/styles/tokens.css`.

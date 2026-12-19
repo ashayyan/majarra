@@ -1,0 +1,1612 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>مجرة — Living sky</title>
+<link rel="stylesheet" href="../themes/default.css">
+</head>
+<body>
+<div class="shell">
+
+  <header class="masthead">
+    <span class="brand">
+      <svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true">
+        <g stroke="var(--gold)" stroke-width="1">
+          <line x1="11" y1="0.5" x2="11" y2="4"/><line x1="11" y1="18" x2="11" y2="21.5"/>
+          <line x1="0.5" y1="11" x2="4" y2="11"/><line x1="18" y1="11" x2="21.5" y2="11"/>
+          <line x1="3.6" y1="3.6" x2="6.1" y2="6.1"/><line x1="15.9" y1="15.9" x2="18.4" y2="18.4"/>
+          <line x1="18.4" y1="3.6" x2="15.9" y2="6.1"/><line x1="6.1" y1="15.9" x2="3.6" y2="18.4"/>
+        </g>
+        <circle cx="11" cy="11" r="4.2" fill="var(--gold)"/>
+      </svg>
+      <span data-i="brand">مجرة</span>
+    </span>
+    <span class="sample-tag" data-i="sample">بيانات توضيحية</span>
+    <span class="mast-actions">
+      <button class="mbtn" id="btn-lang" type="button"><span data-i="langOther">English</span></button>
+      <button class="mbtn" id="btn-motion" type="button" aria-pressed="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M4 12c3-6 13-6 16 0-3 6-13 6-16 0z"/><circle cx="12" cy="12" r="2.4"/></svg>
+        <span id="motion-lbl">الحركة</span>
+      </button>
+      <button class="mbtn" id="btn-theme" type="button" aria-pressed="true" aria-label="Day / night">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="4.4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg>
+      </button>
+    </span>
+  </header>
+
+  <!-- ======================= SKY ======================= -->
+  <section id="view-sky" class="view active">
+    <div class="sky-head">
+      <h1 data-i="sky">سماؤك</h1>
+      <span class="team-status" id="team-status"></span>
+      <button class="next-btn" id="btn-next" type="button">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4l12 8-12 8z"/></svg>
+        <span data-i="nextEvent">الحدث التالي</span>
+      </button>
+    </div>
+
+    <div class="sky-grid">
+      <div class="scene">
+        <div class="sky-plate">
+          <svg class="sky" id="sky-svg" viewBox="0 0 860 430" role="img" aria-label=""></svg>
+          <div class="scene-labels" id="scene-labels"></div>
+        </div>
+        <div class="scene-key" id="scene-key"></div>
+        <section id="workflow" class="workflow" aria-label="">
+          <div class="workflow-head"><strong id="wf-title"></strong><span id="wf-meta"></span></div>
+          <div class="steps" id="wf-steps"></div>
+        </section>
+      </div>
+      <aside class="feed">
+        <section class="needs">
+          <h2 data-i="needsYou">بانتظارك</h2>
+          <div id="needs-slot"></div>
+        </section>
+        <section class="recent">
+          <h2 data-i="recent">النشاط الأخير</h2>
+          <div id="feed-list"></div>
+        </section>
+      </aside>
+    </div>
+
+    <div class="band" id="band"></div>
+  </section>
+
+  <!-- ======================= FOCUS ======================= -->
+  <section id="view-focus" class="view">
+    <div class="sky-head"><h1 data-i="focus">تركيز</h1><span class="team-status" id="focus-sub"></span></div>
+    <div class="focus-grid">
+      <div class="roster" id="roster"></div>
+      <div class="pane">
+        <h3 data-i="thread">خيط العمل</h3>
+        <div id="thread"></div>
+        <div class="ctrl-bar" id="ctrl-bar"></div>
+        <div class="growth-note" id="growth-note"></div>
+      </div>
+      <div class="pane pane-live">
+        <h3 data-i="liveScreen">شاشة العمل</h3>
+        <div class="live-screen" id="live-screen"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= USAGE ======================= -->
+  <section id="view-usage" class="view">
+    <div class="sky-head"><h1 data-i="usage">الاستخدام</h1><span class="team-status" id="usage-sub"></span></div>
+    <div class="usage-grid">
+      <div class="chart-box">
+        <div class="chart-seg" id="chart-seg" role="group"></div>
+        <div class="chart-legend" id="chart-legend"></div>
+        <svg id="usage-chart" viewBox="0 0 640 240" role="img"></svg>
+        <table class="sr-table" id="usage-table-sr"></table>
+      </div>
+      <div>
+        <table class="usage-table" id="usage-table"></table>
+        <div class="cap-wrap" style="margin-top:16px" id="usage-cap"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= GITHUB ======================= -->
+  <section id="view-github" class="view">
+    <div class="sky-head"><h1>GitHub</h1><span class="team-status" id="gh-sub"></span></div>
+    <div class="gh-grid">
+      <div class="gh-card">
+        <h3 data-i="contrib">المساهمات — آخر 12 أسبوعًا</h3>
+        <div class="heat-lg" id="heat-lg"></div>
+        <p class="gh-note" data-i="ghNote">عينة محلية — لا اتصال حي. سجلّ الإسهام وهمي لأغراض العرض.</p>
+      </div>
+      <div>
+        <div class="gh-card" id="gh-repo-card"></div>
+        <div class="gh-card" style="margin-top:18px" id="gh-prs-card"></div>
+      </div>
+    </div>
+  </section>
+
+  <nav class="dock" aria-label="Views">
+    <button type="button" data-view="view-sky" aria-pressed="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="3.4"/><ellipse cx="12" cy="12" rx="9" ry="3.6" transform="rotate(-18 12 12)"/></svg>
+      <span data-i="navSky">السماء</span>
+    </button>
+    <button type="button" data-view="view-focus" aria-pressed="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+      <span data-i="navFocus">تركيز</span>
+    </button>
+    <button type="button" data-view="view-usage" aria-pressed="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>
+      <span data-i="navUsage">الاستخدام</span>
+    </button>
+    <button type="button" data-view="view-github" aria-pressed="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="7" cy="6" r="2.4"/><circle cx="7" cy="18" r="2.4"/><circle cx="17" cy="8" r="2.4"/><path d="M7 8.4v7.2M17 10.4c0 4-4 3.2-7 4.8"/></svg>
+      <span data-i="navGh">GitHub</span>
+    </button>
+  </nav>
+
+  <dialog class="review" id="dlg-review" aria-labelledby="rv-title">
+    <div class="rv-head">
+      <h3 id="rv-title" data-i="reviewTitle">مراجعة الطلب</h3>
+      <button class="rv-close" id="rv-close" type="button" aria-label="Close">×</button>
+    </div>
+    <div class="rv-body" id="rv-body"></div>
+    <div class="rv-actions">
+      <button class="approve" id="rv-approve" type="button">اسمح</button>
+      <button class="decline" id="rv-decline" type="button">ارفض</button>
+    </div>
+  </dialog>
+
+  <div id="live" class="sr-only" aria-live="polite"></div>
+</div>
+
+<script>
+(function () {
+'use strict';
+
+/* ================= seeded rng — deterministic art ================= */
+function mulberry(seed) {
+  return function () {
+    seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+    var t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+var R = mulberry(20261218);
+var NS = 'http://www.w3.org/2000/svg';
+function S(tag, attrs, parent) {
+  var n = document.createElementNS(NS, tag);
+  for (var k in attrs) n.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(n);
+  return n;
+}
+function el(tag, cls, text) {
+  var n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+}
+
+/* ================= i18n ================= */
+var I18N = {
+  en: {
+    brand: 'Majarra', sample: 'Sample data', langOther: 'العربية', motion: 'Motion',
+    motionPause: 'Pause motion', motionResume: 'Resume motion', motionReduced: 'Motion reduced by system',
+    wfTitle: 'Weekly digest', wfAria: 'digest task progress', wfPaused: 'paused',
+    wfResearch: 'Research', wfWrite: 'Write', wfReview: 'Review',
+    metricTasks: 'Tasks', metricTokens: 'Tokens', openUsage: 'open usage detail', openGh: 'open GitHub detail',
+    usageNoteTok: 'Tokens and cost indexed to day one = 100. Units: tokens, US cents.',
+    sky: 'Your sky', focus: 'Focus', usage: 'Usage',
+    navSky: 'Sky', navFocus: 'Focus', navUsage: 'Usage', navGh: 'GitHub',
+    needsYou: 'Needs you', recent: 'Recent activity', nextEvent: 'Next event',
+    working: 'working', awaiting: 'awaiting approval', resting: 'at rest',
+    you: 'You',
+    nothingNeeds: 'Nothing needs you right now.',
+    review: 'Review', approve: 'Approve', decline: 'Decline',
+    reviewTitle: 'Review request', src: 'Source', action: 'Action', scope: 'Scope', reversible: 'Reversible',
+    rvAction: 'open pull request #47 — mira/review-notes → main',
+    rvScope: '+184 −12 · 3 files · majarra/desktop',
+    rvReversible: 'yes — the PR can be closed later',
+    rvNote: 'This is an external action that opens a pull request on GitHub. In this prototype nothing real happens — your decision only updates the display.',
+    completed: 'Completed today', tokens: 'Tokens today', cost: 'Cost today', dailyCap: 'daily cap',
+    vsYesterday: 'vs yesterday', sameTime: 'same time', sevenDays: '7 days — completed tasks',
+    contrib: 'Contributions — last 12 weeks',
+    ghNote: 'Local sample — no live connection. Contribution history is illustrative.',
+    thread: 'Work thread', liveScreen: 'Work screen', roster: 'Roster',
+    takeControl: 'Pause work', resume: 'Resume work', paused: 'paused',
+    growthA: 'completed tasks', growthB: 'engraved trail pips',
+    usageNote: 'Tasks and cost indexed to day one = 100. Units: tasks, US cents.',
+    perBot: 'Per bot today', total: 'Total',
+    capText: 'of the daily cap',
+    needsBody: 'Open a pull request for the review notes?',
+    needFrom: 'Mira · Code', srcTask: 'task queue · #132', waitPausing: 'paused — waiting for you',
+    needsNote: 'External action — needs your approval first.',
+    prPending: 'awaiting review', prOpen: 'open', prMerged: 'merged', prClosed: 'not opened',
+    ghRepoSub: 'private repo · connected 3 weeks ago', commitsHdr: 'Recent commits',
+    approvedFeed: 'approved — PR #47 opened', declinedFeed: 'declined — PR #47 not opened',
+    taskFrom: 'task', srcGit: 'GitHub issue #88', srcSched: 'scheduled digest', srcYou: 'you, directly',
+    ev1: 'finished research and handed the brief to Noura.',
+    ev2: 'wrote the summary and handed it to Sahil.',
+    ev3: 'checked the result. Task closed.',
+    evPaused: 'is paused — waiting for you to resume', evTaskRef: 'task',
+    liveIdle: 'resting — no screen activity', livePaused: 'paused by you',
+    st_idle: 'idle', st_reading: 'reading', st_thinking: 'thinking', st_writing: 'writing',
+    st_running: 'running', st_approval: 'awaiting approval', st_handoff: 'handing off',
+    st_completed: 'done', st_paused: 'paused', st_error: 'error', st_offline: 'offline',
+    r_Research: 'Research', r_Code: 'Code', r_Writing: 'Writing', r_Review: 'Review',
+    instr: 'Instructions you set', instrVal: 'Verify the IPC contract before opening a PR.',
+    mins: 'm ago', now: 'now', lang: 'en',
+  },
+  ar: {
+    brand: 'مجرة', sample: 'بيانات توضيحية', langOther: 'English', motion: 'الحركة',
+    motionPause: 'إيقاف الحركة', motionResume: 'استئناف الحركة', motionReduced: 'الحركة مخفّضة من النظام',
+    wfTitle: 'الملخص الأسبوعي', wfAria: 'تقدم مهمة الملخص', wfPaused: 'متوقف',
+    wfResearch: 'بحث', wfWrite: 'كتابة', wfReview: 'مراجعة',
+    metricTasks: 'المهام', metricTokens: 'التوكنات', openUsage: 'افتح تفاصيل الاستخدام', openGh: 'افتح تفاصيل GitHub',
+    usageNoteTok: 'التوكنات والتكلفة مُفهرستان على اليوم الأول = 100. الوحدات: توكن، سنت أمريكي.',
+    sky: 'سماؤك', focus: 'تركيز', usage: 'الاستخدام',
+    navSky: 'السماء', navFocus: 'تركيز', navUsage: 'الاستخدام', navGh: 'GitHub',
+    needsYou: 'بانتظارك', recent: 'النشاط الأخير', nextEvent: 'الحدث التالي',
+    working: 'قيد العمل', awaiting: 'بانتظار موافقتك', resting: 'في راحة',
+    you: 'أنت',
+    nothingNeeds: 'لا شيء ينتظرك الآن.',
+    review: 'مراجعة', approve: 'اسمح', decline: 'ارفض',
+    reviewTitle: 'مراجعة الطلب', src: 'المصدر', action: 'الإجراء', scope: 'النطاق', reversible: 'قابل للتراجع',
+    rvAction: 'فتح طلب الدمج ‎#47‎ — mira/review-notes → main',
+    rvScope: '+184 −12 · 3 ملفات · majarra/desktop',
+    rvReversible: 'نعم — يمكن إغلاق الطلب لاحقًا',
+    rvNote: 'هذا إجراء خارجي يفتح طلبًا على GitHub. في النموذج لا يحدث شيء فعليًّا — قرارك يحدّث العرض فقط.',
+    completed: 'المكتمل اليوم', tokens: 'التوكنات اليوم', cost: 'التكلفة اليوم', dailyCap: 'الحد اليومي',
+    vsYesterday: 'مقارنة بالأمس', sameTime: 'في الوقت نفسه', sevenDays: '7 أيام — المهام المكتملة',
+    contrib: 'المساهمات — آخر 12 أسبوعًا',
+    ghNote: 'عينة محلية — لا اتصال حي. سجلّ الإسهام توضيحي.',
+    thread: 'خيط العمل', liveScreen: 'شاشة العمل', roster: 'الفريق',
+    takeControl: 'إيقاف مؤقت', resume: 'استئناف العمل', paused: 'متوقف مؤقتًا',
+    growthA: 'مهام مكتملة', growthB: 'نقطة محفورة',
+    usageNote: 'المهام والتكلفة مُفهرستان على اليوم الأول = 100. الوحدات: مهام، سنت أمريكي.',
+    perBot: 'لكل بوت اليوم', total: 'المجموع',
+    capText: 'من الحد اليومي',
+    needsBody: 'هل تسمح لميرا بفتح طلب دمج لملاحظات المراجعة؟',
+    needFrom: 'ميرا · برمجة', srcTask: 'قائمة المهام · #132', waitPausing: 'متوقف — بانتظارك',
+    needsNote: 'إجراء خارجي — يحتاج موافقتك أولًا.',
+    prPending: 'بانتظار المراجعة', prOpen: 'مفتوح', prMerged: 'مدمج', prClosed: 'لم يُفتح',
+    ghRepoSub: 'مستودع خاص · متصل منذ 3 أسابيع', commitsHdr: 'أحدث الالتزامات',
+    approvedFeed: 'اعتمدت الطلب — فُتح PR #47', declinedFeed: 'رفضت الطلب — لم يُفتح PR #47',
+    taskFrom: 'مهمة', srcGit: 'قضية GitHub رقم 88', srcSched: 'ملخص مجدول', srcYou: 'أنت، مباشرة',
+    ev1: 'أنهى البحث وسلّم الموجز إلى نورا.',
+    ev2: 'كتبت الملخص وسلّمته إلى ساحل.',
+    ev3: 'راجع النتيجة. أُغلقت المهمة.',
+    evPaused: 'متوقف مؤقتًا — بانتظار استئنافك', evTaskRef: 'المهمة',
+    liveIdle: 'في راحة — لا نشاط على الشاشة', livePaused: 'أوقفته مؤقتًا',
+    st_idle: 'خامل', st_reading: 'يقرأ', st_thinking: 'يفكّر', st_writing: 'يكتب',
+    st_running: 'ينفّذ', st_approval: 'بانتظار موافقتك', st_handoff: 'يسلّم العمل',
+    st_completed: 'اكتمل', st_paused: 'متوقف مؤقتًا', st_error: 'تعذّر', st_offline: 'غير متصل',
+    r_Research: 'بحث', r_Code: 'برمجة', r_Writing: 'كتابة', r_Review: 'مراجعة',
+    instr: 'تعليمات ضبطتها أنت', instrVal: 'تحقق من عقد IPC قبل فتح أي طلب.',
+    mins: 'د', now: 'الآن', lang: 'ar',
+  }
+};
+var LANG = 'ar', THEME = 'dark', MOTION = true;
+
+/* persistence + url params (guarded) */
+var PREFS = 'majarra.living-sky.v1';
+try {
+  var saved = JSON.parse(localStorage.getItem(PREFS) || '{}');
+  if (saved.lang) LANG = saved.lang;
+  if (saved.theme) THEME = saved.theme;
+  if (saved.motion === false) MOTION = false;
+} catch (e) {}
+var qs = new URLSearchParams(location.search);
+if (qs.get('lang')) LANG = qs.get('lang');
+if (qs.get('theme')) THEME = qs.get('theme');
+if (qs.get('motion') === 'off') MOTION = false;
+var REDUCED = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function moving() { return MOTION && !REDUCED; }
+function savePrefs() {
+  try { localStorage.setItem(PREFS, JSON.stringify({ lang: LANG, theme: THEME, motion: MOTION })); } catch (e) {}
+}
+function T(k) { return (I18N[LANG] && I18N[LANG][k]) || I18N.en[k] || k; }
+function announce(msg) { document.getElementById('live').textContent = msg; }
+
+/* ================= data ================= */
+var PLANET = {
+  turquoise: { base: '#7FB8AC', mid: '#4E8A7E', dark: '#24443C', hi: '#CFE8E0' },
+  apricot:   { base: '#D9A45B', mid: '#B07E3C', dark: '#5C3E1C', hi: '#F0D3A0' },
+  terra:     { base: '#C2694A', mid: '#9C4C33', dark: '#4E2418', hi: '#E4A98E' },
+  lunar:     { base: '#7A8FBF', mid: '#4F648F', dark: '#232C47', hi: '#C3CFE8' },
+};
+var bots = [
+  { key: 'atlas', name: 'Atlas', ar: 'أطلس', role: 'Research', state: 'thinking', done: 8, tokens: 38000, cents: 112, planet: 'turquoise', paused: false },
+  { key: 'mira',  name: 'Mira',  ar: 'ميرا', role: 'Code',     state: 'approval', done: 6, tokens: 52000, cents: 190, planet: 'apricot',   paused: false },
+  { key: 'noura', name: 'Noura', ar: 'نورا', role: 'Writing',  state: 'writing',  done: 7, tokens: 24000, cents: 76,  planet: 'terra',     paused: false },
+  { key: 'sahil', name: 'Sahil', ar: 'ساحل', role: 'Review',   state: 'idle',     done: 3, tokens: 12000, cents: 42,  planet: 'lunar',     paused: false },
+];
+var CAP = 1000;
+function totals() { return bots.reduce(function (v, b) { return { done: v.done + b.done, tokens: v.tokens + b.tokens, cents: v.cents + b.cents }; }, { done: 0, tokens: 0, cents: 0 }); }
+var YEST = { done: 20, tokens: 118000, cents: 410 };
+var HIST = { done: [12, 16, 13, 19, 17, 20], cents: [380, 395, 390, 421, 405, 410], tokens: [91000, 98000, 94000, 115000, 106000, 118000] };
+
+var taskNo = 131; // #132 is permanently Mira's PR task — digest numbering skips it
+var pendingPR = { num: 47, state: 'pending' }; // 'pending' | 'open' | 'closed'
+var feed = [
+  { bot: 'mira',  what: { en: 'asked to open PR #47', ar: 'طلبت فتح PR #47' }, detail: { en: 'review-notes → main · +184 −12', ar: 'review-notes → main · +184 −12' }, t: '14:02', kind: 'wait' },
+  { bot: 'noura', what: { en: 'wrote weekly digest draft', ar: 'كتبت مسودة الملخص الأسبوعي' }, detail: { en: 'task #131 · 1,840 tokens', ar: 'المهمة #131 · 1,840 توكن' }, t: '13:47', kind: 'ok' },
+  { bot: 'atlas', what: { en: 'thinking over 4 sources for a summary', ar: 'يفكّر في 4 مصادر لملخص' }, detail: { en: 'task #131 · since 13:30', ar: 'المهمة #131 · منذ 13:30' }, t: '13:30', kind: 'ok' },
+  { bot: 'sahil', what: { en: 'finished review of PR #44', ar: 'أنهى مراجعة PR #44' }, detail: { en: 'merged this morning', ar: 'دُمج هذا الصباح' }, t: '11:12', kind: 'ok' },
+];
+
+/* ================= sky geometry ================= */
+var CX = 430, CY = 215;
+var ORBITS = [
+  { rx: 165, ry: 90,  a: 218 },
+  { rx: 260, ry: 125, a: 326 },
+  { rx: 350, ry: 159, a: 163 },
+  { rx: 407, ry: 188, a: 39 },
+];
+var TILT = -12 * Math.PI / 180;
+function orbitPoint(o, deg) {
+  var a = deg * Math.PI / 180;
+  var x = o.rx * Math.cos(a), y = o.ry * Math.sin(a);
+  return { x: CX + x * Math.cos(TILT) - y * Math.sin(TILT), y: CY + x * Math.sin(TILT) + y * Math.cos(TILT) };
+}
+var PLANET_POS = ORBITS.map(function (o) { return orbitPoint(o, o.a); });
+var PLANET_R = [19, 22, 17, 18];
+
+/* ================= build the sky svg ================= */
+function buildSky() {
+  R = mulberry(20261218); // same sky every rebuild — never re-randomize
+  var svg = document.getElementById('sky-svg');
+  svg.textContent = '';
+  var defs = S('defs', {}, svg);
+
+  // aurora wash + dust gradients
+  var au1 = S('radialGradient', { id: 'aur1', cx: '30%', cy: '20%', r: '55%' }, defs);
+  S('stop', { offset: '0', 'class': 'st-aur1a' }, au1); S('stop', { offset: '1', 'class': 'st-aur1b' }, au1);
+  var au2 = S('radialGradient', { id: 'aur2', cx: '78%', cy: '78%', r: '50%' }, defs);
+  S('stop', { offset: '0', 'class': 'st-aur2a' }, au2); S('stop', { offset: '1', 'class': 'st-aur2b' }, au2);
+  // sun core gradient — warm centre
+  var sc = S('radialGradient', { id: 'sunCore', cx: '42%', cy: '38%', r: '70%' }, defs);
+  S('stop', { offset: '0', 'class': 'st-sunHi' }, sc);
+  S('stop', { offset: '0.62', 'class': 'st-sunMid' }, sc);
+  S('stop', { offset: '1', 'class': 'st-sunEdge' }, sc);
+  // broad warm corona behind the sun (r ≈ 155)
+  var glow = S('radialGradient', { id: 'sunGlow', cx: '50%', cy: '50%', r: '50%' }, defs);
+  S('stop', { offset: '0', 'class': 'st-glowA' }, glow);
+  S('stop', { offset: '0.45', 'class': 'st-glowB' }, glow);
+  S('stop', { offset: '1', 'class': 'st-glowC' }, glow);
+  // halo
+  var halo = S('radialGradient', { id: 'sunHalo', cx: '50%', cy: '50%', r: '50%' }, defs);
+  S('stop', { offset: '0', 'class': 'st-haloA' }, halo);
+  S('stop', { offset: '0.55', 'class': 'st-haloB' }, halo);
+  S('stop', { offset: '1', 'class': 'st-haloC' }, halo);
+  // per-planet shading gradients — focal point toward the sun
+  bots.forEach(function (b, i) {
+    var p = PLANET_POS[i];
+    var dx = CX - p.x, dy = CY - p.y, d = Math.hypot(dx, dy) || 1;
+    var g = S('radialGradient', { id: 'pg' + i, cx: 0.5 + dx / d * 0.4, cy: 0.5 + dy / d * 0.4, r: '78%' }, defs);
+    var c = PLANET[b.planet];
+    S('stop', { offset: '0', 'stop-color': c.hi }, g);
+    S('stop', { offset: '0.3', 'stop-color': c.base }, g);
+    S('stop', { offset: '0.62', 'stop-color': c.mid }, g);
+    S('stop', { offset: '1', 'stop-color': c.dark }, g);
+    var atmo = S('radialGradient', { id: 'pa' + i, cx: 0.5 + dx / d * 0.5, cy: 0.5 + dy / d * 0.5, r: '50%' }, defs);
+    S('stop', { offset: '0.7', 'stop-color': c.hi, 'stop-opacity': 0 }, atmo);
+    S('stop', { offset: '1', 'stop-color': c.hi, 'stop-opacity': 0.5 }, atmo);
+    S('clipPath', { id: 'pc' + i }, defs).appendChild(S('circle', { cx: 0, cy: 0, r: PLANET_R[i] }));
+  });
+
+  // aurora wash
+  S('rect', { x: 0, y: 0, width: 860, height: 430, fill: 'url(#aur1)' }, svg);
+  S('rect', { x: 0, y: 0, width: 860, height: 430, fill: 'url(#aur2)' }, svg);
+
+  // stars — field stars + seeded micro-dust denser toward the core
+  var stars = S('g', { 'class': 'stars' }, svg);
+  for (var i = 0; i < 150; i++) {
+    S('circle', {
+      cx: (R() * 860).toFixed(1), cy: (R() * 430).toFixed(1),
+      r: (0.35 + R() * 0.85).toFixed(2),
+      'class': 'st-star', 'fill-opacity': (0.2 + R() * 0.65).toFixed(2)
+    }, stars);
+  }
+  // micro stardust — few paths, ~1500 grains, density ~ 1/r from the sun
+  var dustBuckets = [[], [], []]; // opacity tiers
+  for (var di = 0; di < 1500; di++) {
+    var ang = R() * Math.PI * 2;
+    var rad = 60 + Math.pow(R(), 1.7) * 390; // denser toward the sun
+    var dx2 = CX + Math.cos(ang) * rad * 1.15, dy2 = CY + Math.sin(ang) * rad * 0.62;
+    if (dx2 < 4 || dx2 > 856 || dy2 < 4 || dy2 > 426) continue;
+    dustBuckets[di % 3].push('M' + dx2.toFixed(1) + ' ' + dy2.toFixed(1) + ' l0.35 0.15');
+  }
+  var dustOp = [0.25, 0.42, 0.6], dustW = [0.5, 0.65, 0.85];
+  dustBuckets.forEach(function (segs, bi) {
+    S('path', { d: segs.join(' '), fill: 'none', stroke: 'var(--sky-star)',
+      'stroke-width': dustW[bi], 'stroke-linecap': 'round', 'stroke-opacity': dustOp[bi] }, stars);
+  });
+  // a few bright four-point stars
+  [[96, 52], [742, 60], [812, 330], [140, 388], [505, 36], [330, 402]].forEach(function (p) {
+    var s = 2.4 + R() * 2;
+    S('path', {
+      d: 'M0 -1 Q.075 -.075 1 0 Q.075 .075 0 1 Q-.075 .075 -1 0 Q-.075 -.075 0 -1Z',
+      transform: 'translate(' + p[0] + ' ' + p[1] + ') scale(' + (s * 1.85) + ')',
+      'class': 'st-star'
+    }, stars);
+  });
+  // constellation threads to the edges
+  var threads = S('g', { 'class': 'threads' }, svg);
+  [[{ x: 30, y: 66 }, { x: 105, y: 96 }, { x: 168, y: 70 }, { x: 214, y: 112 }],
+   [{ x: 690, y: 396 }, { x: 748, y: 358 }, { x: 826, y: 388 }]].forEach(function (pts) {
+    var d = 'M' + pts.map(function (p) { return p.x + ' ' + p.y; }).join(' L ');
+    S('path', { d: d, 'class': 'st-thread' }, threads);
+    pts.forEach(function (p) { S('circle', { cx: p.x, cy: p.y, r: 1.4, 'class': 'st-star' }, threads); });
+  });
+
+  // orbit lines + particle dust riding them
+  var orbitsG = S('g', { 'class': 'orbits' }, svg);
+  ORBITS.forEach(function (o) {
+    S('ellipse', { cx: CX, cy: CY, rx: o.rx, ry: o.ry, 'class': 'st-orbit', transform: 'rotate(-12 ' + CX + ' ' + CY + ')' }, orbitsG);
+    for (var j = 0; j < 52; j++) {
+      var p = orbitPoint(o, R() * 360);
+      var jit = (R() - 0.5) * 10;
+      p.x += jit * 0.6; p.y += jit * 0.45;
+      S('circle', { cx: p.x.toFixed(1), cy: p.y.toFixed(1), r: (0.4 + R() * 0.7).toFixed(2), 'class': 'st-dust', 'fill-opacity': (0.25 + R() * 0.4).toFixed(2) }, orbitsG);
+    }
+  });
+  // slow glints riding two orbit paths (index 0 and 2)
+  var glints = S('g', { 'class': 'glints' }, svg);
+  [[0, 14, 0], [2, 19, -6.5]].forEach(function (cfg) {
+    var o = ORBITS[cfg[0]];
+    var ge = S('ellipse', { cx: CX, cy: CY, rx: o.rx, ry: o.ry, 'class': 'st-glint', transform: 'rotate(-12 ' + CX + ' ' + CY + ')' }, glints);
+    ge.style.setProperty('--plen', ge.getTotalLength().toFixed(1));
+    ge.style.setProperty('--gdur', cfg[1] + 's');
+    if (cfg[2]) ge.style.animationDelay = cfg[2] + 's';
+  });
+
+  // the sun — luminous engraved gold, broad corona, 100+ rays
+  var sun = S('g', { 'class': 'sun' }, svg);
+  S('circle', { cx: CX, cy: CY, r: 155, fill: 'url(#sunGlow)', 'class': 'sun-glow-c' }, sun);
+  S('circle', { cx: CX, cy: CY, r: 84, fill: 'url(#sunHalo)' }, sun);
+  var rays = S('g', { 'class': 'rays' }, sun);
+  for (var ri = 0; ri < 124; ri++) {
+    var ang = (ri / 124) * Math.PI * 2 + (R() - 0.5) * 0.02;
+    var long = (ri % 4 === 0);
+    var len = long ? 24 + R() * 14 : 7 + R() * 12;
+    var x1 = CX + Math.cos(ang) * 46, y1 = CY + Math.sin(ang) * 46;
+    var x2 = CX + Math.cos(ang) * (46 + len), y2 = CY + Math.sin(ang) * (46 + len);
+    S('line', { x1: x1.toFixed(1), y1: y1.toFixed(1), x2: x2.toFixed(1), y2: y2.toFixed(1),
+      'class': 'st-ray', 'stroke-width': long ? 1 : 0.6, 'stroke-opacity': (0.5 + R() * 0.5).toFixed(2) }, rays);
+  }
+  S('circle', { cx: CX, cy: CY, r: 44, fill: 'url(#sunCore)' }, sun);
+  S('circle', { cx: CX, cy: CY, r: 44.4, 'class': 'st-sunRim' }, sun);
+  S('circle', { cx: CX, cy: CY, r: 44.6, fill: 'none', 'class': 'st-corona' }, sun);
+  S('circle', { cx: CX, cy: CY, r: 50.5, fill: 'none', 'class': 'st-corona2' }, sun);
+  var youT = S('text', { x: CX, y: CY + 104, 'text-anchor': 'middle', 'class': 'st-you', 'data-i-you': '1' }, svg);
+  youT.textContent = T('you');
+  // engraved latitude arcs inside the disc
+  var clipSun = S('clipPath', { id: 'clipSun' }, defs);
+  clipSun.appendChild(S('circle', { cx: CX, cy: CY, r: 44 }));
+  var hatch = S('g', { 'clip-path': 'url(#clipSun)', 'class': 'sun-hatch' }, svg);
+  for (var hi = 0; hi < 9; hi++) {
+    var yy = CY - 34 + hi * 8.5;
+    var half = Math.sqrt(Math.max(0, 44 * 44 - (yy - CY) * (yy - CY)));
+    S('path', {
+      d: 'M' + (CX - half) + ' ' + yy + ' Q' + CX + ' ' + (yy + 5 + hi) + ' ' + (CX + half) + ' ' + yy,
+      'class': 'st-hatch'
+    }, hatch);
+  }
+  // stipple shade on the far side
+  for (var si = 0; si < 70; si++) {
+    var sa = R() * Math.PI * 2, sr = Math.sqrt(R()) * 41;
+    var sx = CX + Math.cos(sa) * sr, sy = CY + Math.sin(sa) * sr;
+    var shade = (sx - CX) / 44 * 0.5 + (sy - CY) / 44 * 0.55 + 0.5; // lower-right dense
+    if (R() < shade * 0.85)
+      S('circle', { cx: sx.toFixed(1), cy: sy.toFixed(1), r: (0.5 + R() * 0.7).toFixed(2), 'class': 'st-stipple', 'clip-path': 'url(#clipSun)' }, hatch);
+  }
+
+  // planets
+  var planetsG = S('g', { 'class': 'planets' }, svg);
+  bots.forEach(function (b, i) {
+    var p = PLANET_POS[i], r = PLANET_R[i], c = PLANET[b.planet];
+    var g = S('g', { 'class': 'planet', 'data-bot': b.key, 'data-state': b.state, transform: 'translate(' + p.x + ' ' + p.y + ')' }, planetsG);
+    // approval halo (steady, only when waiting)
+    S('circle', { cx: 0, cy: 0, r: r + 9, 'class': 'p-need' }, g);
+    // mira: saturn ring — far arc first, front arc after the sphere
+    if (b.planet === 'apricot') {
+      S('path', { d: 'M' + (-r * 2.05) + ' 0 A' + r * 2.05 + ' ' + r * 0.5 + ' 0 0 1 ' + r * 2.05 + ' 0',
+        'class': 'p-ring', transform: 'rotate(-18)' }, g);
+    }
+    S('circle', { cx: 0, cy: 0, r: r, fill: 'url(#pg' + i + ')' }, g);
+    // atmosphere lit toward sun
+    S('circle', { cx: 0, cy: 0, r: r, fill: 'url(#pa' + i + ')', opacity: 0.5 }, g);
+    // subtle rim arc on the sun-facing limb
+    var ldx = CX - p.x, ldy = CY - p.y, ld = Math.hypot(ldx, ldy) || 1;
+    var la = Math.atan2(ldy / ld, ldx / ld);
+    var aA = la - 0.9, aB = la + 0.9;
+    S('path', {
+      d: 'M' + (Math.cos(aA) * (r - .4)).toFixed(1) + ' ' + (Math.sin(aA) * (r - .4)).toFixed(1) +
+         ' A' + (r - .4) + ' ' + (r - .4) + ' 0 0 1 ' + (Math.cos(aB) * (r - .4)).toFixed(1) + ' ' + (Math.sin(aB) * (r - .4)).toFixed(1),
+      fill: 'none', stroke: c.hi, 'stroke-width': 1, 'stroke-opacity': .75, 'stroke-linecap': 'round'
+    }, g);
+    // engraved latitude hatching clipped to the sphere
+    var hg = S('g', { 'clip-path': 'url(#pc' + i + ')' }, g);
+    for (var k = 0; k < 5; k++) {
+      var yy = -r + 3 + k * (r * 0.42);
+      S('ellipse', { cx: 0, cy: yy, rx: r * 1.15, ry: r * 0.5, 'class': 'st-planet-hatch' }, hg);
+    }
+    // stipple, denser on the far side from the sun
+    var dxs = CX - p.x, dys = CY - p.y, ds = Math.hypot(dxs, dys) || 1;
+    for (var q = 0; q < 46; q++) {
+      var pa = R() * Math.PI * 2, pr = Math.sqrt(R()) * (r - 1.2);
+      var px = Math.cos(pa) * pr, py = Math.sin(pa) * pr;
+      var toward = (px * -dxs / ds + py * -dys / ds) / r; // >0 away from sun
+      if (R() < 0.35 + toward * 0.55)
+        S('circle', { cx: px.toFixed(1), cy: py.toFixed(1), r: (0.35 + R() * 0.5).toFixed(2), 'class': 'st-planet-dot' }, hg);
+    }
+    if (b.planet === 'apricot') {
+      S('path', { d: 'M' + (-r * 2.05) + ' 0 A' + r * 2.05 + ' ' + r * 0.5 + ' 0 0 0 ' + r * 2.05 + ' 0',
+        'class': 'p-ring front', transform: 'rotate(-18)' }, g);
+    }
+    // growth pips — one engraved dot per completed task (capped at 12)
+    var pips = Math.min(b.done, 12);
+    var pg = S('g', { 'class': 'pips' }, g);
+    for (var pi = 0; pi < pips; pi++) {
+      var pang = Math.PI + (pi / Math.max(pips - 1, 1)) * Math.PI; // lower half arc
+      S('circle', { cx: (Math.cos(pang) * (r + 7)).toFixed(1), cy: (Math.sin(pang) * (r + 7)).toFixed(1), r: 1.3, 'class': 'st-pip' }, pg);
+    }
+    // ambient per-state cues — visibility gated by data-state in CSS
+    var amb = S('g', { 'class': 'amb' }, g);
+    var trio = S('g', { 'class': 'amb-think' }, amb);
+    S('circle', { cx: 0, cy: 0, r: 35, fill: 'none' }, trio); // centers the fill-box on the planet
+    [0, 2.1, 4.2].forEach(function (aa, j) {
+      S('circle', { cx: (Math.cos(aa) * (r + 13)).toFixed(1), cy: (Math.sin(aa) * (r + 13)).toFixed(1), r: [2.2, 1.4, 1.8][j], 'class': 'sat-dot' }, trio);
+    });
+    S('line', { x1: -r - 3, y1: -r, x2: r + 3, y2: -r, 'class': 'amb-scan', style: '--pr:' + r }, amb);
+    [0, 1, 2].forEach(function (j) {
+      S('line', { x1: (-r * 0.7), y1: r + 7 + j * 5, x2: (-r * 0.7 + 13 + j * 3), y2: r + 7 + j * 5, 'class': 'amb-write', style: 'animation-delay:' + (j * 0.55) + 's' }, amb);
+    });
+    S('path', { d: 'M' + (r * 0.5).toFixed(1) + ' ' + (-r - 12) + ' l3.2 3.6 l6.4 -7', 'class': 'amb-tick' }, amb);
+  });
+  // fx layer — event cues drawn in viewBox coordinates, on top of art
+  S('g', { id: 'fx-layer' }, svg);
+  return svg;
+}
+
+/* ================= labels over the scene ================= */
+var LABEL_ABOVE = { noura: true, sahil: true };
+function buildLabels() {
+  var box = document.getElementById('scene-labels');
+  box.textContent = '';
+  bots.forEach(function (b, i) {
+    var p = orbitPoint(ORBITS[i], ORBITS[i].a); // fixed home position — labels never chase drift
+    var r = PLANET_R[i];
+    var btn = el('button', 'blabel' + (LABEL_ABOVE[b.key] ? ' above' : ''));
+    btn.type = 'button';
+    btn.dataset.bot = b.key;
+    btn.style.left = (p.x / 860 * 100) + '%';
+    var gap = r + (b.key === 'atlas' ? 23 : 14); // atlas: clear the thinking-bead orbit (r+13+)
+    btn.style.top = LABEL_ABOVE[b.key]
+      ? 'calc(' + (p.y / 430 * 100) + '% - ' + gap + 'px)'
+      : 'calc(' + (p.y / 430 * 100) + '% + ' + gap + 'px)';
+    btn.setAttribute('aria-label', botName(b) + ' — ' + T('r_' + b.role));
+    var nm = el('span', 'bname', botName(b));
+    var st = el('span', 'bstate');
+    st.appendChild(el('i'));
+    st.appendChild(el('span', null, stateText(b)));
+    btn.appendChild(nm);
+    btn.appendChild(st);
+    btn.addEventListener('click', function () { selectBot(b.key); showView('view-focus'); });
+    box.appendChild(btn);
+  });
+  // compact key for narrow screens (two-column name + state)
+  var key = document.getElementById('scene-key');
+  key.textContent = '';
+  bots.forEach(function (b) {
+    var row = el('button', 'krow');
+    row.type = 'button';
+    row.dataset.bot = b.key;
+    var dot = el('span', 'pdot'); dot.style.background = planetDotBG(b);
+    row.appendChild(dot);
+    row.appendChild(el('b', null, botName(b)));
+    row.appendChild(el('small', null, stateText(b)));
+    row.addEventListener('click', function () { selectBot(b.key); showView('view-focus'); });
+    key.appendChild(row);
+  });
+}
+// the planets themselves are also hit targets
+document.getElementById('sky-svg').addEventListener('click', function (e) {
+  var g = e.target.closest && e.target.closest('.planet');
+  if (g && g.dataset.bot) { selectBot(g.dataset.bot); showView('view-focus'); }
+});
+
+/* ================= ambient drift — bounded wandering on the real orbits ================= */
+var DRIFT_RANGES = [9, 4, 3.6, 3.1];  // degrees of orbit-angle swing per planet
+var DRIFT_PERIODS = [13, 21, 16, 19]; // seconds per wander cycle
+var drift = { clk: [2.1, 7.4, 4.8, 11.3], amp: [0, 0, 0, 0], bump: [null, null, null, null], last: 0, alive: false };
+var hoverKey = null, focusKey = null, skyVisible = true;
+var planetGs = [];
+function cachePlanets() { planetGs = Array.prototype.slice.call(document.querySelectorAll('#sky-svg .planet')); }
+
+function skyInView() { return document.getElementById('view-sky').classList.contains('active') && skyVisible; }
+function modalOpen() { return document.getElementById('dlg-review').open; }
+function syncScenePause() {
+  var paused = !moving() || document.hidden || !skyInView() || modalOpen() || seqBusy;
+  document.querySelector('.scene').classList.toggle('sky-paused', paused);
+  if (!paused) driftWake();
+}
+function driftWake() {
+  if (!drift.alive) { drift.alive = true; requestAnimationFrame(driftTick); }
+}
+// freeze the drift while pointing at a body or its label — targets stay usable
+document.querySelector('.scene').addEventListener('pointerover', function (e) {
+  var t = e.target.closest && e.target.closest('.planet,.blabel');
+  hoverKey = t ? t.dataset.bot : null;
+});
+document.querySelector('.scene').addEventListener('pointerout', function (e) {
+  var t = e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('.planet,.blabel');
+  if (!t) hoverKey = null;
+});
+document.querySelector('.scene').addEventListener('focusin', function (e) {
+  var t = e.target.closest && e.target.closest('.blabel,.krow');
+  focusKey = t ? t.dataset.bot : null;
+});
+document.querySelector('.scene').addEventListener('focusout', function () { focusKey = null; });
+if (window.IntersectionObserver) {
+  new IntersectionObserver(function (en) { skyVisible = en[0].isIntersecting; syncScenePause(); }).observe(document.querySelector('.scene'));
+}
+
+function bumpAt(i, now) {
+  var b = drift.bump[i];
+  if (!b) return { x: 0, y: 0, s: 1 };
+  var k = (now - b.t0) / b.dur;
+  if (k >= 1) { drift.bump[i] = null; return { x: 0, y: 0, s: 1 }; }
+  var e = Math.sin(Math.min(1, k) * Math.PI); // single finite expansion, in and out
+  var p = PLANET_POS[i], dx = CX - p.x, dy = CY - p.y, d = Math.hypot(dx, dy) || 1;
+  return { x: dx / d * 5 * e, y: dy / d * 5 * e, s: 1 + 0.05 * e };
+}
+function driftTick(now) {
+  var on = moving() && !document.hidden && skyInView() && !modalOpen();
+  if (!on) {
+    // park instantly at home — no frames scheduled while the scene is paused
+    if (drift.amp.some(function (a) { return a !== 0; }) || drift.bump.some(function (b) { return !!b; })) {
+      drift.amp = [0, 0, 0, 0]; drift.bump = [null, null, null, null];
+      bots.forEach(function (b, i) {
+        var h = orbitPoint(ORBITS[i], ORBITS[i].a);
+        PLANET_POS[i] = h;
+        var g = planetGs[i];
+        if (g) g.setAttribute('transform', 'translate(' + h.x + ' ' + h.y + ')');
+      });
+    }
+    drift.alive = false;
+    return;
+  }
+  requestAnimationFrame(driftTick);
+  if (now - drift.last < 33) return;              // ~30fps ceiling
+  var dt = Math.min(80, now - drift.last) / 1000; drift.last = now;
+  bots.forEach(function (b, i) {
+    var held = seqBusy || hoverKey === b.key || focusKey === b.key;          // freeze in place
+    var anchored = b.paused || b.state === 'approval';                       // settle to home
+    var free = !held && !anchored;
+    var active = ['reading', 'thinking', 'writing', 'running', 'handoff'].indexOf(b.state) >= 0;
+    var target = free ? (active ? 1 : 0.45) : 0;
+    if (free) drift.clk[i] += dt;
+    if (!held) drift.amp[i] += (target - drift.amp[i]) * Math.min(1, dt * 2.2);
+    var o = ORBITS[i];
+    var p = orbitPoint(o, o.a + DRIFT_RANGES[i] * drift.amp[i] * Math.sin(drift.clk[i] / DRIFT_PERIODS[i] * Math.PI * 2));
+    var bu = bumpAt(i, now);
+    PLANET_POS[i] = { x: p.x + bu.x, y: p.y + bu.y };
+    var g = planetGs[i];
+    if (g) g.setAttribute('transform', 'translate(' + PLANET_POS[i].x.toFixed(2) + ' ' + PLANET_POS[i].y.toFixed(2) + ') scale(' + bu.s.toFixed(3) + ')');
+  });
+}
+driftWake(); // starts the loop only while the scene can actually move
+function botName(b) { return LANG === 'ar' ? b.ar : b.name; }
+function stateText(b) { return b.paused ? T('st_paused') : T('st_' + b.state); }
+function stateClass(b) {
+  if (b.paused || b.state === 'idle' || b.state === 'offline') return 'off';
+  if (b.state === 'approval') return 'wait';
+  return 'on';
+}
+function planetDotBG(b) {
+  var c = PLANET[b.planet];
+  return 'radial-gradient(circle at 33% 28%, ' + c.hi + ' 0%, ' + c.base + ' 52%, ' + c.dark + ' 100%)';
+}
+
+function refreshSkyState() {
+  bots.forEach(function (b) {
+    var g = document.querySelector('.planet[data-bot="' + b.key + '"]');
+    if (g) {
+      g.setAttribute('data-state', b.paused ? 'paused' : b.state);
+      g.setAttribute('aria-label', botName(b) + ' — ' + T('r_' + b.role) + ' — ' + stateText(b));
+    }
+    var lb = document.querySelector('.blabel[data-bot="' + b.key + '"]');
+    if (lb) {
+      var stEl = lb.querySelector('.bstate');
+      stEl.className = 'bstate ' + stateClass(b);
+      stEl.lastElementChild.textContent = stateText(b);
+      lb.setAttribute('aria-label', botName(b) + ' — ' + T('r_' + b.role) + ' — ' + stateText(b));
+    }
+    var kr = document.querySelector('.scene-key .krow[data-bot="' + b.key + '"] small');
+    if (kr) kr.textContent = stateText(b);
+    var rb = document.querySelector('.roster [data-bot="' + b.key + '"] small i');
+    if (rb) rb.className = stateClass(b);
+    // growth pips may have grown
+    var pg = g && g.querySelector('.pips');
+    if (pg) {
+      pg.textContent = '';
+      var r = PLANET_R[bots.indexOf(b)];
+      var pips = Math.min(b.done, 12);
+      for (var pi = 0; pi < pips; pi++) {
+        var pang = Math.PI + (pi / Math.max(pips - 1, 1)) * Math.PI;
+        S('circle', { cx: (Math.cos(pang) * (r + 7)).toFixed(1), cy: (Math.sin(pang) * (r + 7)).toFixed(1), r: 1.3, 'class': 'st-pip' }, pg);
+      }
+    }
+  });
+}
+
+/* ================= status line + feed + needs ================= */
+function refreshStatus() {
+  var working = bots.filter(function (b) { return !b.paused && ['reading', 'writing', 'thinking', 'running', 'handoff'].indexOf(b.state) >= 0; }).length;
+  var awaiting = bots.filter(function (b) { return b.state === 'approval' && !b.paused; }).length;
+  var parts = [];
+  if (working) parts.push(LANG === 'ar' ? T('working') + ': ' + working : working + ' ' + T('working'));
+  if (awaiting) parts.push(LANG === 'ar' ? T('awaiting') + ': ' + awaiting : awaiting + ' ' + T('awaiting'));
+  if (!parts.length) parts.push(T('resting'));
+  var txt = parts.join(' · ');
+  document.getElementById('team-status').textContent = txt;
+  document.getElementById('focus-sub').textContent = txt;
+  document.getElementById('usage-sub').textContent = txt;
+  document.getElementById('gh-sub').textContent = txt;
+}
+
+function renderNeeds() {
+  var slot = document.getElementById('needs-slot');
+  slot.textContent = '';
+  var awaiting = bots.find(function (b) { return b.state === 'approval' && !b.paused; });
+  if (!awaiting || pendingPR.state !== 'pending') {
+    slot.appendChild(el('p', 'feed-empty', T('nothingNeeds')));
+    return;
+  }
+  var card = el('div', 'need-card');
+  var who = el('div', 'who');
+  var dot = el('span', 'pdot'); dot.style.background = planetDotBG(awaiting);
+  who.appendChild(dot);
+  who.appendChild(el('span', null, T('needFrom')));
+  card.appendChild(who);
+  card.appendChild(el('p', null, T('needsBody')));
+  card.appendChild(el('code', 'need-code', 'mira/review-notes → main · +184 −12'));
+  card.appendChild(el('p', 'need-note', T('needsNote')));
+  var btn = el('button', 'review-btn', T('review'));
+  btn.type = 'button';
+  btn.addEventListener('click', openReview);
+  card.appendChild(btn);
+  slot.appendChild(card);
+}
+
+function renderFeed() {
+  var list = document.getElementById('feed-list');
+  list.textContent = '';
+  feed.slice(0, 4).forEach(function (f) {
+    var row = el('button', 'act-row');
+    var b = bots.find(function (x) { return x.key === f.bot; });
+    if (b) {
+      row.type = 'button';
+      row.setAttribute('aria-label', botName(b) + ' — ' + (f.what[LANG] || f.what.en) + ' — ' + T('focus'));
+      row.addEventListener('click', function () { selectBot(b.key); showView('view-focus'); });
+    }
+    var dot = el('span', 'pdot');
+    dot.style.background = b ? planetDotBG(b) : 'var(--muted)';
+    row.appendChild(dot);
+    var w = el('span', 'what');
+    if (b) { w.appendChild(el('b', null, botName(b))); w.appendChild(document.createTextNode(' ')); }
+    w.appendChild(document.createTextNode(f.what[LANG] || f.what.en));
+    if (f.detail) w.appendChild(el('small', null, f.detail[LANG] || f.detail.en));
+    row.appendChild(w);
+    row.appendChild(el('span', 't', f.t));
+    list.appendChild(row);
+  });
+}
+
+function pushFeed(botKey, what, detail) {
+  feed.unshift({ bot: botKey, what: what, detail: detail || null, t: T('now'), kind: 'ok' });
+  if (feed.length > 8) feed.pop();
+  renderFeed();
+}
+
+/* ================= workflow tracker — logical flow progress ================= */
+// keep keyboard focus on the rebuilt equivalent element (no scroll jump)
+function focusedFkey(container) {
+  var ae = document.activeElement;
+  return ae && ae.dataset && container.contains(ae) ? ae.dataset.fkey || null : null;
+}
+function restoreFkey(container, fkey) {
+  if (!fkey) return;
+  var n = container.querySelector('[data-fkey="' + fkey + '"]');
+  if (n) n.focus({ preventScroll: true });
+}
+var FLOW = [
+  { bot: 'atlas', stage: 'wfResearch' },
+  { bot: 'noura', stage: 'wfWrite' },
+  { bot: 'sahil', stage: 'wfReview' },
+];
+var flowDone = 0, flowId = taskNo, flowActive = false, flowHold = false;
+function renderWorkflow() {
+  var sec = document.getElementById('workflow');
+  if (!sec) return;
+  sec.setAttribute('aria-label', T('wfAria'));
+  document.getElementById('wf-title').textContent = T('wfTitle');
+  document.getElementById('wf-meta').textContent = '#' + flowId + ' · ' + flowDone + '/3';
+  var box = document.getElementById('wf-steps');
+  var wfFocus = focusedFkey(box);
+  box.textContent = '';
+  var track = el('div', 'wf-line');
+  track.appendChild(el('i', null, null));
+  track.firstElementChild.style.width = (flowDone / 3 * 100) + '%';
+  box.appendChild(track);
+  FLOW.forEach(function (st, i) {
+    var b = bots[botIdx(st.bot)];
+    var halted = flowHold && b.paused && i === flowDone;
+    var cls = 'wf-step' + (i < flowDone ? ' done' : (flowActive && i === flowDone ? (halted ? ' cur halt' : ' cur') : ''));
+    var node = el('button', cls);
+    node.type = 'button';
+    node.dataset.fkey = 'wf-' + st.bot;
+    node.setAttribute('aria-label', botName(b) + ' — ' + T(st.stage) + (i < flowDone ? ' — ' + T('st_completed') : halted ? ' — ' + T('wfPaused') : flowActive && i === flowDone ? ' — ' + T('working') : ''));
+    var dot = el('span', 'pdot'); dot.style.background = planetDotBG(b);
+    node.appendChild(dot);
+    var tx = el('span', 'wf-tx');
+    tx.appendChild(el('b', null, botName(b)));
+    tx.appendChild(el('small', null, T(st.stage) + (halted ? ' · ' + T('wfPaused') : '')));
+    node.appendChild(tx);
+    if (i < flowDone) node.appendChild(el('span', 'wf-check', '✓'));
+    node.addEventListener('click', function () { selectBot(st.bot); showView('view-focus'); });
+    box.appendChild(node);
+  });
+  restoreFkey(box, wfFocus);
+}
+
+/* ================= analytics band ================= */
+function arcPath(cx, cy, r, a0, a1) {
+  var p = function (a) { return [cx + r * Math.cos(a), cy - r * Math.sin(a)]; };
+  var s = p(a0), e = p(a1);
+  return 'M' + s[0] + ' ' + s[1] + ' A' + r + ' ' + r + ' 0 ' + (a1 - a0 > Math.PI ? 1 : 0) + ' 1 ' + e[0] + ' ' + e[1];
+}
+function money(cents) { return '$' + (cents / 100).toFixed(2); }
+function num(n) { return n.toLocaleString('en-US'); }
+function signed(v, fmt) { return (v >= 0 ? '+' : '−') + fmt(Math.abs(v)); }
+
+// compact sparkline with subtle area fade + endpoint, from real history + today
+function sparkline(vals, cls) {
+  var s = S('svg', { viewBox: '0 0 72 22', width: '72', height: '20', 'aria-hidden': 'true', 'class': 'spark ' + cls });
+  var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+  var X = function (i) { return 3 + i * (66 / (vals.length - 1)); };
+  var Y = function (v) { return 19.5 - (v - lo) / (hi - lo || 1) * 15; };
+  var d = 'M' + vals.map(function (v, i) { return X(i).toFixed(1) + ' ' + Y(v).toFixed(1); }).join(' L ');
+  S('path', { d: d + ' L ' + X(vals.length - 1).toFixed(1) + ' 21.5 L 3 21.5 Z', 'class': 'sp-area' }, s);
+  S('path', { d: d, 'class': 'sp-line' }, s);
+  S('circle', { cx: X(vals.length - 1).toFixed(1), cy: Y(vals[vals.length - 1]).toFixed(1), r: 2.1, 'class': 'sp-dot' }, s);
+  return s;
+}
+var usageMetric = 'tasks'; // 'tasks' | 'tokens' — primary Usage chart series
+
+function bandCell(target, metric) {
+  var c = el('button', 'cell cell-btn');
+  c.type = 'button';
+  c.addEventListener('click', function () {
+    if (metric) usageMetric = metric;
+    showView(target);
+  });
+  return c;
+}
+function renderBand() {
+  var band = document.getElementById('band');
+  var bandFocus = focusedFkey(band);
+  band.textContent = '';
+  var t = totals();
+
+  var c1 = bandCell('view-usage', 'tasks');
+  c1.dataset.fkey = 'cell-1';
+  c1.title = T('sameTime') + ' — ' + T('openUsage');
+  c1.setAttribute('aria-label', T('completed') + ': ' + t.done + ' · ' + signed(t.done - YEST.done, num) + ' ' + T('vsYesterday'));
+  c1.appendChild(el('span', 'kpi-label', T('completed')));
+  c1.appendChild(el('span', 'kpi-num condensed', String(t.done)));
+  var d1 = el('span', 'kpi-delta');
+  d1.appendChild(el('span', 'up', signed(t.done - YEST.done, num)));
+  d1.appendChild(document.createTextNode(' ' + T('vsYesterday') + ' '));
+  d1.appendChild(sparkline(HIST.done.concat([t.done]), 'sp-gold'));
+  c1.appendChild(d1);
+  band.appendChild(c1);
+
+  var c2 = bandCell('view-usage', 'tokens');
+  c2.dataset.fkey = 'cell-2';
+  c2.title = T('sameTime') + ' — ' + T('openUsage');
+  c2.setAttribute('aria-label', T('tokens') + ': ' + num(t.tokens) + ' · ' + signed(t.tokens - YEST.tokens, num) + ' ' + T('vsYesterday'));
+  c2.appendChild(el('span', 'kpi-label', T('tokens')));
+  c2.appendChild(el('span', 'kpi-num condensed', num(t.tokens)));
+  var d2 = el('span', 'kpi-delta');
+  d2.appendChild(el('span', 'up', signed(t.tokens - YEST.tokens, num)));
+  d2.appendChild(document.createTextNode(' ' + T('vsYesterday') + ' '));
+  d2.appendChild(sparkline(HIST.tokens.concat([t.tokens]), 'sp-ok'));
+  c2.appendChild(d2);
+  band.appendChild(c2);
+
+  // cost arc gauge with ticks
+  var c3 = bandCell('view-usage', 'tasks');
+  c3.dataset.fkey = 'cell-3';
+  c3.title = T('openUsage');
+  c3.appendChild(el('span', 'kpi-label', T('cost')));
+  var wrap = el('div', 'cap-wrap');
+  var svg = S('svg', { viewBox: '0 0 96 56', width: '86', height: '50', 'aria-hidden': 'true' });
+  S('path', { d: arcPath(48, 52, 40, Math.PI, 0), 'class': 'g-track' }, svg);
+  for (var ti = 0; ti <= 10; ti++) {
+    var aa = Math.PI - (ti / 10) * Math.PI;
+    var r1 = 40, r2 = ti % 5 === 0 ? 34 : 37;
+    S('line', { x1: 48 + Math.cos(aa) * r1, y1: 52 - Math.sin(aa) * r1, x2: 48 + Math.cos(aa) * r2, y2: 52 - Math.sin(aa) * r2, 'class': 'g-tick' }, svg);
+  }
+  var frac = Math.min(1, t.cents / CAP);
+  S('path', { d: arcPath(48, 52, 40, Math.PI, Math.PI - frac * Math.PI), 'class': 'g-fill' }, svg);
+  wrap.appendChild(svg);
+  var note = el('span', 'cap-note');
+  var nb = el('b', null, money(t.cents) + ' / ' + money(CAP));
+  note.appendChild(nb);
+  note.appendChild(document.createTextNode(Math.round(t.cents / CAP * 100) + '% ' + T('capText')));
+  wrap.appendChild(note);
+  c3.appendChild(wrap);
+  band.appendChild(c3);
+
+  // 7-day sparkline — completed tasks
+  var c4 = bandCell('view-usage', 'tasks');
+  c4.dataset.fkey = 'cell-4';
+  c4.title = T('openUsage');
+  c4.appendChild(el('span', 'kpi-label', T('sevenDays')));
+  var days = HIST.done.concat([t.done]);
+  var max = Math.max.apply(null, days);
+  var sp = S('svg', { viewBox: '0 0 150 46', width: '150', height: '44', 'aria-hidden': 'true' });
+  days.forEach(function (v, i) {
+    var h = (v / max) * 34;
+    S('rect', { x: i * 22, y: 34 - h, width: 12, height: h, 'class': i === days.length - 1 ? 'g-bar today' : 'g-bar' }, sp);
+    var lab = S('text', { x: i * 22 + 6, y: 44, 'text-anchor': 'middle', 'class': 'g-bar-lab' }, sp);
+    lab.textContent = v;
+  });
+  c4.appendChild(sp);
+  band.appendChild(c4);
+
+  // github mini
+  var c5 = bandCell('view-github', null);
+  c5.dataset.fkey = 'cell-5';
+  c5.title = T('openGh');
+  c5.appendChild(el('span', 'kpi-label', 'GitHub'));
+  var gm = el('div', 'gh-mini');
+  var heat = el('span', 'heat');
+  var hs = S('svg', { viewBox: '0 0 84 84', width: '68', height: '68', 'aria-hidden': 'true' });
+  buildHeat(hs, 7, 7, 12, bandHeat);
+  heat.appendChild(hs);
+  gm.appendChild(heat);
+  var info = el('span', 'gh-repo');
+  info.appendChild(document.createTextNode('majarra/desktop'));
+  var prs = pendingPR.state === 'pending' ? T('prPending') : pendingPR.state === 'open' ? T('prOpen') : T('prClosed');
+  info.appendChild(el('small', null, 'PR #47 · ' + prs));
+  gm.appendChild(info);
+  c5.appendChild(gm);
+  band.appendChild(c5);
+  restoreFkey(band, bandFocus);
+}
+
+var heatR = mulberry(777);
+var ghHeat = [];
+for (var hi2 = 0; hi2 < 84; hi2++) ghHeat.push(heatLevel());
+var bandHeat = ghHeat.slice(-49); // last 7 weeks of the same 12-week sample
+function heatLevel() { var r = heatR(); return r < .3 ? 0 : r < .62 ? 1 : r < .85 ? 2 : r < .96 ? 3 : 4; }
+function buildHeat(svg, cols, rows, cell, levels) {
+  for (var x = 0; x < cols; x++)
+    for (var y = 0; y < rows; y++)
+      S('rect', { x: x * (cell + 1), y: y * (cell + 1), width: cell - 2, height: cell - 2, rx: 1.5, 'class': 'h-l' + levels[x * rows + y] }, svg);
+}
+
+/* ================= views ================= */
+var selected = 'atlas';
+function showView(id) {
+  document.querySelectorAll('.view').forEach(function (v) { v.classList.toggle('active', v.id === id); });
+  document.querySelectorAll('.dock button').forEach(function (b) {
+    b.setAttribute('aria-pressed', b.dataset.view === id ? 'true' : 'false');
+  });
+  if (id === 'view-focus') renderFocus();
+  if (id === 'view-usage') renderUsage();
+  if (id === 'view-github') renderGithub();
+  syncScenePause();
+  window.scrollTo({ top: 0, behavior: 'instant' }); // keep the masthead visible, esp. on mobile
+}
+document.querySelectorAll('.dock button').forEach(function (b) {
+  b.addEventListener('click', function () { showView(b.dataset.view); });
+});
+function selectBot(key) { selected = key; }
+
+/* ---------- focus ---------- */
+var LIVE = {
+  atlas: { en: ['> weighing 4 sources for task #131', '> cross-checking issue #88 coverage', '> ordering findings before the brief'], ar: ['> أوازن 4 مصادر للمهمة #131', '> أتحقق من تغطية القضية #88', '> أرتّب النتائج قبل الموجز'] },
+  mira:  { en: ['> diff mira/review-notes → main', '> +184 −12 across 3 files', '> waiting: PR #47 needs your approval'], ar: ['> مقارنة mira/review-notes → main', '> +184 −12 في 3 ملفات', '> بانتظار: PR #47 يحتاج موافقتك'] },
+  noura: { en: ['> drafting: weekly-digest.md', '> section 3 of 4 — team spend summary', '> task #131 brief from Atlas'], ar: ['> صياغة: weekly-digest.md', '> القسم 3 من 4 — ملخص إنفاق الفريق', '> موجز المهمة #131 من أطلس'] },
+  sahil: { en: ['> checklist: PR #44 approved ✓', '> next: spot-check digest when handed off'], ar: ['> قائمة: PR #44 اعتُمد ✓', '> التالي: تدقيق الملخص عند التسليم'] },
+};
+var LIVE_AFTER = {
+  open:    { en: '> PR #47 opened — watching for review comments', ar: '> فُتح PR #47 — أراقب تعليقات المراجعة' },
+  closed:  { en: '> PR #47 not opened — revising the branch', ar: '> لم يُفتح PR #47 — أعدّل الفرع' },
+};
+// what each digest bot's screen shows once its step in the current flow has landed
+var LIVE_DONE = {
+  atlas: { en: 'research complete — brief handed to Noura', ar: 'اكتمل البحث — سُلّم الموجز إلى نورا' },
+  noura: { en: 'draft complete — handed to Sahil for review', ar: 'اكتملت المسودة — سُلّمت إلى ساحل للمراجعة' },
+  sahil: { en: 'digest review complete — checked and approved', ar: 'اكتملت مراجعة الملخص — دُقّقت واعتُمدت' },
+};
+var THREADS = {
+  atlas: {
+    en: [{ src: 'task #131 · GitHub issue #88', p: 'gathering sources for the team digest' },
+         { src: 'Instructions you set', p: 'cite every source in the brief', check: true },
+         { src: 'Source · GitHub', p: 'issue #88 opened yesterday — digest coverage' }],
+    ar: [{ src: 'المهمة #131 · قضية GitHub رقم 88', p: 'يجمع المصادر لملخص الفريق' },
+         { src: 'تعليمات ضبطتها أنت', p: 'اذكر مصدر كل معلومة في الموجز', check: true },
+         { src: 'المصدر · GitHub', p: 'فُتحت القضية #88 أمس — تغطية الملخص' }],
+  },
+  mira: {
+    en: [{ src: 'task #132 · task queue', p: 'prepared branch mira/review-notes from your review notes' },
+         { src: 'Instructions you set', p: 'verify the IPC contract before opening a PR', check: true },
+         { src: 'Source · you, directly', p: 'you asked for this branch this morning' }],
+    ar: [{ src: 'المهمة #132 · قائمة المهام', p: 'جهّزت فرع mira/review-notes من ملاحظات مراجعتك' },
+         { src: 'تعليمات ضبطتها أنت', p: 'تحقق من عقد IPC قبل فتح أي طلب', check: true },
+         { src: 'المصدر · أنت، مباشرة', p: 'طلبت هذا الفرع صباح اليوم' }],
+  },
+  noura: {
+    en: [{ src: 'task #131 · brief from Atlas', p: 'drafting section 3 of 4 — team spend summary' },
+         { src: 'Instructions you set', p: 'plain language, no jargon in digests', check: true },
+         { src: 'Source · Atlas handoff', p: 'received the research brief an hour ago' }],
+    ar: [{ src: 'المهمة #131 · موجز من أطلس', p: 'تصوغ القسم 3 من 4 — ملخص إنفاق الفريق' },
+         { src: 'تعليمات ضبطتها أنت', p: 'لغة بسيطة بلا مصطلحات تقنية في الملخصات', check: true },
+         { src: 'المصدر · تسليم أطلس', p: 'استلمت موجز البحث قبل ساعة' }],
+  },
+  sahil: {
+    en: [{ src: 'review queue', p: 'finished PR #44; spot-checks the digest when handed off' },
+         { src: 'Instructions you set', p: 'check arithmetic before approving summaries', check: true },
+         { src: 'Source · schedule', p: 'daily digest check at 15:00' }],
+    ar: [{ src: 'قائمة المراجعة', p: 'أنهى PR #44؛ يدقّق الملخص عند التسليم' },
+         { src: 'تعليمات ضبطتها أنت', p: 'تحقق من الأرقام قبل اعتماد الملخصات', check: true },
+         { src: 'المصدر · الجدولة', p: 'تدقيق الملخص اليومي 15:00' }],
+  },
+};
+function renderFocus() {
+  var roster = document.getElementById('roster');
+  roster.textContent = '';
+  var h = el('h3', null, T('roster'));
+  h.style.cssText = 'margin:0 0 4px;font-family:var(--mono);font-size:11px;letter-spacing:.09em;color:var(--muted);font-weight:400';
+  roster.appendChild(h);
+  bots.forEach(function (b) {
+    var btn = el('button', 'bot');
+    btn.type = 'button';
+    btn.dataset.bot = b.key;
+    btn.setAttribute('aria-pressed', b.key === selected ? 'true' : 'false');
+    var dot = el('span', 'pdot'); dot.style.background = planetDotBG(b);
+    var info = el('span', 'binfo');
+    info.appendChild(el('b', null, botName(b)));
+    var sub = el('small');
+    var ii = el('i'); if (b.state === 'approval' && !b.paused) ii.className = 'wait'; if (b.paused) ii.className = 'off';
+    sub.appendChild(ii);
+    sub.appendChild(document.createTextNode(T('r_' + b.role) + ' · ' + stateText(b)));
+    info.appendChild(sub);
+    btn.appendChild(dot); btn.appendChild(info);
+    btn.addEventListener('click', function () { selected = b.key; renderFocus(); });
+    roster.appendChild(btn);
+  });
+
+  var b = bots.find(function (x) { return x.key === selected; });
+  // digest bots reference the live flow id; Mira keeps her own task number
+  var flowRef = function (s) {
+    return b.key === 'mira' ? s : s.replace(/#131/g, '#' + flowId);
+  };
+  var thread = document.getElementById('thread');
+  thread.textContent = '';
+  var rows = THREADS[b.key][LANG] || THREADS[b.key].en;
+  rows = rows.map(function (r) { return { src: flowRef(r.src), p: flowRef(r.p), check: r.check }; });
+  rows.forEach(function (r) {
+    var row = el('div', 'thread-row');
+    row.appendChild(el('span', 'src', r.src));
+    var p = el('p');
+    if (r.check) p.appendChild(el('span', 'act-check', '✓ '));
+    p.appendChild(document.createTextNode(r.p));
+    row.appendChild(p);
+    thread.appendChild(row);
+  });
+
+  var cb = document.getElementById('ctrl-bar');
+  cb.textContent = '';
+  var pendingApproval = b.state === 'approval' && pendingPR.state === 'pending' && !b.paused;
+  if (!pendingApproval) {
+    var pauseBtn = el('button', 'pill', b.paused ? T('resume') : T('takeControl'));
+    pauseBtn.type = 'button';
+    pauseBtn.addEventListener('click', function () {
+      b.paused = !b.paused;
+      pushFeed(b.key, b.paused ? { en: 'paused', ar: 'أُوقف مؤقتًا' } : { en: 'resumed', ar: 'استؤنف' } , null);
+      refreshSkyState(); refreshStatus(); renderFocus(); renderBand(); renderWorkflow();
+      announce(botName(b) + ' — ' + stateText(b));
+    });
+    cb.appendChild(pauseBtn);
+  } else {
+    var rv = el('button', 'pill', T('review') + ' · PR #47');
+    rv.type = 'button';
+    rv.addEventListener('click', openReview);
+    cb.appendChild(rv);
+    cb.appendChild(el('span', 'ctrl-note', LANG === 'ar' ? 'الموافقة لا يمكن تجاوزها' : 'approval cannot be bypassed'));
+  }
+  if (b.paused) cb.appendChild(el('span', 'ctrl-note', T('waitPausing')));
+
+  var gn = document.getElementById('growth-note');
+  gn.textContent = '';
+  gn.appendChild(el('b', null, String(b.done)));
+  gn.appendChild(document.createTextNode(' ' + T('growthA') + ' · '));
+  gn.appendChild(el('b', null, String(Math.min(b.done, 12))));
+  gn.appendChild(document.createTextNode(' ' + T('growthB') + ' · ' + num(b.tokens) + ' ' + (LANG === 'ar' ? 'توكن' : 'tokens') + ' · ' + money(b.cents)));
+
+  var ls = document.getElementById('live-screen');
+  ls.textContent = '';
+  var lines = (LIVE[b.key][LANG] || LIVE[b.key].en).map(flowRef);
+  if (b.key === 'mira' && pendingPR.state !== 'pending')
+    lines = lines.slice(0, 2).concat([LIVE_AFTER[pendingPR.state][LANG] || LIVE_AFTER[pendingPR.state].en]);
+  // once a digest step is counted, the screen shows the finished task, not stale in-progress claims
+  var stg = FLOW.findIndex(function (f) { return f.bot === b.key; });
+  if (stg >= 0 && flowDone > stg) {
+    var dl = LIVE_DONE[b.key];
+    lines = ['> ' + T('evTaskRef') + ' #' + flowId + ' ✓ — ' + (dl[LANG] || dl.en)]
+      .concat([(LANG === 'ar' ? '> في راحة — بانتظار الملخص التالي' : '> at rest — awaiting the next digest')]);
+  }
+  var active = !b.paused && ['reading', 'thinking', 'writing', 'running', 'handoff'].indexOf(b.state) >= 0;
+  if (b.paused) ls.appendChild(el('span', 'dim', T('livePaused')));
+  else if (!active) ls.appendChild(el('span', 'dim', T('liveIdle')));
+  if (active) {
+    lines.forEach(function (l, i) { if (i) ls.appendChild(document.createTextNode('\n')); ls.appendChild(document.createTextNode(l)); });
+    ls.appendChild(document.createTextNode('\n'));
+    ls.appendChild(el('span', 'cursor'));
+  } else {
+    lines.forEach(function (l, i) { if (i) ls.appendChild(document.createTextNode('\n')); ls.appendChild(document.createTextNode(l)); });
+  }
+}
+
+/* ---------- usage ---------- */
+function renderUsage() {
+  var t = totals();
+  var days7 = HIST.done.concat([t.done]);
+  var toks7 = HIST.tokens.concat([t.tokens]);
+  var cents7 = HIST.cents.concat([t.cents]);
+  var prim = usageMetric === 'tokens' ? toks7 : days7;
+  var primName = usageMetric === 'tokens' ? T('metricTokens') : T('metricTasks');
+  var primUnit = usageMetric === 'tokens' ? (LANG === 'ar' ? 'توكن' : 'tokens') : (LANG === 'ar' ? 'مهمة' : 'tasks');
+  // metric segment control — Tasks / Tokens vs cost
+  var seg = document.getElementById('chart-seg');
+  var segFocus = focusedFkey(seg);
+  seg.textContent = '';
+  ['tasks', 'tokens'].forEach(function (m) {
+    var sb = el('button', null, m === 'tokens' ? T('metricTokens') : T('metricTasks'));
+    sb.type = 'button';
+    sb.dataset.fkey = 'seg-' + m;
+    sb.setAttribute('aria-pressed', usageMetric === m ? 'true' : 'false');
+    sb.addEventListener('click', function () { usageMetric = m; renderUsage(); });
+    seg.appendChild(sb);
+  });
+  restoreFkey(seg, segFocus);
+  var svg = document.getElementById('usage-chart');
+  svg.textContent = '';
+  svg.setAttribute('direction', 'ltr');
+  var W = 640, H = 240, padL = 46, padR = 26, padB = 34, padT = 18;
+  var iw = W - padL - padR, ih = H - padT - padB;
+  // indexed to day one = 100
+  var idx = function (arr) { return arr.map(function (v) { return v / arr[0] * 100; }); };
+  var iPrim = idx(prim), iCents = idx(cents7);
+  var all = iPrim.concat(iCents);
+  var lo = Math.min.apply(null, all) - 8, hi = Math.max.apply(null, all) + 8;
+  var X = function (i) { return padL + i * (iw / 6); };
+  var Y = function (v) { return padT + ih - (v - lo) / (hi - lo) * ih; };
+  // gridlines
+  [lo, (lo + hi) / 2, hi].forEach(function (v) {
+    S('line', { x1: padL, y1: Y(v), x2: W - padR, y2: Y(v), 'class': 'g-grid' }, svg);
+    var lab = S('text', { x: padL - 6, y: Y(v) + 3, 'text-anchor': 'end', 'class': 'g-lab' }, svg);
+    lab.textContent = Math.round(v);
+  });
+  // day labels
+  var dayNames = LANG === 'ar' ? ['-6', '-5', '-4', '-3', '-2', '-1', 'اليوم'] : ['-6', '-5', '-4', '-3', '-2', '-1', 'today'];
+  dayNames.forEach(function (d, i) {
+    var t2 = S('text', { x: X(i), y: H - 12, 'text-anchor': 'middle', 'class': 'g-lab' }, svg);
+    t2.textContent = d;
+  });
+  function line(vals, cls) {
+    var d = 'M' + vals.map(function (v, i) { return X(i).toFixed(1) + ' ' + Y(v).toFixed(1); }).join(' L ');
+    S('path', { d: d, 'class': cls, fill: 'none' }, svg);
+    vals.forEach(function (v, i) { S('circle', { cx: X(i), cy: Y(v), r: 2.2, 'class': cls + '-dot' }, svg); });
+  }
+  line(iPrim, 'g-line-tasks');
+  line(iCents, 'g-line-cents');
+  // annotation on last point
+  var ann = S('text', { x: X(6) - 3, y: Math.max(Y(iPrim[6]) - 10, padT + 6), 'text-anchor': 'end', 'class': 'g-ann', direction: 'ltr', 'unicode-bidi': 'embed' }, svg);
+  ann.textContent = num(prim[6]) + ' ' + primUnit + ' · ' + money(t.cents);
+  // legend
+  document.getElementById('chart-legend').innerHTML = '';
+  var lg = document.getElementById('chart-legend');
+  var l1 = el('span'); l1.appendChild(el('i')); l1.appendChild(document.createTextNode(primName + (LANG === 'ar' ? ' (مفهرسة)' : ' (indexed)')));
+  var l2 = el('span'); l2.appendChild(el('i', 'alt')); l2.appendChild(document.createTextNode(LANG === 'ar' ? 'التكلفة (مفهرسة)' : 'cost (indexed)'));
+  lg.appendChild(l1); lg.appendChild(l2);
+  var un = el('span', null, usageMetric === 'tokens' ? T('usageNoteTok') : T('usageNote')); un.style.marginInlineStart = 'auto';
+  lg.appendChild(un);
+  // sr table
+  var srt = document.getElementById('usage-table-sr');
+  srt.textContent = '';
+  var trh = document.createElement('tr');
+  ['day', usageMetric, 'cents'].forEach(function (h2) { var th = document.createElement('th'); th.textContent = h2; trh.appendChild(th); });
+  srt.appendChild(trh);
+  prim.forEach(function (v, i) {
+    var tr = document.createElement('tr');
+    [dayNames[i], String(v), String(cents7[i])].forEach(function (c) { var td = document.createElement('td'); td.textContent = c; tr.appendChild(td); });
+    srt.appendChild(tr);
+  });
+
+  // per-bot table
+  var ut = document.getElementById('usage-table');
+  ut.textContent = '';
+  var hr = document.createElement('tr');
+  [T('roster'), T('completed').split(' ')[0], T('tokens').split(' ')[0]].forEach(function (h2) {
+    var th = document.createElement('th'); th.textContent = h2; hr.appendChild(th);
+  });
+  var thc = document.createElement('th'); thc.colSpan = 2; thc.textContent = T('cost').split(' ')[0]; hr.appendChild(thc);
+  ut.appendChild(hr);
+  var maxC = Math.max.apply(null, bots.map(function (b) { return b.cents; }));
+  bots.forEach(function (b) {
+    var tr = document.createElement('tr');
+    var td0 = document.createElement('td'); td0.textContent = botName(b); tr.appendChild(td0);
+    [num(b.done), num(b.tokens)].forEach(function (v) { var td = document.createElement('td'); td.textContent = v; tr.appendChild(td); });
+    var tdb = document.createElement('td');
+    var hb = el('div', 'hbar'); var fi = el('i'); fi.style.width = (b.cents / maxC * 100) + '%'; hb.appendChild(fi); tdb.appendChild(hb); tr.appendChild(tdb);
+    var tdc = document.createElement('td'); tdc.textContent = money(b.cents); tr.appendChild(tdc);
+    ut.appendChild(tr);
+  });
+  var tt = document.createElement('tr');
+  var t0 = document.createElement('td'); t0.textContent = T('total'); t0.style.fontWeight = '700'; tt.appendChild(t0);
+  [num(t.done), num(t.tokens)].forEach(function (v) { var td = document.createElement('td'); td.textContent = v; td.style.fontWeight = '700'; tt.appendChild(td); });
+  tt.appendChild(document.createElement('td'));
+  var tc = document.createElement('td'); tc.textContent = money(t.cents); tc.style.fontWeight = '700'; tt.appendChild(tc);
+  ut.appendChild(tt);
+
+  // cap
+  var uc = document.getElementById('usage-cap');
+  uc.textContent = '';
+  var csvg = S('svg', { viewBox: '0 0 96 56', width: '86', height: '50' });
+  S('path', { d: arcPath(48, 52, 40, Math.PI, 0), 'class': 'g-track' }, csvg);
+  for (var ti = 0; ti <= 10; ti++) {
+    var aa = Math.PI - (ti / 10) * Math.PI, r1 = 40, r2 = ti % 5 === 0 ? 34 : 37;
+    S('line', { x1: 48 + Math.cos(aa) * r1, y1: 52 - Math.sin(aa) * r1, x2: 48 + Math.cos(aa) * r2, y2: 52 - Math.sin(aa) * r2, 'class': 'g-tick' }, csvg);
+  }
+  S('path', { d: arcPath(48, 52, 40, Math.PI, Math.PI - Math.min(1, t.cents / CAP) * Math.PI), 'class': 'g-fill' }, csvg);
+  uc.appendChild(csvg);
+  var cn = el('span', 'cap-note');
+  cn.appendChild(el('b', null, money(t.cents) + ' / ' + money(CAP)));
+  cn.appendChild(document.createTextNode(Math.round(t.cents / CAP * 100) + '% ' + T('capText')));
+  uc.appendChild(cn);
+}
+
+/* ---------- github ---------- */
+function renderGithub() {
+  var heat = document.getElementById('heat-lg');
+  heat.textContent = '';
+  var hs = S('svg', { viewBox: '0 0 146 88', width: '100%', 'aria-hidden': 'true' });
+  for (var x = 0; x < 12; x++)
+    for (var y = 0; y < 7; y++)
+      S('rect', { x: x * 12, y: y * 12, width: 10, height: 10, rx: 1.5, 'class': 'h-l' + ghHeat[x * 7 + y] }, hs);
+  heat.appendChild(hs);
+
+  var rc = document.getElementById('gh-repo-card');
+  rc.textContent = '';
+  rc.appendChild(el('h3', null, 'majarra/desktop'));
+  var sub = el('p', 'gh-note', T('ghRepoSub')); sub.style.margin = '0 0 8px';
+  rc.appendChild(sub);
+  var chead = el('h3', null, T('commitsHdr'));
+  rc.appendChild(chead);
+  [['fix: RTL scroll in thread pane', '2h'], ['chore: bump ipc schema', '5h'], ['feat: per-bot spend caps', '1d']].forEach(function (c) {
+    var row = el('div', 'pr-row');
+    row.appendChild(el('span', null, c[0]));
+    row.appendChild(el('span', 'pr-state', c[1]));
+    rc.appendChild(row);
+  });
+
+  var pc = document.getElementById('gh-prs-card');
+  pc.textContent = '';
+  pc.appendChild(el('h3', null, 'Pull requests'));
+  var prs = [
+    { n: 'PR #47', t: LANG === 'ar' ? 'ملاحظات المراجعة — ميرا' : 'review notes — Mira', st: pendingPR.state },
+    { n: 'PR #44', t: LANG === 'ar' ? 'قائمة المراجعة — ساحل' : 'review checklist — Sahil', st: 'merged' },
+    { n: 'PR #39', t: 'rtl: dock labels', st: 'merged' },
+  ];
+  prs.forEach(function (p) {
+    var row = el('div', 'pr-row');
+    row.appendChild(el('span', 'pr-num', p.n));
+    row.appendChild(el('span', null, p.t));
+    var stTxt = p.st === 'pending' ? T('prPending') : p.st === 'open' ? T('prOpen') : p.st === 'closed' ? T('prClosed') : T('prMerged');
+    var cls = p.st === 'pending' ? 'warn' : p.st === 'closed' ? 'warn' : 'ok';
+    row.appendChild(el('span', 'pr-state ' + cls, stTxt));
+    pc.appendChild(row);
+  });
+}
+
+/* ================= review dialog ================= */
+var dlg = document.getElementById('dlg-review');
+function openReview() {
+  var body = document.getElementById('rv-body');
+  body.textContent = '';
+  var dl = el('dl');
+  [['src', 'srcTask'], ['action', 'rvAction'], ['scope', 'rvScope'], ['reversible', 'rvReversible']].forEach(function (pair) {
+    var dt = el('dt', null, T(pair[0]));
+    var dd = el('dd'); dd.appendChild(el('bdi', null, T(pair[1])));
+    dl.appendChild(dt); dl.appendChild(dd);
+  });
+  body.appendChild(dl);
+  body.appendChild(el('p', null, T('rvNote')));
+  document.getElementById('rv-approve').textContent = T('approve');
+  document.getElementById('rv-decline').textContent = T('decline');
+  if (typeof dlg.showModal === 'function') dlg.showModal();
+  syncScenePause();
+  document.getElementById('rv-close').focus();
+}
+document.getElementById('rv-close').addEventListener('click', function () { dlg.close(); });
+dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+dlg.addEventListener('close', syncScenePause);
+function settleReview(approved) {
+  var mira = bots.find(function (b) { return b.key === 'mira'; });
+  pendingPR.state = approved ? 'open' : 'closed';
+  mira.state = approved ? 'idle' : 'writing';
+  if (approved) mira.done += 1;
+  pushFeed('mira',
+    approved ? { en: I18N.en.approvedFeed, ar: I18N.ar.approvedFeed } : { en: I18N.en.declinedFeed, ar: I18N.ar.declinedFeed },
+    approved ? { en: 'PR #47 · open', ar: 'PR #47 · مفتوح' } : { en: 'PR #47 · not opened', ar: 'PR #47 · لم يُفتح' });
+  announce(approved ? T('approvedFeed') : T('declinedFeed'));
+  dlg.close();
+  refreshSkyState(); refreshStatus(); renderNeeds(); renderBand();
+  if (document.getElementById('view-focus').classList.contains('active')) renderFocus();
+  if (document.getElementById('view-github').classList.contains('active')) renderGithub();
+  var dockBtn = document.querySelector('.dock button[aria-pressed="true"]');
+  if (dockBtn) dockBtn.focus();
+}
+document.getElementById('rv-approve').addEventListener('click', function () { settleReview(true); });
+document.getElementById('rv-decline').addEventListener('click', function () { settleReview(false); });
+
+/* ================= next-event sequence ================= */
+var SEQ = [
+  { bot: 'atlas', cue: 'read',  hand: 'noura', add: { done: 1, tokens: 1200, cents: 4 }, msg: 'ev1' },
+  { bot: 'noura', cue: 'write', hand: 'sahil', add: { done: 1, tokens: 1800, cents: 6 }, msg: 'ev2' },
+  { bot: 'sahil', cue: 'check', hand: null,    add: { done: 1, tokens: 700, cents: 2 }, msg: 'ev3' },
+];
+var seqBusy = false, seqStep = 0, seqHalt = false;
+var fxGen = 0; // bump to abort in-flight travel; aborted frames finalize instantly
+
+function botIdx(key) { return bots.findIndex(function (b) { return b.key === key; }); }
+function fxL() { return document.getElementById('fx-layer'); }
+function travel(dur, draw, done) {
+  var gen = fxGen, t0 = performance.now();
+  (function fr(now) {
+    if (gen !== fxGen) { done && done(true); return; }
+    var k = Math.min(1, (now - t0) / dur);
+    draw(k);
+    if (k < 1) requestAnimationFrame(fr); else done && done(false);
+  })(t0);
+}
+function killFx() {
+  fxGen++;
+  var fl = fxL(); if (fl) fl.textContent = '';
+}
+// short local cue per bot activity — drawn in viewBox coords (~350ms)
+function cueFx(s, done) {
+  var fl = fxL(); if (!fl) { done(false); return; }
+  var i = botIdx(s.bot), p = PLANET_POS[i], r = PLANET_R[i];
+  if (s.cue === 'read') {
+    var ln = S('line', { x1: p.x - r - 5, y1: p.y - r, x2: p.x + r + 5, y2: p.y - r, 'class': 'fx-cue' }, fl);
+    travel(350, function (k) {
+      var y = p.y - r + k * 2 * r;
+      ln.setAttribute('y1', y); ln.setAttribute('y2', y);
+      ln.setAttribute('stroke-opacity', String(0.9 - k * 0.55));
+    }, function (ab) { ln.remove(); done(ab); });
+  } else if (s.cue === 'write') {
+    var ws = [r * 1.5, r * 1.05, r * 1.3];
+    var strokes = ws.map(function (w, j) {
+      return S('line', { x1: p.x - w / 2, y1: p.y + r + 6 + j * 6, x2: p.x - w / 2, y2: p.y + r + 6 + j * 6, 'class': 'fx-cue-thin' }, fl);
+    });
+    travel(350, function (k) {
+      strokes.forEach(function (l, j) {
+        var kk = Math.min(1, Math.max(0, k * 3 - j * 0.7));
+        l.setAttribute('x2', p.x - ws[j] / 2 + ws[j] * kk);
+      });
+    }, function (ab) { strokes.forEach(function (l) { l.remove(); }); done(ab); });
+  } else { // 'check' — a tick lands next to the planet
+    var d = 'M' + (p.x - 6) + ' ' + (p.y - r - 10) + ' l4.5 5 l9 -10';
+    var path = S('path', { d: d, 'class': 'fx-cue', 'stroke-dasharray': '22', 'stroke-dashoffset': '22' }, fl);
+    travel(350, function (k) { path.setAttribute('stroke-dashoffset', String(22 - 22 * k)); },
+      function (ab) { path.remove(); done(ab); });
+  }
+}
+// glowing head + fading tapered curved trail, drawn in viewBox coords (~620ms)
+function cometFx(fromI, toI, done) {
+  var fl = fxL(); if (!fl) { done(false); return; }
+  var a = PLANET_POS[fromI], z = PLANET_POS[toI];
+  var mx = (a.x + z.x) / 2 + (z.y - a.y) * 0.28, my = (a.y + z.y) / 2 - (z.x - a.x) * 0.28;
+  if (fromI === 0 && toI === 2) { mx = 185; my = 198; } // Atlas → Noura: dip under the sun, clear of labels
+  if (fromI === 2 && toI === 3) { mx = (a.x + z.x) / 2; my = 442; } // Noura → Sahil: swing below the orbits
+  var d = 'M' + a.x + ' ' + a.y + ' Q' + mx.toFixed(1) + ' ' + my.toFixed(1) + ' ' + z.x + ' ' + z.y;
+  var trail = S('path', { d: d, 'class': 'fx-trail' }, fl);
+  var trail2 = S('path', { d: d, 'class': 'fx-trail2' }, fl);
+  var head = S('circle', { cx: a.x, cy: a.y, r: 3.2, 'class': 'fx-head' }, fl);
+  var L = trail.getTotalLength();
+  travel(620, function (k) {
+    var point = trail.getPointAtLength(k * L);
+    head.setAttribute('cx', point.x.toFixed(1)); head.setAttribute('cy', point.y.toFixed(1));
+    var tail = Math.max(0, k - 0.42);
+    var dash = '0 ' + (tail * L).toFixed(1) + ' ' + ((k - tail) * L).toFixed(1) + ' ' + L.toFixed(1);
+    trail.setAttribute('stroke-dasharray', dash); trail2.setAttribute('stroke-dasharray', dash);
+    var op = k < 0.55 ? 0.95 : Math.max(0, 0.95 - (k - 0.55) / 0.45 * 0.95);
+    trail.setAttribute('stroke-opacity', op.toFixed(2));
+    trail2.setAttribute('stroke-opacity', (op * 0.75).toFixed(2));
+    head.setAttribute('opacity', op.toFixed(2));
+  }, function (ab) { trail.remove(); trail2.remove(); head.remove(); done(ab); });
+}
+function rippleFx(i) {
+  var fl = fxL(); if (!fl) return;
+  var p = PLANET_POS[i], r = PLANET_R[i];
+  var c = S('circle', { cx: p.x, cy: p.y, r: r + 4, 'class': 'fx-ripple-s' }, fl);
+  travel(380, function (k) {
+    c.setAttribute('r', (r + 4 + k * 30).toFixed(1));
+    c.setAttribute('stroke-opacity', String(0.85 - k * 0.85));
+  }, function () { c.remove(); });
+}
+
+// one place applies a counted step: ledger, state, feed, views — then the display settles
+function finalizeStep(s) {
+  var prev = totals();
+  var b = bots[botIdx(s.bot)];
+  b.done += s.add.done; b.tokens += s.add.tokens; b.cents += s.add.cents;
+  var to = s.hand ? bots[botIdx(s.hand)] : null;
+  if (to && !to.paused) to.state = s.hand === 'noura' ? 'writing' : 'reading';
+  if (to && moving() && !to.paused) drift.bump[botIdx(s.hand)] = { t0: performance.now(), dur: 700 }; // small forward settle on receipt
+  b.state = 'idle';
+  flowDone = Math.min(3, flowDone + 1);
+  pushFeed(b.key, { en: I18N.en[s.msg], ar: I18N.ar[s.msg] },
+    { en: 'task #' + taskNo + ' · +' + num(s.add.tokens) + ' tok · +' + s.add.cents + '¢',
+      ar: 'المهمة #' + taskNo + ' · +' + num(s.add.tokens) + ' توكن · +' + s.add.cents + ' سنت' });
+  announce(botName(b) + ' ' + T(s.msg));
+  refreshAll();
+  renderWorkflow();
+  tweenBandNums(prev, totals());
+}
+function refreshAll() {
+  refreshSkyState(); refreshStatus(); renderNeeds(); renderBand();
+  if (document.getElementById('view-usage').classList.contains('active')) renderUsage();
+  if (document.getElementById('view-github').classList.contains('active')) renderGithub();
+  if (document.getElementById('view-focus').classList.contains('active')) renderFocus();
+}
+// counters already show final values; replay the last ~240ms visibly, model untouched
+function tweenBandNums(from, to) {
+  if (!moving()) return;
+  var n1 = document.querySelector('#band .cell:nth-child(1) .kpi-num');
+  var n2 = document.querySelector('#band .cell:nth-child(2) .kpi-num');
+  var nb = document.querySelector('#band .cell:nth-child(3) .cap-note b');
+  if (!n1 || !n2) return;
+  var t0 = performance.now();
+  (function f(now) {
+    var k = Math.min(1, (now - t0) / 240);
+    if (!moving()) k = 1;
+    n1.textContent = String(Math.round(from.done + (to.done - from.done) * k));
+    n2.textContent = num(Math.round(from.tokens + (to.tokens - from.tokens) * k));
+    if (nb) nb.textContent = money(Math.round(from.cents + (to.cents - from.cents) * k)) + ' / ' + money(CAP);
+    if (k < 1) requestAnimationFrame(f); // final values already in place — no redundant re-render
+  })(t0);
+}
+
+function runStep() {
+  if (seqStep >= SEQ.length || seqHalt) {
+      if (seqStep >= SEQ.length) { seqStep = 0; taskNo = taskNo === 131 ? 133 : taskNo + 1; } // skip #132 (Mira's PR task)
+    seqHalt = false; seqBusy = false; flowActive = false; flowHold = false;
+    document.getElementById('btn-next').disabled = false;
+    refreshAll();
+    renderWorkflow();
+    syncScenePause();
+    return;
+  }
+  var s = SEQ[seqStep];
+  var b = bots[botIdx(s.bot)];
+  if (b.paused) {
+    // stop here — step waits for you, nothing is counted or skipped past
+    pushFeed(b.key, { en: I18N.en.evPaused, ar: I18N.ar.evPaused }, null);
+    announce(botName(b) + ' ' + T('evPaused'));
+    seqBusy = false; flowHold = true;
+    document.getElementById('btn-next').disabled = false;
+    refreshAll();
+    renderWorkflow();
+    syncScenePause();
+    return;
+  }
+  seqStep += 1;
+  if (!moving()) { finalizeStep(s); setTimeout(runStep, 0); return; }
+  b.state = s.hand ? 'handoff' : 'running';
+  refreshSkyState(); refreshStatus();
+  cueFx(s, function (ab) {
+    if (ab || !moving()) { finalizeStep(s); setTimeout(runStep, 0); return; }
+    if (s.hand) {
+      cometFx(botIdx(s.bot), botIdx(s.hand), function (ab2) {
+        if (!ab2 && moving() && !seqHalt) rippleFx(botIdx(s.hand));
+        finalizeStep(s);
+        setTimeout(runStep, 220);
+      });
+    } else {
+      finalizeStep(s);
+      setTimeout(runStep, 220);
+    }
+  });
+}
+
+document.getElementById('btn-next').addEventListener('click', function () {
+  if (seqBusy) return;
+  seqBusy = true;
+  if (seqStep === 0) { flowDone = 0; flowId = taskNo; } // new chain = new digest id; resume keeps progress
+  flowActive = true; flowHold = false;
+  document.getElementById('btn-next').disabled = true;
+  renderWorkflow();
+  syncScenePause();
+  runStep();
+});
+
+/* ================= toggles ================= */
+function applyLang() {
+  document.documentElement.lang = LANG;
+  document.documentElement.dir = LANG === 'ar' ? 'rtl' : 'ltr';
+  document.querySelectorAll('[data-i]').forEach(function (n) { n.textContent = T(n.dataset.i); });
+  var youEl = document.querySelector('#sky-svg .st-you');
+  if (youEl) youEl.textContent = T('you');
+  document.title = (LANG === 'ar' ? 'مجرة' : 'Majarra') + ' — Living sky';
+  document.getElementById('sky-svg').setAttribute('aria-label', LANG === 'ar' ? 'سماء الفريق — أربعة بوتات ككواكب حول شمس' : 'team sky — four bots as planets around a sun');
+  buildLabels(); refreshSkyState(); refreshStatus(); renderNeeds(); renderFeed(); renderBand();
+  renderFocus(); renderUsage(); renderGithub(); renderWorkflow();
+  applyMotion(); // re-translate the motion label
+}
+function applyTheme() {
+  document.documentElement.setAttribute('data-theme', THEME);
+  document.getElementById('btn-theme').setAttribute('aria-pressed', THEME === 'dark' ? 'true' : 'false');
+}
+function applyMotion() {
+  document.getElementById('btn-motion').setAttribute('aria-pressed', moving() ? 'true' : 'false');
+  document.documentElement.dataset.motion = moving() ? 'on' : 'off';
+  var lbl = document.getElementById('motion-lbl');
+  if (lbl) lbl.textContent = REDUCED ? T('motionReduced') : MOTION ? T('motionPause') : T('motionResume');
+  syncScenePause();
+}
+document.getElementById('btn-lang').addEventListener('click', function () {
+  LANG = LANG === 'ar' ? 'en' : 'ar'; savePrefs(); applyLang();
+});
+document.getElementById('btn-theme').addEventListener('click', function () {
+  THEME = THEME === 'dark' ? 'light' : 'dark'; savePrefs(); applyTheme(); // sky re-themes via CSS vars — no rebuild, animations keep running
+});
+document.getElementById('btn-motion').addEventListener('click', function () {
+  MOTION = !MOTION; savePrefs(); applyMotion();
+  if (!moving()) killFx(); // in-flight travel settles instantly; scheduled steps still run
+});
+// OS-level reduced-motion can change at runtime
+if (window.matchMedia) {
+  var mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var onMq = function (e) {
+    REDUCED = e.matches; applyMotion();
+    if (!moving()) killFx();
+  };
+  if (mq.addEventListener) mq.addEventListener('change', onMq); else mq.addListener(onMq);
+}
+// hidden tab: settle the in-flight step instantly, stop the rest — no burst on return
+document.addEventListener('visibilitychange', function () {
+  if (document.hidden && seqBusy) { seqHalt = true; killFx(); }
+  syncScenePause();
+});
+
+/* ================= init ================= */
+buildSky();
+cachePlanets();
+buildLabels();
+applyTheme();
+applyMotion();
+applyLang();
+syncScenePause();
+})();
+</script>
+</body>
+</html>

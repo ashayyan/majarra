@@ -6,7 +6,8 @@ import { ENGINES } from '../engines/detect';
 import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
 import { LanguageSwitch } from '../LanguageSwitch';
-import { Constellation, Dunes, Planet, Starfield, Suhail, useReducedMotion } from '../sprites';
+import { Constellation, Planet, Suhail, useReducedMotion } from '../sprites';
+import { JeemMark } from '../icons/JeemMark';
 import { roleLine } from './roleLine';
 
 export interface OnboardingProps {
@@ -118,6 +119,7 @@ export function Onboarding(props: OnboardingProps) {
       >
         <header className="onb-bar">
           <h1 id={ids.label} className="onb-hello">
+            <JeemMark size={30} />
             {t('onbLabel')}
           </h1>
           <LanguageSwitch />
@@ -142,7 +144,6 @@ export function Onboarding(props: OnboardingProps) {
 
         <div className="onb-body">
           <div className="onb-sky" style={sky} aria-hidden="true">
-            <Starfield scale={4} />
             <ol className="onb-path">
               {ONBOARDING_STEPS.map((s, i) => (
                 <li key={s} className="onb-mark" data-state={i < index ? 'past' : i === index ? 'here' : 'ahead'} />
@@ -153,7 +154,7 @@ export function Onboarding(props: OnboardingProps) {
                 <Suhail scale={4} state={step === 'engine' ? 'thinking' : 'idle'} />
               </span>
             </div>
-            <Dunes scale={3} className="onb-dunes" />
+            <div className="onb-emberfield" />
           </div>
 
           <section className="onb-step" aria-labelledby={ids.heading}>

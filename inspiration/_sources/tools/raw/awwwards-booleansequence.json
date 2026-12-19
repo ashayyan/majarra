@@ -1,0 +1,71 @@
+{
+  "slug": "awwwards-booleansequence",
+  "url": "https://www.awwwards.com/sites/booleansequence",
+  "status": "ok",
+  "errors": [],
+  "shots": [
+    "awwwards-booleansequence-1.jpg"
+  ],
+  "data": {
+    "title": "",
+    "metaDesc": "",
+    "url": "https://www.awwwards.com/sites/booleansequence",
+    "h1": null,
+    "h2": null,
+    "body": {
+      "text": "Forbidden",
+      "fontFamily": "\"Times New Roman\"",
+      "fontSize": "16px",
+      "fontWeight": "400",
+      "letterSpacing": "normal",
+      "textTransform": "none",
+      "lineHeight": "normal",
+      "color": "rgb(0, 0, 0)"
+    },
+    "nav": null,
+    "button": null,
+    "bodyBg": "rgba(0, 0, 0, 0)",
+    "bodyColor": "rgb(0, 0, 0)",
+    "bodyFont": "\"Times New Roman\"",
+    "bodyFontSize": "16px",
+    "htmlBg": "rgba(0, 0, 0, 0)",
+    "cssVars": {},
+    "fontFaces": [],
+    "docFonts": [],
+    "fontsUsed": [],
+    "colorsUsed": [],
+    "bgsUsed": [],
+    "radiiUsed": [],
+    "shadowsUsed": [],
+    "filtersUsed": [],
+    "libHints": {
+      "gsap": false,
+      "three": false,
+      "lenis": false,
+      "framerMotion": false,
+      "lottie": false,
+      "rive": false,
+      "spline": false,
+      "webgl": false,
+      "webflow": false,
+      "locomotive": false,
+      "barba": false,
+      "swiper": false
+    },
+    "scripts": [],
+    "headings": [],
+    "transitions": [
+      {
+        "el": "BODY",
+        "t": "all"
+      }
+    ],
+    "marquee": false,
+    "keyframes": [],
+    "ogImage": null,
+    "extLinks": [],
+    "scrollHeight": 900,
+    "lang": "",
+    "dir": ""
+  }
+}

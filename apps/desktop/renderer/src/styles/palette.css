@@ -1,4 +1,4 @@
-/* UX-5 command palette (docs/UX.md §3): a pixel night panel over a dithered sky. Opens instantly;
+/* UX-5 command palette (docs/UX.md §3): a quiet night panel over a dimmed app. Opens instantly;
    the only motion is the gold marker stepping in beside the active option. Logical sides only. */
 
 .palette-layer {
@@ -12,17 +12,14 @@
   padding-inline: var(--s-4);
 }
 
-/* A 50% checker dither of the night colour: the app stays visible behind, the way old pixel
-   games dim a scene, with no blur and no smooth fade. */
+/* A quiet translucent dim of the night colour: the app stays visible behind the dialog. */
 .palette-backdrop {
   position: fixed;
   inset: 0;
-  background-image: conic-gradient(var(--night) 25%, transparent 0 50%, var(--night) 0 75%, transparent 0);
-  background-size: 4px 4px;
-  image-rendering: pixelated;
+  background: color-mix(in srgb, var(--night) 62%, transparent);
 }
 
-/* The hard drop shadow follows the panel's stepped corners, so it sits on the dialog as a filter. */
+/* The drop shadow follows the panel's squircle corners, so it sits on the dialog as a filter. */
 .palette {
   position: relative;
   inline-size: min(640px, 100%);
@@ -33,28 +30,14 @@
   filter: drop-shadow(var(--shadow-card) var(--shadow-card) 0 var(--line));
 }
 
-/* Square pixel corners with one art pixel notched out of each: the frame reads as drawn, not boxed. */
 .palette-panel {
   display: flex;
   flex-direction: column;
   max-block-size: min(600px, 80vh);
   background: var(--surface);
-  border: var(--border-card) solid var(--line);
-  box-shadow: inset 0 0 0 2px var(--raised);
-  clip-path: polygon(
-    4px 0,
-    calc(100% - 4px) 0,
-    calc(100% - 4px) 4px,
-    100% 4px,
-    100% calc(100% - 4px),
-    calc(100% - 4px) calc(100% - 4px),
-    calc(100% - 4px) 100%,
-    4px 100%,
-    4px calc(100% - 4px),
-    0 calc(100% - 4px),
-    0 4px,
-    4px 4px
-  );
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  overflow: hidden;
 }
 
 /* ---------- Search row: Suhail shows the way ---------- */

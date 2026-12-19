@@ -14,9 +14,7 @@ import {
   artFor,
   windowIconSource,
 } from '../src/app-icon.js';
-import { SUHAIL_ROWS } from '../src/tray-icon.js';
-
-/** The app icon (2026-12-17): the brand mark on a night tile, pixel-crisp at every size. */
+/** The app icon: the Ember jeem mark on a near-black rounded tile, crisp at every size. */
 const BUILD = path.join(__dirname, '..', 'build');
 
 function pngSize(png: Buffer): [number, number] {
@@ -42,21 +40,36 @@ function pngRgba(png: Buffer): Uint8Array {
 const px = (rgba: Uint8Array, size: number, x: number, y: number) => [...rgba.subarray((y * size + x) * 4, (y * size + x) * 4 + 4)];
 
 describe('app icon art', () => {
-  it('scales each art grid only by whole numbers, so every size is crisp', () => {
+  it('keeps the taskbar sizes on their art grids and draws the rest at real resolution', () => {
     for (const size of ICON_SIZES) {
       const { variant, scale } = artFor(size);
+      if (size > 32) {
+        expect(variant, `${size} px`).toBe('direct');
+        continue;
+      }
       expect(Number.isInteger(scale), `${size} px`).toBe(true);
-      const grid = { s: 16, m: 24, l: 32 }[variant];
+      const grid = { s: 16, m: 24, l: 32 }[variant as 's' | 'm' | 'l'];
       expect(grid * scale).toBe(size);
     }
   });
 
-  it('is built from blocks: every pixel equals its art pixel at the largest size', () => {
+  it('draws real curves past 32 px, not stretched 32 px blocks', () => {
     const big = appIconRgba(1024);
-    const small = appIconRgba(32);
-    for (let y = 0; y < 1024; y += 7) {
-      for (let x = 0; x < 1024; x += 7) expect(px(big, 1024, x, y)).toEqual(px(small, 32, x >> 5, y >> 5));
+    // A block upscale makes every 32x32 cell flat; the real render varies inside one.
+    let varies = false;
+    for (let y = 160; y < 880 && !varies; y += 40) {
+      for (let x = 160; x < 880; x++) {
+        if (Math.floor(x / 32) !== Math.floor((x + 1) / 32)) continue;
+        if (px(big, 1024, x, y).join() !== px(big, 1024, x + 1, y).join()) {
+          varies = true;
+          break;
+        }
+      }
     }
+    expect(varies).toBe(true);
+    // Still the same tile: clear corners, an opaque heart.
+    expect(px(big, 1024, 0, 0)[3]).toBe(0);
+    expect(px(big, 1024, 512, 512)[3]).toBe(255);
   });
 
   it('is fully opaque inside the tile, clear in the rounded corners, and only fully on or off', () => {
@@ -69,12 +82,60 @@ describe('app icon art', () => {
     }
   });
 
-  it('puts Suhail in the middle: the 32 px art uses the tray star, canopus at its heart', () => {
+  it('draws the jeem: an orange stroke with the gold ember nested in its bowl', () => {
     const rgba = appIconRgba(32);
-    // The large star is the same 15 x 15 art as the tray and the sprite, placed at (8, 8).
-    expect(SUHAIL_ROWS[7]?.[7]).toBe('H');
-    expect(px(rgba, 32, 15, 15)).toEqual([0xff, 0xf4, 0xd6, 255]);
-    expect(px(rgba, 32, 8, 15)).toEqual([0xe8, 0xb0, 0x4b, 255]);
+    let orange = 0;
+    let gold = 0;
+    let minX = 32;
+    let maxX = -1;
+    let minY = 32;
+    let maxY = -1;
+    for (let y = 0; y < 32; y++) {
+      for (let x = 0; x < 32; x++) {
+        const [r, g, b, a] = px(rgba, 32, x, y);
+        if (a !== 255) continue;
+        if (r === 0xff && g === 0xc4 && b === 0x6b) {
+          gold++;
+          minX = Math.min(minX, x);
+          maxX = Math.max(maxX, x);
+          minY = Math.min(minY, y);
+          maxY = Math.max(maxY, y);
+        } else if (r === 0xff && g === 0x6a && b === 0x1a) {
+          orange++;
+        }
+      }
+    }
+    expect(orange).toBeGreaterThan(80);
+    expect(gold).toBeGreaterThan(0);
+    // The ember sits inside the bowl, off centre — the mark's lower half, near its middle.
+    expect(minX).toBeGreaterThan(8);
+    expect(maxX).toBeLessThan(24);
+    expect(minY).toBeGreaterThan(12);
+    expect(maxY).toBeLessThan(24);
+  });
+
+  it('centres the mark on the tile', () => {
+    const rgba = appIconRgba(256);
+    let minX = 256;
+    let maxX = -1;
+    let minY = 256;
+    let maxY = -1;
+    for (let y = 0; y < 256; y += 2) {
+      for (let x = 0; x < 256; x += 2) {
+        const [r = 0, g = 0, , a = 0] = px(rgba, 256, x, y);
+        // Mark pixels are the warm ones: the tile never goes near the orange or the gold.
+        if (a === 255 && r > 0xe0 && g > 0x50) {
+          minX = Math.min(minX, x);
+          maxX = Math.max(maxX, x);
+          minY = Math.min(minY, y);
+          maxY = Math.max(maxY, y);
+        }
+      }
+    }
+    expect(minX).toBeGreaterThan(24);
+    expect(256 - maxX).toBeGreaterThan(24);
+    expect(Math.abs(128 - (minX + maxX) / 2)).toBeLessThan(20);
+    expect(Math.abs(128 - (minY + maxY) / 2)).toBeLessThan(20);
   });
 });
 

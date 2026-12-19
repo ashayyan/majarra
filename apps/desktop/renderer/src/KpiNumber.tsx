@@ -30,11 +30,11 @@ export function KpiNumber({ label, value, size = 'main' }: KpiNumberProps) {
     <div role="group" aria-label={label} className="card kpi">
       <span className="kpi-label">{label}</span>
       {text === null ? (
-        <span className={`num-pixel num-pixel--${size}`} dir="ltr" aria-label={t('kpiNoValue')}>
+        <span className={`num-display num-display--${size}`} dir="ltr" aria-label={t('kpiNoValue')}>
           {t('kpiNoValueMark')}
         </span>
       ) : (
-        <data className={`num-pixel num-pixel--${size}`} dir="ltr" value={String(value)}>
+        <data className={`num-display num-display--${size}`} dir="ltr" value={String(value)}>
           {text}
         </data>
       )}

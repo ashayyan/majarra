@@ -50,12 +50,11 @@
   z-index: 20;
 }
 
-/* The palette's 50% checker dither: the app stays visible behind, with no blur and no fade. */
+/* A quiet translucent dim of the night colour: the app stays visible behind the sheet. */
 .memory-backdrop {
   position: fixed;
   inset: 0;
-  background-image: conic-gradient(var(--night) 25%, transparent 0 50%, var(--night) 0 75%, transparent 0);
-  background-size: 4px 4px;
+  background: color-mix(in srgb, var(--night) 62%, transparent);
 }
 
 .memory-sheet {
@@ -66,8 +65,7 @@
   flex-direction: column;
   inline-size: min(560px, 100vw);
   background: var(--surface);
-  border-inline-end: var(--border-card) solid var(--line);
-  box-shadow: inset 0 0 0 2px var(--raised);
+  border-inline-end: 1px solid var(--line);
   animation: memory-in 160ms steps(4, end) both;
 }
 

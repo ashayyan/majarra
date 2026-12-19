@@ -2,7 +2,6 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type K
 import { CONNECTION_NAME_MAX, OWN_SECTION_URLS, type ConnectionView, type MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
-import { PixelIcon } from '../sprites';
 import { GroupTabs } from '../states/GroupTabs';
 import { Skeleton } from '../states/Skeleton';
 import { SuhailNote } from '../states/SuhailNote';
@@ -13,6 +12,8 @@ import type { OwnApp } from './gallery/galleryApps';
 import { LocalServersSection } from './LocalServersSection';
 import { GmailClientSection } from './GmailClientSection';
 import { GithubClientSection } from './GithubClientSection';
+import { GALLERY_LOGOS } from './gallery/logos';
+import { LineIcon } from '../icons/LineIcon';
 import { SlackClientSection } from './SlackClientSection';
 
 interface ConnectionsScreenProps {
@@ -26,12 +27,13 @@ const errorWords = connectErrorKey;
 export const CONNECTION_GROUPS = ['apps', 'own', 'local', 'catalogue'] as const;
 export type ConnectionGroup = (typeof CONNECTION_GROUPS)[number];
 
-/** The attribute each own-client section carries once it has read its state. */
+/** The attribute each own-client section carries: GitHub's is a stable wrapper that exists
+    from first render, the others mark their state read. */
 const OWN_SECTION_MARK: Readonly<Record<OwnApp, string>> = {
   gmail: 'data-gmail-status',
   calendar: 'data-gmail-status',
   drive: 'data-gmail-status',
-  github: 'data-github-status',
+  github: 'data-own-github',
   slack: 'data-slack-mcp-status',
 };
 
@@ -81,8 +83,9 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
   /** A Connect from the gallery (P11-F7) that did not finish, by server address. */
   const [galleryError, setGalleryError] = useState<{ url: string; words: MessageKey } | null>(null);
   const [group, setGroup] = useState<ConnectionGroup>('apps');
-  /** The own-client section a gallery tile asked for, to focus once its group shows. */
-  const ownFocus = useRef<OwnApp | null>(null);
+  /** The own-client section a gallery tile asked for, to focus once its group shows. State,
+      not a ref, so pressing the jump again while already on the group scrolls again. */
+  const [ownFocus, setOwnFocus] = useState<OwnApp | null>(null);
   const [notice, setNotice] = useState('');
   const alive = useRef(true);
   const section = useRef<HTMLElement>(null);
@@ -195,17 +198,21 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
 
   // A gallery tile for Google, GitHub or Slack opens Your own sign-ins at that app's section.
   useEffect(() => {
-    const app = ownFocus.current;
-    if (app === null || group !== 'own') return;
-    ownFocus.current = null;
+    if (ownFocus === null || group !== 'own') return;
+    const app = ownFocus;
+    // Consuming the request resets it; eslint's set-state-in-effect bans a direct call, so the
+    // reset is scheduled — the jump still lands this frame.
+    const reset = setTimeout(() => setOwnFocus(null), 0);
     const root = section.current;
     const mark = OWN_SECTION_MARK[app];
     const target = root?.querySelector<HTMLElement>(`[data-group="own"] [${mark}]`);
     const control = target?.querySelector<HTMLElement>('button:not([disabled]), input, a[href]');
+    // Controls not mounted yet (still loading): focus the stable wrapper itself.
     if (control) control.focus();
-    else root?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+    else target?.focus?.();
     target?.scrollIntoView?.({ block: 'start' });
-  }, [group]);
+    return () => clearTimeout(reset);
+  }, [group, ownFocus]);
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key !== 'Escape' || e.defaultPrevented) return;
@@ -227,10 +234,28 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
           </h2>
           <p className="sand small">{t('connIntro')}</p>
         </div>
-        <button type="button" className="btn btn-ghost connections-back" onClick={onClose} aria-keyshortcuts="Escape">
-          <PixelIcon name="chevron" scale={2} className="connections-back-mark" />
-          {t('connBack')}
-        </button>
+        <div className="connections-head-actions">
+          {/* Straight to the GitHub sign-in under Your apps — the same focus-and-scroll the
+              gallery tiles use, no separate fetch. */}
+          <button
+            type="button"
+            className="btn btn-ghost connections-github"
+            title={t('connGithubJumpHint')}
+            onClick={() => {
+              setOwnFocus('github');
+              setGroup('own');
+            }}
+          >
+            <svg className="line-icon" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true" focusable="false">
+              <path d={GALLERY_LOGOS['github']?.path ?? ''} />
+            </svg>
+            {t('connGithubJump')}
+          </button>
+          <button type="button" className="btn btn-ghost connections-back" onClick={onClose} aria-keyshortcuts="Escape">
+            <LineIcon name="chevron" className="connections-back-mark" />
+            {t('connBack')}
+          </button>
+        </div>
       </header>
 
       <p className="connections-notice" role="status" aria-live="polite">
@@ -253,7 +278,7 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
                 error={galleryError && { url: galleryError.url, words: t(galleryError.words) }}
                 onConnect={(serverUrl, label) => void signIn(serverUrl, label, 'gallery')}
                 onOpenOwn={(app) => {
-                  ownFocus.current = app;
+                  setOwnFocus(app);
                   setGroup('own');
                 }}
               />
@@ -435,7 +460,9 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
             <>
               <GmailClientSection bridge={bridge} refresh={ownChanged} onChanged={() => void fetchList()} />
 
-              <GithubClientSection bridge={bridge} refresh={ownChanged} onChanged={() => void fetchList()} />
+              <div data-own-github tabIndex={-1}>
+                <GithubClientSection bridge={bridge} refresh={ownChanged} onChanged={() => void fetchList()} />
+              </div>
 
               <SlackClientSection bridge={bridge} refresh={ownChanged} onChanged={() => void fetchList()} />
             </>

@@ -1,0 +1,1594 @@
+{
+  "slug": "reflow",
+  "url": "https://www.reflow.ai/",
+  "status": "ok",
+  "errors": [],
+  "shots": [
+    "reflow-1.jpg",
+    "reflow-2.jpg",
+    "reflow-3.jpg"
+  ],
+  "data": {
+    "title": "Reflow - Intelligence & Automation for Enterprise Operations",
+    "metaDesc": "Intelligence and automation for enterprise operations. See how work gets done across every tool, automate the right workflows, and prove ROI.",
+    "url": "https://www.reflow.ai/",
+    "h1": {
+      "text": "Grow revenue & margin without adding headcount",
+      "fontFamily": "\"Season Serif TRIAL Regular\", \"Season Serif TRIAL Regular Placeholder\", serif",
+      "fontSize": "54px",
+      "fontWeight": "470",
+      "letterSpacing": "-0.54px",
+      "textTransform": "none",
+      "lineHeight": "64.8px",
+      "color": "rgb(54, 53, 50)"
+    },
+    "h2": {
+      "text": "Automation isn’t the hard part.",
+      "fontFamily": "\"Season Serif-TRIAL Regular\", \"Season Serif-TRIAL Regular Placeholder\", serif",
+      "fontSize": "44px",
+      "fontWeight": "470",
+      "letterSpacing": "-0.44px",
+      "textTransform": "none",
+      "lineHeight": "52.8px",
+      "color": "rgb(54, 53, 50)"
+    },
+    "body": {
+      "text": "INTELLIGENCE AND AUTOMATION FOR ENTERPRISE OPERATIONS",
+      "fontFamily": "\"DM Mono\", monospace",
+      "fontSize": "13px",
+      "fontWeight": "500",
+      "letterSpacing": "0.39px",
+      "textTransform": "uppercase",
+      "lineHeight": "18.2px",
+      "color": "rgb(107, 101, 92)"
+    },
+    "nav": null,
+    "button": {
+      "text": "",
+      "fontFamily": "sans-serif",
+      "fontSize": "12px",
+      "fontWeight": "400",
+      "letterSpacing": "normal",
+      "textTransform": "none",
+      "lineHeight": "normal",
+      "color": "rgb(0, 0, 0)"
+    },
+    "bodyBg": "rgb(255, 251, 246)",
+    "bodyColor": "rgb(0, 0, 0)",
+    "bodyFont": "sans-serif",
+    "bodyFontSize": "12px",
+    "htmlBg": "rgba(0, 0, 0, 0)",
+    "cssVars": {
+      "--one-if-corner-shape-supported": "1"
+    },
+    "fontFaces": [
+      {
+        "family": "\"Fragment Mono\"",
+        "src": "url(\"https://fonts.gstatic.com/s/fragmentmono/v6/4iCr6K5wfMRRjxp0DA6-2CLnB45HhrUI.woff2\") format(\"woff2\")",
+        "weight": "400"
+      },
+      {
+        "family": "\"Fragment Mono\"",
+        "src": "url(\"https://fonts.gstatic.com/s/fragmentmono/v6/4iCr6K5wfMRRjxp0DA6-2CLnB41HhrUI.woff2\") format(\"woff2\")",
+        "weight": "400"
+      },
+      {
+        "family": "\"Fragment Mono\"",
+        "src": "url(\"https://fonts.gstatic.com/s/fragmentmono/v6/4iCr6K5wfMRRjxp0DA6-2CLnB4NHhg.woff2\") format(\"woff2\")",
+        "weight": "400"
+      },
+      {
+        "family": "\"Ms Madi\"",
+        "src": "url(\"https://fonts.gstatic.com/s/msmadi/v2/HTxsL2UxNnOji5E1N-XPiI7QAYo.woff2\")",
+        "weight": "400"
+      },
+      {
+        "family": "\"DM Mono\"",
+        "src": "url(\"https://fonts.gstatic.com/s/dmmono/v16/aFTR7PB1QTsUX8KYvumzIYGnbKX9Rlk.woff2\")",
+        "weight": "500"
+      },
+      {
+        "family": "\"DM Mono\"",
+        "src": "url(\"https://fonts.gstatic.com/s/dmmono/v16/aFTT7PB1QTsUX8KYth-o9YetbYf4VllXuA.woff2\")",
+        "weight": "500"
+      },
+      {
+        "family": "\"Season Serif-TRIAL Medium\"",
+        "src": "url(\"https://framerusercontent.com/assets/QVcLxx1Q3gq4hB1xx6lS8f8wzM.woff2\")",
+        "weight": "650"
+      },
+      {
+        "family": "\"Season Serif TRIAL Regular\"",
+        "src": "url(\"https://framerusercontent.com/assets/pCbKtl3bXq2kDKqklTYPoNtyazQ.woff2\")",
+        "weight": "470"
+      },
+      {
+        "family": "\"Season Serif-TRIAL Regular\"",
+        "src": "url(\"https://framerusercontent.com/assets/CFkAtglTe6tKfGZ961Zin52FlM.woff2\")",
+        "weight": "470"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/5A3Ce6C9YYmCjpQx9M4inSaKU.woff2\")",
+        "weight": "500"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/Qx95Xyt0Ka3SGhinnbXIGpEIyP4.woff2\")",
+        "weight": "500"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/6mJuEAguuIuMog10gGvH5d3cl8.woff2\")",
+        "weight": "500"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/xYYWaj7wCU5zSQH0eXvSaS19wo.woff2\")",
+        "weight": "500"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/otTaNuNpVK4RbdlT7zDDdKvQBA.woff2\")",
+        "weight": "500"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/UjlFhCnUjxhNfep4oYBPqnEssyo.woff2\")",
+        "weight": "500"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/DolVirEGb34pEXEp8t8FQBSK4.woff2\")",
+        "weight": "500"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/DpPBYI0sL4fYLgAkX8KXOPVt7c.woff2\")",
+        "weight": "700"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/4RAEQdEOrcnDkhHiiCbJOw92Lk.woff2\")",
+        "weight": "700"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/1K3W8DizY3v4emK8Mb08YHxTbs.woff2\")",
+        "weight": "700"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/tUSCtfYVM1I1IchuyCwz9gDdQ.woff2\")",
+        "weight": "700"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/VgYFWiwsAC5OYxAycRXXvhze58.woff2\")",
+        "weight": "700"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/syRNPWzAMIrcJ3wIlPIP43KjQs.woff2\")",
+        "weight": "700"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/GIryZETIX4IFypco5pYZONKhJIo.woff2\")",
+        "weight": "700"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/H89BbHkbHDzlxZzxi8uPzTsp90.woff2\")",
+        "weight": "700"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/u6gJwDuwB143kpNK1T1MDKDWkMc.woff2\")",
+        "weight": "700"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/43sJ6MfOPh1LCJt46OvyDuSbA6o.woff2\")",
+        "weight": "700"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/wccHG0r4gBDAIRhfHiOlq6oEkqw.woff2\")",
+        "weight": "700"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/WZ367JPwf9bRW6LdTHN8rXgSjw.woff2\")",
+        "weight": "700"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/ia3uin3hQWqDrVloC1zEtYHWw.woff2\")",
+        "weight": "700"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/2A4Xx7CngadFGlVV4xrO06OBHY.woff2\")",
+        "weight": "700"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/CfMzU8w2e7tHgF4T4rATMPuWosA.woff2\")",
+        "weight": "400"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/867QObYax8ANsfX4TGEVU9YiCM.woff2\")",
+        "weight": "400"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/Oyn2ZbENFdnW7mt2Lzjk1h9Zb9k.woff2\")",
+        "weight": "400"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/cdAe8hgZ1cMyLu9g005pAW3xMo.woff2\")",
+        "weight": "400"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/DOfvtmE1UplCq161m6Hj8CSQYg.woff2\")",
+        "weight": "400"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/pKRFNWFoZl77qYCAIp84lN1h944.woff2\")",
+        "weight": "400"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/tKtBcDnBMevsEEJKdNGhhkLzYo.woff2\")",
+        "weight": "400"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/5vvr9Vy74if2I6bQbJvbw7SY1pQ.woff2\")",
+        "weight": "400"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/EOr0mi4hNtlgWNn9if640EZzXCo.woff2\")",
+        "weight": "400"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/Y9k9QrlZAqio88Klkmbd8VoMQc.woff2\")",
+        "weight": "400"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/OYrD2tBIBPvoJXiIHnLoOXnY9M.woff2\")",
+        "weight": "400"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/JeYwfuaPfZHQhEG8U5gtPDZ7WQ.woff2\")",
+        "weight": "400"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/GrgcKwrN6d3Uz8EwcLHZxwEfC4.woff2\")",
+        "weight": "400"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/b6Y37FthZeALduNqHicBT6FutY.woff2\")",
+        "weight": "400"
+      },
+      {
+        "family": "\"Inter Display\"",
+        "src": "url(\"https://framerusercontent.com/assets/ePuN3mCjzajIHnyCdvKBFiZkyY0.woff2\")",
+        "weight": "500"
+      },
+      {
+        "family": "\"Inter Display\"",
+        "src": "url(\"https://framerusercontent.com/assets/V3j1L0o5vPFKe26Sw4HcpXCfHo.woff2\")",
+        "weight": "500"
+      },
+      {
+        "family": "\"Inter Display\"",
+        "src": "url(\"https://framerusercontent.com/assets/F3kdpd2N0cToWV5huaZjjgM.woff2\")",
+        "weight": "500"
+      },
+      {
+        "family": "\"Inter Display\"",
+        "src": "url(\"https://framerusercontent.com/assets/0iDmxkizU9goZoclqIqsV5rvETU.woff2\")",
+        "weight": "500"
+      },
+      {
+        "family": "\"Inter Display\"",
+        "src": "url(\"https://framerusercontent.com/assets/r0mv3NegmA0akcQsNFotG32Las.woff2\")",
+        "weight": "500"
+      },
+      {
+        "family": "\"Inter Display\"",
+        "src": "url(\"https://framerusercontent.com/assets/iwWTDc49ENF2tCHbqlNARXw6Ug.woff2\")",
+        "weight": "500"
+      },
+      {
+        "family": "\"Inter Display\"",
+        "src": "url(\"https://framerusercontent.com/assets/Ii21jnSJkulBKsHHXKlapi7fv9w.woff2\")",
+        "weight": "500"
+      },
+      {
+        "family": "\"Inter Display\"",
+        "src": "url(\"https://framerusercontent.com/assets/I11LrmuBDQZweplJ62KkVsklU5Y.woff2\")",
+        "weight": "700"
+      },
+      {
+        "family": "\"Inter Display\"",
+        "src": "url(\"https://framerusercontent.com/assets/UjFZPDy3qGuDktQM4q9CxhKfIa8.woff2\")",
+        "weight": "700"
+      },
+      {
+        "family": "\"Inter Display\"",
+        "src": "url(\"https://framerusercontent.com/assets/8exwVHJy2DhJ4N5prYlVMrEKmQ.woff2\")",
+        "weight": "700"
+      },
+      {
+        "family": "\"Inter Display\"",
+        "src": "url(\"https://framerusercontent.com/assets/UTeedEK21hO5jDxEUldzdScUqpg.woff2\")",
+        "weight": "700"
+      },
+      {
+        "family": "\"Inter Display\"",
+        "src": "url(\"https://framerusercontent.com/assets/Ig8B8nzy11hzIWEIYnkg91sofjo.woff2\")",
+        "weight": "700"
+      },
+      {
+        "family": "\"Inter Display\"",
+        "src": "url(\"https://framerusercontent.com/assets/qITWJ2WdG0wrgQPDb8lvnYnTXDg.woff2\")",
+        "weight": "700"
+      },
+      {
+        "family": "\"Inter Display\"",
+        "src": "url(\"https://framerusercontent.com/assets/qctQFoJqJ9aIbRSIp0AhCQpFxn8.woff2\")",
+        "weight": "700"
+      },
+      {
+        "family": "\"Inter Display\"",
+        "src": "url(\"https://framerusercontent.com/assets/fXvVh2JeZlehNcEhKHpHH0frSl0.woff2\")",
+        "weight": "700"
+      },
+      {
+        "family": "\"Inter Display\"",
+        "src": "url(\"https://framerusercontent.com/assets/7pScaNeb6M7n2HF2jKemDqzCIr4.woff2\")",
+        "weight": "700"
+      },
+      {
+        "family": "\"Inter Display\"",
+        "src": "url(\"https://framerusercontent.com/assets/qS4UjQYyATcVV9rODk0Zx9KhkY8.woff2\")",
+        "weight": "700"
+      },
+      {
+        "family": "\"Inter Display\"",
+        "src": "url(\"https://framerusercontent.com/assets/VfD2n20yM7v0hrUEBHEyafsmMBY.woff2\")",
+        "weight": "700"
+      },
+      {
+        "family": "\"Inter Display\"",
+        "src": "url(\"https://framerusercontent.com/assets/4oIO9fB59bn3cKFWz7piCj28z9s.woff2\")",
+        "weight": "700"
+      },
+      {
+        "family": "\"Inter Display\"",
+        "src": "url(\"https://framerusercontent.com/assets/MzumQQZJQBC6KM1omtmwOtsogtI.woff2\")",
+        "weight": "700"
+      },
+      {
+        "family": "\"Inter Display\"",
+        "src": "url(\"https://framerusercontent.com/assets/F5Lmfd3fCAu7TwiYbI4DLWw4ks.woff2\")",
+        "weight": "700"
+      },
+      {
+        "family": "\"Inter Display\"",
+        "src": "url(\"https://framerusercontent.com/assets/A5P4nkYCJlLQxGxaS1lzG8PNSc.woff2\")",
+        "weight": "500"
+      },
+      {
+        "family": "\"Inter Display\"",
+        "src": "url(\"https://framerusercontent.com/assets/vuPfygr1n1zYxscvWgGI8hRf3LE.woff2\")",
+        "weight": "500"
+      },
+      {
+        "family": "\"Inter Display\"",
+        "src": "url(\"https://framerusercontent.com/assets/jplzYzqFHXreyADwk9yrkQlWQ.woff2\")",
+        "weight": "500"
+      },
+      {
+        "family": "\"Inter Display\"",
+        "src": "url(\"https://framerusercontent.com/assets/sSIKP2TfVPvfK7YVENPE5H87A.woff2\")",
+        "weight": "500"
+      },
+      {
+        "family": "\"Inter Display\"",
+        "src": "url(\"https://framerusercontent.com/assets/gawbeo7iEJSRZ4kcrh6YRrU8o.woff2\")",
+        "weight": "500"
+      },
+      {
+        "family": "\"Inter Display\"",
+        "src": "url(\"https://framerusercontent.com/assets/RkMAGv2iAm3rw7tZzs7FaZf0rM.woff2\")",
+        "weight": "500"
+      },
+      {
+        "family": "\"Inter Display\"",
+        "src": "url(\"https://framerusercontent.com/assets/8E92vrr3j1gDqzepmeSbD2u0JxA.woff2\")",
+        "weight": "500"
+      },
+      {
+        "family": "\"Apfel Grotezk\"",
+        "src": "url(\"https://framerusercontent.com/assets/KwK0fH9Qx1gAi2nY6HV637MnF0.woff2\")",
+        "weight": "400"
+      },
+      {
+        "family": "\"Season Serif-TRIAL Bold Italic\"",
+        "src": "url(\"https://framerusercontent.com/assets/q0Xun3rWSzVsqUxbFVHtLsLjY.woff2\")",
+        "weight": "800"
+      },
+      {
+        "family": "\"Season Serif-TRIAL Regular Italic\"",
+        "src": "url(\"https://framerusercontent.com/assets/xCoXXr8ndvurdfKmcZaH94vJV0.woff2\")",
+        "weight": "470"
+      },
+      {
+        "family": "\"Season Serif-TRIAL Heavy\"",
+        "src": "url(\"https://framerusercontent.com/assets/2Q3zuYTxTE6x8XolgJgy1UrSfJg.woff2\")",
+        "weight": "900"
+      },
+      {
+        "family": "\"Season Serif-TRIAL Heavy Italic\"",
+        "src": "url(\"https://framerusercontent.com/assets/1MEsSApmMF7nVwSO7PsbEYOH5c.woff2\")",
+        "weight": "900"
+      },
+      {
+        "family": "\"Season Serif-TRIAL Medium Italic\"",
+        "src": "url(\"https://framerusercontent.com/assets/N3IL0vFuPEVTKnG0sZ2GSprEFPI.woff2\")",
+        "weight": "650"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/hyOgCu0Xnghbimh0pE8QTvtt2AU.woff2\")",
+        "weight": "600"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/NeGmSOXrPBfEFIy5YZeHq17LEDA.woff2\")",
+        "weight": "600"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/oYaAX5himiTPYuN8vLWnqBbfD2s.woff2\")",
+        "weight": "600"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/lEJLP4R0yuCaMCjSXYHtJw72M.woff2\")",
+        "weight": "600"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/cRJyLNuTJR5jbyKzGi33wU9cqIQ.woff2\")",
+        "weight": "600"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/yDtI2UI8XcEg1W2je9XPN3Noo.woff2\")",
+        "weight": "600"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/A0Wcc7NgXMjUuFdquHDrIZpzZw0.woff2\")",
+        "weight": "600"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/vxBnBhH8768IFAXAb4Qf6wQHKs.woff2\")",
+        "weight": "600"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/zSsEuoJdh8mcFVk976C05ZfQr8.woff2\")",
+        "weight": "600"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/b8ezwLrN7h2AUoPEENcsTMVJ0.woff2\")",
+        "weight": "600"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/mvNEIBLyHbscgHtwfsByjXUz3XY.woff2\")",
+        "weight": "600"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/6FI2EneKzM3qBy5foOZXey7coCA.woff2\")",
+        "weight": "600"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/fuyXZpVvOjq8NesCOfgirHCWyg.woff2\")",
+        "weight": "600"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/NHHeAKJVP0ZWHk5YZnQQChIsBM.woff2\")",
+        "weight": "600"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/khkJkwSL66WFg8SX6Wa726c.woff2\")",
+        "weight": "500"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/0E7IMbDzcGABpBwwqNEt60wU0w.woff2\")",
+        "weight": "500"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/NTJ0nQgIF0gcDelS14zQ9NR9Q.woff2\")",
+        "weight": "500"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/QrcNhgEPfRl0LS8qz5Ln8olanl8.woff2\")",
+        "weight": "500"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/JEXmejW8mXOYMtt0hyRg811kHac.woff2\")",
+        "weight": "500"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/Bo5CNzBv77CafbxOtKIkpw9egw.woff2\")",
+        "weight": "500"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/uy9s0iWuxiNnVt8EpTI3gzohpwo.woff2\")",
+        "weight": "500"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/mkY5Sgyq51ik0AMrSBwhm9DJg.woff2\")",
+        "weight": "900"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/X5hj6qzcHUYv7h1390c8Rhm6550.woff2\")",
+        "weight": "900"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/gQhNpS3tN86g8RcVKYUUaKt2oMQ.woff2\")",
+        "weight": "900"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/cugnVhSraaRyANCaUtI5FV17wk.woff2\")",
+        "weight": "900"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/5HcVoGak8k5agFJSaKa4floXVu0.woff2\")",
+        "weight": "900"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/rZ5DdENNqIdFTIyQQiP5isO7M.woff2\")",
+        "weight": "900"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/P2Bw01CtL0b9wqygO0sSVogWbo.woff2\")",
+        "weight": "900"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/05KsVHGDmqXSBXM4yRZ65P8i0s.woff2\")",
+        "weight": "900"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/ky8ovPukK4dJ1Pxq74qGhOqCYI.woff2\")",
+        "weight": "900"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/vvNSqIj42qeQ2bvCRBIWKHscrc.woff2\")",
+        "weight": "900"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/3ZmXbBKToJifDV9gwcifVd1tEY.woff2\")",
+        "weight": "900"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/FNfhX3dt4ChuLJq2PwdlxHO7PU.woff2\")",
+        "weight": "900"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/gcnfba68tfm7qAyrWRCf9r34jg.woff2\")",
+        "weight": "900"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/efTfQcBJ53kM2pB1hezSZ3RDUFs.woff2\")",
+        "weight": "900"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/YYB6GZmCWnZq3RWZOghuZIOxQY.woff2\")",
+        "weight": "300"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/miJTzODdiyIr3tRo9KEoqXXk2PM.woff2\")",
+        "weight": "300"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/6ZMhcggRFfEfbf7lncCpaUbA.woff2\")",
+        "weight": "300"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/8sCN6PGUr4I8q5hC5twAXfcwqV0.woff2\")",
+        "weight": "300"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/aUYDUTztS7anQw5JuwCncXeLOBY.woff2\")",
+        "weight": "300"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/8mwKwShtYEXIZ5diRBT74yn9jdQ.woff2\")",
+        "weight": "300"
+      },
+      {
+        "family": "Inter",
+        "src": "url(\"https://framerusercontent.com/assets/yDiPvYxioBHsicnYxpPW35WQmx8.woff2\")",
+        "weight": "300"
+      },
+      {
+        "family": "\"Inter Placeholder\"",
+        "src": "local(\"Arial\")",
+        "weight": ""
+      },
+      {
+        "family": "\"Inter Display Placeholder\"",
+        "src": "local(\"Arial\")",
+        "weight": ""
+      }
+    ],
+    "docFonts": [
+      {
+        "family": "Fragment Mono",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Fragment Mono",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Fragment Mono",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Ms Madi",
+        "weight": "400",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "DM Mono",
+        "weight": "500",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "DM Mono",
+        "weight": "500",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Season Serif-TRIAL Medium",
+        "weight": "650",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "Season Serif TRIAL Regular",
+        "weight": "470",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "Season Serif-TRIAL Regular",
+        "weight": "470",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "500",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "500",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "500",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "500",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "500",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "500",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "500",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "700",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "700",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "700",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "700",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "700",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "700",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "700",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "700",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "400",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "400",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "400",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "400",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "400",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "400",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "400",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "400",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "400",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter Display",
+        "weight": "500",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter Display",
+        "weight": "500",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter Display",
+        "weight": "500",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter Display",
+        "weight": "500",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter Display",
+        "weight": "500",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter Display",
+        "weight": "500",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "Inter Display",
+        "weight": "500",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter Display",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter Display",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter Display",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter Display",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter Display",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter Display",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter Display",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter Display",
+        "weight": "700",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter Display",
+        "weight": "700",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter Display",
+        "weight": "700",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter Display",
+        "weight": "700",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter Display",
+        "weight": "700",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter Display",
+        "weight": "700",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter Display",
+        "weight": "700",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter Display",
+        "weight": "500",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter Display",
+        "weight": "500",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter Display",
+        "weight": "500",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter Display",
+        "weight": "500",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter Display",
+        "weight": "500",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter Display",
+        "weight": "500",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter Display",
+        "weight": "500",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Apfel Grotezk",
+        "weight": "400",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "Season Serif-TRIAL Bold Italic",
+        "weight": "800",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Season Serif-TRIAL Regular Italic",
+        "weight": "470",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Season Serif-TRIAL Heavy",
+        "weight": "900",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Season Serif-TRIAL Heavy Italic",
+        "weight": "900",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Season Serif-TRIAL Medium Italic",
+        "weight": "650",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "600",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "600",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "600",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "600",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "600",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "600",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "600",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "600",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "600",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "600",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "600",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "600",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "600",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "600",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "500",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "500",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "500",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "500",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "500",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "500",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "500",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "900",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "900",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "900",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "900",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "900",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "900",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "900",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "900",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "900",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "900",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "900",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "900",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "900",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "900",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "300",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "300",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "300",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "300",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "300",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "300",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "300",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter Placeholder",
+        "weight": "normal",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "Inter Display Placeholder",
+        "weight": "normal",
+        "style": "normal",
+        "status": "loaded"
+      }
+    ],
+    "fontsUsed": [
+      "sans-serif",
+      "\"Season Serif TRIAL Regular\", \"Season Serif TRIAL Regular Placeholder\", serif",
+      "Inter, \"Inter Placeholder\", sans-serif",
+      "Inter, \"Inter Placeholder\", system-ui, sans-serif",
+      "Inter",
+      "\"Season Serif-TRIAL Regular\", \"Season Serif TRIAL Regular\", Georgia, serif",
+      "\"DM Mono\", monospace",
+      "\"Season Serif-TRIAL Regular\", \"Season Serif-TRIAL Regular Placeholder\", serif",
+      "\"Season Serif-TRIAL Regular\", serif",
+      "\"Inter Display\", \"Inter Display Placeholder\", sans-serif"
+    ],
+    "colorsUsed": [
+      "rgb(0, 0, 0)",
+      "rgb(54, 53, 50)",
+      "rgb(74, 71, 66)",
+      "rgb(0, 0, 238)",
+      "rgb(107, 101, 92)",
+      "rgb(255, 251, 246)",
+      "rgb(255, 248, 237)",
+      "rgba(255, 251, 246, 0.66)",
+      "rgb(52, 130, 80)",
+      "rgb(90, 86, 80)",
+      "rgb(140, 84, 20)",
+      "rgb(237, 230, 218)",
+      "rgb(255, 255, 255)"
+    ],
+    "bgsUsed": [
+      "rgb(255, 251, 246)",
+      "rgba(255, 255, 255, 0.86)",
+      "rgb(229, 222, 211)",
+      "rgb(68, 150, 96)",
+      "rgb(255, 255, 255)",
+      "rgba(255, 255, 255, 0)",
+      "rgba(59, 56, 54, 0.9)",
+      "rgb(74, 71, 66)",
+      "rgb(236, 230, 219)",
+      "rgb(237, 230, 218)",
+      "rgba(255, 251, 246, 0.04)",
+      "rgba(54, 53, 50, 0.22)",
+      "rgba(200, 78, 54, 0.09)",
+      "rgba(54, 53, 50, 0.08)",
+      "rgb(54, 53, 50)",
+      "rgba(54, 53, 50, 0.06)",
+      "rgba(253, 244, 228, 0)",
+      "rgb(250, 236, 212)",
+      "rgba(54, 53, 50, 0.3)",
+      "rgb(38, 37, 35)"
+    ],
+    "radiiUsed": [
+      "8px",
+      "4px",
+      "2px",
+      "6px",
+      "12px",
+      "0px 0px 12px 12px",
+      "10px",
+      "5px",
+      "999px",
+      "1.5px",
+      "11px",
+      "50%"
+    ],
+    "shadowsUsed": [
+      "rgba(54, 53, 50, 0.12) 0px 0px 0px 1px, rgba(54, 53, 50, 0.16) 0px 20px 44px 0px",
+      "rgba(54, 53, 50, 0.12) 0px 0px 0px 1px, rgba(54, 53, 50, 0.16) 0px 6px 16px 0px",
+      "rgba(54, 53, 50, 0.22) 0px 0px 0px 1.5px inset",
+      "rgba(54, 53, 50, 0.12) 0px 0px 0px 1.5px inset",
+      "rgba(54, 53, 50, 0.12) 0px 0px 0px 1px, rgba(54, 53, 50, 0.08) 0px 24px 60px 0px",
+      "rgba(54, 53, 50, 0.08) 0px 24px 60px 0px",
+      "rgba(54, 53, 50, 0.01) 0px 21px 6px 0px, rgba(54, 53, 50, 0.05) 0px 14px 5px 0px, rgba(54, 53, 50, 0.15) 0px 8px 5px 0px, rgba(54, 53, 50, 0.26) 0px 3px 3px 0px"
+    ],
+    "filtersUsed": [
+      "blur(12px) none",
+      "none blur(0px)"
+    ],
+    "libHints": {
+      "gsap": false,
+      "three": false,
+      "lenis": false,
+      "framerMotion": true,
+      "lottie": false,
+      "rive": false,
+      "spline": false,
+      "webgl": true,
+      "webflow": false,
+      "locomotive": false,
+      "barba": false,
+      "swiper": false
+    },
+    "scripts": [
+      "https://www.googletagmanager.com/gtag/js?id=AW-18436385103&cx=c&gtm=4e6cg1",
+      "https://cdn.vector.co/pixel.js",
+      "https://www.googletagmanager.com/gtag/js?id=AW-18436385103",
+      "https://www.googletagmanager.com/gtag/js?id=G-L19VH7P6J4",
+      "https://googleads.g.doubleclick.net/pagead/viewthroughconversion/18436385103/?random=1797606828905&cv=11&fst=1797606828905&fmt=4&bg=ffffff&guid=ON&async=1&en=gtag.config&gtm=45be6cg1v9264133369za208zb9242432075zd9242432075xecxf1&gcd=13l3l3l3l1l1&dma=0&tag_exp=115616986~115938465~115938469~119860442~120213116~120385422~123322201~125040403~125040411&u_w=1440&u_h=900&url=https%3A%2F%2Fwww.reflow.ai%2F&rcb=11&frm=0&tiba=Reflow%20-%20Intelligence%20%26%20Automation%20for%20Enterprise%20Operations&hn=www.googleadservices.com&npa=0&pscdl=noapi&auid=1008392251.1797606829&uaa=x86&uab=64&uafvl=HeadlessChrome%3B159.0.8154.6%7CNot%252FA)Brand%3B8.0.0.0%7CChromium%3B159.0.8154.6&uamb=0&uam=&uap=Windows&uapv=10.0&uaw=0&data=event%3Dgtag.config&ept=9",
+      "https://events.framer.com/script?v=2",
+      "https://framerusercontent.com/sites/5Lm5TyUbqmrGkk7gS0bO11/script_main.La_fGfrl.mjs",
+      "https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092"
+    ],
+    "headings": [
+      {
+        "tag": "H1",
+        "text": "Grow revenue & margin without adding headcount"
+      },
+      {
+        "tag": "H2",
+        "text": "Automation isn’t the hard part."
+      },
+      {
+        "tag": "H2",
+        "text": "See your operations. Prioritize what matters. Automate reliably. Prove the ROI."
+      },
+      {
+        "tag": "H2",
+        "text": "Where every hour goes, and what every unit costs"
+      },
+      {
+        "tag": "H2",
+        "text": "Map every workflow. Pinpoint what to automate, and why."
+      },
+      {
+        "tag": "H2",
+        "text": "AI automation that runs your way, every time"
+      },
+      {
+        "tag": "H2",
+        "text": "Know if your AI spend is paying off"
+      },
+      {
+        "tag": "H2",
+        "text": "Not another dashboard"
+      },
+      {
+        "tag": "H3",
+        "text": "Alternative"
+      },
+      {
+        "tag": "H3",
+        "text": "With Reflow"
+      },
+      {
+        "tag": "H2",
+        "text": "For companies where operational efficiency drives growth and margin"
+      },
+      {
+        "tag": "H2",
+        "text": "Enterprise-grade security, fully governed by you"
+      }
+    ],
+    "transitions": [
+      {
+        "el": "BODY",
+        "t": "all"
+      },
+      {
+        "el": "A",
+        "t": "all"
+      },
+      {
+        "el": "BUTTON",
+        "t": "all"
+      }
+    ],
+    "marquee": false,
+    "keyframes": [
+      "__framer-editorbar-spinner-spin",
+      "shimmer-r21"
+    ],
+    "ogImage": "https://framerusercontent.com/images/40vlitrPM0WZcdJAeQIvTdMSQP8.png",
+    "extLinks": [
+      "https://trust.reflow.ai/",
+      "https://linkedin.com/company/reflowai",
+      "https://www.facebook.com/reflowai",
+      "https://x.com/reflowai",
+      "https://jobs.ashbyhq.com/reflow",
+      "https://trust.reflow.ai/",
+      "https://www.prnewswire.com/news-releases/reflow-launches-with-15m-seed-to-make-enterprise-operations-observable-at-scale-302684424.html",
+      "https://trust.reflow.ai/"
+    ],
+    "scrollHeight": 13413,
+    "lang": "en",
+    "dir": ""
+  }
+}

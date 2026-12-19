@@ -1,0 +1,1903 @@
+{
+  "slug": "rakazo",
+  "url": "https://rakazo.com/",
+  "status": "ok",
+  "errors": [],
+  "shots": [
+    "rakazo-1.jpg",
+    "rakazo-2.jpg",
+    "rakazo-3.jpg"
+  ],
+  "data": {
+    "title": "Rakazo | Open source Grok Bot alternative",
+    "metaDesc": "Rakazo is the open source Grok Bot alternative. Give each AI bot a job. It works on its own computer, remembers what it learns, and runs on the model you choose.",
+    "url": "https://rakazo.com/",
+    "h1": {
+      "text": "The open source Grok Bot alternative you actually own",
+      "fontFamily": "Aeonik, Geist, ui-sans-serif, system-ui, sans-serif",
+      "fontSize": "62px",
+      "fontWeight": "500",
+      "letterSpacing": "-1.24px",
+      "textTransform": "none",
+      "lineHeight": "65.1px",
+      "color": "rgb(36, 36, 36)"
+    },
+    "h2": {
+      "text": "Give each bot a job",
+      "fontFamily": "Aeonik, Geist, ui-sans-serif, system-ui, sans-serif",
+      "fontSize": "42px",
+      "fontWeight": "500",
+      "letterSpacing": "-0.84px",
+      "textTransform": "none",
+      "lineHeight": "46.2px",
+      "color": "rgb(36, 36, 36)"
+    },
+    "body": {
+      "text": "Your team of AI bots. They work on their own computers, learn how you work, and keep going while you're away.",
+      "fontFamily": "Geist, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+      "fontSize": "19px",
+      "fontWeight": "400",
+      "letterSpacing": "normal",
+      "textTransform": "none",
+      "lineHeight": "29.45px",
+      "color": "rgb(132, 132, 132)"
+    },
+    "nav": {
+      "text": "Download\nDocs\nIntegrations\nPricing",
+      "fontFamily": "Geist, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+      "fontSize": "14.5px",
+      "fontWeight": "400",
+      "letterSpacing": "normal",
+      "textTransform": "none",
+      "lineHeight": "21.75px",
+      "color": "rgb(82, 82, 82)"
+    },
+    "button": {
+      "text": "Copy wordmark as SVG",
+      "fontFamily": "Geist, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "letterSpacing": "normal",
+      "textTransform": "none",
+      "lineHeight": "21px",
+      "color": "rgb(36, 36, 36)"
+    },
+    "bodyBg": "rgb(253, 253, 253)",
+    "bodyColor": "rgb(61, 61, 61)",
+    "bodyFont": "Geist, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+    "bodyFontSize": "16px",
+    "htmlBg": "rgba(0, 0, 0, 0)",
+    "cssVars": {
+      "--page": "#fdfdfd",
+      "--surface": "#fff",
+      "--surface-soft": "#f7f7f7",
+      "--ink": "#242424",
+      "--body": "#3d3d3d",
+      "--muted": "#848484",
+      "--muted-2": "#6d6e70",
+      "--line": "#efefef",
+      "--line-2": "#e6e6e6",
+      "--blue": "#2563eb",
+      "--blue-top": "#2965ec",
+      "--blue-bottom": "#5c89f8",
+      "--blue-soft": "#eff6ff",
+      "--blue-soft-2": "#d8e9ff",
+      "--blue-line": "#d6e8fc",
+      "--panel": "#0b0b0c",
+      "--panel-2": "#0f0f10",
+      "--panel-line": "#1b1b1d",
+      "--panel-line-2": "#232326",
+      "--panel-copy": "#dfdfe2",
+      "--panel-muted": "#85858a",
+      "--panel-muted-2": "#6c6c70",
+      "--panel-cream": "#f1f1ef",
+      "--panel-cream-ink": "#1a1a1a",
+      "--success": "#30a24b",
+      "--destructive": "#dc2626",
+      "--coral": "#f2622a",
+      "--coral-soft": "#fde3d6",
+      "--indigo": "#6a6bf5",
+      "--indigo-soft": "#e2e2fd",
+      "--green": "#1f7f5f",
+      "--green-soft": "#d6f3e9",
+      "--amber": "#d9822b",
+      "--amber-soft": "#fdecd3",
+      "--violet": "#8b5cf6",
+      "--violet-soft": "#ece3fd",
+      "--rose": "#e0457b",
+      "--rose-soft": "#fce1ea",
+      "--teal": "#0e8a96",
+      "--teal-soft": "#d2f1f3",
+      "--shadow-soft": "0 2px 16px #00000008",
+      "--shadow-demo": "0 30px 80px -30px #00000059",
+      "--radius-card": "20px",
+      "--radius-frame": "26px",
+      "--background": "#0a0a0a",
+      "--dialog": "#161616",
+      "--foreground": "#f5f5f5",
+      "--card": "#232323",
+      "--card-foreground": "#f5f5f5",
+      "--popover": "#232323",
+      "--popover-foreground": "#f5f5f5",
+      "--glass-fill": "#2c2c2e",
+      "--glass-stroke": "#fcfcfc26",
+      "--primary": "#f5f5f5",
+      "--primary-foreground": "#121212",
+      "--secondary": "#f5f5f514",
+      "--secondary-foreground": "#f5f5f5",
+      "--chat-user": "#3e3e3e",
+      "--chat-user-foreground": "#f5f5f5",
+      "--muted-foreground": "#f5f5f5a8",
+      "--faint-foreground": "#f5f5f58a",
+      "--accent": "#f5f5f51a",
+      "--accent-foreground": "#f5f5f5",
+      "--destructive-fill": "#cf2b35",
+      "--destructive-foreground": "#fff",
+      "--border": "#f5f5f51a",
+      "--input": "#f5f5f538",
+      "--ring": "#1884fc",
+      "--sidebar": "#0a0a0a",
+      "--sidebar-foreground": "#f5f5f5",
+      "--sidebar-border": "#f5f5f50f",
+      "--sidebar-accent": "#f5f5f514",
+      "--sidebar-accent-foreground": "#f5f5f5",
+      "--link": "#4d9bff",
+      "--favicon-plate": "#fff",
+      "--warning": "#e28600",
+      "--status-working": "#4d9bff",
+      "--unread": "#4d9bff",
+      "--working-dot": "#0e9f5a",
+      "--overlay": "#000000b2",
+      "--scrollbar": "#f5f5f538",
+      "--scrollbar-hover": "#f5f5f580",
+      "--page-icon-sheet": "#2c2c2e",
+      "--page-icon-edge": "#363638",
+      "--page-icon-fold": "#3c3c3e",
+      "--page-icon-line": "#6f6f71",
+      "--page-icon-line-soft": "#616163",
+      "--page-tile": "#343434",
+      "--page-tile-edge": "#414141",
+      "--page-tile-line": "#626262",
+      "--primary-hover": "#dbdbdb",
+      "--primary-disabled": "#f5f5f521",
+      "--radius": ".75rem",
+      "--font-weight-normal": "420",
+      "--glass-tint": "#232323",
+      "--glass-edge": "transparent",
+      "--glass-shine": "#ffffff1a",
+      "--glass-drop": "#00000080",
+      "--scroll-fade-t": "0px",
+      "--tw-drop-shadow-alpha": "100%",
+      "--tw-animation-delay": "0s",
+      "--tw-animation-iteration-count": "1",
+      "--tw-exit-opacity": "1",
+      "--shimmer-angle": "20deg",
+      "--tw-animation-fill-mode": "none",
+      "--tw-animation-direction": "normal",
+      "--tw-enter-scale": "1",
+      "--font-mono": "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, \"Liberation Mono\", \"Courier New\", monospace",
+      "--scroll-fade-b": "0px",
+      "--tw-exit-translate-x": "0px",
+      "--tw-enter-translate-x": "0px",
+      "--scroll-fade-e": "0px",
+      "--scroll-fade-s": "0px",
+      "--font-sans": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", \"Noto Sans\", Arial, sans-serif, \"Apple Color Emoji\", \"Segoe UI Emoji\", \"Segoe UI Symbol\", \"Noto Color Emoji\"",
+      "--tw-exit-rotate": "0deg",
+      "--tw-border-style": "solid",
+      "--tw-exit-scale": "1",
+      "--tw-exit-translate-y": "0px",
+      "--tw-enter-rotate": "0deg",
+      "--default-font-family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", \"Noto Sans\", Arial, sans-serif, \"Apple Color Emoji\", \"Segoe UI Emoji\", \"Segoe UI Symbol\", \"Noto Color Emoji\"",
+      "--tw-enter-translate-y": "0px",
+      "--tw-enter-opacity": "1",
+      "--default-mono-font-family": "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, \"Liberation Mono\", \"Courier New\", monospace"
+    },
+    "fontFaces": [
+      {
+        "family": "Aeonik",
+        "src": "url(\"/fonts/aeonik-medium.woff\") format(\"woff\")",
+        "weight": "500"
+      }
+    ],
+    "docFonts": [
+      {
+        "family": "Geist",
+        "weight": "400 700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Geist",
+        "weight": "400 700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Geist",
+        "weight": "400 700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Geist",
+        "weight": "400 700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Geist",
+        "weight": "400 700",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "Geist Mono",
+        "weight": "400 600",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Geist Mono",
+        "weight": "400 600",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Geist Mono",
+        "weight": "400 600",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Geist Mono",
+        "weight": "400 600",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Geist Mono",
+        "weight": "400 600",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Geist Mono",
+        "weight": "400 600",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "Aeonik",
+        "weight": "500",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Crisp Noto Sans Bold",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Hack Regular",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      }
+    ],
+    "fontsUsed": [
+      "Geist, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+      "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+      "\"Geist Mono\", ui-monospace, monospace",
+      "Aeonik, Geist, ui-sans-serif, system-ui, sans-serif",
+      "\"Crisp Noto Sans Regular\", \"Helvetica Neue\", Helvetica, Arial, sans-serif"
+    ],
+    "colorsUsed": [
+      "rgb(61, 61, 61)",
+      "rgb(36, 36, 36)",
+      "rgb(82, 82, 82)",
+      "rgb(255, 255, 255)",
+      "rgb(132, 132, 132)",
+      "rgb(108, 108, 112)",
+      "rgb(133, 133, 138)",
+      "rgb(233, 233, 234)",
+      "rgb(168, 168, 173)",
+      "rgb(223, 223, 226)",
+      "rgb(48, 162, 75)",
+      "rgb(236, 236, 238)",
+      "rgb(230, 87, 7)",
+      "rgb(122, 122, 128)",
+      "rgb(109, 110, 112)",
+      "rgb(224, 69, 123)",
+      "rgb(139, 92, 246)",
+      "rgb(217, 130, 43)",
+      "rgb(217, 119, 87)",
+      "rgb(101, 102, 241)",
+      "rgb(106, 107, 245)",
+      "rgb(31, 127, 95)",
+      "rgb(37, 99, 235)",
+      "rgb(242, 98, 42)",
+      "rgb(26, 26, 26)",
+      "rgb(160, 160, 160)",
+      "rgb(0, 0, 0)"
+    ],
+    "bgsUsed": [
+      "rgb(255, 255, 255)",
+      "rgb(11, 11, 12)",
+      "rgb(40, 200, 64)",
+      "rgb(21, 21, 23)",
+      "rgb(35, 35, 38)",
+      "rgb(28, 28, 31)",
+      "rgb(10, 10, 11)",
+      "rgb(14, 14, 16)",
+      "rgb(58, 58, 62)",
+      "rgb(38, 38, 42)",
+      "rgba(30, 30, 34, 0.42)",
+      "rgb(109, 110, 112)",
+      "rgb(230, 230, 230)",
+      "rgb(247, 247, 247)",
+      "rgb(214, 243, 233)",
+      "rgb(216, 233, 255)",
+      "rgb(27, 27, 29)",
+      "rgb(15, 15, 16)",
+      "rgb(241, 241, 239)",
+      "rgb(210, 241, 243)",
+      "rgb(253, 227, 214)",
+      "rgb(253, 236, 211)"
+    ],
+    "radiiUsed": [
+      "14px",
+      "10px",
+      "12px",
+      "26px",
+      "999px",
+      "11px",
+      "8px",
+      "18px",
+      "6.578px",
+      "6px",
+      "50%",
+      "20px",
+      "3px"
+    ],
+    "shadowsUsed": [
+      "rgba(0, 0, 0, 0.18) 0px 12px 32px -12px",
+      "rgba(75, 131, 253, 0.2) 0px 2px 10px 0px",
+      "rgba(0, 0, 0, 0.35) 0px 30px 80px -30px",
+      "rgba(0, 0, 0, 0.03) 0px 2px 16px 0px",
+      "rgba(0, 0, 0, 0.08) 0px 12px 32px 0px"
+    ],
+    "filtersUsed": [
+      "none drop-shadow(rgb(62, 197, 168) 0px 0px 6px)",
+      "none drop-shadow(rgba(0, 0, 0, 0.34) 0px 2px 3px)",
+      "none drop-shadow(rgb(155, 92, 246) 0px 0px 6px)",
+      "none drop-shadow(rgb(217, 80, 138) 0px 0px 6px)",
+      "blur(14px) none",
+      "none drop-shadow(rgb(242, 98, 42) 0px 0px 6px)",
+      "none drop-shadow(rgb(245, 160, 60) 0px 0px 6px)",
+      "none drop-shadow(rgb(59, 170, 69) 0px 0px 6px)"
+    ],
+    "libHints": {
+      "gsap": false,
+      "three": false,
+      "lenis": false,
+      "framerMotion": false,
+      "lottie": false,
+      "rive": false,
+      "spline": false,
+      "webgl": false,
+      "webflow": false,
+      "locomotive": false,
+      "barba": false,
+      "swiper": false
+    },
+    "scripts": [
+      "https://rakazo.com/_astro/BaseLayout.astro_astro_type_script_index_0_lang.BXWDD1Xz.js",
+      "https://client.crisp.chat/l.js",
+      "https://client.crisp.chat/static/javascripts/client_default_2ee972d.js",
+      "https://e.rakazo.com/static/1.464.1/surveys.js",
+      "https://e.rakazo.com/static/1.464.1/posthog-recorder.js",
+      "https://e.rakazo.com/static/1.464.1/dead-clicks-autocapture.js",
+      "https://rakazo.com/_astro/HomePage.astro_astro_type_script_index_0_lang.BDXuj4NA.js"
+    ],
+    "headings": [
+      {
+        "tag": "H1",
+        "text": "The open source Grok Bot alternative you actually own"
+      },
+      {
+        "tag": "H2",
+        "text": "Give each bot a job"
+      },
+      {
+        "tag": "H3",
+        "text": "Sales Outbound"
+      },
+      {
+        "tag": "H3",
+        "text": "Inbox Manager"
+      },
+      {
+        "tag": "H3",
+        "text": "Talent Scout"
+      },
+      {
+        "tag": "H3",
+        "text": "Expense Manager"
+      },
+      {
+        "tag": "H3",
+        "text": "Coding Agent"
+      },
+      {
+        "tag": "H3",
+        "text": "Account Manager"
+      },
+      {
+        "tag": "H3",
+        "text": "Paid Media"
+      },
+      {
+        "tag": "H3",
+        "text": "Chief of Staff"
+      },
+      {
+        "tag": "H2",
+        "text": "Bots that get work done"
+      },
+      {
+        "tag": "H3",
+        "text": "Works in your apps"
+      }
+    ],
+    "transitions": [
+      {
+        "el": "BODY",
+        "t": "all"
+      },
+      {
+        "el": "A",
+        "t": "all"
+      },
+      {
+        "el": "BUTTON",
+        "t": "all"
+      }
+    ],
+    "marquee": true,
+    "keyframes": [
+      "logo-marquee",
+      "pulse",
+      "logo-avatar-blink-three",
+      "logo-avatar-blink-four",
+      "logo-avatar-breathe",
+      "logo-avatar-read",
+      "logo-avatar-write",
+      "logo-avatar-write-body",
+      "logo-avatar-think",
+      "logo-avatar-think-lids",
+      "logo-avatar-computer",
+      "logo-avatar-read-lids",
+      "logo-avatar-page-line",
+      "logo-avatar-type-left",
+      "logo-avatar-type-right",
+      "logo-avatar-pointer",
+      "logo-avatar-select",
+      "logo-avatar-layer-in",
+      "logo-avatar-layer-out",
+      "text-shimmer",
+      "rakazo-avatar-spin",
+      "rakazo-avatar-breathe",
+      "rakazo-mascot-float",
+      "rakazo-mascot-stretch",
+      "rakazo-mascot-sway",
+      "rakazo-mascot-turn",
+      "rakazo-mascot-squash",
+      "rakazo-mascot-pulse",
+      "rakazo-mascot-ring",
+      "rakazo-mascot-eyes-loop-0"
+    ],
+    "ogImage": "https://rakazo.com/og-image.png",
+    "extLinks": [
+      "https://github.com/elie222/rakazo",
+      "https://github.com/elie222/rakazo",
+      "https://www.producthunt.com/products/rakazo?embed=true&utm_source=badge-top-post-badge&utm_medium=badge&utm_campaign=badge-rakazo-2",
+      "https://apps.apple.com/app/rakazo/id6801531099",
+      "https://play.google.com/store/apps/details?id=com.rakazo.app",
+      "https://github.com/elie222/rakazo",
+      "https://apps.apple.com/app/rakazo/id6801531099",
+      "https://play.google.com/store/apps/details?id=com.rakazo.app",
+      "https://github.com/elie222/rakazo",
+      "https://apps.apple.com/app/rakazo/id6801531099",
+      "https://play.google.com/store/apps/details?id=com.rakazo.app",
+      "https://github.com/elie222/rakazo",
+      "https://apps.apple.com/app/rakazo/id6801531099",
+      "https://play.google.com/store/apps/details?id=com.rakazo.app",
+      "https://www.producthunt.com/products/rakazo?embed=true&utm_source=badge-top-post-badge&utm_medium=badge&utm_campaign=badge-rakazo-2",
+      "https://www.getinboxzero.com/?utm_source=rakazo&utm_medium=website&utm_campaign=footer",
+      "https://github.com/elie222/rakazo",
+      "https://partners.dub.co/inboxzero/rakazo",
+      "https://rakazo.openstatus.dev/",
+      "https://aws.amazon.com/marketplace/pp/prodview-ppn277acbcj4g",
+      "https://marketplace.microsoft.com/en-us/product/inbox-zero.rakazo-hosted?tab=Overview",
+      "https://marketplace.digitalocean.com/apps/rakazo"
+    ],
+    "scrollHeight": 7199,
+    "lang": "en",
+    "dir": ""
+  }
+}

@@ -37,11 +37,10 @@ describe('UX-1 shell structure (UX.md §2)', () => {
     expect(slot?.querySelector('.run-steps')).toBeNull();
   });
 
-  it('paints a decorative starfield behind the app, hidden from assistive tech', () => {
+  it('paints no star texture behind the app: the shell stays a quiet surface', () => {
     const { container } = renderShell();
-    const sky = one(container, '.shell > .sky');
-    expect(sky).toHaveAttribute('aria-hidden', 'true');
-    expect(sky.querySelector('.sprite-starfield')).not.toBeNull();
+    expect(container.querySelector('.shell > .sky')).toBeNull();
+    expect(container.querySelector('.sprite-starfield')).toBeNull();
   });
 
   it('keeps the Sadu band to empty states, out of the header (BRAND.md v0.2)', () => {
@@ -74,7 +73,7 @@ describe("title bar: today's cost (DESIGN.md F3)", () => {
     const kpi = screen.getByRole('group', { name: 'اليوم' });
     const cost = within(kpi).getByText('$0.31');
     expect(cost).toHaveClass('kpi-cost');
-    expect(cost).not.toHaveClass('num-pixel');
+    expect(cost).not.toHaveClass('num-display');
     expect(cost).toHaveAttribute('dir', 'ltr');
     expect(within(kpi).queryByText('12.4K')).toBeNull();
     expect(within(kpi).queryByRole('meter')).toBeNull();

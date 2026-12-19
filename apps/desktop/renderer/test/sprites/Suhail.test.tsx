@@ -8,14 +8,18 @@ describe('Suhail sprite (BRAND.md §2, §5, §6)', () => {
   let unstub = () => {};
   afterEach(() => unstub());
 
-  it('draws the 15x15 star crisp, at a whole-number scale', () => {
+  it('draws the engraved sun: a warm core, turning curved rays, at a whole-number scale', () => {
     const { container } = render(<Suhail scale={4} />);
     const svg = one(container, 'svg');
     expect(svg.getAttribute('viewBox')).toBe('0 0 15 15');
     expect(svg.getAttribute('width')).toBe('60');
     expect(svg.getAttribute('height')).toBe('60');
-    expect(svg.getAttribute('shape-rendering')).toBe('crispEdges');
-    expect(svg.querySelectorAll('rect').length).toBeGreaterThan(10);
+    // Vector art, not pixel rects.
+    expect(svg.getAttribute('shape-rendering')).not.toBe('crispEdges');
+    const rays = one(svg, '.sprite-suhail-rays');
+    expect(rays.getAttribute('data-motion')).toBe('turn');
+    expect(rays.querySelectorAll('path').length).toBeGreaterThan(6);
+    expect(one(svg, 'circle[fill="var(--art-gold)"]')).toBeTruthy();
   });
 
   it('rounds a fractional scale to a whole number (1 art px = whole CSS px)', () => {
@@ -23,12 +27,12 @@ describe('Suhail sprite (BRAND.md §2, §5, §6)', () => {
     expect(one(container, 'svg').getAttribute('width')).toBe('45');
   });
 
-  it('idle twinkles; thinking adds a pulsing dotted halo', () => {
+  it('idle turns its rays; thinking adds a pulsing dotted halo', () => {
     const idle = render(<Suhail />);
     const root = first(idle.container);
     expect(root).toHaveClass('sprite-suhail', 'sprite-suhail--idle');
     expect(root.getAttribute('viewBox')).toBe('0 0 15 15');
-    expect(animated(idle.container).map((el) => el.getAttribute('data-motion'))).toEqual(['twinkle']);
+    expect(animated(idle.container).map((el) => el.getAttribute('data-motion'))).toEqual(['turn']);
 
     const thinking = render(<Suhail state="thinking" />);
     const svg = first(thinking.container);

@@ -50,6 +50,17 @@ describe('living motion styles', () => {
     expect(css).toMatch(/:root\[data-motion='still'\] \*[^{]*{\s*animation:\s*none !important;\s*transition:\s*none !important;/);
   });
 
+  it("turns a thinking planet's bead ring only — the body itself never spins", () => {
+    // The old whole-body spin is gone: no thinking rule animates body, ring or moons with motion-spin.
+    expect(css).not.toMatch(/sprite-planet--thinking[^{]*\{[^{}]*motion-spin/);
+    const at = css.indexOf('.sprite-planet--thinking:not([data-still]) .planet-think');
+    expect(at).toBeGreaterThan(-1);
+    // Opacity only: motion-wait is an opacity pulse, and the rule adds no transform.
+    const body = blockAt(css, at);
+    expect(body).toContain('motion-wait');
+    expect(body).not.toMatch(/transform/);
+  });
+
   it('never hides a control or stops the pointer', () => {
     expect(css).not.toMatch(/visibility:\s*hidden|display:\s*none/);
     expect(css.match(/pointer-events:\s*(\w+)/g) ?? []).toEqual(['pointer-events: none']);

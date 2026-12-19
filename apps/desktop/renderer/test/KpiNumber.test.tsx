@@ -25,7 +25,7 @@ describe('KpiNumber', () => {
     render(<KpiNumber label="رسائل اليوم" value={1234} />);
     const group = screen.getByRole('group', { name: 'رسائل اليوم' });
     const value = within(group).getByText('1,234');
-    expect(value).toHaveClass('num-pixel', 'num-pixel--main');
+    expect(value).toHaveClass('num-display', 'num-display--main');
     expect(value).toHaveAttribute('dir', 'ltr');
     expect(value.tagName).toBe('DATA');
     expect(value).toHaveAttribute('value', '1234');
@@ -33,7 +33,7 @@ describe('KpiNumber', () => {
 
   it('uses the secondary size when asked', () => {
     render(<KpiNumber label="المحادثات" value={7} size="secondary" />);
-    expect(screen.getByText('7')).toHaveClass('num-pixel', 'num-pixel--secondary');
+    expect(screen.getByText('7')).toHaveClass('num-display', 'num-display--secondary');
   });
 
   it('shows a placeholder for a missing value instead of NaN', () => {

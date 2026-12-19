@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// Pixelify Sans is only the wordmark now (BRAND.md v0.2), which the 360px header hides, so the font never loads there.
-// Jersey 10 left the title bar with the pixel numbers (DESIGN.md F3); the usage screen still loads it.
-const FAMILIES = ['IBM Plex Sans Arabic', 'Readex Pro Variable', 'Pixelify Sans Variable'];
+// Ember: two families only — IBM Plex Sans Arabic for text, Readex Pro Variable for display.
+// The pixel fonts (Pixelify wordmark, Jersey 10 numbers) left with the Ember restyle.
+const FAMILIES = ['IBM Plex Sans Arabic', 'Readex Pro Variable'];
 /** DESIGN.md F3: the language switch left the title bar; the palette (or Settings) switches it. */
 async function toEnglish(page: Page) {
   await expect(page.getByRole('button', { name: 'أوقف كل البوتات' })).toBeVisible();
@@ -33,7 +33,7 @@ for (const theme of ['dark', 'light'] as const) {
         await document.fonts.ready;
         const faces = [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/["']/g, ''));
         return families.filter((f) => !faces.includes(f));
-      }, width === 360 ? FAMILIES.filter((f) => f !== 'Pixelify Sans Variable') : FAMILIES);
+      }, FAMILIES);
       expect(loaded, 'fonts not loaded').toEqual([]);
 
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

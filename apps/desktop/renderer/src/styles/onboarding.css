@@ -34,6 +34,9 @@
 .onb-hello {
   margin: 0;
   margin-inline-end: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
   font: 700 16px/1.4 var(--f-display);
   color: var(--sand);
 }
@@ -175,17 +178,18 @@
   inset-block-end: calc(var(--base) + 42px);
   block-size: calc(3 * var(--gap));
   margin-inline: auto;
-  inline-size: 4px;
-  background: repeating-linear-gradient(to top, var(--line) 0 4px, transparent 4px 12px);
+  inline-size: 0;
+  border-inline-start: 1px dashed var(--control);
 }
 
 .onb-mark {
   position: absolute;
   inset-inline: 0;
   margin-inline: auto;
-  inline-size: 12px;
-  block-size: 12px;
-  border: 4px solid var(--line);
+  inline-size: 14px;
+  block-size: 14px;
+  border: 2px solid var(--control);
+  border-radius: 50%;
   background: var(--surface);
 }
 
@@ -211,6 +215,7 @@
   inset-block-end: var(--base);
   display: flex;
   justify-content: center;
+  z-index: 1;
   transform: translateY(calc(var(--at) * -1 * var(--gap)));
   transition: transform 480ms steps(4, end);
 }
@@ -220,13 +225,20 @@
   animation: onb-rise 960ms steps(6, end) both;
 }
 
-/* A fixed 84px box (the thinking halo's size), so Suhail's centre stays on the waypoint in both states. */
+/* A fixed 84px alignment box: Suhail's centre stays on the waypoint while the drawing
+   inside grows to a real illustration and overflows the box symmetrically. */
 .onb-riser {
   display: flex;
   align-items: center;
   justify-content: center;
   inline-size: 84px;
   block-size: 84px;
+}
+
+.onb-riser .sprite-suhail {
+  flex: none;
+  inline-size: clamp(92px, 13vw, 180px);
+  block-size: auto;
 }
 
 @keyframes onb-rise {
@@ -238,14 +250,23 @@
   }
 }
 
-.onb-dunes {
+/* The same engraved ember sweep as the home sky, shown at a larger scale. */
+.onb-emberfield {
   position: absolute;
   inset-inline: 0;
   inset-block-end: 0;
+  block-size: 52%;
+  background: url('../galaxy/ember-field.svg') center bottom / 100% 100% no-repeat;
+  opacity: 0.7;
+  pointer-events: none;
 }
 
-.onb-sky .sprite-dunes {
-  display: block;
+.onb-sky:dir(rtl) .onb-emberfield {
+  transform: scaleX(-1);
+}
+
+[data-theme='light'] .onb-emberfield {
+  opacity: 0.45;
 }
 
 .onb[data-motion='still'] .onb-star,

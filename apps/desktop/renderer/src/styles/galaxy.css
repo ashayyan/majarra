@@ -22,8 +22,126 @@
   text-wrap: pretty;
 }
 
-/* The sky: night that warms in three hard bands toward the horizon, as the desert does after
-   sunset. Bands, not a gradient: pixel art has no smooth ramps. */
+/* The action strip (slice D): what needs you first, then who is working and today's spend —
+   one quiet editorial line between the greeting and the sky, in DOM order so a keyboard meets
+   it before the planets. No animation, per this file's rule. */
+.galaxy-now {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-5);
+}
+
+.galaxy-now-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.galaxy-now-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-1) var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  color: var(--canopus);
+  font: inherit;
+  cursor: pointer;
+}
+
+.galaxy-now-item:hover {
+  border-color: var(--control);
+}
+
+/* A waiting run we cannot resolve is a note, not a button. */
+span.galaxy-now-item {
+  border-style: dashed;
+  color: var(--sand);
+  cursor: default;
+}
+
+span.galaxy-now-item:hover {
+  border-color: var(--line);
+}
+
+span.galaxy-now-item .galaxy-now-verb {
+  color: var(--sand);
+}
+
+.galaxy-now-item:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.galaxy-now-dot {
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.galaxy-now-item[data-state='error'] .galaxy-now-dot {
+  border-radius: 2px;
+}
+
+.galaxy-now-name {
+  font-weight: 600;
+}
+
+.galaxy-now-verb {
+  color: var(--gold);
+  font-size: 0.85rem;
+}
+
+.galaxy-now-meta {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-1) var(--s-4);
+  font-size: 0.85rem;
+}
+
+.galaxy-now-spend {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--s-1);
+}
+
+/* Near the cap the budget phrase warms up (the amount itself lives in the topbar). */
+.galaxy-now-spend [data-near] {
+  color: var(--ember);
+}
+
+.galaxy-now-links {
+  display: inline-flex;
+  gap: var(--s-3);
+}
+
+.galaxy-now-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--gold);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 3px;
+}
+
+.galaxy-now-link:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* The sky: plain night with one delicate warm haze behind the Sun — no bands, no star
+   texture; the bodies carry the colour. */
 .galaxy-sky {
   position: relative;
   flex: 1 1 auto;
@@ -32,24 +150,15 @@
   /* Above the composer, so a planet's menu hanging past the sky stays on top. */
   z-index: 1;
   border: 1px solid var(--line);
-  background: linear-gradient(
-    to top,
-    color-mix(in srgb, var(--ember) 14%, var(--night)) 0 calc(14 * var(--s)),
-    color-mix(in srgb, var(--rose) 9%, var(--night)) calc(14 * var(--s)) calc(26 * var(--s)),
-    color-mix(in srgb, var(--rose) 5%, var(--night)) calc(26 * var(--s)) calc(40 * var(--s)),
-    color-mix(in srgb, var(--sky) 3%, var(--night)) calc(40 * var(--s)) calc(56 * var(--s)),
-    var(--night) calc(56 * var(--s))
-  );
+  background:
+    radial-gradient(46% 62% at 50% 80%, color-mix(in srgb, var(--ember) 9%, transparent) 0%, transparent 72%),
+    var(--night);
 }
 
 [data-theme='light'] .galaxy-sky {
-  background: linear-gradient(
-    to top,
-    color-mix(in srgb, var(--ember) 16%, var(--night)) 0 calc(14 * var(--s)),
-    color-mix(in srgb, var(--gold) 12%, var(--night)) calc(14 * var(--s)) calc(26 * var(--s)),
-    color-mix(in srgb, var(--gold) 6%, var(--night)) calc(26 * var(--s)) calc(40 * var(--s)),
-    var(--night) calc(40 * var(--s))
-  );
+  background:
+    radial-gradient(46% 62% at 50% 80%, color-mix(in srgb, var(--gold) 11%, transparent) 0%, transparent 72%),
+    var(--night);
 }
 
 .galaxy-backdrop {
@@ -69,35 +178,53 @@
   transform: scaleX(var(--flip));
 }
 
-.galaxy-haze {
-  fill: var(--sand);
-  opacity: 0.13;
+/* The orbits: engraved interrupted arcs, a hairline under everything. */
+.galaxy-orbit {
+  fill: none;
+  stroke: color-mix(in srgb, var(--muted) 46%, var(--line));
+  stroke-width: 0.3;
+  stroke-dasharray: 2.4 3.6;
 }
 
-.galaxy-dust {
-  fill: var(--canopus);
-  opacity: 0.4;
+.galaxy-orbit[data-ring='0'] {
+  stroke: color-mix(in srgb, var(--gold) 42%, var(--line));
 }
 
-.galaxy-star {
-  fill: var(--canopus);
-  opacity: 0.85;
+/* The Sun's corona rings, two quiet engraved circles. */
+.galaxy-corona circle {
+  fill: none;
+  stroke: var(--gold);
 }
 
-[data-theme='light'] .galaxy-haze {
-  opacity: 0.09;
+.galaxy-corona circle:first-child {
+  stroke-width: 0.35;
+  opacity: 0.2;
 }
 
-[data-theme='light'] .galaxy-dust {
-  opacity: 0.28;
+.galaxy-corona circle:last-child {
+  stroke-width: 0.22;
+  stroke-dasharray: 1.2 2.6;
+  opacity: 0.14;
 }
 
-.galaxy-orbit--far {
-  fill: var(--line);
+/* The ember field: an engraved halftone sweep of warm dots rising from the lower inline-end,
+   behind the bodies, fading before it reaches them (ember-field.svg, mirrored in RTL). */
+.galaxy-emberfield {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  block-size: 40%;
+  background: url('../galaxy/ember-field.svg') center bottom / 100% 100% no-repeat;
+  opacity: 0.68;
+  pointer-events: none;
 }
 
-.galaxy-orbit--near {
-  fill: color-mix(in srgb, var(--muted) 70%, var(--line));
+.galaxy-backdrop:dir(rtl) .galaxy-emberfield {
+  transform: scaleX(-1);
+}
+
+[data-theme='light'] .galaxy-emberfield {
+  opacity: 0.42;
 }
 
 /* A room's constellation: dotted sand lines, three dot rhythms so two rooms never read as one.
@@ -171,6 +298,14 @@
   block-size: calc(24 * var(--s));
 }
 
+/* A small cast on a wide sky reads bigger: the glyph itself scales, centred, and the labels
+   keep their positions. */
+@media (min-width: 1100px) {
+  .galaxy-sky[data-cast='few'] .galaxy-planet-art {
+    transform: scale(1.2);
+  }
+}
+
 /* Names hang under the body without moving its centre off the orbit. */
 .galaxy-sun-name,
 .galaxy-planet-name,
@@ -181,10 +316,10 @@
   white-space: nowrap;
   pointer-events: none;
   text-shadow:
-    2px 2px 0 var(--night),
-    -2px -2px 0 var(--night),
-    2px -2px 0 var(--night),
-    -2px 2px 0 var(--night);
+    1px 1px 0 var(--night),
+    -1px -1px 0 var(--night),
+    1px -1px 0 var(--night),
+    -1px 1px 0 var(--night);
 }
 
 .galaxy-sun-name {
@@ -322,20 +457,30 @@
 
 .galaxy-comet-art {
   display: block;
+  overflow: visible;
   transform: scaleX(calc(var(--flip) * var(--toward) * -1));
+}
+
+.galaxy-comet-tail {
+  stroke: var(--gold);
+  stroke-width: 0.9;
+  stroke-linecap: round;
+  opacity: 0.45;
+}
+
+.galaxy-comet-tail--hi {
+  stroke: var(--comet-head);
+  stroke-width: 0.55;
+  opacity: 0.8;
+}
+
+.galaxy-comet-head {
+  fill: var(--comet-head);
 }
 
 /* Reduced motion: the hand-off is a still comet halfway along, half lit. */
 .galaxy-comet[data-still] {
   opacity: 0.8;
-}
-
-.galaxy-dunes {
-  position: absolute;
-  inset-block-end: 0;
-  inset-inline: 0;
-  z-index: 0;
-  pointer-events: none;
 }
 
 .galaxy-hold {

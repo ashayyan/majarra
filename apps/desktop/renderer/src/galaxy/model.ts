@@ -10,6 +10,12 @@ import { PLANET_COLORS, type PlanetColor } from '../sprites/art';
 
 export type BotState = 'idle' | 'thinking' | 'waiting' | 'error';
 
+/** What a working bot is doing right now, or just did: finer than BotState. */
+export type BotActivity = 'reading' | 'writing' | 'completed';
+
+/** Translated words for a bot's live activity, shared by the sky and the rail. */
+export const ACTIVITY_WORD = { reading: 'botReading', writing: 'botWriting', completed: 'botCompleted' } as const;
+
 export interface BotView {
   id: string;
   /** The name the person gave the bot. User data: shown as is, never translated. */
@@ -17,6 +23,8 @@ export interface BotView {
   /** Fixed per bot, so filters never repaint it (BRAND.md §3). */
   color: PlanetColor;
   state: BotState;
+  /** Live activity of a thinking bot, or a just-finished completion shown briefly. */
+  activity?: BotActivity | undefined;
 }
 
 export interface RoomView {

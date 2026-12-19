@@ -70,7 +70,7 @@ function WeekMeter({ week }: { week: UsageWeekView }) {
         {fillTemplate(t('usageWeekRange'), { from: formatDayLong(week.from, locale, calendar), to: formatDayLong(week.to, locale, calendar) })}
       </p>
       <div className="usage-week-figures">
-        <data className="num-pixel num-pixel--secondary" dir="ltr" value={String(week.costUsd)}>
+        <data className="num-display num-display--secondary" dir="ltr" value={String(week.costUsd)}>
           {markEstimate(formatUsd(week.costUsd), week.costEstimated)}
         </data>
         <span className="sand small">

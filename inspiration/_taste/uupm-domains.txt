@@ -1,0 +1,362 @@
+=== dark space cosmic (style)
+## UI Pro Max Search Results
+**Domain:** style | **Query:** dark space cosmic
+**Source:** styles.csv | **Found:** 4 results
+
+### Result 1
+- **Style ID:** dark-mode-oled
+- **Style Category:** Dark Mode (OLED)
+- **Aliases:** Dark Mode
+- **Status:** active
+- **Parent Style ID:**
+- **Preferred Mode:** auto
+- **Type:** General
+- **Keywords:** Dark theme, low light, high contrast, deep black, midnight blue, eye-friendly, OLED, night mode, power efficient
+- **Primary Colors:** Deep Black #000000, Dark Grey #121212, Midnight Blue #0A0E27
+- **Effects & Animation:** Minimal glow (text-shadow: 0 0 10px), dark-to-light transitions, low white emission, high readability, visible focus
+- **Best For:** Night-mode apps, coding platforms, entertainment, eye-strain prevention, OLED devices, low-light
+- **Light Mode ✓:** not-recommended
+- **Dark Mode ✓:** supported
+- **Performance:** cost:low|drivers:none
+- **Accessibility:** risk:low|requires:contrast-text-4.5,keyboard,visible-focus,reduced-motion
+- **Framework Compatibility:** tailwind|mui|chakra
+- **Complexity:** Low
+- **AI Prompt Keywords:** Create an OLED-optimized dark interface with deep black (#000000), dark grey (#121212), midnight blue accents. Use minimal glow effects, vibrant neon accents (green, blue, gold, purple), high contrast text. Optimize for eye comfort and OLED power saving.
+- **CSS/Technical Keywords:** background: #000000 or #121212, color: #FFFFFF or #E0E0E0, text-shadow: 0 0 10px neon-color (sparingly), filter: brightness(0.8) if needed, color-scheme: dark
+- **Implementation Checklist:** ☐ Deep black #000000 or #121212, ☐ Vibrant neon accents used, ☐ Text contrast 7:1+, ☐ Minimal glow effects, ☐ OLED power optimization, ☐ No white (#FFFFFF) background
+- **Design System Variables:** --bg-black: #000000, --bg-dark-grey: #121212, --text-primary: #FFFFFF, --accent-neon: neon colors, --glow-effect: minimal, --oled-optimized: true
+- **rtl_level:** full
+
+### Result 2
+- **Style ID:** cyberpunk-ui
+- **Style Category:** Cyberpunk UI
+- **Aliases:**
+- **Status:** active
+- **Parent Style ID:**
+- **Preferred Mode:** auto
+- **Type:** General
+- **Keywords:** Neon, dark mode, terminal, HUD, sci-fi, glitch, dystopian, futuristic, matrix, tech noir
+- **Primary Colors:** #00FF00 (Matrix Green), #FF00FF (Magenta), #00FFFF (Cyan), #0D0D0D (Dark)
+- **Effects & Animation:** Neon glow (text-shadow), glitch animations (skew/offset), scanlines (::before overlay), terminal fonts
+- **Best For:** Gaming platforms, tech products, crypto apps, sci-fi applications, developer tools, entertainment
+- **Light Mode ✓:** not-recommended
+- **Dark Mode ✓:** supported
+- **Performance:** cost:moderate|drivers:animation,blur
+- **Accessibility:** risk:low|requires:contrast-text-4.5,keyboard,visible-focus,reduced-motion
+- **Framework Compatibility:** tailwind|css
+- **Complexity:** Medium
+- **AI Prompt Keywords:** Design a cyberpunk interface. Use: neon colors on dark (#0D0D0D), terminal/HUD aesthetic, glitch effects, scanlines overlay, matrix green accents, monospace fonts, angular shapes, dystopian tech feel.
+- **CSS/Technical Keywords:** background: #0D0D0D, color: #00FF00 or #FF00FF, font-family: monospace, text-shadow: 0 0 10px neon, animation: glitch (transform skew), ::before scanlines (repeating-linear-gradient)
+- **Implementation Checklist:** ☐ Dark background only, ☐ Neon accents visible, ☐ Glitch effect subtle, ☐ Scanlines optional, ☐ Monospace font, ☐ Terminal aesthetic
+- **Design System Variables:** --bg-dark: #0D0D0D, --neon-green: #00FF00, --neon-magenta: #FF00FF, --neon-cyan: #00FFFF, --scanline-opacity: 0.1, --glitch-duration: 0.3s
+- **rtl_level:** full
+
+### Result 3
+- **Style ID:** exaggerated-minimalism
+- **Style Category:** Exaggerated Minimalism
+- **Aliases:**
+- **Status:** active
+- **Parent Style ID:**
+- **Preferred Mode:** auto
+- **Type:** General
+- **Keywords:** Bold minimalism, oversized typography, high contrast, negative space, loud minimal, statement design
+- **Primary Colors:** #000000 (Black), #FFFFFF (White), single vibrant accent only
+- **Effects & Animation:** font-size: clamp(3rem 10vw 12rem), font-weight: 900, letter-spacing: -0.05em, massive whitespace
+- **Best For:** Fashion, architecture, portfolios, agency landing pages, luxury brands, editorial
+- **Light Mode ✓:** supported
+- **Dark Mode ✓:** supported
+- **Performance:** cost:low|drivers:none
+- **Accessibility:** risk:low|requires:contrast-text-4.5,keyboard,visible-focus,reduced-motion
+- **Framework Compatibility:** tailwind|custom
+- **Complexity:** Low
+- **AI Prompt Keywords:** Design with exaggerated minimalism. Use: oversized typography (clamp 3rem-12rem), extreme negative space, black/white primary, single accent color only, bold statements, minimal elements, dramatic contrast.
+- **CSS/Technical Keywords:** font-size: clamp(3rem, 10vw, 12rem), font-weight: 900, letter-spacing: -0.05em, color: #000 or #FFF, padding: 8rem+, single accent, no decorations
+- **Implementation Checklist:** ☐ Typography oversized, ☐ White space extreme, ☐ Black/white dominant, ☐ Single accent only, ☐ Elements minimal, ☐ Statement clear
+- **Design System Variables:** --type-giant: clamp(3rem, 10vw, 12rem), --type-weight: 900, --spacing-huge: 8rem, --color-primary: #000000, --color-bg: #FFFFFF, --accent: single color only
+- **rtl_level:** full
+
+### Result 4
+- **Style ID:** minimalism-and-swiss-style
+- **Style Category:** Minimalism & Swiss Style
+- **Aliases:** Minimal|Minimalism|Minimalism (Frame)
+- **Status:** active
+- **Parent Style ID:**
+- **Preferred Mode:** auto
+- **Type:** General
+- **Keywords:** Clean, simple, spacious, functional, white space, high contrast, geometric, sans-serif, grid-based, essential
+- **Primary Colors:** Monochromatic, Black #000000, White #FFFFFF
+- **Effects & Animation:** Subtle hover (200-250ms), smooth transitions, sharp shadows if any, clear type hierarchy, fast loading
+- **Best For:** Enterprise apps, dashboards, documentation sites, SaaS platforms, professional tools
+- **Light Mode ✓:** supported
+- **Dark Mode ✓:** supported
+- **Performance:** cost:low|drivers:none
+- **Accessibility:** risk:low|requires:contrast-text-4.5,keyboard,visible-focus,reduced-motion
+- **Framework Compatibility:** tailwind|bootstrap|mui
+- **Complexity:** Low
+- **AI Prompt Keywords:** Design a minimalist landing page. Use: white space, geometric layouts, sans-serif fonts, high contrast, grid-based structure, essential elements only. Avoid shadows and gradients. Focus on clarity and functionality.
+- **CSS/Technical Keywords:** display: grid, gap: 2rem, font-family: sans-serif, color: #000 or #FFF, max-width: 1200px, clean borders, no box-shadow unless necessary
+- **Implementation Checklist:** ☐ Grid-based layout 12-16 columns, ☐ Typography hierarchy clear, ☐ No unnecessary decorations, ☐ text contrast measured against the chosen project target, ☐ Mobile responsive grid
+- **Design System Variables:** --spacing: 2rem, --border-radius: 0px, --font-weight: 400-700, --shadow: none, --accent-color: single primary only
+- **rtl_level:** full
+
+=== observatory celestial dark (color)
+## UI Pro Max Search Results
+**Domain:** color | **Query:** observatory celestial dark
+**Source:** colors.csv | **Found:** 4 results
+
+### Result 1
+- **Product Type:** Podcast Platform
+- **Primary:** #1E1B4B
+- **On Primary:** #FFFFFF
+- **Secondary:** #312E81
+- **On Secondary:** #FFFFFF
+- **Accent:** #F97316
+- **On Accent:** #0F172A
+- **Background:** #0F0F23
+- **Foreground:** #F8FAFC
+- **Card:** #1B1B30
+- **Card Foreground:** #F8FAFC
+- **Muted:** #27273B
+- **Muted Foreground:** #94A3B8
+- **Border:** #4338CA
+- **Destructive:** #EF4444
+- **On Destructive:** #000000
+- **Ring:** #FFFFFF
+- **Notes:** Dark audio + warm accent
+
+### Result 2
+- **Product Type:** Music Streaming
+- **Primary:** #1E1B4B
+- **On Primary:** #FFFFFF
+- **Secondary:** #4338CA
+- **On Secondary:** #FFFFFF
+- **Accent:** #22C55E
+- **On Accent:** #0F172A
+- **Background:** #0F0F23
+- **Foreground:** #F8FAFC
+- **Card:** #1B1B30
+- **Card Foreground:** #F8FAFC
+- **Muted:** #27273B
+- **Muted Foreground:** #94A3B8
+- **Border:** #312E81
+- **Destructive:** #EF4444
+- **On Destructive:** #000000
+- **Ring:** #FFFFFF
+- **Notes:** Dark audio + play green
+
+### Result 3
+- **Product Type:** Theater/Cinema
+- **Primary:** #1E1B4B
+- **On Primary:** #FFFFFF
+- **Secondary:** #312E81
+- **On Secondary:** #FFFFFF
+- **Accent:** #CA8A04
+- **On Accent:** #0F172A
+- **Background:** #0F0F23
+- **Foreground:** #F8FAFC
+- **Card:** #1B1B30
+- **Card Foreground:** #F8FAFC
+- **Muted:** #27273B
+- **Muted Foreground:** #94A3B8
+- **Border:** #4338CA
+- **Destructive:** #EF4444
+- **On Destructive:** #000000
+- **Ring:** #FFFFFF
+- **Notes:** Dramatic dark + spotlight gold
+
+### Result 4
+- **Product Type:** Coding Bootcamp
+- **Primary:** #0F172A
+- **On Primary:** #FFFFFF
+- **Secondary:** #1E293B
+- **On Secondary:** #FFFFFF
+- **Accent:** #22C55E
+- **On Accent:** #0F172A
+- **Background:** #020617
+- **Foreground:** #F8FAFC
+- **Card:** #0E1223
+- **Card Foreground:** #F8FAFC
+- **Muted:** #1A1E2F
+- **Muted Foreground:** #94A3B8
+- **Border:** #334155
+- **Destructive:** #EF4444
+- **On Destructive:** #000000
+- **Ring:** #FFFFFF
+- **Notes:** Terminal dark + success green
+
+=== editorial serif mono technical (typography)
+## UI Pro Max Search Results
+**Domain:** typography | **Query:** editorial serif mono technical
+**Source:** typography.csv | **Found:** 4 results
+
+### Result 1
+- **Font Pairing Name:** Minimalist Monochrome Editorial
+- **Category:** Serif + Serif + Mono (Triple Stack)
+- **Heading Font:** Playfair Display
+- **Body Font:** Source Serif 4
+- **Mood/Style Keywords:** monochrome, editorial, austere, typographic, pocket manifesto, luxury, high contrast, brutalist mobile
+- **Best For:** Luxury fashion mobile apps, editorial publications, digital exhibitions, portfolio apps, high-contrast e-reader aesthetics
+- **Google Fonts URL:** https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Playfair+Display:ital,wght@0,400;0,700;0,900;1,400&family=Source+Serif+4:ital,wght@0,300;0,400;0,600;1,300
+- **CSS Import:** @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Playfair+Display:ital,wght@0,400;0,700;0,900;1,400&family=Source+Serif+4:ital,wght@0,300;0,400;0,600;1,300&display=swap');
+- **Tailwind Config:** fontFamily: { display: ['Playfair Display', 'serif'], body: ['Source Serif 4', 'serif'], mono: ['JetBrains Mono', 'monospace'] }
+- **Notes:** Triple stack: Playfair Display 900 tracking-tighter leading-[0.9] for heroes (text-5xl–text-6xl breaks words graphically). Source Serif 4 300–600 for body legibility. JetBrains Mono 400–500 uppercase tracking-widest for tags/dates/labels. NO UI sans-serif — 100% serif/mono.
+
+### Result 2
+- **Font Pairing Name:** Brutalist Raw
+- **Category:** Mono + Mono
+- **Heading Font:** Space Mono
+- **Body Font:** Space Mono
+- **Mood/Style Keywords:** brutalist, raw, technical, monospace, minimal, stark
+- **Best For:** Brutalist designs, developer portfolios, experimental, tech art
+- **Google Fonts URL:** https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap
+- **CSS Import:** @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap');
+- **Tailwind Config:** fontFamily: { mono: ['Space Mono', 'monospace'] }
+- **Notes:** All-mono for raw brutalist aesthetic. Limited weights.
+
+### Result 3
+- **Font Pairing Name:** Developer Mono
+- **Category:** Mono + Sans
+- **Heading Font:** JetBrains Mono
+- **Body Font:** IBM Plex Sans
+- **Mood/Style Keywords:** code, developer, technical, precise, functional, hacker
+- **Best For:** Developer tools, documentation, code editors, tech blogs, CLI apps
+- **Google Fonts URL:** https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap
+- **CSS Import:** @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+- **Tailwind Config:** fontFamily: { mono: ['JetBrains Mono', 'monospace'], sans: ['IBM Plex Sans', 'sans-serif'] }
+- **Notes:** JetBrains for code, IBM Plex for UI. Developer-focused.
+
+### Result 4
+- **Font Pairing Name:** Editorial Classic
+- **Category:** Serif + Serif
+- **Heading Font:** Cormorant Garamond
+- **Body Font:** Libre Baskerville
+- **Mood/Style Keywords:** editorial, classic, literary, traditional, refined, bookish
+- **Best For:** Publishing, blogs, news sites, literary magazines, book covers
+- **Google Fonts URL:** https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=Libre+Baskerville:wght@400;700&display=swap
+- **CSS Import:** @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=Libre+Baskerville:wght@400;700&display=swap');
+- **Tailwind Config:** fontFamily: { heading: ['Cormorant Garamond', 'serif'], body: ['Libre Baskerville', 'serif'] }
+- **Notes:** All-serif pairing for traditional editorial feel.
+
+=== dashboard realtime (chart)
+## UI Pro Max Search Results
+**Domain:** chart | **Query:** dashboard realtime
+**Source:** charts.csv | **Found:** 2 results
+
+### Result 1
+- **Data Type:** Performance vs Target (Compact)
+- **Keywords:** bullet, compact, kpi, dashboard, target, benchmark, range, accessible chart, keyboard accessible chart
+- **Best Chart Type:** Bullet Chart
+- **Secondary Options:** Gauge, Progress Bar
+- **When to Use:** Dashboard with multiple KPIs side by side; space-constrained contexts where a gauge is too large
+- **When NOT to Use:** Single KPI with emphasis (use gauge); data has no defined target range; fewer than 3 KPIs
+- **Data Volume Threshold:** Ideal for 3–10 bullet charts in a grid; scales to any count efficiently
+- **Color Guidance:** Qualitative ranges: #FFCDD2 / #FFF9C4 / #C8E6C9 (bad/ok/good). Performance bar: #1976D2. Target: black 3px marker
+- **Accessibility Grade:** deprecated: use Accessibility Risk
+- **Accessibility Risk:** risk:low
+- **Accessibility Notes:** Label every qualitative range and target with text; color is supplementary.
+- **A11y Fallback:** Visible KPI/target table plus status summary. Keyboard: focus reveals the same detail as hover.
+- **Library Recommendation:** D3.js, Plotly, Custom SVG
+- **Interactive Level:** Hover
+
+### Result 2
+- **Data Type:** Performance vs Target
+- **Keywords:** performance, target, kpi, gauge, goal, threshold, progress, accessible chart, keyboard accessible chart
+- **Best Chart Type:** Gauge Chart or Bullet Chart
+- **Secondary Options:** Dial, Thermometer
+- **When to Use:** Single KPI measured against a defined target or threshold; dashboard summary context
+- **When NOT to Use:** No target or benchmark exists; comparing multiple KPIs at once (use bullet chart grid)
+- **Data Volume Threshold:** Single metric per gauge; for 3+ KPIs use bullet chart grid layout
+- **Color Guidance:** Performance: Red → Yellow → Green gradient. Target: marker line. Threshold zones clearly differentiated
+- **Accessibility Grade:** deprecated: use Accessibility Risk
+- **Accessibility Risk:** risk:low
+- **Accessibility Notes:** Place the number and target text beside the gauge and label threshold zones; red/yellow/green alone is insufficient.
+- **A11y Fallback:** Visible KPI/target text and a one-row data table plus status summary. Keyboard: focus reveals the same detail as hover.
+- **Library Recommendation:** D3.js, ApexCharts, Custom SVG
+- **Interactive Level:** Hover
+
+=== onboarding first run (ux)
+## UI Pro Max Search Results
+**Domain:** ux | **Query:** onboarding first run
+**Source:** ux-guidelines.csv | **Found:** 3 results
+
+### Result 1
+- **Category:** Onboarding
+- **Issue:** User Freedom
+- **Platform:** All
+- **Description:** Users should be able to skip tutorials
+- **Do:** Provide Skip and Back buttons
+- **Don't:** Force linear unskippable tour
+- **Code Example Good:** Skip Tutorial button
+- **Code Example Bad:** Locked overlay until finished
+- **Severity:** Medium
+
+### Result 2
+- **Category:** Responsive
+- **Issue:** Mobile First
+- **Platform:** Web
+- **Description:** Design for mobile then enhance for larger
+- **Do:** Start with mobile styles then add breakpoints
+- **Don't:** Desktop-first causing mobile issues
+- **Code Example Good:** Default mobile + md: lg: xl:
+- **Code Example Bad:** Desktop default + max-width queries
+- **Severity:** Medium
+
+### Result 3
+- **Category:** Performance
+- **Issue:** Render Blocking
+- **Platform:** Web
+- **Description:** CSS/JS can block first paint
+- **Do:** Inline critical CSS defer non-critical
+- **Don't:** Large blocking CSS files
+- **Code Example Good:** Critical CSS inline
+- **Code Example Bad:** All CSS in head
+- **Severity:** Medium
+
+=== animation reduced motion (ux)
+## UI Pro Max Search Results
+**Domain:** ux | **Query:** animation reduced motion
+**Source:** ux-guidelines.csv | **Found:** 4 results
+
+### Result 1
+- **Category:** Animation
+- **Issue:** Reduced Motion
+- **Platform:** All
+- **Description:** Respect user's motion preferences
+- **Do:** Check prefers-reduced-motion media query
+- **Don't:** Ignore accessibility motion settings
+- **Code Example Good:** @media (prefers-reduced-motion: reduce)
+- **Code Example Bad:** No motion query check
+- **Severity:** High
+
+### Result 2
+- **Category:** Animation
+- **Issue:** Excessive Motion
+- **Platform:** All
+- **Description:** Too many animations cause distraction and motion sickness
+- **Do:** Animate 1-2 key elements per view maximum
+- **Don't:** Animate everything that moves
+- **Code Example Good:** Single hero animation
+- **Code Example Bad:** animate-bounce on 5+ elements
+- **Severity:** High
+
+### Result 3
+- **Category:** Animation
+- **Issue:** Duration Timing
+- **Platform:** All
+- **Description:** Motion duration depends on distance complexity platform and user context
+- **Do:** Use shared motion tokens and test that feedback stays responsive
+- **Don't:** Present 150-300ms or any cutoff as a universal requirement
+- **Code Example Good:** transition-colors duration-200
+- **Code Example Bad:** One duration copied to every transition
+- **Severity:** Medium
+
+### Result 4
+- **Category:** Maps
+- **Issue:** Map Camera Reduced Motion
+- **Platform:** Web
+- **Description:** Animated map camera moves such as flyTo tours, spinning globes and looping map animations can trigger vestibular symptoms
+- **Do:** Keep MapLibre and Mapbox camera moves non-essential so the library skips them under prefers-reduced-motion; check prefers-reduced-motion yourself for custom loops (globe spin, Leaflet flyTo, deck.gl or Cesium flights) and jump instead of fly; give continuous map animation a pause control
+- **Don't:** Mark decorative flights essential: true or start a requestAnimationFrame camera loop regardless of the motion setting
+- **Code Example Good:** if (!matchMedia('(prefers-reduced-motion: reduce)').matches) requestAnimationFrame(spinGlobe); map.flyTo({center, zoom})
+- **Code Example Bad:** map.flyTo({center, zoom, essential: true}); requestAnimationFrame(spinGlobe)
+- **Severity:** Medium

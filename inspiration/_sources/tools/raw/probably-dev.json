@@ -1,0 +1,742 @@
+{
+  "slug": "probably-dev",
+  "url": "https://www.probably.dev/",
+  "status": "ok",
+  "errors": [],
+  "shots": [
+    "probably-dev-1.jpg",
+    "probably-dev-2.jpg"
+  ],
+  "data": {
+    "title": "Probably - The Data Robot",
+    "metaDesc": "A secure, local app for accurate data analysis using natural language. Add data, ask questions, get accurate answers with zero hallucination",
+    "url": "https://www.probably.dev/",
+    "h1": {
+      "text": "THE VERIFIABLE DATA AGENT",
+      "fontFamily": "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, \"Liberation Mono\", \"Courier New\", monospace",
+      "fontSize": "60px",
+      "fontWeight": "700",
+      "letterSpacing": "-3px",
+      "textTransform": "none",
+      "lineHeight": "60px",
+      "color": "rgb(255, 255, 255)"
+    },
+    "h2": {
+      "text": "Built Different",
+      "fontFamily": "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, \"Liberation Mono\", \"Courier New\", monospace",
+      "fontSize": "48px",
+      "fontWeight": "700",
+      "letterSpacing": "-1.2px",
+      "textTransform": "none",
+      "lineHeight": "48px",
+      "color": "rgb(255, 255, 255)"
+    },
+    "body": {
+      "text": "Probably is a secure, local app for accurate data analysis using natural language",
+      "fontFamily": "\"Space Grotesk\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Helvetica, Arial, \"sans-serif\", \"Apple Color Emoji\", \"Segoe UI Emoji\", \"Segoe UI Symbol\"",
+      "fontSize": "24px",
+      "fontWeight": "300",
+      "letterSpacing": "normal",
+      "textTransform": "none",
+      "lineHeight": "32px",
+      "color": "oklch(0.705 0.015 286.067)"
+    },
+    "nav": {
+      "text": "[01] Features [02] FAQ [03] Pricing [04] Blog",
+      "fontFamily": "\"Space Grotesk\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Helvetica, Arial, \"sans-serif\", \"Apple Color Emoji\", \"Segoe UI Emoji\", \"Segoe UI Symbol\"",
+      "fontSize": "16px",
+      "fontWeight": "400",
+      "letterSpacing": "normal",
+      "textTransform": "none",
+      "lineHeight": "25.6px",
+      "color": "oklch(0.967 0.001 286.375)"
+    },
+    "button": {
+      "text": "DOCS",
+      "fontFamily": "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, \"Liberation Mono\", \"Courier New\", monospace",
+      "fontSize": "12px",
+      "fontWeight": "500",
+      "letterSpacing": "1.2px",
+      "textTransform": "uppercase",
+      "lineHeight": "16px",
+      "color": "rgb(255, 255, 255)"
+    },
+    "bodyBg": "rgba(0, 0, 0, 0)",
+    "bodyColor": "oklch(0.967 0.001 286.375)",
+    "bodyFont": "\"Space Grotesk\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Helvetica, Arial, \"sans-serif\", \"Apple Color Emoji\", \"Segoe UI Emoji\", \"Segoe UI Symbol\"",
+    "bodyFontSize": "16px",
+    "htmlBg": "rgb(10, 10, 10)",
+    "cssVars": {
+      "--tw-leading": "1.6rem",
+      "--container-md": "28rem",
+      "--tracking-tight": "-.025em",
+      "--astro-code-foreground": "#fff",
+      "--tw-inset-shadow-alpha": "100%",
+      "--color-zinc-100": "oklch(96.7% .001 286.375)",
+      "--color-amber-400": "oklch(82.8% .189 84.429)",
+      "--tw-ring-shadow": "0 0 #0000",
+      "--text-2xl": "1.5rem",
+      "--font-fallback": "\"-apple-system\",\"BlinkMacSystemFont\",\"Segoe UI\",\"Roboto\",\"Helvetica\",\"Arial\",\"sans-serif\",\"Apple Color Emoji\",\"Segoe UI Emoji\",\"Segoe UI Symbol\"",
+      "--color-zinc-200": "oklch(92% .004 286.32)",
+      "--aspect-video": "16/9",
+      "--color-purple-500": "oklch(62.7% .265 303.9)",
+      "--color-orange-200": "oklch(90.1% .076 70.697)",
+      "--color-cyan-300": "oklch(86.5% .127 207.078)",
+      "--color-emerald-300": "oklch(84.5% .143 164.978)",
+      "--color-pink-300": "oklch(82.3% .12 346.018)",
+      "--tw-drop-shadow-alpha": "100%",
+      "--color-cyan-400": "oklch(78.9% .154 211.53)",
+      "--color-orange-600": "oklch(64.6% .222 41.116)",
+      "--color-pink-500": "oklch(65.6% .241 354.308)",
+      "--color-red-900": "oklch(39.6% .141 25.723)",
+      "--text-lg": "1.125rem",
+      "--color-violet-600": "oklch(54.1% .281 293.009)",
+      "--color-pink-400": "oklch(71.8% .202 349.761)",
+      "--astro-code-token-keyword": "#d4d4d8d0",
+      "--tw-outline-style": "solid",
+      "--text-5xl--line-height": "1",
+      "--color-green-100": "oklch(96.2% .044 156.743)",
+      "--tw-inset-ring-shadow": "0 0 #0000",
+      "--text-base--line-height": "1.5",
+      "--color-blue-300": "oklch(80.9% .105 251.813)",
+      "--animate-ping": "ping 1s cubic-bezier(0,0,.2,1)infinite",
+      "--tracking-wider": ".05em",
+      "--font-mono": "ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,\"Liberation Mono\",\"Courier New\",monospace",
+      "--color-violet-900": "oklch(38% .189 293.745)",
+      "--color-zinc-50": "oklch(98.5% 0 0)",
+      "--color-green-500": "oklch(72.3% .219 149.579)",
+      "--color-violet-400": "oklch(70.2% .183 293.541)",
+      "--color-purple-100": "oklch(94.6% .033 307.174)",
+      "--tw-inset-shadow": "0 0 #0000",
+      "--tw-ring-offset-color": "#fff",
+      "--text-lg--line-height": "calc(1.75/1.125)",
+      "--color-red-400": "oklch(70.4% .191 22.216)",
+      "--tw-gradient-from": "rgba(0, 0, 0, 0)",
+      "--color-white": "#fff",
+      "--color-blue-400": "oklch(70.7% .165 254.624)",
+      "--tw-shadow-alpha": "100%",
+      "--tw-gradient-to": "rgba(0, 0, 0, 0)",
+      "--blur-3xl": "64px",
+      "--radius-sm": ".25rem",
+      "--font-sans": "ui-sans-serif,system-ui,sans-serif,\"Apple Color Emoji\",\"Segoe UI Emoji\",\"Segoe UI Symbol\",\"Noto Color Emoji\"",
+      "--tw-scale-z": "1",
+      "--color-zinc-950": "oklch(14.1% .005 285.823)",
+      "--font-weight-bold": "700",
+      "--blur-2xl": "40px",
+      "--color-red-500": "oklch(63.7% .237 25.331)",
+      "--container-sm": "24rem",
+      "--color-emerald-200": "oklch(90.5% .093 164.15)",
+      "--tw-ring-offset-width": "0px",
+      "--color-zinc-300": "oklch(87.1% .006 286.286)",
+      "--color-purple-600": "oklch(55.8% .288 302.321)",
+      "--tw-gradient-via-position": "50%",
+      "--astro-code-token-function": "#fff",
+      "--color-violet-800": "oklch(43.2% .232 292.759)",
+      "--text-6xl": "3.75rem",
+      "--text-xs--line-height": "calc(1/.75)",
+      "--default-font-family": "ui-sans-serif,system-ui,sans-serif,\"Apple Color Emoji\",\"Segoe UI Emoji\",\"Segoe UI Symbol\",\"Noto Color Emoji\"",
+      "--font-weight-light": "300",
+      "--color-zinc-700": "oklch(37% .013 285.805)",
+      "--container-lg": "32rem",
+      "--color-violet-500": "oklch(60.6% .25 292.717)",
+      "--astro-code-token-link": "#fff",
+      "--tw-gradient-to-position": "100%",
+      "--default-transition-duration": ".15s",
+      "--color-green-900": "oklch(39.3% .095 152.535)",
+      "--animate-pulse": "pulse 2s cubic-bezier(.4,0,.6,1)infinite",
+      "--radius-2xl": "1rem",
+      "--radius-md": ".375rem",
+      "--astro-code-token-comment": "#a1a1aad0",
+      "--text-xl": "1.25rem",
+      "--radius-lg": ".5rem",
+      "--container-xs": "20rem",
+      "--color-orange-300": "oklch(83.7% .128 66.29)",
+      "--tw-gradient-from-position": "0%",
+      "--ease-in-out": "cubic-bezier(.4,0,.2,1)",
+      "--color-violet-700": "oklch(49.1% .27 292.581)",
+      "--tw-ring-offset-shadow": "0 0 #0000",
+      "--color-green-600": "oklch(62.7% .194 149.214)",
+      "--leading-relaxed": "1.625",
+      "--drop-shadow-md": "0 3px 3px #0000001f",
+      "--leading-snug": "1.375",
+      "--color-violet-950": "oklch(28.3% .141 291.089)",
+      "--tracking-tighter": "-.05em",
+      "--color-zinc-500": "oklch(55.2% .016 285.938)",
+      "--color-violet-300": "oklch(81.1% .111 293.571)",
+      "--default-transition-timing-function": "cubic-bezier(.4,0,.2,1)",
+      "--color-zinc-900": "oklch(21% .006 285.885)",
+      "--color-cyan-500": "oklch(71.5% .143 215.221)",
+      "--astro-code-background": "#202022",
+      "--color-zinc-800": "oklch(27.4% .006 286.033)",
+      "--color-orange-500": "oklch(70.5% .213 47.604)",
+      "--color-emerald-900": "oklch(37.8% .077 168.94)",
+      "--color-sky-400": "oklch(74.6% .16 232.661)",
+      "--text-2xl--line-height": "calc(2/1.5)",
+      "--container-5xl": "64rem",
+      "--color-emerald-950": "oklch(26.2% .051 172.552)",
+      "--color-amber-500": "oklch(76.9% .188 70.08)",
+      "--astro-code-token-constant": "#a5b4fc",
+      "--spacing": ".25rem",
+      "--color-orange-400": "oklch(75% .183 55.934)",
+      "--tw-translate-z": "0",
+      "--color-violet-100": "oklch(94.3% .029 294.588)",
+      "--tw-gradient-via": "rgba(0, 0, 0, 0)",
+      "--tw-scale-y": "1",
+      "--text-xl--line-height": "calc(1.75/1.25)",
+      "--font-weight-semibold": "600",
+      "--container-3xl": "48rem",
+      "--text-sm": ".875rem",
+      "--color-green-400": "oklch(79.2% .209 151.711)",
+      "--tw-translate-y": "0",
+      "--blur-md": "12px",
+      "--ease-out": "cubic-bezier(0,0,.2,1)",
+      "--astro-code-token-punctuation": "#d4d4d8d0",
+      "--color-emerald-500": "oklch(69.6% .17 162.48)",
+      "--color-blue-500": "oklch(62.3% .214 259.815)",
+      "--animate-spin": "spin 1s linear infinite",
+      "--container-4xl": "56rem",
+      "--color-sky-950": "oklch(29.3% .066 243.157)",
+      "--astro-code-token-string-expression": "#c4b5fd",
+      "--color-zinc-400": "oklch(70.5% .015 286.067)",
+      "--tw-content": "\"\"",
+      "--color-zinc-600": "oklch(44.2% .017 285.786)",
+      "--leading-tight": "1.25",
+      "--color-purple-400": "oklch(71.4% .203 305.504)",
+      "--color-red-100": "oklch(93.6% .032 17.717)",
+      "--text-4xl": "2.25rem",
+      "--tw-border-style": "solid",
+      "--color-amber-950": "oklch(27.9% .077 45.635)",
+      "--astro-code-token-string": "#624fb0",
+      "--color-red-600": "oklch(57.7% .245 27.325)",
+      "--container-2xl": "42rem",
+      "--tw-shadow": "0 0 #0000",
+      "--text-sm--line-height": "calc(1.25/.875)",
+      "--tw-translate-x": "0",
+      "--text-3xl--line-height": "1.2",
+      "--text-5xl": "3rem",
+      "--text-3xl": "1.875rem",
+      "--color-black": "#000",
+      "--text-xs": ".75rem",
+      "--tracking-widest": ".1em",
+      "--font-weight-medium": "500",
+      "--font-weight-normal": "400",
+      "--tw-scale-x": "1",
+      "--color-emerald-400": "oklch(76.5% .177 163.223)",
+      "--color-purple-700": "oklch(49.6% .265 301.924)",
+      "--radius-xl": ".75rem",
+      "--tw-space-y-reverse": "0",
+      "--text-6xl--line-height": "1",
+      "--color-yellow-500": "oklch(79.5% .184 86.047)",
+      "--text-4xl--line-height": "calc(2.5/2.25)",
+      "--color-blue-950": "oklch(28.2% .091 267.935)",
+      "--astro-code-token-parameter": "#47a7eb",
+      "--text-base": "1rem",
+      "--blur-sm": "8px",
+      "--default-mono-font-family": "ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,\"Liberation Mono\",\"Courier New\",monospace",
+      "--color-purple-300": "oklch(82.7% .119 306.383)"
+    },
+    "fontFaces": [
+      {
+        "family": "KaTeX_AMS",
+        "src": "url(\"/_astro/KaTeX_AMS-Regular.BQhdFMY1.woff2\") format(\"woff2\"), url(\"/_astro/KaTeX_AMS-Regular.DMm9YOAa.woff\") format(\"woff\"), url(\"/_astro/KaTeX_AMS-Regular.DRggAlZN.ttf\") format(\"truetype\")",
+        "weight": "400"
+      },
+      {
+        "family": "KaTeX_Caligraphic",
+        "src": "url(\"/_astro/KaTeX_Caligraphic-Bold.Dq_IR9rO.woff2\") format(\"woff2\"), url(\"/_astro/KaTeX_Caligraphic-Bold.BEiXGLvX.woff\") format(\"woff\"), url(\"/_astro/KaTeX_Caligraphic-Bold.ATXxdsX0.ttf\") format(\"tru",
+        "weight": "700"
+      },
+      {
+        "family": "KaTeX_Caligraphic",
+        "src": "url(\"/_astro/KaTeX_Caligraphic-Regular.Di6jR-x-.woff2\") format(\"woff2\"), url(\"/_astro/KaTeX_Caligraphic-Regular.CTRA-rTL.woff\") format(\"woff\"), url(\"/_astro/KaTeX_Caligraphic-Regular.wX97UBjC.ttf\") fo",
+        "weight": "400"
+      },
+      {
+        "family": "KaTeX_Fraktur",
+        "src": "url(\"/_astro/KaTeX_Fraktur-Bold.CL6g_b3V.woff2\") format(\"woff2\"), url(\"/_astro/KaTeX_Fraktur-Bold.BsDP51OF.woff\") format(\"woff\"), url(\"/_astro/KaTeX_Fraktur-Bold.BdnERNNW.ttf\") format(\"truetype\")",
+        "weight": "700"
+      },
+      {
+        "family": "KaTeX_Fraktur",
+        "src": "url(\"/_astro/KaTeX_Fraktur-Regular.CTYiF6lA.woff2\") format(\"woff2\"), url(\"/_astro/KaTeX_Fraktur-Regular.Dxdc4cR9.woff\") format(\"woff\"), url(\"/_astro/KaTeX_Fraktur-Regular.CB_wures.ttf\") format(\"truety",
+        "weight": "400"
+      },
+      {
+        "family": "KaTeX_Main",
+        "src": "url(\"/_astro/KaTeX_Main-Bold.Cx986IdX.woff2\") format(\"woff2\"), url(\"/_astro/KaTeX_Main-Bold.Jm3AIy58.woff\") format(\"woff\"), url(\"/_astro/KaTeX_Main-Bold.waoOVXN0.ttf\") format(\"truetype\")",
+        "weight": "700"
+      },
+      {
+        "family": "KaTeX_Main",
+        "src": "url(\"/_astro/KaTeX_Main-BoldItalic.DxDJ3AOS.woff2\") format(\"woff2\"), url(\"/_astro/KaTeX_Main-BoldItalic.SpSLRI95.woff\") format(\"woff\"), url(\"/_astro/KaTeX_Main-BoldItalic.DzxPMmG6.ttf\") format(\"truety",
+        "weight": "700"
+      },
+      {
+        "family": "KaTeX_Main",
+        "src": "url(\"/_astro/KaTeX_Main-Italic.NWA7e6Wa.woff2\") format(\"woff2\"), url(\"/_astro/KaTeX_Main-Italic.BMLOBm91.woff\") format(\"woff\"), url(\"/_astro/KaTeX_Main-Italic.3WenGoN9.ttf\") format(\"truetype\")",
+        "weight": "400"
+      },
+      {
+        "family": "KaTeX_Main",
+        "src": "url(\"/_astro/KaTeX_Main-Regular.B22Nviop.woff2\") format(\"woff2\"), url(\"/_astro/KaTeX_Main-Regular.Dr94JaBh.woff\") format(\"woff\"), url(\"/_astro/KaTeX_Main-Regular.ypZvNtVU.ttf\") format(\"truetype\")",
+        "weight": "400"
+      },
+      {
+        "family": "KaTeX_Math",
+        "src": "url(\"/_astro/KaTeX_Math-BoldItalic.CZnvNsCZ.woff2\") format(\"woff2\"), url(\"/_astro/KaTeX_Math-BoldItalic.iY-2wyZ7.woff\") format(\"woff\"), url(\"/_astro/KaTeX_Math-BoldItalic.B3XSjfu4.ttf\") format(\"truety",
+        "weight": "700"
+      },
+      {
+        "family": "KaTeX_Math",
+        "src": "url(\"/_astro/KaTeX_Math-Italic.t53AETM-.woff2\") format(\"woff2\"), url(\"/_astro/KaTeX_Math-Italic.DA0__PXp.woff\") format(\"woff\"), url(\"/_astro/KaTeX_Math-Italic.flOr_0UB.ttf\") format(\"truetype\")",
+        "weight": "400"
+      },
+      {
+        "family": "KaTeX_SansSerif",
+        "src": "url(\"/_astro/KaTeX_SansSerif-Bold.D1sUS0GD.woff2\") format(\"woff2\"), url(\"/_astro/KaTeX_SansSerif-Bold.DbIhKOiC.woff\") format(\"woff\"), url(\"/_astro/KaTeX_SansSerif-Bold.CFMepnvq.ttf\") format(\"truetype\"",
+        "weight": "700"
+      },
+      {
+        "family": "KaTeX_SansSerif",
+        "src": "url(\"/_astro/KaTeX_SansSerif-Italic.C3H0VqGB.woff2\") format(\"woff2\"), url(\"/_astro/KaTeX_SansSerif-Italic.DN2j7dab.woff\") format(\"woff\"), url(\"/_astro/KaTeX_SansSerif-Italic.YYjJ1zSn.ttf\") format(\"tru",
+        "weight": "400"
+      },
+      {
+        "family": "KaTeX_SansSerif",
+        "src": "url(\"/_astro/KaTeX_SansSerif-Regular.DDBCnlJ7.woff2\") format(\"woff2\"), url(\"/_astro/KaTeX_SansSerif-Regular.CS6fqUqJ.woff\") format(\"woff\"), url(\"/_astro/KaTeX_SansSerif-Regular.BNo7hRIc.ttf\") format(\"",
+        "weight": "400"
+      },
+      {
+        "family": "KaTeX_Script",
+        "src": "url(\"/_astro/KaTeX_Script-Regular.D3wIWfF6.woff2\") format(\"woff2\"), url(\"/_astro/KaTeX_Script-Regular.D5yQViql.woff\") format(\"woff\"), url(\"/_astro/KaTeX_Script-Regular.C5JkGWo-.ttf\") format(\"truetype\"",
+        "weight": "400"
+      },
+      {
+        "family": "KaTeX_Size1",
+        "src": "url(\"/_astro/KaTeX_Size1-Regular.mCD8mA8B.woff2\") format(\"woff2\"), url(\"/_astro/KaTeX_Size1-Regular.C195tn64.woff\") format(\"woff\"), url(\"/_astro/KaTeX_Size1-Regular.Dbsnue_I.ttf\") format(\"truetype\")",
+        "weight": "400"
+      },
+      {
+        "family": "KaTeX_Size2",
+        "src": "url(\"/_astro/KaTeX_Size2-Regular.Dy4dx90m.woff2\") format(\"woff2\"), url(\"/_astro/KaTeX_Size2-Regular.oD1tc_U0.woff\") format(\"woff\"), url(\"/_astro/KaTeX_Size2-Regular.B7gKUWhC.ttf\") format(\"truetype\")",
+        "weight": "400"
+      },
+      {
+        "family": "KaTeX_Size3",
+        "src": "url(\"/_astro/KaTeX_Size3-Regular.gV2CO0n9.woff2\") format(\"woff2\"), url(\"/_astro/KaTeX_Size3-Regular.CTq5MqoE.woff\") format(\"woff\"), url(\"/_astro/KaTeX_Size3-Regular.DgpXs0kz.ttf\") format(\"truetype\")",
+        "weight": "400"
+      },
+      {
+        "family": "KaTeX_Size4",
+        "src": "url(\"/_astro/KaTeX_Size4-Regular.Dl5lxZxV.woff2\") format(\"woff2\"), url(\"/_astro/KaTeX_Size4-Regular.BF-4gkZK.woff\") format(\"woff\"), url(\"/_astro/KaTeX_Size4-Regular.DWFBv043.ttf\") format(\"truetype\")",
+        "weight": "400"
+      },
+      {
+        "family": "KaTeX_Typewriter",
+        "src": "url(\"/_astro/KaTeX_Typewriter-Regular.CO6r4hn1.woff2\") format(\"woff2\"), url(\"/_astro/KaTeX_Typewriter-Regular.C0xS9mPB.woff\") format(\"woff\"), url(\"/_astro/KaTeX_Typewriter-Regular.D3Ib7_Hf.ttf\") forma",
+        "weight": "400"
+      }
+    ],
+    "docFonts": [
+      {
+        "family": "Space Grotesk",
+        "weight": "300",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Space Grotesk",
+        "weight": "300",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Space Grotesk",
+        "weight": "300",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "Space Grotesk",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Space Grotesk",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Space Grotesk",
+        "weight": "400",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "Space Grotesk",
+        "weight": "500",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Space Grotesk",
+        "weight": "500",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Space Grotesk",
+        "weight": "500",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "Space Grotesk",
+        "weight": "600",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Space Grotesk",
+        "weight": "600",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Space Grotesk",
+        "weight": "600",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "Space Grotesk",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Space Grotesk",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Space Grotesk",
+        "weight": "700",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "InterVariable",
+        "weight": "100 900",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "500",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Inter",
+        "weight": "600",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "KaTeX_AMS",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "KaTeX_Caligraphic",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "KaTeX_Caligraphic",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "KaTeX_Fraktur",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "KaTeX_Fraktur",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "KaTeX_Main",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "KaTeX_Main",
+        "weight": "700",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "KaTeX_Main",
+        "weight": "400",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "KaTeX_Main",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "KaTeX_Math",
+        "weight": "700",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "KaTeX_Math",
+        "weight": "400",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "KaTeX_SansSerif",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "KaTeX_SansSerif",
+        "weight": "400",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "KaTeX_SansSerif",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "KaTeX_Script",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "KaTeX_Size1",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "KaTeX_Size2",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "KaTeX_Size3",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "KaTeX_Size4",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "KaTeX_Typewriter",
+        "weight": "400",
+        "style": "normal",
+        "status": "unloaded"
+      }
+    ],
+    "fontsUsed": [
+      "\"Space Grotesk\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Helvetica, Arial, \"sans-serif\", \"Apple Color Emoji\", \"Segoe UI Emoji\", \"Segoe UI Symbol\"",
+      "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, \"Liberation Mono\", \"Courier New\", monospace",
+      "monospace"
+    ],
+    "colorsUsed": [
+      "oklch(0.967 0.001 286.375)",
+      "oklch(0.705 0.015 286.067)",
+      "rgb(255, 255, 255)",
+      "oklch(0.702 0.183 293.541)",
+      "oklch(0.705 0.213 47.604)",
+      "oklab(0.627 -0.166662 0.0992956 / 0.5)",
+      "oklch(0.789 0.154 211.53)",
+      "oklch(0.765 0.177 163.223)",
+      "oklch(0.707 0.165 254.624)",
+      "oklch(0.828 0.189 84.429)",
+      "oklch(0.75 0.183 55.934)",
+      "oklch(0.714 0.203 305.504)",
+      "oklch(0.718 0.202 349.761)"
+    ],
+    "bgsUsed": [
+      "rgb(10, 10, 10)",
+      "oklab(0.999994 0.0000455678 0.0000200868 / 0.05)",
+      "oklab(0.21 0.00164224 -0.00577088 / 0.8)",
+      "oklab(0.723 -0.18885 0.110891 / 0.5)",
+      "oklab(0.696 -0.162114 0.0511766 / 0.1)",
+      "oklab(0.606 0.096545 -0.230606 / 0.1)",
+      "oklab(0.623 -0.0378409 -0.210628 / 0.1)",
+      "oklab(0.705 0.143615 0.157301 / 0.1)",
+      "oklab(0.21 0.00164224 -0.00577088 / 0.4)",
+      "oklch(0.274 0.006 286.033)"
+    ],
+    "radiiUsed": [
+      "3.35544e+07px",
+      "16px",
+      "8px"
+    ],
+    "shadowsUsed": [],
+    "filtersUsed": [
+      "none blur(8px)",
+      "blur(12px) none",
+      "none url(\"#f1-glow-filter\")",
+      "none drop-shadow(oklch(0.967 0.001 286.375) 0px 0px 6px)",
+      "none blur(60px)"
+    ],
+    "libHints": {
+      "gsap": false,
+      "three": false,
+      "lenis": false,
+      "framerMotion": false,
+      "lottie": false,
+      "rive": false,
+      "spline": false,
+      "webgl": true,
+      "webflow": false,
+      "locomotive": false,
+      "barba": false,
+      "swiper": false
+    },
+    "scripts": [
+      "https://us.i.posthog.com/static/array.js",
+      "https://www.googletagmanager.com/gtag/js?id=G-BH4B4EZE4B",
+      "https://www.probably.dev/_astro/ClientRouter.astro_astro_type_script_index_0_lang.DX0F14C8.js",
+      "https://www.probably.dev/_astro/page.DlXkxCA4.js",
+      "https://www.probably.dev/_astro/MobileNav.astro_astro_type_script_index_0_lang.h0gN-E-Y.js",
+      "https://www.probably.dev/_astro/Nav.astro_astro_type_script_index_0_lang.B_JsmS2Z.js",
+      "https://www.probably.dev/_astro/Feature1.astro_astro_type_script_index_0_lang.BMx5eUTk.js",
+      "https://www.probably.dev/_astro/Faq1.astro_astro_type_script_index_0_lang.BByExAtx.js",
+      "https://us-assets.i.posthog.com/static/1.464.1/dead-clicks-autocapture.js",
+      "https://us-assets.i.posthog.com/static/1.464.1/posthog-recorder.js",
+      "https://us-assets.i.posthog.com/static/1.464.1/web-vitals-with-attribution.js",
+      "https://us-assets.i.posthog.com/static/1.464.1/surveys.js",
+      "https://www.probably.dev/_astro/Footer.astro_astro_type_script_index_0_lang.BG2uvIO2.js"
+    ],
+    "headings": [
+      {
+        "tag": "H1",
+        "text": "THE VERIFIABLE DATA AGENT"
+      },
+      {
+        "tag": "H2",
+        "text": "Built Different"
+      },
+      {
+        "tag": "H3",
+        "text": "Refuses to Guess"
+      },
+      {
+        "tag": "H3",
+        "text": "Data Stays Private"
+      },
+      {
+        "tag": "H3",
+        "text": "Does real math"
+      },
+      {
+        "tag": "H3",
+        "text": "Any Data Source"
+      },
+      {
+        "tag": "H3",
+        "text": "Understands Data Quality"
+      },
+      {
+        "tag": "H3",
+        "text": "Builds Understanding"
+      },
+      {
+        "tag": "H3",
+        "text": "For Every Role"
+      },
+      {
+        "tag": "H2",
+        "text": "Answers to all your questions"
+      },
+      {
+        "tag": "H3",
+        "text": "How is this different from ChatGPT or Claude?"
+      },
+      {
+        "tag": "H3",
+        "text": "Can I trust the answers for high-stakes decisions?"
+      }
+    ],
+    "transitions": [
+      {
+        "el": "BODY",
+        "t": "all"
+      },
+      {
+        "el": "A",
+        "t": "all"
+      },
+      {
+        "el": "BUTTON",
+        "t": "all"
+      }
+    ],
+    "marquee": false,
+    "keyframes": [
+      "soft-pulse",
+      "spin",
+      "ping",
+      "pulse",
+      "astroFadeInOut",
+      "astroFadeIn",
+      "astroFadeOut",
+      "astroSlideFromRight",
+      "astroSlideFromLeft",
+      "astroSlideToRight",
+      "astroSlideToLeft",
+      "blink",
+      "blockPing",
+      "scanMove",
+      "turnGreen",
+      "nodePulse",
+      "float",
+      "gravitySpin",
+      "floatSat"
+    ],
+    "ogImage": "https://www.probably.dev/og-hero-ab587187.png",
+    "extLinks": [],
+    "scrollHeight": 3183,
+    "lang": "en",
+    "dir": ""
+  }
+}

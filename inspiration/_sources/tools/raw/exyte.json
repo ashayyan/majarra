@@ -1,0 +1,225 @@
+{
+  "slug": "exyte",
+  "url": "https://exyte.com/",
+  "status": "ok",
+  "errors": [],
+  "shots": [
+    "exyte-1.jpg",
+    "exyte-2.jpg",
+    "exyte-3.jpg"
+  ],
+  "data": {
+    "title": "Mobile App Development | Exyte",
+    "metaDesc": "Exyte is a team of full-stack programmers and designers focused on mobile development, smart contract technology, and virtual reality.",
+    "url": "https://exyte.com/",
+    "h1": null,
+    "h2": null,
+    "body": {
+      "text": "01_MAIN\n02_PROJECTS\n03_KNOWLEDGE BASE\n04_CONTACTS\nGET IN TOUCH\nSTAR\n16,240\nA space\nprogram for\nyour project_\nDEVELOPERS WITH 5+ YEARS OF EXPERIENCE IN IOS, ANDROID, AND THE ART OF CLEAR COMMUNICATION\n// Public repositories on our GitHub STAR US_   \nMacaw\nPowerful and easy-to-use vector graphics Swif",
+      "fontFamily": "\"Chakra Petch\", sans-serif",
+      "fontSize": "16px",
+      "fontWeight": "400",
+      "letterSpacing": "normal",
+      "textTransform": "none",
+      "lineHeight": "24px",
+      "color": "rgb(0, 0, 0)"
+    },
+    "nav": null,
+    "button": {
+      "text": "Send a letter\n          \n          \n            \n              \n            \n            Schedule a call",
+      "fontFamily": "\"Chakra Petch\", sans-serif",
+      "fontSize": "16px",
+      "fontWeight": "400",
+      "letterSpacing": "normal",
+      "textTransform": "none",
+      "lineHeight": "24px",
+      "color": "rgb(0, 0, 0)"
+    },
+    "bodyBg": "rgb(12, 12, 12)",
+    "bodyColor": "rgb(0, 0, 0)",
+    "bodyFont": "\"Chakra Petch\", sans-serif",
+    "bodyFontSize": "16px",
+    "htmlBg": "rgba(0, 0, 0, 0)",
+    "cssVars": {
+      "--bg-color": "#0C0C0C",
+      "--bg-input": "rgba(12, 12, 12, 0.16)",
+      "--bg-red-error": "rgba(216, 85, 43, 0.16)",
+      "--red": "#D8552B",
+      "--green": "#7F986D",
+      "--cadetblue": "#65878E",
+      "--beige": "#cec0ad",
+      "--beigeOpacity": "#CEC0AD33",
+      "--camel": "#A3987E",
+      "--camelOpacity": "rgba(163, 152, 126, 0.4)",
+      "--gray1": "#191919",
+      "--gray2": "#2D2C29",
+      "--scrollbarWidth": "0"
+    },
+    "fontFaces": [
+      {
+        "family": "\"Chakra Petch\"",
+        "src": "local(\"Chakra Petch Medium\"), local(\"ChakraPetch-Medium\"), url(\"../fonts/chakra-petch/Chakrapetchmedium.woff2\") format(\"woff2\"), url(\"../fonts/chakra-petch/Chakrapetchmedium.woff\") format(\"woff\"), url",
+        "weight": "500"
+      },
+      {
+        "family": "\"Chakra Petch\"",
+        "src": "local(\"Chakra Petch SemiBold\"), local(\"ChakraPetch-SemiBold\"), url(\"../fonts/chakra-petch/Chakrapetchsemibold.woff2\") format(\"woff2\"), url(\"../fonts/chakra-petch/Chakrapetchsemibold.woff\") format(\"wof",
+        "weight": "600"
+      },
+      {
+        "family": "\"Chakra Petch\"",
+        "src": "local(\"Chakra Petch Regular\"), local(\"ChakraPetch-Regular\"), url(\"../fonts/chakra-petch/Chakrapetchregular.woff2\") format(\"woff2\"), url(\"../fonts/chakra-petch/Chakrapetchregular.woff\") format(\"woff\"),",
+        "weight": "400"
+      },
+      {
+        "family": "\"Chakra Petch\"",
+        "src": "local(\"Chakra Petch Light\"), local(\"ChakraPetch-Light\"), url(\"../fonts/chakra-petch/Chakrapetchlight.woff2\") format(\"woff2\"), url(\"../fonts/chakra-petch/Chakrapetchlight.woff\") format(\"woff\"), url(\"..",
+        "weight": "300"
+      },
+      {
+        "family": "\"IBM Plex Mono\"",
+        "src": "local(\"IBM Plex Mono\"), local(\"IBMPlexMono\"), url(\"../fonts/ibm-plex-mono/IBMPlexMono.woff\") format(\"woff\"), url(\"../fonts/ibm-plex-mono/IBMPlexMono.ttf\") format(\"truetype\")",
+        "weight": "normal"
+      }
+    ],
+    "docFonts": [
+      {
+        "family": "Chakra Petch",
+        "weight": "500",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "Chakra Petch",
+        "weight": "600",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "Chakra Petch",
+        "weight": "400",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "Chakra Petch",
+        "weight": "300",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "IBM Plex Mono",
+        "weight": "normal",
+        "style": "normal",
+        "status": "loaded"
+      }
+    ],
+    "fontsUsed": [
+      "\"Chakra Petch\", sans-serif",
+      "\"IBM Plex Mono\", sans-serif"
+    ],
+    "colorsUsed": [
+      "rgb(0, 0, 0)",
+      "rgb(206, 192, 173)",
+      "rgb(12, 12, 12)",
+      "rgb(101, 135, 142)",
+      "rgb(163, 152, 126)",
+      "rgb(127, 152, 109)"
+    ],
+    "bgsUsed": [
+      "rgb(12, 12, 12)",
+      "rgb(45, 44, 41)",
+      "rgb(25, 25, 25)",
+      "rgb(0, 0, 0)",
+      "rgb(240, 240, 240)"
+    ],
+    "radiiUsed": [
+      "12px",
+      "2px",
+      "3px",
+      "50%"
+    ],
+    "shadowsUsed": [],
+    "filtersUsed": [
+      "none brightness(0) saturate(1) invert(0) sepia(0.06) saturate(12.18) hue-rotate(83deg) brightness(1.1) contrast(0.91)"
+    ],
+    "libHints": {
+      "gsap": false,
+      "three": false,
+      "lenis": false,
+      "framerMotion": false,
+      "lottie": false,
+      "rive": false,
+      "spline": false,
+      "webgl": false,
+      "webflow": false,
+      "locomotive": false,
+      "barba": false,
+      "swiper": false
+    },
+    "scripts": [
+      "https://www.googletagmanager.com/gtag/js?id=G-NH28NTSDCT&cx=c&gtm=4e6cg1h1",
+      "https://www.googletagmanager.com/gtm.js?id=GTM-MMWH6V3L",
+      "https://exyte.com/js/index.js",
+      "https://exyte.com/js/common.js"
+    ],
+    "headings": [],
+    "transitions": [
+      {
+        "el": "BODY",
+        "t": "all"
+      },
+      {
+        "el": "A",
+        "t": "background 0.35s, border 0.35s, opacity 0.35s"
+      },
+      {
+        "el": "BUTTON",
+        "t": "all"
+      }
+    ],
+    "marquee": false,
+    "keyframes": [
+      "blink",
+      "aniArrow0",
+      "rotateReverse",
+      "rotate",
+      "aniArrow0",
+      "aniArrow1",
+      "aniArrowFooter"
+    ],
+    "ogImage": "https://exyte.com/img/exyte-logo.jpg",
+    "extLinks": [
+      "https://calendly.com/exyte/30min",
+      "https://github.com/exyte",
+      "https://github.com/exyte",
+      "https://github.com/exyte/Macaw",
+      "https://github.com/exyte/PopupView",
+      "https://github.com/exyte/SVGView",
+      "https://github.com/exyte/Grid",
+      "https://github.com/exyte/ActivityIndicatorView",
+      "https://github.com/exyte/ScalingHeaderScrollView",
+      "https://apps.apple.com/us/app/umake-3d-modeling-cad-design/id1042246861",
+      "https://apps.apple.com/us/app/airmeasure-ar-tape-ruler/id1251282152",
+      "https://linktr.ee/roveworldapp",
+      "https://apps.apple.com/us/app/workoutlabs-fit-fitness-log/id1470198432",
+      "https://apps.apple.com/us/app/voicely-make-friends-and-talk/id1567907593",
+      "https://play.google.com/store/apps/details?id=com.hesonline.woa",
+      "https://apps.apple.com/us/app/micro-skills/id1407179795",
+      "https://apps.apple.com/dk/app/exyte/id6478858479",
+      "https://www.linkedin.com/in/paul-lintilhac-568a1b3a/",
+      "https://www.linkedin.com/in/jarem-archer-0626908b/",
+      "https://www.linkedin.com/in/alexmalshakov/",
+      "https://www.linkedin.com/in/victor-shilo/",
+      "https://www.linkedin.com/in/evimyr/",
+      "https://www.linkedin.com/in/williamartamon/",
+      "https://calendly.com/exyte/30min",
+      "https://twitter.com/exytehq",
+      "https://github.com/exyte",
+      "https://clutch.co/profile/exyte#summary"
+    ],
+    "scrollHeight": 11814,
+    "lang": "en",
+    "dir": ""
+  }
+}

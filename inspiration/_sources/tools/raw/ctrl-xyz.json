@@ -1,0 +1,440 @@
+{
+  "slug": "ctrl-xyz",
+  "url": "https://ctrl.xyz/",
+  "status": "ok",
+  "errors": [],
+  "shots": [
+    "ctrl-xyz-1.jpg",
+    "ctrl-xyz-2.jpg",
+    "ctrl-xyz-3.jpg"
+  ],
+  "data": {
+    "title": "Secure and powerful crypto wallet | Ctrl Wallet",
+    "metaDesc": "Ctrl is the world's most powerful crypto wallet. Secure, easy-to-use and supports more than 2,500 blockchains. One wallet for all your crypto. Take Control.  ",
+    "url": "https://ctrl.xyz/",
+    "h1": {
+      "text": "Take\nCtrl",
+      "fontFamily": "\"Tomato Grotesk\", Arial, sans-serif",
+      "fontSize": "158.05px",
+      "fontWeight": "600",
+      "letterSpacing": "normal",
+      "textTransform": "none",
+      "lineHeight": "121.172px",
+      "color": "rgb(0, 0, 0)"
+    },
+    "h2": {
+      "text": "One wallet\nfor all your crypto",
+      "fontFamily": "\"Tomato Grotesk\", Arial, sans-serif",
+      "fontSize": "26.3416px",
+      "fontWeight": "500",
+      "letterSpacing": "normal",
+      "textTransform": "none",
+      "lineHeight": "31.61px",
+      "color": "rgb(0, 0, 0)"
+    },
+    "body": {
+      "text": "Thank you for being part of Ctrl Wallet.",
+      "fontFamily": "\"Tomato Grotesk\", Arial, sans-serif",
+      "fontSize": "20.2865px",
+      "fontWeight": "700",
+      "letterSpacing": "normal",
+      "textTransform": "none",
+      "lineHeight": "24.3438px",
+      "color": "rgb(15, 15, 15)"
+    },
+    "nav": {
+      "text": "$CTRL\nSupport\nSecurity\nResources",
+      "fontFamily": "\"Tomato Grotesk\", Arial, sans-serif",
+      "fontSize": "14.0489px",
+      "fontWeight": "500",
+      "letterSpacing": "normal",
+      "textTransform": "none",
+      "lineHeight": "14.0489px",
+      "color": "rgb(0, 0, 0)"
+    },
+    "button": {
+      "text": "View the announcement",
+      "fontFamily": "\"Tomato Grotesk\", Arial, sans-serif",
+      "fontSize": "13.6555px",
+      "fontWeight": "500",
+      "letterSpacing": "normal",
+      "textTransform": "none",
+      "lineHeight": "13.6555px",
+      "color": "rgb(0, 20, 5)"
+    },
+    "bodyBg": "rgba(0, 0, 0, 0)",
+    "bodyColor": "rgb(0, 0, 0)",
+    "bodyFont": "\"Tomato Grotesk\", Arial, sans-serif",
+    "bodyFontSize": "14.0489px",
+    "htmlBg": "rgb(255, 255, 255)",
+    "cssVars": {
+      "--sbw": "0px",
+      "--banner-h": "206px",
+      "--vh": "9px"
+    },
+    "fontFaces": [
+      {
+        "family": "\"Tomato Grotesk\"",
+        "src": "url(\"/_nuxt/TomatoGrotesk-Light.BVQHj95f.woff2\") format(\"woff2\"), url(\"/_nuxt/TomatoGrotesk-Light.BC3D2PCQ.woff\") format(\"woff\")",
+        "weight": "300"
+      },
+      {
+        "family": "\"Tomato Grotesk\"",
+        "src": "url(\"/_nuxt/TomatoGrotesk-LightSlanted.BWU7Vjmb.woff2\") format(\"woff2\"), url(\"/_nuxt/TomatoGrotesk-LightSlanted.TCXcAuct.woff\") format(\"woff\")",
+        "weight": "300"
+      },
+      {
+        "family": "\"Tomato Grotesk\"",
+        "src": "url(\"/_nuxt/TomatoGrotesk-MediumSlanted.DyaKhZtY.woff2\") format(\"woff2\"), url(\"/_nuxt/TomatoGrotesk-MediumSlanted.BpiCz6OC.woff\") format(\"woff\")",
+        "weight": "500"
+      },
+      {
+        "family": "\"Tomato Grotesk\"",
+        "src": "url(\"/_nuxt/TomatoGrotesk-ExtraLightSlanted.DRpTFtyJ.woff2\") format(\"woff2\"), url(\"/_nuxt/TomatoGrotesk-ExtraLightSlanted.BworoMZo.woff\") format(\"woff\")",
+        "weight": "200"
+      },
+      {
+        "family": "\"Tomato Grotesk\"",
+        "src": "url(\"/_nuxt/TomatoGrotesk-BoldSlanted.uUK6UqEz.woff2\") format(\"woff2\"), url(\"/_nuxt/TomatoGrotesk-BoldSlanted.Dmqo5xCl.woff\") format(\"woff\")",
+        "weight": "700"
+      },
+      {
+        "family": "\"Tomato Grotesk\"",
+        "src": "url(\"/_nuxt/TomatoGrotesk-ExtraBoldSlanted.B58p_xek.woff2\") format(\"woff2\"), url(\"/_nuxt/TomatoGrotesk-ExtraBoldSlanted.B733fjKx.woff\") format(\"woff\")",
+        "weight": "700"
+      },
+      {
+        "family": "\"Tomato Grotesk\"",
+        "src": "url(\"/_nuxt/TomatoGrotesk-Bold.Cj3kr2fN.woff2\") format(\"woff2\"), url(\"/_nuxt/TomatoGrotesk-Bold.C-hBr6-G.woff\") format(\"woff\")",
+        "weight": "700"
+      },
+      {
+        "family": "\"Tomato Grotesk\"",
+        "src": "url(\"/_nuxt/TomatoGrotesk-ExtraBold.s_fsEMOx.woff2\") format(\"woff2\"), url(\"/_nuxt/TomatoGrotesk-ExtraBold.BX2pFrg_.woff\") format(\"woff\")",
+        "weight": "700"
+      },
+      {
+        "family": "\"Tomato Grotesk\"",
+        "src": "url(\"/_nuxt/TomatoGrotesk-Medium.BzqDELbt.woff2\") format(\"woff2\"), url(\"/_nuxt/TomatoGrotesk-Medium.DluwFLhI.woff\") format(\"woff\")",
+        "weight": "500"
+      },
+      {
+        "family": "\"Tomato Grotesk\"",
+        "src": "url(\"/_nuxt/TomatoGrotesk-Black.DFk84M1n.woff2\") format(\"woff2\"), url(\"/_nuxt/TomatoGrotesk-Black.BCL1JwoE.woff\") format(\"woff\")",
+        "weight": "900"
+      },
+      {
+        "family": "\"Tomato Grotesk\"",
+        "src": "url(\"/_nuxt/TomatoGrotesk-ExtraLight.BibIJzlb.woff2\") format(\"woff2\"), url(\"/_nuxt/TomatoGrotesk-ExtraLight.BkkXPKpE.woff\") format(\"woff\")",
+        "weight": "200"
+      },
+      {
+        "family": "\"Tomato Grotesk\"",
+        "src": "url(\"/_nuxt/TomatoGrotesk-BlackSlanted.B79IFT14.woff2\") format(\"woff2\"), url(\"/_nuxt/TomatoGrotesk-BlackSlanted.C5pC4V6T.woff\") format(\"woff\")",
+        "weight": "900"
+      },
+      {
+        "family": "\"Tomato Grotesk\"",
+        "src": "url(\"/_nuxt/TomatoGrotesk-SemiBoldSlanted.CGEetY34.woff2\") format(\"woff2\"), url(\"/_nuxt/TomatoGrotesk-SemiBoldSlanted.V51rihsX.woff\") format(\"woff\")",
+        "weight": "600"
+      },
+      {
+        "family": "\"Tomato Grotesk\"",
+        "src": "url(\"/_nuxt/TomatoGrotesk-Slanted.aMsaGXjC.woff2\") format(\"woff2\"), url(\"/_nuxt/TomatoGrotesk-Slanted.oRbV-c_C.woff\") format(\"woff\")",
+        "weight": "400"
+      },
+      {
+        "family": "\"Tomato Grotesk\"",
+        "src": "url(\"/_nuxt/TomatoGrotesk-SemiBold.C_6lu3PJ.woff2\") format(\"woff2\"), url(\"/_nuxt/TomatoGrotesk-SemiBold.Br309j8Z.woff\") format(\"woff\")",
+        "weight": "600"
+      },
+      {
+        "family": "\"Tomato Grotesk\"",
+        "src": "url(\"/_nuxt/TomatoGrotesk-ThinSlanted._J2_lrRI.woff2\") format(\"woff2\"), url(\"/_nuxt/TomatoGrotesk-ThinSlanted.CM9P8oXS.woff\") format(\"woff\")",
+        "weight": "100"
+      },
+      {
+        "family": "\"Tomato Grotesk\"",
+        "src": "url(\"/_nuxt/TomatoGrotesk-Thin.ZsYrlx8s.woff2\") format(\"woff2\"), url(\"/_nuxt/TomatoGrotesk-Thin.50c3kCsI.woff\") format(\"woff\")",
+        "weight": "100"
+      },
+      {
+        "family": "\"Tomato Grotesk\"",
+        "src": "url(\"/_nuxt/TomatoGrotesk-Regular.UIJl-J5V.woff2\") format(\"woff2\"), url(\"/_nuxt/TomatoGrotesk-Regular.DdEuX8sc.woff\") format(\"woff\")",
+        "weight": "400"
+      }
+    ],
+    "docFonts": [
+      {
+        "family": "Tomato Grotesk",
+        "weight": "300",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Tomato Grotesk",
+        "weight": "300",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Tomato Grotesk",
+        "weight": "500",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Tomato Grotesk",
+        "weight": "200",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Tomato Grotesk",
+        "weight": "700",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Tomato Grotesk",
+        "weight": "700",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Tomato Grotesk",
+        "weight": "700",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Tomato Grotesk",
+        "weight": "700",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "Tomato Grotesk",
+        "weight": "500",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "Tomato Grotesk",
+        "weight": "900",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Tomato Grotesk",
+        "weight": "200",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Tomato Grotesk",
+        "weight": "900",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Tomato Grotesk",
+        "weight": "600",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Tomato Grotesk",
+        "weight": "400",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Tomato Grotesk",
+        "weight": "600",
+        "style": "normal",
+        "status": "loaded"
+      },
+      {
+        "family": "Tomato Grotesk",
+        "weight": "100",
+        "style": "italic",
+        "status": "unloaded"
+      },
+      {
+        "family": "Tomato Grotesk",
+        "weight": "100",
+        "style": "normal",
+        "status": "unloaded"
+      },
+      {
+        "family": "Tomato Grotesk",
+        "weight": "400",
+        "style": "normal",
+        "status": "loaded"
+      }
+    ],
+    "fontsUsed": [
+      "\"Tomato Grotesk\", Arial, sans-serif"
+    ],
+    "colorsUsed": [
+      "rgb(0, 0, 0)",
+      "rgb(15, 15, 15)",
+      "rgb(255, 255, 255)",
+      "rgb(90, 88, 90)",
+      "rgb(110, 114, 110)",
+      "rgb(255, 90, 77)"
+    ],
+    "bgsUsed": [
+      "rgb(226, 242, 229)",
+      "rgb(209, 214, 210)",
+      "rgb(15, 15, 15)",
+      "rgb(251, 231, 78)",
+      "rgba(255, 255, 255, 0.5)",
+      "rgb(249, 250, 249)",
+      "rgb(236, 239, 236)",
+      "rgb(57, 92, 61)",
+      "rgb(255, 202, 220)",
+      "rgb(157, 196, 245)",
+      "rgb(255, 90, 77)",
+      "rgb(5, 201, 47)",
+      "rgb(255, 255, 255)"
+    ],
+    "radiiUsed": [
+      "17.5611px",
+      "87.8054px",
+      "52.6833px",
+      "26.3416px",
+      "100%",
+      "35.1222px",
+      "8.78054px"
+    ],
+    "shadowsUsed": [],
+    "filtersUsed": [],
+    "libHints": {
+      "gsap": false,
+      "three": false,
+      "lenis": false,
+      "framerMotion": false,
+      "lottie": false,
+      "rive": false,
+      "spline": false,
+      "webgl": false,
+      "webflow": false,
+      "locomotive": false,
+      "barba": false,
+      "swiper": false
+    },
+    "scripts": [
+      "https://www.gstatic.com/recaptcha/releases/HzvUlBBhftrPtgXS-eyBM8Au/recaptcha__en.js",
+      "https://widget.intercom.io/widget/dummy",
+      "https://ctrl.xyz/_nuxt/entry.Bx2--lWY.js",
+      "https://ctrl.xyz/shutdown-popup.js",
+      "https://www.google.com/recaptcha/api.js?render=explicit",
+      "https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092"
+    ],
+    "headings": [
+      {
+        "tag": "H2",
+        "text": "One wallet\nfor all your crypto"
+      },
+      {
+        "tag": "H1",
+        "text": "Take\nCtrl"
+      },
+      {
+        "tag": "H2",
+        "text": "2,500+ chains. One wallet."
+      },
+      {
+        "tag": "H2",
+        "text": "Capture\n \nevery\nopportunity\n \n \non\nevery\n \nchain."
+      },
+      {
+        "tag": "H3",
+        "text": "10M+ assets at your fingertips"
+      },
+      {
+        "tag": "H3",
+        "text": ""
+      },
+      {
+        "tag": "H3",
+        "text": ""
+      },
+      {
+        "tag": "H2",
+        "text": ""
+      },
+      {
+        "tag": "H3",
+        "text": "Founded in 2020, Ctrl (formerly XDEFI) was the world's first multichain wallet."
+      },
+      {
+        "tag": "H3",
+        "text": "4.8 star rating in the Google Chrome Store after 650+ reviews."
+      },
+      {
+        "tag": "H3",
+        "text": "24/7 live customer support. Our global team is here to help you."
+      },
+      {
+        "tag": "H2",
+        "text": ""
+      }
+    ],
+    "transitions": [
+      {
+        "el": "BODY",
+        "t": "all"
+      },
+      {
+        "el": "A",
+        "t": "background-color 0.3s cubic-bezier(0.165, 0.84, 0.44, 1)"
+      },
+      {
+        "el": "BUTTON",
+        "t": "all"
+      }
+    ],
+    "marquee": false,
+    "keyframes": [
+      "rotate",
+      "rotation-768bb057",
+      "MoveUpInitial-a045cdd8",
+      "MoveUpEnd-a045cdd8",
+      "shake-eee0b83b",
+      "rotate",
+      "rotation-768bb057",
+      "MoveUpInitial-a045cdd8",
+      "MoveUpEnd-a045cdd8",
+      "shake-eee0b83b",
+      "MoveUpInitial-1d492dfd",
+      "MoveUpEnd-1d492dfd",
+      "shake-37687367",
+      "intercom-lightweight-app-launcher",
+      "intercom-lightweight-app-gradient",
+      "intercom-lightweight-app-messenger"
+    ],
+    "ogImage": "/cms/images/rrhq1nuo/production/87c787c2aac94e1908d4f9b3ac847f75f7d3d6ad-1200x630.png",
+    "extLinks": [
+      "https://intercom.help/ctrlwallet/en/",
+      "https://docs.xdefi.io/docs",
+      "https://chromewebstore.google.com/detail/ctrl-wallet/hmeobnfnfcmdkdcmlblgagmfpfboieaf?hl=en",
+      "https://apps.apple.com/ng/app/ctrl-wallet/id6630386336",
+      "https://play.google.com/store/apps/details?id=xyz.ctrl.wallet",
+      "https://intercom.help/ctrlwallet/en/articles/10106136-how-to-import-an-account-ctrl",
+      "https://discord.gg/ctrlwallet",
+      "https://www.xdefi.io/support-category/faq/",
+      "https://x.com/ctrl_wallet",
+      "https://discord.com/invite/w8sZkc7Nxf",
+      "https://t.me/ctrl_wallet",
+      "https://www.coingecko.com/en/coins/ctrl-wallet",
+      "https://intercom.help/ctrlwallet/en/",
+      "https://docs.xdefi.io/docs"
+    ],
+    "scrollHeight": 15291,
+    "lang": "en-gb",
+    "dir": "ltr"
+  }
+}

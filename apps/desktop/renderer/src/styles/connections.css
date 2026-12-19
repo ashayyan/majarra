@@ -48,10 +48,23 @@
   outline: none;
 }
 
-.connections-back {
+.connections-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.connections-back,
+.connections-github {
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
+}
+
+.connections-github .line-icon {
+  inline-size: 16px;
+  block-size: 16px;
 }
 
 /* The chevron points back: toward the start of the line in either direction. */
@@ -644,13 +657,33 @@
   gap: 0.35rem;
 }
 
-/* P12-F3 tidy-up: Settings in four groups. */
+/* P12-F3 tidy-up: Settings in four groups. The row stays pinned while its panel scrolls. */
 .group-tabs {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 3;
   display: flex;
   gap: var(--s-1);
   overflow-x: auto;
+  padding-block-end: 2px;
+  background: var(--night);
   border-block-end: 1px solid var(--line);
   scrollbar-width: thin;
+}
+
+/* Jump targets land below the pinned tab row, never underneath it. */
+[data-own-github],
+[data-gmail-status],
+[data-slack-mcp-status],
+.usage-runs {
+  scroll-margin-block-start: 5rem;
+}
+
+/* Pinned tabs stop helping once the row would wrap or eat a short window. */
+@media (max-width: 560px), (max-height: 480px) {
+  .group-tabs {
+    position: static;
+  }
 }
 
 .group-tab {
@@ -685,6 +718,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--s-5);
+  /* Panels that lay out by their own width (the usage day explorer). */
+  container-type: inline-size;
 }
 
 .group-panel[hidden] {
