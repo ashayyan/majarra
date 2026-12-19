@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkEngineUse, enginePolicy, modelAllowed } from '../../src/engines/engine-policy.js';
+import { checkEngineUse, enginePolicy, isSubscriptionEngine, modelAllowed, subscriptionEngines } from '../../src/engines/engine-policy.js';
 import { ACP_AGENTS, type AcpAgentSpec } from '../../src/engines/acp/agents.js';
 
 describe('engine policy (P3-B9)', () => {
@@ -21,7 +21,25 @@ describe('engine policy (P3-B9)', () => {
     expect(enginePolicy('devin')).toMatchObject({ acpAgentId: null, termsChecked: true, allowUnattended: false });
     expect(checkEngineUse('devin', {})).toBeNull();
     expect(checkEngineUse('devin', { unattended: true })).toBe('ENGINE_NOT_UNATTENDED');
-    expect(checkEngineUse('grok', {})).toBe('ENGINE_UNKNOWN');
+    expect(checkEngineUse('qwen', {})).toBe('ENGINE_UNKNOWN');
+  });
+
+  it('subscriptions (owner, 2026-12-19): Antigravity, Grok Build and Cursor run in chat, never in routines', () => {
+    expect(enginePolicy('antigravity')).toMatchObject({ acpAgentId: 'antigravity', termsChecked: true, allowUnattended: false });
+    expect(checkEngineUse('antigravity', {})).toBeNull();
+    expect(checkEngineUse('antigravity', { unattended: true })).toBe('ENGINE_NOT_UNATTENDED');
+    expect(checkEngineUse('antigravity', { model: 'gemini-3-pro' })).toBeNull();
+    expect(checkEngineUse('antigravity', { model: 'claude-opus' })).toBe('ENGINE_MODEL_NOT_ALLOWED');
+    expect(enginePolicy('grok')).toMatchObject({ acpAgentId: 'grok-build', termsChecked: true, allowUnattended: false });
+    expect(checkEngineUse('grok', { unattended: true })).toBe('ENGINE_NOT_UNATTENDED');
+    expect(enginePolicy('cursor')).toMatchObject({ acpAgentId: 'cursor', termsChecked: true, allowUnattended: false });
+    expect(checkEngineUse('cursor', { unattended: true })).toBe('ENGINE_NOT_UNATTENDED');
+  });
+
+  it('a subscription engine spends plan limits, not money; model APIs and unknown engines are not subscriptions', () => {
+    for (const e of ['claude', 'codex', 'copilot', 'opencode', 'devin', 'antigravity', 'grok', 'cursor']) expect(isSubscriptionEngine(e), e).toBe(true);
+    for (const e of ['anthropic', 'openai', 'gemini', 'xai', 'ollama', 'fake', 'qwen']) expect(isSubscriptionEngine(e), e).toBe(false);
+    expect(subscriptionEngines().sort()).toEqual(['antigravity', 'claude', 'codex', 'copilot', 'cursor', 'devin', 'grok', 'opencode']);
   });
 
   it('a model outside an engine\'s allowed list is refused; `*` matches any run of characters', () => {
@@ -36,7 +54,7 @@ describe('engine policy (P3-B9)', () => {
   it('every ACP agent a bot can pick is terms-checked (D24)', () => {
     const copilot = ACP_AGENTS.find((a) => a.id === 'github-copilot-cli');
     expect(copilot?.termsCheckedOn).toBe('2026-12-11');
-    // Copilot and OpenCode so far; the rest stay unchecked until their own terms rows land.
-    expect(ACP_AGENTS.filter((a) => a.termsChecked).map((a) => a.id)).toEqual(['github-copilot-cli', 'opencode']);
+    // The rest stay unchecked until their own terms rows land.
+    expect(ACP_AGENTS.filter((a) => a.termsChecked).map((a) => a.id)).toEqual(['github-copilot-cli', 'antigravity', 'grok-build', 'cursor', 'opencode']);
   });
 });

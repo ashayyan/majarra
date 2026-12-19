@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { EngineEvent } from '@majarra/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { AcpSessionStore, AcpStoredSession } from '../../src/engines/acp/acp-engine.js';
+import { AcpEngine, type AcpSessionStore, type AcpStoredSession } from '../../src/engines/acp/acp-engine.js';
 import { acpFingerprint } from '../../src/engines/acp/acp-mapper.js';
 import type { AcpLogEntry } from '../../src/engines/acp/json-rpc.js';
 import { CANCEL_DEADLINE_MS, type EngineTimingMark } from '../../src/engines/types.js';
@@ -565,6 +565,17 @@ describe('AcpEngine: cancel and crashes', () => {
 });
 
 describe('AcpEngine: authentication (AC5)', () => {
+  it('probeSignIn (owner, 2026-12-19): session/new answers signed in; auth_required signed out; no CLI not installed', async () => {
+    const signedIn = fakeAcpEngine();
+    await expect(signedIn.probeSignIn(10_000)).resolves.toBe('signed_in');
+    await signedIn.closeAll();
+    const signedOut = fakeAcpEngine({ env: { FAKE_ACP_AUTH: 'required' } });
+    await expect(signedOut.probeSignIn(10_000)).resolves.toBe('signed_out');
+    await signedOut.closeAll();
+    const missing = new AcpEngine({ command: join(tmpdir(), 'no-such-acp-agent'), args: [] });
+    await expect(missing.probeSignIn(10_000)).resolves.toBe('not_installed');
+  });
+
   it('session/new auth errors end the run with AUTH_REQUIRED', async () => {
     const events = await collect(fakeAcpEngine({ env: { FAKE_ACP_AUTH: 'required' } }), 'plain');
     expectWellFormed(events);

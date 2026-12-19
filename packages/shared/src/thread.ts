@@ -31,7 +31,7 @@ import type { SlackClientView } from './slack-client.js';
 import type { LocalMcpListResponse, LocalMcpPreview, LocalMcpRemoveResponse, LocalMcpView } from './local-mcp.js';
 import type { ApiProviderHealth, ApiProvidersView } from './api-providers.js';
 import type { DevinHealthState, DevinView } from './devin.js';
-import type { AccountSettings, AccountView, AccountsChatResponse, AccountsListResponse, AccountsSignInResponse } from './accounts.js';
+import type { AccountSettings, AccountView, AccountsChatResponse, AccountsListResponse, AccountsSignInResponse, AccountsCheckSignInResponse } from './accounts.js';
 import type { TrophiesEquipResponse, TrophiesSeenResponse, TrophyState } from './trophies.js';
 import type { MeetingsGetResponse, MeetingsSeriesResponse, MeetingsSummaryResponse } from './meetings.js';
 import type { BrowserPlaceResponse, BrowserState } from './browser.js';
@@ -436,6 +436,7 @@ export interface IpcResponses extends ModelTeamResponses {
   'accounts.reorder': { ok: true };
   'accounts.setSettings': AccountSettings;
   'accounts.signIn': AccountsSignInResponse;
+  'accounts.checkSignIn': AccountsCheckSignInResponse;
   'accounts.chat': AccountsChatResponse;
   'accounts.answerSwitch': { switched: boolean };
   'accounts.openHandover': { opened: boolean };

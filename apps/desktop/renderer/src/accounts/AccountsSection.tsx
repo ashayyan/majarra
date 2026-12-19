@@ -7,9 +7,11 @@ import {
   ACCOUNT_LIMIT_MIN,
   ACCOUNT_LOCAL_ENGINES,
   ACCOUNT_PROFILE_KINDS,
+  ACCOUNT_SIGN_IN_KINDS,
   ACCOUNTS_MAX,
   listBots,
   type AccountKind,
+  type AccountSignInState,
   type AccountSettingsView,
   type AccountView,
   type BotSummary,
@@ -23,6 +25,7 @@ import { Skeleton } from '../states/Skeleton';
 import { ACCOUNT_LOGOS, accountLetters } from './logos';
 import {
   addAccount,
+  checkSignIn,
   listAccounts,
   removeAccount,
   reorderAccounts,
@@ -50,6 +53,9 @@ const KIND_WORDS: Readonly<Record<AccountKind, MessageKey>> = {
   devin: 'accKindDevin',
   api_key: 'accKindApiKey',
   local: 'accKindLocal',
+  google_plan: 'accKindGooglePlan',
+  grok_plan: 'accKindGrokPlan',
+  cursor_plan: 'accKindCursorPlan',
 };
 
 /** The engine an added account of this kind runs on, before the person picks one. */
@@ -60,11 +66,33 @@ const KIND_ENGINE: Readonly<Record<AccountKind, string>> = {
   devin: 'devin',
   api_key: ACCOUNT_KEY_ENGINES[0],
   local: ACCOUNT_LOCAL_ENGINES[0],
+  google_plan: 'antigravity',
+  grok_plan: 'grok',
+  cursor_plan: 'cursor',
 };
 
-const SIGN_IN_KINDS: readonly AccountKind[] = ['claude_plan', 'codex_plan'];
+const SIGN_IN_KINDS: readonly AccountKind[] = ACCOUNT_SIGN_IN_KINDS;
 const USD_CAP_KINDS: readonly AccountKind[] = ['api_key'];
-const TOKEN_CAP_KINDS: readonly AccountKind[] = ['copilot', 'devin', 'local'];
+const TOKEN_CAP_KINDS: readonly AccountKind[] = ['copilot', 'devin', 'local', 'google_plan', 'grok_plan', 'cursor_plan'];
+
+/** What each subscription's terms allow, as its policy row in main says (null: no limit to show). */
+const TERMS_NOTE: Readonly<Partial<Record<AccountKind, MessageKey>>> = {
+  codex_plan: 'subsTermsChatOnly',
+  copilot: 'subsTermsChatOnly',
+  google_plan: 'subsTermsAntigravity',
+  grok_plan: 'subsTermsChatOnly',
+  cursor_plan: 'subsTermsCursor',
+};
+
+type SignInStatus = AccountSignInState | 'checking';
+
+const STATUS_WORDS: Readonly<Record<SignInStatus, MessageKey>> = {
+  checking: 'subsChecking',
+  signed_in: 'subsSignedIn',
+  signed_out: 'subsSignedOut',
+  not_installed: 'subsNotInstalled',
+  unknown: 'subsUnknown',
+};
 
 type Style = CSSProperties & Record<`--${string}`, string | number>;
 
@@ -232,6 +260,8 @@ export function AccountsSection({ bridge }: { bridge: MajarraBridge }) {
         <p className="sand small">{t('accIntro')}</p>
       </div>
 
+      <Subscriptions bridge={bridge} accounts={ready.accounts} full={ready.accounts.length >= ACCOUNTS_MAX} onChanged={() => reload()} say={say} />
+
       <div className="accounts-scope">
         <label htmlFor={scopeId}>{t('accOrderFor')}</label>
         <select
@@ -350,6 +380,152 @@ export function AccountsSection({ bridge }: { bridge: MajarraBridge }) {
         </p>
         <p className="field-hint">{t('accNeverMoreAccess')}</p>
       </div>
+    </section>
+  );
+}
+
+/**
+ * Subscriptions (owner, 2026-12-19: "sign in to use your own subscription, not an API key"): one
+ * row per subscription, first in Accounts, with whether its tool is signed in (main asks the tool
+ * itself), a Sign in button that runs the tool's own sign-in, Check again, and what its terms
+ * allow. A provider with no account yet gets one row too: Sign in adds the account first.
+ */
+function Subscriptions({
+  bridge,
+  accounts,
+  full,
+  onChanged,
+  say,
+}: {
+  bridge: MajarraBridge;
+  accounts: AccountView[];
+  full: boolean;
+  onChanged: () => void;
+  say: (key: MessageKey, values?: Record<string, string>, problem?: boolean) => void;
+}) {
+  const t = useT();
+  const titleId = useId();
+  const [status, setStatus] = useState<Record<string, SignInStatus>>({});
+  const [busy, setBusy] = useState(false);
+  const alive = useRef(true);
+  const checkedOnce = useRef(false);
+  const plans = accounts.filter((a) => SIGN_IN_KINDS.includes(a.kind));
+
+  const check = async (accountId?: string) => {
+    const ids = accountId === undefined ? plans.map((a) => a.accountId) : [accountId];
+    setStatus((s) => ({ ...s, ...Object.fromEntries(ids.map((id) => [id, 'checking' as const])) }));
+    const r = await checkSignIn(bridge, accountId);
+    if (!alive.current) return;
+    if (!r.ok) {
+      setStatus((s) => ({ ...s, ...Object.fromEntries(ids.map((id) => [id, 'unknown' as const])) }));
+      return;
+    }
+    setStatus((s) => ({ ...s, ...Object.fromEntries(r.value.map((x) => [x.accountId, x.state])) }));
+  };
+
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  // One check of every subscription when the list first shows; later only on Check again.
+  useEffect(() => {
+    if (checkedOnce.current || plans.length === 0) return;
+    checkedOnce.current = true;
+    void check();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plans.length]);
+
+  const signIn = async (account: AccountView | null, kind: AccountKind) => {
+    if (busy) return;
+    setBusy(true);
+    let target = account;
+    const name = engineName(KIND_ENGINE[kind]);
+    if (target === null) {
+      const added = await addAccount(bridge, { kind, engine: KIND_ENGINE[kind], label: name.slice(0, ACCOUNT_LABEL_MAX) });
+      if (!alive.current) return;
+      if (!added.ok) {
+        setBusy(false);
+        return say('accSaveFailed', {}, true);
+      }
+      target = added.value;
+      onChanged();
+    }
+    const r = await signInAccount(bridge, target.accountId);
+    if (!alive.current) return;
+    setBusy(false);
+    if (!r.ok) return say('accSaveFailed', {}, true);
+    if (r.value.opened) return say('subsSignInStarted', { name });
+    say(r.value.problem === 'no_terminal' ? 'accSignInNoTerminal' : 'accSignInFailed', {}, true);
+  };
+
+  type Row = { key: string; kind: AccountKind; account: AccountView | null };
+  const rows: Row[] = SIGN_IN_KINDS.flatMap((kind): Row[] => {
+    const mine = plans.filter((a) => a.kind === kind);
+    return mine.length === 0 ? [{ key: kind, kind, account: null }] : mine.map((a) => ({ key: a.accountId, kind, account: a }));
+  });
+
+  return (
+    <section className="subscriptions" aria-labelledby={titleId}>
+      <h4 id={titleId} className="catalogue-title">
+        {t('subsTitle')}
+      </h4>
+      <p className="sand small">{t('subsIntro')}</p>
+      <ul className="model-api-list" aria-label={t('subsListLabel')}>
+        {rows.map(({ key, kind, account }) => {
+          const engine = KIND_ENGINE[kind];
+          const name = engineName(engine);
+          const state: SignInStatus | 'not_added' =
+            account === null ? 'not_added' : (status[account.accountId] ?? (account.needsSignIn ? 'signed_out' : 'checking'));
+          const note = TERMS_NOTE[kind];
+          return (
+            <li key={key} className="model-api-row" data-subscription={kind} data-sign-in={state}>
+              <div className="phone-topic-row">
+                <Logo engine={engine} />
+                <span lang="en" dir="ltr" className="model-api-name">
+                  {name}
+                </span>
+                {account !== null && account.label !== name && (
+                  <span className="sand small">
+                    <bdi>{account.label}</bdi>
+                  </span>
+                )}
+                <span className={state === 'signed_out' ? 'account-tag account-tag--warn small' : 'account-tag small'} role="status">
+                  {t(state === 'not_added' ? 'subsNotAdded' : STATUS_WORDS[state])}
+                </span>
+              </div>
+              {state === 'not_installed' && <p className="field-hint">{fillTemplate(t('subsInstallFirst'), { name })}</p>}
+              {note !== undefined && <p className="field-hint">{t(note)}</p>}
+              <div className="phone-topic-row">
+                {state !== 'signed_in' && (
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    disabled={busy || (account === null && full)}
+                    aria-label={fillTemplate(t('subsSignInNamed'), { name })}
+                    onClick={() => void signIn(account, kind)}
+                  >
+                    {t('accSignIn')}
+                  </button>
+                )}
+                {account !== null && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    disabled={state === 'checking'}
+                    aria-label={fillTemplate(t('subsCheckAgainNamed'), { name })}
+                    onClick={() => void check(account.accountId)}
+                  >
+                    {t('subsCheckAgain')}
+                  </button>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }

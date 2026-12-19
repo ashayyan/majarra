@@ -1,10 +1,16 @@
-import { execFileSync, spawn, type SpawnOptions } from 'node:child_process';
+import { execFile, execFileSync, spawn, type SpawnOptions } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import {
+  ACP_BOT_ENGINES,
   AccountStoreError,
   MemoryCodexState,
+  createAcpBotEngine,
+  findAcpAgent,
   profileEnv,
+  resolveAcpLaunch,
+  type AcpEngine,
+  type ResolveClaudeDeps,
   type CodexPlanSnapshot,
   type PlanReading,
   type AccountRecord,
@@ -13,10 +19,12 @@ import {
   type HandoverGit,
 } from '@majarra/core';
 import {
+  SIGN_IN_KINDS,
   accountResponseSchemas,
   type AccountKind,
   type AccountSettings,
   type AccountSignInProblem,
+  type AccountSignInState,
   type AccountsChatResponse,
   type AccountsListResponse,
   type AccountView,
@@ -46,8 +54,165 @@ export function accountIdOfProfileDir(dir: string): string {
   return path.basename(dir);
 }
 
-/** The login a terminal runs for each engine: the CLI's own, never anything of Majarra's. */
-const LOGIN_COMMANDS: Readonly<Record<string, string>> = Object.freeze({ claude: 'claude', codex: 'codex login' });
+/**
+ * The login a terminal runs for each engine: the CLI's own, never anything of Majarra's
+ * (owner, 2026-12-19: every subscription signs in with its own CLI, not an API key). Each was read
+ * on the vendor's docs on 2026-12-19:
+ * - claude: `claude auth login` (code.claude.com CLI reference).
+ * - codex: `codex login` (OpenAI Codex CLI).
+ * - copilot: `copilot login` (GitHub Docs, "Authenticating GitHub Copilot CLI").
+ * - antigravity: `agy login` opens the browser for the Google sign-in (antigravity.google install page).
+ * - grok: `grok login` (xAI Grok Build CLI reference).
+ * - cursor: `cursor-agent login` (Cursor's own forum: the short `agent` name can be taken by
+ *   Grok Build's `agent`, which would open the wrong sign-in). The Windows name of the
+ *   cursor-agent command is unverified.
+ */
+export const LOGIN_COMMANDS: Readonly<Record<string, string>> = Object.freeze({
+  claude: 'claude auth login',
+  codex: 'codex login',
+  copilot: 'copilot login',
+  antigravity: 'agy login',
+  grok: 'grok login',
+  cursor: 'cursor-agent login',
+});
+
+/**
+ * The CLI's own "am I signed in" command, where the vendor documents one that exits 0 when signed
+ * in and 1 when not (read 2026-12-19): `claude auth status` (code.claude.com CLI reference),
+ * `codex login status` (prints "Not logged in" and exits 1), `agy login --status` (antigravity.google
+ * install page). Copilot, Grok Build and Cursor document none with exit codes, so their ACP agent
+ * is asked instead (session/new; auth_required means signed out).
+ */
+export const STATUS_COMMANDS: Readonly<Record<string, readonly [string, readonly string[]]>> = Object.freeze({
+  claude: ['claude', ['auth', 'status']],
+  codex: ['codex', ['login', 'status']],
+  antigravity: ['agy', ['login', '--status']],
+});
+
+/** Longest wait for one sign-in check. */
+export const SIGN_IN_CHECK_MS = 10_000;
+/** How long an ACP agent's own sign-in may stay open (its browser flow) before Majarra stops it. */
+export const AGENT_SIGN_IN_MS = 5 * 60_000;
+/** An auth method that fails this fast was not a sign-in the agent could run: open the terminal instead. */
+const AGENT_SIGN_IN_GRACE_MS = 3_000;
+
+export interface SignInProbeDeps {
+  readonly platform: NodeJS.Platform;
+  /** Runs a status command; resolves its exit code, 'missing' when the program is not there, or 'timeout'. */
+  readonly run: (command: string, args: readonly string[], env: NodeJS.ProcessEnv, timeoutMs: number) => Promise<number | 'missing' | 'timeout'>;
+  /** An ACP engine for the bot engine, or null when its CLI is not installed. */
+  readonly acp: (engine: string) => Pick<AcpEngine, 'probeSignIn' | 'authMethods' | 'authenticate' | 'closeAll'> | null;
+}
+
+/**
+ * Whether a subscription engine is signed in, asked of the CLI itself: its status command, else
+ * its ACP agent. Never reads a credential file. Short timeouts; never throws.
+ */
+export async function probeSignIn(engine: string, dir: string | null, deps: SignInProbeDeps): Promise<AccountSignInState> {
+  try {
+    const status = STATUS_COMMANDS[engine];
+    if (status !== undefined) {
+      const env = dir === null ? null : profileEnv(engine, dir);
+      const code = await deps.run(status[0], status[1], { ...process.env, ...(env ?? {}) }, SIGN_IN_CHECK_MS);
+      if (code === 'missing') return 'not_installed';
+      if (code === 'timeout') return 'unknown';
+      // cmd.exe says 9009 for a program it cannot find.
+      if (deps.platform === 'win32' && code === 9009) return 'not_installed';
+      return code === 0 ? 'signed_in' : code === 1 ? 'signed_out' : 'unknown';
+    }
+    if (ACP_BOT_ENGINES[engine] === undefined) return 'unknown';
+    const agent = deps.acp(engine);
+    if (agent === null) return 'not_installed';
+    try {
+      return await agent.probeSignIn(SIGN_IN_CHECK_MS);
+    } finally {
+      void agent.closeAll().catch(() => undefined);
+    }
+  } catch {
+    return 'unknown';
+  }
+}
+
+/**
+ * Ask an ACP agent to run its own advertised sign-in (it opens the vendor's page). Majarra passes
+ * only the method id the agent named. True when the agent took it (signed in already, or its
+ * sign-in is open); false when it advertises none or refused at once, so the terminal login runs
+ * instead. The agent is stopped once its sign-in ends, or after AGENT_SIGN_IN_MS.
+ */
+export async function agentSignIn(engine: string, deps: Pick<SignInProbeDeps, 'acp'>): Promise<boolean> {
+  if (ACP_BOT_ENGINES[engine] === undefined) return false;
+  let agent: ReturnType<SignInProbeDeps['acp']>;
+  try {
+    agent = deps.acp(engine);
+  } catch {
+    return false;
+  }
+  if (agent === null) return false;
+  const stop = (): void => void agent.closeAll().catch(() => undefined);
+  try {
+    const methods = await Promise.race([agent.authMethods(), wait(SIGN_IN_CHECK_MS).then(() => [] as const)]);
+    const method = methods[0];
+    if (method === undefined) {
+      stop();
+      return false;
+    }
+    const running = agent.authenticate(method.id).then(
+      () => 'done' as const,
+      () => 'failed' as const,
+    );
+    const early = await Promise.race([running, wait(AGENT_SIGN_IN_GRACE_MS).then(() => 'open' as const)]);
+    if (early === 'failed') {
+      stop();
+      return false;
+    }
+    if (early === 'done') {
+      stop();
+      return true;
+    }
+    // Its browser sign-in is open: keep the agent until it ends, at most AGENT_SIGN_IN_MS.
+    void Promise.race([running, wait(AGENT_SIGN_IN_MS)]).finally(stop);
+    return true;
+  } catch {
+    stop();
+    return false;
+  }
+}
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    timer.unref?.();
+  });
+}
+
+/** The real probe deps: status commands through execFile, ACP agents found on PATH only. */
+export function systemSignInDeps(resolveDeps: Pick<ResolveClaudeDeps, 'platform' | 'env' | 'homedir' | 'isFile'>, cwd: string): SignInProbeDeps {
+  return {
+    platform: process.platform,
+    run: (command, args, env, timeoutMs) =>
+      new Promise((resolve) => {
+        // The command and its arguments are fixed above; a shell on Windows finds .cmd shims.
+        execFile(
+          command,
+          [...args],
+          { env, timeout: timeoutMs, windowsHide: true, shell: process.platform === 'win32' },
+          (error) => {
+            if (error === null) return resolve(0);
+            const e = error as NodeJS.ErrnoException & { killed?: boolean; code?: number | string };
+            if (e.code === 'ENOENT') return resolve('missing');
+            if (e.killed === true) return resolve('timeout');
+            resolve(typeof e.code === 'number' ? e.code : 'timeout');
+          },
+        ).stdout?.resume();
+      }),
+    acp: (engine) => {
+      const agentId = ACP_BOT_ENGINES[engine];
+      const agent = agentId === undefined ? undefined : findAcpAgent(agentId);
+      if (agent === undefined || resolveAcpLaunch(agent, resolveDeps) === null) return null;
+      return createAcpBotEngine(engine, { resolveDeps, cwd });
+    },
+  };
+}
 
 export interface LoginTerminalDeps {
   readonly platform: NodeJS.Platform;
@@ -198,10 +363,17 @@ export interface AccountsForIpc {
   remove(accountId: string): { removed: boolean };
   reorder(accountIds: readonly string[], botId?: string): void;
   setSettings(patch: Partial<AccountSettings>): AccountSettings;
-  signIn(accountId: string): { opened: boolean; problem: AccountSignInProblem | null };
+  signIn(accountId: string): Promise<{ opened: boolean; problem: AccountSignInProblem | null }>;
+  /** Ask each subscription account's CLI whether it is signed in (all of them without an id). */
+  checkSignIn(accountId?: string): Promise<{ results: { accountId: string; state: AccountSignInState }[] }>;
   chat(threadId: string): AccountsChatResponse;
   answerSwitch(threadId: string, switchNow: boolean): { switched: boolean };
   openHandover(threadId: string): Promise<{ opened: boolean }>;
+}
+
+/** Kinds whose CLI signs in for the person (SIGN_IN_KINDS in shared). */
+function signsIn(kind: AccountKind): boolean {
+  return (SIGN_IN_KINDS as readonly string[]).includes(kind);
 }
 
 /** Thrown for an account or bot the request names that does not exist. */
@@ -219,6 +391,10 @@ export function createAccountsIpc(deps: {
   readonly botExists: (botId: string) => boolean;
   readonly openLogin: (engine: string, dir: string | null) => AccountSignInProblem | null;
   readonly openFile: (file: string) => Promise<boolean>;
+  /** Whether the engine's CLI is signed in (probeSignIn); absent: every check answers unknown. */
+  readonly probeSignIn?: (engine: string, dir: string | null) => Promise<AccountSignInState>;
+  /** Ask an ACP agent to run its own advertised sign-in (agentSignIn); absent: the terminal only. */
+  readonly agentSignIn?: (engine: string) => Promise<boolean>;
 }): AccountsForIpc {
   const { store, switcher } = deps;
   const view = (a: AccountRecord): AccountView => store.view(a);
@@ -248,16 +424,51 @@ export function createAccountsIpc(deps: {
     remove: (accountId) => ({ removed: store.remove(accountId) }),
     reorder: (accountIds, botId) => known(() => store.reorder(accountIds, bot(botId))),
     setSettings: (patch) => store.setSettings(patch),
-    signIn: (accountId) => {
+    signIn: async (accountId) => {
       const account = store.get(accountId);
       if (!account) throw new AccountNotFound();
-      if (account.kind !== 'claude_plan' && account.kind !== 'codex_plan') return { opened: false, problem: 'not_a_profile' };
+      if (!signsIn(account.kind)) return { opened: false, problem: 'not_a_profile' };
       const dir = account.ownProfile ? deps.profileDir(account.id) : null;
       if (dir !== null) ensureProfileDir(dir);
+      // An ACP agent's own advertised sign-in first; else the CLI's login in a terminal window.
+      if (dir === null && deps.agentSignIn !== undefined && (await deps.agentSignIn(account.engine))) {
+        store.setNeedsSignIn(account.id, false);
+        return { opened: true, problem: null };
+      }
       const problem = deps.openLogin(account.engine, dir);
       // The next run tries the account again; a refused sign-in marks it once more.
       if (problem === null) store.setNeedsSignIn(account.id, false);
       return { opened: problem === null, problem };
+    },
+    checkSignIn: async (accountId) => {
+      let accounts: AccountRecord[];
+      if (accountId !== undefined) {
+        const one = store.get(accountId);
+        if (!one) throw new AccountNotFound();
+        accounts = [one];
+      } else {
+        accounts = store.ordered(undefined).accounts;
+      }
+      const checked = accounts.filter((a) => signsIn(a.kind));
+      const results = await Promise.all(
+        checked.map(async (a) => {
+          let state: AccountSignInState;
+          try {
+            state = (await deps.probeSignIn?.(a.engine, a.ownProfile ? deps.profileDir(a.id) : null)) ?? 'unknown';
+          } catch {
+            state = 'unknown';
+          }
+          // Kept on the account; an unknown answer leaves what the last run said.
+          try {
+            if (state === 'signed_in') store.setNeedsSignIn(a.id, false);
+            else if (state === 'signed_out') store.setNeedsSignIn(a.id, true);
+          } catch {
+            // The account went away meanwhile.
+          }
+          return { accountId: a.id, state };
+        }),
+      );
+      return accountResponseSchemas['accounts.checkSignIn'].parse({ results });
     },
     chat: (threadId) => accountResponseSchemas['accounts.chat'].parse(switcher.chat(threadId)),
     answerSwitch: (threadId, switchNow) => ({ switched: switcher.answer(threadId, switchNow) }),

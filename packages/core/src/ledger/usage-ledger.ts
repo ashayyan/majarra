@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { isSubscriptionEngine } from '../engines/engine-policy.js';
 import { listPriceUsd } from './prices.js';
 import {
   USAGE_BOTS_MAX,
@@ -309,8 +310,11 @@ export class UsageLedger {
       const u = usage.get(run.id);
       if (!u) continue;
       add({ bot: run.bot_id ?? '', engine: run.engine, model: u.model ?? run.model ?? '', purpose: u.purpose }, u.usage);
-      if (u.purpose === 'foreground' && run.room_id !== null) addScope('room', run.room_id, u.usage);
-      if (u.purpose === 'foreground' && run.routine_id !== null) addScope('routine', run.routine_id, u.usage);
+      // Subscriptions (owner, 2026-12-19): a run on the person's own plan spends limits, not money,
+      // so it never counts toward a room's or routine's daily money cap.
+      const money = u.purpose === 'foreground' && !isSubscriptionEngine(run.engine);
+      if (money && run.room_id !== null) addScope('room', run.room_id, u.usage);
+      if (money && run.routine_id !== null) addScope('routine', run.routine_id, u.usage);
     }
 
     // Rows with no run: background jobs. Each row is its own unit; OTel ones are never counted.

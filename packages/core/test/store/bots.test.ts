@@ -184,7 +184,7 @@ describe('BotStore engines (D26, P3-B9)', () => {
     const copilot = bots.create({ name: 'c', avatar: 'sky', engine: 'copilot', model: 'gpt-5' });
     expect(copilot.engine).toBe('copilot');
     expect(new ThreadStore(db).create({ title: 't', botId: copilot.id }) && bots.get(copilot.id)?.engine).toBe('copilot');
-    expect(codeOf(() => bots.create({ name: 'x', avatar: 'sky', engine: 'grok' as 'claude' }))).toBe('BOT_INVALID');
+    expect(codeOf(() => bots.create({ name: 'x', avatar: 'sky', engine: 'qwen' as 'claude' }))).toBe('BOT_INVALID');
     expect(bots.update(copilot.id, { engine: 'codex' }).engine).toBe('codex');
     expect(bots.update(copilot.id, { engine: 'claude' }).engine).toBe('claude');
   });
@@ -209,7 +209,7 @@ describe('BotStore backups (P3-B7)', () => {
     expect(bots.threadConfig(thread.id)?.fallbacks).toEqual(bots.get(bot.id)?.fallbacks);
 
     expect(codeOf(() => bots.update(bot.id, { fallbacks: [{ engine: 'claude', model: 'sonnet' }] }))).toBe('BOT_INVALID');
-    expect(codeOf(() => bots.update(bot.id, { fallbacks: [{ engine: 'grok' as 'claude', model: null }] }))).toBe('BOT_INVALID');
+    expect(codeOf(() => bots.update(bot.id, { fallbacks: [{ engine: 'qwen' as 'claude', model: null }] }))).toBe('BOT_INVALID');
     // The bot moving onto a backup's engine and model is refused too, until that backup goes.
     expect(codeOf(() => bots.update(bot.id, { engine: 'ollama', model: null }))).toBe('BOT_INVALID');
     expect(bots.update(bot.id, { fallbacks: [] }).fallbacks).toEqual([]);

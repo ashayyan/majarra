@@ -6,6 +6,7 @@ import { ModelApisSection } from '../src/settings/ModelApisSection';
 import { checkModelApi, getModelApis, pasteModelApiKey, readApiProviders } from '../src/connections/modelApi';
 import { I18nProvider, type Locale } from '../src/i18n';
 import { createMockBridge } from '../src/mockBridge';
+import en from '../src/i18n/en.json';
 
 // P3-F1: model APIs with the person's own key, and model servers on this PC.
 const CLOUD = { id: 'openai' as const, place: 'cloud' as const, hasKey: false, model: '' };
@@ -58,6 +59,17 @@ describe('P3-F1 model API reader', () => {
 });
 
 describe('P3-F1 model APIs section', () => {
+  it('sits folded under "Pay-as-you-go API keys (advanced)": subscriptions need no key (owner, 2026-12-19)', async () => {
+    const bridge = createMockBridge({ apiProviders: [CLOUD, LOCAL] });
+    renderSection(bridge);
+    await screen.findByText('OpenAI API');
+    const folded = document.querySelector('[data-api-keys-advanced]');
+    expect(folded).toBeInstanceOf(HTMLDetailsElement);
+    expect((folded as HTMLDetailsElement).open).toBe(false);
+    expect(within(folded as HTMLElement).getByText(en.apiKeysAdvanced).tagName).toBe('SUMMARY');
+    expect(within(folded as HTMLElement).getByText(en.apiKeysAdvancedHint)).toBeInTheDocument();
+  });
+
   it('pastes a key from the clipboard without showing it, then removes it', async () => {
     const user = userEvent.setup();
     const bridge = createMockBridge({ apiProviders: [CLOUD, LOCAL], apiClipboard: '' });

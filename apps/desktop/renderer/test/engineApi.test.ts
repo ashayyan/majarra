@@ -108,7 +108,7 @@ describe('mock bridge engine.detect', () => {
 
 describe('installedEngines (P3-B6)', () => {
   it('asks engine.installed with an empty payload and keeps known engine ids only', async () => {
-    const invoke = vi.fn().mockResolvedValue({ ok: true, data: { engines: ['opencode', '/usr/bin/opencode', 'grok'] } });
+    const invoke = vi.fn().mockResolvedValue({ ok: true, data: { engines: ['opencode', '/usr/bin/opencode', 'qwen'] } });
     expect(await installedEngines(bridgeWith(invoke))).toEqual(['opencode']);
     expect(invoke).toHaveBeenCalledWith('engine.installed', {});
   });

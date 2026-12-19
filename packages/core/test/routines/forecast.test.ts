@@ -48,14 +48,14 @@ function pastRun(routineId: string, botId: string | null, at: string, cost: numb
     id,
     THREAD,
     botId,
-    'claude',
+    'anthropic',
     status,
     at,
   );
   db.prepare("INSERT INTO routine_run (run_id, routine_id, trigger, created_at) VALUES (?, ?, 'schedule', ?)").run(id, routineId, at);
   db.prepare(
     `INSERT INTO usage_event (id, run_id, bot_id, engine, source, cost_usd, created_at, purpose)
-     VALUES (?, ?, ?, 'claude', 'result', ?, ?, 'foreground')`,
+     VALUES (?, ?, ?, 'anthropic', 'result', ?, ?, 'foreground')`,
   ).run(`u${n}`, id, botId, cost, at);
 }
 
@@ -138,14 +138,14 @@ describe('RoutineForecaster (P5-B2)', () => {
     pastRun(r.id, bot.id, '2026-12-12T01:00:00.000Z', 0.5);
     // The bot's own chat today counts against its budget, not the routine's cap.
     n += 1;
-    db.prepare("INSERT INTO run (id, thread_id, bot_id, engine, status, started_at) VALUES ('chat', ?, ?, 'claude', 'done', ?)").run(
+    db.prepare("INSERT INTO run (id, thread_id, bot_id, engine, status, started_at) VALUES ('chat', ?, ?, 'anthropic', 'done', ?)").run(
       THREAD,
       bot.id,
       '2026-12-12T02:00:00.000Z',
     );
     db.prepare(
       `INSERT INTO usage_event (id, run_id, bot_id, engine, source, cost_usd, created_at, purpose)
-       VALUES ('uchat', 'chat', ?, 'claude', 'result', 0.3, ?, 'foreground')`,
+       VALUES ('uchat', 'chat', ?, 'anthropic', 'result', 0.3, ?, 'foreground')`,
     ).run(bot.id, '2026-12-12T02:00:00.000Z');
     ledger.refreshOnStart();
     const f = forecast(r.id);

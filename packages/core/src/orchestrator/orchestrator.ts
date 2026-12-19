@@ -28,7 +28,7 @@ import type { BackgroundScheduler } from '../background/background-queue.js';
 import type { RecoveryContextSource } from '../context/context-budgeter.js';
 import { buildRecoveryPrompt } from '../engines/recovery-prompt.js';
 import { EngineInputError, type EngineAdapter, type EngineFallback, type EngineTimingMark, type HistoryTurn } from '../engines/types.js';
-import { checkEngineUse } from '../engines/engine-policy.js';
+import { checkEngineUse, isSubscriptionEngine } from '../engines/engine-policy.js';
 import { routeTurn, type LightRouteReason } from '../engines/light-router.js';
 import type { PlanRoomSource } from '../engines/plan-headroom.js';
 import type { AccountPick, AccountRouting } from '../accounts/account-switch.js';
@@ -569,7 +569,7 @@ export class Orchestrator {
     }
     // P2-B7 then P2-B5: every cap scope and every routed bot must be under its cap, else the
     // whole message is refused (the error names the room or bot) and nothing is written.
-    const [firstGuard] = configs.map((c) => this.#guard(threadId, c.botId));
+    const [firstGuard] = configs.map((c) => this.#guard(threadId, c.botId, this.#engineIdOf(c)));
     // P12-B4: outside text (what the ask bar read) goes under the person's words, quoted and
     // marked as data, and the thread is untrusted from this message on: its runs start tainted.
     const { context, ...plain } = { ...input, text: this.#withSkill(threadId, input.text) };
@@ -619,7 +619,7 @@ export class Orchestrator {
         try {
           // Checked again at its turn: a member that reached its budget meanwhile is skipped; a
           // room (or other scope) that reached its cap meanwhile refuses every member left (P2-B7).
-          guard = this.#guard(threadId, config.botId);
+          guard = this.#guard(threadId, config.botId, this.#engineIdOf(config));
         } catch (error) {
           if (error instanceof SpendingCapReachedError) {
             outcomes.push('cancelled');
@@ -797,6 +797,8 @@ export class Orchestrator {
     // Accounts (owner, 2026-12-17): the chat's account, and its handover after a switch.
     const pick = this.#pickAccount(input, planned);
     const config = pick === null ? planned : this.#onAccount(planned, pick);
+    // Subscriptions (owner, 2026-12-19): an account switch onto a subscription drops the money limits.
+    const held = guard !== null && isSubscriptionEngine(this.#engineIdOf(config)) ? null : guard;
     // Its own controller, so a budget stop ends this member only; the chain still stops it.
     const controller = new AbortController();
     const onChainAbort = (): void => controller.abort();
@@ -858,7 +860,7 @@ export class Orchestrator {
     const frame: FrameHook = { flush: () => undefined };
     // Background jobs hold off while this reply is in flight (P1.5-B6).
     const releaseForeground = this.#background?.foreground();
-    const done = this.#drive(runId, threadId, turn, controller.signal, startedAt, frame, config, guard, level)
+    const done = this.#drive(runId, threadId, turn, controller.signal, startedAt, frame, config, held, level)
       .finally(() => {
         chain.signal.removeEventListener('abort', onChainAbort);
         this.#live.delete(runId);
@@ -869,7 +871,7 @@ export class Orchestrator {
         this.#afterRun(releaseForeground, threadId, runId, outcome, config.member?.botId);
         return outcome;
       });
-    this.#live.set(runId, { threadId, frame, controller, chain, done, guard });
+    this.#live.set(runId, { threadId, frame, controller, chain, done, guard: held });
     return { runId, done };
   }
 
@@ -961,8 +963,13 @@ export class Orchestrator {
    * The limits a run starts with: its caps (P2-B7) and its bot's budget (P2-B5), with the spend
    * before it. Throws SpendingCapReachedError for a cap already reached, else BotBudgetReachedError
    * for a budget already reached. Null when nothing limits the run.
+   *
+   * Subscriptions (owner, 2026-12-19): a run on a subscription engine (the person's own signed-in
+   * CLI, isSubscriptionEngine) spends plan limits, not money, so no money cap or bot budget stops
+   * or warns it; its account's limit percent and the plan's headroom judge it instead.
    */
-  #guard(threadId: string, botId: string | null): RunGuard | null {
+  #guard(threadId: string, botId: string | null, engine: string): RunGuard | null {
+    if (isSubscriptionEngine(engine)) return null;
     const caps = this.#caps?.capsFor({ threadId, botId }) ?? [];
     const reached = caps.find((c) => c.spentUsd >= c.capUsd);
     if (reached) throw new SpendingCapReachedError(reached);

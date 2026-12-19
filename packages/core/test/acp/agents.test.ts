@@ -28,8 +28,8 @@ describe('ACP agent registry', () => {
     }
   });
 
-  it('has only agents with a dated terms row checked (D24): Copilot and OpenCode so far', () => {
-    expect(ACP_AGENTS.filter((a) => a.termsChecked).map((a) => a.id)).toEqual(['github-copilot-cli', 'opencode']);
+  it('has only agents with a dated terms row checked (D24): Copilot, Antigravity, Grok Build, Cursor and OpenCode so far', () => {
+    expect(ACP_AGENTS.filter((a) => a.termsChecked).map((a) => a.id)).toEqual(['github-copilot-cli', 'antigravity', 'grok-build', 'cursor', 'opencode']);
     for (const a of ACP_AGENTS) expect(a.termsCheckedOn === null, a.id).toBe(!a.termsChecked);
   });
 

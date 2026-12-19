@@ -61,6 +61,9 @@ describe('bot.* channels (P2-B1)', () => {
       'copilot',
       'opencode',
       'devin',
+      'antigravity',
+      'grok',
+      'cursor',
       'anthropic',
       'openai',
       'gemini',
@@ -268,5 +271,32 @@ describe('light model (P3-B7, P9-B8)', () => {
     expect(lightModelProblem({ engine: 'claude', model: null, lightModel: 'haiku' })).toBe('notApi');
     expect(lightModelProblem({ engine: 'codex', model: null, lightModel: 'gpt-5-mini' })).toBe('notApi');
     expect(lightModelProblem({ engine: 'copilot', model: null, lightModel: 'x' })).toBe('notApi');
+  });
+});
+
+describe('subscription accounts (owner, 2026-12-19)', () => {
+  it('each subscription kind runs on its own engine, names its company and signs in with its CLI', async () => {
+    const { KIND_ENGINE, PLAN_KINDS, SIGN_IN_KINDS, accountCompany, accountEngineValid, isPlanKind, accountRequestSchemas, accountResponseSchemas } = await import(
+      '../src/accounts.js'
+    );
+    expect(KIND_ENGINE.google_plan).toBe('antigravity');
+    expect(KIND_ENGINE.grok_plan).toBe('grok');
+    expect(KIND_ENGINE.cursor_plan).toBe('cursor');
+    expect(accountCompany('google_plan', 'antigravity')).toBe('google');
+    expect(accountCompany('grok_plan', 'grok')).toBe('xai');
+    expect(accountCompany('cursor_plan', 'cursor')).toBe('cursor');
+    expect(accountEngineValid('grok_plan', 'xai')).toBe(false);
+    for (const k of ['google_plan', 'grok_plan', 'cursor_plan'] as const) {
+      expect(PLAN_KINDS).toContain(k);
+      expect(SIGN_IN_KINDS).toContain(k);
+      expect(isPlanKind(k)).toBe(true);
+    }
+    expect(isPlanKind('api_key')).toBe(false);
+    expect(SIGN_IN_KINDS).not.toContain('devin');
+    expect(accountRequestSchemas['accounts.checkSignIn'].safeParse({}).success).toBe(true);
+    expect(accountRequestSchemas['accounts.checkSignIn'].safeParse({ accountId: 'x' }).success).toBe(false);
+    const id = '11111111-1111-4111-8111-111111111111';
+    expect(accountResponseSchemas['accounts.checkSignIn'].safeParse({ results: [{ accountId: id, state: 'not_installed' }] }).success).toBe(true);
+    expect(accountResponseSchemas['accounts.checkSignIn'].safeParse({ results: [{ accountId: id, state: 'token=abc' }] }).success).toBe(false);
   });
 });

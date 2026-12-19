@@ -324,6 +324,7 @@ describe('mock bridge', () => {
       'accounts.reorder',
       'accounts.setSettings',
       'accounts.signIn',
+      'accounts.checkSignIn',
       'accounts.chat',
       'accounts.answerSwitch',
       'accounts.openHandover',
