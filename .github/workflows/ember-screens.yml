@@ -34,6 +34,15 @@ jobs:
       - name: Capture
         working-directory: apps/desktop/renderer
         run: node .ember-capture/capture.mjs "$RUNNER_TEMP/shots"
+      - name: Print shots (base64)
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/shots"
+          for f in *.png; do
+            echo "SHOT-BEGIN $f"
+            base64 -w 4000 "$f" | sed 's/^/B64 /'
+            echo "SHOT-END $f"
+          done
       - name: Vite log
         if: always()
         run: tail -50 /tmp/vite.log

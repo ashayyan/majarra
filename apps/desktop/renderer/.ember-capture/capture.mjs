@@ -55,6 +55,12 @@ async function shot(name, opts, steps, fullPage = false) {
 }
 
 const nav = async (page, label) => {
+  const target = page.getByRole('button', { name: label, exact: true }).first();
+  if (!(await target.isVisible())) {
+    const t = (await page.evaluate(() => document.documentElement.lang)) === 'en' ? en : ar;
+    await page.getByRole('button', { name: t.railMenu }).first().click();
+    await page.waitForTimeout(600);
+  }
   await page.getByRole('button', { name: label, exact: true }).first().click();
   await page.waitForTimeout(1000);
 };
