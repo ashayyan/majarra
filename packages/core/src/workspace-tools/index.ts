@@ -17,3 +17,13 @@ export {
 } from './file-tools.js';
 export { putFile, type PutResult } from './put-file.js';
 export { SeenFiles, type FileLook } from './seen-files.js';
+export {
+  COMMAND_INPUT,
+  COMMAND_KEEP_BYTES,
+  COMMAND_TIMEOUT_MS,
+  CommandRunner,
+  commandText,
+  type CommandResult,
+  type CommandRunnerDeps,
+} from './command-runner.js';
+export { leashed } from '../machines/leash.js';
