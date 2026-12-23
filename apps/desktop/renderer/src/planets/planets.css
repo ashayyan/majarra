@@ -1,0 +1,28 @@
+/* Planets (docs/STYLE.md, "Planets"). The canvas is drawn by planets/engine.ts; .planet-plain is the sphere shown without WebGL. */
+.planet {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+}
+
+.planet > canvas {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.planet-plain {
+  inline-size: 66%;
+  block-size: 66%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 28%, var(--light), var(--deep) 58%, var(--side) 100%);
+}
+
+.planet[data-state='waiting'] > .planet-plain {
+  background: radial-gradient(circle at 62% 60%, var(--side) 52%, var(--light) 100%);
+  box-shadow: 0 0 0 2px var(--sun);
+}
+
+.planet[data-state='error'] > .planet-plain {
+  filter: grayscale(1) brightness(0.72);
+}
