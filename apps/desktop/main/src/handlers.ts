@@ -120,7 +120,7 @@ import {
   type Bot,
   type ModelTeam,
   type TeamEstimate,
-  type TeamRole,
+  type OldTeamRole,
   type TeamRun,
   type Room,
   type Routine,
@@ -143,7 +143,6 @@ import {
   type BrowserActProblem,
   type BrowserState,
   type PcState,
-  type GodModeState,
   type AskBarItem,
   type AskBarState,
   type PhoneSettings,
@@ -178,6 +177,12 @@ import {
   type IpcHandlers,
 } from './ipc-router.js';
 import { machineHandlers, type MachinesForIpc } from './machines.js';
+import { boardHandlers } from './board-handlers.js';
+import { chatHandlers } from './chat-handlers.js';
+import { godModeHandlers, type GodModeForIpc } from './god-handlers.js';
+import { modelHandlers } from './model-handlers.js';
+import { orchestraHandlers } from './orchestra-handlers.js';
+import { sheetHandlers } from './sheet-handlers.js';
 import { auditCopyJson, auditCopyName, type AuditSaver } from './audit-export.js';
 import type { OnboardingSettings } from './onboarding.js';
 import type { AutoReviewSettings, YesRulesSettings } from './yes-rules.js';
@@ -519,9 +524,9 @@ function redactSecretError(error: unknown): Error {
 /** What main's team.* handlers need; core ModelTeams fits it (run returns once the first step starts). */
 export interface TeamService {
   list(): ModelTeam[];
-  save(input: { id?: string | undefined; name: string; botId: string; roles: readonly TeamRole[] }): ModelTeam;
+  save(input: { id?: string | undefined; name: string; botId: string; roles: readonly OldTeamRole[] }): ModelTeam;
   delete(id: string): boolean;
-  estimate(roles: readonly TeamRole[]): TeamEstimate;
+  estimate(roles: readonly OldTeamRole[]): TeamEstimate;
   run(teamId: string, goal: string): { runId: string; threadIds: readonly string[] };
   runs(teamId: string): TeamRun[];
   exportPack(teamId: string): string;
@@ -1127,6 +1132,7 @@ function safeRoom(r: Room): Room[] {
     memberIds: [...r.memberIds],
     leadBotId: r.leadBotId,
     capDaily: r.capDaily,
+    pick: r.pick,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
   });
@@ -1181,6 +1187,7 @@ function roomHandlers(
       return room;
     },
     'room.update': async ({ roomId, ...patch }) => {
+      if (patch.pick !== undefined) throw new NotImplementedError('room.update');
       const room = oneRoom(roomCall(() => rooms.update(roomId, patch)));
       audit?.record({ kind: 'room_change', roomId, summary: `updated: ${room.name} (${Object.keys(patch).sort().join(', ')})` });
       return room;
@@ -1500,12 +1507,15 @@ function jobHandlers(
       const job = jobs.latestFor(threadId);
       return job ? toJobView(job) : null;
     },
-    'job.answer': async ({ jobId, text, budgetUsd, approve }) => ({
-      answered: jobs.answer(jobId, text, {
-        ...(budgetUsd !== undefined && { budgetUsd }),
-        ...(approve !== undefined && { approve }),
-      }),
-    }),
+    'job.answer': async ({ jobId, text, budgetUsd, approve, position }) => {
+      if (position !== undefined) throw new NotImplementedError('job.answer');
+      return {
+        answered: jobs.answer(jobId, text, {
+          ...(budgetUsd !== undefined && { budgetUsd }),
+          ...(approve !== undefined && { approve }),
+        }),
+      };
+    },
     'job.cancel': async ({ jobId }) => ({ cancelled: jobs.cancel(jobId) }),
   };
 }
@@ -2236,6 +2246,7 @@ function composerHandlers(
     'fileView.open': async (request) => {
       if ('attachmentId' in request) return composer.fileView.openAttachment(request.attachmentId);
       if ('pick' in request) return composer.fileView.pick();
+      if ('libraryId' in request || 'root' in request) throw new NotImplementedError('fileView.open');
       return composer.fileView.openNamed(request.threadId, request.path);
     },
     'fileView.save': async ({ token, text }) => composer.fileView.save(token, text),
@@ -2327,30 +2338,6 @@ function pcHandlers(
       }
       return pc.state();
     },
-  };
-}
-
-/**
- * God mode for the window (2026-12-17): core's GodMode behind it. Only the person turns it on,
- * from the warning screen with the typed phrase (the request schema checks it too); nothing here
- * is on the MCP bridge. Turning on and off is written to the logbook by GodMode itself.
- */
-export interface GodModeForIpc {
-  state(): GodModeState;
-  /** Throws NotFoundError for a chat or bot that is not there. */
-  enable(input: IpcRequest<'godMode.enable'>): GodModeState;
-  stop(id?: string): GodModeState;
-}
-
-function godModeHandlers(
-  god: GodModeForIpc | undefined,
-  notYet: (channel: string) => () => Promise<never>,
-): Pick<IpcHandlers, 'godMode.get' | 'godMode.enable' | 'godMode.stop'> {
-  if (!god) return { 'godMode.get': notYet('godMode.get'), 'godMode.enable': notYet('godMode.enable'), 'godMode.stop': notYet('godMode.stop') };
-  return {
-    'godMode.get': async () => god.state(),
-    'godMode.enable': async (input) => god.enable(input),
-    'godMode.stop': async ({ id }) => god.stop(id),
   };
 }
 
@@ -2451,7 +2438,10 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ? async () => autoReviewSettings.get()
     : notYet('settings.getAutoReview');
   const setAutoReview: IpcHandlers['settings.setAutoReview'] = autoReviewSettings
-    ? async (setting) => autoReviewSettings.set(setting)
+    ? async (setting) => {
+        if (setting.allowLow) throw new NotImplementedError('settings.setAutoReview');
+        return autoReviewSettings.set(setting);
+      }
     : notYet('settings.setAutoReview');
   const allowRuleStore = ctx.allowRules;
   const listAllowRules: IpcHandlers['settings.listAllowRules'] = allowRuleStore
@@ -3064,6 +3054,11 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'botSessions.signOutAll': signOutAllBotSessions,
       'pipeline.start': startPipeline,
       ...teamHandlers(ctx.teams, notYet),
+      ...orchestraHandlers(notYet),
+      ...boardHandlers(notYet),
+      ...sheetHandlers(notYet),
+      ...chatHandlers(notYet),
+      ...modelHandlers(notYet),
       'documents.list': listDocuments,
       'documents.get': getDocument,
       'documents.keep': keepDocument,
@@ -3196,7 +3191,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       }
     : notYet('engine.prewarm');
   const listPending: IpcHandlers['approval.listPending'] = orchestrator
-    ? async ({ threadId }) => {
+    ? async ({ threadId, family }) => {
+        if (family) throw new NotImplementedError('approval.listPending');
         try {
           return { approvals: safePendingApprovals(orchestrator.pendingApprovals(threadId)) };
         } catch (error) {
@@ -3280,6 +3276,11 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'botSessions.signOutAll': signOutAllBotSessions,
     'pipeline.start': startPipeline,
     ...teamHandlers(ctx.teams, notYet),
+    ...orchestraHandlers(notYet),
+    ...boardHandlers(notYet),
+    ...sheetHandlers(notYet),
+    ...chatHandlers(notYet),
+    ...modelHandlers(notYet),
     'documents.list': listDocuments,
     'documents.get': getDocument,
     'documents.keep': keepDocument,
@@ -3293,11 +3294,14 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'thread.list': async () => threads.list(),
     'thread.create': async ({ title, botId, roomId, mode, model }) => roomCall(() => threads.create({ title, botId, roomId, mode, model })),
     // P1.5-F2: one bounded page when the renderer asks for one; the whole thread otherwise.
-    'thread.get': async ({ threadId, limit, before }) =>
-      threads.get(threadId, limit === undefined ? undefined : { limit, before }),
+    'thread.get': async ({ threadId, limit, before, around }) => {
+      if (around !== undefined) throw new NotImplementedError('thread.get');
+      return threads.get(threadId, limit === undefined ? undefined : { limit, before });
+    },
     'tool.get': async ({ toolRunId }) => threads.toolDetail(toolRunId),
     // P8-F2 `/model`: only a plain chat; a bot's chat keeps its bot's model, a room its members'.
-    'thread.setModel': async ({ threadId, model }) => {
+    'thread.setModel': async ({ threadId, model, engine, effort }) => {
+      if (engine !== undefined || effort !== undefined) throw new NotImplementedError('thread.setModel');
       let summary: ReturnType<ThreadStore['setModel']>;
       try {
         summary = threads.setModel(threadId, model);
@@ -3324,7 +3328,8 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       orchestrator?.forgetThread(threadId);
       return summary;
     },
-    'thread.send': async ({ threadId, text, attachments }) => {
+    'thread.send': async ({ threadId, text, attachments, research }) => {
+      if (research) throw new NotImplementedError('thread.send');
       // P12-O3: attached files go as outside text, so the chat is untrusted from this message on.
       let context: UntrustedContext | undefined;
       if (attachments) {
@@ -3353,7 +3358,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     // P7-B1 "edit from here": a new chat with the messages before the person's message, then the
     // new words sent there. A message that can't be forked (a reply, a room, a gone bot) is NOT_FOUND.
     'thread.fork': async ({ threadId, messageId, text }) => {
-      if (!orchestrator) throw new NotImplementedError('thread.fork');
+      if (!orchestrator || text === undefined) throw new NotImplementedError('thread.fork');
       try {
         const { thread, message } = orchestrator.fork({ threadId, messageId, text });
         return { thread, message };

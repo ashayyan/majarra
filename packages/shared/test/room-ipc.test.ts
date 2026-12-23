@@ -18,6 +18,7 @@ const room = {
   memberIds: [A, B],
   leadBotId: A,
   capDaily: null,
+  pick: 'lead',
   createdAt: '2026-12-11T08:00:00.000Z',
   updatedAt: '2026-12-11T08:00:00.000Z',
 };
@@ -71,11 +72,13 @@ describe('room.* channels (P2-B2)', () => {
     expect(ok('room.create', { name: 'Team', memberIds: [A], extra: 1 })).toBe(false);
   });
 
-  it('room.update changes at least one of name, members, lead', () => {
+  it('room.update changes at least one of name, members, lead, who answers', () => {
     expect(ok('room.update', { roomId: ROOM_ID, name: 'New' })).toBe(true);
     expect(ok('room.update', { roomId: ROOM_ID, leadBotId: B })).toBe(true);
     expect(ok('room.update', { roomId: ROOM_ID, memberIds: [B], leadBotId: B })).toBe(true);
     expect(ok('room.update', { roomId: ROOM_ID, memberIds: [B], leadBotId: A })).toBe(false);
+    expect(ok('room.update', { roomId: ROOM_ID, pick: 'best' })).toBe(true);
+    expect(ok('room.update', { roomId: ROOM_ID, pick: 'worst' })).toBe(false);
     expect(ok('room.update', { roomId: ROOM_ID })).toBe(false);
     expect(ok('room.update', { roomId: ROOM_ID, archived: true })).toBe(false);
   });

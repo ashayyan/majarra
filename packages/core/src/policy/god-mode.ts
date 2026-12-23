@@ -481,6 +481,9 @@ export class GodMode {
 function view(s: Session): GodModeSessionView {
   return {
     id: s.id,
+    target: { kind: 'pc' },
+    status: 'on',
+    waiting: 0,
     scope: s.scope,
     startedAt: new Date(s.startedAt).toISOString(),
     endsAt: new Date(s.endsAt).toISOString(),

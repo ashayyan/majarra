@@ -309,6 +309,7 @@ export class RoomStore {
       memberIds,
       leadBotId: lead,
       capDaily: r.cap_daily,
+      pick: 'lead',
       createdAt: r.created_at,
       updatedAt: r.updated_at ?? r.created_at,
     };

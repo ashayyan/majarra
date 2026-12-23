@@ -62,7 +62,7 @@ async function autoReviewAnswer(run: () => Promise<unknown>): Promise<AutoReview
     return { ok: false, code };
   }
   const data = reply.data;
-  if (!isRecord(data) || Object.keys(data).length !== 1 || typeof data.enabled !== 'boolean') return { ok: false, code: 'BAD_RESPONSE' };
+  if (!isRecord(data) || !Object.keys(data).every((k) => k === 'enabled' || k === 'allowLow') || typeof data.enabled !== 'boolean') return { ok: false, code: 'BAD_RESPONSE' };
   return { ok: true, enabled: data.enabled };
 }
 

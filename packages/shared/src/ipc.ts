@@ -1,4 +1,13 @@
 import { z } from 'zod';
+import { boardRequestSchemas } from './board.js';
+import { chatEssentialsRequestSchemas } from './chat-essentials.js';
+import { libraryRequestSchemas } from './library.js';
+import { modelToolsRequestSchemas } from './model-tools.js';
+import { TEAM_EFFORTS } from './model-team.js';
+import { AVAILABLE_BOT_ENGINES } from './bot.js';
+import { secretOk } from './paste.js';
+import { sheetRequestSchemas } from './sheets.js';
+import { orchestraRequestSchemas } from './team-live.js';
 import { MAX_CLIPBOARD_TEXT, type IpcChannelName } from './channels.js';
 import { auditRequestSchemas } from './audit.js';
 import { memoryRequestSchemas } from './memory.js';
@@ -97,26 +106,35 @@ export const ipcRequestSchemas = {
       threadId,
       limit: z.int().min(1).max(THREAD_PAGE_MAX).optional(),
       before: z.uuid().optional(),
+      around: z.uuid().optional(),
     })
-    .refine((p) => p.before === undefined || p.limit !== undefined, { message: 'A cursor needs a page size' }),
+    .refine((p) => (p.before === undefined && p.around === undefined) || p.limit !== undefined, { message: 'A cursor needs a page size' })
+    .refine((p) => p.before === undefined || p.around === undefined, { message: 'One cursor at a time' }),
   'thread.send': z.strictObject({
     threadId,
     // Must contain something besides whitespace; the text itself is kept as typed.
     text: z.string().max(MAX_TEXT).refine((t) => t.trim().length > 0, { message: 'Message is empty' }),
     // P12-O3: files attached through attach.pick, by id. Their text goes as outside text.
     attachments: attachmentIdsSchema.optional(),
+    // Add the research note to this one turn.
+    research: z.literal(true).optional(),
+    secretOk,
   }),
   // P7-B1 "edit from here": a new chat with the messages before `messageId` (one of the person's
   // own in this thread), then `text` sent in it. The original chat is not changed.
   'thread.fork': z.strictObject({
     threadId,
     messageId: z.uuid(),
-    text: z.string().max(MAX_TEXT).refine((t) => t.trim().length > 0, { message: 'Message is empty' }),
+    text: z.string().max(MAX_TEXT).refine((t) => t.trim().length > 0, { message: 'Message is empty' }).optional(),
+    secretOk,
   }),
   // P8-F2 `/model`: a plain chat's model for its later messages; null goes back to the default.
   'thread.setModel': z.strictObject({
     threadId,
     model: z.string().refine(isBotModelId, { message: 'Not a model id' }).nullable(),
+    // Left out: unchanged. null: the bot's own engine, or the engine's own level.
+    engine: z.enum(AVAILABLE_BOT_ENGINES).nullable().optional(),
+    effort: z.enum(TEAM_EFFORTS).nullable().optional(),
   }),
   // A chat's mode after its first message; null: the bot's level, or a plain chat's default. Not a room's chat.
   'thread.setMode': z.strictObject({
@@ -152,7 +170,7 @@ export const ipcRequestSchemas = {
   'engine.prewarm': z.strictObject({ threadId }),
   // The thread's approvals still waiting on the person (P1-B9), so the chat view can show their
   // cards again after a thread switch or reload. Only the thread id.
-  'approval.listPending': z.strictObject({ threadId }),
+  'approval.listPending': z.strictObject({ threadId, family: z.literal(true).optional() }),
   // An opened tool row's full input (P1.5-F2). Only the tool run id from the history page.
   'tool.get': z.strictObject({ toolRunId: z.uuid() }),
   // Kill switch (P1-B7): stop every run, background job and engine process. No arguments.
@@ -255,6 +273,12 @@ export const ipcRequestSchemas = {
   ...trophyRequestSchemas,
   // Machines (2026-12-19): where a bot works (this PC, WSL, a server over SSH, a container). Only the person sets these.
   ...machineRequestSchemas,
+  ...orchestraRequestSchemas,
+  ...boardRequestSchemas,
+  ...sheetRequestSchemas,
+  ...libraryRequestSchemas,
+  ...chatEssentialsRequestSchemas,
+  ...modelToolsRequestSchemas,
 } as const satisfies Record<IpcChannelName, z.ZodType>;
 
 // Fails to compile if a schema exists for a name that channels.ts does not list.

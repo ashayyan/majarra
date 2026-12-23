@@ -1069,3 +1069,10 @@ export {
 } from './machines/machine-command.js';
 export { MACHINE_CHECK_MS, checkMachine, listWslDistros, localClis, runCommand, type CommandOutput as MachineCommandOutput, type MachineCheckDeps } from './machines/machine-probe.js';
 export { MachineEngines, launcherFor, type EngineLauncher, type MachineEnginesOptions } from './machines/machine-engines.js';
+// Feature packages (2026-12-24): each one exports from its own index.
+export * from './boards/index.js';
+export * from './sheets/index.js';
+export * from './library/index.js';
+export * from './research/index.js';
+export * from './pictures/index.js';
+export * from './workspace-tools/index.js';

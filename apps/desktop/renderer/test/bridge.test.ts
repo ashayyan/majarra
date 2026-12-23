@@ -76,13 +76,13 @@ describe('getBridge', () => {
 });
 
 describe('mock bridge', () => {
-  it('copyText follows the preload rules: true for 1..8192 chars, false for empty or longer', async () => {
+  it('copyText follows the preload rules: true for 1 to a million chars, false for empty or longer', async () => {
     const bridge = createMockBridge();
     expect(await bridge.copyText('claude login')).toBe(true);
-    expect(await bridge.copyText('x'.repeat(8192))).toBe(true);
+    expect(await bridge.copyText('x'.repeat(1_000_000))).toBe(true);
     expect(await bridge.copyText('')).toBe(false);
-    expect(await bridge.copyText('x'.repeat(8193))).toBe(false);
-    expect(bridge.copied).toEqual(['claude login', 'x'.repeat(8192)]);
+    expect(await bridge.copyText('x'.repeat(1_000_001))).toBe(false);
+    expect(bridge.copied).toEqual(['claude login', 'x'.repeat(1_000_000)]);
   });
 
   it('exposes the same channels as the preload', () => {
@@ -374,6 +374,85 @@ describe('mock bridge', () => {
       'machine.setForBot',
       'machine.ofThread',
       'machine.setForThread',
+      'godMode.confirm',
+      'godMode.report',
+      'godMode.history',
+      'godMode.answer',
+      'godMode.openPage',
+      'godMode.restore',
+      'settings.addNeverRule',
+      'thread.setTeam',
+      'team.check',
+      'team.live',
+      'team.continue',
+      'team.keep',
+      'board.list',
+      'board.get',
+      'board.create',
+      'board.rename',
+      'board.remove',
+      'board.restore',
+      'board.keep',
+      'board.change',
+      'board.undo',
+      'board.redo',
+      'board.refresh',
+      'viz.save',
+      'sheets.create',
+      'sheets.rows',
+      'sheets.edit',
+      'sheets.undo',
+      'sheets.view',
+      'sheets.values',
+      'sheets.save',
+      'sheets.resolve',
+      'sheets.close',
+      'sheets.export',
+      'library.list',
+      'library.act',
+      'folder.roots',
+      'folder.add',
+      'folder.remove',
+      'folder.list',
+      'folder.act',
+      'documents.preview',
+      'thread.rename',
+      'thread.pin',
+      'thread.archive',
+      'thread.deleteInfo',
+      'thread.delete',
+      'thread.restore',
+      'thread.search',
+      'thread.export',
+      'thread.context',
+      'thread.compact',
+      'plan.setMode',
+      'plan.get',
+      'plan.save',
+      'plan.approve',
+      'plan.dismiss',
+      'side.ask',
+      'side.stop',
+      'side.close',
+      'thread.queue.edit',
+      'attach.text',
+      'attach.chat',
+      'attach.find',
+      'attach.file',
+      'prompt.list',
+      'prompt.save',
+      'prompt.remove',
+      'engine.abilities',
+      'toolInstall.list',
+      'toolInstall.start',
+      'research.status',
+      'research.pasteKey',
+      'research.removeKey',
+      'research.sources',
+      'pictures.status',
+      'pictures.set',
+      'settings.getReadAloud',
+      'settings.setReadAloud',
     ]);
   });
 
@@ -456,7 +535,7 @@ describe('mock bridge', () => {
     for (const payload of [
       { label: 'Bad Label', value },
       { label: 'openai', value: '' },
-      { label: 'openai', value: 'x'.repeat(8193) },
+      { label: 'openai', value: 'x'.repeat(1_000_001) },
       { label: 'openai', value, extra: 1 },
     ]) {
       // Some of these break the request type on purpose, as a misbehaving renderer could.
