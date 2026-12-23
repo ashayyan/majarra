@@ -1,7 +1,7 @@
 # DESIGN.md — how Majarra looks and behaves, v2
 
 Status: proposed 2026-12-14. Owner: Frontend. Replaces UX.md §2 (app shell) and the component parts of BRAND v0.1.
-Tokens: [STYLE.md](./STYLE.md). Identity: [BRAND.md](./BRAND.md). Arabic copy: [ARABIC.md](./ARABIC.md).
+Tokens: [STYLE.md](./STYLE.md). Identity: [BRAND.md](./BRAND.md).
 
 Method: the running renderer (Vite dev page with the typed mock, `?bots=full`) was captured in Arabic and English at
 1280 and 390 px: Home, a chat with tool calls, an approval, the palette, Settings, Usage, Connected apps, the bot
@@ -12,7 +12,7 @@ apply to a desktop tool and were not used.
 
 ## 1. Who and what for
 
-- **Person:** someone who pays for two or more AI tools, works in Arabic or English, and is not a developer.
+- **Person:** someone who pays for two or more AI tools, works in English, and is not a developer.
 - **Main job:** say what they want, see that it is happening, approve the risky step, get the result.
 - **Second jobs:** add or tune a bot, check what it cost, connect an app, change a setting.
 - Every screen is judged by whether the main job gets shorter or clearer.
@@ -23,7 +23,7 @@ apply to a desktop tool and were not used.
 |---|---|---|---|
 | F1 | Settings, Usage, Connected apps | Opening the view focuses its title by script, and the title shows a big gold box. It looks broken on every visit | Focus ring on `:focus-visible` only; headings focused by script get no ring |
 | F2 | Home, 1280 and 390 | The morning brief opens as a floating panel over the galaxy and the message box | The brief becomes the first card on Home, in the page flow, and folds to one line once read |
-| F3 | Header | Seven groups: two wordmarks, a KPI tile with three numbers and a bar, theme, language, Commands, Stop all. At 390 px it stacks into four rows (~230 px) before any content | Three things: view title, today's cost (opens Usage), Stop all. Theme and language move to Settings and the palette |
+| F3 | Header | Seven groups: two wordmarks, a KPI tile with three numbers and a bar, theme, language, Commands, Stop all. At 390 px it stacks into four rows (~230 px) before any content | Three things: view title, today's cost (opens Usage), Stop all |
 | F4 | Everywhere | Every control is a boxed button with a 2px border and hard shadow (112 two-pixel borders, 61 shadows in the CSS). New chat, Start a job, Attach files and Edit weigh as much as Send | Four button kinds (STYLE §6); one gold primary per view; secondaries are borderless |
 | F5 | Chat | Cost and tokens appear three times: header tile, under each reply, and six boxes in Activity | Today's total in the header; per-reply chip under the reply; the breakdown lives in Usage |
 | F6 | Chat, Settings, Usage | A third column is always there: Activity during a chat (repeating the tool rows already shown in the thread), and an empty column with one star elsewhere | Two columns. Activity is a drawer, closed by default, opened from the run line in the thread |
@@ -37,7 +37,7 @@ apply to a desktop tool and were not used.
 | F14 | Memory | Three bordered buttons under every fact (Always read, Edit, Forget) and a full-width Import button | Fact row with one visible action (Edit); Always read as a pin icon; Import in the panel's menu |
 
 What already works and stays: Deny is focused on approvals; status is a word plus colour; the kill switch is
-always reachable; RTL and LTR are mirrored with logical properties; the palette is fast and grouped.
+always reachable; layout uses logical properties; the palette is fast and grouped.
 
 ## 3. Principles
 
@@ -48,7 +48,7 @@ always reachable; RTL and LTR are mirrored with logical properties; the palette 
 4. **Status in words, next to the thing.** "Working", "Waiting for you", "Failed: quota" sit on the bot or the run line,
    not in a separate panel.
 5. **Character in moments.** Suhail, planets and the comet appear when they mean something (empty, waiting, hand-off).
-6. **Same thing, same place, same name.** One term per concept (ARABIC.md); a control that does the same job looks the same.
+6. **Same thing, same place, same name.** One term per concept; a control that does the same job looks the same.
 
 ## 4. Layout
 
@@ -84,7 +84,7 @@ always reachable; RTL and LTR are mirrored with logical properties; the palette 
 | Chat | Inline tool rows, streaming caret, reply chip | Activity drawer closed (F6); header actions in the More menu (PR #232); no "Your message" label, placeholder instead |
 | Approval | Deny focused, exact command, risk in words | Card on `--surface` with a 1px gold edge; the two buttons as primary (Allow) and outline (Deny), same height |
 | Bot editor | Planet choice, live preview | Three short groups: Name and planet · What it does · Runs on; budget, backups and tone under "More options" |
-| Settings | Four tabs (PR #220) | Rows with switches; hints only where needed; theme and language in General |
+| Settings | Four tabs (PR #220) | Rows with switches; hints only where needed |
 | Connected apps | Tabs (PR #221) | Catalog and search first; custom address last (F9); setup steps folded once done |
 | Usage | Tabs (PR #224), numbers table | One hero number (spent today, Jersey 10), chart, per-bot table; cap as a thin bar |
 | Memory | Remembered / Skills tabs (PR #228) | One visible action per fact (F14) |
@@ -101,7 +101,7 @@ always reachable; RTL and LTR are mirrored with logical properties; the palette 
 
 ## 7. Accessibility floor and checks
 
-- WCAG 2.2 AA in both themes: text 4.5:1, control edges 3:1 (STYLE §1), targets ≥ 24 px (we use 32), focus visible
+- WCAG 2.2 AA: text 4.5:1, control edges 3:1 (STYLE §1), targets ≥ 24 px (we use 32), focus visible
   and never hidden, reflow at 320 px, text at 200%.
 - Keyboard: every action reachable; the palette reaches every view; no key sends, pays or approves.
 - Screen reader: every icon button named; status changes announced politely; approvals announced assertively.

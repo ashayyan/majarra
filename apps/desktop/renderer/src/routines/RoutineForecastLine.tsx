@@ -2,18 +2,12 @@ import { useEffect, useState } from 'react';
 import type { MajarraBridge } from '../bridge';
 import { formatCost } from '../chat/replyMeta';
 import { fillTemplate, formatUsd } from '../galaxy/model';
-import { useLocale, useT, type Locale, type MessageKey } from '../i18n';
+import { useT, type MessageKey } from '../i18n';
 import { pluralKey, type PluralKeys } from '../i18n/plural';
 import { fetchRoutineForecast, type RoutineForecastView } from './api';
 
-/** The same counted phrase as the usage line's ("6 runs", "٦ تشغيلات"). */
-const RUNS: PluralKeys = {
-  one: 'runCostRunsOne',
-  two: 'runCostRunsTwo',
-  few: 'runCostRunsFew',
-  many: 'runCostRunsMany',
-  other: 'runCostRunsOther',
-};
+/** The same counted phrase as the usage line's ("6 runs"). */
+const RUNS: PluralKeys = { one: 'runCostRunsOne', other: 'runCostRunsOther' };
 
 /**
  * P5-B2: the fair-use forecast in one plain line: how often it runs and what a run has cost
@@ -21,14 +15,14 @@ const RUNS: PluralKeys = {
  * a subscription CLI, that the dollars are the vendor's estimate while the plan's usage window is
  * the real limit. With no runs yet (or a new routine) it says there is no estimate.
  */
-export function forecastText(forecast: RoutineForecastView | null, t: (key: MessageKey) => string, locale: Locale): string {
+export function forecastText(forecast: RoutineForecastView | null, t: (key: MessageKey) => string): string {
   if (forecast === null || forecast.avgCostUsd === null) return t('routineForecastNone');
   const cost = formatCost(forecast.avgCostUsd);
   const perDay = forecast.runsNext24h;
   const parts = [
     perDay === null || perDay === 0
       ? fillTemplate(t('routineForecastEach'), { cost })
-      : fillTemplate(t('routineForecastDaily'), { cost, runs: fillTemplate(t(pluralKey(locale, perDay, RUNS)), { count: String(perDay) }) }),
+      : fillTemplate(t('routineForecastDaily'), { cost, runs: fillTemplate(t(pluralKey(perDay, RUNS)), { count: String(perDay) }) }),
   ];
   if (forecast.overCap && forecast.cap !== null && forecast.passesAtRun !== null) {
     const bot = forecast.cap.source === 'bot';
@@ -43,7 +37,6 @@ export function forecastText(forecast: RoutineForecastView | null, t: (key: Mess
 /** The line under the routine's cap. Nothing while it loads or when main has no usable answer. */
 export function RoutineForecastLine({ bridge, routineId, id }: { bridge: MajarraBridge; routineId: string | null; id?: string }) {
   const t = useT();
-  const locale = useLocale();
   const [forecast, setForecast] = useState<RoutineForecastView | null | undefined>(routineId === null ? null : undefined);
   useEffect(() => {
     if (routineId === null) return;
@@ -58,7 +51,7 @@ export function RoutineForecastLine({ bridge, routineId, id }: { bridge: Majarra
   if (forecast === undefined) return null;
   return (
     <p id={id} className="field-hint routine-forecast" data-testid="routine-forecast">
-      {forecastText(forecast, t, locale)}
+      {forecastText(forecast, t)}
     </p>
   );
 }

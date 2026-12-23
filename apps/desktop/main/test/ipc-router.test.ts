@@ -49,8 +49,6 @@ function makeHandlers(): IpcHandlers {
     'thread.helpers': vi.fn(async () => ({ perTask: 16, parallel: 3 })),
     'thread.setHelpers': vi.fn(async () => ({ perTask: 16, parallel: 3 })),
     'approval.decide': vi.fn(async (p: { approvalId: string }) => ({ approvalId: p.approvalId, decision: 'denied' as const })),
-    'settings.getLocale': vi.fn(async () => ({ locale: 'ar' as const })),
-    'settings.setLocale': vi.fn(async (p: { locale: 'ar' | 'en' }) => ({ locale: p.locale })),
     'settings.getYesRules': vi.fn(async () => DEFAULT_YES_RULES),
     'settings.getAutoReview': vi.fn(async () => ({ enabled: false })),
     'settings.setAutoReview': vi.fn(async () => ({ enabled: false })),
@@ -422,7 +420,7 @@ function makeHandlers(): IpcHandlers {
 }
 
 const VOICE = {
-  setting: { on: false, model: 'whisper-turbo' as const, language: 'ar' as const },
+  setting: { on: false, model: 'whisper-turbo' as const },
   engine: true,
   models: [],
   download: null,
@@ -791,17 +789,6 @@ describe('createIpcDispatcher', () => {
       ok: true,
       data: { done: true, step: 'team' },
     });
-  });
-
-  it('never saves an unknown locale or one with extra fields', async () => {
-    const handlers = makeHandlers();
-    const dispatch = createIpcDispatcher(handlers);
-    for (const payload of [{ locale: 'fr' }, { locale: 'en', dir: 'ltr' }, {}]) {
-      const res = await dispatch('settings.setLocale', payload);
-      expect(res).toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
-    }
-    expect(handlers['settings.setLocale']).not.toHaveBeenCalled();
-    await expect(dispatch('settings.setLocale', { locale: 'en' })).resolves.toEqual({ ok: true, data: { locale: 'en' } });
   });
 
   it('turns a handler crash into INTERNAL without leaking its message', async () => {

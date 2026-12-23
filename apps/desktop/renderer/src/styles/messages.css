@@ -1,5 +1,5 @@
-/* P1-F1a message components. Logical properties only; colours come from tokens.css,
-   so dark and light both work. Nothing here may scroll the page sideways at 360px. */
+/* P1-F1a message components. Logical properties only; colours come from tokens.css.
+   Nothing here may scroll the page sideways at 360px. */
 .msg {
   position: relative;
   display: flex;

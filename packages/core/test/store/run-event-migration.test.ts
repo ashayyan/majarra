@@ -11,18 +11,18 @@ const kinds = (db: DatabaseSync, threadId: string): string[] =>
 
 /** A chat written before the log existed: two turns, one with a tool, one that failed. */
 function oldChat(db: DatabaseSync): void {
-  db.prepare("INSERT INTO bot (id, name, avatar, engine, created_at, updated_at) VALUES ('b', 'كاتب', 'x', 'fake', ?, ?)").run(at(0), at(0));
-  db.prepare("INSERT INTO thread (id, title, bot_id, created_at, updated_at) VALUES ('t', 'قديمة', 'b', ?, ?)").run(at(0), at(9));
+  db.prepare("INSERT INTO bot (id, name, avatar, engine, created_at, updated_at) VALUES ('b', 'Writer', 'x', 'fake', ?, ?)").run(at(0), at(0));
+  db.prepare("INSERT INTO thread (id, title, bot_id, created_at, updated_at) VALUES ('t', 'Old', 'b', ?, ?)").run(at(0), at(9));
   const msg = db.prepare('INSERT INTO message (id, thread_id, run_id, bot_id, role, text, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
-  msg.run('m1', 't', null, null, 'user', 'أول', at(1));
+  msg.run('m1', 't', null, null, 'user', 'First', at(1));
   db.prepare("INSERT INTO run (id, thread_id, bot_id, engine, status, started_at) VALUES ('r1', 't', 'b', 'fake', 'done', ?)").run(at(2));
   db.prepare(
     "INSERT INTO tool_run (id, run_id, tool, input_json, status, created_at, updated_at) VALUES ('tr1', 'r1', 'list_files', '{\"path\":\"C:\\\\Users\"}', 'done', ?, ?)",
   ).run(at(3), at(3));
-  msg.run('m2', 't', 'r1', 'b', 'assistant', 'رد أول', at(3));
-  msg.run('m3', 't', null, null, 'user', 'ثانٍ', at(4));
+  msg.run('m2', 't', 'r1', 'b', 'assistant', 'First reply', at(3));
+  msg.run('m3', 't', null, null, 'user', 'Second', at(4));
   db.prepare("INSERT INTO run (id, thread_id, bot_id, engine, status, error_code, started_at) VALUES ('r2', 't', 'b', 'fake', 'error', 'RATE_LIMITED', ?)").run(at(5));
-  msg.run('m4', 't', 'r2', 'b', 'assistant', 'لحظة', at(5));
+  msg.run('m4', 't', 'r2', 'b', 'assistant', 'One moment', at(5));
 }
 
 describe('migration: run event log (P7-B1)', () => {
@@ -57,7 +57,7 @@ describe('migration: run event log (P7-B1)', () => {
     const db = openDatabase(':memory:');
     runMigrations(db);
     oldChat(db);
-    db.prepare("UPDATE message SET text = text || '، تم' WHERE id = 'm4'").run();
+    db.prepare("UPDATE message SET text = text || ', done' WHERE id = 'm4'").run();
     db.prepare("UPDATE run SET status = 'cancelled' WHERE id = 'r2'").run();
     db.prepare("UPDATE tool_run SET risk_class = 'high' WHERE id = 'tr1'").run();
     db.prepare(
@@ -79,7 +79,7 @@ describe('migration: run event log (P7-B1)', () => {
     const seqs = (db.prepare("SELECT seq FROM run_event WHERE thread_id = 't' ORDER BY seq").all() as { seq: number }[]).map((r) => r.seq);
     expect(seqs).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
     const text = db.prepare("SELECT payload FROM run_event WHERE thread_id = 't' AND kind = 'text'").get() as { payload: string };
-    expect(JSON.parse(text.payload)).toEqual({ id: 'm4', append: '، تم' });
+    expect(JSON.parse(text.payload)).toEqual({ id: 'm4', append: ', done' });
     expect(new RunEventLog(db).replay('t').messages).toEqual(new ThreadStore(db).get('t')?.messages);
     db.close();
   });

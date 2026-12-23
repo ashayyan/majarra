@@ -13,7 +13,7 @@ let threadId: string;
 
 function make(extra: Partial<OrchestratorOptions> = {}): Orchestrator {
   threads = new ThreadStore(db);
-  threadId = threads.create({ title: 'أمر' }).id;
+  threadId = threads.create({ title: 'Command' }).id;
   return new Orchestrator({ db, threads, engine: new FakeEngine(), onEvent: (p) => pushed.push(p), ...extra });
 }
 
@@ -174,7 +174,7 @@ describe('Orchestrator.pendingApprovals (P1-B9)', () => {
 
   it("does not list another thread's approvals", async () => {
     const orch = make();
-    const other = threads.create({ title: 'أخرى' }).id;
+    const other = threads.create({ title: 'Other' }).id;
     const started = orch.send({ threadId: other, text: 'approval' });
     await waitFor(() => approvalsOf(started.runId).length === 1);
 

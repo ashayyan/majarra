@@ -18,7 +18,7 @@ describe('secret labels (P0-B5)', () => {
     expect(SECRET_LABEL_PATTERN.test(label)).toBe(true);
   });
 
-  it.each(['', 'A', 'Key', '-a', '.a', '_a', 'a b', 'a/b', '../x', 'a'.repeat(65), 'مفتاح', 'a\n', 1, null])(
+  it.each(['', 'A', 'Key', '-a', '.a', '_a', 'a b', 'a/b', '../x', 'a'.repeat(65), 'clé', 'a\n', 1, null])(
     'rejects %j',
     (label) => {
       expect(isSecretLabel(label)).toBe(false);
@@ -58,7 +58,7 @@ describe('secret.* channels (P0-B5)', () => {
     expect(parseIpcRequest('secret.put', { label: 'k', value: 'x'.repeat(8192) }).ok).toBe(true);
     expect(parseIpcRequest('secret.put', { label: 'k', value: 'x'.repeat(8193) }).ok).toBe(false);
     // 4097 two-byte letters fit in characters but not in bytes.
-    expect(parseIpcRequest('secret.put', { label: 'k', value: 'ب'.repeat(4097) }).ok).toBe(false);
+    expect(parseIpcRequest('secret.put', { label: 'k', value: 'é'.repeat(4097) }).ok).toBe(false);
   });
 
   it('a rejected secret.put never echoes the value', () => {

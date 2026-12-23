@@ -7,7 +7,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import { useLocale, useT, type Locale, type MessageKey } from '../i18n';
+import { useT, type MessageKey } from '../i18n';
 import { fillTemplate } from '../galaxy/model';
 import { formatCost, formatLatency } from '../chat/replyMeta';
 import { markEstimate, planUnitsText } from '../usage/format';
@@ -170,7 +170,7 @@ function nodeShape(step: StepView): NodeShape {
 
 const COUNT = new Intl.NumberFormat('en-US');
 
-/** Run time as m:ss (h:mm:ss past an hour), Latin digits like every number in the app. */
+/** Run time as m:ss (h:mm:ss past an hour). */
 export function formatClock(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000));
   const h = Math.floor(total / 3600);
@@ -203,7 +203,7 @@ function Elapsed({ view }: { view: ActivityView }) {
   );
 }
 
-function Usage({ view, t, locale }: { view: ActivityView; t: T; locale: Locale }) {
+function Usage({ view, t }: { view: ActivityView; t: T }) {
   const usage = view.usage;
   const known = view.startedAt !== null;
   return (
@@ -255,7 +255,7 @@ function Usage({ view, t, locale }: { view: ActivityView; t: T; locale: Locale }
             <div>
               <dt>{t('runPanelPlanUse')}</dt>
               <dd className="num-small">
-                <bdi>{planUnitsText(usage.planUnits, locale)}</bdi>
+                <bdi>{planUnitsText(usage.planUnits)}</bdi>
               </dd>
             </div>
           )}
@@ -267,7 +267,7 @@ function Usage({ view, t, locale }: { view: ActivityView; t: T; locale: Locale }
 
 // ---------- Timeline ----------
 
-function Step({ step, active, locale, t }: { step: StepView; active: boolean; locale: Locale; t: T }) {
+function Step({ step, active, t }: { step: StepView; active: boolean; t: T }) {
   const waiting = step.status === 'waiting';
   return (
     <li
@@ -306,7 +306,7 @@ function Step({ step, active, locale, t }: { step: StepView; active: boolean; lo
               <span className="run-step-mark" aria-hidden="true" />
               {t(STATUS_COPY[step.status])}
             </span>
-            {step.ms !== null && <span className="run-step-time num-small">{formatLatency(step.ms, locale)}</span>}
+            {step.ms !== null && <span className="run-step-time num-small">{formatLatency(step.ms)}</span>}
           </p>
         )}
       </div>
@@ -348,7 +348,6 @@ interface BodyProps {
 
 function PanelBody({ snap, head, speak, onStop, onOpenLogbook }: BodyProps) {
   const t = useT();
-  const locale = useLocale();
   const { view, threadId, hasHistory } = snap;
   // The run a stop was asked for: its button says so until the run ends.
   const [stopFor, setStopFor] = useState<string | null>(null);
@@ -364,7 +363,7 @@ function PanelBody({ snap, head, speak, onStop, onOpenLogbook }: BodyProps) {
       )}
       {view ? (
         <>
-          <Usage view={view} t={t} locale={locale} />
+          <Usage view={view} t={t} />
           {view.turn && view.live && <Turns turn={view.turn} speakers={snap.speakers ?? []} />}
           {view.live && threadId !== null && (
             <button
@@ -383,7 +382,7 @@ function PanelBody({ snap, head, speak, onStop, onOpenLogbook }: BodyProps) {
           )}
           <ol className="run-steps" aria-label={t('runPanelSteps')}>
             {view.steps.map((step, i) => (
-              <Step key={step.id} step={step} active={i === view.activeIndex} locale={locale} t={t} />
+              <Step key={step.id} step={step} active={i === view.activeIndex} t={t} />
             ))}
           </ol>
         </>

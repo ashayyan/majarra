@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { LOCALE_DIR, useLocale, useT, type MessageKey } from '../i18n';
+import { useT, type MessageKey } from '../i18n';
 
 interface GroupTabsProps<G extends string> {
   groups: readonly G[];
@@ -13,13 +13,12 @@ interface GroupTabsProps<G extends string> {
 }
 
 /**
- * A screen split into groups, one shown at a time. Arrows follow the reading direction (in Arabic
- * the left arrow goes to the next group), Home and End jump to the ends. Every group stays mounted,
- * so a draft in one survives a visit to another.
+ * A screen split into groups, one shown at a time. The left and right arrows move between groups,
+ * Home and End jump to the ends. Every group stays mounted, so a draft in one survives a visit to
+ * another.
  */
 export function GroupTabs<G extends string>({ groups, names, label, panels, selected, onSelect }: GroupTabsProps<G>) {
   const t = useT();
-  const locale = useLocale();
   const id = useId();
   const tabs = useRef(new Map<G, HTMLButtonElement>());
   const [own, setOwn] = useState<G | undefined>(groups[0]);
@@ -31,12 +30,11 @@ export function GroupTabs<G extends string>({ groups, names, label, panels, sele
 
   const onTabKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (group === undefined) return;
-    const rtl = LOCALE_DIR[locale] === 'rtl';
     const at = groups.indexOf(group);
     const count = groups.length;
     const to: Record<string, number> = {
-      [rtl ? 'ArrowLeft' : 'ArrowRight']: (at + 1) % count,
-      [rtl ? 'ArrowRight' : 'ArrowLeft']: (at - 1 + count) % count,
+      ArrowRight: (at + 1) % count,
+      ArrowLeft: (at - 1 + count) % count,
       Home: 0,
       End: count - 1,
     };

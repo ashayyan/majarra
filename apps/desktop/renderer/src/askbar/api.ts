@@ -216,7 +216,7 @@ export function setAskBar(
 /** The apps typed one per line (or comma separated), as the person wrote them; main keeps program files. */
 export function splitPointApps(typed: string): string[] {
   return typed
-    .split(/[\n,،]/)
+    .split(/[\n,]/)
     .map((a) => a.trim())
     .filter((a) => a !== '');
 }

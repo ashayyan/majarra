@@ -2,11 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { BridgeChannel, DeliveredDocumentView, DocumentWordsView, MajarraBridge } from '../src/bridge';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { DocumentsScreen } from '../src/documents/DocumentsScreen';
 import { editProblems, fromEdit, keepDocument, listDocuments, readDocumentWords, toEdit } from '../src/documents/api';
 import { createMockBridge } from '../src/mockBridge';
-import ar from '../src/i18n/ar.json';
 import en from '../src/i18n/en.json';
 
 // P12-O3b: what the bots delivered, read and edited before keeping. Edits change the file only.
@@ -32,15 +30,13 @@ const PDF: { document: DeliveredDocumentView; words: DocumentWordsView } = {
   words: { title: 'Note', blocks: [{ kind: 'paragraph', text: 'Plain words' }] },
 };
 
-function setup(documents = [REPORT, DECK, PDF], locale: Locale = 'en') {
+function setup(documents = [REPORT, DECK, PDF]) {
   const mock = createMockBridge({ documents });
   const invoke = vi.fn((channel: BridgeChannel, payload: unknown) => mock.invoke(channel, payload as never));
   const bridge: MajarraBridge = { channels: mock.channels, invoke: invoke as MajarraBridge['invoke'] };
   const onClose = vi.fn();
   render(
-    <I18nProvider locale={locale}>
-      <DocumentsScreen bridge={bridge} onClose={onClose} />
-    </I18nProvider>,
+    <DocumentsScreen bridge={bridge} onClose={onClose} />,
   );
   return { mock, invoke, onClose, user: userEvent.setup() };
 }
@@ -140,7 +136,7 @@ describe('P12-O3b documents screen', () => {
     const { user, mock } = setup();
     await user.click(await screen.findByRole('button', { name: 'Review note.pdf' }));
     const paragraph = await screen.findByRole('textbox', { name: `${en.docParagraph} 1` });
-    await user.type(paragraph, ' مرحبا');
+    await user.type(paragraph, ' שלום'); // outside Latin
     await user.click(screen.getByRole('button', { name: en.docKeep }));
     expect(await screen.findByText(en.docPdfLatin)).toBeInTheDocument();
     expect(mock.documentsNow()[2]?.words).toEqual(PDF.words);
@@ -166,9 +162,9 @@ describe('P12-O3b documents screen', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it('reads in Arabic', async () => {
-    setup([REPORT], 'ar');
-    expect(await screen.findByRole('heading', { name: ar.docTitle })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'راجِع report.docx' })).toBeInTheDocument();
+  it('shows the title and each document waiting for review', async () => {
+    setup([REPORT]);
+    expect(await screen.findByRole('heading', { name: en.docTitle })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Review report.docx' })).toBeInTheDocument();
   });
 });

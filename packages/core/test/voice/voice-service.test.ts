@@ -17,12 +17,12 @@ const BYTES = Buffer.from('model-file');
 const SHA = createHash('sha256').update(BYTES).digest('hex');
 const URL_OF = (name: string) => `https://huggingface.co/x/resolve/main/${name}`;
 
-function pinnedModel(id: VoiceModel['id'], kind: VoiceModel['kind'], needsLanguage: boolean): VoiceModel {
+function pinnedModel(id: VoiceModel['id'], kind: VoiceModel['kind']): VoiceModel {
   const f = (role: 'encoder' | 'decoder' | 'tokens', name: string) => ({ role, name, url: URL_OF(name), bytes: BYTES.length, sha256: SHA });
-  return { id, kind, approxBytes: 1, needsLanguage, licence: 'test', files: [f('encoder', 'e.onnx'), f('decoder', 'd.onnx'), f('tokens', 't.txt')] };
+  return { id, kind, approxBytes: 1, licence: 'test', files: [f('encoder', 'e.onnx'), f('decoder', 'd.onnx'), f('tokens', 't.txt')] };
 }
 
-const MODELS = [pinnedModel('whisper-turbo', 'whisper', false), pinnedModel('cohere-transcribe', 'cohere', true), must(VOICE_MODELS[2])];
+const MODELS = [pinnedModel('whisper-turbo', 'whisper'), pinnedModel('cohere-transcribe', 'cohere'), must(VOICE_MODELS[2])];
 
 const serveFetch = (async () => new Response(new Blob([BYTES]).stream())) as typeof fetch;
 
@@ -40,7 +40,7 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-const SPOKEN = 'مرحبا، احجز لي موعدا يوم الخميس';
+const SPOKEN = 'Hello, book me an appointment on Thursday';
 
 function setup(options: { engine?: TranscriberFactory | null; fetch?: typeof fetch; on?: boolean } = {}) {
   const logs: Record<string, unknown>[] = [];
@@ -48,7 +48,7 @@ function setup(options: { engine?: TranscriberFactory | null; fetch?: typeof fet
   const close = vi.fn();
   const factory = vi.fn<TranscriberFactory>(async () => ({ transcribe, close }));
   const service = new VoiceService({
-    settings: memorySettings({ on: options.on ?? true, model: 'whisper-turbo', language: 'ar' }),
+    settings: memorySettings({ on: options.on ?? true, model: 'whisper-turbo' }),
     store: new VoiceModelStore({ root, fetch: options.fetch ?? serveFetch }),
     engine: options.engine === undefined ? factory : options.engine,
     log: (e) => logs.push(e),
@@ -86,7 +86,7 @@ describe('VoiceService', () => {
     expect(service.readyNow()).toBe(true);
     expect(logs.map((l) => l.event)).toEqual(['voice-download-started', 'voice-download-done']);
 
-    await service.set({ on: false, model: 'whisper-turbo', language: 'ar' });
+    await service.set({ on: false, model: 'whisper-turbo' });
     expect(await service.micAllowed()).toBe(false);
     expect(service.readyNow()).toBe(false);
   });
@@ -161,7 +161,7 @@ describe('VoiceService', () => {
     await expect(service.transcribe(new Float32Array(16_000 * 31))).rejects.toMatchObject({ code: 'VOICE_FAILED' });
   });
 
-  it('loads the model once, and again when the model or language changes', async () => {
+  it('loads the model once, and again when the model changes', async () => {
     const { service, factory, close } = setup();
     await service.startDownload('whisper-turbo');
     await service.settled();
@@ -172,10 +172,10 @@ describe('VoiceService', () => {
     expect(factory).toHaveBeenCalledTimes(1);
     expect(must(factory.mock.calls[0])[1].encoder).toBe(path.join(root, 'whisper-turbo', 'e.onnx'));
 
-    await service.set({ on: true, model: 'cohere-transcribe', language: 'en' });
+    await service.set({ on: true, model: 'cohere-transcribe' });
     await service.transcribe(second());
     expect(factory).toHaveBeenCalledTimes(2);
-    expect(must(factory.mock.calls[1])[2]).toBe('en');
+    expect(must(factory.mock.calls[1])[0].id).toBe('cohere-transcribe');
     await vi.waitFor(() => expect(close).toHaveBeenCalledTimes(1));
   });
 
@@ -213,12 +213,12 @@ describe('VoiceService', () => {
 describe('recognizerConfig', () => {
   const paths = { encoder: 'e', decoder: 'd', tokens: 't' };
   it('lets Whisper detect the language', () => {
-    const c = recognizerConfig(must(MODELS[0]), paths, 'ar', 2);
+    const c = recognizerConfig(must(MODELS[0]), paths, 2);
     expect(c.featConfig).toEqual({ sampleRate: 16000, featureDim: 80 });
     expect(c.modelConfig).toMatchObject({ tokens: 't', numThreads: 2, provider: 'cpu', whisper: { encoder: 'e', decoder: 'd', language: '' } });
   });
-  it('tells Cohere Transcribe the language', () => {
-    const c = recognizerConfig(must(MODELS[1]), paths, 'ar', 2);
-    expect(c.modelConfig).toMatchObject({ cohereTranscribe: { encoder: 'e', decoder: 'd', language: 'ar', usePunct: 1, useItn: 1 } });
+  it('tells Cohere Transcribe the language is English', () => {
+    const c = recognizerConfig(must(MODELS[1]), paths, 2);
+    expect(c.modelConfig).toMatchObject({ cohereTranscribe: { encoder: 'e', decoder: 'd', language: 'en', usePunct: 1, useItn: 1 } });
   });
 });

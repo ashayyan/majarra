@@ -3,7 +3,7 @@ import type { MajarraBridge } from '../bridge';
 import { engineName } from '../bots/engineNames';
 import { formatCost } from '../chat/replyMeta';
 import { fillTemplate } from '../galaxy/model';
-import { useLocale, useT, type MessageKey } from '../i18n';
+import { useT, type MessageKey } from '../i18n';
 import { useReducedMotion } from '../sprites/motion';
 import { ESTIMATE_MARK, formatCount, formatDayLong } from './format';
 import {
@@ -48,7 +48,6 @@ const estimate = (usd: number): string => `${ESTIMATE_MARK}${money(usd)}`;
  */
 export function PlanValueBlock({ bridge }: { bridge: MajarraBridge }) {
   const t = useT();
-  const locale = useLocale();
   const still = useReducedMotion();
   const titleId = useId();
   const [load, setLoad] = useState<Load>({ status: 'loading' });
@@ -96,7 +95,7 @@ export function PlanValueBlock({ bridge }: { bridge: MajarraBridge }) {
         <p className="sand small plan-value-source" data-source={source.kind}>
           {fillTemplate(t(source.kind === 'fetched' ? 'planValueSourceFetched' : 'planValueSourcePinned'), {
             source: source.name,
-            date: formatDayLong(source.date, locale),
+            date: formatDayLong(source.date),
           })}
         </p>
       )}
@@ -145,11 +144,10 @@ export function PlanValueBlock({ bridge }: { bridge: MajarraBridge }) {
 
 function RefreshSummary({ result }: { result: Extract<RefreshResult, { ok: true }> }) {
   const t = useT();
-  const locale = useLocale();
   const lead = fillTemplate(t('planValueRefreshDone'), {
-    date: formatDayLong(result.source.date, locale),
-    changed: formatCount(result.changedCount, locale),
-    added: formatCount(result.addedCount, locale),
+    date: formatDayLong(result.source.date),
+    changed: formatCount(result.changedCount),
+    added: formatCount(result.addedCount),
   });
   const shown = result.changes.slice(0, CHANGES_SHOWN);
   const rest = result.changes.slice(CHANGES_SHOWN);
@@ -165,7 +163,7 @@ function RefreshSummary({ result }: { result: Extract<RefreshResult, { ok: true 
       )}
       {rest.length > 0 && (
         <details>
-          <summary>{fillTemplate(t('planValueRefreshMore'), { count: formatCount(rest.length, locale) })}</summary>
+          <summary>{fillTemplate(t('planValueRefreshMore'), { count: formatCount(rest.length) })}</summary>
           <ul className="plan-value-change-list">
             {rest.map((c) => (
               <ChangeRow key={c.model} model={c.model} before={c.before} after={c.after} />
@@ -202,7 +200,6 @@ function AccountValue({
   onSaved: () => void;
 }) {
   const t = useT();
-  const locale = useLocale();
   const nameId = useId();
   const priceId = useId();
   const listShown = useCountUp(account.listUsd, still);
@@ -263,7 +260,7 @@ function AccountValue({
         <p className="sand small">{fillTemplate(t('planValueReported'), { cost: money(account.costUsd) })}</p>
       )}
       {account.unpricedTokens > 0 && (
-        <p className="sand small">{fillTemplate(t('planValueUnpriced'), { tokens: formatCount(account.unpricedTokens, locale) })}</p>
+        <p className="sand small">{fillTemplate(t('planValueUnpriced'), { tokens: formatCount(account.unpricedTokens) })}</p>
       )}
       {account.models.length > 0 && <ModelTable models={account.models} engine={engine} />}
       {!editing && (
@@ -292,7 +289,7 @@ function AccountValue({
           </div>
           <div className="plan-value-field">
             <label htmlFor={priceId}>{t('planValuePriceLabel')}</label>
-            <input id={priceId} type="text" inputMode="decimal" dir="ltr" value={price} onChange={(e) => setPrice(e.target.value)} />
+            <input id={priceId} type="text" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} />
           </div>
           <div className="plan-value-actions">
             <button type="submit" className="btn btn-primary btn-small" disabled={busy}>
@@ -320,11 +317,10 @@ function AccountValue({
 
 function ModelTable({ models, engine }: { models: readonly PlanValueModelView[]; engine: string }) {
   const t = useT();
-  const locale = useLocale();
   const cell = (tokens: number, usd: number | null) => (
     <td>
       <span className="plan-value-usd">{usd === null ? '—' : money(usd)}</span>
-      <span className="sand small plan-value-tokens">{fillTemplate(t('planValueTokens'), { tokens: formatCount(tokens, locale) })}</span>
+      <span className="sand small plan-value-tokens">{fillTemplate(t('planValueTokens'), { tokens: formatCount(tokens) })}</span>
     </td>
   );
   return (

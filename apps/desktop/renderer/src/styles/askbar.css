@@ -1,5 +1,5 @@
 /* The ask bar (P12-B1): the small frameless window the global hotkey opens over any app.
-   It fills its window. Logical properties only (RTL first); colours only through the tokens;
+   It fills its window. Logical properties only; colours only through the tokens;
    square pixels; nothing moves. Gold is the focus ring; ember marks a send that didn't go. */
 
 .ask-bar {

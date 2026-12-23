@@ -10,8 +10,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readBrowserView, toPlace } from '../src/browser/api';
 import { BROWSER_POLL_MS, BrowserPanel } from '../src/browser/BrowserPanel';
 import type { BrowserView, MajarraBridge } from '../src/bridge';
-import { I18nProvider, type Locale } from '../src/i18n';
-import ar from '../src/i18n/ar.json';
 import en from '../src/i18n/en.json';
 import { createMockBridge } from '../src/mockBridge';
 
@@ -41,12 +39,10 @@ const OPEN: BrowserView = {
   canGoForward: false,
 };
 
-function show(browser?: BrowserView, locale: Locale = 'en', botId: string | null = BOT) {
+function show(browser?: BrowserView, botId: string | null = BOT) {
   const bridge = createMockBridge(browser ? { browser } : {});
   const view = render(
-    <I18nProvider locale={locale}>
-      <BrowserPanel bridge={bridge} botId={botId} />
-    </I18nProvider>,
+    <BrowserPanel bridge={bridge} botId={botId} />,
   );
   return { bridge, ...view };
 }
@@ -155,9 +151,7 @@ describe('BrowserPanel', () => {
   it('in the person\'s control: opens an address, opens, switches and closes tabs, and pastes', async () => {
     const { wrapped, calls } = recording(createMockBridge({ browser: { ...OPEN, control: 'person', step: 'Sign in' } }));
     render(
-      <I18nProvider locale="en">
-        <BrowserPanel bridge={wrapped} botId={BOT} />
-      </I18nProvider>,
+      <BrowserPanel bridge={wrapped} botId={BOT} />,
     );
     await settle();
     const address = screen.getByRole('textbox', { name: en.botBrowserAddress });
@@ -207,9 +201,7 @@ describe('BrowserPanel', () => {
   it('shows the shared browser for a chat with no bot, and names no bot in its calls', async () => {
     const { wrapped, calls } = recording(createMockBridge({ browser: { ...OPEN, botId: null } }));
     render(
-      <I18nProvider locale="en">
-        <BrowserPanel bridge={wrapped} />
-      </I18nProvider>,
+      <BrowserPanel bridge={wrapped} />,
     );
     await settle();
     expect(screen.getByText(en.botBrowserShared)).toBeTruthy();
@@ -219,9 +211,7 @@ describe('BrowserPanel', () => {
   it('keeps reading the browser while shown, so a page the bot opens later appears', async () => {
     const { wrapped, calls } = recording(createMockBridge());
     render(
-      <I18nProvider locale="en">
-        <BrowserPanel bridge={wrapped} />
-      </I18nProvider>,
+      <BrowserPanel bridge={wrapped} />,
     );
     await settle();
     const reads = () => calls.filter(([c]) => c === 'browser.get').length;
@@ -237,9 +227,7 @@ describe('BrowserPanel', () => {
     let commits = 0;
     render(
       <Profiler id="panel" onRender={() => commits++}>
-        <I18nProvider locale="en">
-          <BrowserPanel bridge={wrapped} />
-        </I18nProvider>
+        <BrowserPanel bridge={wrapped} />
       </Profiler>,
     );
     await settle();
@@ -255,21 +243,19 @@ describe('BrowserPanel', () => {
     expect(commits).toBe(before);
   });
 
-  it('shows the step the person was asked to do, in Arabic too', async () => {
-    show({ ...OPEN, control: 'person', step: 'Enter the card on the page' }, 'ar');
+  it('shows the step the person was asked to do', async () => {
+    show({ ...OPEN, control: 'person', step: 'Enter the card on the page' });
     await settle();
     const status = screen.getByRole('status').textContent ?? '';
-    expect(status).toContain(ar.browserPersonHas);
+    expect(status).toContain(en.browserPersonHas);
     expect(status).toContain('Enter the card on the page');
-    expect(screen.getByRole('button', { name: ar.browserHandBack })).toBeTruthy();
+    expect(screen.getByRole('button', { name: en.browserHandBack })).toBeTruthy();
   });
 
   it('while the bot drives, every call names only the bot: no address or input', async () => {
     const { wrapped, calls } = recording(createMockBridge({ browser: OPEN }));
     render(
-      <I18nProvider locale="en">
-        <BrowserPanel bridge={wrapped} botId={BOT} />
-      </I18nProvider>,
+      <BrowserPanel bridge={wrapped} botId={BOT} />,
     );
     await settle();
     fireEvent.click(screen.getByRole('button', { name: en.browserTakeControl }));

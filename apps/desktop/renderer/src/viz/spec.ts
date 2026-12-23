@@ -183,10 +183,9 @@ export function niceTicks(min: number, max: number, count = 5): number[] {
   return ticks;
 }
 
-/** A number for an axis or a tooltip: compact past 10,000, Western digits in both languages. */
-export function formatValue(v: number, locale: string): string {
-  const tag = locale === 'ar' ? 'ar-u-nu-latn' : 'en-US';
+/** A number for an axis or a tooltip: compact past 10,000. */
+export function formatValue(v: number): string {
   return Math.abs(v) >= 10_000
-    ? new Intl.NumberFormat(tag, { notation: 'compact', maximumFractionDigits: 1 }).format(v)
-    : new Intl.NumberFormat(tag, { maximumFractionDigits: 2 }).format(v);
+    ? new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(v)
+    : new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(v);
 }

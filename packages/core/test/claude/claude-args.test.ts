@@ -123,7 +123,7 @@ describe('nothing can skip the permission prompt tool (P1-B6b)', () => {
 
   it('injects role/system text with --append-system-prompt only when given, as one argument', () => {
     expect(buildClaudeArgs(base)).not.toContain('--append-system-prompt');
-    const text = 'أنت مساعد.\nLine "two" --tools Bash';
+    const text = 'You are a café assistant.\nLine "two" --tools Bash';
     const args = buildClaudeArgs({ ...base, appendSystemPrompt: text });
     expect(args.slice(args.indexOf('--append-system-prompt'), args.indexOf('--append-system-prompt') + 2)).toEqual([
       '--append-system-prompt',

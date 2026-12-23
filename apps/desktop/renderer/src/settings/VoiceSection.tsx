@@ -1,11 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import type { MajarraBridge, VoiceLanguageView, VoiceModelIdView, VoiceModelView, VoiceStatusView } from '../bridge';
-import { useLocale, useT, type Locale, type MessageKey } from '../i18n';
+import type { MajarraBridge, VoiceModelIdView, VoiceModelView, VoiceStatusView } from '../bridge';
+import { useT, type MessageKey } from '../i18n';
 import { Skeleton } from '../states/Skeleton';
 import { announceVoiceChange, cancelVoiceDownload, downloadVoice, getVoice, removeVoiceModel, setVoice, type VoiceResult } from '../voice/api';
 
 /**
- * P12-B3: voice input. A switch, the speech model and, for a model that needs it, the language.
+ * P12-B3: voice input. A switch and the speech model.
  * A model is downloaded only after the person says yes to its size; until the release pins its
  * files it shows as not available yet, and the mic button stays hidden.
  */
@@ -27,14 +27,11 @@ const FAILED_WORDS: Readonly<Record<string, MessageKey>> = {
   unavailable: 'voiceDownloadFailedUnavailable',
 };
 
-const LANGUAGE_WORDS: Readonly<Record<VoiceLanguageView, MessageKey>> = { ar: 'voiceLanguageAr', en: 'voiceLanguageEn' };
-
-/** A download size in the person's language, in MB under 1 GB and GB above, with Western digits. */
-export function voiceSize(bytes: number, locale: Locale): string {
-  const tag = locale === 'ar' ? 'ar-u-nu-latn' : 'en-US';
+/** A download size, in MB under 1 GB and GB above. */
+export function voiceSize(bytes: number): string {
   const gb = bytes / 1e9;
-  if (gb >= 1) return new Intl.NumberFormat(tag, { style: 'unit', unit: 'gigabyte', maximumFractionDigits: 1 }).format(gb);
-  return new Intl.NumberFormat(tag, { style: 'unit', unit: 'megabyte', maximumFractionDigits: 0 }).format(Math.max(1, Math.round(bytes / 1e6)));
+  if (gb >= 1) return new Intl.NumberFormat('en-US', { style: 'unit', unit: 'gigabyte', maximumFractionDigits: 1 }).format(gb);
+  return new Intl.NumberFormat('en-US', { style: 'unit', unit: 'megabyte', maximumFractionDigits: 0 }).format(Math.max(1, Math.round(bytes / 1e6)));
 }
 
 const fill = (template: string, values: Record<string, string>) =>
@@ -42,9 +39,7 @@ const fill = (template: string, values: Record<string, string>) =>
 
 export function VoiceSection({ bridge }: { bridge: MajarraBridge }) {
   const t = useT();
-  const locale = useLocale();
   const titleId = useId();
-  const languageId = useId();
   const [load, setLoad] = useState<Load>({ status: 'loading' });
   const [asking, setAsking] = useState<VoiceModelIdView | null>(null);
   const [busy, setBusy] = useState(false);
@@ -127,13 +122,12 @@ export function VoiceSection({ bridge }: { bridge: MajarraBridge }) {
     setBusy(false);
     take(result, failure);
   };
-  const chosen = voice.models.find((m) => m.id === setting.model);
   const download = voice.download;
 
   const modelRow = (model: VoiceModelView) => {
     const words = MODEL_WORDS[model.id];
     const name = t(words.name);
-    const size = fill(t('voiceSizeAbout'), { size: voiceSize(model.bytes, locale) });
+    const size = fill(t('voiceSizeAbout'), { size: voiceSize(model.bytes) });
     const downloading = download?.state === 'running' && download.model === model.id;
     const percent =
       downloading && download.totalBytes > 0 ? String(Math.min(100, Math.floor((download.receivedBytes / download.totalBytes) * 100))) : '0';
@@ -177,7 +171,7 @@ export function VoiceSection({ bridge }: { bridge: MajarraBridge }) {
           </div>
         ) : asking === model.id ? (
           <div className="voice-model-actions" role="group" aria-label={t('voiceDownload')}>
-            <p className="small">{fill(t('voiceDownloadAsk'), { name, size: voiceSize(model.bytes, locale) })}</p>
+            <p className="small">{fill(t('voiceDownloadAsk'), { name, size: voiceSize(model.bytes) })}</p>
             <button
               type="button"
               className="btn btn-ghost"
@@ -231,25 +225,6 @@ export function VoiceSection({ bridge }: { bridge: MajarraBridge }) {
           </label>
           <p className="field-hint">{t('voiceModelsLabel')}</p>
           <ul className="voice-models">{voice.models.map(modelRow)}</ul>
-          {chosen?.needsLanguage === true && (
-            <label className="field" htmlFor={languageId}>
-              <span>{t('voiceLanguageLabel')}</span>
-              <select
-                id={languageId}
-                value={setting.language}
-                disabled={busy}
-                onChange={(e) =>
-                  void act(() => setVoice(bridge, { ...setting, language: e.target.value === 'en' ? 'en' : 'ar' }), 'voiceSaveFailed')
-                }
-              >
-                {(['ar', 'en'] as const).map((l) => (
-                  <option key={l} value={l}>
-                    {t(LANGUAGE_WORDS[l])}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
           {setting.on && <p className="field-hint">{t(voice.ready ? 'voiceReadyHint' : 'voiceNeedsModelHint')}</p>}
         </>
       )}

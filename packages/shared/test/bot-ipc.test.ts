@@ -28,7 +28,7 @@ const BOT_ID = '6f1c2a4e-8b3d-4c5e-9f7a-1b2c3d4e5f60';
 
 const bot = {
   id: BOT_ID,
-  name: 'الباحث',
+  name: 'Researcher',
   avatar: 'oasis',
   rolePrompt: 'You research.',
   description: 'I look things up and cite my sources.',
@@ -76,7 +76,7 @@ describe('bot.* channels (P2-B1)', () => {
       'lmstudio',
     ]);
     expect(AVAILABLE_BOT_ENGINES).toEqual(BOT_ENGINES);
-    expect(BOT_TONES).toEqual(['fusha', 'khaleeji', 'brief']);
+    expect(BOT_TONES).toEqual(['brief']);
     expect(MAX_BOTS).toBe(8);
   });
 
@@ -101,14 +101,14 @@ describe('bot.* channels (P2-B1)', () => {
     expect(ok('bot.create', { avatar: 'sky' })).toBe(false);
     expect(
       ok('bot.create', {
-        name: 'مشغّل الحاسوب',
+        name: 'Computer operator',
         avatar: 'rose',
         rolePrompt: 'x'.repeat(BOT_ROLE_PROMPT_MAX),
         engine: 'claude',
         model: 'claude-sonnet-4-5[1m]',
         approvalLevel: 'ask_always',
         budgetDaily: 0,
-        tone: 'khaleeji',
+        tone: 'brief',
       }),
     ).toBe(true);
     expect(ok('bot.create', { name: 'a', avatar: 'sky', id: BOT_ID })).toBe(false);
@@ -116,7 +116,7 @@ describe('bot.* channels (P2-B1)', () => {
 
   it('bot names are trimmed, 1 to 40 characters, no control or bidi override characters', () => {
     const name = (n: string) => ok('bot.create', { name: n, avatar: 'sky' });
-    expect(name('ب'.repeat(BOT_NAME_MAX))).toBe(true);
+    expect(name('é'.repeat(BOT_NAME_MAX))).toBe(true);
     expect(name(`  ${'b'.repeat(BOT_NAME_MAX)}  `)).toBe(true);
     expect(name('b'.repeat(BOT_NAME_MAX + 1))).toBe(false);
     expect(name('   ')).toBe(false);
@@ -124,8 +124,8 @@ describe('bot.* channels (P2-B1)', () => {
     expect(name('a\nb')).toBe(false);
     expect(name('evil‮gnp.exe')).toBe(false);
     expect(name('⁧x')).toBe(false);
-    // ZWNJ is ordinary in Arabic-script names.
-    expect(name('می‌خواهم')).toBe(true);
+    // ZWNJ is ordinary in names in some scripts, Hindi among them.
+    expect(name('क्\u200cष')).toBe(true);
   });
 
   it('checks avatar, engine, model, approval level, budget and tone', () => {
@@ -160,7 +160,7 @@ describe('bot.* channels (P2-B1)', () => {
     expect(ok('bot.create', { ...base, budgetDaily: BOT_BUDGET_MAX_USD + 1 })).toBe(false);
     expect(ok('bot.create', { ...base, budgetDaily: Number.NaN })).toBe(false);
     expect(ok('bot.create', { ...base, budgetDaily: null })).toBe(true);
-    expect(ok('bot.create', { ...base, tone: 'shouty' })).toBe(false);
+    for (const tone of ['shouty', 'fusha', 'khaleeji']) expect(ok('bot.create', { ...base, tone })).toBe(false);
     expect(ok('bot.create', { ...base, rolePrompt: 'x'.repeat(BOT_ROLE_PROMPT_MAX + 1) })).toBe(false);
   });
 

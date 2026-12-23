@@ -13,7 +13,7 @@ import {
   type ReactNode,
 } from 'react';
 import { CHAT_MODES, onThreadUpdated, QUEUE_MAX_PER_THREAD, readRoom, type ChatMode, type MajarraBridge } from '../bridge';
-import { useT, type MessageKey } from '../i18n';
+import { APP_LANG, useT, type MessageKey } from '../i18n';
 import { RUN_ERROR_COPY } from './runErrorCopy';
 import { Message } from '../messages/Message';
 import { OfferedApprovalCard } from '../approval/OfferedApprovalCard';
@@ -66,7 +66,6 @@ import { createToolDetails, type ToolDetails } from './toolDetails';
 import { useVirtualLog } from './useVirtualLog';
 import { PixelIcon } from '../sprites';
 import { CHAT_MODELS, ChatPicks, initialPicks, MODE_KEYS, MODEL_KEYS, picksPayload, type ChatModel, type ChatPicksValue } from './ChatPicks';
-import { translate, useLocale } from '../i18n';
 import { LoadedClarify, LoadedTodo, type ClarifyState } from './ChatCards';
 import { isTodoTool, readTodos } from './todos';
 import { isClarifyTool } from './clarify';
@@ -142,10 +141,7 @@ export interface RoomChat {
   leadId: string | null;
 }
 
-const LISTS = {
-  ar: new Intl.ListFormat('ar', { type: 'conjunction', style: 'long' }),
-  en: new Intl.ListFormat('en', { type: 'conjunction', style: 'long' }),
-} as const;
+const LIST = new Intl.ListFormat(APP_LANG, { type: 'conjunction', style: 'long' });
 
 /** Messages per history page (P1.5-F2): the newest page opens the thread, older ones come on scroll. */
 export const HISTORY_PAGE = 100;
@@ -325,7 +321,6 @@ export function ChatView({
   onOpenThread,
 }: ChatViewProps) {
   const t = useT();
-  const locale = useLocale();
   const headingId = useId();
   const [state, dispatch] = useReducer(chatReducer, threadId, initialChat);
   const [draft, setDraft] = useState(initialDraft ?? '');
@@ -378,7 +373,7 @@ export function ChatView({
   const speakerOf = (botId: string | null | undefined): Speaker | null =>
     botId ? (room?.members.find((m) => m.id === botId) ?? speakers?.find((m) => m.id === botId) ?? null) : null;
   const names = (ids: readonly string[]) =>
-    LISTS[locale].format(ids.map((id) => speakerOf(id)?.name ?? t('roomSpeakerGone')));
+    LIST.format(ids.map((id) => speakerOf(id)?.name ?? t('roomSpeakerGone')));
   // The thread events belong to. Updated before paint so a run started from a new thread
   // is never filtered out by a stale id.
   const threadRef = useRef(state.threadId);
@@ -952,7 +947,7 @@ export function ChatView({
     setAttached((kept) => addAttached(kept, picked.files));
     const lines: string[] = [];
     const named = (reasons: readonly string[]) =>
-      LISTS[locale].format(picked.refused.filter((r) => reasons.includes(r.reason)).map((r) => `\u2068${r.name.slice(0, 80)}\u2069`));
+      LIST.format(picked.refused.filter((r) => reasons.includes(r.reason)).map((r) => `\u2068${r.name.slice(0, 80)}\u2069`));
     const groups = [
       [['too_large', 'not_text', 'unreadable'], 'chatAttachRefused'],
       [['not_public'], 'chatAttachNotPublic'],
@@ -1015,7 +1010,7 @@ export function ChatView({
 
   /** Composer audit: /mode. Full access only turns on from the mode picker, after its warning. */
   const runMode = (arg: string) => {
-    const modes = LISTS[locale].format(CHAT_MODES.map((m) => modeName(m)));
+    const modes = LIST.format(CHAT_MODES.map((m) => modeName(m)));
     if (room) return setSlashNote(t('slashModeRoom'));
     if (arg === '') return setSlashNote(fillTemplate(t('slashModeChoose'), { modes }));
     const mode = matchMode(arg);
@@ -1081,13 +1076,13 @@ export function ChatView({
       setSlashNote(t('slashModelChoose'));
       return true;
     }
-    const model = matchModel(slash.arg, (m) => [translate('ar', MODEL_KEYS[m]), translate('en', MODEL_KEYS[m])]);
+    const model = matchModel(slash.arg, (m) => [t(MODEL_KEYS[m])]);
     if (model === null) {
       setSlashNote(
         fillTemplate(t('slashModelUnknown'), {
           // The person's own words, isolated so they cannot reorder the sentence around them.
           name: `\u2068${slash.arg.slice(0, 60)}\u2069`,
-          models: LISTS[locale].format(CHAT_MODELS.map((m) => t(MODEL_KEYS[m]))),
+          models: LIST.format(CHAT_MODELS.map((m) => t(MODEL_KEYS[m]))),
         }),
       );
       return true;
@@ -1847,7 +1842,6 @@ export function ChatView({
               id={`${boxId}-link-input`}
               ref={linkRef}
               type="url"
-              dir="ltr"
               inputMode="url"
               className="chat-attach-link-input"
               value={linkDraft}

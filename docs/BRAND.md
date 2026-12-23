@@ -1,4 +1,4 @@
-# Majarra (مجرة) Brand v0.2
+# Majarra Brand v0.2
 
 Status: proposed 2026-12-14, replaces v0.1 (2026-12-10). Owner: Frontend.
 Why v0.2: the owner's review of the running app (2026-12-14) found "too much detail everywhere, huge buttons and
@@ -20,13 +20,13 @@ the one place it shows character.
 - Not a retro game UI: no pixel fonts in menus, no chunky borders on every box, no bevelled buttons.
 - Not a dashboard of numbers: cost is visible when it matters, not shouted on every screen.
 
-## 3. Suhail (سهيل)
+## 3. Suhail
 
 - Canopus, the star people of the Peninsula navigate by. A guide, not a mascot.
 - Appears in: the app mark, empty states, onboarding, the morning brief, and when something waits for the person.
   Never as decoration on a working screen.
 - Voice: result first, then only what you need to trust it. Short sentences, no emoji, no exclamation marks,
-  no corporate apology. Arabic follows [ARABIC.md](./ARABIC.md) (فصحى مبسطة, نحن, تعذّر + masdar).
+  no corporate apology.
 
 ## 4. Pixel art: where it lives
 
@@ -52,19 +52,17 @@ Full values and contrast in STYLE.md §1.
 
 ## 6. Type, in one paragraph
 
-IBM Plex Sans Arabic for everything you read and press; Readex Pro for titles; Pixelify Sans only in the
-wordmark «مجرة MAJARRA»; Jersey 10 only for the hero number on Usage. Arabic is never set in a pixel font.
-Western digits by default, Arabic-Indic as a setting. Sizes in STYLE.md §2.
+IBM Plex Sans for everything you read and press; Readex Pro for titles; Pixelify Sans only in the
+wordmark "MAJARRA"; Jersey 10 only for the hero number on Usage. Sizes in STYLE.md §2.
 
 ## 7. Logo
 
-Pixel Suhail as the sun with a dotted orbit and one sky moon. Wordmark «مجرة» in Readex Pro 700, "MAJARRA" in
-Pixelify Sans gold, used together only on the welcome screen, About and the website. Inside the app the mark
-alone sits at the top of the sidebar.
+Pixel Suhail as the sun with a dotted orbit and one sky moon. Wordmark "MAJARRA" in Pixelify Sans gold, used
+only on the welcome screen, About and the website. Inside the app the mark alone sits at the top of the sidebar.
 
 ## 8. Verified / not verified
 
-- Verified 2026-12-14: contrast of every STYLE.md text token on bg, surface and raised, both themes
+- Verified 2026-12-14: contrast of every STYLE.md text token on bg, surface and raised
   (script in the same session as `docs/brand/contrast.py`'s formula).
 - Carried from v0.1: font tests for Jersey 10 at 24 px and up on Windows (docs/brand/font-test/).
 - Not verified: the redrawn brand board, a screen-reader pass, a usability test with five people (DESIGN.md §7).

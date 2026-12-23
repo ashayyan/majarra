@@ -198,7 +198,6 @@ export function GithubClientSection({
           <input
             id={ids.clientId}
             className="connections-input"
-            dir="ltr"
             autoComplete="off"
             spellCheck={false}
             maxLength={GITHUB_CLIENT_ID_MAX + 10}
@@ -219,7 +218,7 @@ export function GithubClientSection({
       {view.status === 'waiting' && view.code !== null ? (
         <div className="connections-field" data-github="code" role="status" aria-live="polite">
           <p>{t('githubCodeLabel')}</p>
-          <p className="catalogue-title" dir="ltr" data-github="user-code">
+          <p className="catalogue-title" data-github="user-code">
             {view.code.userCode}
           </p>
           <p className="field-hint">{t('githubCodeHint')}</p>

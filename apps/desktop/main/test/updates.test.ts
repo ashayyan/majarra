@@ -51,7 +51,7 @@ interface Harness {
   settings: UpdateSettingsFile;
 }
 
-function harness(answer: () => Promise<Response>, opts: { check?: boolean; current?: string; locale?: 'en' | 'ar' } = {}): Harness {
+function harness(answer: () => Promise<Response>, opts: { check?: boolean; current?: string } = {}): Harness {
   const fetch = vi.fn(async () => answer());
   const openExternal = vi.fn(async () => undefined);
   const notify = vi.fn();
@@ -64,7 +64,6 @@ function harness(answer: () => Promise<Response>, opts: { check?: boolean; curre
     fetch,
     openExternal,
     notify,
-    locale: () => opts.locale ?? 'en',
     log,
     now: () => 1_000,
     setTimer: (fn, ms) => {
@@ -205,12 +204,12 @@ describe('P5-B3 update check: the checker', () => {
     expect(h.checker.status().check).toBe(false);
   });
 
-  it('tells a newer version once, by one notification from the daily check, in the person’s language', async () => {
-    const h = harness(async () => release('v0.2.0'), { check: true, locale: 'ar' });
+  it('tells a newer version once, by one notification from the daily check', async () => {
+    const h = harness(async () => release('v0.2.0'), { check: true });
     h.checker.start();
     h.timers[0]?.fn();
     await vi.waitFor(() => expect(h.notify).toHaveBeenCalledTimes(1));
-    expect(h.notify).toHaveBeenCalledWith({ title: 'نسخة جديدة من مجرة متاحة', body: 'النسخة 0.2.0 جاهزة. افتح الإعدادات لتراها وتنزّلها.' });
+    expect(h.notify).toHaveBeenCalledWith({ title: 'A new Majarra is out', body: 'Version 0.2.0 is ready. Open Settings to see it and download it.' });
     expect(h.settings.notified()).toBe('0.2.0');
     h.timers[0]?.fn();
     await vi.waitFor(() => expect(h.fetch).toHaveBeenCalledTimes(2));

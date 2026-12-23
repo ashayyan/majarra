@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { BridgeChannel, MajarraBridge, TrophyStateView } from '../src/bridge';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { createMockBridge } from '../src/mockBridge';
 import { GalaxyHome } from '../src/galaxy/GalaxyHome';
 import type { BotView } from '../src/galaxy/model';
@@ -15,14 +14,13 @@ import { sampleTrophyState } from '../src/trophies/sample';
 import { TrophiesScreen } from '../src/trophies/TrophiesScreen';
 import { TrophyUnlock } from '../src/trophies/TrophyUnlock';
 import { useTrophies } from '../src/trophies/useTrophies';
-import ar from '../src/i18n/ar.json';
 import en from '../src/i18n/en.json';
 
 // Trophies and the season pass (2026-12-17).
 
 const BOTS: BotView[] = [
   { id: '00000000-0000-4000-8000-000000000001', name: 'Writer', color: 'sky', state: 'idle' },
-  { id: '00000000-0000-4000-8000-000000000002', name: 'الباحث', color: 'oasis', state: 'idle' },
+  { id: '00000000-0000-4000-8000-000000000002', name: 'Researcher', color: 'oasis', state: 'idle' },
 ];
 
 function harness(state: TrophyStateView = sampleTrophyState(BOTS.map((b) => b.id))) {
@@ -42,13 +40,11 @@ function Unlock({ bridge, paused = false, onOpen }: { bridge: MajarraBridge; pau
   return <TrophyUnlock trophies={trophies} paused={paused} onOpen={onOpen} />;
 }
 
-function renderScreen(locale: Locale = 'en') {
+function renderScreen() {
   const h = harness();
   const onClose = vi.fn();
   render(
-    <I18nProvider locale={locale}>
-      <Screen bridge={h.bridge} onClose={onClose} />
-    </I18nProvider>,
+    <Screen bridge={h.bridge} onClose={onClose} />,
   );
   return { ...h, onClose, user: userEvent.setup() };
 }
@@ -91,7 +87,7 @@ describe('Trophies screen', () => {
     const track = screen.getByRole('region', { name: en.seasonTrack });
     expect(within(track).getAllByRole('listitem')).toHaveLength(10);
     expect(screen.getAllByText(en.seasonStepOwned)).toHaveLength(3);
-    expect(screen.getByText('Challenges: 7 of 22 done')).toBeInTheDocument();
+    expect(screen.getByText('Challenges: 6 of 21 done')).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/days? left|streak|buy now/i);
   });
 
@@ -104,15 +100,15 @@ describe('Trophies screen', () => {
     expect(invoke).toHaveBeenCalledWith('trophies.equip', { kind: 'theme', item: null });
     expect(await screen.findByRole('button', { name: en.rewardUseTheme })).toHaveAttribute('aria-pressed', 'false');
     const comet = screen.getByRole('group', { name: 'Wear Comet on' });
-    await user.click(within(comet).getByRole('button', { name: 'الباحث' }));
+    await user.click(within(comet).getByRole('button', { name: 'Researcher' }));
     expect(invoke).toHaveBeenCalledWith('trophies.equip', { kind: 'badge', botId: BOTS[1]?.id, item: 'badge_comet' });
-    await waitFor(() => expect(within(comet).getByRole('button', { name: 'الباحث' })).toHaveAttribute('aria-pressed', 'true'));
+    await waitFor(() => expect(within(comet).getByRole('button', { name: 'Researcher' })).toHaveAttribute('aria-pressed', 'true'));
   });
 
-  it('speaks Arabic, and Escape goes back', async () => {
-    const { user, onClose } = renderScreen('ar');
-    expect(await screen.findByRole('heading', { name: ar.trophiesTitle })).toBeInTheDocument();
-    expect(await screen.findByRole('heading', { name: ar.trophySetPleiades })).toBeInTheDocument();
+  it('shows its headings, and Escape goes back', async () => {
+    const { user, onClose } = renderScreen();
+    expect(await screen.findByRole('heading', { name: en.trophiesTitle })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: en.trophySetPleiades })).toBeInTheDocument();
     await user.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalled();
   });
@@ -123,9 +119,7 @@ describe('a new star’s notice', () => {
     const h = harness();
     const onOpen = vi.fn();
     const view = render(
-      <I18nProvider locale="en">
-        <Unlock bridge={h.bridge} onOpen={onOpen} />
-      </I18nProvider>,
+      <Unlock bridge={h.bridge} onOpen={onOpen} />,
     );
     expect(await screen.findByText('A new star: First skill kept')).toBeInTheDocument();
     expect(document.querySelector('.trophy-unlock .trophy-star[data-burst]')).not.toBeNull();
@@ -137,9 +131,7 @@ describe('a new star’s notice', () => {
 
     const paused = harness();
     render(
-      <I18nProvider locale="en">
-        <Unlock bridge={paused.bridge} paused onOpen={onOpen} />
-      </I18nProvider>,
+      <Unlock bridge={paused.bridge} paused onOpen={onOpen} />,
     );
     await waitFor(() => expect(paused.invoke).toHaveBeenCalledWith('trophies.get', {}));
     expect(screen.queryByText(/A new star/)).toBeNull();
@@ -150,8 +142,7 @@ describe('a new star’s notice', () => {
 describe('rewards on Home', () => {
   it('puts the theme on the galaxy and the badge beside its bot', () => {
     render(
-      <I18nProvider locale="en">
-        <GalaxyHome
+      <GalaxyHome
           bots={BOTS}
           rooms={[]}
           threads={[]}
@@ -161,8 +152,7 @@ describe('rewards on Home', () => {
           onEditBot={vi.fn()}
           onChatRoom={vi.fn()}
           look={{ theme: 'theme_rose', skins: { [BOTS[0]?.id ?? '']: 'skin_moons' }, badges: { [BOTS[1]?.id ?? '']: 'badge_palm' } }}
-        />
-      </I18nProvider>,
+        />,
     );
     expect(document.querySelector('.galaxy')).toHaveAttribute('data-look', 'theme_rose');
     expect(document.querySelector(`[data-bot="${BOTS[0]?.id}"] [data-part="moons"]`)).not.toBeNull();
@@ -178,24 +168,20 @@ describe('rewards on Home', () => {
 });
 
 describe('palette', () => {
-  it('opens Trophies, findable by season or rewards in either language', () => {
+  it('opens Trophies, findable by season or rewards', () => {
     const base: AppCommandInput = {
-      locale: 'en',
-      theme: 'dark',
       threads: [],
       canChat: true,
       newChat: () => undefined,
       focusComposer: () => undefined,
       openThread: () => undefined,
-      toggleTheme: () => undefined,
-      setLocale: () => undefined,
       stopAll: () => undefined,
     };
     expect(appCommands(base).some((c) => c.id === 'trophies')).toBe(false);
     const run = vi.fn();
     const cmd = appCommands({ ...base, openTrophies: run }).find((c) => c.id === 'trophies');
     expect(cmd?.label).toBe(en.cmdTrophies);
-    expect(cmd?.alt.join(' ')).toContain('موسم');
+    expect(cmd?.alt.join(' ')).toContain('season');
     cmd?.run();
     expect(run).toHaveBeenCalled();
   });

@@ -3,7 +3,6 @@ import { act, render, renderHook, screen, waitFor, within } from '@testing-libra
 import { App } from '../src/App';
 import { BRIDGE_CHANNELS, readUsageToday, type MajarraBridge } from '../src/bridge';
 import { EMPTY_GALAXY } from '../src/galaxy/model';
-import { I18nProvider } from '../src/i18n';
 import { createMockBridge, SAMPLE_GALAXY, SAMPLE_USAGE_TODAY } from '../src/mockBridge';
 import { useTodayUsage } from '../src/shell/useTodayUsage';
 
@@ -77,9 +76,7 @@ describe('header Today KPI in the app', () => {
   it('shows the ledger numbers from the bridge and refreshes on usage.updated', async () => {
     const bridge = createMockBridge();
     render(
-      <I18nProvider locale="en">
-        <App bridge={bridge} galaxy={EMPTY_GALAXY} />
-      </I18nProvider>,
+      <App bridge={bridge} galaxy={EMPTY_GALAXY} />,
     );
     const kpi = screen.getByRole('group', { name: 'Today' });
     expect(await within(kpi).findByText('$0.31')).toBeInTheDocument();

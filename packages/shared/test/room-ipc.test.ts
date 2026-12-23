@@ -14,7 +14,7 @@ const ok = (channel: string, payload: unknown) => parseIpcRequest(channel, paylo
 
 const room = {
   id: ROOM_ID,
-  name: 'فريق البداية',
+  name: 'Starter team',
   memberIds: [A, B],
   leadBotId: A,
   capDaily: null,
@@ -59,7 +59,7 @@ describe('room.* channels (P2-B2)', () => {
 
   it('room.create needs a name and 1 to 8 distinct members; the lead must be one of them', () => {
     expect(ok('room.create', { name: 'Team', memberIds: [A] })).toBe(true);
-    expect(ok('room.create', { name: '  فريق  ', memberIds: [A, B], leadBotId: B })).toBe(true);
+    expect(ok('room.create', { name: '  Team  ', memberIds: [A, B], leadBotId: B })).toBe(true);
     expect(ok('room.create', { name: 'Team', memberIds: [A], leadBotId: B })).toBe(false);
     expect(ok('room.create', { name: 'Team', memberIds: [] })).toBe(false);
     expect(ok('room.create', { name: 'Team', memberIds: [A, A] })).toBe(false);

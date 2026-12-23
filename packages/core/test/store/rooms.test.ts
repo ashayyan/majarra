@@ -28,7 +28,7 @@ beforeEach(() => {
   rooms = new RoomStore(db, { now });
   threads = new ThreadStore(db, { now });
   a = bots.create({ name: 'Researcher', avatar: 'oasis' }).id;
-  b = bots.create({ name: 'الباحث', avatar: 'sky' }).id;
+  b = bots.create({ name: 'Writer', avatar: 'sky' }).id;
   c = bots.create({ name: 'Computer operator', avatar: 'rose' }).id;
 });
 afterEach(() => db.close());
@@ -134,7 +134,7 @@ describe('RoomStore (P2-B2)', () => {
       roomId: room.id,
       leadBotId: a,
       members: [
-        { botId: b, name: 'الباحث', engine: 'claude', approvalLevel: 'ask_risky' },
+        { botId: b, name: 'Writer', engine: 'claude', approvalLevel: 'ask_risky' },
         { botId: a, name: 'Researcher', instructions: 'You research.', model: 'haiku', engine: 'claude', approvalLevel: 'ask_risky' },
       ],
     });
@@ -161,7 +161,7 @@ describe('RoomStore (P2-B2)', () => {
   it('the starter team room has General as its lead and members in team order', () => {
     const fresh = openDatabase(':memory:');
     runMigrations(fresh);
-    ensureStarterTeam(fresh, new BotStore(fresh), { locale: 'en' });
+    ensureStarterTeam(fresh, new BotStore(fresh));
     const [room] = new RoomStore(fresh).list();
     const names = new BotStore(fresh).list();
     expect(room?.memberIds).toEqual(names.map((x) => x.id));

@@ -10,7 +10,9 @@ Components use tokens only: no raw colours, sizes or shadows in component CSS.
 Two layers. **UI colours** paint the app's chrome: calm, low-saturation, warm night. **Art colours**
 (`--art-*`, unchanged from v0.1) paint only pixel sprites, planets and the galaxy scene.
 
-### UI, dark (default)
+### UI
+
+Dark only: there is no light theme.
 
 | Token | Value | Use | Contrast (text on bg / surface / raised) |
 |---|---|---|---|
@@ -28,24 +30,6 @@ Two layers. **UI colours** paint the app's chrome: calm, low-saturation, warm ni
 | `--ember` | #EE7A5F | error, stop, danger | 7.0 / 6.5 / 5.9 |
 | `--sky` | #79B2E6 | info, links | 8.6 / 8.0 / 7.2 |
 
-### UI, light
-
-| Token | Value | Contrast (text on bg / surface / raised) |
-|---|---|---|
-| `--bg` | #F8F5EE | – |
-| `--surface` | #FFFFFF | – |
-| `--raised` | #F0ECE2 | – |
-| `--line` | #E3DDD0 | 1.2 |
-| `--control` | #7A756B | 4.2 / 4.6 / 3.9 |
-| `--text` | #1B1A22 | 15.8 / 17.2 / 14.6 |
-| `--text-2` | #4A4752 | 8.3 / 9.1 / 7.7 |
-| `--muted` | #68645C | 5.4 / 5.9 / 5.0 |
-| `--gold` | #8A5A00 | 5.4 / 5.9 / 5.0 |
-| `--on-gold` | #FFFFFF | 5.9 |
-| `--oasis` | #1F6B55 | 5.9 / 6.4 / 5.4 |
-| `--ember` | #B23A22 | 5.5 / 6.0 / 5.1 |
-| `--sky` | #2A5F95 | 6.1 / 6.6 / 5.6 |
-
 Rules:
 - The neutrals lose v0.1's indigo tint (#17142E, #231E42): the app no longer reads as purple.
 - Gold appears at most twice per view: the primary action and whatever waits for the person.
@@ -60,13 +44,13 @@ One family for the interface, one for headings, one pixel face for the brand.
 
 | Role | Font | Size / line-height / weight |
 |---|---|---|
-| UI text (labels, buttons, lists) | IBM Plex Sans Arabic | 14 / 20 / 400 and 500 (Arabic: 15 / 22) |
-| Reading text (messages, briefs) | IBM Plex Sans Arabic | 16 / 26 / 400 |
-| Small (hints, time, chips) | IBM Plex Sans Arabic | 12 / 16 / 400, never for an only-copy instruction |
+| UI text (labels, buttons, lists) | IBM Plex Sans | 14 / 20 / 400 and 500 |
+| Reading text (messages, briefs) | IBM Plex Sans | 16 / 26 / 400 |
+| Small (hints, time, chips) | IBM Plex Sans | 12 / 16 / 400, never for an only-copy instruction |
 | Section title | Readex Pro | 15 / 22 / 600 |
 | View title | Readex Pro | 20 / 28 / 600 |
 | Display (empty states, onboarding only) | Readex Pro | 28 / 36 / 700, no shadow |
-| Numbers in UI | IBM Plex Sans Arabic, `tabular-nums` | as the text they sit in |
+| Numbers in UI | IBM Plex Sans, `tabular-nums` | as the text they sit in |
 | Big numbers (Usage hero tile only) | Jersey 10 | 36 |
 | Wordmark | Pixelify Sans | brand mark only |
 
@@ -97,7 +81,7 @@ One family for the interface, one for headings, one pixel face for the brand.
 | Level | Use | Style |
 |---|---|---|
 | 0 | the page, sidebar, inline cards | no shadow; a `--line` border only where two surfaces meet |
-| 1 | popovers, menus, palette | `0 8px 24px rgb(0 0 0 / .35)` dark, `0 8px 24px rgb(27 26 34 / .12)` light |
+| 1 | popovers, menus, palette | `0 8px 24px rgb(0 0 0 / .35)` |
 | 2 | dialogs, drawers | level 1 plus a scrim `rgb(0 0 0 / .5)` |
 
 The 4px card borders and 8px hard drop shadows of v0.1 are removed everywhere.
@@ -178,7 +162,7 @@ The owner asked for trophies and a season pass with "nice designs, not AI slop" 
 
 - Art: hand-drawn pixel stars per tier (bronze, silver, gold, platinum with four sparkles), a hollow diamond for a star
   not yet earned, 9 × 9 badges, planet skins drawn over the body (so they breathe and spin with it), 12 × 8 theme swatches.
-  `--art-*` colours only; the constellations sit on night in both themes so every tier reads.
+  `--art-*` colours only; the constellations sit on night so every tier reads.
 - Rest: lit stars twinkle on their own beat (4.2 s, opacity and a 6% scale); a constellation whose platinum is lit turns
   its line gold and glows as one figure (6 s); the next reward on the track breathes; twin moons orbit (14 s); a worn
   theme's haze drifts 6px (10 s).
@@ -198,7 +182,7 @@ The owner asked for trophies and a season pass with "nice designs, not AI slop" 
 | Icon button | 32 × 32, 16px icon, tooltip and `aria-label` with the same words |
 | Input / textarea | `--surface` fill, 1px `--control` border, `--radius-s`, label above in 13px 500 |
 | Toggle | switch for on/off settings (replaces checkboxes in Settings); label on the start side, switch on the end side |
-| Segmented control | for 2–4 exclusive options (theme, range); 1px `--line` frame, selected = `--raised` + `--text` |
+| Segmented control | for 2–4 exclusive options (range); 1px `--line` frame, selected = `--raised` + `--text` |
 | Tabs | text tabs with a 2px `--gold` underline on the selected one; no boxes |
 | List row | 40px (sidebar 36px); icon or planet 20px, title, one muted meta line at most; actions appear on hover/focus |
 | Card | `--surface`, `--radius-m`, 1px `--line`; used for messages from tools, approvals and settings groups only |
@@ -210,6 +194,5 @@ The owner asked for trophies and a season pass with "nice designs, not AI slop" 
 
 ## 7. Icons
 
-- One line icon set at 16 and 20px, 1.5px stroke, drawn to match (Lucide-style geometry; Lucide itself is ISC-licensed if we adopt it); RTL mirrors
-  directional icons only (arrows, send, back).
+- One line icon set at 16 and 20px, 1.5px stroke, drawn to match (Lucide-style geometry; Lucide itself is ISC-licensed if we adopt it).
 - Pixel icons are reserved for brand moments (Suhail, planets, the comet). They are not mixed into toolbars.

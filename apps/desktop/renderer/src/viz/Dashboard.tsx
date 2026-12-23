@@ -34,7 +34,7 @@ export function Dashboard({ spec }: { spec: DashboardSpec }) {
                 {k.value}
               </span>
               {k.change && (
-                <span className="viz-kpi-change" data-tone={changeTone(k.change) ?? undefined} dir="ltr">
+                <span className="viz-kpi-change" data-tone={changeTone(k.change) ?? undefined}>
                   {k.change}
                 </span>
               )}

@@ -11,9 +11,9 @@
  * - Ctrl+Shift+.     stop all bots (the kill switch: works even with a dialog open)
  * - Esc              cancel the running turn, only while the thread has focus and no dialog is open
  *
- * Keys are matched on event.code (the physical key), so they work the same on the Arabic layout,
- * where K types ن and the digits may be ٠-٩. Plain keys other than Esc are never bound, so typing
- * in a text field is never taken over; Ctrl combos work everywhere.
+ * Keys are matched on event.code (the physical key), so they work the same on every keyboard
+ * layout. Plain keys other than Esc are never bound, so typing in a text field is never taken over;
+ * Ctrl combos work everywhere.
  *
  * Every action only moves, shows or stops. No key sends a message, pays or approves anything:
  * those wait for the person's click (keymap.test.ts checks every key and modifier mix).
@@ -50,7 +50,7 @@ export interface KeyContext {
   inThread: boolean;
 }
 
-/** A shortcut as shown on key caps (Latin in both languages) and as aria-keyshortcuts. */
+/** A shortcut as shown on key caps and as aria-keyshortcuts. */
 export interface Shortcut {
   keys: readonly string[];
   aria: string;

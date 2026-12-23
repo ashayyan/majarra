@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { MajarraBridge, OfferView } from '../bridge';
 import { BotTitle } from '../bots/BotTitle';
 import { fillTemplate } from '../galaxy/model';
-import { useLocale, useT, type Locale, type MessageKey } from '../i18n';
+import { useT, type MessageKey } from '../i18n';
 import { SuhailNote } from '../states/SuhailNote';
 import { formatRunTime, localDay, todayKey } from '../usage/format';
 import { closeOffer, listOffers } from './api';
@@ -37,16 +37,16 @@ function setLater(key: string, until: number): void {
 }
 
 /** The card's sentence: "{name}" is the offer's title. */
-export function offerLine(offer: OfferView, locale: Locale, now: Date = new Date()): { key: MessageKey; time: string } {
+export function offerLine(offer: OfferView, now: Date = new Date()): { key: MessageKey; time: string } {
   if (offer.source === 'mail' || offer.at === null) return { key: 'offerMail', time: '' };
-  const time = formatRunTime(offer.at, locale);
+  const time = formatRunTime(offer.at);
   return { key: localDay(offer.at) === todayKey(now) ? 'offerCalendar' : 'offerCalendarTomorrow', time };
 }
 
 /** The draft a taken offer puts in a new chat. Nothing runs until the person sends it. */
-export function offerDraft(offer: OfferView, t: (key: MessageKey) => string, locale: Locale): string {
+export function offerDraft(offer: OfferView, t: (key: MessageKey) => string): string {
   const template = offer.source === 'mail' || offer.at === null ? t('offerDraftMail') : t('offerDraftCalendar');
-  return fillTemplate(template, { title: offer.title, time: offer.at === null ? '' : formatRunTime(offer.at, locale) });
+  return fillTemplate(template, { title: offer.title, time: offer.at === null ? '' : formatRunTime(offer.at) });
 }
 
 interface OfferNoticesProps {
@@ -63,7 +63,6 @@ interface OfferNoticesProps {
  */
 export function OfferNotices({ bridge, onTake }: OfferNoticesProps) {
   const t = useT();
-  const locale = useLocale();
   const [offers, setOffers] = useState<readonly OfferView[]>([]);
 
   useEffect(() => {
@@ -90,14 +89,14 @@ export function OfferNotices({ bridge, onTake }: OfferNoticesProps) {
   const close = (offer: OfferView, taken: boolean) => {
     setOffers((list) => list.filter((o) => o.key !== offer.key));
     void closeOffer(bridge, offer.key, taken);
-    if (taken) onTake(offerDraft(offer, t, locale));
+    if (taken) onTake(offerDraft(offer, t));
   };
 
   if (offers.length === 0) return null;
   return (
     <section className="offer-notices" aria-label={t('offerNoticesLabel')}>
       {offers.slice(0, OFFERS_SHOWN).map((offer) => {
-        const { key, time } = offerLine(offer, locale);
+        const { key, time } = offerLine(offer);
         return (
           <div key={offer.key} className="offer-notice" data-source={offer.source}>
             <SuhailNote

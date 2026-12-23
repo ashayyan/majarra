@@ -166,10 +166,6 @@
   box-shadow: inset calc(-1 * var(--s-1)) 0 0 0 var(--gold);
 }
 
-[dir='rtl'] .orbit-pick[aria-expanded='true'] {
-  box-shadow: inset var(--s-1) 0 0 0 var(--gold);
-}
-
 .orbit-chat {
   display: grid;
   place-items: center;
@@ -193,11 +189,6 @@
 .orbit-chat:focus-visible {
   outline: var(--focus-width) solid var(--gold);
   outline-offset: 2px;
-}
-
-/* The speech bubble's tail points to the inline start. */
-[dir='rtl'] .orbit-chat .sprite-icon {
-  transform: scaleX(-1);
 }
 
 /* Palette: a bot's row wears a pixel planet in its own colour. */
@@ -402,21 +393,6 @@
     transform: translateX(0);
     opacity: 1;
   }
-}
-
-@keyframes bot-arrive-rtl {
-  from {
-    transform: translateX(24px);
-    opacity: 0.4;
-  }
-  to {
-    transform: translateX(0);
-    opacity: 1;
-  }
-}
-
-[dir='rtl'] .bot-hero-planet {
-  animation-name: bot-arrive-rtl;
 }
 
 .bot-hero-name {
@@ -848,12 +824,8 @@
   display: flex;
   align-items: center;
   gap: var(--s-2);
-  justify-content: flex-end;
-  max-inline-size: 12rem;
-}
-
-[dir='ltr'] .bot-budget-row {
   justify-content: flex-start;
+  max-inline-size: 12rem;
 }
 
 .bot-budget-unit {
@@ -989,10 +961,6 @@
   border-radius: var(--radius-s);
   background: var(--surface);
   color: var(--canopus);
-}
-
-[dir='rtl'] .pc-bar {
-  transform: translateX(50%);
 }
 
 .pc-bar-dot {

@@ -1,7 +1,7 @@
 /**
  * Agents (owner, 2026-12-19): Goal mode in the composer, a job's plan as a tree of steps and
  * sub-steps with who does each and their helpers, the bot's checklist as a tree, and the chat's
- * helper limits. English and Arabic; copy is read from the catalogues.
+ * helper limits. Copy is read from the catalogue.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
@@ -11,7 +11,6 @@ import { ChatView } from '../src/chat/ChatView';
 import { TodoCard } from '../src/chat/ChatCards';
 import { readLimit } from '../src/chat/HelperLimits';
 import { readTodos, todoTree } from '../src/chat/todos';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { fillTemplate } from '../src/galaxy/model';
 import { readHelperLimits, readJobView } from '../src/jobs/api';
 import { JobPanel } from '../src/jobs/JobPanel';
@@ -19,10 +18,7 @@ import { currentPosition, jobTree } from '../src/jobs/tree';
 import type { JobState } from '../src/jobs/useJob';
 import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
 import { pickChatMenu } from './chatMenuPick';
-import ar from '../src/i18n/ar.json';
 import en from '../src/i18n/en.json';
-
-const COPY: Record<Locale, typeof en> = { ar, en };
 const THREAD = SAMPLE_THREADS[0] as ThreadSummary;
 const AT = '2026-12-19T08:00:00.000Z';
 
@@ -86,11 +82,9 @@ function watched(bridge: MockBridge) {
   return { bridge: { ...bridge, invoke } as MockBridge, invoke };
 }
 
-function openChat(bridge: MajarraBridge, locale: Locale = 'en') {
+function openChat(bridge: MajarraBridge) {
   render(
-    <I18nProvider locale={locale}>
-      <ChatView bridge={bridge} threadId={THREAD.id} />
-    </I18nProvider>,
+    <ChatView bridge={bridge} threadId={THREAD.id} />,
   );
 }
 
@@ -117,39 +111,32 @@ describe('job view as a tree', () => {
     expect(jobTree([item(0, { parent: 3 }), item(1, { parent: 1 })]).map((n) => n.item.position)).toEqual([0, 1]);
   });
 
-  for (const locale of ['en', 'ar'] as const) {
-    it(`${locale}: shows each task's sub-steps, who does them and each step's helpers, with a way to open their chats`, async () => {
-      const copy = COPY[locale];
-      const opened: string[] = [];
-      const user = userEvent.setup();
-      render(
-        <I18nProvider locale={locale}>
-          <JobPanel state={state(view({ persist: true }))} formOpen={false} onFormClose={() => undefined} draft="" onOpenThread={(id) => opened.push(id)} />
-        </I18nProvider>,
-      );
-      const sub = screen.getByRole('list', { name: fillTemplate(copy.agentsSubtasksLabel, { title: 'Do the three things' }) });
-      expect(within(sub).getAllByRole('listitem').filter((li) => li.classList.contains('job-item'))).toHaveLength(3);
-      expect(screen.getByText(fillTemplate(copy.agentsSubtasksProve, { done: '1', total: '3' }))).toBeInTheDocument();
-      // Planned for helpers, and a step whose turn started some.
-      expect(screen.getAllByText(copy.agentsByHelpers)).toHaveLength(2);
-      expect(screen.getByText(copy.agentsByBot)).toBeInTheDocument();
-      expect(screen.getByText(copy.agentsGoalModeOnJob)).toBeInTheDocument();
-      // Step 3 (position 2) is the one being worked, and its helpers, a nested one too, sit under it.
-      const stepHelpers = screen.getByRole('list', { name: copy.agentsStepHelpers });
-      expect(within(stepHelpers).getAllByRole('listitem')).toHaveLength(2);
-      expect(stepHelpers.closest('.job-item')).toHaveAttribute('data-state', 'jobItemCurrent');
-      // A helper from planning stays in the job's own list.
-      expect(within(screen.getByRole('list', { name: copy.jobHelpersLabel })).getAllByRole('listitem')).toHaveLength(1);
-      await user.click(screen.getByRole('button', { name: fillTemplate(copy.agentsOpenHelperNamed, { title: 'Half of part two' }) }));
-      expect(opened).toEqual(['helper-3']);
-    });
-  }
+  it("shows each task's sub-steps, who does them and each step's helpers, with a way to open their chats", async () => {
+    const opened: string[] = [];
+    const user = userEvent.setup();
+    render(
+      <JobPanel state={state(view({ persist: true }))} formOpen={false} onFormClose={() => undefined} draft="" onOpenThread={(id) => opened.push(id)} />,
+    );
+    const sub = screen.getByRole('list', { name: fillTemplate(en.agentsSubtasksLabel, { title: 'Do the three things' }) });
+    expect(within(sub).getAllByRole('listitem').filter((li) => li.classList.contains('job-item'))).toHaveLength(3);
+    expect(screen.getByText(fillTemplate(en.agentsSubtasksProve, { done: '1', total: '3' }))).toBeInTheDocument();
+    // Planned for helpers, and a step whose turn started some.
+    expect(screen.getAllByText(en.agentsByHelpers)).toHaveLength(2);
+    expect(screen.getByText(en.agentsByBot)).toBeInTheDocument();
+    expect(screen.getByText(en.agentsGoalModeOnJob)).toBeInTheDocument();
+    // Step 3 (position 2) is the one being worked, and its helpers, a nested one too, sit under it.
+    const stepHelpers = screen.getByRole('list', { name: en.agentsStepHelpers });
+    expect(within(stepHelpers).getAllByRole('listitem')).toHaveLength(2);
+    expect(stepHelpers.closest('.job-item')).toHaveAttribute('data-state', 'jobItemCurrent');
+    // A helper from planning stays in the job's own list.
+    expect(within(screen.getByRole('list', { name: en.jobHelpersLabel })).getAllByRole('listitem')).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: fillTemplate(en.agentsOpenHelperNamed, { title: 'Half of part two' }) }));
+    expect(opened).toEqual(['helper-3']);
+  });
 
   it('without a way to open chats, helpers show with no button', () => {
     render(
-      <I18nProvider locale="en">
-        <JobPanel state={state(view())} formOpen={false} onFormClose={() => undefined} draft="" />
-      </I18nProvider>,
+      <JobPanel state={state(view())} formOpen={false} onFormClose={() => undefined} draft="" />,
     );
     expect(screen.queryByRole('button', { name: en.agentsOpenHelper })).toBeNull();
     expect(screen.queryByText(en.agentsGoalModeOnJob)).toBeNull();
@@ -181,37 +168,32 @@ describe("the bot's checklist as a tree", () => {
     const list = readTodos('update_plan', { plan: [{ step: 'Build it', status: 'inProgress' }, { step: '  Write the page', status: 'completed' }] });
     if (!list) throw new Error('no list');
     render(
-      <I18nProvider locale="ar">
-        <TodoCard list={list} />
-      </I18nProvider>,
+      <TodoCard list={list} />,
     );
-    const sub = screen.getByRole('list', { name: fillTemplate(ar.agentsSubtasksLabel, { title: 'Build it' }) });
+    const sub = screen.getByRole('list', { name: fillTemplate(en.agentsSubtasksLabel, { title: 'Build it' }) });
     expect(within(sub).getByText('Write the page')).toBeInTheDocument();
   });
 });
 
 describe('Goal mode in the composer', () => {
-  for (const locale of ['en', 'ar'] as const) {
-    it(`${locale}: one press turns it on, and Send starts a goal from the message with goal mode kept on`, async () => {
-      const copy = COPY[locale];
-      const { bridge, invoke } = watched(createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual', jobs: [] }));
-      openChat(bridge, locale);
-      const user = userEvent.setup();
-      const toggle = await screen.findByRole('button', { name: copy.agentsGoalMode });
-      expect(toggle).toHaveAttribute('aria-pressed', 'false');
-      await user.click(toggle);
-      expect(toggle).toHaveAttribute('aria-pressed', 'true');
-      expect(screen.getByText(copy.agentsGoalModeOn)).toBeInTheDocument();
-      await user.type(screen.getByRole('textbox', { name: copy.chatPromptLabel }), 'Do 1, 2 and 3');
-      await user.click(screen.getByRole('button', { name: copy.agentsGoalSend }));
-      await waitFor(() => expect(invoke).toHaveBeenCalledWith('job.start', { threadId: THREAD.id, goal: 'Do 1, 2 and 3', persist: true }));
-      expect(invoke).not.toHaveBeenCalledWith('thread.send', expect.anything());
-      // The goal is under way: the panel shows it, the box is empty and the toggle steps aside.
-      expect(await screen.findByText(copy.agentsGoalModeOnJob)).toBeInTheDocument();
-      expect(screen.getByRole('textbox', { name: copy.chatPromptLabel })).toHaveValue('');
-      expect(screen.queryByRole('button', { name: copy.agentsGoalMode })).toBeNull();
-    });
-  }
+  it('one press turns it on, and Send starts a goal from the message with goal mode kept on', async () => {
+    const { bridge, invoke } = watched(createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual', jobs: [] }));
+    openChat(bridge);
+    const user = userEvent.setup();
+    const toggle = await screen.findByRole('button', { name: en.agentsGoalMode });
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText(en.agentsGoalModeOn)).toBeInTheDocument();
+    await user.type(screen.getByRole('textbox', { name: en.chatPromptLabel }), 'Do 1, 2 and 3');
+    await user.click(screen.getByRole('button', { name: en.agentsGoalSend }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith('job.start', { threadId: THREAD.id, goal: 'Do 1, 2 and 3', persist: true }));
+    expect(invoke).not.toHaveBeenCalledWith('thread.send', expect.anything());
+    // The goal is under way: the panel shows it, the box is empty and the toggle steps aside.
+    expect(await screen.findByText(en.agentsGoalModeOnJob)).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: en.chatPromptLabel })).toHaveValue('');
+    expect(screen.queryByRole('button', { name: en.agentsGoalMode })).toBeNull();
+  });
 
   it('off, Send sends a message as before', async () => {
     const { bridge, invoke } = watched(createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual', jobs: [] }));
@@ -243,33 +225,30 @@ describe('helper limits', () => {
     expect(readHelperLimits({ perTask: 16, parallel: 3, more: 1 })).toBeNull();
   });
 
-  for (const locale of ['en', 'ar'] as const) {
-    it(`${locale}: opens from the chat menu with the defaults, saves new limits, and refuses out of range`, async () => {
-      const copy = COPY[locale];
-      const { bridge, invoke } = watched(createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' }));
-      openChat(bridge, locale);
-      const user = userEvent.setup();
-      await screen.findByRole('button', { name: copy.chatMore });
-      await pickChatMenu(user, copy.chatMore, copy.agentsHelpersOpen);
-      const form = screen.getByRole('form', { name: copy.agentsHelpersTitle });
-      const perTask = within(form).getByRole('spinbutton', { name: copy.agentsHelpersPerTask });
-      const parallel = within(form).getByRole('spinbutton', { name: copy.agentsHelpersParallel });
-      await waitFor(() => expect(perTask).toHaveValue(16));
-      expect(parallel).toHaveValue(3);
-      await user.clear(perTask);
-      await user.type(perTask, '40');
-      await user.clear(parallel);
-      await user.type(parallel, '9');
-      await user.click(within(form).getByRole('button', { name: copy.agentsHelpersSave }));
-      expect(within(form).getByRole('alert')).toHaveTextContent(fillTemplate(copy.agentsHelpersInvalid, { perTask: '50', parallel: '8' }));
-      await user.clear(parallel);
-      await user.type(parallel, '6');
-      await user.click(within(form).getByRole('button', { name: copy.agentsHelpersSave }));
-      await waitFor(() => expect(invoke).toHaveBeenCalledWith('thread.setHelpers', { threadId: THREAD.id, limits: { perTask: 40, parallel: 6 } }));
-      expect(await within(form).findByText(copy.agentsHelpersSaved)).toBeInTheDocument();
-      await user.click(within(form).getByRole('button', { name: copy.agentsHelpersReset }));
-      await waitFor(() => expect(invoke).toHaveBeenCalledWith('thread.setHelpers', { threadId: THREAD.id, limits: null }));
-      await waitFor(() => expect(perTask).toHaveValue(16));
-    });
-  }
+  it('opens from the chat menu with the defaults, saves new limits, and refuses out of range', async () => {
+    const { bridge, invoke } = watched(createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' }));
+    openChat(bridge);
+    const user = userEvent.setup();
+    await screen.findByRole('button', { name: en.chatMore });
+    await pickChatMenu(user, en.chatMore, en.agentsHelpersOpen);
+    const form = screen.getByRole('form', { name: en.agentsHelpersTitle });
+    const perTask = within(form).getByRole('spinbutton', { name: en.agentsHelpersPerTask });
+    const parallel = within(form).getByRole('spinbutton', { name: en.agentsHelpersParallel });
+    await waitFor(() => expect(perTask).toHaveValue(16));
+    expect(parallel).toHaveValue(3);
+    await user.clear(perTask);
+    await user.type(perTask, '40');
+    await user.clear(parallel);
+    await user.type(parallel, '9');
+    await user.click(within(form).getByRole('button', { name: en.agentsHelpersSave }));
+    expect(within(form).getByRole('alert')).toHaveTextContent(fillTemplate(en.agentsHelpersInvalid, { perTask: '50', parallel: '8' }));
+    await user.clear(parallel);
+    await user.type(parallel, '6');
+    await user.click(within(form).getByRole('button', { name: en.agentsHelpersSave }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith('thread.setHelpers', { threadId: THREAD.id, limits: { perTask: 40, parallel: 6 } }));
+    expect(await within(form).findByText(en.agentsHelpersSaved)).toBeInTheDocument();
+    await user.click(within(form).getByRole('button', { name: en.agentsHelpersReset }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith('thread.setHelpers', { threadId: THREAD.id, limits: null }));
+    await waitFor(() => expect(perTask).toHaveValue(16));
+  });
 });

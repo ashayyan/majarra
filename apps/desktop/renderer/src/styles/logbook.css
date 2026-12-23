@@ -1,4 +1,4 @@
-/* Logbook (P4-F1): the audit log as a caravan's logbook. Logical properties only (RTL first).
+/* Logbook (P4-F1): the audit log as a caravan's logbook. Logical properties only.
    Gold is the one accent: the live lamp, a line that just arrived, the picked filter, focus.
    No Jersey 10 here: times and counts are small, so they are IBM Plex with tabular figures.
    Motion is steps() only, and none under reduced motion (the live lamp then holds still, lit). */
@@ -62,7 +62,7 @@
 }
 
 /* The chevron points back: toward the inline start. */
-.logbook-back-mark:dir(ltr) {
+.logbook-back-mark {
   transform: scaleX(-1);
 }
 

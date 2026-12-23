@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import type { MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
-import { useLocale, useT, type MessageKey } from '../i18n';
+import { useT, type MessageKey } from '../i18n';
 import { USAGE_RANGES, type UsageRange, type UsageSeriesDayView } from './api';
 import { useDayCalendar } from './calendar';
 import {
@@ -51,12 +51,11 @@ interface UsageTrendProps {
 /**
  * P5-F1: the usage dashboard over 7, 30 or 90 days (usage.series): cost, tokens, the share of
  * input read from the cache, or runs that ended in error, one column a day. Plain SVG, time
- * flowing with the reading direction (right to left in Arabic); the numbers are in a table for
- * screen readers and, a day a row, under the chart.
+ * flowing left to right; the numbers are in a table for screen readers and, a day a row, under the
+ * chart.
  */
 export function UsageTrend({ bridge, range, onRange }: UsageTrendProps) {
   const t = useT();
-  const locale = useLocale();
   const titleId = useId();
   const [measure, setMeasure] = useState<TrendMeasure>('cost');
   const { state, reload } = useUsageSeries(bridge, range);
@@ -71,7 +70,7 @@ export function UsageTrend({ bridge, range, onRange }: UsageTrendProps) {
           <div role="group" aria-label={t('usageRange')} className="usage-metric" data-control="range">
             {USAGE_RANGES.map((r) => (
               <button key={r} type="button" className="usage-metric-btn" aria-pressed={range === r} onClick={() => onRange(r)}>
-                {periodWord(r, locale)}
+                {periodWord(r)}
               </button>
             ))}
           </div>
@@ -116,14 +115,12 @@ export function UsageTrend({ bridge, range, onRange }: UsageTrendProps) {
 
 function TrendChart({ days, measure }: { days: readonly UsageSeriesDayView[]; measure: TrendMeasure }) {
   const t = useT();
-  const locale = useLocale();
   const calendar = useDayCalendar();
   const takeawayId = useId();
-  const rtl = locale === 'ar';
   const max = trendMax(days, measure);
-  const columns = trendColumns(days.length, TREND_WIDTH, rtl);
+  const columns = trendColumns(days.length, TREND_WIDTH);
   const today = days.at(-1)?.day;
-  const period = periodWord(days.length, locale);
+  const period = periodWord(days.length);
   const name = fillTemplate(t('usageTrendTableCaption'), {
     measure: t(MEASURE_WORD[measure]),
     period,
@@ -136,10 +133,10 @@ function TrendChart({ days, measure }: { days: readonly UsageSeriesDayView[]; me
       <div className="usage-trend-plot">
         <div className="usage-trend-scale" aria-hidden="true">
           <span>
-            <bdi dir="ltr">{formatTrendAxis(max, measure, locale)}</bdi>
+            <bdi dir="ltr">{formatTrendAxis(max, measure)}</bdi>
           </span>
           <span>
-            <bdi dir="ltr">{formatTrendAxis(0, measure, locale)}</bdi>
+            <bdi dir="ltr">{formatTrendAxis(0, measure)}</bdi>
           </span>
         </div>
         <svg
@@ -168,7 +165,7 @@ function TrendChart({ days, measure }: { days: readonly UsageSeriesDayView[]; me
                 width={column.width}
                 height={h}
               >
-                <title>{`${formatDayLong(d.day, locale, calendar)}: ${formatMeasure(value, measure, locale)}`}</title>
+                <title>{`${formatDayLong(d.day, calendar)}: ${formatMeasure(value, measure)}`}</title>
               </rect>
             );
           })}
@@ -176,12 +173,12 @@ function TrendChart({ days, measure }: { days: readonly UsageSeriesDayView[]; me
       </div>
       {first && last && (
         <div className="usage-trend-axis" aria-hidden="true">
-          <span>{formatDayShort(first.day, locale, calendar)}</span>
+          <span>{formatDayShort(first.day, calendar)}</span>
           <span>{t('kpiToday')}</span>
         </div>
       )}
       <figcaption id={takeawayId} className="usage-takeaway sand small">
-        {trendTakeaway(days, measure, locale, calendar)}
+        {trendTakeaway(days, measure, calendar)}
       </figcaption>
       {/* The chart's numbers for screen readers (BRAND.md §8), oldest first like the chart. */}
       <table className="sr-only">
@@ -195,8 +192,8 @@ function TrendChart({ days, measure }: { days: readonly UsageSeriesDayView[]; me
         <tbody>
           {days.map((d) => (
             <tr key={d.day}>
-              <th scope="row">{formatDayLong(d.day, locale, calendar)}</th>
-              <td>{formatMeasure(measureOf(d, measure), measure, locale)}</td>
+              <th scope="row">{formatDayLong(d.day, calendar)}</th>
+              <td>{formatMeasure(measureOf(d, measure), measure)}</td>
             </tr>
           ))}
         </tbody>
@@ -208,7 +205,6 @@ function TrendChart({ days, measure }: { days: readonly UsageSeriesDayView[]; me
 /** Every day of the range a row, newest first, behind a toggle. */
 function DayRows({ days }: { days: readonly UsageSeriesDayView[] }) {
   const t = useT();
-  const locale = useLocale();
   const calendar = useDayCalendar();
   const noValue = t('usageNoValueMark');
   return (
@@ -218,7 +214,7 @@ function DayRows({ days }: { days: readonly UsageSeriesDayView[] }) {
         <table className="usage-table usage-table--days">
           <caption className="sr-only">
             {fillTemplate(t('usageDayTitle'), {
-              period: periodWord(days.length, locale),
+              period: periodWord(days.length),
             })}
           </caption>
           <thead>
@@ -244,14 +240,14 @@ function DayRows({ days }: { days: readonly UsageSeriesDayView[] }) {
           <tbody>
             {[...days].reverse().map((d) => (
               <tr key={d.day} data-day={d.day}>
-                <th scope="row">{formatDayLong(d.day, locale, calendar)}</th>
-                <td className="num">{formatCount(d.runs, locale)}</td>
-                <td className="num">{formatCount(d.failedRuns, locale)}</td>
-                <td className="num">{formatCount(d.tokens, locale)}</td>
-                <td className="num" dir="ltr">
+                <th scope="row">{formatDayLong(d.day, calendar)}</th>
+                <td className="num">{formatCount(d.runs)}</td>
+                <td className="num">{formatCount(d.failedRuns)}</td>
+                <td className="num">{formatCount(d.tokens)}</td>
+                <td className="num">
                   {d.cacheShare === null ? noValue : formatShare(d.cacheShare)}
                 </td>
-                <td className="num" dir="ltr">
+                <td className="num">
                   {markEstimate(formatDayCost(d.costUsd), d.costEstimated)}
                 </td>
               </tr>

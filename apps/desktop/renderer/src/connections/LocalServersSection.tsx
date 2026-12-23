@@ -237,7 +237,7 @@ export function LocalServersSection({ bridge }: { bridge: MajarraBridge }) {
                   <span className="connection-name">
                     <bdi>{s.name}</bdi>
                   </span>
-                  <code className="connection-url" dir="ltr">
+                  <code className="connection-url">
                     {s.commandLine}
                   </code>
                   <span className="sand small">{s.cwd === null ? t('localFolderHome') : fillTemplate(t('localFolder'), { folder: s.cwd })}</span>
@@ -250,7 +250,7 @@ export function LocalServersSection({ bridge }: { bridge: MajarraBridge }) {
                   <div className="connection-words" aria-describedby={ids.pasteHint}>
                     {s.envNames.map((e) => (
                       <div key={e.name} className="phone-topic-row">
-                        <span dir="ltr">{fillTemplate(t(e.saved ? 'localEnvSaved' : 'localEnvMissing'), { name: e.name })}</span>
+                        <span>{fillTemplate(t(e.saved ? 'localEnvSaved' : 'localEnvMissing'), { name: e.name })}</span>
                         <button
                           type="button"
                           className="btn btn-ghost"
@@ -345,7 +345,6 @@ export function LocalServersSection({ bridge }: { bridge: MajarraBridge }) {
             <input
               id={ids.command}
               className="connections-input"
-              dir="ltr"
               autoComplete="off"
               spellCheck={false}
               maxLength={LOCAL_MCP_COMMAND_MAX}
@@ -364,7 +363,6 @@ export function LocalServersSection({ bridge }: { bridge: MajarraBridge }) {
             <textarea
               id={ids.args}
               className="connections-input"
-              dir="ltr"
               rows={3}
               autoComplete="off"
               spellCheck={false}
@@ -382,7 +380,6 @@ export function LocalServersSection({ bridge }: { bridge: MajarraBridge }) {
             <input
               id={ids.env}
               className="connections-input"
-              dir="ltr"
               autoComplete="off"
               spellCheck={false}
               aria-describedby={ids.envHint}
@@ -399,7 +396,6 @@ export function LocalServersSection({ bridge }: { bridge: MajarraBridge }) {
             <input
               id={ids.cwd}
               className="connections-input"
-              dir="ltr"
               autoComplete="off"
               spellCheck={false}
               maxLength={LOCAL_MCP_CWD_MAX}
@@ -440,7 +436,7 @@ export function LocalServersSection({ bridge }: { bridge: MajarraBridge }) {
             {t('localConfirmTitle')}
           </h4>
           <p className="sand small">{t('localConfirmIntro')}</p>
-          <code className="connection-url" dir="ltr">
+          <code className="connection-url">
             {preview.commandLine}
           </code>
           <p className="sand small">

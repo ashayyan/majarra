@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type { BrowserAction, BrowserActProblem, BrowserView, MajarraBridge } from '../bridge';
-import { useLocale, useT, type MessageKey } from '../i18n';
+import { useT, type MessageKey } from '../i18n';
 import { actInBrowser, clearBrowser, getBrowser, handBack, placeBrowser, takeControl, toPlace, type BrowserResult } from './api';
 import './botBrowser.css';
 
@@ -61,7 +61,6 @@ export function BrowserPanel({ bridge, botId = null }: { bridge: MajarraBridge |
 
 function BotBrowserPanel({ bridge, botId }: { bridge: MajarraBridge | null; botId: string | null }) {
   const t = useT();
-  const rtl = useLocale() === 'ar';
   const [view, setView] = useState<BrowserView | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<MessageKey | null>(null);
@@ -208,7 +207,7 @@ function BotBrowserPanel({ bridge, botId }: { bridge: MajarraBridge | null; botI
 
       <form className="bb-bar" onSubmit={(e) => void go(e)}>
         <button type="button" aria-label={t('botBrowserBack')} disabled={!person || busy || !view.canGoBack} onClick={() => void act('back')}>
-          {rtl ? '→' : '←'}
+          ←
         </button>
         <button
           type="button"
@@ -216,14 +215,13 @@ function BotBrowserPanel({ bridge, botId }: { bridge: MajarraBridge | null; botI
           disabled={!person || busy || !view.canGoForward}
           onClick={() => void act('forward')}
         >
-          {rtl ? '←' : '→'}
+          →
         </button>
         <button type="button" aria-label={t('botBrowserReload')} disabled={!person || busy} onClick={() => void act('reload')}>
           ↻
         </button>
         <input
           className="bb-url"
-          dir="ltr"
           aria-label={t('botBrowserAddress')}
           value={draft ?? view.url}
           readOnly={!person}

@@ -6,7 +6,6 @@ import {
   VOICE_TEXT_MAX,
   type VoiceDownload,
   type VoiceErrorCode,
-  type VoiceLanguage,
   type VoiceModelId,
   type VoiceSetting,
   type VoiceStatus,
@@ -46,7 +45,7 @@ export interface VoiceModelPaths {
 }
 
 /** Loads a model. Null where the speech engine is not shipped for this PC or failed to load. */
-export type TranscriberFactory = (model: VoiceModel, paths: VoiceModelPaths, language: VoiceLanguage) => Promise<Transcriber>;
+export type TranscriberFactory = (model: VoiceModel, paths: VoiceModelPaths) => Promise<Transcriber>;
 
 export interface VoiceSettingsStore {
   get(): VoiceSetting;
@@ -70,13 +69,13 @@ interface RunningDownload {
 }
 
 /** sherpa-onnx's recognizer config for a model, from the paths of its files. */
-export function recognizerConfig(model: VoiceModel, paths: VoiceModelPaths, language: VoiceLanguage, threads: number) {
+export function recognizerConfig(model: VoiceModel, paths: VoiceModelPaths, threads: number) {
   const common = { tokens: paths.tokens, numThreads: threads, provider: 'cpu', debug: 0 };
   const modelConfig =
     model.kind === 'whisper'
-      ? // An empty language lets Whisper detect it, so mixed Arabic and English works.
+      ? // An empty language lets Whisper detect it.
         { ...common, whisper: { encoder: paths.encoder, decoder: paths.decoder, language: '', task: 'transcribe' } }
-      : { ...common, cohereTranscribe: { encoder: paths.encoder, decoder: paths.decoder, language, usePunct: 1, useItn: 1 } };
+      : { ...common, cohereTranscribe: { encoder: paths.encoder, decoder: paths.decoder, language: 'en', usePunct: 1, useItn: 1 } };
   return { featConfig: { sampleRate: VOICE_SAMPLE_RATE, featureDim: 80 }, modelConfig, decodingMethod: 'greedy_search' };
 }
 
@@ -88,7 +87,7 @@ export class VoiceService {
   readonly #models: readonly VoiceModel[];
   #download: RunningDownload | null = null;
   #failed: VoiceDownload | null = null;
-  #loaded: { key: string; transcriber: Promise<Transcriber> } | null = null;
+  #loaded: { model: VoiceModelId; transcriber: Promise<Transcriber> } | null = null;
   #lastReady = false;
 
   constructor(options: VoiceServiceOptions) {
@@ -107,7 +106,6 @@ export class VoiceService {
         bytes: downloadBytes(m),
         available: isPinned(m),
         installed: this.#download?.model === m.id ? false : await this.#store.installed(m),
-        needsLanguage: m.needsLanguage,
       })),
     );
     const chosen = models.find((m) => m.id === setting.model);
@@ -133,7 +131,7 @@ export class VoiceService {
   async set(setting: VoiceSetting): Promise<VoiceStatus> {
     const before = this.#settings.get();
     this.#settings.set(setting);
-    if (!setting.on || before.model !== setting.model || before.language !== setting.language) this.#unload();
+    if (!setting.on || before.model !== setting.model) this.#unload();
     return this.status();
   }
 
@@ -142,7 +140,7 @@ export class VoiceService {
     if (!isPinned(model)) throw new VoiceError('VOICE_NOT_AVAILABLE');
     if (this.#download !== null) throw new VoiceError('VOICE_BUSY');
     if (await this.#store.installed(model)) return this.status();
-    if (this.#loaded?.key.startsWith(`${id}:`)) this.#unload();
+    if (this.#loaded?.model === id) this.#unload();
     const controller = new AbortController();
     const running: RunningDownload = {
       model: id,
@@ -195,7 +193,7 @@ export class VoiceService {
   async remove(id: VoiceModelId): Promise<VoiceStatus> {
     const model = this.#model(id);
     if (this.#download?.model === id) throw new VoiceError('VOICE_BUSY');
-    if (this.#loaded?.key.startsWith(`${id}:`)) this.#unload();
+    if (this.#loaded?.model === id) this.#unload();
     await this.#store.remove(model);
     this.#log({ event: 'voice-model-removed', model: id });
     return this.status();
@@ -205,7 +203,7 @@ export class VoiceService {
     if (samples.length < VOICE_MIN_SAMPLES || samples.length > VOICE_MAX_SAMPLES) throw new VoiceError('VOICE_FAILED');
     const status = await this.status();
     if (!status.ready || this.#engine === null) throw new VoiceError('VOICE_NOT_READY');
-    const { model: id, language } = status.setting;
+    const { model: id } = status.setting;
     const model = this.#model(id);
     const seconds = Math.round((samples.length / VOICE_SAMPLE_RATE) * 10) / 10;
     // A copy with any NaN or infinity zeroed and loud samples clipped; the caller's array is untouched.
@@ -215,7 +213,7 @@ export class VoiceService {
       clean[i] = Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0;
     }
     try {
-      const transcriber = await this.#transcriber(model, language);
+      const transcriber = await this.#transcriber(model);
       const text = (await transcriber.transcribe(clean)).trim().slice(0, VOICE_TEXT_MAX);
       this.#log({ event: 'voice-transcribed', model: id, seconds });
       return { text };
@@ -239,16 +237,15 @@ export class VoiceService {
     return model;
   }
 
-  #transcriber(model: VoiceModel, language: VoiceLanguage): Promise<Transcriber> {
-    const key = `${model.id}:${model.needsLanguage ? language : '-'}`;
-    if (this.#loaded?.key === key) return this.#loaded.transcriber;
+  #transcriber(model: VoiceModel): Promise<Transcriber> {
+    if (this.#loaded?.model === model.id) return this.#loaded.transcriber;
     this.#unload();
     const engine = this.#engine;
     if (engine === null) return Promise.reject(new VoiceError('VOICE_NOT_READY'));
     const dir = this.#store.dir(model);
     const pathOf = (role: string) => path.join(dir, model.files.find((f) => f.role === role)?.name ?? '');
-    const transcriber = engine(model, { encoder: pathOf('encoder'), decoder: pathOf('decoder'), tokens: pathOf('tokens') }, language);
-    this.#loaded = { key, transcriber };
+    const transcriber = engine(model, { encoder: pathOf('encoder'), decoder: pathOf('decoder'), tokens: pathOf('tokens') });
+    this.#loaded = { model: model.id, transcriber };
     return transcriber;
   }
 

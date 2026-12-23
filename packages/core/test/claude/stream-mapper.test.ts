@@ -29,7 +29,7 @@ describe('ClaudeStreamMapper on recorded Claude Code 2.1.337 streams', () => {
   it('plain: text, then exact usage from the result line, then completed', () => {
     const { events } = mapAll(fixture('plain.jsonl'));
     expect(events).toEqual([
-      { type: 'text_delta', text: 'مرحبا، hello from Majarra' },
+      { type: 'text_delta', text: 'Hi there, hello from Majarra' },
       {
         type: 'usage',
         inputTokens: 2,
@@ -159,7 +159,7 @@ describe('ClaudeStreamMapper on recorded Claude Code 2.1.337 streams', () => {
   });
 
   it('splits text longer than the schema limit into several deltas', () => {
-    const text = 'م'.repeat(64_000 * 2 + 10);
+    const text = 'é'.repeat(64_000 * 2 + 10);
     const line = JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text }] } });
     const { events } = mapAll([line]);
     expect(events).toHaveLength(3);
@@ -213,7 +213,7 @@ describe('ClaudeStreamMapper with --include-partial-messages (P1.5-B2)', () => {
 
   it('joined deltas equal the final text exactly once: the assistant line repeats nothing', () => {
     const { events, results } = mapAll(lines);
-    expect(texts(events).join('')).toBe('سأقرأ الملف أولاً.' + 'الملف يقول: majarra notes');
+    expect(texts(events).join('')).toBe('I will read the file first.' + 'The file says: majarra notes');
     lines.forEach((l, i) => {
       if ((JSON.parse(l) as { type: string }).type === 'assistant') {
         expect(results[i]?.events.some((e) => e.type === 'text_delta')).toBe(false);
@@ -263,7 +263,7 @@ describe('ClaudeStreamMapper with --include-partial-messages (P1.5-B2)', () => {
   });
 
   it('splits a delta longer than the schema limit into several text_delta events', () => {
-    const text = 'م'.repeat(64_000 + 5);
+    const text = 'é'.repeat(64_000 + 5);
     const { events } = mapAll([
       streamEvent({ type: 'message_start', message: { id: 'm1' } }),
       textDelta(text),

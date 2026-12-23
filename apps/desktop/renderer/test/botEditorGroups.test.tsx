@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { I18nProvider } from '../src/i18n';
 import { BotEditor } from '../src/bots/BotEditor';
 import { createMockBridge, SAMPLE_BOTS } from '../src/mockBridge';
 import en from '../src/i18n/en.json';
@@ -10,9 +9,7 @@ import en from '../src/i18n/en.json';
 function open() {
   const bridge = createMockBridge();
   render(
-    <I18nProvider locale="en">
-      <BotEditor bridge={bridge} bots={SAMPLE_BOTS} bot={null} onClose={vi.fn()} onDone={vi.fn()} />
-    </I18nProvider>,
+    <BotEditor bridge={bridge} bots={SAMPLE_BOTS} bot={null} onClose={vi.fn()} onDone={vi.fn()} />,
   );
   return screen.getByRole('dialog');
 }

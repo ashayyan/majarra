@@ -13,7 +13,6 @@ import {
   chatConnected,
   connectedOfferSources,
   notesConnected,
-  offerAlert,
   openOfferSeen,
   rangeArgs,
   startOffers,
@@ -106,20 +105,22 @@ describe('remembered offers and the loop (P12-G1)', () => {
     expect(JSON.parse(readFileSync(path.join(dir, 'settings.json'), 'utf8')).offers).toEqual({ seen: ['mail:t1'] });
   });
 
-  it('tells each new offer once, in the UI language', async () => {
+  it('tells each new offer once', async () => {
     const offer: Offer = { key: 'mail:t1', source: 'mail', title: 'Report due by Thursday', at: null };
     const look = vi.fn().mockResolvedValueOnce([offer]).mockResolvedValueOnce([]);
     const notify = vi.fn();
-    const run = startOffers({ foresight: { look }, notify, focus: () => {}, locale: () => 'ar', setInterval: () => ({}) });
+    const run = startOffers({ foresight: { look }, notify, focus: () => {}, setInterval: () => ({}) });
     await run();
     await run();
     expect(notify).toHaveBeenCalledTimes(1);
-    expect(notify.mock.calls[0]?.[0]).toEqual(offerAlert(offer, 'ar'));
-    expect(offerAlert(offer, 'en').body).toBe('This mail names a deadline. Open Majarra if you want help with it.');
+    expect(notify.mock.calls[0]?.[0]).toEqual({
+      title: 'Report due by Thursday',
+      body: 'This mail names a deadline. Open Majarra if you want help with it.',
+    });
   });
 
   it('a failed look throws nothing', async () => {
-    const run = startOffers({ foresight: { look: async () => Promise.reject(new Error('x')) }, notify: vi.fn(), focus: () => {}, locale: () => 'en', setInterval: () => ({}) });
+    const run = startOffers({ foresight: { look: async () => Promise.reject(new Error('x')) }, notify: vi.fn(), focus: () => {}, setInterval: () => ({}) });
     await expect(run()).resolves.toBeUndefined();
   });
 });

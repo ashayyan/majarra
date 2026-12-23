@@ -22,7 +22,7 @@ beforeEach(() => {
   runMigrations(db);
   const bots = new BotStore(db);
   a = bots.create({ name: 'Researcher', avatar: 'oasis' }).id;
-  b = bots.create({ name: 'الكاتب', avatar: 'sky' }).id;
+  b = bots.create({ name: 'Writer', avatar: 'sky' }).id;
   const roomId = new RoomStore(db).create({ name: 'R', memberIds: [a, b] }).id;
   threadId = new ThreadStore(db).create({ title: 't', roomId }).id;
   seq = 0;
@@ -63,7 +63,7 @@ describe('RoomConversation (member view)', () => {
     expect(view.memberMessages(threadId, a, null).map((m) => [m.role, m.speaker, m.text])).toEqual([
       ['user', undefined, 'hi'],
       ['assistant', undefined, 'from A'],
-      ['assistant', 'الكاتب', 'from B'],
+      ['assistant', 'Writer', 'from B'],
     ]);
     expect(view.memberMessages(threadId, b, 'm0001').map((m) => m.speaker)).toEqual(['Researcher', undefined]);
   });
@@ -77,7 +77,7 @@ describe('ContextBudgeter per-member compaction (P2-B2)', () => {
     if (!plan) throw new Error('expected a plan');
     expect(plan.scopeKey).toBe(a);
     const request = budgeter.summaryRequest(plan);
-    expect(request.prompt).toContain('"speaker":"الكاتب"');
+    expect(request.prompt).toContain('"speaker":"Writer"');
     expect(request.prompt).not.toContain('"speaker":"Researcher"');
     expect(budgeter.applySummary(plan, 'SUMMARY:\nResearcher view.')).toBe(true);
 
@@ -103,7 +103,7 @@ describe('ContextBudgeter per-member compaction (P2-B2)', () => {
     const build = budgeter.recoveryPrompt({ threadId, currentMessageId: current, history: [], botId: a });
     const prompt = build('@Researcher and now?');
     expect(prompt).toContain('Researcher view.');
-    expect(prompt).toContain('"speaker":"الكاتب"');
+    expect(prompt).toContain('"speaker":"Writer"');
     expect(prompt).toContain(`writer answer 11`);
     expect(prompt).not.toContain(`question 0 `);
     expect(prompt.split('@Researcher and now?')).toHaveLength(2);
@@ -155,7 +155,7 @@ describe('summary jobs per member (P2-B2)', () => {
       background,
       roomFor: (id) => rooms.routing(id),
     });
-    await orch.send({ threadId, text: '@الكاتب @Researcher hi' }).done;
+    await orch.send({ threadId, text: '@Writer @Researcher hi' }).done;
     const plain = new ThreadStore(db).create({ title: 'p' }).id;
     await orch.send({ threadId: plain, text: 'hi' }).done;
     expect(completed.map((c) => c.botId)).toEqual([b, a, undefined]);

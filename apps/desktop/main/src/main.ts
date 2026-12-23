@@ -58,7 +58,6 @@ import {
   QueuedMessages,
   SecretStore,
   SlackBridge,
-  TELEGRAM_WORDS,
   TelegramBridge,
   telegramChat,
   ConnectionStore,
@@ -228,7 +227,7 @@ import {
   systemLoginDeps,
   writeHandoverFile,
 } from './accounts.js';
-import { trayStrings } from './tray-strings.js';
+import { TRAY_WORDS } from './tray-strings.js';
 import { createPdfPrinter, PRINT_PARTITION, type PrintSession, type PrintWindow } from './pdf-printer.js';
 import { createOtlpUsageHandler, createUsageNotifier } from './usage.js';
 import { NotFoundError, createIpcDispatcher, registerIpcHandlers } from './ipc-router.js';
@@ -238,7 +237,6 @@ import {
   rendererEntryExists,
   rendererResponse,
 } from './load-failure.js';
-import { openLocaleSettings, type LocaleSettings } from './locale.js';
 import { openOnboardingSettings } from './onboarding.js';
 import { openAutoReviewSettings, openYesRulesSettings } from './yes-rules.js';
 import { openAllowRules } from './allow-rules.js';
@@ -256,7 +254,7 @@ import {
   type SherpaModule,
 } from './voice.js';
 import { openLearnedSites } from './site-blocks.js';
-import { startupStrings } from './startup-strings.js';
+import { STARTUP_STRINGS } from './startup-strings.js';
 import { createStartupMarks } from './startup-marks.js';
 import { createSafeStorageCipher } from './safe-storage-cipher.js';
 import { createChatTools, FileViewService, FrameStore } from './composer.js';
@@ -290,8 +288,8 @@ function rendererDir(): string {
 /** The composer's frames (2026-12-19): a bot's sandboxed HTML visual and the viewer's PDFs. */
 const frames = new FrameStore();
 
-function serveRenderer(root: string, log: Logger, locale: LocaleSettings): void {
-  protocol.handle(APP_SCHEME, (request) => frames.response(request.url) ?? rendererResponse(root, request.url, { log, locale: () => uiLocale(locale) }));
+function serveRenderer(root: string, log: Logger): void {
+  protocol.handle(APP_SCHEME, (request) => frames.response(request.url) ?? rendererResponse(root, request.url, { log }));
 }
 
 /** The sessions of the bots' browsers, the shared one and each bot's own. */
@@ -346,21 +344,6 @@ function isTrustedSender(event: IpcMainInvokeEvent): boolean {
   return frame !== null && frame.parent === null && isAllowedNavigation(frame.url);
 }
 
-/** The UI language for words main shows itself (dialogs, the error page); Arabic if it cannot tell. */
-/** Model teams: each named role in the UI language, for its chat's title. */
-const TEAM_ROLE_NAMES = {
-  ar: { planner: 'المخطِّط', builder: 'المنفِّذ', reviewer: 'المراجِع', researcher: 'الباحث' },
-  en: { planner: 'Planner', builder: 'Builder', reviewer: 'Reviewer', researcher: 'Researcher' },
-} as const;
-
-function uiLocale(locale: LocaleSettings): 'ar' | 'en' {
-  try {
-    return locale.get();
-  } catch {
-    return 'ar';
-  }
-}
-
 /** Majarra's own window. The ask bar (P12-B1) is a second window, so code that means this one asks for it by name. */
 let mainWindow: BrowserWindow | null = null;
 /** The ask bar's window, once made: with the main window, the only ones voice input may use. */
@@ -374,10 +357,10 @@ function speechEngine(log: Logger): TranscriberFactory | null {
   const base = sherpaBase(app.isPackaged, process.resourcesPath, app.getAppPath());
   if (!existsSync(path.join(path.dirname(base), 'node_modules', 'sherpa-onnx-node'))) return null;
   let sherpa: SherpaModule | null = null;
-  return async (model, paths, language) => {
+  return async (model, paths) => {
     sherpa ??= loadSherpa(base, log);
     if (sherpa === null) throw new Error('engine');
-    return sherpaTranscriber(sherpa)(model, paths, language);
+    return sherpaTranscriber(sherpa)(model, paths);
   };
 }
 
@@ -418,7 +401,6 @@ function windowIcon(): { icon?: NativeImage } {
 async function createMainWindow(
   root: string,
   log: Logger,
-  locale: LocaleSettings,
   options: { show: boolean; background: BackgroundMode },
 ): Promise<void> {
   const win = new BrowserWindow({
@@ -461,8 +443,7 @@ async function createMainWindow(
     log,
     showErrorPage,
     showFallback: () => {
-      const words = startupStrings(uiLocale(locale));
-      dialog.showErrorBox(words.title, words.uiFailed);
+      dialog.showErrorBox(STARTUP_STRINGS.title, STARTUP_STRINGS.uiFailed);
       app.quit();
     },
   });
@@ -522,7 +503,7 @@ if (!app.requestSingleInstanceLock()) {
     // P12-I5: E2E builds never touch the OS's link handlers; the spec pushes links itself.
     if (!__MAJARRA_E2E__) registerDeepLinkScheme(log);
     const root = rendererDir();
-    // P5-F2: the first-run welcome's state, next to the language in settings.json.
+    // P5-F2: the first-run welcome's state, in settings.json.
     const onboarding = openOnboardingSettings(app.getPath('userData'));
     // P12-L1: which actions need a yes; spend and passwords always ask.
     const yesRules = openYesRulesSettings(app.getPath('userData'));
@@ -533,14 +514,11 @@ if (!app.requestSingleInstanceLock()) {
     // P12-H5: whether bots may bring each other in by @mention. Read on every room message.
     const botToBot = openBotToBotSettings(app.getPath('userData'));
     const notifications = openNotificationSettings(app.getPath('userData'));
-    // D21: first run follows the Windows display language; the in-app switch is saved. Native
-    // dialogs and the load error page use it too (P1.5-F3 follow-up).
-    const locale = openLocaleSettings(app.getPath('userData'), () => app.getPreferredSystemLanguages());
     const network = loadNetworkSettings(app.getPath('userData'), (reason) => log({ event: 'network-rules-skipped', reason }));
     // P12-B3: voice input. Off until turned on; models are downloaded only on the person's yes and
     // checked against pinned hashes. Speech is turned into text on this PC and never sent anywhere.
     const voice = new VoiceService({
-      settings: openVoiceSettings(app.getPath('userData'), () => uiLocale(locale)),
+      settings: openVoiceSettings(app.getPath('userData')),
       store: new VoiceModelStore({ root: path.join(app.getPath('userData'), 'voice-models'), fetch: globalThis.fetch }),
       engine: speechEngine(log),
       log,
@@ -555,14 +533,13 @@ if (!app.requestSingleInstanceLock()) {
       readyNow: () => voice.readyNow(),
       isOwnPage: isAllowedNavigation,
     });
-    serveRenderer(root, log, locale);
+    serveRenderer(root, log);
     let store: AppStore;
     try {
       store = openAppStore(app.getPath('userData'), { redactor });
     } catch {
       // Never start on an empty or half-migrated database: stop and say so.
-      const words = startupStrings(uiLocale(locale));
-      dialog.showErrorBox(words.title, words.databaseFailed);
+      dialog.showErrorBox(STARTUP_STRINGS.title, STARTUP_STRINGS.databaseFailed);
       app.exit(1);
       return;
     }
@@ -669,8 +646,8 @@ if (!app.requestSingleInstanceLock()) {
         onDrop: (issues) => log({ event: 'audit-appended-dropped', issues }),
       }),
     });
-    // P2-B6: a fresh database gets the starter team, named in the UI language. Once, ever.
-    seedStarterTeam(store, locale.get(), log);
+    // P2-B6: a fresh database gets the starter team. Once, ever.
+    seedStarterTeam(store, log);
     // Shipped builds run the user's own Claude Code (P1-B6b); E2E builds keep the scripted
     // FakeEngine. Either way every approval passes the PolicyEngine inside the orchestrator (P1-B6).
     // P11-B9: Majarra's own browser, shown in the window where the renderer places it.
@@ -958,8 +935,6 @@ if (!app.requestSingleInstanceLock()) {
       bots: store.bots,
       pipeline,
       book: priceBook,
-      // Chat titles name each role in the person's language.
-      roleName: (kind) => TEAM_ROLE_NAMES[uiLocale(locale)][kind],
     });
     const teams = {
       list: () => modelTeams.list(),
@@ -1339,7 +1314,6 @@ if (!app.requestSingleInstanceLock()) {
       forecast: (routineId) => routineForecaster.forecast(routineId),
       notify: showAlert('jobs'),
       focus: focusWindow,
-      locale: () => uiLocale(locale),
       days: new FairUseNoticeDays({ db: store.db }),
     });
     // P5-B1: routines fire through the orchestrator like a person's message. The PC must be on
@@ -1386,7 +1360,6 @@ if (!app.requestSingleInstanceLock()) {
     const phone = createPhone({
       settings: openPhoneSettings(app.getPath('userData'), () => newPhoneTopic()),
       send: (target, push) => sendPhonePush(target, push),
-      locale: () => uiLocale(locale),
       // P12-G3: a decision with an answer ready can be answered from the phone. The button posts a
       // one-use token to the answers topic; only a token handed out for that same question counts.
       answers: new PhoneAnswers(),
@@ -1442,14 +1415,12 @@ if (!app.requestSingleInstanceLock()) {
         return new Tray(icon);
       },
       buildMenu: (items) => Menu.buildFromTemplate(items),
-      words: () => trayStrings(uiLocale(locale)),
       activity: () => ({ chats: orchestrator.busyThreadCount, routines: scheduler.activeCount }),
       routines: routinePause,
       showWindow: focusWindow,
       quit: () => app.quit(),
       onFirstHide: () => {
-        const words = trayStrings(uiLocale(locale));
-        if (!inQuietHours(notifications.get().quiet, new Date())) showNote({ title: words.hiddenTitle, body: words.hiddenBody }, focusWindow);
+        if (!inQuietHours(notifications.get().quiet, new Date())) showNote({ title: TRAY_WORDS.hiddenTitle, body: TRAY_WORDS.hiddenBody }, focusWindow);
       },
       onChange: () => dueWake.check(),
       log: (entry) => log({ ...entry }),
@@ -1471,7 +1442,6 @@ if (!app.requestSingleInstanceLock()) {
       notify: showAlert('jobs'),
       isFocused: () => BrowserWindow.getFocusedWindow() !== null,
       focus: focusWindow,
-      locale: () => uiLocale(locale),
       toPhone: (job) => phone.alert(job),
     });
     // P12-D1: named queues a step may wait on, only when inbound.json sets them up.
@@ -1522,7 +1492,6 @@ if (!app.requestSingleInstanceLock()) {
       due: () => followUps.due(),
       notify: showAlert('followUps'),
       focus: focusWindow,
-      locale: () => uiLocale(locale),
       toPhone: (alert) => phone.notice(alert),
       setInterval: loopInterval,
     });
@@ -1540,7 +1509,6 @@ if (!app.requestSingleInstanceLock()) {
       foresight,
       notify: showAlert('offers'),
       focus: focusWindow,
-      locale: () => uiLocale(locale),
       setInterval: loopInterval,
     })();
     // P12-G4: the morning brief, off until the person turns it on. Made in main without a model.
@@ -1568,7 +1536,6 @@ if (!app.requestSingleInstanceLock()) {
         focusWindow();
         deepLinks.receive({ kind: 'brief' });
       },
-      locale: () => uiLocale(locale),
       toPhone: (alert) => phone.notice(alert),
       setInterval: loopInterval,
     });
@@ -1599,7 +1566,6 @@ if (!app.requestSingleInstanceLock()) {
         return win && !win.isDestroyed() ? dialog.showSaveDialog(win, options) : dialog.showSaveDialog(options);
       },
       defaultDir: () => app.getPath('documents'),
-      locale: () => uiLocale(locale),
     });
     const remember = (id: string, source: { path: string } | { name: string; bytes: Uint8Array }) => fileView.remember(id, source);
     const attachDrop = createDropAttacher({ store: attachmentStore, thumbnail: attachThumbnail, remember });
@@ -1614,7 +1580,6 @@ if (!app.requestSingleInstanceLock()) {
         fileSize: async (filePath) => (await stat(filePath)).size,
         readFile: (filePath) => readFile(filePath),
         store: attachmentStore,
-        locale: () => uiLocale(locale),
         defaultDir: () => app.getPath('documents'),
         remember,
       });
@@ -1726,7 +1691,6 @@ if (!app.requestSingleInstanceLock()) {
     // Settings count; each message starts or continues a chat with the chosen bot or room as an
     // unattended run, so sends, payments, deletes and posts wait for the person's yes here. The
     // answer goes back to that chat only. The token lives in the vault, never in a log.
-    const telegramWords = () => TELEGRAM_WORDS[uiLocale(locale)];
     const telegram = createTelegram({
       dataDir: app.getPath('userData'),
       vault: () => secrets,
@@ -1740,13 +1704,11 @@ if (!app.requestSingleInstanceLock()) {
           isPaired: gate.isPaired,
           pairing: gate.pairing,
           onPaired: gate.onPaired,
-          words: telegramWords,
           chat: telegramChat({
             route,
             threads: store.threads,
             send: (input) => orchestrator.send(input),
             botName: (botId) => store.bots.get(botId)?.name ?? null,
-            words: telegramWords,
             title: askBarTitle,
           }),
           fetch: (url, init) => fetch(url, init),
@@ -1786,7 +1748,6 @@ if (!app.requestSingleInstanceLock()) {
             settings: updateSettings,
             currentVersion: app.getVersion(),
             notify: updateNotify,
-            locale: () => uiLocale(locale),
             log: (entry) => log({ ...entry }),
             // Keep working in the background hides the window on close; an update must really quit.
             beforeRestart: () => backgroundMode.markQuitting(),
@@ -1797,7 +1758,6 @@ if (!app.requestSingleInstanceLock()) {
             fetch: (url, init) => fetch(url, init),
             openExternal: (url) => shell.openExternal(url),
             notify: updateNotify,
-            locale: () => uiLocale(locale),
             log: (entry) => log({ ...entry }),
           });
     updates.onChange(createUpdatesChangedSender(windows, { onDrop: (issues) => log({ event: 'updates-changed-dropped', issues }) }));
@@ -1872,7 +1832,6 @@ if (!app.requestSingleInstanceLock()) {
           detectEngine: () => detectInstalledClaude(),
           // P3-B6: OpenCode is offered in the bot editor only once it is found on PATH (file checks only).
           installedEngines: () => installedAcpEngines(systemResolveDeps()),
-          locale,
           onboarding,
           yesRules,
           autoReview,
@@ -1896,7 +1855,6 @@ if (!app.requestSingleInstanceLock()) {
                 const win = getMainWindow();
                 return win && !win.isDestroyed() ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options);
               },
-              locale: () => uiLocale(locale),
             }),
             log: (entry) => log({ ...entry }),
           }),
@@ -1917,7 +1875,6 @@ if (!app.requestSingleInstanceLock()) {
               const win = getMainWindow();
               return win && !win.isDestroyed() ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options);
             },
-            locale: () => uiLocale(locale),
             defaultDir: () => app.getPath('documents'),
             log,
           }),
@@ -1930,7 +1887,6 @@ if (!app.requestSingleInstanceLock()) {
                 const win = getMainWindow();
                 return win && !win.isDestroyed() ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options);
               },
-              locale: () => uiLocale(locale),
             }),
             // Skills pop-up: one SKILL.md or a skill folder, picked in main's own dialog.
             pickSkillSource: createSkillSourcePicker({
@@ -1938,7 +1894,6 @@ if (!app.requestSingleInstanceLock()) {
                 const win = getMainWindow();
                 return win && !win.isDestroyed() ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options);
               },
-              locale: () => uiLocale(locale),
             }),
             // P8-B4: suggests archiving skills unused for 30 days; never one a routine names.
             curator: new SkillCurator({
@@ -1992,7 +1947,6 @@ if (!app.requestSingleInstanceLock()) {
               return win ? dialog.showSaveDialog(win, options) : dialog.showSaveDialog(options);
             },
             writeFile: (filePath, contents) => writeFile(filePath, contents, 'utf8'),
-            locale: () => uiLocale(locale),
             defaultDir: () => app.getPath('documents'),
           }),
           // P12-M2: memory from another assistant, through main's own open dialog.
@@ -2005,7 +1959,6 @@ if (!app.requestSingleInstanceLock()) {
             },
             fileSize: async (filePath) => (await stat(filePath)).size,
             readFile: (filePath) => readFile(filePath, 'utf8'),
-            locale: () => uiLocale(locale),
             defaultDir: () => app.getPath('downloads'),
           }),
           // P12-O3: files attached to a message, through main's own open dialog; only text is kept.
@@ -2131,7 +2084,7 @@ if (!app.requestSingleInstanceLock()) {
       openedAtLogin: () => app.getLoginItemSettings().wasOpenedAtLogin,
     });
     startupMarks.mark('services');
-    await createMainWindow(root, log, locale, { show: !startHidden, background: backgroundMode });
+    await createMainWindow(root, log, { show: !startHidden, background: backgroundMode });
   });
 
   app.on('window-all-closed', () => app.quit());

@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { compareCells, parseDelimited, serializeDelimited, sortRows, squared, toNumber } from '../src/fileview/csv';
 
 describe('CSV and TSV for the file viewer', () => {
-  it('reads quotes, commas, line breaks and Arabic text, and writes them back the same', () => {
-    const text = 'الاسم,"المدينة, البلد",note\r\n"سهيل ""النجم""",الرياض,"line one\r\nline two"\r\nB,,\r\n';
+  it('reads quotes, commas, line breaks and quoted quotes, and writes them back the same', () => {
+    const text = 'name,"city, country",note\r\n"Suhail ""the star""",Riyadh,"line one\r\nline two"\r\nB,,\r\n';
     const doc = parseDelimited(text);
     expect(doc.rows).toEqual([
-      ['الاسم', 'المدينة, البلد', 'note'],
-      ['سهيل "النجم"', 'الرياض', 'line one\r\nline two'],
+      ['name', 'city, country', 'note'],
+      ['Suhail "the star"', 'Riyadh', 'line one\r\nline two'],
       ['B', '', ''],
     ]);
     expect(doc.newline).toBe('\r\n');
@@ -27,7 +27,7 @@ describe('CSV and TSV for the file viewer', () => {
   });
 
   it('round-trips any rows it writes', () => {
-    const rows = [['a,b', 'c"d', ' lead'], ['مرحبا\nبكم', '', '٣']];
+    const rows = [['a,b', 'c"d', ' lead'], ['good\nmorning', '', '3']];
     const out = serializeDelimited({ rows, newline: '\n', trailingNewline: true });
     expect(parseDelimited(out).rows).toEqual(rows);
   });
@@ -39,10 +39,10 @@ describe('CSV and TSV for the file viewer', () => {
 
   it('sorts numbers as numbers, keeps the header first and empty cells last', () => {
     const rows = [['n'], ['10'], [''], ['9'], ['1,200']];
-    expect(sortRows(rows, 0, 'asc', 'en', true).map((r) => r[0])).toEqual(['n', '9', '10', '1,200', '']);
-    expect(sortRows(rows, 0, 'desc', 'en', true).map((r) => r[0])).toEqual(['n', '1,200', '10', '9', '']);
+    expect(sortRows(rows, 0, 'asc', true).map((r) => r[0])).toEqual(['n', '9', '10', '1,200', '']);
+    expect(sortRows(rows, 0, 'desc', true).map((r) => r[0])).toEqual(['n', '1,200', '10', '9', '']);
     expect(toNumber('4.5%')).toBe(4.5);
     expect(toNumber('abc')).toBeNull();
-    expect(compareCells('ب', 'أ', 'ar')).toBeGreaterThan(0);
+    expect(compareCells('b', 'a')).toBeGreaterThan(0);
   });
 });

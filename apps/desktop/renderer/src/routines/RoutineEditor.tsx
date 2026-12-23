@@ -17,7 +17,7 @@ import {
   type WorkWeek,
 } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
-import { useLocale, useT, type Locale, type MessageKey } from '../i18n';
+import { useT, type MessageKey } from '../i18n';
 import { SHORTCUTS } from '../keymap/keymap';
 import { Keys } from '../palette/CommandPalette';
 import { Constellation, Moon, Orbit, PixelIcon, Planet, Starfield, Suhail, useReducedMotion } from '../sprites';
@@ -70,7 +70,7 @@ export interface RoutineDraft {
 /**
  * What main is asked about the schedule (main is the only judge of one): the sentence to read, or a
  * schedule set directly in Advanced, or the stored one, to preview. Both answer the schedule, its
- * echo in both languages and its next times.
+ * echo and its next times.
  */
 export type ScheduleAsk =
   | { kind: 'sentence'; text: string; timezone: string; workWeek: WorkWeek }
@@ -133,10 +133,7 @@ const PROBLEM_TEXT: Readonly<Record<RoutineProblem, MessageKey>> = {
 };
 
 /** Sentences main reads, offered when one was not understood (and as the field's examples). */
-export const SCHEDULE_EXAMPLES: Readonly<Record<Locale, readonly string[]>> = {
-  ar: ['كل يوم الساعة 9 صباحًا', 'كل يوم عمل الساعة 7 مساءً', 'كل ساعتين'],
-  en: ['every day at 9am', 'every weekday at 7pm', 'every 2 hours'],
-};
+export const SCHEDULE_EXAMPLES = ['every day at 9am', 'every weekday at 7pm', 'every 2 hours'];
 
 const targetOf = (r: RoutineSummary | null): string | null =>
   r?.botId ? `bot:${r.botId}` : r?.roomId ? `room:${r.roomId}` : null;
@@ -287,13 +284,12 @@ const RUN_NOW_TEXT: Readonly<Record<string, MessageKey>> = {
  * Routine editor (P5-F4): a comet set on its orbit round a bot or a room. The bot and room
  * editors' sheet (the memory panel's modal from the inline-start side) with the routine on top:
  * its target in the middle of a dotted orbit, a gold comet going round, the name and when it runs.
- * Fields: name, target, the prompt, the schedule as one sentence read live by main (echo in the
- * UI language + the next 3 runs, or examples to pick), Advanced (cron or interval directly, time
+ * Fields: name, target, the prompt, the schedule as one sentence read live by main (its
+ * echo + the next 3 runs, or examples to pick), Advanced (cron or interval directly, time
  * zone, work week, catch-up, thread, daily cap), on/off, Run now, delete with a question first.
  */
 export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, onRan, now = Date.now, start }: RoutineEditorProps) {
   const t = useT();
-  const locale = useLocale();
   const still = useReducedMotion();
   const ids = {
     title: useId(),
@@ -583,7 +579,7 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
   const at = now();
   // The echo and the next times are main's answer for exactly this ask.
   const runs = parse.status === 'ok' ? parse.parsed.nextRuns : [];
-  const echo = parse.status === 'ok' ? parse.parsed.echo[locale] : null;
+  const echo = parse.status === 'ok' ? parse.parsed.echo : null;
   const reading = parse.status === 'pending';
   const describe = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(' ') || undefined;
 
@@ -666,7 +662,7 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
                   {shownName === '' ? t('routinePreviewUnnamed') : shownName}
                 </span>
                 <span className="routine-hero-when">
-                  {!draft.enabled ? t('routinePaused') : runs[0] !== undefined ? formatWhen(runs[0], locale, at) : t('routineNoTimeYet')}
+                  {!draft.enabled ? t('routinePaused') : runs[0] !== undefined ? formatWhen(runs[0], at) : t('routineNoTimeYet')}
                 </span>
               </span>
             </div>
@@ -703,7 +699,7 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
                 <p id={ids.nameHint} className="field-hint">
                   {t('routineNameHint')}
                 </p>
-                <span id={ids.nameCount} className="field-count num-small" dir="ltr">
+                <span id={ids.nameCount} className="field-count num-small">
                   {fillTemplate(t('fieldCount'), { count: String(draft.name.length), max: String(ROUTINE_NAME_MAX) })}
                 </span>
               </div>
@@ -784,13 +780,13 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
                 <p id={ids.promptHint} className="field-hint">
                   {t('routinePromptHint')}
                 </p>
-                <span id={ids.promptCount} className="field-count num-small" dir="ltr">
+                <span id={ids.promptCount} className="field-count num-small">
                   {fillTemplate(t('fieldCount'), { count: String(draft.prompt.length), max: String(ROUTINE_PROMPT_MAX) })}
                 </span>
               </div>
             </div>
 
-            {/* When: one sentence, read live by main and told back in the UI language. */}
+            {/* When: one sentence, read live by main and told back. */}
             <div className="bot-field routine-when">
               {draft.mode === 'sentence' ? (
                 <>
@@ -805,7 +801,7 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
                     spellCheck={false}
                     maxLength={SCHEDULE_TEXT_MAX}
                     value={draft.sentence}
-                    placeholder={SCHEDULE_EXAMPLES[locale][0]}
+                    placeholder={SCHEDULE_EXAMPLES[0]}
                     data-focus="sentence"
                     aria-invalid={scheduleError !== null || undefined}
                     aria-describedby={describe(scheduleError !== null && ids.scheduleError, ids.sentenceHint, ids.echo)}
@@ -832,7 +828,7 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
                   <p className="field-error">{scheduleError}</p>
                   {problems.schedule === 'scheduleNotUnderstood' && (
                     <div className="routine-examples" role="group" aria-label={t('routineExamplesLabel')}>
-                      {SCHEDULE_EXAMPLES[locale].map((example) => (
+                      {SCHEDULE_EXAMPLES.map((example) => (
                         <button key={example} type="button" className="btn btn-ghost btn-small routine-example" dir="auto" onClick={() => pickExample(example)}>
                           {example}
                         </button>
@@ -863,7 +859,7 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
                         {runs.map((run) => (
                           <li key={run} className="routine-next-item">
                             <span className="routine-next-dot" aria-hidden="true" />
-                            {formatWhen(run, locale, at)}
+                            {formatWhen(run, at)}
                           </li>
                         ))}
                       </ol>
@@ -964,8 +960,6 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
                       <input
                         id={ids.eventName}
                         className="bot-input routine-code"
-                        dir="ltr"
-                        lang="en"
                         autoComplete="off"
                         spellCheck={false}
                         maxLength={40}
@@ -988,8 +982,6 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
                       <input
                         id={ids.cron}
                         className="bot-input routine-code"
-                        dir="ltr"
-                        lang="en"
                         autoComplete="off"
                         spellCheck={false}
                         maxLength={100}
@@ -1035,7 +1027,6 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
                   <select
                     id={ids.zone}
                     className="bot-input routine-zone"
-                    dir="ltr"
                     value={draft.timezone}
                     onChange={(e) => change((d) => ({ ...d, timezone: e.target.value }))}
                   >
@@ -1116,7 +1107,7 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
                       <label htmlFor={ids.cap} className="field-label">
                         {t('botBudgetAmount')}
                       </label>
-                      <div className="bot-budget-row" dir="ltr">
+                      <div className="bot-budget-row">
                         <span className="bot-budget-unit" aria-hidden="true">
                           $
                         </span>

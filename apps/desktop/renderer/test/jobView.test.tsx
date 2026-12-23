@@ -2,14 +2,13 @@
  * P11-F1 job view: goal mode in the chat. The checklist live from job.updated, what proves each
  * item and the proof once done, the one open question with what the bot prepared, answered with
  * Continue (a cap block takes a new budget or none), Stop, the start form, and main's refusals in
- * plain words. English and Arabic; copy is read from the catalogues.
+ * plain words. Copy is read from the catalogue.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { JobItemView, JobView, MajarraBridge, ThreadSummary } from '../src/bridge';
 import { ChatView } from '../src/chat/ChatView';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { fillTemplate, formatUsd } from '../src/galaxy/model';
 import { answerJob, cancelJob, getJob, getSiteWarnings, readJobView, startJob } from '../src/jobs/api';
 import { jobRate, jobUsageText, problemKey, readBudget } from '../src/jobs/JobPanel';
@@ -18,7 +17,6 @@ import { formatRate } from '../src/chat/speed';
 import { formatCount } from '../src/usage/format';
 import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
 import { chatMenuItem, pickChatMenu } from './chatMenuPick';
-import ar from '../src/i18n/ar.json';
 import en from '../src/i18n/en.json';
 
 const THREAD = SAMPLE_THREADS[0] as ThreadSummary;
@@ -76,22 +74,18 @@ function view(over: Partial<JobView> = {}): JobView {
   };
 }
 
-const COPY: Record<Locale, typeof en> = { ar, en };
-
 function mock(jobs: JobView[] = [], extra: Parameters<typeof createMockBridge>[0] = {}): MockBridge {
   return createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual', jobs, ...extra });
 }
 
-function open(bridge: MajarraBridge, locale: Locale = 'en', props: { initialDraft?: string } = {}) {
+function open(bridge: MajarraBridge, props: { initialDraft?: string } = {}) {
   render(
-    <I18nProvider locale={locale}>
-      <ChatView bridge={bridge} threadId={THREAD.id} {...props} />
-    </I18nProvider>,
+    <ChatView bridge={bridge} threadId={THREAD.id} {...props} />,
   );
 }
 
-const panel = (locale: Locale = 'en') => screen.findByRole('region', { name: COPY[locale].jobHeading });
-const steps = (locale: Locale = 'en') => within(screen.getByRole('list', { name: COPY[locale].jobStepsLabel })).getAllByRole('listitem');
+const panel = () => screen.findByRole('region', { name: en.jobHeading });
+const steps = () => within(screen.getByRole('list', { name: en.jobStepsLabel })).getAllByRole('listitem');
 
 const HELPERS: JobView['helpers'] = [
   { title: 'Compare registrars', status: 'done', threadId: 'helper-1', costUsd: 0.021 },
@@ -107,25 +101,22 @@ describe('job helpers (P11-B11)', () => {
     expect(readJobView({ ...view(), helpers: undefined })).toBeNull();
   });
 
-  for (const locale of ['en', 'ar'] as const) {
-    it(`${locale}: lists each helper with its state and cost, and nothing when there are none`, async () => {
-      const bridge = mock([view()]);
-      open(bridge, locale);
-      const card = await panel(locale);
-      const copy = COPY[locale];
-      expect(within(card).queryByRole('list', { name: copy.jobHelpersLabel })).toBeNull();
-      act(() => bridge.setJob(view({ helpers: HELPERS, updatedAt: LATER })));
-      const list = await within(card).findByRole('list', { name: copy.jobHelpersLabel });
-      const rows = within(list).getAllByRole('listitem');
-      expect(rows).toHaveLength(3);
-      expect(rows[0]).toHaveTextContent(`Compare registrars${copy.jobHelperDone}$0.021`);
-      expect(rows[1]).toHaveTextContent(`Draft the copy${copy.jobHelperRunning}`);
-      expect(rows[1]?.querySelector('.job-helper-cost')).toBeNull();
-      expect(rows[2]).toHaveTextContent(copy.jobHelperBudget);
-      expect(rows[2]).toHaveAttribute('data-status', 'budget');
-      expect(rows[0]?.querySelector('.job-helper-cost')).toHaveAttribute('dir', 'ltr');
-    });
-  }
+  it('lists each helper with its state and cost, and nothing when there are none', async () => {
+    const bridge = mock([view()]);
+    open(bridge);
+    const card = await panel();
+    expect(within(card).queryByRole('list', { name: en.jobHelpersLabel })).toBeNull();
+    act(() => bridge.setJob(view({ helpers: HELPERS, updatedAt: LATER })));
+    const list = await within(card).findByRole('list', { name: en.jobHelpersLabel });
+    const rows = within(list).getAllByRole('listitem');
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toHaveTextContent(`Compare registrars${en.jobHelperDone}$0.021`);
+    expect(rows[1]).toHaveTextContent(`Draft the copy${en.jobHelperRunning}`);
+    expect(rows[1]?.querySelector('.job-helper-cost')).toBeNull();
+    expect(rows[2]).toHaveTextContent(en.jobHelperBudget);
+    expect(rows[2]).toHaveAttribute('data-status', 'budget');
+    expect(rows[0]?.querySelector('.job-helper-cost')).toHaveAttribute('dir', 'ltr');
+  });
 });
 
 describe('readJobView', () => {
@@ -358,8 +349,7 @@ describe('job panel states', () => {
     open(bridge);
     const card = await panel();
     expect(card).toHaveTextContent(en.jobRunCheckLine);
-    const code = within(card).getByText((_, el) => el?.tagName === 'PRE' && el.textContent === runs);
-    expect(code).toHaveAttribute('dir', 'ltr');
+    expect(within(card).getByText((_, el) => el?.tagName === 'PRE' && el.textContent === runs)).toBeInTheDocument();
     expect(within(card).queryByRole('textbox')).toBeNull();
     const user = userEvent.setup();
     await user.click(within(card).getByRole('button', { name: en.jobRunCheckRefuse }));
@@ -523,7 +513,7 @@ describe('job actions', () => {
 
   it('the start form starts from the draft and sends job.start with the budget', async () => {
     const { bridge, invoke } = watched(mock());
-    open(bridge, 'en', { initialDraft: 'Ship the landing page' });
+    open(bridge, { initialDraft: 'Ship the landing page' });
     const user = userEvent.setup();
     await pickChatMenu(user, en.chatMore, en.jobStartOpen);
     const form = screen.getByRole('form', { name: en.jobStartTitle });
@@ -612,18 +602,18 @@ describe('live job.updated', () => {
   });
 });
 
-describe('job panel in Arabic', () => {
-  it('reads the blocked login state in Arabic', async () => {
-    open(mock([view({ status: 'blocked', block: { kind: 'login', question: 'سجّل الدخول إلى Vercel ثم تابع', position: 1 } })]), 'ar');
-    const card = await panel('ar');
-    expect(card).toHaveTextContent(ar.jobStatusBlocked);
-    expect(card).toHaveTextContent(ar.jobBlockLogin);
-    expect(card).toHaveTextContent(fillTemplate(ar.jobSpent, { spent: formatUsd(1.25), budget: formatUsd(5) }));
-    const [first, second] = steps('ar');
-    expect(first).toHaveTextContent(ar.jobItemDone);
-    expect(second).toHaveTextContent(ar.jobItemWaiting);
-    expect(within(card).getByRole('button', { name: ar.jobContinue })).toBeVisible();
-    expect(within(card).getByRole('button', { name: ar.jobStop })).toBeVisible();
+describe('a job blocked on a sign-in', () => {
+  it('shows the state, the spend, each step and both actions', async () => {
+    open(mock([view({ status: 'blocked', block: { kind: 'login', question: 'Sign in to Vercel, then continue', position: 1 } })]));
+    const card = await panel();
+    expect(card).toHaveTextContent(en.jobStatusBlocked);
+    expect(card).toHaveTextContent(en.jobBlockLogin);
+    expect(card).toHaveTextContent(fillTemplate(en.jobSpent, { spent: formatUsd(1.25), budget: formatUsd(5) }));
+    const [first, second] = steps();
+    expect(first).toHaveTextContent(en.jobItemDone);
+    expect(second).toHaveTextContent(en.jobItemWaiting);
+    expect(within(card).getByRole('button', { name: en.jobContinue })).toBeVisible();
+    expect(within(card).getByRole('button', { name: en.jobStop })).toBeVisible();
   });
 });
 
@@ -674,7 +664,7 @@ describe('job usage (P11-F4)', () => {
     const card = await panel();
     expect(card.querySelector('.job-usage')).toBeNull();
     act(() => bridge.setJob(view({ usage: USED, updatedAt: LATER })));
-    const used = fillTemplate(en.jobUsage, { input: formatCount(12_400, 'en'), output: formatCount(3_000, 'en'), time: formatLatency(60_000, 'en') });
+    const used = fillTemplate(en.jobUsage, { input: formatCount(12_400), output: formatCount(3_000), time: formatLatency(60_000) });
     await waitFor(() => expect(card).toHaveTextContent(`${used} · ${fillTemplate(en.chipSpeed, { n: formatRate(50) })}`));
   });
 
@@ -688,11 +678,11 @@ describe('job usage (P11-F4)', () => {
     expect(card).not.toHaveTextContent(/Spent \$0\.042 of/);
   });
 
-  it('keeps a tiny amount and its sign together left to right inside Arabic text', async () => {
-    open(mock([view({ budgetUsd: null, spentUsd: 0.0006 })]), 'ar');
-    const card = await panel('ar');
+  it('keeps a tiny amount and its sign together', async () => {
+    open(mock([view({ budgetUsd: null, spentUsd: 0.0006 })]));
+    const card = await panel();
     const line = card.querySelector('.job-spend');
-    expect(line).toHaveTextContent(fillTemplate(ar.jobSpentNoBudget, { spent: '<$0.001' }));
+    expect(line).toHaveTextContent(fillTemplate(en.jobSpentNoBudget, { spent: '<$0.001' }));
     const amount = line?.querySelector('bdi');
     expect(amount).toHaveAttribute('dir', 'ltr');
     expect(amount).toHaveTextContent(/^<\$0\.001$/);
@@ -714,10 +704,10 @@ describe('job usage (P11-F4)', () => {
     expect(line()).not.toHaveTextContent('≈');
   });
 
-  it('writes the line in Arabic, without a speed when the work was too short', () => {
+  it('writes the line without a speed when the work was too short', () => {
     const short = view({ usage: { inputTokens: 900, outputTokens: 40, workMs: 500, runs: 1 } });
-    const text = jobUsageText(short, (k) => ar[k], 'ar');
-    expect(text).toBe(fillTemplate(ar.jobUsage, { input: formatCount(900, 'ar'), output: formatCount(40, 'ar'), time: formatLatency(500, 'ar') }));
+    const text = jobUsageText(short, (k) => en[k]);
+    expect(text).toBe(fillTemplate(en.jobUsage, { input: formatCount(900), output: formatCount(40), time: formatLatency(500) }));
     expect(text).not.toContain(' · ');
   });
 });
@@ -732,7 +722,7 @@ describe('site warnings before a job starts (P12-D3)', () => {
         ],
       }),
     );
-    open(bridge, 'en', { initialDraft: 'Post the job ad on LinkedIn' });
+    open(bridge, { initialDraft: 'Post the job ad on LinkedIn' });
     const user = userEvent.setup();
     await pickChatMenu(user, en.chatMore, en.jobStartOpen);
     const form = screen.getByRole('form', { name: en.jobStartTitle });

@@ -1,4 +1,4 @@
-/* Connected apps (P6-F1). Logical properties only (RTL first). Colours only through the tokens.
+/* Connected apps (P6-F1). Logical properties only. Colours only through the tokens.
    Gold is the one accent: the main button, a connection that is signed in, and focus. Ember marks
    what needs the person: a sign-in that ended, an error, and the second press that removes.
    No motion here: nothing on this screen moves. */
@@ -54,8 +54,8 @@
   gap: var(--s-2);
 }
 
-/* The chevron points back: toward the start of the line in either direction. */
-.connections-back-mark:dir(ltr) {
+/* The chevron points back: toward the start of the line. */
+.connections-back-mark {
   transform: scaleX(-1);
 }
 
@@ -464,10 +464,6 @@
   transform-origin: left center;
 }
 
-[dir='rtl'] .update-progress-fill {
-  transform-origin: right center;
-}
-
 /* "Update ready, restart to finish" in the corner stack (UpdateNotice): Suhail beside the words,
    a gold edge that breathes in motion.css while it waits for the person. */
 .update-notice {
@@ -717,10 +713,6 @@
   clip-path: polygon(0 0, 100% 50%, 0 100%);
 }
 
-.setup-steps > summary:dir(rtl)::before {
-  clip-path: polygon(100% 0, 0 50%, 100% 100%);
-}
-
 .setup-steps[open] > summary::before {
   clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
@@ -781,11 +773,7 @@
 
 .settings-screen :is(.phone-check, .memory-check) > input[role='switch']:checked::before {
   background: var(--on-gold);
-  transform: translateX(calc(16px * var(--switch-dir, 1)));
-}
-
-.settings-screen:dir(rtl) {
-  --switch-dir: -1;
+  transform: translateX(16px);
 }
 
 .settings-screen :is(.phone-check, .memory-check) > input[role='switch']:disabled {

@@ -149,6 +149,15 @@ describe('electron-builder.yml wires the icon everywhere', () => {
   });
 });
 
+describe('the Windows installer', () => {
+  it('speaks English only, whatever the language of Windows', () => {
+    // Without this list electron-builder ships its own words in every language, Arabic included.
+    expect(readYml()).toMatch(/^nsis:\n(?: .*\n)*? {2}installerLanguages: \[en_US\]$/m);
+    const question = /MessageBox .*? "([^"]*)"/.exec(readFileSync(path.join(__dirname, '..', 'build', 'installer.nsh'), 'utf8'))?.[1];
+    expect(question).toBe('Also delete your Majarra chats, bots, memory and settings from this PC?');
+  });
+});
+
 describe('window icon and taskbar identity', () => {
   it('lets packaged Windows use the exe icon and gives dev runs and Linux the art', () => {
     expect(windowIconSource('win32', true)).toBeNull();

@@ -3,10 +3,8 @@
  * which tiles a search and a category leave on screen. No React here, so tests read it directly.
  */
 import { GITHUB_MCP_URL, GOOGLE_MCP_URLS, SLACK_MCP_URL, type ConnectionView } from '../../bridge';
-import { translate, type Locale, type MessageKey } from '../../i18n';
+import { translate, type MessageKey } from '../../i18n';
 import { GALLERY_CATEGORIES, type GalleryApp, type GalleryCategory, type OwnApp } from './galleryApps';
-
-const LOCALES: readonly Locale[] = ['ar', 'en'];
 
 export type TileState = 'connected' | 'needs_sign_in' | 'connect' | 'set_up' | 'unavailable';
 
@@ -65,25 +63,17 @@ export function tileState(app: GalleryApp, statuses: ReadonlyMap<string, Connect
   return app.connect.kind === 'own' ? 'set_up' : 'connect';
 }
 
-/** Lower case, Arabic marks and tatweel dropped, alef forms folded, so a search forgives spelling. */
+/** Lower case with single spaces, so a search forgives how it was typed. */
 export function fold(text: string): string {
   return text
     .normalize('NFKC')
     .toLowerCase()
-    .replace(/[\u064b-\u065f\u0670\u0640]/g, '')
-    .replace(/[\u0622\u0623\u0625]/g, '\u0627')
-    .replace(/\u0629/g, '\u0647')
-    .replace(/\u0649/g, '\u064a')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
-/** What a search matches for one app: its name and id, and its purpose and kind in both languages. */
-function haystack(app: GalleryApp): string {
-  const words = [app.name, app.id];
-  for (const locale of LOCALES) words.push(translate(locale, app.purpose), translate(locale, CATEGORY_NAME[app.category]));
-  return fold(words.join(' '));
-}
+/** What a search matches for one app: its name and id, its purpose and its kind. */
+const haystack = (app: GalleryApp): string => fold([app.name, app.id, translate(app.purpose), translate(CATEGORY_NAME[app.category])].join(' '));
 const HAYSTACK = new WeakMap<GalleryApp, string>();
 const searchText = (app: GalleryApp) => {
   let text = HAYSTACK.get(app);
@@ -126,8 +116,8 @@ export function lettermark(name: string): string {
 }
 
 /**
- * True when a brand colour reads on both themes as a tint: very dark or very light colours (black
- * and white marks) stay in the text colour instead.
+ * True when a brand colour reads as a tint: very dark or very light colours (black and white marks)
+ * stay in the text colour instead.
  */
 export function tintable(hex: string): boolean {
   if (!/^[0-9a-f]{6}$/i.test(hex)) return false;

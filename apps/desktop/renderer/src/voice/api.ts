@@ -4,7 +4,6 @@
  */
 import {
   VOICE_DOWNLOAD_ERRORS,
-  VOICE_LANGUAGES,
   VOICE_MODEL_IDS,
   VOICE_TEXT_MAX,
   type MajarraBridge,
@@ -24,15 +23,14 @@ export type VoiceResult = { ok: true; status: VoiceStatusView } | { ok: false; c
 export type TranscribeResult = { ok: true; text: string } | { ok: false; code: string };
 
 function readSetting(v: unknown): VoiceSettingView | null {
-  if (!isRecord(v) || !keys(v, 'language,model,on') || typeof v.on !== 'boolean') return null;
-  if (!oneOf(VOICE_MODEL_IDS, v.model) || !oneOf(VOICE_LANGUAGES, v.language)) return null;
-  return { on: v.on, model: v.model, language: v.language };
+  if (!isRecord(v) || !keys(v, 'model,on') || typeof v.on !== 'boolean') return null;
+  return oneOf(VOICE_MODEL_IDS, v.model) ? { on: v.on, model: v.model } : null;
 }
 
 function readModel(v: unknown): VoiceModelView | null {
-  if (!isRecord(v) || !keys(v, 'available,bytes,id,installed,needsLanguage') || !oneOf(VOICE_MODEL_IDS, v.id) || !isBytes(v.bytes)) return null;
-  if (typeof v.available !== 'boolean' || typeof v.installed !== 'boolean' || typeof v.needsLanguage !== 'boolean') return null;
-  return { id: v.id, bytes: v.bytes, available: v.available, installed: v.installed, needsLanguage: v.needsLanguage };
+  if (!isRecord(v) || !keys(v, 'available,bytes,id,installed') || !oneOf(VOICE_MODEL_IDS, v.id) || !isBytes(v.bytes)) return null;
+  if (typeof v.available !== 'boolean' || typeof v.installed !== 'boolean') return null;
+  return { id: v.id, bytes: v.bytes, available: v.available, installed: v.installed };
 }
 
 function readDownload(v: unknown): VoiceDownloadView | null | undefined {
@@ -88,7 +86,7 @@ export function getVoice(bridge: MajarraBridge): Promise<VoiceResult> {
 }
 
 export function setVoice(bridge: MajarraBridge, setting: VoiceSettingView): Promise<VoiceResult> {
-  return status(() => bridge.invoke('voice.set', { on: setting.on, model: setting.model, language: setting.language }));
+  return status(() => bridge.invoke('voice.set', { on: setting.on, model: setting.model }));
 }
 
 export function downloadVoice(bridge: MajarraBridge, model: VoiceModelIdView): Promise<VoiceResult> {

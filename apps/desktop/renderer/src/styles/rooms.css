@@ -156,19 +156,6 @@
   }
 }
 
-@keyframes room-draw-rtl {
-  from {
-    clip-path: inset(0 0 0 100%);
-  }
-  to {
-    clip-path: inset(0 0 0 0);
-  }
-}
-
-[dir='rtl'] .room-hero-sky {
-  animation-name: room-draw-rtl;
-}
-
 .room-hero-empty {
   display: flex;
   align-items: center;
@@ -335,10 +322,6 @@
   box-shadow: inset calc(-1 * var(--s-1)) 0 0 0 var(--gold);
 }
 
-[dir='rtl'] .room-pick[aria-expanded='true'] {
-  box-shadow: inset var(--s-1) 0 0 0 var(--gold);
-}
-
 .room-pick:focus-visible {
   outline: var(--focus-width) solid var(--gold);
   outline-offset: 2px;
@@ -402,10 +385,6 @@
   inset-block-start: 2px;
   inset-inline-end: 2px;
   box-shadow: -6px 6px 0 -2px var(--muted);
-}
-
-[dir='rtl'] .palette-icon[data-icon='constellation']::after {
-  box-shadow: 6px 6px 0 -2px var(--muted);
 }
 
 /* ---------- Chat: the room in the header, who spoke, whose turn ---------- */

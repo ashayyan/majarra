@@ -4,8 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { MajarraBridge, OwnServerView } from '../src/bridge';
 import { OwnServerSection } from '../src/connections/OwnServerSection';
 import { getOwnServer, pasteOwnServerPairing, readOwnServerView, sendOwnServerKey } from '../src/connections/ownServerApi';
-import ar from '../src/i18n/ar.json';
-import { I18nProvider, type Locale } from '../src/i18n';
+import en from '../src/i18n/en.json';
 import { SAMPLE_BOTS, SAMPLE_ROUTINES, createMockBridge } from '../src/mockBridge';
 
 // P10-B5: Majarra on the person's own server.
@@ -21,13 +20,11 @@ const API_BOT = SAMPLE_BOTS[1]?.id ?? '';
 const API_ROUTINE = SAMPLE_ROUTINES[0]?.id ?? '';
 const bots = SAMPLE_BOTS.map((b) => (b.id === API_BOT ? { ...b, engine: 'openai' as const } : b));
 
-function renderOwnServer(bridge: MajarraBridge, locale: Locale = 'en') {
+function renderOwnServer(bridge: MajarraBridge) {
   render(
-    <I18nProvider locale={locale}>
-      <main>
+    <main>
         <OwnServerSection bridge={bridge} />
-      </main>
-    </I18nProvider>,
+      </main>,
   );
 }
 
@@ -64,14 +61,14 @@ describe('P10-B5 own-server section', () => {
   it('shows the install command, refuses a stray clipboard, then pairs', async () => {
     const user = userEvent.setup();
     const bridge = createMockBridge({ ownServerClipboard: 'hello' });
-    renderOwnServer(bridge, 'ar');
-    const paste = await screen.findByRole('button', { name: ar.ownServerPaste });
+    renderOwnServer(bridge);
+    const paste = await screen.findByRole('button', { name: en.ownServerPaste });
     expect(screen.getByText(/install-server\.sh \| sudo bash$/)).toBeTruthy();
     await user.click(paste);
-    expect((await screen.findByRole('alert')).textContent).toBe(ar.ownServerErrTextShape);
+    expect((await screen.findByRole('alert')).textContent).toBe(en.ownServerErrTextShape);
     bridge.setOwnServerClipboard('majarra-pair:1:abc');
     await user.click(paste);
-    expect((await screen.findByText(ar.ownServerPairedNotice)).textContent).toBe(ar.ownServerPairedNotice);
+    expect((await screen.findByText(en.ownServerPairedNotice)).textContent).toBe(en.ownServerPairedNotice);
     expect(screen.getByText(/vps\.example\.com:47720/)).toBeTruthy();
     expect(bridge.ownServerView().server?.host).toBe('vps.example.com');
   });

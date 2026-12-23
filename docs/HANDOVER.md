@@ -1,3 +1,5 @@
+Current handover: [`handover.md`](../handover.md) at the repo root. This file is history.
+
 # Majarra (مجرة): HANDOVER.md
 
 Last updated: 2026-12-17, 11 PM Riyadh (Claude, Majarra coding thread). This file lets any agent (Claude, Devin, Codex) pick up the work where it stopped. The same file lives in the repo at `docs/HANDOVER.md`.

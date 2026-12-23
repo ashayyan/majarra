@@ -2,8 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 
 import type { MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { ApprovalCard } from '../approval/ApprovalCard';
-import { useLocale, useT, type MessageKey } from '../i18n';
-import type { Locale } from '../i18n/locales';
+import { useT, type MessageKey } from '../i18n';
 import {
   applyWorktree,
   askShare,
@@ -28,9 +27,8 @@ import {
 } from './api';
 
 /**
- * P7-F1 (ROADMAP R2, the T3 Code idea): a chat's own git copy and what changed in it. The diff is
- * always left to right, inside the RTL shell, as code reads; the panel's own words follow the
- * app's language. Commit stays on the chat's branch. Bringing the work into the person's branch
+ * P7-F1 (ROADMAP R2, the T3 Code idea): a chat's own git copy and what changed in it.
+ * Commit stays on the chat's branch. Bringing the work into the person's branch
  * and deleting the copy each take a second press that says what will happen. Pushing the branch to
  * GitHub and opening a pull request each show the approval card for that one step (repo, branch,
  * remote) and happen only on its Allow; there is no Always allow here.
@@ -99,10 +97,7 @@ const STATUS_WORDS: Readonly<Record<DiffFile['status'], MessageKey>> = {
   renamed: 'codeStatusRenamed',
 };
 
-const TIME: Record<Locale, Intl.DateTimeFormat> = {
-  ar: new Intl.DateTimeFormat('ar-u-nu-latn', { timeStyle: 'short' }),
-  en: new Intl.DateTimeFormat('en-GB', { timeStyle: 'short' }),
-};
+const TIME = new Intl.DateTimeFormat('en-GB', { timeStyle: 'short' });
 
 /** The chat's copy, read when the chat opens and again when a reply ends (its turn may be listed). */
 export function useWorktree(bridge: MajarraBridge | null, threadId: string | null, running: boolean) {
@@ -237,7 +232,6 @@ interface BodyProps {
 
 function WorktreeBody({ bridge, threadId, worktree, busy, confirming, setConfirming, act, tell, onWorktree, onNeedsConnect }: BodyProps) {
   const t = useT();
-  const locale = useLocale();
   const id = useId();
   const [runId, setRunId] = useState<string | null>(null);
   const [layout, setLayout] = useState<'unified' | 'split'>('unified');
@@ -321,7 +315,7 @@ function WorktreeBody({ bridge, threadId, worktree, busy, confirming, setConfirm
             <option value="">{t('codeAllChanges')}</option>
             {worktree.turns.map((turn) => (
               <option key={turn.runId} value={turn.runId}>
-                {fillTemplate(t('codeTurn'), { time: TIME[locale].format(new Date(turn.createdAt)), count: String(turn.files) })}
+                {fillTemplate(t('codeTurn'), { time: TIME.format(new Date(turn.createdAt)), count: String(turn.files) })}
               </option>
             ))}
           </select>
@@ -551,7 +545,7 @@ function DiffBody({ diff, layout }: { diff: WorktreeDiff | 'loading' | 'error'; 
   if (diff.problem === 'gone') return <p className="code-quiet">{t('codeDiffGone')}</p>;
   if (diff.files.length === 0) return <p className="code-quiet">{t('codeNoChanges')}</p>;
   return (
-    <div className="diff" dir="ltr" data-layout={layout}>
+    <div className="diff" data-layout={layout}>
       {diff.files.map((file) => (
         <FileDiff key={`${file.oldPath ?? ''}>${file.path}`} file={file} layout={layout} />
       ))}

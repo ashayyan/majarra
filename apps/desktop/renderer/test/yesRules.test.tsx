@@ -2,25 +2,21 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { I18nProvider } from '../src/i18n';
 import { createMockBridge, type MockBridgeOptions } from '../src/mockBridge';
 import type { BridgeChannel, MajarraBridge } from '../src/bridge';
 import { YesRulesSection } from '../src/approval/YesRulesSection';
 import { readYesRules, setYesRules } from '../src/approval/yesRules';
 import { askScopeOf, readAllowRule, siteOf } from '../src/approval/alwaysAllow';
 import en from '../src/i18n/en.json';
-import ar from '../src/i18n/ar.json';
 
 const DEFAULTS = { send: 'bot_level', publish: 'bot_level', delete: 'bot_level', write: 'bot_level', spend: 'ask', password: 'ask' } as const;
 
-function setup(opts: MockBridgeOptions = {}, locale: 'en' | 'ar' = 'en') {
+function setup(opts: MockBridgeOptions = {}) {
   const mock = createMockBridge(opts);
   const invoke = vi.fn((channel: BridgeChannel, payload: unknown) => mock.invoke(channel, payload as never));
   const bridge: MajarraBridge = { ...mock, invoke: invoke as MajarraBridge['invoke'] };
   render(
-    <I18nProvider locale={locale}>
-      <YesRulesSection bridge={bridge} />
-    </I18nProvider>,
+    <YesRulesSection bridge={bridge} />,
   );
   return { bridge, invoke, mock, user: userEvent.setup() };
 }
@@ -72,9 +68,7 @@ describe('Which actions need a yes (P12-L1)', () => {
     );
     const bridge: MajarraBridge = { ...mock, invoke: invoke as MajarraBridge['invoke'] };
     render(
-      <I18nProvider locale="en">
-        <YesRulesSection bridge={bridge} />
-      </I18nProvider>,
+      <YesRulesSection bridge={bridge} />,
     );
     const user = userEvent.setup();
     const send = await screen.findByRole('group', { name: en.yesRulesSend });
@@ -89,10 +83,10 @@ describe('Which actions need a yes (P12-L1)', () => {
     expect(screen.queryByRole('group', { name: en.yesRulesSend })).not.toBeInTheDocument();
   });
 
-  it('reads in Arabic', async () => {
-    setup({ yesRules: { write: 'no_ask' } }, 'ar');
-    const write = await screen.findByRole('group', { name: ar.yesRulesWrite });
-    expect(within(write).getByRole('radio', { name: ar.yesRulesNoAsk })).toBeChecked();
+  it('names each kind and shows the bot’s setting', async () => {
+    setup({ yesRules: { write: 'no_ask' } });
+    const write = await screen.findByRole('group', { name: en.yesRulesWrite });
+    expect(within(write).getByRole('radio', { name: en.yesRulesNoAsk })).toBeChecked();
   });
 });
 
@@ -107,9 +101,9 @@ describe('auto review toggle (P12-L3)', () => {
     expect(invoke).toHaveBeenCalledWith('settings.setAutoReview', { enabled: true });
   });
 
-  it('shows the saved state in Arabic, and is hidden when main has no such setting', async () => {
-    setup({ autoReview: true }, 'ar');
-    expect(await screen.findByRole('switch', { name: ar.autoReviewLabel })).toBeChecked();
+  it('shows the saved state, and is hidden when main has no such setting', async () => {
+    setup({ autoReview: true });
+    expect(await screen.findByRole('switch', { name: en.autoReviewLabel })).toBeChecked();
   });
 
   it('is hidden on an older main', async () => {
@@ -225,8 +219,8 @@ describe('Ask first rules (P12-L4)', () => {
     expect(await within(form).findByText(en.askRuleBadSite)).toBeVisible();
   });
 
-  it('shows the Arabic copy', async () => {
-    setup({ allowRules: [rule(2, '*', { kind: 'host', tool: '*', value: 'shop.example.com' }, 'ask')] }, 'ar');
-    expect(await screen.findByRole('region', { name: ar.askRulesTitle })).toBeVisible();
+  it('shows its region', async () => {
+    setup({ allowRules: [rule(2, '*', { kind: 'host', tool: '*', value: 'shop.example.com' }, 'ask')] });
+    expect(await screen.findByRole('region', { name: en.askRulesTitle })).toBeVisible();
   });
 });

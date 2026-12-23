@@ -32,9 +32,9 @@ describe('createE2eEngine (P1-Q2)', () => {
   });
 
   it('plays the selected script whatever the prompt says', async () => {
-    const events = await play(createE2eEngine({ [FAKE_SCRIPT_ENV]: 'error' }), 'مرحبا، كيف الحال؟');
+    const events = await play(createE2eEngine({ [FAKE_SCRIPT_ENV]: 'error' }), 'Hello, how are you?');
     expect(events.at(-1)).toMatchObject({ type: 'error', code: 'RATE_LIMITED' });
-    expect(text(events)).toBe('لحظة…');
+    expect(text(events)).toBe('One moment…');
   });
 
   it('overrides a prompt that names another script', async () => {
@@ -55,7 +55,7 @@ describe('createE2eEngine (P1-Q2)', () => {
     const engine = createE2eEngine({ [FAKE_SCRIPT_ENV]: 'nope' }, (e) => logged.push(e));
     expect(logged).toEqual([expect.objectContaining({ event: 'fake-script-unknown' })]);
     const events = await play(engine, 'plain');
-    expect(text(events)).toBe('أهلًا! أنا محرك تجريبي، وهذا ردّ قصير.');
+    expect(text(events)).toBe('Hello! I am a test engine, and this is a short reply.');
   });
 
   it('routes a plain chat to `fake` and a bot to the fake of its own engine, each with its own sessions (P3-Q1)', async () => {

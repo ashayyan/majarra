@@ -20,7 +20,6 @@ import {
   JOB_ANSWER_MAX,
   JOB_BUDGET_MAX_USD,
   JOB_GOAL_MAX,
-  VOICE_LANGUAGES,
   VOICE_MAX_SECONDS,
   VOICE_MIN_SAMPLES,
   VOICE_MODEL_IDS,
@@ -149,7 +148,6 @@ import type { DiffFile, Worktree } from './code/api';
 import type { EngineDetectResult } from './engines/detect';
 import type { EngineErrorCode } from './chat/chatState';
 import { toolTarget } from './chat/tools';
-import type { Locale } from './i18n/locales';
 import type { BotView, GalaxyView, RoomView } from './galaxy/model';
 import type { SampleUsage } from './usage/sampleUsage';
 import { routeRoomMessage } from './rooms/mentions';
@@ -171,11 +169,11 @@ type MockGoogleApp = keyof typeof MOCK_GOOGLE_APPS;
 
 export const MOCK_FACT_CHECK = 'Check each figure in the item against the files and mail you can read.';
 
-/** Sample data for tests and the plain Vite dev page. Mixed Arabic and English titles on purpose. */
+/** Sample data for tests and the plain Vite dev page. */
 export const SAMPLE_THREADS: readonly ThreadSummary[] = Object.freeze([
   {
     id: '3f1c2a8e-6b1d-4c1e-9f3a-1a2b3c4d5e01',
-    title: 'خطة إطلاق النسخة الأولى',
+    title: 'Launch plan for version one',
     createdAt: '2026-12-08T09:00:00.000Z',
     updatedAt: '2026-12-10T05:40:00.000Z',
   },
@@ -187,16 +185,12 @@ export const SAMPLE_THREADS: readonly ThreadSummary[] = Object.freeze([
   },
   {
     id: '3f1c2a8e-6b1d-4c1e-9f3a-1a2b3c4d5e03',
-    title: 'مراجعة تصميم Suhail',
+    title: 'Review the Suhail design',
     createdAt: '2026-12-07T08:15:00.000Z',
     updatedAt: '2026-12-10T06:10:00.000Z',
   },
 ]);
 
-/**
- * The dev galaxy's bots (P2-B1), as bot.list answers them: the starter team (P2-B6) with mixed
- * Arabic and English names, in brand planet order. SAMPLE_GALAXY draws the same bots.
- */
 /**
  * Model teams: a made-up history for the dev page and tests. Claude Code at high effort has plan
  * runs, OpenAI has priced runs, everything else has none yet.
@@ -211,6 +205,10 @@ export function mockTeamEstimate(roles: readonly TeamRoleView[]) {
   return { roles: each, lowUsd: sum('lowUsd'), highUsd: sum('highUsd'), listLowUsd: sum('listLowUsd'), listHighUsd: sum('listHighUsd'), seconds: sum('seconds'), unknownRoles: each.filter((e) => e.runs === 0).length };
 }
 
+/**
+ * The dev galaxy's bots (P2-B1), as bot.list answers them: the starter team (P2-B6), in brand
+ * planet order. SAMPLE_GALAXY draws the same bots.
+ */
 export const SAMPLE_BOTS: readonly BotSummary[] = Object.freeze([
   {
     id: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a01',
@@ -231,10 +229,10 @@ export const SAMPLE_BOTS: readonly BotSummary[] = Object.freeze([
   },
   {
     id: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a02',
-    name: 'الباحث',
+    name: 'Researcher',
     avatar: 'oasis',
-    rolePrompt: 'أنت «الباحث». ابحث عن المعلومات وتحقّق منها ولخّصها.',
-    description: 'أبحث عن المعلومات وأتحقق منها وأذكر مصادرها.',
+    rolePrompt: 'You are Researcher. Find, check and summarise information.',
+    description: 'I find and check information and say where each fact came from.',
     engine: 'claude',
     model: null,
     fallbacks: [],
@@ -242,7 +240,7 @@ export const SAMPLE_BOTS: readonly BotSummary[] = Object.freeze([
     skipFullPlan: false,
     approvalLevel: 'ask_risky',
     budgetDaily: 2,
-    tone: 'khaleeji',
+    tone: 'brief',
     createdAt: '2026-12-08T09:00:01.000Z',
     updatedAt: '2026-12-08T09:00:01.000Z',
   },
@@ -272,7 +270,7 @@ export const SAMPLE_BOTS: readonly BotSummary[] = Object.freeze([
 export const SAMPLE_ROOMS: readonly RoomSummary[] = Object.freeze([
   {
     id: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1b01',
-    name: 'فريق البداية',
+    name: 'Starter team',
     memberIds: SAMPLE_BOTS.map((b) => b.id),
     leadBotId: SAMPLE_BOTS[0]?.id ?? null,
     capDaily: null,
@@ -282,17 +280,17 @@ export const SAMPLE_ROOMS: readonly RoomSummary[] = Object.freeze([
 ] satisfies RoomSummary[]);
 
 /**
- * The dev page's routines (P5-F4), as routine.list answers them: a morning summary to الباحث, a
+ * The dev page's routines (P5-F4), as routine.list answers them: a morning summary to Researcher, a
  * weekly report to the starter room whose last run failed, and a paused hourly check. Their next
- * times are filled in from now when the mock starts. Names are user data, mixed on purpose.
+ * times are filled in from now when the mock starts.
  */
 export const SAMPLE_ROUTINES: readonly RoutineSummary[] = Object.freeze([
   {
     id: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1c01',
-    name: 'ملخص الصباح',
+    name: 'Morning summary',
     botId: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a02',
     roomId: null,
-    prompt: 'لخّص لي أهم أخبار التقنية اليوم في خمس نقاط.',
+    prompt: 'Summarise today\'s top technology news in five points.',
     schedule: { kind: 'cron', expr: '0 9 * * *' },
     timezone: 'Asia/Riyadh',
     enabled: true,
@@ -329,7 +327,7 @@ export const SAMPLE_ROUTINES: readonly RoutineSummary[] = Object.freeze([
   },
   {
     id: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1c03',
-    name: 'فحص الخوادم',
+    name: 'Server check',
     botId: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a03',
     roomId: null,
     prompt: 'Check the build server and tell me only if something is down.',
@@ -352,17 +350,17 @@ export const SAMPLE_ROUTINES: readonly RoutineSummary[] = Object.freeze([
 /** A chat in the starter room (P2-F2 dev page): two members answered in turn, each reply tagged. */
 export const SAMPLE_ROOM_THREAD: ThreadSummary = Object.freeze({
   id: '3f1c2a8e-6b1d-4c1e-9f3a-1a2b3c4d5e04',
-  title: 'خطة الأسبوع مع الفريق',
+  title: 'Weekly plan with the team',
   createdAt: '2026-12-10T07:00:00.000Z',
   updatedAt: '2026-12-10T07:05:00.000Z',
   roomId: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1b01',
 });
 
 export const SAMPLE_ROOM_MESSAGES = Object.freeze([
-  { role: 'user' as const, text: '@الباحث ابحث عن أفضل وقت للإطلاق، و @General رتّب الخطة.' },
+  { role: 'user' as const, text: '@Researcher find the best time to launch, and @General put the plan together.' },
   {
     role: 'assistant' as const,
-    text: 'وجدت ثلاث دراسات: منتصف الأسبوع صباحًا يعطي أعلى تفاعل في الخليج.',
+    text: 'I found three studies: mid-week mornings get the most engagement in the Gulf.',
     botId: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a02',
   },
   {
@@ -377,11 +375,11 @@ export const FULL_SKY_BOTS: readonly BotSummary[] = Object.freeze([
   ...SAMPLE_BOTS,
   ...(
     [
-      ['المترجم', 'gold'],
+      ['Translator', 'gold'],
       ['Writer', 'ember'],
-      ['المحاسب', 'sky'],
+      ['Accountant', 'sky'],
       ['Tester', 'oasis'],
-      ['المنسّق', 'rose'],
+      ['Coordinator', 'rose'],
     ] as const
   ).map(
     ([name, avatar], i): BotSummary => ({
@@ -404,40 +402,30 @@ export const FULL_SKY_BOTS: readonly BotSummary[] = Object.freeze([
   ),
 ]);
 
-type MockParsed = { schedule: RoutineSchedule; echo: { ar: string; en: string } };
+type MockParsed = { schedule: RoutineSchedule; echo: string };
 
 /**
  * A small slice of main's sentence grammar (core parse-schedule.ts), so the dev page and tests can
  * type a few natural sentences: every day / workday at a time, every N minutes or hours, tomorrow
- * at a time, in Arabic or English. Anything else is SCHEDULE_NOT_UNDERSTOOD, never a guess.
+ * at a time. Anything else is SCHEDULE_NOT_UNDERSTOOD, never a guess.
  */
 function mockParse(raw: string, monFri: boolean): MockParsed | 'OUT_OF_RANGE' | null {
-  const text = raw
-    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-    .replace(/[ًٌٍَُِّْ]/g, '')
-    .replace(/[أإآ]/g, 'ا')
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .trim();
-  const interval = (minutes: number, en: string, ar: string): MockParsed | 'OUT_OF_RANGE' =>
+  const text = raw.toLowerCase().replace(/\s+/g, ' ').trim();
+  const interval = (minutes: number, echo: string): MockParsed | 'OUT_OF_RANGE' =>
     minutes < ROUTINE_INTERVAL_MIN_MINUTES || minutes > ROUTINE_INTERVAL_MAX_MINUTES
       ? 'OUT_OF_RANGE'
-      : { schedule: { kind: 'interval', minutes }, echo: { en, ar } };
-  let m = /^(?:every|each) (\d+) minutes?$/.exec(text) ?? /^كل (\d+) (?:دقيقة|دقايق|دقائق)$/.exec(text);
-  if (m) return interval(Number(m[1]), `Every ${m[1]} minutes`, `كل ${m[1]} دقيقة`);
-  if (/^(?:every hour|hourly|كل ساعة)$/.test(text)) return interval(60, 'Every hour', 'كل ساعة');
-  if (/^كل ساعتين$/.test(text)) return interval(120, 'Every 2 hours', 'كل ساعتين');
-  m = /^(?:every|each) (\d+) hours?$/.exec(text) ?? /^كل (\d+) (?:ساعات|ساعة)$/.exec(text);
-  if (m) return interval(Number(m[1]) * 60, `Every ${m[1]} hours`, `كل ${m[1]} ساعات`);
+      : { schedule: { kind: 'interval', minutes }, echo };
+  let m = /^(?:every|each) (\d+) minutes?$/.exec(text);
+  if (m) return interval(Number(m[1]), `Every ${m[1]} minutes`);
+  if (/^(?:every hour|hourly)$/.test(text)) return interval(60, 'Every hour');
+  m = /^(?:every|each) (\d+) hours?$/.exec(text);
+  if (m) return interval(Number(m[1]) * 60, `Every ${m[1]} hours`);
 
-  const time = String.raw`(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.|الصبح|صباحا|مساء|بالليل|العصر|الظهر|م|ص)?`;
+  const time = String.raw`(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?`;
   const forms: [RegExp, 'day' | 'work' | 'tomorrow'][] = [
     [new RegExp(`^(?:every day|daily) at ${time}$`), 'day'],
     [new RegExp(`^every (?:weekday|workday) at ${time}$`), 'work'],
     [new RegExp(`^tomorrow at ${time}$`), 'tomorrow'],
-    [new RegExp(`^(?:كل يوم|يوميا) الساع[ةه] ${time}$`), 'day'],
-    [new RegExp(`^(?:كل يوم عمل|ايام العمل) الساع[ةه] ${time}$`), 'work'],
-    [new RegExp(`^(?:بكره|بكرة|غدا) الساع[ةه] ${time}$`), 'tomorrow'],
   ];
   for (const [re, kind] of forms) {
     const hit = re.exec(text);
@@ -445,35 +433,32 @@ function mockParse(raw: string, monFri: boolean): MockParsed | 'OUT_OF_RANGE' | 
     let hour = Number(hit[1]);
     const minute = Number(hit[2] ?? '0');
     const period = hit[3] ?? '';
-    const pm = /^(pm|p\.m\.|مساء|بالليل|العصر|م)$/.test(period) || (period === 'الظهر' && hour < 6);
-    const am = /^(am|a\.m\.|الصبح|صباحا|ص)$/.test(period);
+    const pm = /^(pm|p\.m\.)$/.test(period);
+    const am = /^(am|a\.m\.)$/.test(period);
     if ((period !== '' && hour > 12) || hour > 23 || minute > 59) return 'OUT_OF_RANGE';
     if (pm && hour < 12) hour += 12;
     if (am && hour === 12) hour = 0;
     const mm = String(minute).padStart(2, '0');
     const h12 = hour % 12 === 0 ? 12 : hour % 12;
-    const enAt = `${h12}:${mm} ${hour < 12 ? 'AM' : 'PM'}`;
-    const arAt = `${h12}:${mm} ${hour < 12 ? 'صباحًا' : 'مساءً'}`;
+    const clock = `${h12}:${mm} ${hour < 12 ? 'AM' : 'PM'}`;
     if (kind === 'tomorrow') {
       const d = new Date();
       const at = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, hour, minute);
-      return { schedule: { kind: 'once', at: at.toISOString() }, echo: { en: `Once, tomorrow at ${enAt}`, ar: `مرة واحدة، غدًا الساعة ${arAt}` } };
+      return { schedule: { kind: 'once', at: at.toISOString() }, echo: `Once, tomorrow at ${clock}` };
     }
     if (kind === 'work') {
       return {
         schedule: { kind: 'cron', expr: `${minute} ${hour} * * ${monFri ? '1-5' : '0-4'}` },
-        echo: monFri
-          ? { en: `Every weekday (Monday to Friday) at ${enAt}`, ar: `كل يوم عمل (من الاثنين إلى الجمعة) الساعة ${arAt}` }
-          : { en: `Every workday (Sunday to Thursday) at ${enAt}`, ar: `كل يوم عمل (من الأحد إلى الخميس) الساعة ${arAt}` },
+        echo: monFri ? `Every weekday (Monday to Friday) at ${clock}` : `Every workday (Sunday to Thursday) at ${clock}`,
       };
     }
-    return { schedule: { kind: 'cron', expr: `${minute} ${hour} * * *` }, echo: { en: `Every day at ${enAt}`, ar: `كل يوم الساعة ${arAt}` } };
+    return { schedule: { kind: 'cron', expr: `${minute} ${hour} * * *` }, echo: `Every day at ${clock}` };
   }
   return null;
 }
 
 /** The FakeEngine's plain reply, split the way it streams it (two text deltas). */
-export const SAMPLE_REPLY: readonly string[] = Object.freeze(['أهلًا! أنا محرك تجريبي، ', 'وهذا ردّ قصير.']);
+export const SAMPLE_REPLY: readonly string[] = Object.freeze(['Hello! ', 'I am a test engine, and this is a short reply.']);
 
 type StoredRole = 'user' | 'assistant';
 
@@ -666,8 +651,6 @@ export interface MockBridgeOptions {
   detect?: EngineDetectResult;
   /** P3-B6: what engine.installed answers. Default: none (OpenCode not installed). */
   installedEngines?: readonly string[];
-  /** What settings.getLocale answers until a switch. Default: ar. */
-  locale?: Locale;
   /**
    * What settings.getOnboarding answers until a save (P5-F2). Default: done, so tests and the
    * dev page open on the shell; `{ done: false, step: 'meet' }` is a fresh profile.
@@ -781,11 +764,6 @@ export interface MockBridgeOptions {
 
 export type MockMemoryFact = MemoryFact;
 
-/**
- * Sample memory facts for the dev page and tests (P2-B3): user and bot scope, Arabic and English,
- * bot facts on SAMPLE_BOTS (الباحث, Computer operator). The first user fact was edited once, so
- * includeSuperseded shows one earlier version (P2-F3).
- */
 /** P12-G1: the dev page's sample offers: a meeting in two hours and a mail with a deadline. */
 export function sampleOffers(now: Date = new Date()): OfferView[] {
   const at = new Date(now.getTime() + 2 * 60 * 60_000);
@@ -809,7 +787,7 @@ export function sampleBrief(now: Date = new Date()): BriefView {
     madeAt: now.toISOString(),
     meetings: [
       { title: 'Weekly marketing sync', at: at(1) },
-      { title: 'اجتماع خطة التسويق', at: at(3) },
+      { title: 'Marketing plan meeting', at: at(3) },
     ],
     deadlines: ['Grant report due by Thursday'],
     waiting: 1,
@@ -867,12 +845,17 @@ export const SAMPLE_MEMORY_EXPORT = Object.freeze({
   lines: Object.freeze(['Lives in Riyadh', 'Works on marketing at a nonprofit', 'Always answer in English', 'Prefers short summaries']),
 });
 
+/**
+ * Sample memory facts for the dev page and tests (P2-B3): user and bot scope, bot facts on
+ * SAMPLE_BOTS (Researcher, Computer operator). The first user fact was edited once, so
+ * includeSuperseded shows one earlier version (P2-F3).
+ */
 export const SAMPLE_MEMORY: readonly MockMemoryFact[] = Object.freeze([
   {
     id: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c01',
     scope: 'user',
     botId: null,
-    text: 'يفضّل الردود القصيرة باللغة العربية',
+    text: 'Prefers short replies in plain English',
     source: 'user',
     runId: null,
     createdAt: '2026-12-10T08:00:00.000Z',
@@ -884,7 +867,7 @@ export const SAMPLE_MEMORY: readonly MockMemoryFact[] = Object.freeze([
     id: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c05',
     scope: 'user',
     botId: null,
-    text: 'يفضّل الردود القصيرة',
+    text: 'Prefers short replies',
     source: 'user',
     runId: null,
     createdAt: '2026-12-09T09:00:00.000Z',
@@ -907,7 +890,7 @@ export const SAMPLE_MEMORY: readonly MockMemoryFact[] = Object.freeze([
   {
     id: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c03',
     scope: 'bot',
-    botId: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a02', // الباحث
+    botId: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a02', // Researcher
     text: 'Cite sources with links; prefer primary sources over blogs',
     source: 'extracted',
     runId: 'run-sample-1',
@@ -920,7 +903,7 @@ export const SAMPLE_MEMORY: readonly MockMemoryFact[] = Object.freeze([
     id: '7a2d4c1e-0b3f-4e5a-8c6d-1e2f3a4b5c04',
     scope: 'bot',
     botId: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a03', // Computer operator
-    text: 'مجلد العمل الافتراضي هو المستندات\\Majarra',
+    text: 'The default work folder is Documents\\Majarra',
     source: 'user',
     runId: null,
     createdAt: '2026-12-08T07:00:00.000Z',
@@ -1191,8 +1174,6 @@ export interface MockBridge extends MajarraBridge {
   openExternal(url: string): Promise<unknown>;
   /** Every url handed to openExternal, in order. */
   readonly opened: readonly string[];
-  /** The UI language the mock holds now, as main would have saved it. */
-  locale(): Locale;
   /** The onboarding state the mock holds now, as main would have saved it (P5-F2). */
   onboarding(): OnboardingState;
   /** Whether bots may bring each other in, as main would have saved it (P12-H5). */
@@ -1207,7 +1188,7 @@ export interface MockBridge extends MajarraBridge {
 /** FakeEngine's approval script (packages/core engines/fake-engine.ts), as the mock plays it. */
 const APPROVAL_SCRIPT = {
   before: [
-    { type: 'text_delta', text: 'أحتاج إلى تشغيل أمر.' },
+    { type: 'text_delta', text: 'I need to run a command.' },
     { type: 'tool_call', toolCallId: 'tc-shell', name: 'shell', input: { command: 'dir' } },
     {
       type: 'approval_request',
@@ -1219,12 +1200,12 @@ const APPROVAL_SCRIPT = {
     },
   ],
   approved: [
-    { type: 'text_delta', text: 'تم تنفيذ الأمر.' },
+    { type: 'text_delta', text: 'The command ran.' },
     { type: 'usage', inputTokens: 30, outputTokens: 10 },
     { type: 'result', status: 'completed' },
   ],
   denied: [
-    { type: 'text_delta', text: 'لم يُنفَّذ الأمر.' },
+    { type: 'text_delta', text: 'The command did not run.' },
     { type: 'result', status: 'completed' },
   ],
 } as const;
@@ -1249,22 +1230,22 @@ const DEMO_SCRIPT: readonly Record<string, unknown>[] = [
 
 /** FakeEngine's todo script (P8-F2): a TodoWrite checklist sent twice, the second one further on. */
 const TODO_ITEMS = (first: string, second: string) => [
-  { content: 'قراءة الملاحظات', status: first, activeForm: 'أقرأ الملاحظات' },
-  { content: 'كتابة الملخص', status: second, activeForm: 'أكتب الملخص' },
+  { content: 'Read the notes', status: first, activeForm: 'Reading the notes' },
+  { content: 'Write the summary', status: second, activeForm: 'Writing the summary' },
   { content: 'Send the summary', status: 'pending', activeForm: 'Sending the summary' },
 ];
 export const TODO_SCRIPT: readonly Record<string, unknown>[] = [
-  { type: 'text_delta', text: 'سأرتّب العمل في قائمة.' },
+  { type: 'text_delta', text: 'I will put the work in a list.' },
   { type: 'tool_call', toolCallId: 'tc-todo-1', name: 'TodoWrite', input: { todos: TODO_ITEMS('in_progress', 'pending') } },
   { type: 'tool_call', toolCallId: 'tc-todo-2', name: 'TodoWrite', input: { todos: TODO_ITEMS('completed', 'in_progress') } },
-  { type: 'text_delta', text: 'أنهيت القراءة وأكتب الملخص الآن.' },
+  { type: 'text_delta', text: 'I read the notes and am writing the summary now.' },
   { type: 'usage', inputTokens: 30, outputTokens: 12 },
   { type: 'result', status: 'completed' },
 ];
 
 /** FakeEngine's clarify script (P8-F2): one question with two choices; the turn ends unanswered. */
 export const CLARIFY_SCRIPT: readonly Record<string, unknown>[] = [
-  { type: 'text_delta', text: 'قبل أن أبدأ، سؤال واحد.' },
+  { type: 'text_delta', text: 'One question before I start.' },
   {
     type: 'tool_call',
     toolCallId: 'tc-ask',
@@ -1272,12 +1253,12 @@ export const CLARIFY_SCRIPT: readonly Record<string, unknown>[] = [
     input: {
       questions: [
         {
-          question: 'أي صيغة تفضّل للتقرير؟',
-          header: 'الصيغة',
+          question: 'Which format do you want for the report?',
+          header: 'Format',
           multiSelect: false,
           options: [
-            { label: 'ملخص قصير', description: 'صفحة واحدة' },
-            { label: 'تقرير مفصّل', description: 'مع الجداول' },
+            { label: 'Short summary', description: 'One page' },
+            { label: 'Detailed report', description: 'With the tables' },
           ],
         },
       ],
@@ -1372,7 +1353,6 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   const stepMs = options.stepMs ?? 400;
   let runs = 0;
   let stops = 0;
-  let locale: Locale = options.locale ?? 'ar';
   let onboarding: OnboardingState = { ...(options.onboarding ?? { done: true, step: 'meet' }) };
   let autoReview = options.autoReview === true;
   let allowRules: unknown[] = [...(options.allowRules ?? [])];
@@ -1852,7 +1832,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
 
   const scheduleNow = options.scheduleNow ?? Date.now;
   /** parseSchedule's and previewSchedule's answer: the next times counted as main counts them. */
-  function scheduleReading(schedule: RoutineSchedule, echo: { ar: string; en: string }, timezone: unknown) {
+  function scheduleReading(schedule: RoutineSchedule, echo: string, timezone: unknown) {
     const zone = typeof timezone === 'string' && isTimeZone(timezone) ? timezone : systemTimeZone();
     const runs = nextRuns(schedule, zone, scheduleNow(), SCHEDULE_PREVIEW_RUNS);
     return { schedule, echo, nextRuns: runs.map((at) => new Date(at).toISOString()) };
@@ -1920,14 +1900,12 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     enabled ? nextRunOfZone(schedule, timezone) : null;
   const copyRoutine = (r: RoutineSummary): RoutineSummary => ({ ...r, schedule: { ...r.schedule } });
   /** The sentences the mock's routine.parseSchedule knows (main reads many more forms). */
-  const MOCK_SCHEDULES: Record<string, { schedule: RoutineSchedule; echo: { ar: string; en: string } }> = {
-    'كل يوم الساعة 9': { schedule: { kind: 'cron', expr: '0 9 * * *' }, echo: { ar: 'كل يوم الساعة 9:00 صباحًا', en: 'Every day at 9:00 AM' } },
-    'every day at 9': { schedule: { kind: 'cron', expr: '0 9 * * *' }, echo: { ar: 'كل يوم الساعة 9:00 صباحًا', en: 'Every day at 9:00 AM' } },
-    'كل ساعة': { schedule: { kind: 'interval', minutes: 60 }, echo: { ar: 'كل ساعة', en: 'Every hour' } },
-    'every 30 minutes': { schedule: { kind: 'interval', minutes: 30 }, echo: { ar: 'كل 30 دقيقة', en: 'Every 30 minutes' } },
+  const MOCK_SCHEDULES: Record<string, MockParsed> = {
+    'every day at 9': { schedule: { kind: 'cron', expr: '0 9 * * *' }, echo: 'Every day at 9:00 AM' },
+    'every 30 minutes': { schedule: { kind: 'interval', minutes: 30 }, echo: 'Every 30 minutes' },
     'every weekday at 7pm': {
       schedule: { kind: 'cron', expr: '0 19 * * 0-4' },
-      echo: { ar: 'كل يوم عمل (من الأحد إلى الخميس) الساعة 7:00 مساءً', en: 'Every workday (Sunday to Thursday) at 7:00 PM' },
+      echo: 'Every workday (Sunday to Thursday) at 7:00 PM',
     },
   };
   function emitRoutineFired(payload: unknown) {
@@ -2104,7 +2082,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     'whisper-small': 510_000_000,
   };
   const voiceOptions = options.voice ?? {};
-  let voiceSetting: VoiceSettingView = { on: voiceOptions.ready === true, model: 'whisper-turbo', language: 'en' };
+  let voiceSetting: VoiceSettingView = { on: voiceOptions.ready === true, model: 'whisper-turbo' };
   const voiceInstalled = new Set<VoiceModelIdView>(voiceOptions.ready === true ? ['whisper-turbo'] : []);
   const voiceTranscribes: number[] = [];
   const voiceDownloads: string[] = [];
@@ -2115,7 +2093,6 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       bytes: VOICE_BYTES[id],
       available: !(voiceOptions.unavailable ?? []).includes(id),
       installed: voiceInstalled.has(id),
-      needsLanguage: id === 'cohere-transcribe',
     }));
     const ready = voiceSetting.on && voiceEngine && voiceInstalled.has(voiceSetting.model);
     return { setting: { ...voiceSetting }, engine: voiceEngine, models, download: null, ready };
@@ -2618,18 +2595,6 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         };
         allowRules = [...allowRules, rule];
         return { ok: true, data: { rule } };
-      }
-      case 'settings.getLocale':
-        return { ok: true, data: { locale } };
-      case 'settings.setLocale': {
-        // Same strict check as main's zod schema: only { locale: 'ar' | 'en' }.
-        const p = payload as Record<string, unknown> | null;
-        const keys = p && typeof p === 'object' ? Object.keys(p) : [];
-        if (!p || keys.length !== 1 || keys[0] !== 'locale' || (p.locale !== 'ar' && p.locale !== 'en')) {
-          return { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid payload for settings.setLocale' } };
-        }
-        locale = p.locale;
-        return { ok: true, data: { locale } };
       }
       case 'settings.getYesRules':
         return { ok: true, data: { ...yesRules } };
@@ -4810,9 +4775,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         return { ok: true, data: voiceStatus() };
       case 'voice.set': {
         const p = payload as Record<string, unknown>;
-        if (!hasKeys(payload, ['on', 'model', 'language']) || typeof p.on !== 'boolean' || !isVoiceModel(p.model)) return badSecret(channel);
-        if (typeof p.language !== 'string' || !(VOICE_LANGUAGES as readonly string[]).includes(p.language)) return badSecret(channel);
-        voiceSetting = { on: p.on, model: p.model, language: p.language as VoiceSettingView['language'] };
+        if (!hasKeys(payload, ['on', 'model']) || typeof p.on !== 'boolean' || !isVoiceModel(p.model)) return badSecret(channel);
+        voiceSetting = { on: p.on, model: p.model };
         return { ok: true, data: voiceStatus() };
       }
       case 'voice.download': {
@@ -5119,7 +5083,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const known = MOCK_SCHEDULES[p.text.trim().replace(/\s+/g, ' ').toLowerCase()] ?? mockParse(p.text, p.workWeek === 'mon_fri');
         if (known === 'OUT_OF_RANGE') return botError('SCHEDULE_OUT_OF_RANGE');
         if (!known) return botError('SCHEDULE_NOT_UNDERSTOOD');
-        return { ok: true, data: scheduleReading({ ...known.schedule }, { ...known.echo }, p.timezone) };
+        return { ok: true, data: scheduleReading({ ...known.schedule }, known.echo, p.timezone) };
       }
       case 'routine.previewSchedule': {
         const p = payload as Record<string, unknown> | null;
@@ -5156,9 +5120,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         } else {
           schedule = { kind: 'once', at: draft.at as string };
         }
-        const at = scheduleNow();
-        const echo = { ar: describeSchedule(schedule, 'ar', at), en: describeSchedule(schedule, 'en', at) };
-        return { ok: true, data: scheduleReading(schedule, echo, p.timezone) };
+        return { ok: true, data: scheduleReading(schedule, describeSchedule(schedule, scheduleNow()), p.timezone) };
       }
     }
   };
@@ -5313,7 +5275,6 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       return { ok: true, data: null };
     },
     opened,
-    locale: () => locale,
     onboarding: () => ({ ...onboarding }),
     botToBot: () => botToBot,
     tokenSavings: () => ({ ...tokenSavings }),
@@ -5329,8 +5290,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
 
 /**
  * Sample galaxy for the plain Vite dev page and tests (UX-1). Its bots are SAMPLE_BOTS, which
- * the mock's bot.list answers too (P2-B1); room.list answers SAMPLE_ROOMS (P2-B2). Names are user
- * data and mixed Arabic/English on purpose, like the threads above.
+ * the mock's bot.list answers too (P2-B1); room.list answers SAMPLE_ROOMS (P2-B2).
  */
 export const SAMPLE_GALAXY: GalaxyView = Object.freeze({
   bots: Object.freeze(
@@ -5344,7 +5304,7 @@ export const SAMPLE_GALAXY: GalaxyView = Object.freeze({
   rooms: Object.freeze([
     {
       id: 'room-launch',
-      name: 'غرفة الإطلاق',
+      name: 'Launch room',
       botIds: [SAMPLE_BOTS[1], SAMPLE_BOTS[2], SAMPLE_BOTS[0]].flatMap((b) => (b ? [b.id] : [])),
     },
   ] satisfies RoomView[]),
@@ -5437,7 +5397,7 @@ const SAMPLE_DIFF: readonly DiffFile[] = [
         lines: [
           { kind: 'context', text: 'export function greet(name: string) {', oldNo: 1, newNo: 1 },
           { kind: 'del', text: '  return `Hello ${name}`;', oldNo: 2, newNo: null },
-          { kind: 'add', text: '  return `مرحبًا ${name}`;', oldNo: null, newNo: 2 },
+          { kind: 'add', text: '  return `Welcome, ${name}`;', oldNo: null, newNo: 2 },
           { kind: 'context', text: '}', oldNo: 3, newNo: 3 },
         ],
       },
@@ -5448,6 +5408,6 @@ const SAMPLE_DIFF: readonly DiffFile[] = [
     oldPath: null,
     status: 'added',
     binary: false,
-    hunks: [{ header: '@@ -0,0 +1,2 @@', lines: [{ kind: 'add', text: '# Notes', oldNo: null, newNo: 1 }, { kind: 'add', text: 'ملاحظات', oldNo: null, newNo: 2 }] }],
+    hunks: [{ header: '@@ -0,0 +1,2 @@', lines: [{ kind: 'add', text: '# Notes', oldNo: null, newNo: 1 }, { kind: 'add', text: 'First draft', oldNo: null, newNo: 2 }] }],
   },
 ];

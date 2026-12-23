@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { BriefFirstView, BriefView, MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
-import { useLocale, useT, type Locale, type MessageKey } from '../i18n';
+import { useT, type MessageKey } from '../i18n';
 import { SuhailNote } from '../states/SuhailNote';
 import { formatRunTime } from '../usage/format';
 import { getBrief, onBriefMade } from './api';
@@ -30,10 +30,10 @@ function writeFolded(madeAt: string | null) {
 export const BRIEF_READ_EVERY_MS = 5 * 60_000;
 
 /** The draft "Plan my day" puts in a new chat. Titles are quoted; nothing runs until it is sent. */
-export function briefDraft(brief: BriefView, t: (key: MessageKey) => string, locale: Locale): string {
+export function briefDraft(brief: BriefView, t: (key: MessageKey) => string): string {
   const parts = [t('briefDraftOpen')];
   if (brief.meetings.length > 0) {
-    parts.push(fillTemplate(t('briefDraftMeetings'), { list: brief.meetings.map((m) => `${formatRunTime(m.at, locale)} "${m.title}"`).join('; ') }));
+    parts.push(fillTemplate(t('briefDraftMeetings'), { list: brief.meetings.map((m) => `${formatRunTime(m.at)} "${m.title}"`).join('; ') }));
   }
   if (brief.deadlines.length > 0) parts.push(fillTemplate(t('briefDraftDeadlines'), { list: brief.deadlines.map((d) => `"${d}"`).join('; ') }));
   if (brief.messages.length > 0) {
@@ -46,12 +46,12 @@ export function briefDraft(brief: BriefView, t: (key: MessageKey) => string, loc
 }
 
 /** P12-G5: the label of one thing to look at first. */
-function firstLabel(first: BriefFirstView, brief: BriefView, t: (key: MessageKey) => string, locale: Locale): string {
+function firstLabel(first: BriefFirstView, brief: BriefView, t: (key: MessageKey) => string): string {
   switch (first.kind) {
     case 'waiting':
       return fillTemplate(t('briefFirstWaiting'), { count: String(brief.waiting) });
     case 'meeting':
-      return fillTemplate(t('briefFirstMeeting'), { time: first.at ? formatRunTime(first.at, locale) : '' });
+      return fillTemplate(t('briefFirstMeeting'), { time: first.at ? formatRunTime(first.at) : '' });
     case 'deadline':
       return t('briefFirstDeadline');
     case 'message':
@@ -78,7 +78,6 @@ interface BriefCardProps {
  */
 export function BriefCard({ bridge, onPlan, reveal = false, onRevealed }: BriefCardProps) {
   const t = useT();
-  const locale = useLocale();
   const headingId = useId();
   const [brief, setBrief] = useState<BriefView | null>(null);
   const [folded, setFolded] = useState<string | null>(readFolded);
@@ -147,7 +146,7 @@ export function BriefCard({ bridge, onPlan, reveal = false, onRevealed }: BriefC
         tone="notice"
         action={
           <span className="offer-notice-actions">
-            <button type="button" className="btn btn-ghost btn-small" onClick={() => onPlan(briefDraft(brief, t, locale))}>
+            <button type="button" className="btn btn-ghost btn-small" onClick={() => onPlan(briefDraft(brief, t))}>
               {t('briefPlan')}
             </button>
             <button ref={toggle} type="button" className="btn btn-ghost btn-small" aria-expanded onClick={() => fold(brief.madeAt)}>
@@ -166,7 +165,7 @@ export function BriefCard({ bridge, onPlan, reveal = false, onRevealed }: BriefC
             <ol className="brief-list">
               {brief.first.map((f) => (
                 <li key={`${f.kind}-${f.title ?? ''}`}>
-                  {firstLabel(f, brief, t, locale)}
+                  {firstLabel(f, brief, t)}
                   {f.title !== null && (
                     <>
                       {': '}
@@ -187,8 +186,8 @@ export function BriefCard({ bridge, onPlan, reveal = false, onRevealed }: BriefC
               <ul className="brief-list">
                 {brief.meetings.map((m) => (
                   <li key={`${m.at}-${m.title}`}>
-                    <span className="brief-time" dir="ltr">
-                      {formatRunTime(m.at, locale)}
+                    <span className="brief-time">
+                      {formatRunTime(m.at)}
                     </span>{' '}
                     <bdi>{m.title}</bdi>
                   </li>

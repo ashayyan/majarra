@@ -2,19 +2,18 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { capOf, RoomEditor, roomDraftFor, roomPatch, roomProblems, toggleMember, type RoomEditorDone } from '../src/rooms/RoomEditor';
 import { createMockBridge, SAMPLE_BOTS, SAMPLE_ROOMS, type MockBridgeOptions } from '../src/mockBridge';
 import type { BridgeChannel, MajarraBridge, RoomSummary } from '../src/bridge';
-import ar from '../src/i18n/ar.json';
+import en from '../src/i18n/en.json';
 
 const [GENERAL, RESEARCHER, OPERATOR] = SAMPLE_BOTS.map((b) => b.id) as [string, string, string];
 const STARTER = SAMPLE_ROOMS[0] as RoomSummary;
 
-function Harness(props: { bridge: MajarraBridge; room: RoomSummary | null; locale: Locale; onDone: (d: RoomEditorDone) => void; onNewChat: (r: RoomSummary) => void }) {
+function Harness(props: { bridge: MajarraBridge; room: RoomSummary | null; onDone: (d: RoomEditorDone) => void; onNewChat: (r: RoomSummary) => void }) {
   const [open, setOpen] = useState(false);
   return (
-    <I18nProvider locale={props.locale}>
+    <>
       <button type="button" onClick={() => setOpen(true)}>
         opener
       </button>
@@ -28,18 +27,18 @@ function Harness(props: { bridge: MajarraBridge; room: RoomSummary | null; local
           onNewChat={props.onNewChat}
         />
       )}
-    </I18nProvider>
+    </>
   );
 }
 
-async function openEditor(opts: { room?: RoomSummary | null; locale?: Locale; mock?: MockBridgeOptions } = {}) {
+async function openEditor(opts: { room?: RoomSummary | null; mock?: MockBridgeOptions } = {}) {
   const mock = createMockBridge(opts.mock);
   const invoke = vi.fn((channel: BridgeChannel, payload: unknown) => mock.invoke(channel, payload as never));
   const bridge: MajarraBridge = { channels: mock.channels, invoke: invoke as MajarraBridge['invoke'] };
   const onDone = vi.fn<(d: RoomEditorDone) => void>();
   const onNewChat = vi.fn<(r: RoomSummary) => void>();
   const user = userEvent.setup();
-  render(<Harness bridge={bridge} room={opts.room ?? null} locale={opts.locale ?? 'en'} onDone={onDone} onNewChat={onNewChat} />);
+  render(<Harness bridge={bridge} room={opts.room ?? null} onDone={onDone} onNewChat={onNewChat} />);
   await user.click(screen.getByRole('button', { name: 'opener' }));
   const dialog = screen.getByRole('dialog');
   const calls = (channel: BridgeChannel) => invoke.mock.calls.filter(([c]) => c === channel).map(([, p]) => p);
@@ -59,7 +58,7 @@ describe('room draft rules', () => {
     const base = { name: 'ok', memberIds: ['x'], leadId: 'x', noCap: false };
     expect(capOf({ ...base, noCap: true, cap: 'junk' })).toBeNull();
     expect(capOf({ ...base, cap: '0' })).toBe(0);
-    expect(capOf({ ...base, cap: '٢٫٥' })).toBe(2.5);
+    expect(capOf({ ...base, cap: '2.5' })).toBe(2.5);
     expect(capOf({ ...base, cap: '1000' })).toBe(1000);
     for (const bad of ['', '1000.01', '-1', 'two', '1e3']) {
       expect(capOf({ ...base, cap: bad })).toBeUndefined();
@@ -104,14 +103,14 @@ describe('RoomEditor (P2-F2)', () => {
     expect(within(dialog).getByRole('textbox', { name: 'Name' })).toHaveFocus();
     await user.keyboard('Launch crew');
     expect(within(dialog).getByText('No planets picked yet. Pick the bots below.')).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('checkbox', { name: 'الباحث' }));
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Researcher' }));
     await user.click(within(dialog).getByRole('checkbox', { name: 'Computer operator' }));
-    expect(within(dialog).getByText('2 of your bots; الباحث leads.')).toBeInTheDocument();
+    expect(within(dialog).getByText('2 of your bots; Researcher leads.')).toBeInTheDocument();
     expect(dialog.querySelectorAll('.room-hero .room-sky-star')).toHaveLength(2);
     // The lead is one of the members; pick the other.
     const leads = within(dialog).getByRole('group', { name: 'Lead' });
     expect(within(leads).getAllByRole('radio').map((r) => r.closest('label')?.textContent)).toEqual([
-      'الباحث',
+      'Researcher',
       'Computer operator',
     ]);
     await user.click(within(leads).getByRole('radio', { name: 'Computer operator' }));
@@ -123,13 +122,13 @@ describe('RoomEditor (P2-F2)', () => {
     expect(screen.getByRole('button', { name: 'opener' })).toHaveFocus();
   });
 
-  it('says what is missing, in Arabic, without calling main', async () => {
-    const { user, dialog, calls } = await openEditor({ locale: 'ar' });
-    expect(dialog).toHaveAccessibleName('ارسم كوكبة جديدة');
-    await user.click(within(dialog).getByRole('button', { name: 'أنشئ الغرفة' }));
-    expect(within(dialog).getByText('سمِّ الغرفة أولًا.')).toBeInTheDocument();
-    expect(within(dialog).getByText('اختر بوتًا واحدًا على الأقل للغرفة.')).toBeInTheDocument();
-    expect(within(dialog).getByRole('textbox', { name: 'الاسم' })).toHaveFocus();
+  it('says what is missing without calling main', async () => {
+    const { user, dialog, calls } = await openEditor({});
+    expect(dialog).toHaveAccessibleName('Draw a new constellation');
+    await user.click(within(dialog).getByRole('button', { name: 'Create room' }));
+    expect(within(dialog).getByText('Give the room a name first.')).toBeInTheDocument();
+    expect(within(dialog).getByText('Pick at least one bot for the room.')).toBeInTheDocument();
+    expect(within(dialog).getByRole('textbox', { name: en.roomNameLabel })).toHaveFocus();
     expect(calls('room.create')).toEqual([]);
   });
 
@@ -138,7 +137,7 @@ describe('RoomEditor (P2-F2)', () => {
     expect(dialog).toHaveAccessibleName(`Edit ${STARTER.name}`);
     await user.click(within(dialog).getByRole('checkbox', { name: 'General' }));
     // General led; the lead moved to the first member left.
-    expect(within(within(dialog).getByRole('group', { name: 'Lead' })).getByRole('radio', { name: 'الباحث' })).toBeChecked();
+    expect(within(within(dialog).getByRole('group', { name: 'Lead' })).getByRole('radio', { name: 'Researcher' })).toBeChecked();
     await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
     expect(calls('room.update')).toEqual([{ roomId: STARTER.id, memberIds: [RESEARCHER, OPERATOR], leadBotId: RESEARCHER }]);
     expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ kind: 'saved' }));
@@ -182,20 +181,20 @@ describe('RoomEditor (P2-F2)', () => {
     expect(calls('room.create')).toEqual([{ name: 'Capped', memberIds: [GENERAL], leadBotId: GENERAL, capDaily: 2.5 }]);
   });
 
-  it('a cap out of range is said inline in Arabic and nothing is sent', async () => {
-    const { user, dialog, calls } = await openEditor({ room: STARTER, locale: 'ar' });
-    const cap = within(dialog).getByRole('group', { name: 'الحد اليومي للغرفة' });
-    await user.click(within(cap).getByRole('radio', { name: ar.botBudgetCap }));
+  it('a cap out of range is said inline and nothing is sent', async () => {
+    const { user, dialog, calls } = await openEditor({ room: STARTER });
+    const cap = within(dialog).getByRole('group', { name: "Room's daily cap" });
+    await user.click(within(cap).getByRole('radio', { name: en.botBudgetCap }));
     await user.keyboard('5000');
-    await user.click(within(dialog).getByRole('button', { name: 'احفظ التغييرات' }));
-    const amount = within(dialog).getByRole('textbox', { name: 'دولار أمريكي في اليوم' });
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    const amount = within(dialog).getByRole('textbox', { name: 'US dollars a day' });
     expect(amount).toHaveAttribute('aria-invalid', 'true');
     expect(amount).toHaveFocus();
-    expect(within(dialog).getByText('اكتب مبلغًا من 0 إلى 1000، مثل 2 أو 2.5.')).toBeInTheDocument();
+    expect(within(dialog).getByText('Write an amount from 0 to 1000, like 2 or 2.5.')).toBeInTheDocument();
     expect(calls('room.update')).toEqual([]);
     await user.clear(amount);
-    await user.keyboard('٣');
-    await user.click(within(dialog).getByRole('button', { name: 'احفظ التغييرات' }));
+    await user.keyboard('3');
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
     expect(calls('room.update')).toEqual([{ roomId: STARTER.id, capDaily: 3 }]);
   });
 

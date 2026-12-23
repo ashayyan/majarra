@@ -2,25 +2,23 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { MajarraBridge } from '../src/bridge';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { createMockBridge, SAMPLE_BOTS, SAMPLE_THREADS } from '../src/mockBridge';
 import { readUsageBot, readUsageWeek, type UsageWeekView } from '../src/usage/api';
 import { BotUsage } from '../src/usage/BotUsage';
 import { botShares, weekChange } from '../src/usage/format';
 import { sampleUsage } from '../src/usage/sampleUsage';
+import en from '../src/i18n/en.json';
 
 // P12-O4: spend per bot and the weekly meter, from usage.bots and usage.week.
 const NOW = new Date(2026, 11, 11, 18, 30);
 const IDS = SAMPLE_THREADS.map((t) => t.id);
 const BOT_IDS = SAMPLE_BOTS.map((b) => b.id);
 
-function renderPanel(bridge: MajarraBridge, locale: Locale = 'en') {
+function renderPanel(bridge: MajarraBridge) {
   return render(
-    <I18nProvider locale={locale}>
-      <main>
+    <main>
         <BotUsage bridge={bridge} />
-      </main>
-    </I18nProvider>,
+      </main>,
   );
 }
 
@@ -140,10 +138,10 @@ describe('BotUsage', () => {
     await waitFor(() => expect(screen.getByRole('table')).toBeTruthy());
   });
 
-  it('reads in Arabic', async () => {
+  it('names the chart by its period', async () => {
     const bridge = createMockBridge({ threads: SAMPLE_THREADS, usage: sampleUsage(IDS, NOW, BOT_IDS) });
-    renderPanel(bridge, 'ar');
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'الصرف حسب البوت، آخر 14 يومًا' })).toBeTruthy());
-    expect(screen.getByText('هذا الأسبوع')).toBeTruthy();
+    renderPanel(bridge);
+    await waitFor(() => expect(screen.getByRole('heading', { name: en.usageBotsTitle.replace('{period}', '14 days') })).toBeTruthy());
+    expect(screen.getByText(en.usageWeekTitle)).toBeTruthy();
   });
 });

@@ -1,30 +1,26 @@
 /**
  * P12-G1: offers for what is coming. Take it puts a draft in a new chat (nothing runs); Not now
- * sets it aside; either way main is told so it is not offered again. English and Arabic.
+ * sets it aside; either way main is told so it is not offered again.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { BridgeChannel, MajarraBridge, OfferView } from '../src/bridge';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { OFFER_LATER_MS, OfferNotices, offerDraft, offerLine, OFFERS_SHOWN, readLater } from '../src/offers/OfferNotices';
 import { readOffer } from '../src/offers/api';
 import { createMockBridge, sampleOffers } from '../src/mockBridge';
-import ar from '../src/i18n/ar.json';
 import en from '../src/i18n/en.json';
 
 const NOW = new Date();
 const OFFERS = sampleOffers(NOW);
 
-function setup(offers: readonly OfferView[] = OFFERS, locale: Locale = 'en') {
+function setup(offers: readonly OfferView[] = OFFERS) {
   const mock = createMockBridge({ offers });
   const invoke = vi.fn((channel: BridgeChannel, payload: unknown) => mock.invoke(channel, payload as never));
   const bridge: MajarraBridge = { channels: mock.channels, invoke: invoke as MajarraBridge['invoke'] };
   const onTake = vi.fn();
   render(
-    <I18nProvider locale={locale}>
-      <OfferNotices bridge={bridge} onTake={onTake} />
-    </I18nProvider>,
+    <OfferNotices bridge={bridge} onTake={onTake} />,
   );
   return { invoke, onTake, user: userEvent.setup() };
 }
@@ -85,11 +81,6 @@ describe('P12-G1 offer notices', () => {
     expect(within(region).getAllByRole('button', { name: /^Take / })).toHaveLength(OFFERS_SHOWN);
   });
 
-  it('says it in Arabic', async () => {
-    setup(OFFERS, 'ar');
-    const region = await screen.findByRole('region', { name: ar.offerNoticesLabel });
-    expect(within(region).getAllByRole('button', { name: new RegExp(`^${ar.offerTake.slice(0, 3)}`) }).length).toBeGreaterThan(0);
-  });
 });
 
 describe('P12-G1 offer words', () => {
@@ -97,11 +88,11 @@ describe('P12-G1 offer words', () => {
   it('a meeting today, tomorrow, and a mail', () => {
     const today = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate(), 12, 0);
     const meeting: OfferView = { key: 'calendar:x@y', source: 'calendar', title: 'Sync', at: new Date(today.getTime() + 60 * 60_000).toISOString() };
-    expect(offerLine(meeting, 'en', today)).toEqual({ key: 'offerCalendar', time: '13:00' });
+    expect(offerLine(meeting, today)).toEqual({ key: 'offerCalendar', time: '13:00' });
     const tomorrow = { ...meeting, at: new Date(today.getTime() + 24 * 60 * 60_000).toISOString() };
-    expect(offerLine(tomorrow, 'en', today).key).toBe('offerCalendarTomorrow');
-    expect(offerLine({ ...meeting, source: 'mail', at: null }, 'en').key).toBe('offerMail');
-    expect(offerDraft(meeting, t, 'en')).toBe(
+    expect(offerLine(tomorrow, today).key).toBe('offerCalendarTomorrow');
+    expect(offerLine({ ...meeting, source: 'mail', at: null }).key).toBe('offerMail');
+    expect(offerDraft(meeting, t)).toBe(
       'Help me get ready for my meeting "Sync" at 13:00. Gather what I need from my connected apps and draft short notes. Don\'t send, book or change anything without asking me.',
     );
   });

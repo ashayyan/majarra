@@ -10,7 +10,6 @@ import {
   type FileViewFormat,
   type FileViewOpenResponse,
   type FileViewSaveResponse,
-  type Locale,
 } from '@majarra/shared';
 import { inspectDocument, type ChatToolChoices } from '@majarra/core';
 
@@ -143,15 +142,11 @@ export interface FileViewDeps {
   showOpenDialog: (options: { title: string; defaultPath: string; properties: ['openFile'] }) => Promise<{ canceled: boolean; filePaths: string[] }>;
   showSaveDialog: (options: { title: string; defaultPath: string }) => Promise<{ canceled: boolean; filePath?: string | undefined }>;
   defaultDir: () => string;
-  locale: () => Locale;
   fs?: FileFs;
   newId?: () => string;
 }
 
-const WORDS: Readonly<Record<Locale, { open: string; save: string }>> = Object.freeze({
-  ar: { open: 'فتح ملف', save: 'حفظ الملف' },
-  en: { open: 'Open a file', save: 'Save the file' },
-});
+const WORDS = Object.freeze({ open: 'Open a file', save: 'Save the file' });
 
 const nodeFs: FileFs = {
   lstat: (p) => lstat(p),
@@ -210,7 +205,7 @@ export class FileViewService {
   }
 
   async pick(): Promise<FileViewOpenResponse> {
-    const answer = await this.#deps.showOpenDialog({ title: this.#words().open, defaultPath: this.#deps.defaultDir(), properties: ['openFile'] });
+    const answer = await this.#deps.showOpenDialog({ title: WORDS.open, defaultPath: this.#deps.defaultDir(), properties: ['openFile'] });
     const picked = answer.filePaths[0];
     if (answer.canceled || picked === undefined) return { ok: false, problem: 'canceled' };
     return this.#openPath(picked);
@@ -223,7 +218,7 @@ export class FileViewService {
     if (text.length > FILE_VIEW_TEXT_MAX) return { ok: false, problem: 'too_large' };
     let target = open.path;
     if (target === null) {
-      const answer = await this.#deps.showSaveDialog({ title: this.#words().save, defaultPath: path.join(this.#deps.defaultDir(), open.name) });
+      const answer = await this.#deps.showSaveDialog({ title: WORDS.save, defaultPath: path.join(this.#deps.defaultDir(), open.name) });
       if (answer.canceled || !answer.filePath) return { ok: false, problem: 'canceled' };
       target = answer.filePath;
       if (fileViewFormatOf(target) === null) return { ok: false, problem: 'not_supported' };
@@ -299,10 +294,6 @@ export class FileViewService {
         savesAs: !pdf && filePath === null,
       },
     };
-  }
-
-  #words() {
-    return WORDS[this.#deps.locale()] ?? WORDS.en;
   }
 }
 

@@ -2,15 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { BridgeChannel, MajarraBridge } from '../src/bridge';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { UpdateNotice } from '../src/settings/UpdateNotice';
 import { createMockBridge, type MockBridgeOptions } from '../src/mockBridge';
-import ar from '../src/i18n/ar.json';
 import en from '../src/i18n/en.json';
 
 /** P5-B3, automatic updates: the calm "Update ready, restart to finish" notice in the window's corner. */
-const WORDS = { ar, en } as const;
-
 const READY = {
   check: true,
   state: 'ready',
@@ -22,14 +18,12 @@ const READY = {
   checkedAt: 1,
 } as const;
 
-function setup(updates: MockBridgeOptions['updates'] = { mode: 'auto', check: true }, locale: Locale = 'en') {
+function setup(updates: MockBridgeOptions['updates'] = { mode: 'auto', check: true }) {
   const mock = createMockBridge({ updates });
   const invoke = vi.fn((channel: BridgeChannel, payload: unknown) => mock.invoke(channel, payload as never));
   const bridge: MajarraBridge = { channels: mock.channels, invoke: invoke as MajarraBridge['invoke'], onUpdatesChanged: mock.onUpdatesChanged };
   const view = render(
-    <I18nProvider locale={locale}>
-      <UpdateNotice bridge={bridge} />
-    </I18nProvider>,
+    <UpdateNotice bridge={bridge} />,
   );
   return { mock, invoke, view, user: userEvent.setup() };
 }
@@ -43,21 +37,18 @@ describe('UpdateNotice', () => {
     expect(view.container).toBeEmptyDOMElement();
   });
 
-  for (const locale of ['en', 'ar'] as const) {
-    it(`says an update is ready when main pushes one, with Restart now and Later (${locale})`, async () => {
-      const t = WORDS[locale];
-      const { mock, invoke, user } = setup(undefined, locale);
-      await waitFor(() => expect(calls(invoke, 'updates.status')).toHaveLength(1));
-      act(() => mock.emitUpdatesChanged(READY));
-      const notice = await screen.findByRole('region', { name: t.updatesNoticeTitle });
-      expect(within(notice).getByText(t.updatesNoticeBody.replace('{version}', '0.2.0'))).toBeInTheDocument();
-      const restart = within(notice).getByRole('button', { name: t.updatesRestart });
-      expect(restart).toHaveClass('btn-primary');
-      expect(within(notice).getByRole('button', { name: t.updatesLater })).not.toHaveClass('btn-primary');
-      await user.click(restart);
-      await waitFor(() => expect(calls(invoke, 'updates.restart')).toHaveLength(1));
-    });
-  }
+  it('says an update is ready when main pushes one, with Restart now and Later', async () => {
+    const { mock, invoke, user } = setup(undefined);
+    await waitFor(() => expect(calls(invoke, 'updates.status')).toHaveLength(1));
+    act(() => mock.emitUpdatesChanged(READY));
+    const notice = await screen.findByRole('region', { name: en.updatesNoticeTitle });
+    expect(within(notice).getByText(en.updatesNoticeBody.replace('{version}', '0.2.0'))).toBeInTheDocument();
+    const restart = within(notice).getByRole('button', { name: en.updatesRestart });
+    expect(restart).toHaveClass('btn-primary');
+    expect(within(notice).getByRole('button', { name: en.updatesLater })).not.toHaveClass('btn-primary');
+    await user.click(restart);
+    await waitFor(() => expect(calls(invoke, 'updates.restart')).toHaveLength(1));
+  });
 
   it('shows an update already waiting when the window opens', async () => {
     setup({ mode: 'auto', check: true, ready: true });

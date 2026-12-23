@@ -291,16 +291,9 @@ body {
   box-shadow: none;
 }
 
-/* Theme toggle: a gold bar shows it is on, without changing the text contrast. */
+/* Pressed toggle: a gold bar shows it is on, without changing the text contrast. */
 .btn[aria-pressed='true'] {
   box-shadow: inset 0 -2px 0 0 var(--gold);
-}
-
-/* Arabic reads better a step larger at UI sizes (STYLE.md §2). */
-:lang(ar) body,
-body:lang(ar) {
-  font-size: 15px;
-  line-height: 1.5;
 }
 
 /* Headings take focus by script so a screen reader starts there; they are not controls, so no ring (DESIGN F1). */

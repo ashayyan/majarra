@@ -25,7 +25,7 @@ export interface RoomDraft {
   leadId: string | null;
   /** No daily cap: capDaily null (P2-B7). */
   noCap: boolean;
-  /** The cap as typed; Arabic-Indic digits are fine. */
+  /** The cap as typed. */
   cap: string;
 }
 
@@ -355,7 +355,7 @@ export function RoomEditor({ bridge, room, bots, onDone, onClose, onNewChat }: R
                 <p id={ids.nameHint} className="field-hint">
                   {t('roomNameHint')}
                 </p>
-                <span id={ids.nameCount} className="field-count num-small" dir="ltr">
+                <span id={ids.nameCount} className="field-count num-small">
                   {fillTemplate(t('fieldCount'), { count: String(draft.name.length), max: String(ROOM_NAME_MAX) })}
                 </span>
               </div>
@@ -452,7 +452,7 @@ export function RoomEditor({ bridge, room, bots, onDone, onClose, onNewChat }: R
                   <label htmlFor={ids.cap} className="field-label">
                     {t('botBudgetAmount')}
                   </label>
-                  <div className="bot-budget-row" dir="ltr">
+                  <div className="bot-budget-row">
                     <span className="bot-budget-unit" aria-hidden="true">
                       $
                     </span>

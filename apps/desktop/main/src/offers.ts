@@ -1,8 +1,7 @@
 import path from 'node:path';
 import type { Foresight, Offer, OfferSeen, OfferSources, OfferToolResult } from '@majarra/core';
-import type { Locale } from '@majarra/shared';
 import { alertGoal, type JobAlert } from './job-alerts.js';
-import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './locale.js';
+import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './settings-file.js';
 import { MAIL_SEARCH } from './wait-sources.js';
 
 /**
@@ -122,27 +121,19 @@ export const notesConnected = (connections: readonly { readonly name: string; re
 export const calendarConnected = (connections: readonly { readonly name: string; readonly status: string }[]): boolean =>
   connections.some((c) => c.status === 'connected' && /calendar/i.test(c.name));
 
-const WORDS: Readonly<Record<Locale, Readonly<Record<Offer['source'], string>>>> = Object.freeze({
-  en: {
-    calendar: 'Coming up in the next day. Open Majarra if you want help getting ready.',
-    mail: 'This mail names a deadline. Open Majarra if you want help with it.',
-  },
-  ar: {
-    calendar: 'قادم خلال اليوم. افتح مجرة إن أردت المساعدة في الاستعداد.',
-    mail: 'هذا البريد يذكر موعدًا نهائيًا. افتح مجرة إن أردت المساعدة فيه.',
-  },
+const WORDS: Readonly<Record<Offer['source'], string>> = Object.freeze({
+  calendar: 'Coming up in the next day. Open Majarra if you want help getting ready.',
+  mail: 'This mail names a deadline. Open Majarra if you want help with it.',
 });
 
-export function offerAlert(offer: Offer, locale: Locale): JobAlert {
-  const words = WORDS[locale] ?? WORDS.en;
-  return { title: alertGoal(offer.title), body: words[offer.source] };
+export function offerAlert(offer: Offer): JobAlert {
+  return { title: alertGoal(offer.title), body: WORDS[offer.source] };
 }
 
 export interface OffersLoopDeps {
   foresight: Pick<Foresight, 'look'>;
   notify: (alert: JobAlert, onClick: () => void) => void;
   focus: () => void;
-  locale: () => Locale;
   /** Tells the window to read the list again. */
   changed?: () => void;
   every?: number;
@@ -160,7 +151,7 @@ export function startOffers(deps: OffersLoopDeps): () => Promise<void> {
       if (added.length > 0) deps.changed?.();
       for (const offer of added) {
         try {
-          deps.notify(offerAlert(offer, deps.locale()), deps.focus);
+          deps.notify(offerAlert(offer), deps.focus);
         } catch {
           // One failed notification does not stop the others.
         }

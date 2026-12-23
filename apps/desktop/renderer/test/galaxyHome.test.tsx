@@ -1,23 +1,22 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { I18nProvider, translate, type Locale } from '../src/i18n';
+import { translate } from '../src/i18n';
 import { GalaxyHome, type GalaxyHomeProps } from '../src/galaxy/GalaxyHome';
 import type { BotView, RoomView } from '../src/galaxy/model';
 import { App } from '../src/App';
 import { createMockBridge, SAMPLE_BOTS, SAMPLE_THREADS } from '../src/mockBridge';
 import type { MajarraBridge } from '../src/bridge';
-import ar from '../src/i18n/ar.json';
 
 const BOTS: BotView[] = [
   { id: 'b1', name: 'General', color: 'sky', state: 'idle' },
-  { id: 'b2', name: 'الباحث', color: 'oasis', state: 'thinking' },
+  { id: 'b2', name: 'Researcher', color: 'oasis', state: 'thinking' },
   { id: 'b3', name: 'Computer operator', color: 'rose', state: 'waiting' },
 ];
-const MEMORY_AR = translate('ar', 'memoryOpenYou');
-const ROOMS: RoomView[] = [{ id: 'r1', name: 'فريق البداية', botIds: ['b2', 'b3'] }];
+const MEMORY = translate('memoryOpenYou');
+const ROOMS: RoomView[] = [{ id: 'r1', name: 'Starter team', botIds: ['b2', 'b3'] }];
 
-function renderHome(locale: Locale = 'ar', props: Partial<GalaxyHomeProps> = {}) {
+function renderHome(props: Partial<GalaxyHomeProps> = {}) {
   const handlers = {
     onOpenThread: vi.fn(),
     onChatBot: vi.fn(),
@@ -26,15 +25,13 @@ function renderHome(locale: Locale = 'ar', props: Partial<GalaxyHomeProps> = {})
     onOpenMemory: vi.fn(),
   };
   const view = render(
-    <I18nProvider locale={locale}>
-      <GalaxyHome bots={BOTS} rooms={ROOMS} threads={[]} handoffs={[]} {...handlers} {...props} />
-    </I18nProvider>,
+    <GalaxyHome bots={BOTS} rooms={ROOMS} threads={[]} handoffs={[]} {...handlers} {...props} />,
   );
   return { ...handlers, ...view };
 }
 
-const sky = (locale: Locale = 'ar') =>
-  screen.getByRole('list', { name: locale === 'ar' ? ar.galaxySkyLabel : 'Your sky: you, your bots and your rooms' });
+const sky = () =>
+  screen.getByRole('list', { name: 'Your sky: you, your bots and your rooms' });
 
 afterEach(() => {
   vi.useRealTimers();
@@ -47,18 +44,18 @@ describe('P2-F1 galaxy home', () => {
       .getAllByRole('button')
       .map((b) => b.getAttribute('aria-label'));
     expect(names).toEqual([
-      MEMORY_AR,
-      'General، ساكن',
-      'الباحث، يعمل',
-      'Computer operator، ينتظرك',
-      'فريق البداية، غرفة تضم الباحث وComputer operator',
+      MEMORY,
+      'General, Idle',
+      'Researcher, Working',
+      'Computer operator, Waiting for you',
+      'Starter team, room with Researcher and Computer operator',
     ]);
-    expect(screen.getByRole('button', { name: 'الباحث، يعمل' })).toHaveAttribute('aria-haspopup', 'menu');
+    expect(screen.getByRole('button', { name: 'Researcher, Working' })).toHaveAttribute('aria-haspopup', 'menu');
   });
 
   it('says in Suhail’s voice who waits for you and who works', () => {
-    renderHome('en', { greeting: 'Good evening.' });
-    expect(screen.getByText('Good evening. Computer operator is waiting for your approval. الباحث is working.')).toHaveAttribute(
+    renderHome({ greeting: 'Good evening.' });
+    expect(screen.getByText('Good evening. Computer operator is waiting for your approval. Researcher is working.')).toHaveAttribute(
       'aria-live',
       'polite',
     );
@@ -73,36 +70,28 @@ describe('P2-F1 galaxy home', () => {
     expect(planet('b1')?.querySelector('.galaxy-wait')).toBeNull();
   });
 
-  it('one tab stop; arrows move in reading order, mirrored in Arabic, with Home and End', async () => {
+  it('one tab stop; arrows move in reading order, with Home and End', async () => {
     const user = userEvent.setup();
-    renderHome('ar');
+    renderHome();
     const buttons = within(sky()).getAllByRole('button');
     expect(buttons.filter((b) => b.tabIndex === 0)).toHaveLength(1);
     buttons[0]?.focus();
-    await user.keyboard('{ArrowLeft}');
-    expect(screen.getByRole('button', { name: 'General، ساكن' })).toHaveFocus();
-    await user.keyboard('{ArrowDown}');
-    expect(screen.getByRole('button', { name: 'الباحث، يعمل' })).toHaveFocus();
     await user.keyboard('{ArrowRight}');
-    expect(screen.getByRole('button', { name: 'General، ساكن' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'General, Idle' })).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByRole('button', { name: 'Researcher, Working' })).toHaveFocus();
+    await user.keyboard('{ArrowLeft}');
+    expect(screen.getByRole('button', { name: 'General, Idle' })).toHaveFocus();
     await user.keyboard('{End}');
-    expect(screen.getByRole('button', { name: /^فريق البداية/ })).toHaveFocus();
+    expect(screen.getByRole('button', { name: /^Starter team/ })).toHaveFocus();
     await user.keyboard('{Home}');
     expect(buttons[0]).toHaveFocus();
     expect(buttons[0]?.tabIndex).toBe(0);
   });
 
-  it('in English the right arrow goes forward', async () => {
-    const user = userEvent.setup();
-    renderHome('en');
-    within(sky('en')).getAllByRole('button')[0]?.focus();
-    await user.keyboard('{ArrowRight}');
-    expect(screen.getByRole('button', { name: 'General, Idle' })).toHaveFocus();
-  });
-
   it('Enter on a planet opens its menu, focus on the first item; arrows, Escape back to the planet', async () => {
     const user = userEvent.setup();
-    const { onChatBot, onEditBot } = renderHome('en');
+    const { onChatBot, onEditBot } = renderHome();
     const planet = screen.getByRole('button', { name: 'General, Idle' });
     planet.focus();
     await user.keyboard('{Enter}');
@@ -130,7 +119,7 @@ describe('P2-F1 galaxy home', () => {
   it('offers to continue the bot’s latest chat when it has one, and says what it spent today', async () => {
     const user = userEvent.setup();
     const thread = { id: 't1', title: 'Plan', createdAt: '', updatedAt: '', botId: 'b1' };
-    const { onOpenThread } = renderHome('en', { threads: [thread], spend: new Map([['b1', 0.42]]) });
+    const { onOpenThread } = renderHome({ threads: [thread], spend: new Map([['b1', 0.42]]) });
     await user.click(screen.getByRole('button', { name: 'General, Idle' }));
     expect(screen.getByText('Spent today: $0.42')).toBeInTheDocument();
     await user.click(screen.getByRole('menuitem', { name: 'Continue the last chat' }));
@@ -139,24 +128,24 @@ describe('P2-F1 galaxy home', () => {
 
   it('the Sun opens the memory panel, a room opens its chat', async () => {
     const user = userEvent.setup();
-    const { onOpenMemory, onChatRoom } = renderHome('en');
-    await user.click(within(sky('en')).getAllByRole('button')[0] as HTMLElement);
+    const { onOpenMemory, onChatRoom } = renderHome();
+    await user.click(within(sky()).getAllByRole('button')[0] as HTMLElement);
     expect(onOpenMemory).toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: /^فريق البداية/ }));
+    await user.click(screen.getByRole('button', { name: /^Starter team/ }));
     expect(onChatRoom).toHaveBeenCalledWith('r1');
   });
 
   it('draws a room as dotted lines between its members, lit while its name has focus', () => {
-    const { container } = renderHome('en');
+    const { container } = renderHome();
     const link = container.querySelector('.galaxy-link[data-room="r1"]');
     expect(link?.getAttribute('d')).toMatch(/^(M\d+ \d+h1v1h-1z)+$/);
-    fireEvent.focus(screen.getByRole('button', { name: /^فريق البداية/ }));
+    fireEvent.focus(screen.getByRole('button', { name: /^Starter team/ }));
     expect(link).toHaveAttribute('data-lit', 'true');
   });
 
   it('turns in steps with one timeout, holds while focus is in the sky or when the person holds it', () => {
     vi.useFakeTimers();
-    const { container } = renderHome('en');
+    const { container } = renderHome();
     const at = () => (container.querySelector('[data-bot="b1"]')?.closest('li') as HTMLElement).style.getPropertyValue('--x');
     const start = at();
     act(() => {
@@ -187,7 +176,7 @@ describe('P2-F1 galaxy home', () => {
   it('reduced motion: no orbit, no pulse, no hold button, and a hand-off is a still comet', () => {
     vi.useFakeTimers();
     const handoffs = [{ id: 'h1', from: 'b2', to: 'b3', threadId: 't', at: Date.now() }];
-    const { container } = renderHome('en', { reducedMotion: true, handoffs });
+    const { container } = renderHome({ reducedMotion: true, handoffs });
     const at = () => (container.querySelector('[data-bot="b1"]')?.closest('li') as HTMLElement).style.getPropertyValue('--x');
     const start = at();
     act(() => {
@@ -204,7 +193,7 @@ describe('P2-F1 galaxy home', () => {
   it('a comet flies between the two members in 12 steps, then leaves', () => {
     vi.useFakeTimers();
     const handoffs = [{ id: 'h1', from: 'b2', to: 'b3', threadId: 't', at: Date.now() }];
-    const { container } = renderHome('en', { handoffs });
+    const { container } = renderHome({ handoffs });
     const comet = () => container.querySelector<HTMLElement>('.galaxy-comet');
     const first = comet()?.style.getPropertyValue('--x');
     act(() => {
@@ -220,7 +209,7 @@ describe('P2-F1 galaxy home', () => {
   it('with no bots the Sun is alone and offers the first bot', async () => {
     const user = userEvent.setup();
     const onAddBot = vi.fn();
-    renderHome('en', { bots: [], rooms: [], onAddBot });
+    renderHome({ bots: [], rooms: [], onAddBot });
     expect(screen.getByText('Your sky is empty. Add your first bot and it becomes the first planet around you.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Add your first bot' }));
     expect(onAddBot).toHaveBeenCalled();
@@ -229,7 +218,7 @@ describe('P2-F1 galaxy home', () => {
 
 describe('P2-F1 galaxy home in the shell', () => {
   function liveBridge(): { bridge: MajarraBridge; emit: (p: unknown) => void } {
-    const base = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual', locale: 'en' });
+    const base = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' });
     const listeners = new Set<(p: unknown) => void>();
     const bridge: MajarraBridge = {
       ...base,
@@ -246,9 +235,7 @@ describe('P2-F1 galaxy home in the shell', () => {
   it('is the home when no thread is open; a run of a room member lights its planet live', async () => {
     const { bridge, emit } = liveBridge();
     render(
-      <I18nProvider locale="en">
-        <App bridge={bridge} />
-      </I18nProvider>,
+      <App bridge={bridge} />,
     );
     const bot = SAMPLE_BOTS[0];
     if (!bot) throw new Error('no sample bot');
@@ -278,9 +265,7 @@ describe('P2-F1 galaxy home in the shell', () => {
     const user = userEvent.setup();
     const { bridge } = liveBridge();
     render(
-      <I18nProvider locale="en">
-        <App bridge={bridge} />
-      </I18nProvider>,
+      <App bridge={bridge} />,
     );
     await user.click(await screen.findByRole('button', { name: /Fix CI on Windows runner/ }));
     await waitFor(() => expect(screen.queryByRole('list', { name: /Your sky/ })).toBeNull());

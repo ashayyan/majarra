@@ -59,15 +59,10 @@ svg.sprite,
   }
 }
 
-/* Comet: 3 s, 12 steps, from inline-start toward inline-end (right to left in RTL). */
+/* Comet: 3 s, 12 steps, from inline-start toward inline-end. */
 .sprite-comet {
-  --comet-dir: -1;
   position: relative;
   overflow: hidden;
-}
-
-.sprite-comet:dir(ltr) {
-  --comet-dir: 1;
 }
 
 .sprite-comet__body {
@@ -79,9 +74,6 @@ svg.sprite,
 
 .sprite-comet__art {
   display: block;
-}
-
-.sprite-comet:dir(ltr) .sprite-comet__art {
   transform: scaleX(-1);
 }
 
@@ -90,21 +82,16 @@ svg.sprite,
     transform: translateX(0);
   }
   to {
-    transform: translateX(calc(var(--comet-travel) * var(--comet-dir)));
+    transform: translateX(var(--comet-travel));
   }
 }
 
-/* Orbit: 24 s per turn, 48 steps, turning with the reading direction. The box already holds
+/* Orbit: 24 s per turn, 48 steps. The box already holds
    the bodies (Orbit's `reach`); clipping at it keeps the turning arm's rotated bounds out of
    the page's scroll size. */
 .sprite-orbit {
-  --orbit-dir: -1;
   position: relative;
   overflow: clip;
-}
-
-.sprite-orbit:dir(ltr) {
-  --orbit-dir: 1;
 }
 
 .sprite-orbit__ring {
@@ -124,7 +111,7 @@ svg.sprite,
 
 /* The arm is a 0x0 pivot at the centre: a turning full-size box would poke its corners out
    and widen the page. Slots are 0x0 points on the ring; flex centring overflows evenly both
-   ways, so a body sits centred on its point in RTL and LTR alike. */
+   ways, so a body sits centred on its point. */
 .sprite-orbit__arm {
   position: absolute;
   inset-block-start: 50%;
@@ -158,7 +145,7 @@ svg.sprite,
     transform: rotate(0deg);
   }
   to {
-    transform: rotate(calc(360deg * var(--orbit-dir)));
+    transform: rotate(360deg);
   }
 }
 
@@ -167,7 +154,7 @@ svg.sprite,
     transform: rotate(0deg);
   }
   to {
-    transform: rotate(calc(-360deg * var(--orbit-dir)));
+    transform: rotate(-360deg);
   }
 }
 

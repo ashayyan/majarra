@@ -102,18 +102,17 @@ describe('worktree handlers (P7-B4)', () => {
 });
 
 describe('createFolderPicker', () => {
-  it('asks for one folder in the person’s language and gives it back', async () => {
+  it('asks for one folder and gives it back', async () => {
     const asked: unknown[] = [];
     const pick = createFolderPicker({
       showOpenDialog: async (o) => {
         asked.push(o);
         return { canceled: false, filePaths: ['/home/me/project'] };
       },
-      locale: () => 'ar',
     });
     expect(await pick()).toBe('/home/me/project');
-    expect(asked).toEqual([{ title: 'اختر مجلد المشروع (مستودع git)', buttonLabel: 'اختر', properties: ['openDirectory'] }]);
-    const closed = createFolderPicker({ showOpenDialog: async () => ({ canceled: true, filePaths: [] }), locale: () => 'en' });
+    expect(asked).toEqual([{ title: 'Choose the project folder (a git repository)', buttonLabel: 'Choose', properties: ['openDirectory'] }]);
+    const closed = createFolderPicker({ showOpenDialog: async () => ({ canceled: true, filePaths: [] }) });
     expect(await closed()).toBeNull();
   });
 });

@@ -539,7 +539,6 @@
 }
 
 .run-drawer {
-  --drawer-from: 100%;
   position: fixed;
   inset-block: 0;
   inset-inline-end: 0;
@@ -556,13 +555,9 @@
   animation: run-drawer-in 160ms steps(4) both;
 }
 
-:root[dir='rtl'] .run-drawer {
-  --drawer-from: -100%;
-}
-
 @keyframes run-drawer-in {
   from {
-    transform: translateX(var(--drawer-from));
+    transform: translateX(100%);
   }
   to {
     transform: none;

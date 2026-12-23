@@ -7,8 +7,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { BridgeChannel, LearnProposalView, MajarraBridge } from '../src/bridge';
-import { I18nProvider, type Locale } from '../src/i18n';
-import ar from '../src/i18n/ar.json';
 import en from '../src/i18n/en.json';
 import { createMockBridge, type MockBridgeOptions } from '../src/mockBridge';
 import { SkillsPopup } from '../src/skills/SkillsPopup';
@@ -38,22 +36,18 @@ const SKILLS: NonNullable<MockBridgeOptions['skills']> = [
   { name: 'old-one', description: 'An old skill', body: 'Old.', archived: true },
 ];
 
-function setup(options: MockBridgeOptions = {}, locale: Locale = 'en', props: { onUse?: (name: string) => void } = {}) {
+function setup(options: MockBridgeOptions = {}, props: { onUse?: (name: string) => void } = {}) {
   const mock = createMockBridge({ skills: SKILLS, learn: { proposals: [proposal] }, ...options });
   const invoke = vi.fn((channel: BridgeChannel, payload: unknown) => mock.invoke(channel, payload as never));
   const bridge: MajarraBridge = { channels: mock.channels, invoke: invoke as MajarraBridge['invoke'] };
   const onClose = vi.fn();
   const onUse = props.onUse ?? vi.fn();
   render(
-    <I18nProvider locale={locale}>
-      <button type="button">opener</button>
-    </I18nProvider>,
+    <button type="button">opener</button>,
   );
   screen.getByText('opener').focus();
   render(
-    <I18nProvider locale={locale}>
-      <SkillsPopup bridge={bridge} botId={null} onUse={onUse} onClose={onClose} />
-    </I18nProvider>,
+    <SkillsPopup bridge={bridge} botId={null} onUse={onUse} onClose={onClose} />,
   );
   const called = (channel: BridgeChannel) => invoke.mock.calls.filter(([c]) => c === channel);
   return { bridge, invoke, onClose, onUse, called };
@@ -89,11 +83,11 @@ describe('Skills pop-up: the dialog', () => {
     expect(dialog).toContainElement(document.activeElement as HTMLElement);
   });
 
-  it('reads in Arabic, right to left in the app', async () => {
-    setup({}, 'ar');
-    expect(screen.getByRole('dialog', { name: ar.skillsPopupTitle })).toBeInTheDocument();
-    expect(await screen.findByRole('heading', { name: ar.skillsProposedTitle })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: ar.skillsApprove })).toBeInTheDocument();
+  it('shows the proposed skills with Approve', async () => {
+    setup({});
+    expect(screen.getByRole('dialog', { name: en.skillsPopupTitle })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: en.skillsProposedTitle })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: en.skillsApprove })).toBeInTheDocument();
   });
 });
 
@@ -182,14 +176,13 @@ describe('Skills pop-up: Install tab', () => {
     await user.click(screen.getByRole('tab', { name: en.skillsTabInstall }));
   };
 
-  it('offers 6 to 10 starters in both languages, and Add saves one as a shared skill', async () => {
+  it('offers 6 to 10 starters, and Add saves one as a shared skill', async () => {
     expect(STARTER_SKILLS.length).toBeGreaterThanOrEqual(6);
     expect(STARTER_SKILLS.length).toBeLessThanOrEqual(10);
     for (const s of STARTER_SKILLS) {
       expect(s.name).toMatch(/^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$/);
-      expect(s.description.ar).toMatch(/[\u0600-\u06ff]/);
-      expect(s.steps.ar).toMatch(/[\u0600-\u06ff]/);
-      expect(s.description.en).toMatch(/[a-z]/);
+      expect(s.description).toMatch(/[a-z]/);
+      expect(s.steps).toMatch(/[a-z]/);
     }
     const user = userEvent.setup();
     const { called, onUse } = setup();
@@ -197,20 +190,10 @@ describe('Skills pop-up: Install tab', () => {
     const first = STARTER_SKILLS[0];
     if (!first) throw new Error('no starter');
     await user.click(await screen.findByRole('button', { name: fill(en.skillsStarterAddLabel, { name: first.name }) }));
-    expect(called('skills.save')).toEqual([['skills.save', { name: first.name, description: first.description.en, body: first.steps.en, botId: null }]]);
+    expect(called('skills.save')).toEqual([['skills.save', { name: first.name, description: first.description, body: first.steps, botId: null }]]);
     expect(await within(rowOf(first.name)).findByText(en.skillsStarterAdded)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: fill(en.skillsUseLabel, { name: first.name }) }));
     expect(onUse).toHaveBeenCalledWith(first.name);
-  });
-
-  it('saves a starter in Arabic when the app is in Arabic', async () => {
-    const user = userEvent.setup();
-    const { called } = setup({}, 'ar');
-    await user.click(screen.getByRole('tab', { name: ar.skillsTabInstall }));
-    const first = STARTER_SKILLS[0];
-    if (!first) throw new Error('no starter');
-    await user.click(await screen.findByRole('button', { name: fill(ar.skillsStarterAddLabel, { name: first.name }) }));
-    expect(called('skills.save')[0]?.[1]).toMatchObject({ description: first.description.ar, body: first.steps.ar });
   });
 
   it('writes a skill from scratch: name, when to use it, steps; a bad name is refused before sending', async () => {

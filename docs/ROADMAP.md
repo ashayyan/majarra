@@ -1,5 +1,7 @@
 # ROADMAP.md — Majarra after v1 (research + design)
 
+2026-12-24: Majarra is English only and dark only (owner). Older Arabic, right-to-left and light-theme rules below are history.
+
 Owner: Architect. Status: proposed 2026-12-10, not started. v1 (PLAN.md §6, Phases 0–5) stays first:
 nothing here starts before Phase 1 exits, and nothing here changes a Phase 0–5 task.
 Tasks live in docs/TASKS.md under "Roadmap phases 6–10". Sources are listed under each section; facts we could

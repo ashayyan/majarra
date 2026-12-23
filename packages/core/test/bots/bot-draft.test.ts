@@ -15,12 +15,11 @@ describe('capLevel', () => {
 });
 
 describe('botDraftRequest', () => {
-  it('puts the words in the prompt and asks for one JSON object, in Arabic for Arabic words', () => {
-    const en = botDraftRequest('Books my dentist');
-    expect(en.prompt).toContain('Books my dentist');
-    expect(en.instructions).toContain('one JSON object');
-    expect(en.instructions).not.toContain('Write the name and role in Arabic.');
-    expect(botDraftRequest('يحجز موعد طبيب الأسنان').instructions).toContain('Write the name and role in Arabic.');
+  it('puts the words in the prompt and asks for one JSON object, in the language of the words', () => {
+    const request = botDraftRequest('Books my dentist');
+    expect(request.prompt).toContain('Books my dentist');
+    expect(request.instructions).toContain('one JSON object');
+    expect(request.instructions).toContain('Write the name and role in the language of the description.');
   });
 });
 
@@ -99,9 +98,9 @@ describe('draftBot', () => {
 });
 
 describe('botDraftFromWords', () => {
-  it('names an Arabic bot from its first words and keeps the level at or below the default', () => {
-    const draft = botDraftFromWords('«يحجز» موعد طبيب الأسنان كل شهر', { defaultLevel: 'ask_always' });
-    expect(draft.name).toBe('يحجز موعد طبيب');
+  it('names a bot from its first words, without quotes, and keeps the level at or below the default', () => {
+    const draft = botDraftFromWords('«Books» dentist visits every month', { defaultLevel: 'ask_always' });
+    expect(draft.name).toBe('Books dentist visits');
     expect(draft.approvalLevel).toBe('ask_always');
     expect(botDraftSchema.safeParse(draft).success).toBe(true);
   });

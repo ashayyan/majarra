@@ -21,12 +21,11 @@ describe('P2-F3 memory panel styles (BRAND.md §5-§7)', () => {
     );
   });
 
-  it('moves only in steps, mirrors in RTL, and holds still under reduced motion', () => {
+  it('moves only in steps and holds still under reduced motion', () => {
     const animations = [...css.matchAll(/animation:\s*([^;]+);/g)].map((m) => m[1] ?? '');
     expect(animations.length).toBeGreaterThan(0);
     for (const a of animations) expect(a === 'none' || /steps\(/.test(a), a).toBe(true);
     expect(css).not.toMatch(/transition:/);
-    expect(rule("[dir='rtl'] .memory-sheet")).toMatch(/animation-name:\s*memory-in-rtl/);
     expect(rule(".memory-sheet[data-motion='still']")).toMatch(/animation:\s*none/);
     expect(css).toMatch(/prefers-reduced-motion:\s*reduce[^]*\.memory-sheet\s*{\s*animation:\s*none/);
   });

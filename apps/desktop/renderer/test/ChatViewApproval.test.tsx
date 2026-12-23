@@ -4,12 +4,12 @@ import userEvent from '@testing-library/user-event';
 import { ChatView } from '../src/chat/ChatView';
 import type { ThreadSummary } from '../src/bridge';
 import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
-import ar from '../src/i18n/ar.json';
+import en from '../src/i18n/en.json';
 
 // P1-F2b: the approval card inside the chat view, wired to approval.decide.
 
 const THREAD = SAMPLE_THREADS[0] as ThreadSummary;
-const CARD = { name: ar.approvalTitle };
+const CARD = { name: en.approvalTitle };
 
 const emit = (bridge: MockBridge, event: Record<string, unknown>) =>
   act(() => bridge.emit({ threadId: THREAD.id, event: { runId: 'run-1', ...event } }));
@@ -21,12 +21,12 @@ async function waitingOnApproval(options: Parameters<typeof createMockBridge>[0]
   const bridge = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual', ...options });
   render(<ChatView bridge={bridge} threadId={THREAD.id} />);
   const user = userEvent.setup();
-  const box = await screen.findByRole('textbox', { name: 'رسالتك' });
-  await waitFor(() => expect(screen.getByRole('status')).not.toHaveTextContent('نجيب'));
+  const box = await screen.findByRole('textbox', { name: en.chatPromptLabel });
+  await waitFor(() => expect(screen.getByRole('status')).not.toHaveTextContent(en.chatLoading));
   await user.click(box);
-  await user.keyboard('شغّل الأمر dir{Enter}');
+  await user.keyboard('run the command dir{Enter}');
   await waitFor(() => expect(bridge.sent).toHaveLength(1));
-  emit(bridge, { type: 'text_delta', seq: 0, text: 'أحتاج إلى تشغيل أمر.' });
+  emit(bridge, { type: 'text_delta', seq: 0, text: 'I need to run a command.' });
   emit(bridge, {
     type: 'approval_request',
     seq: 1,
@@ -47,56 +47,56 @@ afterEach(() => {
 describe('ChatView approvals (P1-F2b)', () => {
   it('shows the card with the tool, the command and the reason, and focuses Deny', async () => {
     const { card } = await waitingOnApproval();
-    expect(within(card).getByText('shell')).toHaveAttribute('dir', 'ltr');
-    expect(within(card).getByRole('region', { name: 'الخطوة' })).toHaveTextContent('dir');
-    expect(within(card).getByText('يشغّل أمرًا على جهازك')).toHaveAttribute('data-risk', 'shell');
-    expect(within(card).getByRole('button', { name: 'ارفض' })).toHaveFocus();
+    expect(within(card).getByText('shell')).toBeInTheDocument();
+    expect(within(card).getByRole('region', { name: en.approvalCommand })).toHaveTextContent('dir');
+    expect(within(card).getByText(en.riskShell)).toHaveAttribute('data-risk', 'shell');
+    expect(within(card).getByRole('button', { name: en.approvalDeny })).toHaveFocus();
     // UX-3: the run line says the bot is waiting on this card.
-    expect(screen.getByRole('status')).toHaveTextContent('البوت ينتظر موافقتك');
-    expect(screen.getByRole('button', { name: 'أضِف للانتظار' })).toHaveAttribute('aria-disabled', 'true'); // P7-B1: a new message would wait
+    expect(screen.getByRole('status')).toHaveTextContent(en.runWaiting);
+    expect(screen.getByRole('button', { name: en.chatQueue })).toHaveAttribute('aria-disabled', 'true'); // P7-B1: a new message would wait
   });
 
   it('Deny sends deny once, keeps the card in the thread marked denied, and puts focus back in the prompt', async () => {
     const { bridge, user, box, card } = await waitingOnApproval();
-    await user.click(within(card).getByRole('button', { name: 'ارفض' }));
+    await user.click(within(card).getByRole('button', { name: en.approvalDeny }));
     await waitFor(() => expect(card).toHaveAttribute('data-decision', 'denied'));
     expect(bridge.decisions).toEqual([{ approvalId: 'ap-shell', decision: 'deny' }]);
-    expect(within(card).getByRole('button', { name: 'ارفض' })).toHaveAttribute('aria-disabled', 'true');
-    expect(within(card).getByRole('button', { name: 'اسمح' })).toHaveAttribute('aria-disabled', 'true');
-    expect(within(card).getByText('رفضت هذه الخطوة، فلم تُنفَّذ.')).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: en.approvalDeny })).toHaveAttribute('aria-disabled', 'true');
+    expect(within(card).getByRole('button', { name: en.approvalApprove })).toHaveAttribute('aria-disabled', 'true');
+    expect(within(card).getByText(en.approvalDenied)).toBeInTheDocument();
     expect(box).toHaveFocus();
 
-    emit(bridge, { type: 'text_delta', seq: 2, text: 'لم يُنفَّذ الأمر.' });
+    emit(bridge, { type: 'text_delta', seq: 2, text: 'The command did not run.' });
     emit(bridge, { type: 'result', seq: 3, status: 'completed' });
-    expect(screen.getAllByRole('article').at(-1)).toHaveTextContent('أحتاج إلى تشغيل أمر.لم يُنفَّذ الأمر.');
-    expect(screen.getByRole('status')).toHaveTextContent('وصل الرد');
+    expect(screen.getAllByRole('article').at(-1)).toHaveTextContent('I need to run a command.The command did not run.');
+    expect(screen.getByRole('status')).toHaveTextContent(en.chatReplyDone);
     // Still there once the run is over, right after the reply it belongs to.
     const kept = screen.getByRole('region', CARD);
     expect(kept).toHaveAttribute('data-decision', 'denied');
-    expect(kept.closest('li')?.previousElementSibling).toHaveTextContent('لم يُنفَّذ الأمر.');
+    expect(kept.closest('li')?.previousElementSibling).toHaveTextContent('The command did not run.');
   });
 
   it('a late click on a decided card sends nothing', async () => {
     const { bridge, user, card } = await waitingOnApproval();
-    await user.click(within(card).getByRole('button', { name: 'ارفض' }));
+    await user.click(within(card).getByRole('button', { name: en.approvalDeny }));
     await waitFor(() => expect(card).toHaveAttribute('data-decision', 'denied'));
-    await user.click(within(card).getByRole('button', { name: 'اسمح' }));
+    await user.click(within(card).getByRole('button', { name: en.approvalApprove }));
     expect(bridge.decisions).toHaveLength(1);
   });
 
   it('Approve sends approve and marks the card approved', async () => {
     const { bridge, user, card } = await waitingOnApproval();
-    await user.click(within(card).getByRole('button', { name: 'اسمح' }));
+    await user.click(within(card).getByRole('button', { name: en.approvalApprove }));
     await waitFor(() => expect(card).toHaveAttribute('data-decision', 'approved'));
     expect(bridge.decisions).toEqual([{ approvalId: 'ap-shell', decision: 'approve' }]);
-    expect(within(card).getByText('سمحت بهذه الخطوة.')).toBeInTheDocument();
+    expect(within(card).getByText(en.approvalApproved)).toBeInTheDocument();
   });
 
   it('when the decision does not go through, says so and lets the person decide again', async () => {
     const { bridge, user } = await waitingOnApproval({ fail: { 'approval.decide': 'UNAVAILABLE' } });
-    await user.click(screen.getByRole('button', { name: 'ارفض' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(ar.approvalSendFailed);
-    const deny = screen.getByRole('button', { name: 'ارفض' });
+    await user.click(screen.getByRole('button', { name: en.approvalDeny }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(en.approvalSendFailed);
+    const deny = screen.getByRole('button', { name: en.approvalDeny });
     expect(deny).not.toHaveAttribute('aria-disabled');
     expect(deny).toHaveFocus();
     expect(bridge.decisions).toEqual([]);
@@ -112,22 +112,22 @@ describe('ChatView approvals (P1-F2b)', () => {
 
   it('locks the card as expired when the run goes past the gate without a decision', async () => {
     const { bridge } = await waitingOnApproval();
-    emit(bridge, { type: 'text_delta', seq: 2, text: 'لم يُنفَّذ الأمر.' });
+    emit(bridge, { type: 'text_delta', seq: 2, text: 'The command did not run.' });
     await nextFrame();
     const card = screen.getByRole('region', CARD);
     expect(card).toHaveAttribute('data-decision', 'expired');
-    expect(within(card).getByRole('button', { name: 'ارفض' })).toHaveAttribute('aria-disabled', 'true');
-    expect(within(card).getByText(ar.approvalExpired)).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: en.approvalDeny })).toHaveAttribute('aria-disabled', 'true');
+    expect(within(card).getByText(en.approvalExpired)).toBeInTheDocument();
   });
 
   it('keeps earlier cards when the next prompt goes out', async () => {
     const { bridge, user, box, card } = await waitingOnApproval();
-    await user.click(within(card).getByRole('button', { name: 'ارفض' }));
+    await user.click(within(card).getByRole('button', { name: en.approvalDeny }));
     await waitFor(() => expect(card).toHaveAttribute('data-decision', 'denied'));
-    emit(bridge, { type: 'text_delta', seq: 2, text: 'لم يُنفَّذ الأمر.' });
+    emit(bridge, { type: 'text_delta', seq: 2, text: 'The command did not run.' });
     emit(bridge, { type: 'result', seq: 3, status: 'completed' });
     await user.click(box);
-    await user.keyboard('شكرًا{Enter}');
+    await user.keyboard('thanks{Enter}');
     await waitFor(() => expect(bridge.sent).toHaveLength(2));
     expect(screen.getByRole('region', CARD)).toHaveAttribute('data-decision', 'denied');
   });
@@ -142,7 +142,7 @@ describe('mock bridge approval script', () => {
       const e = (p as { event: { type: string; seq: number } }).event;
       seen.push({ type: e.type, seq: e.seq });
     });
-    await bridge.invoke('thread.send', { threadId: THREAD.id, text: 'شغّل dir' });
+    await bridge.invoke('thread.send', { threadId: THREAD.id, text: 'run dir' });
     await vi.advanceTimersByTimeAsync(100);
     expect(seen.map((e) => e.type)).toEqual(['text_delta', 'tool_call', 'approval_request']);
 
@@ -166,19 +166,19 @@ describe('Always allow on the card (P12-L2)', () => {
 
   it('offers Allow once and Always allow when main names a scope, and saves on Always allow', async () => {
     const { bridge, user, card } = await waitingOnApproval({ alwaysOffer: SCOPE });
-    const always = await within(card).findByRole('button', { name: ar.approvalAlwaysAllow });
-    expect(always).toHaveAccessibleDescription(ar.alwaysAllowCommand.replace('{value}', 'dir'));
-    expect(within(card).getByRole('button', { name: ar.approvalAllowOnce })).toBeVisible();
+    const always = await within(card).findByRole('button', { name: en.approvalAlwaysAllow });
+    expect(always).toHaveAccessibleDescription(en.alwaysAllowCommand.replace('{value}', 'dir'));
+    expect(within(card).getByRole('button', { name: en.approvalAllowOnce })).toBeVisible();
     await new Promise((r) => setTimeout(r, 350));
     await user.click(always);
     await waitFor(() => expect(bridge.decisions).toEqual([{ approvalId: 'ap-shell', decision: 'approve', always: true }]));
-    expect(await within(card).findByText(ar.approvalApproved)).toBeVisible();
+    expect(await within(card).findByText(en.approvalApproved)).toBeVisible();
   });
 
   it('keeps the plain card when main offers nothing', async () => {
     const { card } = await waitingOnApproval();
-    await waitFor(() => expect(within(card).getByRole('button', { name: ar.approvalApprove })).toBeVisible());
-    expect(within(card).queryByRole('button', { name: ar.approvalAlwaysAllow })).toBeNull();
+    await waitFor(() => expect(within(card).getByRole('button', { name: en.approvalApprove })).toBeVisible());
+    expect(within(card).queryByRole('button', { name: en.approvalAlwaysAllow })).toBeNull();
   });
 
   it('says so when the rule could not be saved, and the step is still allowed once', async () => {
@@ -190,10 +190,10 @@ describe('Always allow on the card (P12-L2)', () => {
       createdAt: '2026-12-12T00:00:00.000Z',
     }));
     const { user, card } = await waitingOnApproval({ alwaysOffer: SCOPE, allowRules: full });
-    const always = await within(card).findByRole('button', { name: ar.approvalAlwaysAllow });
+    const always = await within(card).findByRole('button', { name: en.approvalAlwaysAllow });
     await new Promise((r) => setTimeout(r, 350));
     await user.click(always);
-    expect(await within(card).findByText(ar.alwaysAllowNotSaved)).toBeVisible();
+    expect(await within(card).findByText(en.alwaysAllowNotSaved)).toBeVisible();
   });
 });
 
@@ -201,17 +201,17 @@ describe('Public channel check on the card (P12-L9)', () => {
   it('lists the kinds of private data found, and Approve is described by them', async () => {
     const { card } = await waitingOnApproval({ privateCheck: ['email', 'phone'] });
     const note = await within(card).findByRole('note');
-    expect(within(note).getByText(ar.privateCheckTitle)).toBeVisible();
-    expect(within(note).getByText(ar.privateKindEmail)).toBeVisible();
-    expect(within(note).getByText(ar.privateKindPhone)).toBeVisible();
-    expect(within(card).getByRole('button', { name: ar.approvalApprove })).toHaveAccessibleDescription(
-      [ar.privateCheckTitle, ar.privateKindEmail, ar.privateKindPhone].join(' '),
+    expect(within(note).getByText(en.privateCheckTitle)).toBeVisible();
+    expect(within(note).getByText(en.privateKindEmail)).toBeVisible();
+    expect(within(note).getByText(en.privateKindPhone)).toBeVisible();
+    expect(within(card).getByRole('button', { name: en.approvalApprove })).toHaveAccessibleDescription(
+      [en.privateCheckTitle, en.privateKindEmail, en.privateKindPhone].join(' '),
     );
   });
 
   it('shows nothing for an off-shape answer or when nothing was found', async () => {
     const { card } = await waitingOnApproval({ privateCheck: ['email', 'mother_maiden_name'] });
-    await waitFor(() => expect(within(card).getByRole('button', { name: ar.approvalApprove })).toBeVisible());
+    await waitFor(() => expect(within(card).getByRole('button', { name: en.approvalApprove })).toBeVisible());
     await new Promise((r) => setTimeout(r, 50));
     expect(within(card).queryByRole('note')).toBeNull();
   });

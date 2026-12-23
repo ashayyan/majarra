@@ -19,8 +19,8 @@ const H = 5;
 const STEPS = 12;
 
 /**
- * A hand-off between bots (BRAND.md §6): flies from inline-start toward inline-end in 12 steps
- * over 3 s, so right to left in Arabic and left to right in English (art mirrored by CSS).
+ * A hand-off between bots (BRAND.md §6): flies from left to right in 12 steps over 3 s (the art
+ * is mirrored by CSS).
  */
 export function Comet({ scale = 4, travel = 48, flying = true, reducedMotion, className }: CometProps) {
   const still = useReducedMotion(reducedMotion) || !flying;

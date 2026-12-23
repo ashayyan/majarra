@@ -5,7 +5,7 @@ import { createRunEventSender, type PushTarget } from '../src/run-events.js';
 const THREAD_ID = '6f1c2a4e-8b3d-4c5e-9f7a-1b2c3d4e5f60';
 const payload = (seq: number): RunEventPayload => ({
   threadId: THREAD_ID,
-  event: { type: 'text_delta', runId: 'r1', seq, text: 'نص' },
+  event: { type: 'text_delta', runId: 'r1', seq, text: 'text' },
 });
 
 function target(destroyed = false) {

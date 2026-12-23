@@ -175,7 +175,7 @@ function ProviderRow(props: {
   return (
     <li className="model-api-row" aria-labelledby={ids.name} data-model-api={p.id}>
       <div className="phone-topic-row">
-        <span id={ids.name} lang="en" className="model-api-name">
+        <span id={ids.name} className="model-api-name">
           {name}
         </span>
         <span className="sand small" data-model-api-key={p.place === 'local' ? 'local' : p.hasKey ? 'saved' : 'missing'}>
@@ -209,8 +209,6 @@ function ProviderRow(props: {
           <input
             id={ids.model}
             className="connections-input"
-            dir="ltr"
-            lang="en"
             autoComplete="off"
             spellCheck={false}
             maxLength={100}

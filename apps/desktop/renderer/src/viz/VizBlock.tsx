@@ -35,7 +35,7 @@ export function VizBlock({ lang, code }: { lang: string; code: string }) {
       <p className="muted small" role="note">
         {t('vizCouldNotDraw')} {t(PROBLEM_KEYS[parsed.problem])}
       </p>
-      <pre dir="ltr" tabIndex={0}>
+      <pre tabIndex={0}>
         <code>{code}</code>
       </pre>
     </div>

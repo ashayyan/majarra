@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { BridgeChannel, MajarraBridge } from '../src/bridge';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { CuratorCards } from '../src/settings/CuratorCards';
 import { LearnedSection } from '../src/settings/LearnedSection';
 import { readSkill } from '../src/skills/api';
@@ -30,9 +29,7 @@ describe('curator suggestions in What Majarra learned (P8-B4)', () => {
     const { bridge, invoke } = bridgeFor({ skills: SEED });
     const user = userEvent.setup();
     render(
-      <I18nProvider locale="en">
-        <CuratorCards bridge={bridge} />
-      </I18nProvider>,
+      <CuratorCards bridge={bridge} />,
     );
     const list = await screen.findByRole('list', { name: "Skills you haven't used lately" });
     const card = within(list).getByTestId('curator-card');
@@ -52,12 +49,10 @@ describe('curator suggestions in What Majarra learned (P8-B4)', () => {
     const { bridge, invoke } = bridgeFor({ skills: SEED });
     const user = userEvent.setup();
     render(
-      <I18nProvider locale="ar">
-        <CuratorCards bridge={bridge} />
-      </I18nProvider>,
+      <CuratorCards bridge={bridge} />,
     );
     const card = await screen.findByTestId('curator-card');
-    await user.click(within(card).getByRole('button', { name: 'ليس الآن' }));
+    await user.click(within(card).getByRole('button', { name: 'Not now' }));
     expect(called(invoke, 'skills.keepActive')[0]?.[1]).toEqual({ name: 'monthly-close', botId: null });
     expect(called(invoke, 'skills.archive')).toHaveLength(0);
     await waitFor(() => expect(screen.queryByTestId('curator-card')).toBeNull());
@@ -66,18 +61,14 @@ describe('curator suggestions in What Majarra learned (P8-B4)', () => {
   it('shows nothing without suggestions or without the channel, and the learned section says nothing waits only when both are empty', async () => {
     const empty = bridgeFor({ skills: [] });
     const { container } = render(
-      <I18nProvider locale="en">
-        <CuratorCards bridge={empty.bridge} />
-      </I18nProvider>,
+      <CuratorCards bridge={empty.bridge} />,
     );
     await waitFor(() => expect(called(empty.invoke, 'skills.curator')).toHaveLength(1));
     expect(container).toBeEmptyDOMElement();
 
     const both = bridgeFor({ skills: SEED, learn: { proposals: [] } });
     render(
-      <I18nProvider locale="en">
-        <LearnedSection bridge={both.bridge} />
-      </I18nProvider>,
+      <LearnedSection bridge={both.bridge} />,
     );
     await screen.findByText('Unused skill: monthly-close');
     // The curator's count reaches the section one render later; on a slow runner that render can lag.
@@ -85,13 +76,11 @@ describe('curator suggestions in What Majarra learned (P8-B4)', () => {
   });
 });
 
-function skills(botId: string | null, options: MockBridgeOptions, locale: Locale = 'en') {
+function skills(botId: string | null, options: MockBridgeOptions) {
   const { bridge, invoke } = bridgeFor(options);
   const user = userEvent.setup();
   render(
-    <I18nProvider locale={locale}>
-      <SkillsSection bridge={bridge} botId={botId} />
-    </I18nProvider>,
+    <SkillsSection bridge={bridge} botId={botId} />,
   );
   return { user, invoke };
 }
@@ -116,7 +105,7 @@ describe('skills list: stale marks, undo and the archive (P8-B4)', () => {
   });
 
   it('lists archived skills behind a disclosure and brings one back', async () => {
-    const { user, invoke } = skills(null, { skills: SEED }, 'en');
+    const { user, invoke } = skills(null, { skills: SEED });
     const list = await screen.findByRole('list', { name: 'Skills' });
     expect(within(list).queryByText('old-greeting')).toBeNull();
     await user.click(await screen.findByText('Archived skills (1)'));

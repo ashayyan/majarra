@@ -134,7 +134,7 @@ describe('skill from written instructions (P12-S3)', () => {
     });
     expect(new SkillStore({ root }).list(null)).toEqual([]);
     expect(draftSkillFromInstructions('   ')).toBeNull();
-    expect(skillNameFrom('تقرير المصاريف')).toBe('my-skill');
+    expect(skillNameFrom('経費報告')).toBe('my-skill');
     expect(draftSkillFromInstructions('Check the weather.')?.body).toBe('Check the weather.');
   });
 });

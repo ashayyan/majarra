@@ -109,7 +109,7 @@ function CheckLine({ check }: { check: MachineCheckView }) {
   return (
     <p className="sand small" role="status" data-machine-check="ok">
       {check.clis.length === 0 ? t('machineCheckNoClis') : `${t('machineCheckClis')} `}
-      {check.clis.length > 0 && <span dir="ltr">{check.clis.join(', ')}</span>}
+      {check.clis.length > 0 && <span>{check.clis.join(', ')}</span>}
     </p>
   );
 }
@@ -268,7 +268,7 @@ export function MachinesSection({ bridge }: { bridge: MajarraBridge }) {
                   {row.where !== null && (
                     <>
                       {' · '}
-                      <span dir="ltr">{row.where}</span>
+                      <span>{row.where}</span>
                     </>
                   )}
                 </span>
@@ -324,7 +324,6 @@ export function MachinesSection({ bridge }: { bridge: MajarraBridge }) {
                 <select
                   id={`${formId}-distro`}
                   className="bot-input"
-                  dir="ltr"
                   value={form.distro}
                   aria-describedby={`${formId}-distro-hint`}
                   onChange={(ev) => set('distro', ev.target.value)}
@@ -340,7 +339,6 @@ export function MachinesSection({ bridge }: { bridge: MajarraBridge }) {
                 <input
                   id={`${formId}-distro`}
                   className="bot-input"
-                  dir="ltr"
                   value={form.distro}
                   maxLength={64}
                   spellCheck={false}

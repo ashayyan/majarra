@@ -60,7 +60,7 @@ describe('schema v1', () => {
     db = openDatabase(':memory:');
     runMigrations(db, beforeMemoryStore);
     const insert = db.prepare('INSERT INTO memory (id, scope, bot_id, text, created_at) VALUES (?, ?, ?, ?, ?)');
-    insert.run('m-user', 'user', null, 'يفضّل الردود القصيرة', now);
+    insert.run('m-user', 'user', null, 'Prefers short replies', now);
     expect(() => insert.run('m-bad-scope', 'team', null, 'x', now)).toThrow(/CHECK/);
     expect(() => insert.run('m-user-with-bot', 'user', 'b1', 'x', now)).toThrow(/CHECK|FOREIGN KEY/);
   });
@@ -70,12 +70,12 @@ describe('schema v1', () => {
     db = openDatabase(':memory:');
     runMigrations(db, beforeMemoryStore);
     const insert = db.prepare('INSERT INTO memory (id, scope, text, created_at) VALUES (?, ?, ?, ?)');
-    insert.run('m1', 'user', 'يفضّل الردود القصيرة', now);
+    insert.run('m1', 'user', 'Prefers short replies', now);
     insert.run('m2', 'user', 'lives in Riyadh', now);
     const match = db.prepare(
       'SELECT m.id FROM memory_fts f JOIN memory m ON m.rowid = f.rowid WHERE memory_fts MATCH ? ORDER BY rank',
     );
-    expect(match.all('الردود')).toEqual([{ id: 'm1' }]);
+    expect(match.all('replies')).toEqual([{ id: 'm1' }]);
     expect(match.all('riyadh')).toEqual([{ id: 'm2' }]);
 
     db.prepare('UPDATE memory SET text = ? WHERE id = ?').run('lives in Jeddah', 'm2');
@@ -83,7 +83,7 @@ describe('schema v1', () => {
     expect(match.all('jeddah')).toEqual([{ id: 'm2' }]);
 
     db.prepare('DELETE FROM memory WHERE id = ?').run('m1');
-    expect(match.all('الردود')).toEqual([]);
+    expect(match.all('replies')).toEqual([]);
   });
 
   it('has no column in vault_index that could hold a secret value', () => {

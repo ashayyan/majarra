@@ -1,5 +1,5 @@
 import { useId, useMemo, useState, type ReactNode } from 'react';
-import { useLocale, useT } from '../i18n';
+import { useT } from '../i18n';
 import { fillTemplate } from '../galaxy/model';
 import { compareCells, toNumber } from '../fileview/csv';
 import type { CellAlign } from '../messages/markdown';
@@ -19,12 +19,11 @@ interface DataTableProps {
 
 /**
  * A table a bot sent (a Markdown table, a dashboard's table, a chart's data): every column sorts
- * by a press on its header (numbers as numbers, words in the UI language), ascending then
+ * by a press on its header (numbers as numbers, words by letter), ascending then
  * descending then back to the order it came in. Long tables show their first rows, then all.
  */
 export function DataTable({ columns, rows, caption, align, renderCell }: DataTableProps) {
   const t = useT();
-  const locale = useLocale();
   const captionId = useId();
   const [sort, setSort] = useState<{ column: number; direction: 'asc' | 'desc' } | null>(null);
   const [all, setAll] = useState(false);
@@ -34,8 +33,8 @@ export function DataTable({ columns, rows, caption, align, renderCell }: DataTab
   );
   const sorted = useMemo(() => {
     if (!sort) return rows;
-    return [...rows].sort((a, b) => compareCells(a[sort.column] ?? '', b[sort.column] ?? '', locale, sort.direction));
-  }, [rows, sort, locale]);
+    return [...rows].sort((a, b) => compareCells(a[sort.column] ?? '', b[sort.column] ?? '', sort.direction));
+  }, [rows, sort]);
   const shown = all ? sorted : sorted.slice(0, TABLE_PAGE);
   const next = (column: number) =>
     setSort((now) => (now?.column !== column ? { column, direction: 'asc' } : now.direction === 'asc' ? { column, direction: 'desc' } : null));

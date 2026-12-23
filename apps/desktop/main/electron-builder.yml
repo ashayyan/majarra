@@ -124,6 +124,8 @@ nsis:
   # build/installer.nsh's question, or a silent uninstall passes --delete-app-data.
   deleteAppDataOnUninstall: false
   include: build/installer.nsh
+  # English only; without this the installer speaks the language of Windows, Arabic included.
+  installerLanguages: [en_US]
   installerIcon: build/icon.ico
   uninstallerIcon: build/icon.ico
   # One-click installers show this one above the progress bar.

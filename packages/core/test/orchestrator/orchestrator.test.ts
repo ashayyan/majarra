@@ -39,7 +39,7 @@ beforeEach(() => {
   runMigrations(db);
   threads = new ThreadStore(db, { now: fixedClock() });
   pushed = [];
-  threadId = threads.create({ title: 'محادثة' }).id;
+  threadId = threads.create({ title: 'Chat' }).id;
 });
 afterEach(() => db.close());
 
@@ -81,7 +81,7 @@ describe('Orchestrator with FakeEngine', () => {
     const messages = threads.get(threadId)?.messages ?? [];
     expect(messages.map((m) => [m.role, m.text])).toEqual([
       ['user', 'plain'],
-      ['assistant', 'أهلًا! أنا محرك تجريبي، وهذا ردّ قصير.'],
+      ['assistant', 'Hello! I am a test engine, and this is a short reply.'],
     ]);
     expect(all('SELECT run_id FROM message WHERE role = ?', 'assistant')).toEqual([{ run_id: started.runId }]);
 
@@ -130,10 +130,10 @@ describe('Orchestrator with FakeEngine', () => {
     });
     await orch.send({ threadId, text: 'plain' }).done;
     expect(seen).toEqual([
-      'text_delta|running|أهلًا! |0',
-      'text_delta|running|أهلًا! أنا محرك تجريبي، وهذا ردّ قصير.|0',
-      'usage|running|أهلًا! أنا محرك تجريبي، وهذا ردّ قصير.|1',
-      'result|done|أهلًا! أنا محرك تجريبي، وهذا ردّ قصير.|1',
+      'text_delta|running|Hello! |0',
+      'text_delta|running|Hello! I am a test engine, and this is a short reply.|0',
+      'usage|running|Hello! I am a test engine, and this is a short reply.|1',
+      'result|done|Hello! I am a test engine, and this is a short reply.|1',
     ]);
   });
 
@@ -141,7 +141,7 @@ describe('Orchestrator with FakeEngine', () => {
     const orch = make();
     await expect(orch.send({ threadId, text: 'error' }).done).resolves.toBe('error');
     expect(all('SELECT status, error_code FROM run')).toEqual([{ status: 'error', error_code: 'RATE_LIMITED' }]);
-    expect(all('SELECT text FROM message WHERE role = ?', 'assistant')).toEqual([{ text: 'لحظة…' }]);
+    expect(all('SELECT text FROM message WHERE role = ?', 'assistant')).toEqual([{ text: 'One moment…' }]);
     expect(all('SELECT * FROM usage_event')).toEqual([]);
     expect(pushed.at(-1)?.event).toMatchObject({ type: 'error', code: 'RATE_LIMITED' });
   });
@@ -186,7 +186,7 @@ describe('Orchestrator with FakeEngine', () => {
     await orch.respond(started.runId, { type: 'approval_decision', approvalId, decision: 'approve' });
     await expect(started.done).resolves.toBe('done');
     expect(all('SELECT text FROM message WHERE role = ?', 'assistant')).toEqual([
-      { text: 'أحتاج إلى تشغيل أمر.تم تنفيذ الأمر.' },
+      { text: 'I need to run a command.The command ran.' },
     ]);
   });
 
@@ -267,7 +267,7 @@ describe('Orchestrator gives the engine the thread and its history (P1.5-B1)', (
       prompt: 'tool_call',
       history: [
         { role: 'user', text: 'plain' },
-        { role: 'assistant', text: 'أهلًا! أنا محرك تجريبي، وهذا ردّ قصير.' },
+        { role: 'assistant', text: 'Hello! I am a test engine, and this is a short reply.' },
       ],
     });
   });
@@ -282,7 +282,7 @@ describe('Orchestrator gives the engine the thread and its history (P1.5-B1)', (
     expect(requests[2]?.threadId).toBe(threadId);
     expect(requests[2]?.history?.map((h) => [h.role, h.text])).toEqual([
       ['user', 'error'],
-      ['assistant', 'لحظة…'],
+      ['assistant', 'One moment…'],
     ]);
   });
 

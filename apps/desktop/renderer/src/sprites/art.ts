@@ -136,7 +136,7 @@ export function star(): Pixel[] {
 
 /**
  * Comet, 12x5. Head at the low-x end, tail fading in four steps toward high x, so the art
- * reads as flying toward -x (right to left, the RTL reading direction). Board's comet().
+ * reads as flying toward -x; CSS mirrors it where it flies to the right. Board's comet().
  */
 export function comet(): Pixel[] {
   const tail: Array<[number, number, number]> = [

@@ -8,7 +8,7 @@ import {
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
-import { useLocale, useT, type Locale, type MessageKey } from '../i18n';
+import { APP_LANG, useT, type MessageKey } from '../i18n';
 import type { ThreadSummary } from '../bridge';
 import { Badge, Dunes, Planet, PixelIcon, Starfield, Suhail, useReducedMotion, type BadgeArt, type SkinArt } from '../sprites';
 import type { EquippedView } from '../bridge';
@@ -37,10 +37,7 @@ const STATE_WORD: Record<BotState, MessageKey> = {
   error: 'botStateError',
 };
 
-const LISTS: Record<Locale, Intl.ListFormat> = {
-  ar: new Intl.ListFormat('ar', { type: 'conjunction', style: 'long' }),
-  en: new Intl.ListFormat('en', { type: 'conjunction', style: 'long' }),
-};
+const LIST = new Intl.ListFormat(APP_LANG, { type: 'conjunction', style: 'long' });
 
 /** Until the sky is measured (and in jsdom, which has no layout): a 1280x800 window's sky. */
 const FALLBACK = { width: 760, height: 440 };
@@ -74,7 +71,7 @@ function corona(r: number): Pixel[] {
 }
 
 export interface GalaxyHomeProps {
-  /** Suhail's opening words for the time of day ("صباح الخير."), said before the sky's news. */
+  /** Suhail's opening words for the time of day ("Good morning."), said before the sky's news. */
   greeting?: string;
   bots: readonly BotView[];
   rooms: readonly RoomView[];
@@ -97,11 +94,7 @@ export interface GalaxyHomeProps {
 }
 
 /** One line in Suhail's voice: who is waiting for you, who is working, who stopped. */
-export function skySaying(
-  bots: readonly BotView[],
-  t: (key: MessageKey) => string,
-  locale: Locale,
-): string {
+export function skySaying(bots: readonly BotView[], t: (key: MessageKey) => string): string {
   if (bots.length === 0) return t('galaxySayNoBots');
   const names = (state: BotState) => bots.filter((b) => b.state === state).map((b) => b.name);
   const line = (list: string[], one: MessageKey, many: MessageKey) =>
@@ -110,7 +103,7 @@ export function skySaying(
       : [
           list.length === 1
             ? fillTemplate(t(one), { name: list[0] ?? '' })
-            : fillTemplate(t(many), { names: LISTS[locale].format(list) }),
+            : fillTemplate(t(many), { names: LIST.format(list) }),
         ];
   const parts = [
     ...line(names('waiting'), 'galaxySayWaitingOne', 'galaxySayWaitingMany'),
@@ -133,8 +126,8 @@ type Item = { kind: 'sun' } | { kind: 'bot'; bot: BotView } | { kind: 'room'; ro
  * while the window is hidden, when the person holds the sky, and always under reduced motion
  * (then the comet is a still mark halfway along, and the pulse is its first frame).
  *
- * For screen readers it is a list of buttons, the Sun first, then each bot ("الباحث، يشتغل"),
- * then the rooms; arrow keys move between them in reading order (mirrored in Arabic).
+ * For screen readers it is a list of buttons, the Sun first, then each bot ("Researcher, working"),
+ * then the rooms; arrow keys move between them in reading order.
  */
 export function GalaxyHome({
   greeting,
@@ -154,7 +147,6 @@ export function GalaxyHome({
   look,
 }: GalaxyHomeProps) {
   const t = useT();
-  const locale = useLocale();
   const still = useReducedMotion(reducedMotion);
   const listId = useId();
   const skyRef = useRef<HTMLDivElement>(null);
@@ -292,9 +284,8 @@ export function GalaxyHome({
   };
   const onListKey = (e: ReactKeyboardEvent) => {
     if (menu) return;
-    const rtl = locale === 'ar';
-    const next = ['ArrowDown', rtl ? 'ArrowLeft' : 'ArrowRight'];
-    const prev = ['ArrowUp', rtl ? 'ArrowRight' : 'ArrowLeft'];
+    const next = ['ArrowDown', 'ArrowRight'];
+    const prev = ['ArrowUp', 'ArrowLeft'];
     const at = items.findIndex((i) => keyOf(i) === active);
     let to = -1;
     if (next.includes(e.key)) to = (at + 1) % items.length;
@@ -364,7 +355,7 @@ export function GalaxyHome({
   const glow = useMemo(() => corona(15 * 1.15), []);
   const stateWord = (b: BotView) => t(STATE_WORD[b.state]);
   const named = (b: BotView) => fillTemplate(t('galaxyPlanetName'), { name: b.name, state: stateWord(b) });
-  const saying = skySaying(bots, t, locale);
+  const saying = skySaying(bots, t);
 
   const comets = handoffs.flatMap((h) => {
     const a = pos.get(h.from);
@@ -514,7 +505,6 @@ export function GalaxyHome({
                       <Pixels pixels={WAIT_ART} />
                     </svg>
                   )}
-                  {/* The name isolates inside, so the label keeps the sky's direction for its placement. */}
                   <span className="galaxy-planet-name">
                     <bdi>{bot.name}</bdi>
                   </span>
@@ -564,7 +554,7 @@ export function GalaxyHome({
                         tabIndex={active === key ? 0 : -1}
                         aria-label={fillTemplate(t('galaxyRoomName'), {
                           name: room.name,
-                          members: LISTS[locale].format(members),
+                          members: LIST.format(members),
                         })}
                         onFocus={() => {
                           setActiveKey(key);

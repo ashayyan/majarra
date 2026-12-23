@@ -26,11 +26,11 @@ const feed = (s: ChatState, at: number, ...events: RunEvent[]) => chatReducer(s,
 /** FakeEngine's approval script: text, a shell tool, its gate, then (after Allow) text, usage, result. */
 function approvalScript(decision: 'approved' | 'denied' = 'approved'): ChatState {
   let s = sending(1000);
-  s = feed(s, 1400, delta(0, 'أحتاج إلى تشغيل أمر.'));
+  s = feed(s, 1400, delta(0, 'I need to run a command.'));
   s = feed(s, 1600, tool(1, 'tc-shell'), ask(2, 'tc-shell'));
   s = chatReducer(s, { type: 'deciding', approvalId: 'ap-tc-shell' });
   s = chatReducer(s, { type: 'decided', approvalId: 'ap-tc-shell', outcome: decision });
-  s = feed(s, 4600, delta(3, 'تم تنفيذ الأمر.'));
+  s = feed(s, 4600, delta(3, 'The command ran.'));
   return feed(s, 5000, usage(4, { cacheReadTokens: 200, costUsd: 0.0042 }), end(5));
 }
 

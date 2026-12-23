@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { onUsageUpdated, type MajarraBridge } from '../bridge';
 import { engineName } from '../bots/engineNames';
 import { fillTemplate } from '../galaxy/model';
-import { useLocale, useT, type MessageKey } from '../i18n';
+import { useT, type MessageKey } from '../i18n';
 import { formatRunTime } from './format';
 import { fetchPlans, planLine, type UsagePlanView } from './plans';
 
@@ -21,7 +21,6 @@ const WINDOW_TEXT: Readonly<Record<'fiveHour' | 'week' | 'other', MessageKey>> =
  */
 export function PlansBlock({ bridge, now = Date.now }: { bridge: MajarraBridge; now?: () => number }) {
   const t = useT();
-  const locale = useLocale();
   const titleId = useId();
   const [state, setState] = useState<PlansState>({ status: 'loading' });
   const latest = useRef(0);
@@ -43,10 +42,9 @@ export function PlansBlock({ bridge, now = Date.now }: { bridge: MajarraBridge; 
     };
   }, [bridge, load]);
 
-  const time = (ms: number) => formatRunTime(new Date(ms).toISOString(), locale);
+  const time = (ms: number) => formatRunTime(new Date(ms).toISOString());
   const lineOf = (p: UsagePlanView): string => {
-    // The product name is Latin inside Arabic text: isolated so it keeps its own direction.
-    const engine = `⁨${engineName(p.engine)}⁩`;
+    const engine = engineName(p.engine);
     const line = planLine(p, now());
     if (line.kind === 'full') {
       return line.until === null

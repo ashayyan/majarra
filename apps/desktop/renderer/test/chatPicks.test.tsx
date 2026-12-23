@@ -6,9 +6,9 @@ import { createThread } from '../src/chat/api';
 import { initialPicks, picksPayload } from '../src/chat/ChatPicks';
 import type { MajarraBridge } from '../src/bridge';
 import { createMockBridge, SAMPLE_BOTS, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
-import ar from '../src/i18n/ar.json';
+import en from '../src/i18n/en.json';
 
-const PROMPT = 'ابنِ لي صفحة';
+const PROMPT = 'build me a page';
 
 async function listed(bridge: MockBridge) {
   const r = (await bridge.invoke('thread.list', {})) as { ok: boolean; data?: unknown };
@@ -18,24 +18,24 @@ async function listed(bridge: MockBridge) {
 
 async function send(text = PROMPT) {
   const user = userEvent.setup();
-  await user.click(screen.getByRole('textbox', { name: 'رسالتك' }));
+  await user.click(screen.getByRole('textbox', { name: en.chatPromptLabel }));
   await user.keyboard(text);
   await user.keyboard('{Enter}');
 }
 
 /** Dec 17 tidy-up: a new chat's mode and model wait in the composer's "+" menu. */
 function openPicks() {
-  fireEvent.click(screen.getByRole('button', { name: ar.chatPlusMenu }));
-  fireEvent.click(screen.getByRole('menuitemcheckbox', { name: ar.chatPicksMenu }));
+  fireEvent.click(screen.getByRole('button', { name: en.chatPlusMenu }));
+  fireEvent.click(screen.getByRole('menuitemcheckbox', { name: en.chatPicksMenu }));
 }
 
 describe("a new chat's mode and model", () => {
   it('a plain chat starts asking for risky steps, with the default model', () => {
     render(<ChatView bridge={createMockBridge({ reply: 'manual' })} threadId={null} />);
     openPicks();
-    expect(screen.getByRole('combobox', { name: ar.chatModeLabel })).toHaveValue('ask_risky');
-    expect(screen.getByRole('combobox', { name: ar.chatModelLabel })).toHaveValue('');
-    expect(screen.queryByText(ar.chatModeFullHint)).toBeNull();
+    expect(screen.getByRole('combobox', { name: en.chatModeLabel })).toHaveValue('ask_risky');
+    expect(screen.getByRole('combobox', { name: en.chatModelLabel })).toHaveValue('');
+    expect(screen.queryByText(en.chatModeFullHint)).toBeNull();
   });
 
   it('sends the picked mode and model with the new chat, and says what Full access still asks', async () => {
@@ -44,17 +44,17 @@ describe("a new chat's mode and model", () => {
     render(<ChatView bridge={bridge} threadId={null} onThreadCreated={onThreadCreated} />);
     openPicks();
     const user = userEvent.setup();
-    await user.selectOptions(screen.getByRole('combobox', { name: ar.chatModeLabel }), 'full_access');
-    await user.click(screen.getByRole('button', { name: ar.chatModeFullConfirm }));
-    expect(screen.getByText(ar.chatModeFullHint)).toBeInTheDocument();
-    await user.selectOptions(screen.getByRole('combobox', { name: ar.chatModelLabel }), 'sonnet');
+    await user.selectOptions(screen.getByRole('combobox', { name: en.chatModeLabel }), 'full_access');
+    await user.click(screen.getByRole('button', { name: en.chatModeFullConfirm }));
+    expect(screen.getByText(en.chatModeFullHint)).toBeInTheDocument();
+    await user.selectOptions(screen.getByRole('combobox', { name: en.chatModelLabel }), 'sonnet');
     await send();
     await waitFor(() => expect(onThreadCreated).toHaveBeenCalledTimes(1));
     const id = onThreadCreated.mock.calls[0]?.[0] as string;
     const made = (await listed(bridge)).find((t) => t.id === id);
     expect(made).toMatchObject({ mode: 'full_access', model: 'sonnet' });
     // Picked once: the chat keeps them, and the picker goes away.
-    expect(screen.queryByRole('combobox', { name: ar.chatModeLabel })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: en.chatModeLabel })).toBeNull();
   });
 
   it('Full access shows a warning and needs a second press; until then the chat keeps its mode (P7-F2)', async () => {
@@ -63,25 +63,25 @@ describe("a new chat's mode and model", () => {
     render(<ChatView bridge={bridge} threadId={null} onThreadCreated={onThreadCreated} />);
     openPicks();
     const user = userEvent.setup();
-    const mode = screen.getByRole('combobox', { name: ar.chatModeLabel });
+    const mode = screen.getByRole('combobox', { name: en.chatModeLabel });
     await user.selectOptions(mode, 'ask_always');
     await user.selectOptions(mode, 'full_access');
     // Not on yet: the warning asks, the picker still says the mode in force.
     expect(mode).toHaveValue('ask_always');
-    const warning = screen.getByRole('group', { name: ar.chatModeFullWarning });
+    const warning = screen.getByRole('group', { name: en.chatModeFullWarning });
     expect(warning).toBeInTheDocument();
-    expect(screen.queryByText(ar.chatModeFullHint)).toBeNull();
-    const confirm = screen.getByRole('button', { name: ar.chatModeFullConfirm });
+    expect(screen.queryByText(en.chatModeFullHint)).toBeNull();
+    const confirm = screen.getByRole('button', { name: en.chatModeFullConfirm });
     expect(confirm).toHaveFocus();
     // Cancel: nothing changes, focus goes back to the picker.
-    await user.click(screen.getByRole('button', { name: ar.chatModeFullCancel }));
-    expect(screen.queryByRole('group', { name: ar.chatModeFullWarning })).toBeNull();
+    await user.click(screen.getByRole('button', { name: en.chatModeFullCancel }));
+    expect(screen.queryByRole('group', { name: en.chatModeFullWarning })).toBeNull();
     expect(mode).toHaveValue('ask_always');
     expect(mode).toHaveFocus();
     // Esc steps back too.
     await user.selectOptions(mode, 'full_access');
     await user.keyboard('{Escape}');
-    expect(screen.queryByRole('group', { name: ar.chatModeFullWarning })).toBeNull();
+    expect(screen.queryByRole('group', { name: en.chatModeFullWarning })).toBeNull();
     await send();
     await waitFor(() => expect(onThreadCreated).toHaveBeenCalledTimes(1));
     const id = onThreadCreated.mock.calls[0]?.[0] as string;
@@ -98,8 +98,8 @@ describe("a new chat's mode and model", () => {
       const { unmount } = render(<ChatView bridge={bridge} threadId={null} onThreadCreated={onThreadCreated} />);
       openPicks();
       const user = userEvent.setup();
-      await user.selectOptions(screen.getByRole('combobox', { name: ar.chatModeLabel }), picked);
-      expect(screen.queryByRole('group', { name: ar.chatModeFullWarning })).toBeNull();
+      await user.selectOptions(screen.getByRole('combobox', { name: en.chatModeLabel }), picked);
+      expect(screen.queryByRole('group', { name: en.chatModeFullWarning })).toBeNull();
       await send();
       await waitFor(() => expect(onThreadCreated).toHaveBeenCalledTimes(1));
       const id = onThreadCreated.mock.calls[0]?.[0] as string;
@@ -114,14 +114,14 @@ describe("a new chat's mode and model", () => {
     render(<ChatView bridge={bridge} threadId={null} bot={{ id: bot.id, name: bot.name }} />);
     openPicks();
     const user = userEvent.setup();
-    const mode = screen.getByRole('combobox', { name: ar.chatModeLabel });
+    const mode = screen.getByRole('combobox', { name: en.chatModeLabel });
     await user.selectOptions(mode, 'full_access');
     expect(mode).toHaveValue('');
-    await user.click(screen.getByRole('button', { name: ar.chatModeFullConfirm }));
+    await user.click(screen.getByRole('button', { name: en.chatModeFullConfirm }));
     expect(mode).toHaveValue('full_access');
     await user.selectOptions(mode, '');
     expect(mode).toHaveValue('');
-    expect(screen.queryByText(ar.chatModeFullHint)).toBeNull();
+    expect(screen.queryByText(en.chatModeFullHint)).toBeNull();
   });
 
   it("a bot's chat keeps its bot's level and model unless a mode is picked", async () => {
@@ -131,9 +131,9 @@ describe("a new chat's mode and model", () => {
     const onThreadCreated = vi.fn();
     render(<ChatView bridge={bridge} threadId={null} bot={{ id: botId, name: bot.name }} onThreadCreated={onThreadCreated} />);
     openPicks();
-    expect(screen.getByRole('combobox', { name: ar.chatModeLabel })).toHaveValue('');
-    expect(screen.getByRole('option', { name: ar.chatModeBot })).toBeInTheDocument();
-    expect(screen.queryByRole('combobox', { name: ar.chatModelLabel })).toBeNull();
+    expect(screen.getByRole('combobox', { name: en.chatModeLabel })).toHaveValue('');
+    expect(screen.getByRole('option', { name: en.chatModeBot })).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: en.chatModelLabel })).toBeNull();
     await send();
     await waitFor(() => expect(onThreadCreated).toHaveBeenCalledTimes(1));
     const id = onThreadCreated.mock.calls[0]?.[0] as string;
@@ -151,13 +151,13 @@ describe("a new chat's mode and model", () => {
     const bridge = createMockBridge({ reply: 'manual', usage: { runs: {}, daily: () => [], engines } });
     render(<ChatView bridge={bridge} threadId={null} />);
     openPicks();
-    const model = screen.getByRole('combobox', { name: ar.chatModelLabel });
-    await waitFor(() => expect(model).toHaveAccessibleDescription('نحو $0.30 لكل تشغيل، وهو متوسط 4 تشغيلات في آخر 30 يومًا.'));
+    const model = screen.getByRole('combobox', { name: en.chatModelLabel });
+    await waitFor(() => expect(model).toHaveAccessibleDescription('About $0.30 a run, the average of 4 runs in the last 30 days.'));
     const user = userEvent.setup();
     await user.selectOptions(model, 'sonnet');
-    expect(model).toHaveAccessibleDescription('نحو $0.10 لكل تشغيل، وهو متوسط 3 تشغيلات في آخر 30 يومًا.');
+    expect(model).toHaveAccessibleDescription('About $0.10 a run, the average of 3 runs in the last 30 days.');
     await user.selectOptions(model, 'haiku');
-    expect(model).toHaveAccessibleDescription(ar.runCostNone);
+    expect(model).toHaveAccessibleDescription(en.runCostNone);
   });
 
   it("a bot's chat reads no cost: its model is the bot's", async () => {
@@ -167,7 +167,7 @@ describe("a new chat's mode and model", () => {
     const bridge: MajarraBridge = { ...mock, invoke: invoke as MajarraBridge['invoke'] };
     render(<ChatView bridge={bridge} threadId={null} bot={{ id: bot.id, name: bot.name }} />);
     openPicks();
-    await screen.findByRole('combobox', { name: ar.chatModeLabel });
+    await screen.findByRole('combobox', { name: en.chatModeLabel });
     expect(invoke.mock.calls.some(([channel]) => channel === 'usage.engines')).toBe(false);
   });
 
@@ -175,11 +175,11 @@ describe("a new chat's mode and model", () => {
     const open = SAMPLE_THREADS[0] as (typeof SAMPLE_THREADS)[number];
     const bridge = createMockBridge({
       threads: SAMPLE_THREADS,
-      messages: { [open.id]: [{ role: 'user', text: 'وش الخطة؟' }] },
+      messages: { [open.id]: [{ role: 'user', text: 'What is the plan?' }] },
     });
     render(<ChatView bridge={bridge} threadId={open.id} />);
-    await screen.findByRole('list', { name: 'الرسائل' });
-    expect(screen.queryByRole('combobox', { name: ar.chatModeLabel })).toBeNull();
+    await screen.findByRole('list', { name: en.chatMessages });
+    expect(screen.queryByRole('combobox', { name: en.chatModeLabel })).toBeNull();
   });
 
   it('the payload drops what does not apply', () => {

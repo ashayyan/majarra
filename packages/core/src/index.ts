@@ -404,7 +404,6 @@ export {
   BackgroundQueue,
   TITLE_MAX_WORDS,
   cleanTitle,
-  isMostlyArabic,
   type BackgroundJobKind,
   type BackgroundLogEntry,
   type BackgroundQueueOptions,
@@ -552,7 +551,6 @@ export {
   ScheduleParseError,
   checkSchedule,
   describeSchedule,
-  normalizeScheduleText,
   parseScheduleText,
   type ParseScheduleOptions,
   type ParsedSchedule,
@@ -1010,7 +1008,6 @@ export type {
   TelegramFetch,
   TelegramMessage,
   TelegramState,
-  TelegramWords,
 } from './telegram/telegram-bridge.js';
 export {
   TELEGRAM_PAIR_ALPHABET,
@@ -1050,7 +1047,7 @@ export { PROFILE_ENV, profileEnv } from './accounts/profiles.js';
 export { TROPHY_NOTES_MAX, TrophyError, TrophyStore } from './trophies/trophy-store.js';
 export type { RoutineFiringNote } from './trophies/trophy-store.js';
 export { CHALLENGES, seasonAt, TRACK, TROPHIES } from './trophies/catalog.js';
-export { arabicShare, CLEAN_MONTH_DAYS, CLEAN_MONTH_RUNS } from './trophies/evidence.js';
+export { CLEAN_MONTH_DAYS, CLEAN_MONTH_RUNS } from './trophies/evidence.js';
 // Machines (owner, 2026-12-19): where a bot works (this PC, WSL, a server over SSH, a container).
 export { MachineStore, MachineStoreError, type MachineStoreErrorCode } from './machines/machine-store.js';
 export {

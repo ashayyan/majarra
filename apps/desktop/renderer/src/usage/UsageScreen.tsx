@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import type { MajarraBridge } from '../bridge';
 import { budgetUse, BUDGET_CELLS, fillTemplate, formatTokens, formatUsd, type TodayUsage } from '../galaxy/model';
-import { useLocale, useT, type MessageKey } from '../i18n';
+import { useT, type MessageKey } from '../i18n';
 import { Dunes, PixelIcon, Starfield, Suhail, motionStyle, useReducedMotion } from '../sprites';
 import { GroupTabs } from '../states/GroupTabs';
 import { Skeleton } from '../states/Skeleton';
@@ -205,7 +205,6 @@ function UsageReady({
 
 function TodayPanel({ today, todayRow }: { today: TodayUsage; todayRow: UsageDayView | undefined }) {
   const t = useT();
-  const locale = useLocale();
   const labelId = useId();
   const background = todayRow?.backgroundCostUsd ?? 0;
   return (
@@ -217,7 +216,6 @@ function TodayPanel({ today, todayRow }: { today: TodayUsage; todayRow: UsageDay
         <span className="usage-stat-label">{t('usageTodayCost')}</span>
         <data
           className="num-pixel num-pixel--main"
-          dir="ltr"
           value={String(today.costUsd)}
           data-cost-estimated={today.costEstimated ? 'true' : undefined}
         >
@@ -226,14 +224,14 @@ function TodayPanel({ today, todayRow }: { today: TodayUsage; todayRow: UsageDay
       </div>
       <div className="usage-stat">
         <span className="usage-stat-label">{t('usageTodayTokens')}</span>
-        <data className="num-pixel num-pixel--secondary" dir="ltr" value={String(today.tokens)}>
+        <data className="num-pixel num-pixel--secondary" value={String(today.tokens)}>
           {formatTokens(today.tokens)}
         </data>
       </div>
       <div className="usage-stat">
         <span className="usage-stat-label">{t('usageTodayRuns')}</span>
-        <data className="num-pixel num-pixel--secondary" dir="ltr" value={String(todayRow?.runs ?? 0)}>
-          {formatCount(todayRow?.runs ?? 0, locale)}
+        <data className="num-pixel num-pixel--secondary" value={String(todayRow?.runs ?? 0)}>
+          {formatCount(todayRow?.runs ?? 0)}
         </data>
       </div>
       <CapMeter today={today} />
@@ -245,13 +243,13 @@ function TodayPanel({ today, todayRow }: { today: TodayUsage; todayRow: UsageDay
       {today.costEstimated && <p className="usage-today-note sand small">{t('usageTodayEstimated')}</p>}
       {(today.uncostedRuns ?? 0) > 0 && (
         <p className="usage-today-note sand small" data-uncosted={today.uncostedRuns}>
-          {fillTemplate(t('usageUncosted'), { n: formatCount(today.uncostedRuns ?? 0, locale) })}
+          {fillTemplate(t('usageUncosted'), { n: formatCount(today.uncostedRuns ?? 0) })}
         </p>
       )}
       {today.listPriceUsd !== undefined && (today.listPricedRuns ?? 0) > 0 && (
         <p className="usage-today-note sand small" data-list-price>
           {fillTemplate(t('usageListPrice'), {
-            n: formatCount(today.listPricedRuns ?? 0, locale),
+            n: formatCount(today.listPricedRuns ?? 0),
             cost: formatDayCost(today.listPriceUsd),
           })}
         </p>
@@ -260,7 +258,7 @@ function TodayPanel({ today, todayRow }: { today: TodayUsage; todayRow: UsageDay
         <div className="usage-today-note sand small" data-plan-units>
           <span>{t('usagePlanUnitsTitle')}</span>
           <ul className="usage-plan-units">
-            {enginePlanUnitsLines(today.planUnits, locale).map((line) => (
+            {enginePlanUnitsLines(today.planUnits).map((line) => (
               <li key={line}>
                 <bdi>{line}</bdi>
               </li>
@@ -330,7 +328,6 @@ const METRICS: readonly { metric: UsageMetric; label: MessageKey }[] = [
 
 function DayBars({ days, todayDay, selected, onSelect, metric, onMetric }: DayBarsProps) {
   const t = useT();
-  const locale = useLocale();
   const calendar = useDayCalendar();
   const titleId = useId();
   const takeawayId = useId();
@@ -339,7 +336,7 @@ function DayBars({ days, todayDay, selected, onSelect, metric, onMetric }: DayBa
     days.map((d) => metricOf(d, metric)),
     PLOT_PX,
   );
-  const takeaway = chartTakeaway(days, metric, locale, todayDay, calendar);
+  const takeaway = chartTakeaway(days, metric, todayDay, calendar);
   const last = days.length - 1;
 
   return (
@@ -376,10 +373,10 @@ function DayBars({ days, todayDay, selected, onSelect, metric, onMetric }: DayBa
           {days.map((d, i) => {
             const on = d.day === selected;
             const label = fillTemplate(t('usageBarLabel'), {
-              day: formatDayLong(d.day, locale, calendar),
+              day: formatDayLong(d.day, calendar),
               cost: formatDayCost(d.costUsd),
-              tokens: formatCount(d.tokens, locale),
-              runs: formatCount(d.runs, locale),
+              tokens: formatCount(d.tokens),
+              runs: formatCount(d.runs),
             });
             const edge = i < 2 ? 'start' : i > last - 2 ? 'end' : undefined;
             return (
@@ -404,18 +401,18 @@ function DayBars({ days, todayDay, selected, onSelect, metric, onMetric }: DayBa
                       <span className="usage-bar-none" />
                     )}
                     <span className="usage-tip" data-edge={edge}>
-                      <span className="usage-tip-day">{formatDayLong(d.day, locale, calendar)}</span>
+                      <span className="usage-tip-day">{formatDayLong(d.day, calendar)}</span>
                       <span className="usage-tip-row">
                         <span>{t('usageColCost')}</span>
-                        <span dir="ltr">{formatDayCost(d.costUsd)}</span>
+                        <span>{formatDayCost(d.costUsd)}</span>
                       </span>
                       <span className="usage-tip-row">
                         <span>{t('usageColTokens')}</span>
-                        <span dir="ltr">{formatCount(d.tokens, locale)}</span>
+                        <span>{formatCount(d.tokens)}</span>
                       </span>
                       <span className="usage-tip-row">
                         <span>{t('usageColRuns')}</span>
-                        <span dir="ltr">{formatCount(d.runs, locale)}</span>
+                        <span>{formatCount(d.runs)}</span>
                       </span>
                     </span>
                   </span>
@@ -449,7 +446,6 @@ function DayBars({ days, todayDay, selected, onSelect, metric, onMetric }: DayBa
 /** The chart's numbers as a table (BRAND.md §8: every chart has one). Newest day first. */
 function DaysTable({ days }: { days: readonly UsageDayView[] }) {
   const t = useT();
-  const locale = useLocale();
   const calendar = useDayCalendar();
   return (
     <table className="usage-table usage-table--days">
@@ -471,10 +467,10 @@ function DaysTable({ days }: { days: readonly UsageDayView[] }) {
       <tbody>
         {[...days].reverse().map((d) => (
           <tr key={d.day}>
-            <th scope="row">{formatDayLong(d.day, locale, calendar)}</th>
-            <td className="num">{formatCount(d.runs, locale)}</td>
-            <td className="num">{formatCount(d.tokens, locale)}</td>
-            <td className="num" dir="ltr">
+            <th scope="row">{formatDayLong(d.day, calendar)}</th>
+            <td className="num">{formatCount(d.runs)}</td>
+            <td className="num">{formatCount(d.tokens)}</td>
+            <td className="num">
               {formatDayCost(d.costUsd)}
             </td>
           </tr>
@@ -502,9 +498,8 @@ const CHECK_HINT: Readonly<Record<Reconciliation, MessageKey>> = {
 
 function RunsTable({ day, runs }: { day: string; runs: readonly UsageRunView[] }) {
   const t = useT();
-  const locale = useLocale();
   const calendar = useDayCalendar();
-  const dayName = formatDayLong(day, locale, calendar);
+  const dayName = formatDayLong(day, calendar);
   const title = fillTemplate(t('usageRunsTitle'), { day: dayName });
   if (runs.length === 0) {
     return (
@@ -554,12 +549,12 @@ function RunsTable({ day, runs }: { day: string; runs: readonly UsageRunView[] }
               // P3-B11: unknown shows as not reported, never $0; an estimate carries its mark.
               const cost =
                 run.costStatus === 'unknown' ? null : markEstimate(formatRunCost(run.costUsd) ?? '', run.costStatus === 'estimated');
-              const units = run.planUnits.length > 0 ? planUnitsText(run.planUnits, locale) : null;
+              const units = run.planUnits.length > 0 ? planUnitsText(run.planUnits) : null;
               const speed = runSpeed(run);
               return (
                 <tr key={run.runId}>
                   <td className="usage-time">
-                    <time dateTime={run.startedAt}>{formatRunTime(run.startedAt, locale)}</time>
+                    <time dateTime={run.startedAt}>{formatRunTime(run.startedAt)}</time>
                   </td>
                   <th scope="row" className="usage-thread">
                     <span className="usage-thread-title" title={run.threadTitle}>
@@ -576,14 +571,14 @@ function RunsTable({ day, runs }: { day: string; runs: readonly UsageRunView[] }
                     {run.model === null ? (
                       notReported
                     ) : (
-                      <span className="usage-model-name" dir="ltr" lang="en" title={run.model}>
+                      <span className="usage-model-name" title={run.model}>
                         {run.model}
                       </span>
                     )}
                   </td>
-                  <td className="num">{formatCount(run.inputTokens, locale)}</td>
+                  <td className="num">{formatCount(run.inputTokens)}</td>
                   <td className="num">
-                    {formatCount(run.outputTokens, locale)}
+                    {formatCount(run.outputTokens)}
                     {/* P11-F4: the run's speed under its output, so the table stays as wide as it was. */}
                     {speed !== null && (
                       <span className="usage-run-speed" title={t('usageSpeedHint')}>
@@ -591,8 +586,8 @@ function RunsTable({ day, runs }: { day: string; runs: readonly UsageRunView[] }
                       </span>
                     )}
                   </td>
-                  <td className="num">{formatCount(run.cacheReadTokens, locale)}</td>
-                  <td className="num">{formatCount(run.cacheWriteTokens, locale)}</td>
+                  <td className="num">{formatCount(run.cacheReadTokens)}</td>
+                  <td className="num">{formatCount(run.cacheWriteTokens)}</td>
                   <td
                     className="num"
                     dir={cost === null ? undefined : 'ltr'}

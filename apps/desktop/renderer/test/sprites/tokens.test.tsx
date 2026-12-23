@@ -49,12 +49,10 @@ describe('sprite colours come from tokens.css (BRAND.md §3)', () => {
     for (const name of used) expect(defined, name).toContain(name);
   });
 
-  it('every planet colour has base, hi and lo art tokens; art tokens do not change with theme', () => {
+  it('every planet colour has base, hi and lo art tokens', () => {
     for (const c of PLANET_COLORS) {
       for (const suffix of ['', '-hi', '-lo']) expect(defined).toContain(`--art-${c}${suffix}`);
     }
-    const lightBlock = tokens.slice(tokens.indexOf("[data-theme='light']"));
-    expect(lightBlock).not.toMatch(/--art-/);
   });
 
   it('no colour literal in sprite sources or sprites.css; every var() it reads is a token', () => {

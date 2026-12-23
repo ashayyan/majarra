@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { rewardKind, TROPHY_SETS, type SeasonRewardId, type TrophyStateView, type TrophyView } from '../bridge';
 import { fillTemplate, type BotView } from '../galaxy/model';
-import { useLocale, useT, type Locale } from '../i18n';
+import { useT } from '../i18n';
 import { useCountUp } from '../motion/useCountUp';
 import { GroupTabs } from '../states/GroupTabs';
 import { PixelIcon, RewardArt, TrophyStar } from '../sprites';
@@ -28,16 +28,11 @@ const TAB_NAME = { trophies: 'trophiesTab', season: 'seasonTab' } as const;
 /** How long a fresh star's burst plays before it counts as seen. */
 const BURST_SEEN_MS = 1_200;
 
-const DAYS = new Map<Locale, Intl.DateTimeFormat>();
-/** A day as "14 December" (Western digits, BRAND.md §6). */
-export function formatDay(day: string, locale: Locale): string {
-  let f = DAYS.get(locale);
-  if (!f) {
-    f = new Intl.DateTimeFormat(locale === 'ar' ? 'ar-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
-    DAYS.set(locale, f);
-  }
+const DAY = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+/** A day as "14 December". */
+export function formatDay(day: string): string {
   const at = Date.parse(day.length === 10 ? `${day}T00:00:00Z` : day);
-  return Number.isFinite(at) ? f.format(at) : day;
+  return Number.isFinite(at) ? DAY.format(at) : day;
 }
 
 /**
@@ -104,12 +99,11 @@ export function TrophiesScreen({
 }
 
 function Progress({ done, goal, label }: { done: number; goal: number; label: string }) {
-  const locale = useLocale();
   const t = useT();
   return (
     <span className="trophy-progress">
       <span className="trophy-progress-words">
-        {fillTemplate(t('trophyProgress'), { done: formatCount(done, locale), goal: formatCount(goal, locale) })}
+        {fillTemplate(t('trophyProgress'), { done: formatCount(done), goal: formatCount(goal) })}
       </span>
       <span className="trophy-progress-bar" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={goal} aria-valuenow={done}>
         <span className="trophy-progress-fill" style={{ ['--fill' as string]: String(goal > 0 ? done / goal : 0) }} />
@@ -120,7 +114,6 @@ function Progress({ done, goal, label }: { done: number; goal: number; label: st
 
 function TrophiesPanel({ state, markSeen }: { state: TrophyStateView; markSeen: (ids: TrophyView['id'][]) => void }) {
   const t = useT();
-  const locale = useLocale();
   // Stars earned since last look burst once here, then count as seen.
   const [fresh] = useState(() => new Set(unseenLit(state).map((x) => x.id)));
   useEffect(() => {
@@ -134,7 +127,7 @@ function TrophiesPanel({ state, markSeen }: { state: TrophyStateView; markSeen: 
   return (
     <div className="trophies-panel">
       <p className="trophies-summary">
-        {fillTemplate(t('trophiesLit'), { lit: formatCount(shown, locale), total: formatCount(state.trophies.length, locale) })}
+        {fillTemplate(t('trophiesLit'), { lit: formatCount(shown), total: formatCount(state.trophies.length) })}
       </p>
       <div className="trophy-sets">
         {TROPHY_SETS.map((set) => {
@@ -163,7 +156,7 @@ function TrophiesPanel({ state, markSeen }: { state: TrophyStateView; markSeen: 
                         </span>
                         <span className="sand small">
                           {earned
-                            ? fillTemplate(t('trophyEarnedOn'), { day: formatDay(x.earnedAt ?? '', locale) })
+                            ? fillTemplate(t('trophyEarnedOn'), { day: formatDay(x.earnedAt ?? '') })
                             : t(TROPHY_HOW[x.id])}
                         </span>
                         {!earned && x.progress && <Progress done={x.progress.done} goal={x.progress.goal} label={t(TROPHY_NAME[x.id])} />}
@@ -191,7 +184,6 @@ function SeasonPanel({
   equip: Trophies['equip'];
 }) {
   const t = useT();
-  const locale = useLocale();
   const { season } = state;
   const points = Math.round(useCountUp(season.points));
   const last = season.track.at(-1)?.points ?? 1;
@@ -213,14 +205,14 @@ function SeasonPanel({
     <div className="season-panel">
       <header className="season-head">
         <h3 className="season-name">
-          {fillTemplate(t('seasonHeading'), { n: formatCount(season.number, locale), name: t(seasonName(season.number)) })}
+          {fillTemplate(t('seasonHeading'), { n: formatCount(season.number), name: t(seasonName(season.number)) })}
         </h3>
         <p className="sand small">
-          {fillTemplate(t('seasonDates'), { from: formatDay(season.startsOn, locale), to: formatDay(season.endsOn, locale) })}
+          {fillTemplate(t('seasonDates'), { from: formatDay(season.startsOn), to: formatDay(season.endsOn) })}
         </p>
         <p className="sand small">{t('seasonPromise')}</p>
-        <p className="season-points" aria-label={fillTemplate(t('seasonPointsLabel'), { n: formatCount(season.points, locale) })}>
-          <span className="season-points-number">{formatCount(points, locale)}</span>
+        <p className="season-points" aria-label={fillTemplate(t('seasonPointsLabel'), { n: formatCount(season.points) })}>
+          <span className="season-points-number">{formatCount(points)}</span>
           <span className="season-points-word">{t('seasonPoints')}</span>
         </p>
       </header>
@@ -239,7 +231,7 @@ function SeasonPanel({
                 </span>
                 <span className="season-step-name">{t(REWARD_NAME[step.reward])}</span>
                 <span className="sand small">
-                  {owned ? t('seasonStepOwned') : fillTemplate(t('seasonStepAt'), { n: formatCount(step.points, locale) })}
+                  {owned ? t('seasonStepOwned') : fillTemplate(t('seasonStepAt'), { n: formatCount(step.points) })}
                 </span>
               </li>
             );
@@ -267,16 +259,16 @@ function SeasonPanel({
 
       <section aria-labelledby="season-challenges-title">
         <h3 id="season-challenges-title" className="field-label">
-          {fillTemplate(t('seasonChallenges'), { done: formatCount(done.length, locale), total: formatCount(season.challenges.length, locale) })}
+          {fillTemplate(t('seasonChallenges'), { done: formatCount(done.length), total: formatCount(season.challenges.length) })}
         </h3>
         <ul className="season-challenges">
           {[...open, ...done].map((c) => (
             <li key={c.id} className="season-challenge" data-done={c.doneAt !== null || undefined}>
-              <span className="season-challenge-points">{fillTemplate(t('seasonChallengePoints'), { n: formatCount(c.points, locale) })}</span>
+              <span className="season-challenge-points">{fillTemplate(t('seasonChallengePoints'), { n: formatCount(c.points) })}</span>
               <span className="season-challenge-words">
                 <span className="season-challenge-name">{t(CHALLENGE_NAME[c.id])}</span>
                 {c.doneAt !== null ? (
-                  <span className="sand small">{fillTemplate(t('seasonChallengeDone'), { day: formatDay(c.doneAt, locale) })}</span>
+                  <span className="sand small">{fillTemplate(t('seasonChallengeDone'), { day: formatDay(c.doneAt) })}</span>
                 ) : (
                   c.progress.goal > 1 && <Progress done={c.progress.done} goal={c.progress.goal} label={t(CHALLENGE_NAME[c.id])} />
                 )}

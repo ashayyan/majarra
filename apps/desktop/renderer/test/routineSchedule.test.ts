@@ -20,9 +20,8 @@ describe('cron mirror', () => {
     }
   });
 
-  it('interval minutes are whole numbers from 5 to 44640, Arabic digits read', () => {
+  it('interval minutes are whole numbers from 5 to 44640', () => {
     expect(parseMinutes('30')).toBe(30);
-    expect(parseMinutes('٣٠')).toBe(30);
     for (const bad of ['4', '44641', '2.5', '', 'ten']) expect(parseMinutes(bad), bad).toBeNull();
   });
 });
@@ -57,52 +56,41 @@ describe('next runs', () => {
   });
 });
 
-describe('plain words, both languages, Latin digits', () => {
+describe('plain words', () => {
   it('says when in words relative to now', () => {
-    const cases: [number, string, string][] = [
-      [NOW + 30_000, 'in under a minute', 'خلال أقل من دقيقة'],
-      [NOW + 12 * 60_000, 'in 12 minutes', 'بعد 12 دقيقة'],
-      [NOW + 5 * 60_000, 'in 5 minutes', 'بعد 5 دقائق'],
-      [NOW + 2 * 60_000, 'in 2 minutes', 'بعد دقيقتين'],
-      [local(2026, 12, 11, 9), 'today at 9:00', 'اليوم الساعة 9:00'],
-      [local(2026, 12, 12, 9), 'tomorrow at 9:00', 'غدًا الساعة 9:00'],
-      [local(2026, 12, 13, 19, 30), 'Sunday at 19:30', 'يوم الأحد الساعة 19:30'],
+    const cases: [number, string][] = [
+      [NOW + 30_000, 'in under a minute'],
+      [NOW + 12 * 60_000, 'in 12 minutes'],
+      [NOW + 5 * 60_000, 'in 5 minutes'],
+      [NOW + 2 * 60_000, 'in 2 minutes'],
+      [local(2026, 12, 11, 9), 'today at 9:00'],
+      [local(2026, 12, 12, 9), 'tomorrow at 9:00'],
+      [local(2026, 12, 13, 19, 30), 'Sunday at 19:30'],
     ];
-    for (const [at, en, ar] of cases) {
-      expect(formatWhen(at, 'en', NOW)).toBe(en);
-      expect(formatWhen(at, 'ar', NOW)).toBe(ar);
-    }
-    expect(formatWhen(local(2027, 2, 3, 9), 'en', NOW)).toBe('3 Feb 2027 at 9:00');
-    expect(formatWhen(local(2026, 12, 25, 9), 'ar', NOW)).toBe('25 ديسمبر الساعة 9:00');
+    for (const [at, words] of cases) expect(formatWhen(at, NOW)).toBe(words);
+    expect(formatWhen(local(2027, 2, 3, 9), NOW)).toBe('3 Feb 2027 at 9:00');
+    expect(formatWhen(local(2026, 12, 25, 9), NOW)).toBe('25 Dec at 9:00');
   });
 
-  it('counts with the plural forms of each language', () => {
-    expect(countWords('ar', 'routineEveryHours', 1)).toBe('كل ساعة');
-    expect(countWords('ar', 'routineEveryHours', 2)).toBe('كل ساعتين');
-    expect(countWords('ar', 'routineEveryHours', 3)).toBe('كل 3 ساعات');
-    expect(countWords('ar', 'routineEveryMinutes', 30)).toBe('كل 30 دقيقة');
-    expect(countWords('en', 'routineEveryHours', 1)).toBe('Every hour');
-    expect(countWords('en', 'routineEveryMinutes', 45)).toBe('Every 45 minutes');
+  it('counts with the singular and plural forms', () => {
+    expect(countWords('routineEveryHours', 1)).toBe('Every hour');
+    expect(countWords('routineEveryMinutes', 45)).toBe('Every 45 minutes');
   });
 
   it('describes a stored schedule (main keeps no sentence)', () => {
-    expect(describeSchedule({ kind: 'cron', expr: '0 9 * * *' }, 'en', NOW)).toBe('Every day at 9:00');
-    expect(describeSchedule({ kind: 'cron', expr: '0 9 * * *' }, 'ar', NOW)).toBe('كل يوم الساعة 9:00');
-    expect(describeSchedule({ kind: 'cron', expr: '0 19 * * 0-4' }, 'ar', NOW)).toBe('كل يوم عمل (من الأحد إلى الخميس) الساعة 19:00');
-    expect(describeSchedule({ kind: 'cron', expr: '30 8 * * 1-5' }, 'en', NOW)).toBe('Every weekday (Monday to Friday) at 8:30');
-    expect(describeSchedule({ kind: 'cron', expr: '0 10 * * 1,4' }, 'en', NOW)).toBe('Every Monday and Thursday at 10:00');
-    expect(describeSchedule({ kind: 'cron', expr: '*/5 9-17 * * *' }, 'en', NOW)).toBe('On the cron schedule */5 9-17 * * *');
-    expect(describeSchedule({ kind: 'interval', minutes: 120 }, 'ar', NOW)).toBe('كل ساعتين');
-    expect(describeSchedule({ kind: 'interval', minutes: 30 }, 'en', NOW)).toBe('Every 30 minutes');
-    expect(describeSchedule({ kind: 'once', at: new Date(local(2026, 12, 12, 10)).toISOString() }, 'en', NOW)).toBe('Once, tomorrow at 10:00');
+    expect(describeSchedule({ kind: 'cron', expr: '0 9 * * *' }, NOW)).toBe('Every day at 9:00');
+    expect(describeSchedule({ kind: 'cron', expr: '30 8 * * 1-5' }, NOW)).toBe('Every weekday (Monday to Friday) at 8:30');
+    expect(describeSchedule({ kind: 'cron', expr: '0 10 * * 1,4' }, NOW)).toBe('Every Monday and Thursday at 10:00');
+    expect(describeSchedule({ kind: 'cron', expr: '*/5 9-17 * * *' }, NOW)).toBe('On the cron schedule */5 9-17 * * *');
+    expect(describeSchedule({ kind: 'interval', minutes: 30 }, NOW)).toBe('Every 30 minutes');
+    expect(describeSchedule({ kind: 'once', at: new Date(local(2026, 12, 12, 10)).toISOString() }, NOW)).toBe('Once, tomorrow at 10:00');
   });
 });
 
 describe('event schedules (P12-S6)', () => {
-  it('are told back in both languages and have no next times', () => {
+  it('are told back and have no next times', () => {
     const event = { kind: 'event', source: 'pagerduty', name: 'incident' } as const;
-    expect(describeSchedule(event, 'en', Date.now())).toBe('Each time PagerDuty sends the "incident" event');
-    expect(describeSchedule(event, 'ar', Date.now())).toBe('كلما أرسل PagerDuty الحدث «incident»');
+    expect(describeSchedule(event, Date.now())).toBe('Each time PagerDuty sends the "incident" event');
     expect(nextRuns(event, 'Asia/Riyadh', Date.now())).toEqual([]);
   });
 

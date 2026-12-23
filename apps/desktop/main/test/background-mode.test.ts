@@ -10,7 +10,7 @@ import {
   type TrayLike,
   type TrayMenuItem,
 } from '../src/background-mode.js';
-import { trayStrings } from '../src/tray-strings.js';
+import { TRAY_WORDS } from '../src/tray-strings.js';
 
 /** P5-B6: keep working when the window is closed, a tray icon, and starting with the computer. */
 
@@ -81,7 +81,6 @@ function setup(start?: BackgroundSettings, loginItem: LoginItemKind = 'windows',
       return tray;
     },
     buildMenu: (items: TrayMenuItem[]) => items,
-    words: () => trayStrings('en'),
     activity,
     routines: {
       paused: () => paused,
@@ -202,7 +201,7 @@ describe('the tray icon (P5-B6)', () => {
     expect(trays).toHaveLength(0);
     mode.set({ keepWorking: true, startAtLogin: false });
     expect(trays).toHaveLength(1);
-    expect(trays[0]?.tooltip).toBe(trayStrings('en').tooltip);
+    expect(trays[0]?.tooltip).toBe(TRAY_WORDS.tooltip);
     mode.set({ keepWorking: true, startAtLogin: false });
     expect(trays).toHaveLength(1);
     mode.set({ keepWorking: false, startAtLogin: false });
@@ -252,13 +251,12 @@ describe('the tray icon (P5-B6)', () => {
     expect(options.quit).toHaveBeenCalledTimes(1);
   });
 
-  it('builds the menu in Arabic too, with Latin digits', () => {
+  it('lists what runs, and offers to resume while paused', () => {
     const items = trayMenuItems(
       { chats: 3, routines: 0, paused: true },
-      trayStrings('ar'),
       { open: () => undefined, pause: () => undefined, resume: () => undefined, quit: () => undefined },
     );
-    expect(labels(items)).toEqual(['افتح مجرة', '—', 'المحادثات الجارية: 3', '—', 'استأنف المهام المجدولة', '—', 'أنهِ مجرة']);
+    expect(labels(items)).toEqual(['Open Majarra', '—', 'Chats running: 3', '—', 'Resume routines', '—', 'Quit Majarra']);
   });
 
   it('never throws when the tray cannot be made, and logs it', () => {

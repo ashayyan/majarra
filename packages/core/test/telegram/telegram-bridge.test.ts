@@ -16,7 +16,7 @@ const TOKEN = ['123456789', 'TESTnotARealTokenTESTnotARealToken00'].join(':');
 const OWNER_CHAT = 5550001;
 const STRANGER = 5550002;
 const NOW = Date.UTC(2026, 11, 12, 9, 0, 0);
-const W = TELEGRAM_WORDS.en;
+const W = TELEGRAM_WORDS;
 
 const flush = async () => {
   for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
@@ -100,7 +100,6 @@ function setup(
     pairing: { attempt: over.pairing ?? (() => 'none') },
     onPaired,
     chat,
-    words: () => W,
     fetch,
     log,
     onState: (s) => states.push(s),
@@ -153,10 +152,10 @@ describe('readTelegramMessage', () => {
 
 describe('telegramAnswerText', () => {
   it('joins replies, names room members and cuts a long answer', () => {
-    expect(telegramAnswerText([], W)).toBe(W.noAnswer);
-    expect(telegramAnswerText([{ name: null, text: ' Done. ' }], W)).toBe('Done.');
-    expect(telegramAnswerText([{ name: 'Huda', text: 'A' }, { name: 'Sami', text: 'B' }], W)).toBe('Huda: A\n\nSami: B');
-    const long = telegramAnswerText([{ name: null, text: 'x'.repeat(TELEGRAM_ANSWER_MAX + 50) }], W);
+    expect(telegramAnswerText([])).toBe(W.noAnswer);
+    expect(telegramAnswerText([{ name: null, text: ' Done. ' }])).toBe('Done.');
+    expect(telegramAnswerText([{ name: 'Huda', text: 'A' }, { name: 'Sami', text: 'B' }])).toBe('Huda: A\n\nSami: B');
+    const long = telegramAnswerText([{ name: null, text: 'x'.repeat(TELEGRAM_ANSWER_MAX + 50) }]);
     expect(long.startsWith('x'.repeat(TELEGRAM_ANSWER_MAX))).toBe(true);
     expect(long.endsWith(W.cut)).toBe(true);
   });
@@ -358,9 +357,5 @@ describe('TelegramBridge (P8-B6)', () => {
     expect(logged).not.toContain('secret plans');
     expect(logged).not.toContain(String(STRANGER));
     expect(logged).toContain('telegram-not-paired');
-  });
-
-  it('has Arabic and English words with the same keys', () => {
-    expect(Object.keys(TELEGRAM_WORDS.ar).sort()).toEqual(Object.keys(TELEGRAM_WORDS.en).sort());
   });
 });

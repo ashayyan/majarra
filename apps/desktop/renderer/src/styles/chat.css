@@ -1,5 +1,5 @@
 /* Chat view (P1-F1b). Logical properties only (BRAND.md §7): the user's prompt sits on the
-   inline-start side, which is the right in RTL; replies take the full width. */
+   inline-start side; replies take the full width. */
 .chat {
   display: flex;
   flex-direction: column;
@@ -432,11 +432,6 @@
   font-size: 13px;
 }
 
-/* The target is LTR text; in an Arabic row it still lines up with the row's start (its own end). */
-.tool-line:dir(rtl) > .tool-target {
-  text-align: end;
-}
-
 /* A one-line row with no target still keeps status at the end. */
 .tool-line > .tool-status {
   grid-column: 4;
@@ -483,10 +478,6 @@
 
 .tool-chevron {
   grid-column: 5;
-}
-
-.tool-chevron:dir(rtl) {
-  transform: scaleX(-1);
 }
 
 .tool-row[data-open] .tool-chevron {

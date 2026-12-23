@@ -38,7 +38,7 @@ const ICONS = {
   time: fromRows(['#######', '.#...#.', '..#.#..', '...g...', '..#g#..', '.#ggg#.', '#######'], INK),
   // Speed: a falcon's dive, three trailing streaks and a point.
   speed: fromRows(['.......', '##.....', '..##g..', '#####g.', '..##g..', '##.....', '.......'], INK),
-  // Disclosure chevron, pointing to the inline end in LTR art (mirrored in RTL by CSS).
+  // Disclosure chevron, pointing to the right.
   chevron: fromRows(['#....', '##...', '###..', '##...', '#....'], { '#': 'var(--sand)' }),
   // Starter mark: Suhail in miniature.
   starter: fromRows(['...g...', '...g...', '..ggg..', 'gggHggg', '..ggg..', '...g...', '...g...'], {

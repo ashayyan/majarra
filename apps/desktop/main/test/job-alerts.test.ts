@@ -34,32 +34,27 @@ function setup(focused = false) {
     },
     isFocused: () => isFocused,
     focus,
-    locale: () => 'en',
   });
   return { alert, shown, clicks, focus, setFocused: (f: boolean) => (isFocused = f) };
 }
 
 describe('job alerts (P11-B2)', () => {
-  it('says why a blocked job waits, in each language, and never the question or what was prepared', () => {
+  it('says why a blocked job waits, and never the question or what was prepared', () => {
     const job = blocked('payment', 'Pay $12 for shop.example?');
-    expect(jobAlert(job, 'en')).toEqual({ title: 'Build the shop site', body: 'Waiting on you: a payment only you can make.' });
-    expect(jobAlert(job, 'ar')).toEqual({ title: 'Build the shop site', body: 'ينتظرك: دفعة لا يقوم بها غيرك.' });
-    for (const locale of ['en', 'ar'] as const) {
-      const text = JSON.stringify(jobAlert(job, locale));
-      expect(text).not.toContain('shop.example');
-      expect(text).not.toContain('4111');
-    }
+    expect(jobAlert(job)).toEqual({ title: 'Build the shop site', body: 'Waiting on you: a payment only you can make.' });
+    const text = JSON.stringify(jobAlert(job));
+    expect(text).not.toContain('shop.example');
+    expect(text).not.toContain('4111');
   });
 
   it('has words for every block kind, done and failed', () => {
     for (const kind of ['login', 'payment', 'captcha', 'decision', 'cap', 'stuck'] as const) {
-      expect(jobAlert(blocked(kind), 'en')?.body).toMatch(/^Waiting on you: .+\.$/);
-      expect(jobAlert(blocked(kind), 'ar')?.body).toMatch(/^ينتظرك: .+\.$/);
+      expect(jobAlert(blocked(kind))?.body).toMatch(/^Waiting on you: .+\.$/);
     }
-    expect(jobAlert(view({ status: 'done' }), 'en')?.body).toBe('Done. Every step passed its check.');
-    expect(jobAlert(view({ status: 'failed' }), 'ar')?.body).toBe('توقف. لم يستطع إنهاء خطوة.');
-    expect(jobAlert(view({ status: 'running' }), 'en')).toBeNull();
-    expect(jobAlert(view({ status: 'cancelled' }), 'en')).toBeNull();
+    expect(jobAlert(view({ status: 'done' }))?.body).toBe('Done. Every step passed its check.');
+    expect(jobAlert(view({ status: 'failed' }))?.body).toBe('Stopped. It could not finish a step.');
+    expect(jobAlert(view({ status: 'running' }))).toBeNull();
+    expect(jobAlert(view({ status: 'cancelled' }))).toBeNull();
   });
 
   it('puts the goal on one line and cuts a long one', () => {
@@ -127,7 +122,6 @@ describe('job alerts (P11-B2)', () => {
       },
       isFocused: () => false,
       focus: () => undefined,
-      locale: () => 'en',
     });
     expect(() => alert(view({ status: 'done' }))).not.toThrow();
   });

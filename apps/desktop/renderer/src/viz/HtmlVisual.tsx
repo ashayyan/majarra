@@ -55,7 +55,7 @@ export function HtmlVisual({ code }: { code: string }) {
         />
       )}
       {(state.kind !== 'shown' || showCode) && (
-        <pre id={codeId} dir="ltr" className="viz-html-code" tabIndex={0}>
+        <pre id={codeId} className="viz-html-code" tabIndex={0}>
           <code>{code}</code>
         </pre>
       )}

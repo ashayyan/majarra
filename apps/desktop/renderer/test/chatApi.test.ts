@@ -14,8 +14,8 @@ function bridgeAnswering(answer: unknown, reject = false) {
 
 describe('readRunEvent', () => {
   it('accepts a run.event payload and returns its thread and event', () => {
-    const r = readRunEvent({ threadId: TID, event: { type: 'text_delta', runId: 'r', seq: 0, text: 'أ' } });
-    expect(r).toEqual({ threadId: TID, event: { type: 'text_delta', runId: 'r', seq: 0, text: 'أ' } });
+    const r = readRunEvent({ threadId: TID, event: { type: 'text_delta', runId: 'r', seq: 0, text: 'a' } });
+    expect(r).toEqual({ threadId: TID, event: { type: 'text_delta', runId: 'r', seq: 0, text: 'a' } });
   });
 
   it.each([
@@ -34,18 +34,18 @@ describe('thread calls', () => {
   it('getThread returns the chat messages of a stored thread', async () => {
     const data = {
       id: TID,
-      title: 'خطة',
+      title: 'Plan',
       createdAt: '2026-12-10T10:00:00.000Z',
       updatedAt: '2026-12-10T10:00:00.000Z',
       messages: [
-        { id: 'm1', threadId: TID, role: 'user', text: 'مرحبا', createdAt: '2026-12-10T10:00:00.000Z' },
+        { id: 'm1', threadId: TID, role: 'user', text: 'hello', createdAt: '2026-12-10T10:00:00.000Z' },
         { id: 'm2', threadId: TID, role: 'tool', text: '{}', createdAt: '2026-12-10T10:00:00.000Z' },
       ],
     };
     const { bridge, invoke } = bridgeAnswering({ ok: true, data });
     expect(await getThread(bridge, TID)).toEqual({
       ok: true,
-      thread: { id: TID, title: 'خطة', messages: [{ id: 'm1', role: 'user', text: 'مرحبا' }], hasMore: false },
+      thread: { id: TID, title: 'Plan', messages: [{ id: 'm1', role: 'user', text: 'hello' }], hasMore: false },
     });
     expect(invoke).toHaveBeenCalledWith('thread.get', { threadId: TID });
   });
@@ -143,27 +143,27 @@ describe('thread calls', () => {
   it('createThread titles the thread with the start of the prompt', async () => {
     const data = { id: TID, title: 'x', createdAt: 'a', updatedAt: 'a' };
     const { bridge, invoke } = bridgeAnswering({ ok: true, data });
-    expect(await createThread(bridge, `  ${'ب'.repeat(300)}\n\nسطر`)).toEqual({ ok: true, threadId: TID });
-    expect(invoke).toHaveBeenCalledWith('thread.create', { title: 'ب'.repeat(60) });
+    expect(await createThread(bridge, `  ${'b'.repeat(300)}\n\nline`)).toEqual({ ok: true, threadId: TID });
+    expect(invoke).toHaveBeenCalledWith('thread.create', { title: 'b'.repeat(60) });
   });
 
   it('sendPrompt passes BUSY through so the view can explain it', async () => {
-    expect(await sendPrompt(bridgeAnswering({ ok: false, error: { code: 'BUSY' } }).bridge, TID, 'مرحبا')).toEqual({
+    expect(await sendPrompt(bridgeAnswering({ ok: false, error: { code: 'BUSY' } }).bridge, TID, 'hello')).toEqual({
       ok: false,
       code: 'BUSY',
     });
     // P7-B1: the stored prompt's id comes back, so it can be edited from here.
-    expect(await sendPrompt(bridgeAnswering({ ok: true, data: { id: 'm' } }).bridge, TID, 'مرحبا')).toEqual({
+    expect(await sendPrompt(bridgeAnswering({ ok: true, data: { id: 'm' } }).bridge, TID, 'hello')).toEqual({
       ok: true,
       messageId: 'm',
     });
-    expect(await sendPrompt(bridgeAnswering({ ok: true, data: null }).bridge, TID, 'مرحبا')).toEqual({ ok: true });
+    expect(await sendPrompt(bridgeAnswering({ ok: true, data: null }).bridge, TID, 'hello')).toEqual({ ok: true });
   });
 
   it('forkThread answers the new chat and the stored prompt, and refuses a broken answer (P7-B1)', async () => {
-    const good = bridgeAnswering({ ok: true, data: { thread: { id: 'n', title: 'خطة' }, message: { id: 'p' } } });
-    expect(await forkThread(good.bridge, TID, 'old', 'جديد')).toEqual({ ok: true, threadId: 'n', title: 'خطة', messageId: 'p' });
-    expect(good.invoke).toHaveBeenCalledWith('thread.fork', { threadId: TID, messageId: 'old', text: 'جديد' });
+    const good = bridgeAnswering({ ok: true, data: { thread: { id: 'n', title: 'Plan' }, message: { id: 'p' } } });
+    expect(await forkThread(good.bridge, TID, 'old', 'edited')).toEqual({ ok: true, threadId: 'n', title: 'Plan', messageId: 'p' });
+    expect(good.invoke).toHaveBeenCalledWith('thread.fork', { threadId: TID, messageId: 'old', text: 'edited' });
     expect(await forkThread(bridgeAnswering({ ok: true, data: { thread: { id: 'n' } } }).bridge, TID, 'old', 'x')).toEqual({
       ok: false,
       code: 'BAD_RESPONSE',

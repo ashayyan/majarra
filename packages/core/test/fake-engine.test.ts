@@ -67,8 +67,8 @@ describe('FakeEngine', () => {
     // Fresh, or another model: it starts over from the history it is handed.
     expect(await reply('three', { history: earlier, fresh: true })).toBe(fakeRecallText(earlier));
     expect(await reply('four', { history: [], model: 'sonnet' })).toBe(fakeRecallText([]));
-    expect(fakeRecallText([])).toBe('سياقي: لا رسائل سابقة.');
-    expect(fakeRecallText(earlier)).toBe('سياقي: 2 رسائل سابقة، أولها «before».');
+    expect(fakeRecallText([])).toBe('My context: no earlier messages.');
+    expect(fakeRecallText(earlier)).toBe('My context: 2 earlier messages, the first is "before".');
   });
 
   it('auth_expired (AC8): one AUTH_REQUIRED error, not retryable', async () => {
@@ -137,14 +137,14 @@ describe('FakeEngine', () => {
     );
   });
 
-  it('the plain reply is Arabic text', async () => {
+  it('the plain reply says it is a test engine', async () => {
     const events = await collect(new FakeEngine(), 'plain');
     const text = events.flatMap((e) => (e.type === 'text_delta' ? [e.text] : [])).join('');
-    expect(text).toMatch(/[؀-ۿ]/);
+    expect(text).toBe('Hello! I am a test engine, and this is a short reply.');
   });
 
   it('falls back to the plain script for an unknown prompt', async () => {
-    const events = await collect(new FakeEngine(), 'مرحبا');
+    const events = await collect(new FakeEngine(), 'hello');
     expect(events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
   });
 
@@ -192,7 +192,7 @@ describe('FakeEngine', () => {
       runId: 'ut',
       onEvent: async (e) => {
         if (e.type !== 'approval_request') return;
-        await engine.send('ut', { type: 'user_text', text: 'كمّل' }).catch((err: EngineInputError) => {
+        await engine.send('ut', { type: 'user_text', text: 'go on' }).catch((err: EngineInputError) => {
           code = err.code;
         });
         await engine.send('ut', { type: 'approval_decision', approvalId: e.approvalId, decision: 'deny' });
@@ -229,7 +229,7 @@ describe('FakeEngine', () => {
       },
     });
     const after = await collect(recall, 'again', { runId: 'st3', threadId: 'thread-st2' });
-    expect(after.flatMap((e) => (e.type === 'text_delta' ? [e.text] : [])).join('')).toContain('3 رسائل');
+    expect(after.flatMap((e) => (e.type === 'text_delta' ? [e.text] : [])).join('')).toContain('3 earlier messages');
   });
 
   it('steerable: a note never answers an approval; while one waits it is refused as AWAITING_APPROVAL', async () => {
@@ -246,7 +246,7 @@ describe('FakeEngine', () => {
       },
     });
     expect(code).toBe('AWAITING_APPROVAL');
-    expect(events.flatMap((e) => (e.type === 'text_delta' ? [e.text] : [])).join('')).toContain('لم يُنفَّذ الأمر.');
+    expect(events.flatMap((e) => (e.type === 'text_delta' ? [e.text] : [])).join('')).toContain('The command did not run.');
   });
 
   it('rejects starting a second run with a live runId', async () => {

@@ -77,8 +77,8 @@ export const APPROVAL_LEVELS = Object.freeze(['ask_always', 'ask_risky', 'just_d
 export const CHAT_MODES = Object.freeze(['ask_always', 'ask_risky', 'full_access'] as const);
 /** Every level the approval policy knows: a bot's levels and a chat's modes. */
 export const POLICY_LEVELS = Object.freeze(['ask_always', 'ask_risky', 'just_do_it', 'full_access'] as const);
-/** PLAN §5 per-bot tone override: فصحى / خليجي / مختصر. Null keeps the app default. */
-export const BOT_TONES = Object.freeze(['fusha', 'khaleeji', 'brief'] as const);
+/** PLAN §5 per-bot tone override. Null keeps the app default. */
+export const BOT_TONES = Object.freeze(['brief'] as const);
 
 export type BotAvatar = (typeof BOT_AVATARS)[number];
 export type BotEngine = (typeof BOT_ENGINES)[number];

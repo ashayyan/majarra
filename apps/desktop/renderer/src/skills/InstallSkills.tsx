@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import type { MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
-import { useLocale, useT, type MessageKey } from '../i18n';
+import { useT, type MessageKey } from '../i18n';
 import {
   applySkillInstall,
   listSkills,
@@ -31,8 +31,8 @@ interface Note {
 }
 
 /**
- * The Install tab: add a skill from scratch in one of three ways. A starter (written for Majarra
- * in both languages) is saved on Add; a skill the person writes is saved on Save; a SKILL.md file
+ * The Install tab: add a skill from scratch in one of three ways. A starter (written for Majarra)
+ * is saved on Add; a skill the person writes is saved on Save; a SKILL.md file
  * or folder they pick is read by main and shown in full, and only the skills they tick are kept,
  * on Keep. Text from a file is the skill's steps, a guide a bot reads for a task: never an order
  * to Majarra itself, and the tool permissions written in it are left out. Every skill added here
@@ -40,7 +40,6 @@ interface Note {
  */
 export function InstallSkills({ bridge, onUse }: { bridge: MajarraBridge; onUse?: ((name: string) => void) | undefined }) {
   const t = useT();
-  const locale = useLocale();
   const id = useId();
   const [way, setWay] = useState<Way>('starters');
   const [have, setHave] = useState<ReadonlySet<string>>(new Set());
@@ -87,7 +86,7 @@ export function InstallSkills({ bridge, onUse }: { bridge: MajarraBridge; onUse?
   const addStarter = (name: string) => {
     const starter = STARTER_SKILLS.find((s) => s.name === name);
     if (!starter || busy) return;
-    void save({ name: starter.name, description: starter.description[locale], body: starter.steps[locale] });
+    void save({ name: starter.name, description: starter.description, body: starter.steps });
   };
 
   const submitWritten = async () => {
@@ -185,13 +184,13 @@ export function InstallSkills({ bridge, onUse }: { bridge: MajarraBridge; onUse?
               return (
                 <li key={s.name} className="skills-row">
                   <div className="skills-row-main">
-                    <span className="skills-name" dir="ltr">
+                    <span className="skills-name">
                       {s.name}
                     </span>
-                    <p className="skills-line">{s.description[locale]}</p>
+                    <p className="skills-line">{s.description}</p>
                     <details className="skills-steps">
                       <summary>{t('learnShowSteps')}</summary>
-                      <pre>{s.steps[locale]}</pre>
+                      <pre>{s.steps}</pre>
                     </details>
                   </div>
                   <div className="skills-row-actions">
@@ -227,7 +226,6 @@ export function InstallSkills({ bridge, onUse }: { bridge: MajarraBridge; onUse?
           <label htmlFor={`${id}-name`}>{t('skillNameLabel')}</label>
           <input
             id={`${id}-name`}
-            dir="ltr"
             autoComplete="off"
             spellCheck={false}
             value={form.name}

@@ -43,7 +43,7 @@ source (Apache-2.0). Pick Majarra when one of these is true:
    someone's cloud.
 4. **You want to know exactly what you spent.** Majarra keeps an exact ledger per bot, room and routine with hard
    caps, and shows where each plan's limit went. Vendors show estimates or nothing.
-5. **Arabic and the Gulf.** Arabic-first screens and bots, Hijri dates, data that stays on your PC, and (for the
+5. **The Gulf.** Hijri dates, data that stays on your PC, and (for the
    paid team plan) hosting in the Kingdom and billing in riyals with mada.
 6. **A team, not one person.** dots and Duet are personal agents. A business wants shared bots, an admin who
    approves, one audit trail and one invoice, across vendors.
@@ -101,7 +101,7 @@ Built now:
 - PR 182: keep working in the background, start with Windows, tray, stay awake only while work is due (P5-B6).
 
 Next, in order:
-1. Landing page section "Already have dots or Claude Duet?" with section 2's list, both languages (P5-F3).
+1. Landing page section "Already have dots or Claude Duet?" with section 2's list (P5-F3).
 2. BYO server: Majarra's runtime on a Linux server or mini PC you alone control, paired to your desktop (P10-B5,
    P10-B2).
 3. Majarra Teams after the load test, PDPL review and a payment provider (Phase 10, P12-T0 to T3).

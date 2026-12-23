@@ -28,7 +28,7 @@ beforeEach(() => {
   runMigrations(db);
   const titles: readonly (readonly [string, string])[] = [
     [A, 'Report'],
-    [B, 'تقرير'],
+    [B, 'Budget'],
     [C, 'Idle'],
   ];
   for (const [id, title] of titles) {
@@ -75,7 +75,7 @@ describe('cache share per thread (P9-F1)', () => {
 
     const threads = ledger.threads(2);
     expect(threads).toEqual([
-      { threadId: B, title: 'تقرير', runs: 1, tokens: 2010, inputTokens: 2000, cacheReadTokens: 0, cacheWriteTokens: 0, cacheShare: 0 },
+      { threadId: B, title: 'Budget', runs: 1, tokens: 2010, inputTokens: 2000, cacheReadTokens: 0, cacheWriteTokens: 0, cacheShare: 0 },
       { threadId: A, title: 'Report', runs: 2, tokens: 1050, inputTokens: 200, cacheReadTokens: 600, cacheWriteTokens: 200, cacheShare: 0.6 },
     ]);
     expect(ledger.threads(7).map((t) => t.threadId)).toEqual([C, B, A]);

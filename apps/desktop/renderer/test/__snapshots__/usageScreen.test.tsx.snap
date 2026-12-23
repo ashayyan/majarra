@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`UsageScreen > matches the snapshot (dark) 1`] = `
+exports[`UsageScreen > matches the snapshot 1`] = `
 <main>
   <section
     aria-labelledby="x"
@@ -112,7 +112,6 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
         </span>
         <data
           class="num-pixel num-pixel--main"
-          dir="ltr"
           value="0.092"
         >
           $0.09
@@ -128,7 +127,6 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
         </span>
         <data
           class="num-pixel num-pixel--secondary"
-          dir="ltr"
           value="82778"
         >
           82.8K
@@ -144,7 +142,6 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
         </span>
         <data
           class="num-pixel num-pixel--secondary"
-          dir="ltr"
           value="3"
         >
           3
@@ -360,9 +357,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Cost
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         $0.067
                       </span>
                     </span>
@@ -372,9 +367,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Tokens
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         92,055
                       </span>
                     </span>
@@ -384,9 +377,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Runs
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         2
                       </span>
                     </span>
@@ -432,9 +423,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Cost
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         $0.00
                       </span>
                     </span>
@@ -444,9 +433,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Tokens
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         0
                       </span>
                     </span>
@@ -456,9 +443,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Runs
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         0
                       </span>
                     </span>
@@ -503,9 +488,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Cost
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         $0.074
                       </span>
                     </span>
@@ -515,9 +498,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Tokens
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         57,461
                       </span>
                     </span>
@@ -527,9 +508,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Runs
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         3
                       </span>
                     </span>
@@ -574,9 +553,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Cost
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         $0.048
                       </span>
                     </span>
@@ -586,9 +563,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Tokens
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         41,833
                       </span>
                     </span>
@@ -598,9 +573,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Runs
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         1
                       </span>
                     </span>
@@ -645,9 +618,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Cost
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         $0.091
                       </span>
                     </span>
@@ -657,9 +628,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Tokens
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         91,410
                       </span>
                     </span>
@@ -669,9 +638,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Runs
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         4
                       </span>
                     </span>
@@ -716,9 +683,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Cost
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         $0.00
                       </span>
                     </span>
@@ -728,9 +693,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Tokens
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         0
                       </span>
                     </span>
@@ -740,9 +703,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Runs
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         0
                       </span>
                     </span>
@@ -787,9 +748,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Cost
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         $0.00
                       </span>
                     </span>
@@ -799,9 +758,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Tokens
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         0
                       </span>
                     </span>
@@ -811,9 +768,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Runs
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         0
                       </span>
                     </span>
@@ -858,9 +813,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Cost
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         $0.054
                       </span>
                     </span>
@@ -870,9 +823,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Tokens
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         41,366
                       </span>
                     </span>
@@ -882,9 +833,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Runs
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         2
                       </span>
                     </span>
@@ -929,9 +878,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Cost
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         $0.165
                       </span>
                     </span>
@@ -941,9 +888,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Tokens
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         96,696
                       </span>
                     </span>
@@ -953,9 +898,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Runs
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         5
                       </span>
                     </span>
@@ -1000,9 +943,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Cost
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         $0.067
                       </span>
                     </span>
@@ -1012,9 +953,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Tokens
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         90,864
                       </span>
                     </span>
@@ -1024,9 +963,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Runs
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         3
                       </span>
                     </span>
@@ -1071,9 +1008,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Cost
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         $0.042
                       </span>
                     </span>
@@ -1083,9 +1018,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Tokens
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         29,412
                       </span>
                     </span>
@@ -1095,9 +1028,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Runs
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         1
                       </span>
                     </span>
@@ -1142,9 +1073,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Cost
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         $0.166
                       </span>
                     </span>
@@ -1154,9 +1083,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Tokens
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         152,835
                       </span>
                     </span>
@@ -1166,9 +1093,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Runs
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         6
                       </span>
                     </span>
@@ -1214,9 +1139,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Cost
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         $0.137
                       </span>
                     </span>
@@ -1226,9 +1149,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Tokens
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         87,939
                       </span>
                     </span>
@@ -1238,9 +1159,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Runs
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         4
                       </span>
                     </span>
@@ -1576,9 +1495,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Cost
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         $0.092
                       </span>
                     </span>
@@ -1588,9 +1505,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Tokens
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         82,778
                       </span>
                     </span>
@@ -1600,9 +1515,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                       <span>
                         Runs
                       </span>
-                      <span
-                        dir="ltr"
-                      >
+                      <span>
                         3
                       </span>
                     </span>
@@ -1690,7 +1603,6 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                 </td>
                 <td
                   class="num"
-                  dir="ltr"
                 >
                   $0.092
                 </td>
@@ -1713,7 +1625,6 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                 </td>
                 <td
                   class="num"
-                  dir="ltr"
                 >
                   $0.137
                 </td>
@@ -1736,7 +1647,6 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                 </td>
                 <td
                   class="num"
-                  dir="ltr"
                 >
                   $0.166
                 </td>
@@ -1759,7 +1669,6 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                 </td>
                 <td
                   class="num"
-                  dir="ltr"
                 >
                   $0.042
                 </td>
@@ -1782,7 +1691,6 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                 </td>
                 <td
                   class="num"
-                  dir="ltr"
                 >
                   $0.067
                 </td>
@@ -1805,7 +1713,6 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                 </td>
                 <td
                   class="num"
-                  dir="ltr"
                 >
                   $0.165
                 </td>
@@ -1828,7 +1735,6 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                 </td>
                 <td
                   class="num"
-                  dir="ltr"
                 >
                   $0.054
                 </td>
@@ -1851,7 +1757,6 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                 </td>
                 <td
                   class="num"
-                  dir="ltr"
                 >
                   $0.00
                 </td>
@@ -1874,7 +1779,6 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                 </td>
                 <td
                   class="num"
-                  dir="ltr"
                 >
                   $0.00
                 </td>
@@ -1897,7 +1801,6 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                 </td>
                 <td
                   class="num"
-                  dir="ltr"
                 >
                   $0.091
                 </td>
@@ -1920,7 +1823,6 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                 </td>
                 <td
                   class="num"
-                  dir="ltr"
                 >
                   $0.048
                 </td>
@@ -1943,7 +1845,6 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                 </td>
                 <td
                   class="num"
-                  dir="ltr"
                 >
                   $0.074
                 </td>
@@ -1966,7 +1867,6 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                 </td>
                 <td
                   class="num"
-                  dir="ltr"
                 >
                   $0.00
                 </td>
@@ -1989,7 +1889,6 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                 </td>
                 <td
                   class="num"
-                  dir="ltr"
                 >
                   $0.067
                 </td>
@@ -2096,8 +1995,6 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                 >
                   <span
                     class="usage-model-name"
-                    dir="ltr"
-                    lang="en"
                     title="claude-sonnet-4-5"
                   >
                     claude-sonnet-4-5
@@ -2166,10 +2063,10 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                 >
                   <span
                     class="usage-thread-title"
-                    title="خطة إطلاق النسخة الأولى"
+                    title="Launch plan for version one"
                   >
                     <bdi>
-                      خطة إطلاق النسخة الأولى
+                      Launch plan for version one
                     </bdi>
                   </span>
                 </th>
@@ -2178,8 +2075,6 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                 >
                   <span
                     class="usage-model-name"
-                    dir="ltr"
-                    lang="en"
                     title="claude-opus-4-5"
                   >
                     claude-opus-4-5
@@ -2248,10 +2143,10 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                 >
                   <span
                     class="usage-thread-title"
-                    title="مراجعة تصميم Suhail"
+                    title="Review the Suhail design"
                   >
                     <bdi>
-                      مراجعة تصميم Suhail
+                      Review the Suhail design
                     </bdi>
                   </span>
                 </th>
@@ -2260,8 +2155,6 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                 >
                   <span
                     class="usage-model-name"
-                    dir="ltr"
-                    lang="en"
                     title="claude-sonnet-4-5"
                   >
                     claude-sonnet-4-5
@@ -3129,13 +3022,11 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     87%
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     $0.092
                   </td>
@@ -3165,13 +3056,11 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     76%
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     $0.137
                   </td>
@@ -3201,13 +3090,11 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     86%
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     ≈$0.166
                   </td>
@@ -3237,13 +3124,11 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     82%
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     $0.042
                   </td>
@@ -3273,13 +3158,11 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     92%
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     $0.067
                   </td>
@@ -3309,13 +3192,11 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     77%
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     ≈$0.165
                   </td>
@@ -3345,13 +3226,11 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     91%
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     $0.054
                   </td>
@@ -3381,13 +3260,11 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     —
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     $0.00
                   </td>
@@ -3417,13 +3294,11 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     —
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     $0.00
                   </td>
@@ -3453,13 +3328,11 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     91%
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     $0.091
                   </td>
@@ -3489,13 +3362,11 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     86%
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     $0.048
                   </td>
@@ -3525,13 +3396,11 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     83%
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     $0.074
                   </td>
@@ -3561,13 +3430,11 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     —
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     $0.00
                   </td>
@@ -3597,13 +3464,11 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     92%
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     $0.067
                   </td>
@@ -3633,13 +3498,11 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     —
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     $0.00
                   </td>
@@ -3669,13 +3532,11 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     —
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     $0.00
                   </td>
@@ -3705,13 +3566,11 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     —
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     $0.00
                   </td>
@@ -3741,13 +3600,11 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     —
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     $0.00
                   </td>
@@ -3777,13 +3634,11 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     —
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     $0.00
                   </td>
@@ -3813,13 +3668,11 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     —
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     $0.00
                   </td>
@@ -3849,13 +3702,11 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     —
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     $0.00
                   </td>
@@ -3885,13 +3736,11 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     —
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     $0.00
                   </td>
@@ -3921,13 +3770,11 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     —
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     $0.00
                   </td>
@@ -3957,13 +3804,11 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     —
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     $0.00
                   </td>
@@ -3993,13 +3838,11 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     —
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     $0.00
                   </td>
@@ -4029,13 +3872,11 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     —
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     $0.00
                   </td>
@@ -4065,13 +3906,11 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     —
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     $0.00
                   </td>
@@ -4101,13 +3940,11 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     —
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     $0.00
                   </td>
@@ -4137,13 +3974,11 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     —
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     $0.00
                   </td>
@@ -4173,13 +4008,11 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     —
                   </td>
                   <td
                     class="num"
-                    dir="ltr"
                   >
                     $0.00
                   </td>
@@ -4221,7 +4054,6 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
           >
             <data
               class="num-pixel num-pixel--secondary"
-              dir="ltr"
               value="0.72277425"
             >
               ≈$0.72
@@ -4298,19 +4130,16 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                 </th>
                 <td
                   class="num"
-                  dir="ltr"
                 >
                   34
                 </td>
                 <td
                   class="num"
-                  dir="ltr"
                 >
                   864,649
                 </td>
                 <td
                   class="num"
-                  dir="ltr"
                 >
                   ≈$1.00
                   <span
@@ -4332,9 +4161,7 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
                   class="num"
                   data-cache-share="true"
                 >
-                  <span
-                    dir="ltr"
-                  >
+                  <span>
                     86%
                   </span>
                 </td>
@@ -4381,4940 +4208,12 @@ exports[`UsageScreen > matches the snapshot (dark) 1`] = `
             class="usage-plans-item"
             data-full="true"
           >
-            ⁨Codex⁩: hit its limit at 18:30, room again at 19:30
+            Codex: hit its limit at 18:30, room again at 19:30
           </li>
           <li
             class="usage-plans-item"
           >
-            ⁨Claude Code⁩: no limit seen lately
-          </li>
-        </ul>
-      </section>
-      <section
-        aria-labelledby="x"
-        class="plan-value"
-        data-motion="live"
-      >
-        <h3
-          class="usage-h3"
-          id="x"
-        >
-          Your plans at API prices
-        </h3>
-        <p
-          class="sand small"
-        >
-          What this month's use would cost at each company's published API price per token, next to what your plan costs.
-        </p>
-        <p
-          class="sand small plan-value-honest"
-        >
-          Majarra counts only the runs it made. What you use in Claude Code or Codex outside Majarra isn't seen here.
-        </p>
-        <p
-          class="sand small plan-value-source"
-          data-source="pinned"
-        >
-          Estimate. Prices: litellm 1.113.3 list built into Majarra, from Sat 12 Dec.
-        </p>
-        <div
-          class="plan-value-refresh"
-        >
-          <button
-            class="btn btn-ghost btn-small"
-            type="button"
-          >
-            Refresh prices
-          </button>
-          <p
-            class="field-hint"
-          >
-            Fetches the latest list from models.dev only when you press it.
-          </p>
-        </div>
-        <article
-          class="plan-value-account"
-          data-engine="claude"
-        >
-          <h4
-            class="plan-value-engine"
-          >
-            <bdi>
-              Claude Code
-            </bdi>
-          </h4>
-          <p
-            class="plan-value-line"
-          >
-            <span
-              class="plan-value-api"
-            >
-              At API prices this month's usage would cost ≈$581.60.
-            </span>
-          </p>
-          <div
-            aria-label="Claude Code: tokens by model at API prices"
-            class="usage-table-wrap"
-            role="region"
-            tabindex="0"
-          >
-            <table
-              class="usage-table plan-value-table"
-            >
-              <thead>
-                <tr>
-                  <th
-                    scope="col"
-                  >
-                    Model
-                  </th>
-                  <th
-                    scope="col"
-                  >
-                    Input
-                  </th>
-                  <th
-                    scope="col"
-                  >
-                    Output
-                  </th>
-                  <th
-                    scope="col"
-                  >
-                    Cache read
-                  </th>
-                  <th
-                    scope="col"
-                  >
-                    Cache write
-                  </th>
-                  <th
-                    scope="col"
-                  >
-                    At API prices
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  data-priced="true"
-                >
-                  <th
-                    scope="row"
-                  >
-                    <bdi
-                      class="plan-value-model"
-                    >
-                      claude-opus-5-5
-                    </bdi>
-                  </th>
-                  <td>
-                    <span
-                      class="plan-value-usd"
-                    >
-                      $73.60
-                    </span>
-                    <span
-                      class="sand small plan-value-tokens"
-                    >
-                      18,400,000 tokens
-                    </span>
-                  </td>
-                  <td>
-                    <span
-                      class="plan-value-usd"
-                    >
-                      $124.00
-                    </span>
-                    <span
-                      class="sand small plan-value-tokens"
-                    >
-                      6,200,000 tokens
-                    </span>
-                  </td>
-                  <td>
-                    <span
-                      class="plan-value-usd"
-                    >
-                      $202.00
-                    </span>
-                    <span
-                      class="sand small plan-value-tokens"
-                    >
-                      1,010,000,000 tokens
-                    </span>
-                  </td>
-                  <td>
-                    <span
-                      class="plan-value-usd"
-                    >
-                      $170.00
-                    </span>
-                    <span
-                      class="sand small plan-value-tokens"
-                    >
-                      34,000,000 tokens
-                    </span>
-                  </td>
-                  <td>
-                    <span
-                      class="plan-value-usd"
-                    >
-                      ≈$569.60
-                    </span>
-                  </td>
-                </tr>
-                <tr
-                  data-priced="true"
-                >
-                  <th
-                    scope="row"
-                  >
-                    <bdi
-                      class="plan-value-model"
-                    >
-                      claude-haiku-5-5
-                    </bdi>
-                  </th>
-                  <td>
-                    <span
-                      class="plan-value-usd"
-                    >
-                      $4.00
-                    </span>
-                    <span
-                      class="sand small plan-value-tokens"
-                    >
-                      40,000,000 tokens
-                    </span>
-                  </td>
-                  <td>
-                    <span
-                      class="plan-value-usd"
-                    >
-                      $4.00
-                    </span>
-                    <span
-                      class="sand small plan-value-tokens"
-                    >
-                      8,000,000 tokens
-                    </span>
-                  </td>
-                  <td>
-                    <span
-                      class="plan-value-usd"
-                    >
-                      $3.00
-                    </span>
-                    <span
-                      class="sand small plan-value-tokens"
-                    >
-                      300,000,000 tokens
-                    </span>
-                  </td>
-                  <td>
-                    <span
-                      class="plan-value-usd"
-                    >
-                      $1.00
-                    </span>
-                    <span
-                      class="sand small plan-value-tokens"
-                    >
-                      8,000,000 tokens
-                    </span>
-                  </td>
-                  <td>
-                    <span
-                      class="plan-value-usd"
-                    >
-                      ≈$12.00
-                    </span>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <button
-            class="btn btn-ghost btn-small"
-            type="button"
-          >
-            Add plan price
-          </button>
-        </article>
-        <article
-          class="plan-value-account"
-          data-engine="codex"
-        >
-          <h4
-            class="plan-value-engine"
-          >
-            <bdi>
-              Codex
-            </bdi>
-          </h4>
-          <p
-            class="plan-value-line"
-          >
-            <span
-              class="plan-value-api"
-            >
-              At API prices this month's usage would cost ≈$32.50.
-            </span>
-          </p>
-          <p
-            class="sand small"
-          >
-            120,000 tokens from models no price list names are left out.
-          </p>
-          <div
-            aria-label="Codex: tokens by model at API prices"
-            class="usage-table-wrap"
-            role="region"
-            tabindex="0"
-          >
-            <table
-              class="usage-table plan-value-table"
-            >
-              <thead>
-                <tr>
-                  <th
-                    scope="col"
-                  >
-                    Model
-                  </th>
-                  <th
-                    scope="col"
-                  >
-                    Input
-                  </th>
-                  <th
-                    scope="col"
-                  >
-                    Output
-                  </th>
-                  <th
-                    scope="col"
-                  >
-                    Cache read
-                  </th>
-                  <th
-                    scope="col"
-                  >
-                    Cache write
-                  </th>
-                  <th
-                    scope="col"
-                  >
-                    At API prices
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  data-priced="true"
-                >
-                  <th
-                    scope="row"
-                  >
-                    <bdi
-                      class="plan-value-model"
-                    >
-                      gpt-5.1-codex
-                    </bdi>
-                  </th>
-                  <td>
-                    <span
-                      class="plan-value-usd"
-                    >
-                      $11.25
-                    </span>
-                    <span
-                      class="sand small plan-value-tokens"
-                    >
-                      9,000,000 tokens
-                    </span>
-                  </td>
-                  <td>
-                    <span
-                      class="plan-value-usd"
-                    >
-                      $15.00
-                    </span>
-                    <span
-                      class="sand small plan-value-tokens"
-                    >
-                      1,500,000 tokens
-                    </span>
-                  </td>
-                  <td>
-                    <span
-                      class="plan-value-usd"
-                    >
-                      $6.25
-                    </span>
-                    <span
-                      class="sand small plan-value-tokens"
-                    >
-                      50,000,000 tokens
-                    </span>
-                  </td>
-                  <td>
-                    <span
-                      class="plan-value-usd"
-                    >
-                      $0.00
-                    </span>
-                    <span
-                      class="sand small plan-value-tokens"
-                    >
-                      0 tokens
-                    </span>
-                  </td>
-                  <td>
-                    <span
-                      class="plan-value-usd"
-                    >
-                      ≈$32.50
-                    </span>
-                  </td>
-                </tr>
-                <tr
-                  data-priced="false"
-                >
-                  <th
-                    scope="row"
-                  >
-                    <bdi
-                      class="plan-value-model"
-                    >
-                      codex-mini-preview
-                    </bdi>
-                    <span
-                      class="sand small plan-value-tokens"
-                    >
-                      No list price
-                    </span>
-                  </th>
-                  <td>
-                    <span
-                      class="plan-value-usd"
-                    >
-                      —
-                    </span>
-                    <span
-                      class="sand small plan-value-tokens"
-                    >
-                      100,000 tokens
-                    </span>
-                  </td>
-                  <td>
-                    <span
-                      class="plan-value-usd"
-                    >
-                      —
-                    </span>
-                    <span
-                      class="sand small plan-value-tokens"
-                    >
-                      20,000 tokens
-                    </span>
-                  </td>
-                  <td>
-                    <span
-                      class="plan-value-usd"
-                    >
-                      —
-                    </span>
-                    <span
-                      class="sand small plan-value-tokens"
-                    >
-                      0 tokens
-                    </span>
-                  </td>
-                  <td>
-                    <span
-                      class="plan-value-usd"
-                    >
-                      —
-                    </span>
-                    <span
-                      class="sand small plan-value-tokens"
-                    >
-                      0 tokens
-                    </span>
-                  </td>
-                  <td>
-                    <span
-                      class="plan-value-usd"
-                    >
-                      —
-                    </span>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <button
-            class="btn btn-ghost btn-small"
-            type="button"
-          >
-            Add plan price
-          </button>
-        </article>
-      </section>
-      <section
-        aria-labelledby="x"
-        class="usage-savings"
-      >
-        <h3
-          class="usage-h3"
-          id="x"
-        >
-          Ways to save tokens
-        </h3>
-        <p
-          class="sand small"
-        >
-          Off by default. Not measured yet: we haven't checked how much these save, so treat each one as a trial.
-        </p>
-        <div
-          class="usage-savings-item"
-          data-tool-output-store="false"
-        >
-          <label
-            class="phone-check"
-          >
-            <input
-              aria-describedby="x"
-              type="checkbox"
-            />
-            <span>
-              Keep long tool output out of the conversation
-            </span>
-          </label>
-          <p
-            class="field-hint"
-            id="x"
-          >
-            When a tool returns more than 8 KB of text, Majarra keeps it on this PC for that conversation and gives the model a short summary and a way to search it, instead of the whole text. Not measured yet. Applies from the next tool call.
-          </p>
-        </div>
-        <div
-          class="usage-savings-item"
-          data-output-trim="false"
-        >
-          <label
-            class="phone-check"
-          >
-            <input
-              aria-describedby="x"
-              type="checkbox"
-            />
-            <span>
-              Trim long command output for Claude
-            </span>
-          </label>
-          <p
-            class="field-hint"
-            id="x"
-          >
-            When Claude runs a command, Majarra shortens long output before the model reads it: it drops passing-test lines, progress bars and repeated lines, and always keeps error lines and the exit code. Claude only, not other engines. Not measured yet. Applies from the next message.
-          </p>
-        </div>
-      </section>
-    </div>
-  </section>
-</main>
-`;
-
-exports[`UsageScreen > matches the snapshot (light) 1`] = `
-<main>
-  <section
-    aria-labelledby="x"
-    class="usage"
-  >
-    <header
-      class="usage-head"
-    >
-      <div
-        class="usage-head-words"
-      >
-        <h2
-          class="usage-title"
-          id="x"
-          tabindex="-1"
-        >
-          Usage
-        </h2>
-        <p
-          class="sand small"
-        >
-          Tokens and cost of every run, counted on your local day.
-        </p>
-      </div>
-      <div
-        class="usage-head-actions"
-      >
-        <button
-          aria-pressed="false"
-          class="usage-metric-btn usage-hijri"
-          title="Write the dates on this screen in the Umm al-Qura calendar"
-          type="button"
-        >
-          Hijri dates
-        </button>
-        <button
-          aria-keyshortcuts="Escape"
-          class="btn btn-ghost usage-back"
-          type="button"
-        >
-          <svg
-            aria-hidden="true"
-            class="sprite sprite-icon usage-back-mark"
-            data-icon="chevron"
-            focusable="false"
-            height="10"
-            shape-rendering="crispEdges"
-            viewBox="0 0 5 5"
-            width="10"
-          >
-            <rect
-              fill="var(--sand)"
-              height="1"
-              width="1"
-              x="0"
-              y="0"
-            />
-            <rect
-              fill="var(--sand)"
-              height="1"
-              width="2"
-              x="0"
-              y="1"
-            />
-            <rect
-              fill="var(--sand)"
-              height="1"
-              width="3"
-              x="0"
-              y="2"
-            />
-            <rect
-              fill="var(--sand)"
-              height="1"
-              width="2"
-              x="0"
-              y="3"
-            />
-            <rect
-              fill="var(--sand)"
-              height="1"
-              width="1"
-              x="0"
-              y="4"
-            />
-          </svg>
-          Back to the conversation
-        </button>
-      </div>
-    </header>
-    <div
-      aria-labelledby="x"
-      class="usage-today"
-      role="group"
-    >
-      <h3
-        class="sr-only"
-        id="x"
-      >
-        Today
-      </h3>
-      <div
-        class="usage-stat usage-stat--main"
-      >
-        <span
-          class="usage-stat-label"
-        >
-          Spent today
-        </span>
-        <data
-          class="num-pixel num-pixel--main"
-          dir="ltr"
-          value="0.092"
-        >
-          $0.09
-        </data>
-      </div>
-      <div
-        class="usage-stat"
-      >
-        <span
-          class="usage-stat-label"
-        >
-          Tokens today
-        </span>
-        <data
-          class="num-pixel num-pixel--secondary"
-          dir="ltr"
-          value="82778"
-        >
-          82.8K
-        </data>
-      </div>
-      <div
-        class="usage-stat"
-      >
-        <span
-          class="usage-stat-label"
-        >
-          Runs today
-        </span>
-        <data
-          class="num-pixel num-pixel--secondary"
-          dir="ltr"
-          value="3"
-        >
-          3
-        </data>
-      </div>
-      <div
-        class="usage-cap"
-      >
-        <span
-          class="usage-stat-label"
-        >
-          Daily cap
-        </span>
-        <div
-          aria-label="Daily cap"
-          aria-valuemax="100"
-          aria-valuemin="0"
-          aria-valuenow="5"
-          aria-valuetext="5% of the $2.00 cap"
-          class="usage-cap-bar"
-          role="meter"
-        >
-          <span
-            class="usage-cap-cell"
-            data-cell="on"
-          />
-          <span
-            class="usage-cap-cell"
-            data-cell="off"
-          />
-          <span
-            class="usage-cap-cell"
-            data-cell="off"
-          />
-          <span
-            class="usage-cap-cell"
-            data-cell="off"
-          />
-          <span
-            class="usage-cap-cell"
-            data-cell="off"
-          />
-          <span
-            class="usage-cap-cell"
-            data-cell="off"
-          />
-          <span
-            class="usage-cap-cell"
-            data-cell="off"
-          />
-          <span
-            class="usage-cap-cell"
-            data-cell="off"
-          />
-          <span
-            class="usage-cap-cell"
-            data-cell="off"
-          />
-          <span
-            class="usage-cap-cell"
-            data-cell="off"
-          />
-        </div>
-        <span
-          aria-hidden="true"
-          class="usage-cap-caption"
-        >
-          5% of the $2.00 cap
-        </span>
-      </div>
-    </div>
-    <div
-      aria-label="Usage views"
-      class="group-tabs"
-      role="tablist"
-    >
-      <button
-        aria-controls="x"
-        aria-selected="true"
-        class="group-tab"
-        id="x"
-        role="tab"
-        tabindex="0"
-        type="button"
-      >
-        Day by day
-      </button>
-      <button
-        aria-controls="x"
-        aria-selected="false"
-        class="group-tab"
-        id="x"
-        role="tab"
-        tabindex="-1"
-        type="button"
-      >
-        Over time and by bot
-      </button>
-      <button
-        aria-controls="x"
-        aria-selected="false"
-        class="group-tab"
-        id="x"
-        role="tab"
-        tabindex="-1"
-        type="button"
-      >
-        Plans and savings
-      </button>
-    </div>
-    <div
-      aria-labelledby="x"
-      class="group-panel"
-      data-group="day"
-      id="x"
-      role="tabpanel"
-    >
-      <figure
-        aria-describedby="x"
-        aria-labelledby="x"
-        class="usage-chart"
-      >
-        <div
-          class="usage-chart-head"
-        >
-          <h3
-            class="usage-h3"
-            id="x"
-          >
-            Last 14 days
-          </h3>
-          <div
-            aria-label="Show"
-            class="usage-metric"
-            role="group"
-          >
-            <button
-              aria-pressed="true"
-              class="usage-metric-btn"
-              type="button"
-            >
-              Cost
-            </button>
-            <button
-              aria-pressed="false"
-              class="usage-metric-btn"
-              type="button"
-            >
-              Tokens
-            </button>
-          </div>
-        </div>
-        <div
-          class="usage-plot"
-          data-motion="step"
-          style="--plot: 160px;"
-        >
-          <div
-            aria-hidden="true"
-            class="usage-grid"
-          >
-            <span
-              class="usage-grid-label"
-            >
-              <bdi
-                dir="ltr"
-              >
-                $0.20
-              </bdi>
-            </span>
-            <span
-              class="usage-grid-label usage-grid-label--zero"
-            >
-              <bdi
-                dir="ltr"
-              >
-                $0.00
-              </bdi>
-            </span>
-          </div>
-          <ol
-            class="usage-bars"
-          >
-            <li
-              class="usage-col"
-            >
-              <button
-                aria-label="Sat 28 Nov: $0.067, 92,055 tokens, 2 runs"
-                aria-pressed="false"
-                class="usage-bar-btn"
-                type="button"
-              >
-                <span
-                  aria-hidden="true"
-                  class="usage-bar-slot"
-                  style="--h: 52px;"
-                >
-                  <span
-                    class="usage-bar"
-                  />
-                  <span
-                    class="usage-tip"
-                    data-edge="start"
-                  >
-                    <span
-                      class="usage-tip-day"
-                    >
-                      Sat 28 Nov
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Cost
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        $0.067
-                      </span>
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Tokens
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        92,055
-                      </span>
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Runs
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        2
-                      </span>
-                    </span>
-                  </span>
-                </span>
-                <span
-                  aria-hidden="true"
-                  class="usage-bar-day"
-                >
-                  28
-                </span>
-              </button>
-            </li>
-            <li
-              class="usage-col"
-            >
-              <button
-                aria-label="Sun 29 Nov: $0.00, 0 tokens, 0 runs"
-                aria-pressed="false"
-                class="usage-bar-btn"
-                type="button"
-              >
-                <span
-                  aria-hidden="true"
-                  class="usage-bar-slot"
-                  style="--h: 0px;"
-                >
-                  <span
-                    class="usage-bar-none"
-                  />
-                  <span
-                    class="usage-tip"
-                    data-edge="start"
-                  >
-                    <span
-                      class="usage-tip-day"
-                    >
-                      Sun 29 Nov
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Cost
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        $0.00
-                      </span>
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Tokens
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        0
-                      </span>
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Runs
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        0
-                      </span>
-                    </span>
-                  </span>
-                </span>
-                <span
-                  aria-hidden="true"
-                  class="usage-bar-day"
-                >
-                  29
-                </span>
-              </button>
-            </li>
-            <li
-              class="usage-col"
-            >
-              <button
-                aria-label="Mon 30 Nov: $0.074, 57,461 tokens, 3 runs"
-                aria-pressed="false"
-                class="usage-bar-btn"
-                type="button"
-              >
-                <span
-                  aria-hidden="true"
-                  class="usage-bar-slot"
-                  style="--h: 60px;"
-                >
-                  <span
-                    class="usage-bar"
-                  />
-                  <span
-                    class="usage-tip"
-                  >
-                    <span
-                      class="usage-tip-day"
-                    >
-                      Mon 30 Nov
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Cost
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        $0.074
-                      </span>
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Tokens
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        57,461
-                      </span>
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Runs
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        3
-                      </span>
-                    </span>
-                  </span>
-                </span>
-                <span
-                  aria-hidden="true"
-                  class="usage-bar-day"
-                >
-                  30
-                </span>
-              </button>
-            </li>
-            <li
-              class="usage-col"
-            >
-              <button
-                aria-label="Tue 1 Dec: $0.048, 41,833 tokens, 1 runs"
-                aria-pressed="false"
-                class="usage-bar-btn"
-                type="button"
-              >
-                <span
-                  aria-hidden="true"
-                  class="usage-bar-slot"
-                  style="--h: 40px;"
-                >
-                  <span
-                    class="usage-bar"
-                  />
-                  <span
-                    class="usage-tip"
-                  >
-                    <span
-                      class="usage-tip-day"
-                    >
-                      Tue 1 Dec
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Cost
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        $0.048
-                      </span>
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Tokens
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        41,833
-                      </span>
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Runs
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        1
-                      </span>
-                    </span>
-                  </span>
-                </span>
-                <span
-                  aria-hidden="true"
-                  class="usage-bar-day"
-                >
-                  1
-                </span>
-              </button>
-            </li>
-            <li
-              class="usage-col"
-            >
-              <button
-                aria-label="Wed 2 Dec: $0.091, 91,410 tokens, 4 runs"
-                aria-pressed="false"
-                class="usage-bar-btn"
-                type="button"
-              >
-                <span
-                  aria-hidden="true"
-                  class="usage-bar-slot"
-                  style="--h: 72px;"
-                >
-                  <span
-                    class="usage-bar"
-                  />
-                  <span
-                    class="usage-tip"
-                  >
-                    <span
-                      class="usage-tip-day"
-                    >
-                      Wed 2 Dec
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Cost
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        $0.091
-                      </span>
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Tokens
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        91,410
-                      </span>
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Runs
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        4
-                      </span>
-                    </span>
-                  </span>
-                </span>
-                <span
-                  aria-hidden="true"
-                  class="usage-bar-day"
-                >
-                  2
-                </span>
-              </button>
-            </li>
-            <li
-              class="usage-col"
-            >
-              <button
-                aria-label="Thu 3 Dec: $0.00, 0 tokens, 0 runs"
-                aria-pressed="false"
-                class="usage-bar-btn"
-                type="button"
-              >
-                <span
-                  aria-hidden="true"
-                  class="usage-bar-slot"
-                  style="--h: 0px;"
-                >
-                  <span
-                    class="usage-bar-none"
-                  />
-                  <span
-                    class="usage-tip"
-                  >
-                    <span
-                      class="usage-tip-day"
-                    >
-                      Thu 3 Dec
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Cost
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        $0.00
-                      </span>
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Tokens
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        0
-                      </span>
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Runs
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        0
-                      </span>
-                    </span>
-                  </span>
-                </span>
-                <span
-                  aria-hidden="true"
-                  class="usage-bar-day"
-                >
-                  3
-                </span>
-              </button>
-            </li>
-            <li
-              class="usage-col"
-            >
-              <button
-                aria-label="Fri 4 Dec: $0.00, 0 tokens, 0 runs"
-                aria-pressed="false"
-                class="usage-bar-btn"
-                type="button"
-              >
-                <span
-                  aria-hidden="true"
-                  class="usage-bar-slot"
-                  style="--h: 0px;"
-                >
-                  <span
-                    class="usage-bar-none"
-                  />
-                  <span
-                    class="usage-tip"
-                  >
-                    <span
-                      class="usage-tip-day"
-                    >
-                      Fri 4 Dec
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Cost
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        $0.00
-                      </span>
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Tokens
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        0
-                      </span>
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Runs
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        0
-                      </span>
-                    </span>
-                  </span>
-                </span>
-                <span
-                  aria-hidden="true"
-                  class="usage-bar-day"
-                >
-                  4
-                </span>
-              </button>
-            </li>
-            <li
-              class="usage-col"
-            >
-              <button
-                aria-label="Sat 5 Dec: $0.054, 41,366 tokens, 2 runs"
-                aria-pressed="false"
-                class="usage-bar-btn"
-                type="button"
-              >
-                <span
-                  aria-hidden="true"
-                  class="usage-bar-slot"
-                  style="--h: 44px;"
-                >
-                  <span
-                    class="usage-bar"
-                  />
-                  <span
-                    class="usage-tip"
-                  >
-                    <span
-                      class="usage-tip-day"
-                    >
-                      Sat 5 Dec
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Cost
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        $0.054
-                      </span>
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Tokens
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        41,366
-                      </span>
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Runs
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        2
-                      </span>
-                    </span>
-                  </span>
-                </span>
-                <span
-                  aria-hidden="true"
-                  class="usage-bar-day"
-                >
-                  5
-                </span>
-              </button>
-            </li>
-            <li
-              class="usage-col"
-            >
-              <button
-                aria-label="Sun 6 Dec: $0.165, 96,696 tokens, 5 runs"
-                aria-pressed="false"
-                class="usage-bar-btn"
-                type="button"
-              >
-                <span
-                  aria-hidden="true"
-                  class="usage-bar-slot"
-                  style="--h: 132px;"
-                >
-                  <span
-                    class="usage-bar"
-                  />
-                  <span
-                    class="usage-tip"
-                  >
-                    <span
-                      class="usage-tip-day"
-                    >
-                      Sun 6 Dec
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Cost
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        $0.165
-                      </span>
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Tokens
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        96,696
-                      </span>
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Runs
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        5
-                      </span>
-                    </span>
-                  </span>
-                </span>
-                <span
-                  aria-hidden="true"
-                  class="usage-bar-day"
-                >
-                  6
-                </span>
-              </button>
-            </li>
-            <li
-              class="usage-col"
-            >
-              <button
-                aria-label="Mon 7 Dec: $0.067, 90,864 tokens, 3 runs"
-                aria-pressed="false"
-                class="usage-bar-btn"
-                type="button"
-              >
-                <span
-                  aria-hidden="true"
-                  class="usage-bar-slot"
-                  style="--h: 52px;"
-                >
-                  <span
-                    class="usage-bar"
-                  />
-                  <span
-                    class="usage-tip"
-                  >
-                    <span
-                      class="usage-tip-day"
-                    >
-                      Mon 7 Dec
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Cost
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        $0.067
-                      </span>
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Tokens
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        90,864
-                      </span>
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Runs
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        3
-                      </span>
-                    </span>
-                  </span>
-                </span>
-                <span
-                  aria-hidden="true"
-                  class="usage-bar-day"
-                >
-                  7
-                </span>
-              </button>
-            </li>
-            <li
-              class="usage-col"
-            >
-              <button
-                aria-label="Tue 8 Dec: $0.042, 29,412 tokens, 1 runs"
-                aria-pressed="false"
-                class="usage-bar-btn"
-                type="button"
-              >
-                <span
-                  aria-hidden="true"
-                  class="usage-bar-slot"
-                  style="--h: 32px;"
-                >
-                  <span
-                    class="usage-bar"
-                  />
-                  <span
-                    class="usage-tip"
-                  >
-                    <span
-                      class="usage-tip-day"
-                    >
-                      Tue 8 Dec
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Cost
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        $0.042
-                      </span>
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Tokens
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        29,412
-                      </span>
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Runs
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        1
-                      </span>
-                    </span>
-                  </span>
-                </span>
-                <span
-                  aria-hidden="true"
-                  class="usage-bar-day"
-                >
-                  8
-                </span>
-              </button>
-            </li>
-            <li
-              class="usage-col"
-            >
-              <button
-                aria-label="Wed 9 Dec: $0.166, 152,835 tokens, 6 runs"
-                aria-pressed="false"
-                class="usage-bar-btn"
-                type="button"
-              >
-                <span
-                  aria-hidden="true"
-                  class="usage-bar-slot"
-                  style="--h: 132px;"
-                >
-                  <span
-                    class="usage-bar"
-                  />
-                  <span
-                    class="usage-tip"
-                  >
-                    <span
-                      class="usage-tip-day"
-                    >
-                      Wed 9 Dec
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Cost
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        $0.166
-                      </span>
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Tokens
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        152,835
-                      </span>
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Runs
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        6
-                      </span>
-                    </span>
-                  </span>
-                </span>
-                <span
-                  aria-hidden="true"
-                  class="usage-bar-day"
-                >
-                  9
-                </span>
-              </button>
-            </li>
-            <li
-              class="usage-col"
-            >
-              <button
-                aria-label="Thu 10 Dec: $0.137, 87,939 tokens, 4 runs"
-                aria-pressed="false"
-                class="usage-bar-btn"
-                type="button"
-              >
-                <span
-                  aria-hidden="true"
-                  class="usage-bar-slot"
-                  style="--h: 108px;"
-                >
-                  <span
-                    class="usage-bar"
-                  />
-                  <span
-                    class="usage-tip"
-                    data-edge="end"
-                  >
-                    <span
-                      class="usage-tip-day"
-                    >
-                      Thu 10 Dec
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Cost
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        $0.137
-                      </span>
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Tokens
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        87,939
-                      </span>
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Runs
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        4
-                      </span>
-                    </span>
-                  </span>
-                </span>
-                <span
-                  aria-hidden="true"
-                  class="usage-bar-day"
-                >
-                  10
-                </span>
-              </button>
-            </li>
-            <li
-              class="usage-col"
-            >
-              <button
-                aria-label="Fri 11 Dec: $0.092, 82,778 tokens, 3 runs"
-                aria-pressed="true"
-                class="usage-bar-btn"
-                data-today="true"
-                type="button"
-              >
-                <span
-                  aria-hidden="true"
-                  class="usage-bar-slot"
-                  style="--h: 72px;"
-                >
-                  <span
-                    class="usage-bar-star"
-                  >
-                    <svg
-                      aria-hidden="true"
-                      class="sprite sprite-suhail sprite-suhail--idle sprite-anim"
-                      data-motion="twinkle"
-                      data-state="idle"
-                      focusable="false"
-                      height="15"
-                      shape-rendering="crispEdges"
-                      viewBox="0 0 15 15"
-                      width="15"
-                    >
-                      <rect
-                        fill="var(--art-gold)"
-                        height="1"
-                        width="1"
-                        x="7"
-                        y="0"
-                      />
-                      <rect
-                        fill="var(--art-gold)"
-                        height="1"
-                        width="1"
-                        x="7"
-                        y="1"
-                      />
-                      <rect
-                        fill="var(--art-gold)"
-                        height="1"
-                        width="3"
-                        x="6"
-                        y="2"
-                      />
-                      <rect
-                        fill="var(--art-gold)"
-                        height="1"
-                        width="1"
-                        x="6"
-                        y="3"
-                      />
-                      <rect
-                        fill="var(--art-gold-hi)"
-                        height="1"
-                        width="1"
-                        x="7"
-                        y="3"
-                      />
-                      <rect
-                        fill="var(--art-gold)"
-                        height="1"
-                        width="1"
-                        x="8"
-                        y="3"
-                      />
-                      <rect
-                        fill="var(--art-gold)"
-                        height="1"
-                        width="2"
-                        x="5"
-                        y="4"
-                      />
-                      <rect
-                        fill="var(--art-gold-hi)"
-                        height="1"
-                        width="1"
-                        x="7"
-                        y="4"
-                      />
-                      <rect
-                        fill="var(--art-gold)"
-                        height="1"
-                        width="2"
-                        x="8"
-                        y="4"
-                      />
-                      <rect
-                        fill="var(--art-gold)"
-                        height="1"
-                        width="2"
-                        x="4"
-                        y="5"
-                      />
-                      <rect
-                        fill="var(--art-gold-hi)"
-                        height="1"
-                        width="3"
-                        x="6"
-                        y="5"
-                      />
-                      <rect
-                        fill="var(--art-gold)"
-                        height="1"
-                        width="2"
-                        x="9"
-                        y="5"
-                      />
-                      <rect
-                        fill="var(--art-gold)"
-                        height="1"
-                        width="3"
-                        x="2"
-                        y="6"
-                      />
-                      <rect
-                        fill="var(--art-gold-hi)"
-                        height="1"
-                        width="2"
-                        x="5"
-                        y="6"
-                      />
-                      <rect
-                        fill="var(--art-canopus)"
-                        height="1"
-                        width="1"
-                        x="7"
-                        y="6"
-                      />
-                      <rect
-                        fill="var(--art-gold-hi)"
-                        height="1"
-                        width="2"
-                        x="8"
-                        y="6"
-                      />
-                      <rect
-                        fill="var(--art-gold)"
-                        height="1"
-                        width="3"
-                        x="10"
-                        y="6"
-                      />
-                      <rect
-                        fill="var(--art-gold)"
-                        height="1"
-                        width="4"
-                        x="0"
-                        y="7"
-                      />
-                      <rect
-                        fill="var(--art-gold-hi)"
-                        height="1"
-                        width="2"
-                        x="4"
-                        y="7"
-                      />
-                      <rect
-                        fill="var(--art-canopus)"
-                        height="1"
-                        width="3"
-                        x="6"
-                        y="7"
-                      />
-                      <rect
-                        fill="var(--art-gold-hi)"
-                        height="1"
-                        width="2"
-                        x="9"
-                        y="7"
-                      />
-                      <rect
-                        fill="var(--art-gold)"
-                        height="1"
-                        width="4"
-                        x="11"
-                        y="7"
-                      />
-                      <rect
-                        fill="var(--art-gold)"
-                        height="1"
-                        width="3"
-                        x="2"
-                        y="8"
-                      />
-                      <rect
-                        fill="var(--art-gold-hi)"
-                        height="1"
-                        width="2"
-                        x="5"
-                        y="8"
-                      />
-                      <rect
-                        fill="var(--art-canopus)"
-                        height="1"
-                        width="1"
-                        x="7"
-                        y="8"
-                      />
-                      <rect
-                        fill="var(--art-gold-hi)"
-                        height="1"
-                        width="2"
-                        x="8"
-                        y="8"
-                      />
-                      <rect
-                        fill="var(--art-gold)"
-                        height="1"
-                        width="3"
-                        x="10"
-                        y="8"
-                      />
-                      <rect
-                        fill="var(--art-gold)"
-                        height="1"
-                        width="2"
-                        x="4"
-                        y="9"
-                      />
-                      <rect
-                        fill="var(--art-gold-hi)"
-                        height="1"
-                        width="3"
-                        x="6"
-                        y="9"
-                      />
-                      <rect
-                        fill="var(--art-gold)"
-                        height="1"
-                        width="2"
-                        x="9"
-                        y="9"
-                      />
-                      <rect
-                        fill="var(--art-gold)"
-                        height="1"
-                        width="2"
-                        x="5"
-                        y="10"
-                      />
-                      <rect
-                        fill="var(--art-gold-hi)"
-                        height="1"
-                        width="1"
-                        x="7"
-                        y="10"
-                      />
-                      <rect
-                        fill="var(--art-gold)"
-                        height="1"
-                        width="2"
-                        x="8"
-                        y="10"
-                      />
-                      <rect
-                        fill="var(--art-gold)"
-                        height="1"
-                        width="1"
-                        x="6"
-                        y="11"
-                      />
-                      <rect
-                        fill="var(--art-gold-hi)"
-                        height="1"
-                        width="1"
-                        x="7"
-                        y="11"
-                      />
-                      <rect
-                        fill="var(--art-gold)"
-                        height="1"
-                        width="1"
-                        x="8"
-                        y="11"
-                      />
-                      <rect
-                        fill="var(--art-gold)"
-                        height="1"
-                        width="3"
-                        x="6"
-                        y="12"
-                      />
-                      <rect
-                        fill="var(--art-gold)"
-                        height="1"
-                        width="1"
-                        x="7"
-                        y="13"
-                      />
-                      <rect
-                        fill="var(--art-gold)"
-                        height="1"
-                        width="1"
-                        x="7"
-                        y="14"
-                      />
-                    </svg>
-                  </span>
-                  <span
-                    class="usage-bar"
-                  />
-                  <span
-                    class="usage-tip"
-                    data-edge="end"
-                  >
-                    <span
-                      class="usage-tip-day"
-                    >
-                      Fri 11 Dec
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Cost
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        $0.092
-                      </span>
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Tokens
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        82,778
-                      </span>
-                    </span>
-                    <span
-                      class="usage-tip-row"
-                    >
-                      <span>
-                        Runs
-                      </span>
-                      <span
-                        dir="ltr"
-                      >
-                        3
-                      </span>
-                    </span>
-                  </span>
-                </span>
-                <span
-                  aria-hidden="true"
-                  class="usage-bar-day"
-                >
-                  11
-                </span>
-              </button>
-              <span
-                aria-hidden="true"
-                class="usage-bar-today"
-              >
-                Today
-              </span>
-            </li>
-          </ol>
-        </div>
-        <figcaption
-          class="usage-takeaway sand small"
-          id="x"
-        >
-          Cost over the last 14 days: $1.00 in total. Most on Wed 9 Dec: $0.17. Today: $0.09.
-        </figcaption>
-        <details
-          class="usage-numbers"
-        >
-          <summary>
-            Show the numbers
-          </summary>
-          <table
-            class="usage-table usage-table--days"
-          >
-            <caption
-              class="sr-only"
-            >
-              Last 14 days
-            </caption>
-            <thead>
-              <tr>
-                <th
-                  scope="col"
-                >
-                  Day
-                </th>
-                <th
-                  class="num"
-                  scope="col"
-                >
-                  Runs
-                </th>
-                <th
-                  class="num"
-                  scope="col"
-                >
-                  Tokens
-                </th>
-                <th
-                  class="num"
-                  scope="col"
-                >
-                  Cost
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Fri 11 Dec
-                </th>
-                <td
-                  class="num"
-                >
-                  3
-                </td>
-                <td
-                  class="num"
-                >
-                  82,778
-                </td>
-                <td
-                  class="num"
-                  dir="ltr"
-                >
-                  $0.092
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Thu 10 Dec
-                </th>
-                <td
-                  class="num"
-                >
-                  4
-                </td>
-                <td
-                  class="num"
-                >
-                  87,939
-                </td>
-                <td
-                  class="num"
-                  dir="ltr"
-                >
-                  $0.137
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Wed 9 Dec
-                </th>
-                <td
-                  class="num"
-                >
-                  6
-                </td>
-                <td
-                  class="num"
-                >
-                  152,835
-                </td>
-                <td
-                  class="num"
-                  dir="ltr"
-                >
-                  $0.166
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Tue 8 Dec
-                </th>
-                <td
-                  class="num"
-                >
-                  1
-                </td>
-                <td
-                  class="num"
-                >
-                  29,412
-                </td>
-                <td
-                  class="num"
-                  dir="ltr"
-                >
-                  $0.042
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Mon 7 Dec
-                </th>
-                <td
-                  class="num"
-                >
-                  3
-                </td>
-                <td
-                  class="num"
-                >
-                  90,864
-                </td>
-                <td
-                  class="num"
-                  dir="ltr"
-                >
-                  $0.067
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Sun 6 Dec
-                </th>
-                <td
-                  class="num"
-                >
-                  5
-                </td>
-                <td
-                  class="num"
-                >
-                  96,696
-                </td>
-                <td
-                  class="num"
-                  dir="ltr"
-                >
-                  $0.165
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Sat 5 Dec
-                </th>
-                <td
-                  class="num"
-                >
-                  2
-                </td>
-                <td
-                  class="num"
-                >
-                  41,366
-                </td>
-                <td
-                  class="num"
-                  dir="ltr"
-                >
-                  $0.054
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Fri 4 Dec
-                </th>
-                <td
-                  class="num"
-                >
-                  0
-                </td>
-                <td
-                  class="num"
-                >
-                  0
-                </td>
-                <td
-                  class="num"
-                  dir="ltr"
-                >
-                  $0.00
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Thu 3 Dec
-                </th>
-                <td
-                  class="num"
-                >
-                  0
-                </td>
-                <td
-                  class="num"
-                >
-                  0
-                </td>
-                <td
-                  class="num"
-                  dir="ltr"
-                >
-                  $0.00
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Wed 2 Dec
-                </th>
-                <td
-                  class="num"
-                >
-                  4
-                </td>
-                <td
-                  class="num"
-                >
-                  91,410
-                </td>
-                <td
-                  class="num"
-                  dir="ltr"
-                >
-                  $0.091
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Tue 1 Dec
-                </th>
-                <td
-                  class="num"
-                >
-                  1
-                </td>
-                <td
-                  class="num"
-                >
-                  41,833
-                </td>
-                <td
-                  class="num"
-                  dir="ltr"
-                >
-                  $0.048
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Mon 30 Nov
-                </th>
-                <td
-                  class="num"
-                >
-                  3
-                </td>
-                <td
-                  class="num"
-                >
-                  57,461
-                </td>
-                <td
-                  class="num"
-                  dir="ltr"
-                >
-                  $0.074
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Sun 29 Nov
-                </th>
-                <td
-                  class="num"
-                >
-                  0
-                </td>
-                <td
-                  class="num"
-                >
-                  0
-                </td>
-                <td
-                  class="num"
-                  dir="ltr"
-                >
-                  $0.00
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Sat 28 Nov
-                </th>
-                <td
-                  class="num"
-                >
-                  2
-                </td>
-                <td
-                  class="num"
-                >
-                  92,055
-                </td>
-                <td
-                  class="num"
-                  dir="ltr"
-                >
-                  $0.067
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </details>
-      </figure>
-      <div
-        class="usage-runs"
-      >
-        <div
-          aria-label="Runs table"
-          class="usage-table-wrap"
-          role="region"
-          tabindex="0"
-        >
-          <table
-            class="usage-table usage-table--runs"
-          >
-            <caption
-              class="usage-h3"
-            >
-              Runs on Fri 11 Dec
-            </caption>
-            <thead>
-              <tr>
-                <th
-                  scope="col"
-                >
-                  Time
-                </th>
-                <th
-                  scope="col"
-                >
-                  Conversation
-                </th>
-                <th
-                  scope="col"
-                >
-                  Model
-                </th>
-                <th
-                  class="num"
-                  scope="col"
-                >
-                  Input
-                </th>
-                <th
-                  class="num"
-                  scope="col"
-                >
-                  Output
-                </th>
-                <th
-                  class="num"
-                  scope="col"
-                >
-                  Cache read
-                </th>
-                <th
-                  class="num"
-                  scope="col"
-                >
-                  Cache write
-                </th>
-                <th
-                  class="num"
-                  scope="col"
-                >
-                  Cost
-                </th>
-                <th
-                  scope="col"
-                >
-                  Check
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td
-                  class="usage-time"
-                >
-                  <time>
-                    16:09
-                  </time>
-                </td>
-                <th
-                  class="usage-thread"
-                  scope="row"
-                >
-                  <span
-                    class="usage-thread-title"
-                    title="Fix CI on Windows runner"
-                  >
-                    <bdi>
-                      Fix CI on Windows runner
-                    </bdi>
-                  </span>
-                </th>
-                <td
-                  class="usage-model"
-                >
-                  <span
-                    class="usage-model-name"
-                    dir="ltr"
-                    lang="en"
-                    title="claude-sonnet-4-5"
-                  >
-                    claude-sonnet-4-5
-                  </span>
-                </td>
-                <td
-                  class="num"
-                >
-                  2,156
-                </td>
-                <td
-                  class="num"
-                >
-                  890
-                  <span
-                    class="usage-run-speed"
-                    title="Output tokens per second over the whole run, tools included"
-                  >
-                    <bdi>
-                      59 tok/s
-                    </bdi>
-                  </span>
-                </td>
-                <td
-                  class="num"
-                >
-                  15,835
-                </td>
-                <td
-                  class="num"
-                >
-                  2,369
-                </td>
-                <td
-                  class="num"
-                  data-cost-status="reported"
-                  dir="ltr"
-                >
-                  $0.033
-                </td>
-                <td>
-                  <span
-                    class="usage-check"
-                    data-check="match"
-                    title="OTel's cost agrees with the run's own result, within 2%."
-                  >
-                    <span
-                      aria-hidden="true"
-                      class="usage-check-mark"
-                    />
-                    Match
-                  </span>
-                </td>
-              </tr>
-              <tr>
-                <td
-                  class="usage-time"
-                >
-                  <time>
-                    13:01
-                  </time>
-                </td>
-                <th
-                  class="usage-thread"
-                  scope="row"
-                >
-                  <span
-                    class="usage-thread-title"
-                    title="خطة إطلاق النسخة الأولى"
-                  >
-                    <bdi>
-                      خطة إطلاق النسخة الأولى
-                    </bdi>
-                  </span>
-                </th>
-                <td
-                  class="usage-model"
-                >
-                  <span
-                    class="usage-model-name"
-                    dir="ltr"
-                    lang="en"
-                    title="claude-opus-4-5"
-                  >
-                    claude-opus-4-5
-                  </span>
-                </td>
-                <td
-                  class="num"
-                >
-                  1,658
-                </td>
-                <td
-                  class="num"
-                >
-                  1,174
-                  <span
-                    class="usage-run-speed"
-                    title="Output tokens per second over the whole run, tools included"
-                  >
-                    <bdi>
-                      51 tok/s
-                    </bdi>
-                  </span>
-                </td>
-                <td
-                  class="num"
-                >
-                  20,874
-                </td>
-                <td
-                  class="num"
-                >
-                  659
-                </td>
-                <td
-                  class="num"
-                  data-cost-status="reported"
-                  dir="ltr"
-                >
-                  $0.031
-                </td>
-                <td>
-                  <span
-                    class="usage-check"
-                    data-check="mismatch"
-                    title="OTel's cost is more than 2% off the run's result. The table keeps the result's numbers."
-                  >
-                    <span
-                      aria-hidden="true"
-                      class="usage-check-mark"
-                    />
-                    Mismatch
-                  </span>
-                </td>
-              </tr>
-              <tr>
-                <td
-                  class="usage-time"
-                >
-                  <time>
-                    11:06
-                  </time>
-                </td>
-                <th
-                  class="usage-thread"
-                  scope="row"
-                >
-                  <span
-                    class="usage-thread-title"
-                    title="مراجعة تصميم Suhail"
-                  >
-                    <bdi>
-                      مراجعة تصميم Suhail
-                    </bdi>
-                  </span>
-                </th>
-                <td
-                  class="usage-model"
-                >
-                  <span
-                    class="usage-model-name"
-                    dir="ltr"
-                    lang="en"
-                    title="claude-sonnet-4-5"
-                  >
-                    claude-sonnet-4-5
-                  </span>
-                </td>
-                <td
-                  class="num"
-                >
-                  1,169
-                </td>
-                <td
-                  class="num"
-                >
-                  258
-                  <span
-                    class="usage-run-speed"
-                    title="Output tokens per second over the whole run, tools included"
-                  >
-                    <bdi>
-                      4.8 tok/s
-                    </bdi>
-                  </span>
-                </td>
-                <td
-                  class="num"
-                >
-                  32,979
-                </td>
-                <td
-                  class="num"
-                >
-                  2,757
-                </td>
-                <td
-                  class="num"
-                  data-cost-status="reported"
-                  dir="ltr"
-                >
-                  $0.028
-                </td>
-                <td>
-                  <span
-                    class="usage-check"
-                    data-check="match"
-                    title="OTel's cost agrees with the run's own result, within 2%."
-                  >
-                    <span
-                      aria-hidden="true"
-                      class="usage-check-mark"
-                    />
-                    Match
-                  </span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-      <section
-        aria-labelledby="x"
-        class="usage-legend"
-      >
-        <h3
-          class="usage-legend-title"
-          id="x"
-        >
-          How each run is checked
-        </h3>
-        <p
-          class="sand small"
-        >
-          A run's numbers come from its own result. Claude Code's telemetry (OTel) is a second count, used only to check it.
-        </p>
-        <dl
-          class="usage-legend-list"
-        >
-          <div
-            class="usage-legend-row"
-          >
-            <dt>
-              <span
-                class="usage-check"
-                data-check="match"
-                title="OTel's cost agrees with the run's own result, within 2%."
-              >
-                <span
-                  aria-hidden="true"
-                  class="usage-check-mark"
-                />
-                Match
-              </span>
-            </dt>
-            <dd
-              class="sand small"
-            >
-              OTel's cost agrees with the run's own result, within 2%.
-            </dd>
-          </div>
-          <div
-            class="usage-legend-row"
-          >
-            <dt>
-              <span
-                class="usage-check"
-                data-check="mismatch"
-                title="OTel's cost is more than 2% off the run's result. The table keeps the result's numbers."
-              >
-                <span
-                  aria-hidden="true"
-                  class="usage-check-mark"
-                />
-                Mismatch
-              </span>
-            </dt>
-            <dd
-              class="sand small"
-            >
-              OTel's cost is more than 2% off the run's result. The table keeps the result's numbers.
-            </dd>
-          </div>
-          <div
-            class="usage-legend-row"
-          >
-            <dt>
-              <span
-                class="usage-check"
-                data-check="result_only"
-                title="Only the run's result reported usage. OTel sent nothing to check it against."
-              >
-                <span
-                  aria-hidden="true"
-                  class="usage-check-mark"
-                />
-                Result only
-              </span>
-            </dt>
-            <dd
-              class="sand small"
-            >
-              Only the run's result reported usage. OTel sent nothing to check it against.
-            </dd>
-          </div>
-          <div
-            class="usage-legend-row"
-          >
-            <dt>
-              <span
-                class="usage-check"
-                data-check="otel_only"
-                title="The run ended before its result, for example when it was stopped. These numbers come from OTel."
-              >
-                <span
-                  aria-hidden="true"
-                  class="usage-check-mark"
-                />
-                OTel only
-              </span>
-            </dt>
-            <dd
-              class="sand small"
-            >
-              The run ended before its result, for example when it was stopped. These numbers come from OTel.
-            </dd>
-          </div>
-        </dl>
-      </section>
-    </div>
-    <div
-      aria-labelledby="x"
-      class="group-panel"
-      data-group="trend"
-      hidden=""
-      id="x"
-      role="tabpanel"
-    >
-      <section
-        aria-labelledby="x"
-        class="usage-trend"
-      >
-        <div
-          class="usage-chart-head"
-        >
-          <h3
-            class="usage-h3"
-            id="x"
-          >
-            Over time
-          </h3>
-          <div
-            class="usage-trend-controls"
-          >
-            <div
-              aria-label="Period"
-              class="usage-metric"
-              data-control="range"
-              role="group"
-            >
-              <button
-                aria-pressed="false"
-                class="usage-metric-btn"
-                type="button"
-              >
-                7 days
-              </button>
-              <button
-                aria-pressed="true"
-                class="usage-metric-btn"
-                type="button"
-              >
-                30 days
-              </button>
-              <button
-                aria-pressed="false"
-                class="usage-metric-btn"
-                type="button"
-              >
-                90 days
-              </button>
-            </div>
-            <div
-              aria-label="Show"
-              class="usage-metric"
-              data-control="measure"
-              role="group"
-            >
-              <button
-                aria-pressed="true"
-                class="usage-metric-btn"
-                type="button"
-              >
-                Cost
-              </button>
-              <button
-                aria-pressed="false"
-                class="usage-metric-btn"
-                type="button"
-              >
-                Tokens
-              </button>
-              <button
-                aria-pressed="false"
-                class="usage-metric-btn"
-                type="button"
-              >
-                Cache share
-              </button>
-              <button
-                aria-pressed="false"
-                class="usage-metric-btn"
-                type="button"
-              >
-                Failed runs
-              </button>
-            </div>
-          </div>
-        </div>
-        <figure
-          aria-describedby="x"
-          aria-label="Cost per day, last 30 days"
-          class="usage-trend-figure"
-          data-measure="cost"
-        >
-          <div
-            class="usage-trend-plot"
-          >
-            <div
-              aria-hidden="true"
-              class="usage-trend-scale"
-            >
-              <span>
-                <bdi
-                  dir="ltr"
-                >
-                  $0.20
-                </bdi>
-              </span>
-              <span>
-                <bdi
-                  dir="ltr"
-                >
-                  $0.00
-                </bdi>
-              </span>
-            </div>
-            <svg
-              aria-hidden="true"
-              class="usage-trend-svg"
-              focusable="false"
-              preserveAspectRatio="none"
-              shape-rendering="crispEdges"
-              viewBox="0 0 720 160"
-            >
-              <line
-                class="usage-trend-grid"
-                x1="0"
-                x2="720"
-                y1="0.5"
-                y2="0.5"
-              />
-              <line
-                class="usage-trend-base"
-                x1="0"
-                x2="720"
-                y1="159.5"
-                y2="159.5"
-              />
-              <rect
-                class="usage-trend-bar"
-                data-day="2026-11-28"
-                height="53.35839999999999"
-                width="19.200000000000003"
-                x="386.4"
-                y="106.64160000000001"
-              >
-                <title>
-                  Sat 28 Nov: $0.067
-                </title>
-              </rect>
-              <rect
-                class="usage-trend-bar"
-                data-day="2026-11-30"
-                height="59.3616"
-                width="19.200000000000003"
-                x="434.4"
-                y="100.63839999999999"
-              >
-                <title>
-                  Mon 30 Nov: $0.074
-                </title>
-              </rect>
-              <rect
-                class="usage-trend-bar"
-                data-day="2026-12-01"
-                height="38.2904"
-                width="19.200000000000003"
-                x="458.4"
-                y="121.7096"
-              >
-                <title>
-                  Tue 1 Dec: $0.048
-                </title>
-              </rect>
-              <rect
-                class="usage-trend-bar"
-                data-day="2026-12-02"
-                height="72.69980000000001"
-                width="19.200000000000003"
-                x="482.4"
-                y="87.30019999999999"
-              >
-                <title>
-                  Wed 2 Dec: $0.091
-                </title>
-              </rect>
-              <rect
-                class="usage-trend-bar"
-                data-day="2026-12-05"
-                height="42.9456"
-                width="19.200000000000003"
-                x="554.4"
-                y="117.0544"
-              >
-                <title>
-                  Sat 5 Dec: $0.054
-                </title>
-              </rect>
-              <rect
-                class="usage-trend-bar"
-                data-day="2026-12-06"
-                height="132.3408"
-                width="19.200000000000003"
-                x="578.4"
-                y="27.6592"
-              >
-                <title>
-                  Sun 6 Dec: $0.165
-                </title>
-              </rect>
-              <rect
-                class="usage-trend-bar"
-                data-day="2026-12-07"
-                height="53.401799999999994"
-                width="19.200000000000003"
-                x="602.4"
-                y="106.5982"
-              >
-                <title>
-                  Mon 7 Dec: $0.067
-                </title>
-              </rect>
-              <rect
-                class="usage-trend-bar"
-                data-day="2026-12-08"
-                height="33.3424"
-                width="19.200000000000003"
-                x="626.4"
-                y="126.6576"
-              >
-                <title>
-                  Tue 8 Dec: $0.042
-                </title>
-              </rect>
-              <rect
-                class="usage-trend-bar"
-                data-day="2026-12-09"
-                height="132.60639999999998"
-                width="19.200000000000003"
-                x="650.4"
-                y="27.39360000000002"
-              >
-                <title>
-                  Wed 9 Dec: $0.166
-                </title>
-              </rect>
-              <rect
-                class="usage-trend-bar"
-                data-day="2026-12-10"
-                height="109.68"
-                width="19.200000000000003"
-                x="674.4"
-                y="50.31999999999999"
-              >
-                <title>
-                  Thu 10 Dec: $0.137
-                </title>
-              </rect>
-              <rect
-                class="usage-trend-bar"
-                data-day="2026-12-11"
-                data-today="true"
-                height="73.9024"
-                width="19.200000000000003"
-                x="698.4"
-                y="86.0976"
-              >
-                <title>
-                  Fri 11 Dec: $0.092
-                </title>
-              </rect>
-            </svg>
-          </div>
-          <div
-            aria-hidden="true"
-            class="usage-trend-axis"
-          >
-            <span>
-              12 Nov
-            </span>
-            <span>
-              Today
-            </span>
-          </div>
-          <figcaption
-            class="usage-takeaway sand small"
-            id="x"
-          >
-            Cost over the last 30 days: $1.00 in total. Most on Wed 9 Dec: $0.166.
-          </figcaption>
-          <table
-            class="sr-only"
-          >
-            <caption>
-              Cost per day, last 30 days
-            </caption>
-            <thead>
-              <tr>
-                <th
-                  scope="col"
-                >
-                  Day
-                </th>
-                <th
-                  scope="col"
-                >
-                  Cost
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Thu 12 Nov
-                </th>
-                <td>
-                  $0.00
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Fri 13 Nov
-                </th>
-                <td>
-                  $0.00
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Sat 14 Nov
-                </th>
-                <td>
-                  $0.00
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Sun 15 Nov
-                </th>
-                <td>
-                  $0.00
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Mon 16 Nov
-                </th>
-                <td>
-                  $0.00
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Tue 17 Nov
-                </th>
-                <td>
-                  $0.00
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Wed 18 Nov
-                </th>
-                <td>
-                  $0.00
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Thu 19 Nov
-                </th>
-                <td>
-                  $0.00
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Fri 20 Nov
-                </th>
-                <td>
-                  $0.00
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Sat 21 Nov
-                </th>
-                <td>
-                  $0.00
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Sun 22 Nov
-                </th>
-                <td>
-                  $0.00
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Mon 23 Nov
-                </th>
-                <td>
-                  $0.00
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Tue 24 Nov
-                </th>
-                <td>
-                  $0.00
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Wed 25 Nov
-                </th>
-                <td>
-                  $0.00
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Thu 26 Nov
-                </th>
-                <td>
-                  $0.00
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Fri 27 Nov
-                </th>
-                <td>
-                  $0.00
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Sat 28 Nov
-                </th>
-                <td>
-                  $0.067
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Sun 29 Nov
-                </th>
-                <td>
-                  $0.00
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Mon 30 Nov
-                </th>
-                <td>
-                  $0.074
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Tue 1 Dec
-                </th>
-                <td>
-                  $0.048
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Wed 2 Dec
-                </th>
-                <td>
-                  $0.091
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Thu 3 Dec
-                </th>
-                <td>
-                  $0.00
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Fri 4 Dec
-                </th>
-                <td>
-                  $0.00
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Sat 5 Dec
-                </th>
-                <td>
-                  $0.054
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Sun 6 Dec
-                </th>
-                <td>
-                  $0.165
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Mon 7 Dec
-                </th>
-                <td>
-                  $0.067
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Tue 8 Dec
-                </th>
-                <td>
-                  $0.042
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Wed 9 Dec
-                </th>
-                <td>
-                  $0.166
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Thu 10 Dec
-                </th>
-                <td>
-                  $0.137
-                </td>
-              </tr>
-              <tr>
-                <th
-                  scope="row"
-                >
-                  Fri 11 Dec
-                </th>
-                <td>
-                  $0.092
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </figure>
-        <details
-          class="usage-numbers usage-trend-days"
-        >
-          <summary>
-            Show each day
-          </summary>
-          <div
-            aria-label="Show each day"
-            class="usage-table-wrap"
-            role="region"
-            tabindex="0"
-          >
-            <table
-              class="usage-table usage-table--days"
-            >
-              <caption
-                class="sr-only"
-              >
-                Day by day, last 30 days
-              </caption>
-              <thead>
-                <tr>
-                  <th
-                    scope="col"
-                  >
-                    Day
-                  </th>
-                  <th
-                    class="num"
-                    scope="col"
-                  >
-                    Runs
-                  </th>
-                  <th
-                    class="num"
-                    scope="col"
-                  >
-                    Failed
-                  </th>
-                  <th
-                    class="num"
-                    scope="col"
-                  >
-                    Tokens
-                  </th>
-                  <th
-                    class="num"
-                    scope="col"
-                  >
-                    Cache share
-                  </th>
-                  <th
-                    class="num"
-                    scope="col"
-                  >
-                    Cost
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  data-day="2026-12-11"
-                >
-                  <th
-                    scope="row"
-                  >
-                    Fri 11 Dec
-                  </th>
-                  <td
-                    class="num"
-                  >
-                    3
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    82,778
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    87%
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    $0.092
-                  </td>
-                </tr>
-                <tr
-                  data-day="2026-12-10"
-                >
-                  <th
-                    scope="row"
-                  >
-                    Thu 10 Dec
-                  </th>
-                  <td
-                    class="num"
-                  >
-                    4
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    1
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    87,939
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    76%
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    $0.137
-                  </td>
-                </tr>
-                <tr
-                  data-day="2026-12-09"
-                >
-                  <th
-                    scope="row"
-                  >
-                    Wed 9 Dec
-                  </th>
-                  <td
-                    class="num"
-                  >
-                    6
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    152,835
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    86%
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    ≈$0.166
-                  </td>
-                </tr>
-                <tr
-                  data-day="2026-12-08"
-                >
-                  <th
-                    scope="row"
-                  >
-                    Tue 8 Dec
-                  </th>
-                  <td
-                    class="num"
-                  >
-                    1
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    29,412
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    82%
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    $0.042
-                  </td>
-                </tr>
-                <tr
-                  data-day="2026-12-07"
-                >
-                  <th
-                    scope="row"
-                  >
-                    Mon 7 Dec
-                  </th>
-                  <td
-                    class="num"
-                  >
-                    3
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    2
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    90,864
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    92%
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    $0.067
-                  </td>
-                </tr>
-                <tr
-                  data-day="2026-12-06"
-                >
-                  <th
-                    scope="row"
-                  >
-                    Sun 6 Dec
-                  </th>
-                  <td
-                    class="num"
-                  >
-                    5
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    96,696
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    77%
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    ≈$0.165
-                  </td>
-                </tr>
-                <tr
-                  data-day="2026-12-05"
-                >
-                  <th
-                    scope="row"
-                  >
-                    Sat 5 Dec
-                  </th>
-                  <td
-                    class="num"
-                  >
-                    2
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    41,366
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    91%
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    $0.054
-                  </td>
-                </tr>
-                <tr
-                  data-day="2026-12-04"
-                >
-                  <th
-                    scope="row"
-                  >
-                    Fri 4 Dec
-                  </th>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    —
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    $0.00
-                  </td>
-                </tr>
-                <tr
-                  data-day="2026-12-03"
-                >
-                  <th
-                    scope="row"
-                  >
-                    Thu 3 Dec
-                  </th>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    1
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    —
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    $0.00
-                  </td>
-                </tr>
-                <tr
-                  data-day="2026-12-02"
-                >
-                  <th
-                    scope="row"
-                  >
-                    Wed 2 Dec
-                  </th>
-                  <td
-                    class="num"
-                  >
-                    4
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    91,410
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    91%
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    $0.091
-                  </td>
-                </tr>
-                <tr
-                  data-day="2026-12-01"
-                >
-                  <th
-                    scope="row"
-                  >
-                    Tue 1 Dec
-                  </th>
-                  <td
-                    class="num"
-                  >
-                    1
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    41,833
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    86%
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    $0.048
-                  </td>
-                </tr>
-                <tr
-                  data-day="2026-11-30"
-                >
-                  <th
-                    scope="row"
-                  >
-                    Mon 30 Nov
-                  </th>
-                  <td
-                    class="num"
-                  >
-                    3
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    57,461
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    83%
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    $0.074
-                  </td>
-                </tr>
-                <tr
-                  data-day="2026-11-29"
-                >
-                  <th
-                    scope="row"
-                  >
-                    Sun 29 Nov
-                  </th>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    —
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    $0.00
-                  </td>
-                </tr>
-                <tr
-                  data-day="2026-11-28"
-                >
-                  <th
-                    scope="row"
-                  >
-                    Sat 28 Nov
-                  </th>
-                  <td
-                    class="num"
-                  >
-                    2
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    92,055
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    92%
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    $0.067
-                  </td>
-                </tr>
-                <tr
-                  data-day="2026-11-27"
-                >
-                  <th
-                    scope="row"
-                  >
-                    Fri 27 Nov
-                  </th>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    —
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    $0.00
-                  </td>
-                </tr>
-                <tr
-                  data-day="2026-11-26"
-                >
-                  <th
-                    scope="row"
-                  >
-                    Thu 26 Nov
-                  </th>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    3
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    —
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    $0.00
-                  </td>
-                </tr>
-                <tr
-                  data-day="2026-11-25"
-                >
-                  <th
-                    scope="row"
-                  >
-                    Wed 25 Nov
-                  </th>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    —
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    $0.00
-                  </td>
-                </tr>
-                <tr
-                  data-day="2026-11-24"
-                >
-                  <th
-                    scope="row"
-                  >
-                    Tue 24 Nov
-                  </th>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    —
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    $0.00
-                  </td>
-                </tr>
-                <tr
-                  data-day="2026-11-23"
-                >
-                  <th
-                    scope="row"
-                  >
-                    Mon 23 Nov
-                  </th>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    —
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    $0.00
-                  </td>
-                </tr>
-                <tr
-                  data-day="2026-11-22"
-                >
-                  <th
-                    scope="row"
-                  >
-                    Sun 22 Nov
-                  </th>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    —
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    $0.00
-                  </td>
-                </tr>
-                <tr
-                  data-day="2026-11-21"
-                >
-                  <th
-                    scope="row"
-                  >
-                    Sat 21 Nov
-                  </th>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    1
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    —
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    $0.00
-                  </td>
-                </tr>
-                <tr
-                  data-day="2026-11-20"
-                >
-                  <th
-                    scope="row"
-                  >
-                    Fri 20 Nov
-                  </th>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    —
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    $0.00
-                  </td>
-                </tr>
-                <tr
-                  data-day="2026-11-19"
-                >
-                  <th
-                    scope="row"
-                  >
-                    Thu 19 Nov
-                  </th>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    —
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    $0.00
-                  </td>
-                </tr>
-                <tr
-                  data-day="2026-11-18"
-                >
-                  <th
-                    scope="row"
-                  >
-                    Wed 18 Nov
-                  </th>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    —
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    $0.00
-                  </td>
-                </tr>
-                <tr
-                  data-day="2026-11-17"
-                >
-                  <th
-                    scope="row"
-                  >
-                    Tue 17 Nov
-                  </th>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    —
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    $0.00
-                  </td>
-                </tr>
-                <tr
-                  data-day="2026-11-16"
-                >
-                  <th
-                    scope="row"
-                  >
-                    Mon 16 Nov
-                  </th>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    —
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    $0.00
-                  </td>
-                </tr>
-                <tr
-                  data-day="2026-11-15"
-                >
-                  <th
-                    scope="row"
-                  >
-                    Sun 15 Nov
-                  </th>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    —
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    $0.00
-                  </td>
-                </tr>
-                <tr
-                  data-day="2026-11-14"
-                >
-                  <th
-                    scope="row"
-                  >
-                    Sat 14 Nov
-                  </th>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    —
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    $0.00
-                  </td>
-                </tr>
-                <tr
-                  data-day="2026-11-13"
-                >
-                  <th
-                    scope="row"
-                  >
-                    Fri 13 Nov
-                  </th>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    —
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    $0.00
-                  </td>
-                </tr>
-                <tr
-                  data-day="2026-11-12"
-                >
-                  <th
-                    scope="row"
-                  >
-                    Thu 12 Nov
-                  </th>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                  >
-                    0
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    —
-                  </td>
-                  <td
-                    class="num"
-                    dir="ltr"
-                  >
-                    $0.00
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </details>
-      </section>
-      <section
-        aria-labelledby="x"
-        class="usage-bots"
-      >
-        <h3
-          class="usage-h3"
-          id="x"
-        >
-          Spend by bot, last 30 days
-        </h3>
-        <div
-          aria-labelledby="x"
-          class="usage-week"
-          data-change="up"
-          role="group"
-        >
-          <span
-            class="usage-stat-label"
-            id="x"
-          >
-            This week
-          </span>
-          <p
-            class="usage-week-range sand small"
-          >
-            Sat 5 Dec to Fri 11 Dec
-          </p>
-          <div
-            class="usage-week-figures"
-          >
-            <data
-              class="num-pixel num-pixel--secondary"
-              dir="ltr"
-              value="0.72277425"
-            >
-              ≈$0.72
-            </data>
-            <span
-              class="sand small"
-            >
-              581.9K tokens over 24 runs
-            </span>
-          </div>
-          <p
-            class="usage-week-compare small"
-          >
-            158% more than the week before ($0.28).
-          </p>
-          <p
-            class="sand small"
-          >
-            Set a daily cap to see this week against it.
-          </p>
-        </div>
-        <div
-          aria-label="Spend by bot table"
-          class="usage-table-wrap"
-          role="region"
-          tabindex="0"
-        >
-          <table
-            class="usage-table usage-table--bots"
-          >
-            <thead>
-              <tr>
-                <th
-                  scope="col"
-                >
-                  Bot
-                </th>
-                <th
-                  class="num"
-                  scope="col"
-                >
-                  Runs
-                </th>
-                <th
-                  class="num"
-                  scope="col"
-                >
-                  Tokens
-                </th>
-                <th
-                  class="num"
-                  scope="col"
-                >
-                  Cost and share
-                </th>
-                <th
-                  class="num"
-                  scope="col"
-                >
-                  Cache share
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                data-bot="none"
-              >
-                <th
-                  scope="row"
-                >
-                  <bdi>
-                    Chats without a bot
-                  </bdi>
-                </th>
-                <td
-                  class="num"
-                  dir="ltr"
-                >
-                  34
-                </td>
-                <td
-                  class="num"
-                  dir="ltr"
-                >
-                  864,649
-                </td>
-                <td
-                  class="num"
-                  dir="ltr"
-                >
-                  ≈$1.00
-                  <span
-                    class="usage-bots-share-line"
-                  >
-                    <span
-                      aria-hidden="true"
-                      class="usage-bots-share"
-                      style="--share: 100%;"
-                    />
-                    <span
-                      class="usage-bots-share-text"
-                    >
-                      100%
-                    </span>
-                  </span>
-                </td>
-                <td
-                  class="num"
-                  data-cache-share="true"
-                >
-                  <span
-                    dir="ltr"
-                  >
-                    86%
-                  </span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <details
-          class="usage-numbers usage-threads"
-        >
-          <summary>
-            Cache share by conversation
-          </summary>
-        </details>
-      </section>
-    </div>
-    <div
-      aria-labelledby="x"
-      class="group-panel"
-      data-group="plans"
-      hidden=""
-      id="x"
-      role="tabpanel"
-    >
-      <section
-        aria-labelledby="x"
-        class="usage-plans"
-      >
-        <h3
-          class="usage-h3"
-          id="x"
-        >
-          Your plans
-        </h3>
-        <p
-          class="sand small"
-        >
-          What each tool last reported, not a live reading.
-        </p>
-        <ul
-          class="usage-plans-list"
-        >
-          <li
-            class="usage-plans-item"
-            data-full="true"
-          >
-            ⁨Codex⁩: hit its limit at 18:30, room again at 19:30
-          </li>
-          <li
-            class="usage-plans-item"
-          >
-            ⁨Claude Code⁩: no limit seen lately
+            Claude Code: no limit seen lately
           </li>
         </ul>
       </section>

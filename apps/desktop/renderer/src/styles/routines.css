@@ -12,11 +12,6 @@
   justify-self: center;
 }
 
-/* The tail trails against the reading direction. */
-[dir='rtl'] .routine-mark {
-  transform: scaleX(-1);
-}
-
 .routine-mark[data-enabled='false'] {
   --routine-head: var(--muted);
   --routine-spark: var(--muted);
@@ -131,12 +126,6 @@
     -10px 3px 0 -2px var(--muted);
 }
 
-[dir='rtl'] .palette-icon[data-icon='comet']::before {
-  box-shadow:
-    6px 2px 0 -1px var(--gold),
-    10px 3px 0 -2px var(--muted);
-}
-
 /* ---------- Editor: the routine on its orbit ---------- */
 
 .routine-hero {
@@ -176,12 +165,6 @@
   box-shadow:
     -6px 0 0 -1px var(--gold),
     -10px 0 0 -2px var(--art-gold-lo);
-}
-
-[dir='rtl'] .routine-hero-comet {
-  box-shadow:
-    6px 0 0 -1px var(--gold),
-    10px 0 0 -2px var(--art-gold-lo);
 }
 
 .routine-hero[data-paused] .routine-hero-comet {
@@ -434,10 +417,6 @@
 .routine-advanced-toggle:focus-visible {
   outline: var(--focus-width) solid var(--gold);
   outline-offset: 2px;
-}
-
-[dir='rtl'] .routine-advanced-chevron {
-  transform: scaleX(-1);
 }
 
 .routine-advanced-toggle[aria-expanded='true'] .routine-advanced-chevron {

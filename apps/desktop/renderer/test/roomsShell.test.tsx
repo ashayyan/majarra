@@ -2,28 +2,26 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../src/App';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { createMockBridge, SAMPLE_ROOMS, SAMPLE_THREADS, type MockBridgeOptions } from '../src/mockBridge';
 import type { BridgeChannel, MajarraBridge } from '../src/bridge';
+import en from '../src/i18n/en.json';
 
 /** P2-F2: rooms wired into the shell: rail constellations, the editor, new chat in a room, the palette. */
 
-async function renderShell(opts: { locale?: Locale; mock?: MockBridgeOptions } = {}) {
+async function renderShell(opts: { mock?: MockBridgeOptions } = {}) {
   const mock = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual', ...opts.mock });
   const invoke = vi.fn((channel: BridgeChannel, payload: unknown) => mock.invoke(channel, payload as never));
   const bridge: MajarraBridge = { ...mock, channels: mock.channels, invoke: invoke as MajarraBridge['invoke'] };
   const user = userEvent.setup();
   render(
-    <I18nProvider locale={opts.locale ?? 'en'}>
-      <App bridge={bridge} />
-    </I18nProvider>,
+    <App bridge={bridge} />,
   );
-  const rail = screen.getByRole('navigation', { name: opts.locale === 'ar' ? 'المجرة' : 'Galaxy' });
+  const rail = screen.getByRole('navigation', { name: 'Galaxy' });
   const calls = (channel: BridgeChannel) => invoke.mock.calls.filter(([c]) => c === channel).map(([, p]) => p);
   return { user, rail, calls };
 }
 
-const roomsRegion = (rail: HTMLElement) => within(rail).findByRole('region', { name: /^(Rooms|الغرف)$/ });
+const roomsRegion = (rail: HTMLElement) => within(rail).findByRole('region', { name: 'Rooms' });
 const STARTER = SAMPLE_ROOMS[0] as (typeof SAMPLE_ROOMS)[number];
 
 describe('rooms in the rail', () => {
@@ -38,15 +36,15 @@ describe('rooms in the rail', () => {
   });
 
   it('New room creates one; the rail re-reads and says so', async () => {
-    const { rail, user, calls } = await renderShell({ locale: 'ar' });
+    const { rail, user, calls } = await renderShell({});
     const region = await roomsRegion(rail);
-    await user.click(await within(region).findByRole('button', { name: 'غرفة جديدة' }));
-    const dialog = screen.getByRole('dialog', { name: 'ارسم كوكبة جديدة' });
-    await user.keyboard('الفريق الصغير');
+    await user.click(await within(region).findByRole('button', { name: 'New room' }));
+    const dialog = screen.getByRole('dialog', { name: 'Draw a new constellation' });
+    await user.keyboard('Small team');
     await user.click(await within(dialog).findByRole('checkbox', { name: 'General' }));
-    await user.click(within(dialog).getByRole('button', { name: 'أنشئ الغرفة' }));
-    expect(await within(region).findByRole('button', { name: 'الفريق الصغير، غرفة: تعديل' })).toBeInTheDocument();
-    expect(within(region).getByRole('status')).toHaveTextContent('أضفنا «الفريق الصغير» كوكبةً جديدة في سمائك.');
+    await user.click(within(dialog).getByRole('button', { name: 'Create room' }));
+    expect(await within(region).findByRole('button', { name: en.roomRowLabel.replace('{name}', 'Small team') })).toBeInTheDocument();
+    expect(within(region).getByRole('status')).toHaveTextContent(en.roomCreated.replace('{name}', 'Small team'));
     expect(calls('room.list').length).toBeGreaterThanOrEqual(2);
   });
 
@@ -62,12 +60,12 @@ describe('rooms in the rail', () => {
     await waitFor(() => expect(calls('thread.create')).toEqual([{ title: 'Plan the launch', roomId: STARTER.id }]));
   });
 
-  it('the palette has New room, Edit <room> and New chat in <room>, findable in both languages', async () => {
+  it('the palette has New room, Edit <room> and New chat in <room>, findable by name', async () => {
     const { rail, user } = await renderShell();
     await within(await roomsRegion(rail)).findByRole('button', { name: `${STARTER.name}, room: edit` });
     fireEvent.keyDown(document.body, { key: 'k', code: 'KeyK', ctrlKey: true });
     const input = within(screen.getByRole('dialog')).getByRole('combobox');
-    await user.type(input, 'غرفة جديدة');
+    await user.type(input, 'New room');
     expect(within(screen.getByRole('listbox')).getAllByRole('option')[0]).toHaveTextContent('New room');
     await user.clear(input);
     await user.type(input, STARTER.name);

@@ -4,22 +4,18 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { ApprovalCard, KEY_GUARD_MS, type RiskClass } from '../src/approval/ApprovalCard';
-import ar from '../src/i18n/ar.json';
+import en from '../src/i18n/en.json';
 
 const COMMAND = 'Remove-Item -Recurse -Force "C:\\Users\\Ahmad\\Downloads\\old"';
 
 function renderCard(
   props: Partial<Parameters<typeof ApprovalCard>[0]> = {},
-  locale: Locale = 'ar',
 ) {
   const onApprove = vi.fn();
   const onDeny = vi.fn();
   const utils = render(
-    <I18nProvider locale={locale}>
-      <ApprovalCard tool="Bash" command={COMMAND} risk="shell" onApprove={onApprove} onDeny={onDeny} {...props} />
-    </I18nProvider>,
+    <ApprovalCard tool="Bash" command={COMMAND} risk="shell" onApprove={onApprove} onDeny={onDeny} {...props} />,
   );
   return { ...utils, onApprove, onDeny, user: userEvent.setup() };
 }
@@ -33,65 +29,56 @@ async function pressUnderFakeTimers(user: ReturnType<typeof userEvent.setup>, ke
 }
 
 describe('ApprovalCard (P1-F2a)', () => {
-  it('is a region named in Arabic that shows the tool, the risk class and the command', () => {
+  it('is a named region that shows the tool, the risk class and the command', () => {
     renderCard();
-    const card = screen.getByRole('region', { name: ar.approvalTitle });
-    expect(within(card).getByText('Bash')).toHaveAttribute('dir', 'ltr');
-    expect(within(card).getByText('يشغّل أمرًا على جهازك')).toHaveAttribute('data-risk', 'shell');
-    const block = within(card).getByRole('region', { name: 'الخطوة' });
+    const card = screen.getByRole('region', { name: en.approvalTitle });
+    expect(within(card).getByText('Bash')).toBeInTheDocument();
+    expect(within(card).getByText(en.riskShell)).toHaveAttribute('data-risk', 'shell');
+    const block = within(card).getByRole('region', { name: en.approvalCommand });
     expect(block.tagName).toBe('PRE');
-    expect(block).toHaveAttribute('dir', 'ltr');
     expect(block).toHaveTextContent(COMMAND);
   });
 
   it('keeps the command text exactly as given, with no bidi markup inside it', () => {
-    const command = 'echo "مرحبا world" > C:\\temp\\x.txt && del /q *.tmp';
+    const command = 'echo "hello world" > C:\\temp\\x.txt && del /q *.tmp';
     renderCard({ command });
-    const block = screen.getByRole('region', { name: 'الخطوة' });
+    const block = screen.getByRole('region', { name: en.approvalCommand });
     expect(block.textContent).toBe(command);
     expect(block.querySelector('bdi')).toBeNull();
   });
 
   it.each<[RiskClass, string]>([
-    ['shell', 'يشغّل أمرًا على جهازك'],
-    ['file_write', 'يكتب في ملف خارج المجلدات المسموحة'],
-    ['password', 'يكتب كلمة مرور'],
-    ['payment', 'يفتح صفحة دفع'],
-    ['app_launch', 'يفتح برنامجًا'],
-  ])('names the %s risk class in Arabic', (risk, label) => {
+    ['shell', en.riskShell],
+    ['file_write', en.riskFileWrite],
+    ['password', en.riskPassword],
+    ['payment', en.riskPayment],
+    ['app_launch', en.riskAppLaunch],
+  ])('names the %s risk class', (risk, label) => {
     renderCard({ risk });
     expect(screen.getByText(label)).toHaveAttribute('data-risk', risk);
   });
 
   it('labels the risk row with the reason it asks, not a bare "risk type"', () => {
     renderCard();
-    expect(screen.getByText('السبب').tagName).toBe('DT');
-    expect(screen.queryByText('نوع الخطر')).toBeNull();
+    expect(screen.getByText(en.approvalRisk).tagName).toBe('DT');
+    expect(screen.queryByText('Risk type')).toBeNull();
   });
 
-  it('gives the buttons Arabic screen-reader names', () => {
+  it('gives the buttons screen-reader names', () => {
     renderCard();
-    expect(screen.getByRole('button', { name: 'اسمح' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'ارفض' })).toBeInTheDocument();
-  });
-
-  it('uses English names in the English locale', () => {
-    renderCard({}, 'en');
-    expect(screen.getByRole('region', { name: 'The bot is asking for your approval' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Allow' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Deny' })).toBeInTheDocument();
-    expect(screen.getByText('Terminal command')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: en.approvalApprove })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: en.approvalDeny })).toBeInTheDocument();
   });
 
   it('puts focus on Deny when it appears', () => {
     renderCard();
-    expect(screen.getByRole('button', { name: 'ارفض' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: en.approvalDeny })).toHaveFocus();
   });
 
   it('does nothing on Enter, on either button', async () => {
     const { user, onApprove, onDeny } = renderCard();
     await user.keyboard('{Enter}');
-    screen.getByRole('button', { name: 'اسمح' }).focus();
+    screen.getByRole('button', { name: en.approvalApprove }).focus();
     await user.keyboard('{Enter}');
     expect(onApprove).not.toHaveBeenCalled();
     expect(onDeny).not.toHaveBeenCalled();
@@ -99,7 +86,7 @@ describe('ApprovalCard (P1-F2a)', () => {
 
   it('Deny fires onDeny once, even when pressed twice', async () => {
     const { user, onApprove, onDeny } = renderCard();
-    const deny = screen.getByRole('button', { name: 'ارفض' });
+    const deny = screen.getByRole('button', { name: en.approvalDeny });
     await user.click(deny);
     await user.click(deny);
     expect(onDeny).toHaveBeenCalledTimes(1);
@@ -108,12 +95,12 @@ describe('ApprovalCard (P1-F2a)', () => {
 
   it('Approve fires onApprove once, and Deny is ignored after a decision', async () => {
     const { user, onApprove, onDeny } = renderCard();
-    await user.click(screen.getByRole('button', { name: 'اسمح' }));
-    await user.click(screen.getByRole('button', { name: 'اسمح' }));
-    await user.click(screen.getByRole('button', { name: 'ارفض' }));
+    await user.click(screen.getByRole('button', { name: en.approvalApprove }));
+    await user.click(screen.getByRole('button', { name: en.approvalApprove }));
+    await user.click(screen.getByRole('button', { name: en.approvalDeny }));
     expect(onApprove).toHaveBeenCalledTimes(1);
     expect(onDeny).not.toHaveBeenCalled();
-    for (const name of ['اسمح', 'ارفض']) {
+    for (const name of [en.approvalApprove, en.approvalDeny]) {
       expect(screen.getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true');
     }
   });
@@ -133,13 +120,12 @@ describe('ApprovalCard (P1-F2a)', () => {
 
   it('shows no reason row when the tool has no known risk class', () => {
     renderCard({ risk: null });
-    expect(screen.queryByText('السبب')).toBeNull();
+    expect(screen.queryByText(en.approvalRisk)).toBeNull();
     expect(document.querySelector('.approval-risk')).toBeNull();
-    expect(screen.getByRole('button', { name: 'ارفض' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: en.approvalDeny })).toHaveFocus();
   });
 
-  it.each(['dark', 'light'])('matches the %s theme snapshot', (theme) => {
-    document.documentElement.setAttribute('data-theme', theme);
+  it('matches the snapshot', () => {
     const { container } = renderCard();
     // useId values depend on test order, so they are replaced before comparing.
     const card = container.firstElementChild?.cloneNode(true) as Element;
@@ -152,43 +138,38 @@ describe('ApprovalCard (P1-F2a)', () => {
 
 describe('ApprovalCard after a decision (P1-F2b)', () => {
   it.each([
-    ['denied', 'رفضت هذه الخطوة، فلم تُنفَّذ.'],
-    ['approved', 'سمحت بهذه الخطوة.'],
-    ['expired', ar.approvalExpired],
+    ['denied', en.approvalDenied],
+    ['approved', en.approvalApproved],
+    ['expired', en.approvalExpired],
   ] as const)('marks a %s card, says so, and locks both buttons', async (decision, text) => {
     const { user, onApprove, onDeny, container } = renderCard({ decision });
-    const card = screen.getByRole('region', { name: ar.approvalTitle });
+    const card = screen.getByRole('region', { name: en.approvalTitle });
     expect(card).toHaveAttribute('data-decision', decision);
     expect(within(card).getByText(text)).toBeInTheDocument();
-    for (const name of ['اسمح', 'ارفض']) {
+    for (const name of [en.approvalApprove, en.approvalDeny]) {
       expect(screen.getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true');
     }
     // A card that is already settled never pulls focus away from the prompt.
     expect(container.contains(document.activeElement)).toBe(false);
-    await user.click(screen.getByRole('button', { name: 'اسمح' }));
-    await user.click(screen.getByRole('button', { name: 'ارفض' }));
+    await user.click(screen.getByRole('button', { name: en.approvalApprove }));
+    await user.click(screen.getByRole('button', { name: en.approvalDeny }));
     expect(onApprove).not.toHaveBeenCalled();
     expect(onDeny).not.toHaveBeenCalled();
   });
 
-  it('uses English outcome copy in the English locale', () => {
-    renderCard({ decision: 'denied' }, 'en');
-    expect(screen.getByText("You denied this step, so it didn't run.")).toBeInTheDocument();
-  });
-
   it('locks both buttons while the decision is on its way, with no outcome shown yet', async () => {
     const { user, onApprove } = renderCard({ busy: true });
-    const card = screen.getByRole('region', { name: ar.approvalTitle });
+    const card = screen.getByRole('region', { name: en.approvalTitle });
     expect(card).not.toHaveAttribute('data-decision');
-    expect(screen.getByRole('button', { name: 'اسمح' })).toHaveAttribute('aria-disabled', 'true');
-    await user.click(screen.getByRole('button', { name: 'اسمح' }));
+    expect(screen.getByRole('button', { name: en.approvalApprove })).toHaveAttribute('aria-disabled', 'true');
+    await user.click(screen.getByRole('button', { name: en.approvalApprove }));
     expect(onApprove).not.toHaveBeenCalled();
   });
 
   it('leaves data-decision off while the card waits', () => {
     renderCard();
-    expect(screen.getByRole('region', { name: ar.approvalTitle })).not.toHaveAttribute('data-decision');
-    expect(screen.getByRole('button', { name: 'ارفض' })).not.toHaveAttribute('aria-disabled');
+    expect(screen.getByRole('region', { name: en.approvalTitle })).not.toHaveAttribute('data-decision');
+    expect(screen.getByRole('button', { name: en.approvalDeny })).not.toHaveAttribute('aria-disabled');
   });
 });
 
@@ -202,7 +183,7 @@ describe('ApprovalCard key guard (P1-F2b)', () => {
   const setup = () => {
     const utils = renderCard();
     const user = userEvent.setup({ delay: null, advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
-    const deny = screen.getByRole('button', { name: 'ارفض' });
+    const deny = screen.getByRole('button', { name: en.approvalDeny });
     return { ...utils, user, deny };
   };
 
@@ -255,7 +236,7 @@ describe('ApprovalCard key guard (P1-F2b)', () => {
   });
 });
 
-// jsdom does no layout, so the 360px and theme rules are checked on the CSS itself.
+// jsdom does no layout, so the 360px and colour rules are checked on the CSS itself.
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
 const css = read('src/styles/approval.css').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -291,8 +272,7 @@ describe('ApprovalCard layout at 360px', () => {
   });
 });
 
-describe('ApprovalCard colours in both themes', () => {
-  const theme = (name: string) => tokens.slice(tokens.indexOf(`[data-theme='${name}']`));
+describe('ApprovalCard colours', () => {
   const token = (block: string, name: string) => new RegExp(`--${name}:\\s*(#[0-9a-f]{6})`, 'i').exec(block)?.[1] ?? '';
   const luminance = (hex: string) => {
     const [r, g, b] = [1, 3, 5].map((i) => {
@@ -310,8 +290,8 @@ describe('ApprovalCard colours in both themes', () => {
     return [/(?:^|[\s;{])color:\s*var\(--([\w-]+)\)/.exec(r)?.[1], /background:\s*var\(--([\w-]+)\)/.exec(r)?.[1]];
   };
 
-  it.each(['dark', 'light'])('risk badge and command text pass 4.5:1 in %s', (name) => {
-    const block = theme(name);
+  it('risk badge and command text pass 4.5:1', () => {
+    const block = tokens.slice(tokens.indexOf(':root {'));
     for (const selector of ['.approval-risk', '.approval-command']) {
       const [fg, bg] = pair(selector);
       expect(fg && bg, selector).toBeTruthy();

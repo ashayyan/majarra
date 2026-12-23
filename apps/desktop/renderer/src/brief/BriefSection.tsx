@@ -95,7 +95,6 @@ export function BriefSection({ bridge, onShown }: { bridge: MajarraBridge; /** S
           id={ids.time}
           className="connections-input brief-time-input"
           type="time"
-          dir="ltr"
           value={settings.time}
           disabled={busy}
           aria-describedby={ids.hint}

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useLocale, useT } from '../i18n';
+import { useT } from '../i18n';
 import { fillTemplate } from '../galaxy/model';
 import { sortRows } from './csv';
 
@@ -20,7 +20,6 @@ interface CsvGridProps {
  */
 export function CsvGrid({ rows, header, onChange, label }: CsvGridProps) {
   const t = useT();
-  const locale = useLocale();
   const [at, setAt] = useState<{ r: number; c: number }>({ r: header ? 1 : 0, c: 0 });
   const width = Math.max(1, ...rows.map((r) => r.length));
   const shown = rows.slice(0, GRID_ROWS_SHOWN);
@@ -46,7 +45,7 @@ export function CsvGrid({ rows, header, onChange, label }: CsvGridProps) {
     onChange(rows.map((row) => row.filter((_, j) => j !== at.c)));
     setAt({ r: at.r, c: Math.max(0, Math.min(at.c, width - 2)) });
   };
-  const sort = (direction: 'asc' | 'desc') => onChange(sortRows(rows, at.c, direction, locale, header));
+  const sort = (direction: 'asc' | 'desc') => onChange(sortRows(rows, at.c, direction, header));
 
   const move = (r: number, c: number) => {
     const box = document.querySelector<HTMLInputElement>(`[data-grid-cell="${r}:${c}"]`);

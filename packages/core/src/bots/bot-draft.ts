@@ -43,7 +43,6 @@ export function capLevel(level: ApprovalLevel, cap: ApprovalLevel): ApprovalLeve
 
 /** The request for the small model: the person's words in, one JSON object out. */
 export function botDraftRequest(description: string): { prompt: string; instructions: string; maxOutputChars: number } {
-  const arabic = /[؀-ۿ]/.test(description);
   return {
     instructions: [
       'You draft a helper bot for a desktop app from the description the person wrote.',
@@ -54,8 +53,8 @@ export function botDraftRequest(description: string): { prompt: string; instruct
       `"engine": one of ${AVAILABLE_BOT_ENGINES.map((e) => `"${e}"`).join(', ')} ("claude" unless the description names another);`,
       '"approval": "ask_always" when its work touches money, people or anything hard to undo, otherwise "ask_risky";',
       `"budget": a daily budget in US dollars from 0 to ${BOT_BUDGET_MAX_USD}, or null when the description names none;`,
-      `"tone": one of ${BOT_TONES.map((t) => `"${t}"`).join(', ')}, or null.`,
-      arabic ? 'Write the name and role in Arabic.' : 'Write the name and role in the language of the description.',
+      '"tone": "brief" when the description asks for short answers, otherwise null.',
+      'Write the name and role in the language of the description.',
     ].join('\n'),
     prompt: `The person's description of the bot:\n"""\n${description}\n"""`,
     maxOutputChars: BOT_DRAFT_OUTPUT_MAX,
@@ -89,7 +88,7 @@ function avatarFor(name: string): (typeof BOT_AVATARS)[number] {
 /** The first sentence of the words, on one line: a description to start from. */
 function firstSentence(words: string): string {
   const line = words.replace(UNSAFE, ' ').replace(/\s+/g, ' ').trim();
-  const end = line.search(/[.!?؟。](\s|$)/u);
+  const end = line.search(/[.!?。](\s|$)/u);
   return (end < 0 ? line : line.slice(0, end + 1)).slice(0, BOT_ABOUT_MAX).trim();
 }
 

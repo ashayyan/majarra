@@ -1,15 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expectNoAxeViolations } from './axe';
 
-/** DESIGN.md F3: the language switch left the title bar; the palette (or Settings) switches it. */
-async function toEnglish(page: Page) {
-  await expect(page.getByRole('button', { name: 'أوقف كل البوتات' })).toBeVisible();
-  await page.keyboard.press('Control+KeyK');
-  await page.getByRole('combobox', { name: 'الأوامر' }).fill('English');
-  await page.keyboard.press('Enter');
-  await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
-}
-
 // P1-F3: the usage screen against the real renderer build, with the preload stubbed at the
 // window.majarra boundary (as palette.spec.ts does): 14 days from usage.daily, today's runs from
 // usage.runs for one bot thread, usage.today for the header.
@@ -125,51 +116,43 @@ test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
 });
 
-for (const theme of ['dark', 'light'] as const) {
-  for (const lang of ['ar', 'en'] as const) {
-    test(`usage ${theme} ${lang}: opens from the Today tile, bars, runs and the check legend`, async ({ page }, info) => {
-      await page.addInitScript((t) => localStorage.setItem('majarra.theme', t), theme);
-      await page.goto('/');
-      if (lang === 'en') await toEnglish(page);
-      const en = lang === 'en';
-      await page.getByRole('button', { name: en ? 'Open usage' : 'افتح الاستهلاك' }).click();
-      await expect(page.getByRole('heading', { level: 2, name: en ? 'Usage' : 'الاستهلاك' })).toBeFocused();
+test('usage: opens from the Today tile, bars, runs and the check legend', async ({ page }, info) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Open usage' }).click();
+  await expect(page.getByRole('heading', { level: 2, name: 'Usage' })).toBeFocused();
 
-      const chart = page.getByRole('figure');
-      await expect(chart.locator('.usage-bar-btn')).toHaveCount(14);
-      await expect(chart.locator('.usage-bar-btn[aria-pressed="true"]')).toHaveCount(1);
-      // Jersey 10 at 36 px for the main number, never below 24 px.
-      const sizes = await page.locator('.usage .num-pixel').evaluateAll((els) => els.map((e) => getComputedStyle(e).fontSize));
-      expect(sizes[0]).toBe('36px');
-      for (const s of sizes) expect(Number.parseFloat(s)).toBeGreaterThanOrEqual(24);
+  const chart = page.getByRole('figure');
+  await expect(chart.locator('.usage-bar-btn')).toHaveCount(14);
+  await expect(chart.locator('.usage-bar-btn[aria-pressed="true"]')).toHaveCount(1);
+  // Jersey 10 at 36 px for the main number, never below 24 px.
+  const sizes = await page.locator('.usage .num-pixel').evaluateAll((els) => els.map((e) => getComputedStyle(e).fontSize));
+  expect(sizes[0]).toBe('36px');
+  for (const s of sizes) expect(Number.parseFloat(s)).toBeGreaterThanOrEqual(24);
 
-      const table = page.locator('.usage-table--runs');
-      await expect(table.locator('tbody tr')).toHaveCount(3);
-      await expect(table.getByText(BOT.name).first()).toBeVisible();
-      await expect(table.locator('.usage-check')).toHaveText(en ? ['OTel only', 'Mismatch', 'Match'] : ['OTel فقط', 'غير متطابق', 'متطابق']);
-      // Every column fits at 1280: no sideways scroll in the table or the window.
-      expect(await sideways(page)).toBeLessThanOrEqual(0);
-      expect(await sideways(page)).toBeLessThanOrEqual(0);
-      // The run panel steps aside while the screen is open.
-      await expect(page.locator('.run-slot')).toBeHidden();
+  const table = page.locator('.usage-table--runs');
+  await expect(table.locator('tbody tr')).toHaveCount(3);
+  await expect(table.getByText(BOT.name).first()).toBeVisible();
+  await expect(table.locator('.usage-check')).toHaveText(['OTel only', 'Mismatch', 'Match']);
+  // Every column fits at 1280: no sideways scroll in the table.
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+  // The run panel steps aside while the screen is open.
+  await expect(page.locator('.run-slot')).toBeHidden();
 
-      await page.screenshot({ path: info.outputPath(`usage-${theme}-${lang}-1280.png`) });
-      await page.setViewportSize({ width: 1024, height: 768 });
-      expect(await sideways(page)).toBeLessThanOrEqual(0);
-      await page.screenshot({ path: info.outputPath(`usage-${theme}-${lang}-1024.png`) });
-    });
-  }
-}
+  await page.screenshot({ path: info.outputPath('usage-1280.png') });
+  await page.setViewportSize({ width: 1024, height: 768 });
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: info.outputPath('usage-1024.png') });
+});
 
 test('keyboard: Tab reaches a day, its numbers show, Enter picks it, Esc goes back to the chat', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'افتح الاستهلاك' }).click();
+  await page.getByRole('button', { name: 'Open usage' }).click();
   const bars = page.locator('.usage-bar-btn');
   await expect(bars).toHaveCount(14);
   const first = bars.first();
   // From the title, Tab walks the header (back, Hijri dates), the over-time switches and the two
   // metric buttons before it reaches the first day; count the stops rather than hard-code them.
-  await expect(page.getByRole('heading', { level: 2, name: 'الاستهلاك' })).toBeFocused();
+  await expect(page.getByRole('heading', { level: 2, name: 'Usage' })).toBeFocused();
   for (let i = 0; i < 40 && !(await first.evaluate((el) => el === document.activeElement)); i += 1) {
     await page.keyboard.press('Tab');
   }
@@ -180,22 +163,22 @@ test('keyboard: Tab reaches a day, its numbers show, Enter picks it, Esc goes ba
   await expect(first).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Escape');
   await expect(page.locator('.usage')).toHaveCount(0);
-  await expect(page.getByRole('textbox', { name: 'رسالتك' })).toBeFocused();
+  await expect(page.getByRole('textbox', { name: 'Your message' })).toBeFocused();
 });
 
-test('Ctrl+K finds the usage screen in English while the UI is Arabic', async ({ page }) => {
+test('Ctrl+K finds the usage screen', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'افتح الاستهلاك' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open usage' })).toBeVisible();
   await page.keyboard.press('Control+KeyK');
-  await page.getByRole('combobox', { name: /^(الأوامر|Commands)$/ }).fill('usage');
+  await page.getByRole('combobox', { name: 'Commands' }).fill('usage');
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { level: 2, name: 'الاستهلاك' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Usage' })).toBeVisible();
 });
 
 test('reduced motion: the bars stand still', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
-  await page.getByRole('button', { name: 'افتح الاستهلاك' }).click();
+  await page.getByRole('button', { name: 'Open usage' }).click();
   const names = await page.locator('.usage-bar').evaluateAll((els) => els.map((e) => getComputedStyle(e).animationName));
   expect(names.length).toBeGreaterThan(0);
   for (const n of names) expect(n).toBe('none');
@@ -204,24 +187,24 @@ test('reduced motion: the bars stand still', async ({ page }) => {
 // UX-9 (DESIGN.md §4): the wide rail ends with Usage, Trophies, Connected apps and Settings; the open one is marked.
 test('the rail foot opens Usage and Settings and marks the open one', async ({ page }) => {
   await page.goto('/');
-  const places = page.getByRole('list', { name: 'الاستهلاك والجوائز والتطبيقات والإعدادات' });
-  await expect(places.getByRole('button')).toHaveText(['الاستهلاك', 'الجوائز', 'التطبيقات المتصلة', 'الإعدادات']);
-  await places.getByRole('button', { name: 'الاستهلاك' }).click();
-  await expect(page.getByRole('heading', { level: 2, name: 'الاستهلاك' })).toBeVisible();
-  await expect(places.getByRole('button', { name: 'الاستهلاك' })).toHaveAttribute('aria-current', 'page');
-  await places.getByRole('button', { name: 'الإعدادات' }).click();
-  await expect(page.getByRole('heading', { level: 2, name: 'الإعدادات' })).toBeVisible();
-  await expect(places.getByRole('button', { name: 'الإعدادات' })).toHaveAttribute('aria-current', 'page');
+  const places = page.getByRole('list', { name: 'Usage, trophies, apps and settings' });
+  await expect(places.getByRole('button')).toHaveText(['Usage', 'Trophies', 'Connected apps', 'Settings']);
+  await places.getByRole('button', { name: 'Usage' }).click();
+  await expect(page.getByRole('heading', { level: 2, name: 'Usage' })).toBeVisible();
+  await expect(places.getByRole('button', { name: 'Usage' })).toHaveAttribute('aria-current', 'page');
+  await places.getByRole('button', { name: 'Settings' }).click();
+  await expect(page.getByRole('heading', { level: 2, name: 'Settings' })).toBeVisible();
+  await expect(places.getByRole('button', { name: 'Settings' })).toHaveAttribute('aria-current', 'page');
   expect(await overflow(page)).toBeLessThanOrEqual(0);
 });
 
 // UX-14 (DESIGN.md §7): axe on Home, Usage, both Trophies tabs, every Settings tab and every Connected apps tab.
 test('axe: Home, Usage, Settings and Connected apps have no WCAG A or AA violations', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'أوقف كل البوتات' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Stop all bots' })).toBeVisible();
   await expectNoAxeViolations(page, 'home');
-  const places = page.getByRole('list', { name: 'الاستهلاك والجوائز والتطبيقات والإعدادات' });
-  for (const name of ['الاستهلاك', 'الجوائز', 'الإعدادات', 'التطبيقات المتصلة']) {
+  const places = page.getByRole('list', { name: 'Usage, trophies, apps and settings' });
+  for (const name of ['Usage', 'Trophies', 'Settings', 'Connected apps']) {
     await places.getByRole('button', { name }).click();
     await expect(page.getByRole('heading', { level: 2, name })).toBeVisible();
     const tabs = page.locator('main [role="tablist"] [role="tab"]');

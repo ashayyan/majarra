@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../src/App';
-import { LocaleRoot, type Locale } from '../src/i18n';
 import { createMockBridge, SAMPLE_BOTS, SAMPLE_ROOMS, type MockBridgeOptions } from '../src/mockBridge';
 import type { BridgeChannel, MajarraBridge } from '../src/bridge';
 import { roleLine } from '../src/onboarding/roleLine';
@@ -11,15 +10,13 @@ import { roleLine } from '../src/onboarding/roleLine';
 
 const FRESH = { done: false, step: 'meet' } as const;
 
-async function renderApp(options: MockBridgeOptions = {}, locale: Locale = 'en') {
-  const mock = createMockBridge({ onboarding: FRESH, ...options, locale });
+async function renderApp(options: MockBridgeOptions = {}) {
+  const mock = createMockBridge({ onboarding: FRESH, ...options });
   const invoke = vi.fn((channel: BridgeChannel, payload: unknown) => mock.invoke(channel, payload as never));
   const bridge: MajarraBridge = { ...mock, invoke: invoke as MajarraBridge['invoke'] };
   const user = userEvent.setup();
   render(
-    <LocaleRoot initialLocale={locale} bridge={bridge}>
-      <App bridge={bridge} />
-    </LocaleRoot>,
+    <App bridge={bridge} />,
   );
   return { user, mock, invoke };
 }
@@ -27,14 +24,13 @@ async function renderApp(options: MockBridgeOptions = {}, locale: Locale = 'en')
 const welcome = (name = 'Welcome to Majarra') => screen.findByRole('dialog', { name });
 
 describe('P5-F2 onboarding: shown once, resumable, skippable', () => {
-  it('opens on a fresh profile at step 1 with the heading focused, the progress and the language switch', async () => {
+  it('opens on a fresh profile at step 1 with the heading focused, and the progress', async () => {
     await renderApp();
     const dialog = await welcome();
     expect(dialog).toHaveAttribute('aria-modal', 'true');
     const heading = within(dialog).getByRole('heading', { level: 2, name: 'Suhail will guide you' });
     await waitFor(() => expect(heading).toHaveFocus());
     expect(within(dialog).getByText('Step 1 of 4')).toBeInTheDocument();
-    expect(within(dialog).getByRole('group', { name: 'Language' })).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Skip the welcome' })).toBeInTheDocument();
   });
 
@@ -171,35 +167,10 @@ describe('P5-F2 onboarding: the steps', () => {
   });
 });
 
-describe('P5-F2 onboarding in Arabic', () => {
-  it('speaks Arabic, right to left, and the language switch changes it in place', async () => {
-    const { user } = await renderApp({}, 'ar');
-    const dialog = await welcome('أهلًا بك في مجرة');
-    expect(document.documentElement).toHaveAttribute('dir', 'rtl');
-    expect(within(dialog).getByText('الخطوة 1 من 4')).toBeInTheDocument();
-    expect(within(dialog).getByRole('heading', { level: 2, name: 'سهيل يدلّك على الطريق' })).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: 'English' }));
-    expect(await welcome()).toBeInTheDocument();
-    expect(document.documentElement).toHaveAttribute('dir', 'ltr');
-  });
-
-  it('opens from the palette by its Arabic words too', async () => {
-    const { user } = await renderApp({ onboarding: { done: true, step: 'meet' } }, 'ar');
-    await screen.findByRole('navigation', { name: 'المجرة' });
-    fireEvent.keyDown(document.body, { key: 'k', code: 'KeyK', ctrlKey: true });
-    await user.keyboard('الترحيب');
-    await user.keyboard('{Enter}');
-    expect(await welcome('أهلًا بك في مجرة')).toBeInTheDocument();
-  });
-});
-
 describe('roleLine', () => {
   it('takes the sentence after "You are X." as the one-line role', () => {
     expect(roleLine('You are Researcher. Find, check and summarise information. Prefer primary sources.')).toBe(
       'Find, check and summarise information.',
-    );
-    expect(roleLine('أنت «الباحث». ابحث عن المعلومات وتحقّق منها ولخّصها. فضّل المصادر الأصلية.')).toBe(
-      'ابحث عن المعلومات وتحقّق منها ولخّصها.',
     );
   });
 

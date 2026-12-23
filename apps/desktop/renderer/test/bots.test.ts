@@ -67,7 +67,7 @@ describe('mock bot.* (P2-B1)', () => {
     expect(SAMPLE_BOTS.map((b) => [b.id, b.name, b.avatar])).toEqual(
       SAMPLE_GALAXY.bots.map((b) => [b.id, b.name, b.color]),
     );
-    expect(SAMPLE_BOTS.map((b) => b.name)).toEqual(['General', 'الباحث', 'Computer operator']);
+    expect(SAMPLE_BOTS.map((b) => b.name)).toEqual(['General', 'Researcher', 'Computer operator']);
   });
 
   it('create, get, update and delete like main, with its error codes', async () => {

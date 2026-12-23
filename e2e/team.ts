@@ -6,35 +6,31 @@ import { DatabaseSync } from 'node:sqlite';
 import type { LaunchedApp } from './launch-app.js';
 
 // Shared by the Phase 2 specs (P2-Q1: team.spec.ts, budget.spec.ts): the starter team as main seeds
-// it (P2-B6, packages/core/src/store/starter-team.ts), the renderer's own strings in either UI
-// language, and a read of what the runs left in the profile's database.
-
-export type Locale = 'ar' | 'en';
+// it (P2-B6, packages/core/src/store/starter-team.ts), the renderer's own strings, and a read of what the runs left in the profile's database.
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const i18nDir = path.resolve(here, '..', 'apps', 'desktop', 'renderer', 'src', 'i18n');
-const catalogs: Partial<Record<Locale, Record<string, string>>> = {};
+const catalog = JSON.parse(
+  readFileSync(path.resolve(here, '..', 'apps', 'desktop', 'renderer', 'src', 'i18n', 'en.json'), 'utf8'),
+) as Record<string, string>;
 
-/** A string the person sees, from apps/desktop/renderer/src/i18n/<locale>.json, filled like fillTemplate. */
-export function say(locale: Locale, key: string, values: Readonly<Record<string, string>> = {}): string {
-  const catalog = (catalogs[locale] ??= JSON.parse(readFileSync(path.join(i18nDir, `${locale}.json`), 'utf8')) as Record<
-    string,
-    string
-  >);
+/** A string the person sees, from apps/desktop/renderer/src/i18n/en.json, filled like fillTemplate. */
+export function say(key: string, values: Readonly<Record<string, string>> = {}): string {
   const template = catalog[key];
-  if (template === undefined) throw new Error(`no ${locale} string ${key}`);
+  if (template === undefined) throw new Error(`no string ${key}`);
   return template.replace(/\{(\w+)\}/g, (whole, name: string) => values[name] ?? whole);
 }
 
-/** The starter team's names in the UI language it was seeded in; General leads the room. */
+/** The starter team's names, as main seeds them; General leads the room. */
 export const STARTER = {
-  ar: { general: 'المساعد', researcher: 'الباحث', operator: 'مشغّل الحاسوب', room: 'فريق البداية' },
-  en: { general: 'General', researcher: 'Researcher', operator: 'Computer operator', room: 'Starter team' },
-} as const satisfies Record<Locale, Record<string, string>>;
+  general: 'General',
+  researcher: 'Researcher',
+  operator: 'Computer operator',
+  room: 'Starter team',
+} as const;
 
 /** One turn of the E2E FakeEngine `costed` script (packages/core/src/engines/fake-engine.ts). */
 export const COSTED_TURN_USD = 0.02;
-export const COSTED_REPLY = 'تمّت المهمة، وهذه كلفتها.';
+export const COSTED_REPLY = 'The task is done, and this is its cost.';
 
 const DB_FILE_NAME = 'majarra.db';
 
@@ -47,8 +43,8 @@ export async function useWideLayout(page: Page): Promise<void> {
   await page.setViewportSize({ width: 1280, height: 800 });
 }
 
-export const rail = (page: Page, locale: Locale, region: 'roomsNav' | 'botsNav'): Locator =>
-  page.getByRole('navigation').getByRole('region', { name: say(locale, region) });
+export const rail = (page: Page, region: 'roomsNav' | 'botsNav'): Locator =>
+  page.getByRole('navigation').getByRole('region', { name: say(region) });
 
 export const chat = (page: Page): Locator => page.getByRole('main');
 export const runLine = (page: Page): Locator => chat(page).locator('.run-line-text');
@@ -59,8 +55,8 @@ export const replies = (page: Page): Locator => chat(page).locator('.chat-log .c
  * Type "@", narrow the room's member list with the first letters of `name`, and insert it with
  * Enter, the way a person picks a member (P2-F2 autocomplete).
  */
-export async function mention(page: Page, locale: Locale, name: string): Promise<void> {
-  const list = chat(page).getByRole('listbox', { name: say(locale, 'roomMentionList') });
+export async function mention(page: Page, name: string): Promise<void> {
+  const list = chat(page).getByRole('listbox', { name: say('roomMentionList') });
   await page.keyboard.type('@');
   await expect(list).toBeVisible();
   await page.keyboard.type(name.slice(0, 3));

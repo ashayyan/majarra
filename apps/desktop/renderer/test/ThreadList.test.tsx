@@ -1,17 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { I18nProvider } from '../src/i18n';
 import { BRIDGE_CHANNELS, type MajarraBridge } from '../src/bridge';
 import { createMockBridge, SAMPLE_THREADS } from '../src/mockBridge';
 import { ThreadList } from '../src/ThreadList';
-import ar from '../src/i18n/ar.json';
+import en from '../src/i18n/en.json';
 
 const renderList = (bridge: MajarraBridge | null) =>
   render(
-    <I18nProvider locale="ar">
-      <ThreadList bridge={bridge} />
-    </I18nProvider>,
+    <ThreadList bridge={bridge} />,
   );
 
 function deferredBridge() {
@@ -31,24 +28,24 @@ function deferredBridge() {
 describe('ThreadList', () => {
   it('is a labelled region', async () => {
     renderList(createMockBridge());
-    expect(screen.getByRole('region', { name: 'المحادثات' })).toBeInTheDocument();
-    await screen.findByText(ar.threadsEmpty);
+    expect(screen.getByRole('region', { name: 'Conversations' })).toBeInTheDocument();
+    await screen.findByText(en.threadsEmpty);
   });
 
   it('shows a busy loading state while thread.list is pending', async () => {
     const { bridge, resolve } = deferredBridge();
     renderList(bridge);
-    const region = screen.getByRole('region', { name: 'المحادثات' });
+    const region = screen.getByRole('region', { name: 'Conversations' });
     expect(region).toHaveAttribute('aria-busy', 'true');
-    expect(within(region).getByRole('status')).toHaveTextContent(ar.threadsLoading);
+    expect(within(region).getByRole('status')).toHaveTextContent(en.threadsLoading);
     resolve({ ok: true, data: [] });
-    await screen.findByText(ar.threadsEmpty);
+    await screen.findByText(en.threadsEmpty);
     expect(region).toHaveAttribute('aria-busy', 'false');
   });
 
   it('lists threads newest first, each with its update time', async () => {
     renderList(createMockBridge({ threads: SAMPLE_THREADS }));
-    const list = await screen.findByRole('list', { name: 'المحادثات' });
+    const list = await screen.findByRole('list', { name: 'Conversations' });
     const items = within(list).getAllByRole('listitem');
     expect(items).toHaveLength(SAMPLE_THREADS.length);
     const [newest] = [...SAMPLE_THREADS].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -57,12 +54,11 @@ describe('ThreadList', () => {
     expect(first?.querySelector('time')).toHaveAttribute('datetime', newest?.updatedAt ?? 'missing');
   });
 
-  it('lets each title pick its own direction inside <bdi>, while the row keeps the Arabic start edge', async () => {
+  it('lets each title pick its own direction inside <bdi>, while the row sets none', async () => {
     renderList(createMockBridge({ threads: SAMPLE_THREADS }));
-    const list = await screen.findByRole('list', { name: 'المحادثات' });
+    const list = await screen.findByRole('list', { name: 'Conversations' });
     for (const title of within(list).getAllByTestId('thread-title')) {
-      // No dir on the row: it inherits rtl, so English titles align right like the Arabic ones
-      // (QA screenshot review on #9). <bdi> still isolates the title's own direction.
+      // <bdi> isolates the title's own direction; the row keeps the app's.
       expect(title).not.toHaveAttribute('dir');
       expect(title.querySelector('bdi')).toHaveTextContent(title.textContent ?? '');
     }
@@ -70,7 +66,7 @@ describe('ThreadList', () => {
 
   it('shows the empty state when there are no threads', async () => {
     renderList(createMockBridge({ threads: [] }));
-    expect(await screen.findByText(ar.threadsEmpty)).toBeInTheDocument();
+    expect(await screen.findByText(en.threadsEmpty)).toBeInTheDocument();
     expect(screen.queryByRole('list')).not.toBeInTheDocument();
   });
 
@@ -82,17 +78,17 @@ describe('ThreadList', () => {
       .mockResolvedValueOnce({ ok: true, data: SAMPLE_THREADS });
     renderList({ channels: BRIDGE_CHANNELS, invoke });
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent(ar.threadsError);
-    await user.click(within(alert).getByRole('button', { name: ar.retry }));
-    expect(await screen.findByRole('list', { name: 'المحادثات' })).toBeInTheDocument();
+    expect(alert).toHaveTextContent(en.threadsError);
+    await user.click(within(alert).getByRole('button', { name: en.retry }));
+    expect(await screen.findByRole('list', { name: 'Conversations' })).toBeInTheDocument();
     expect(invoke).toHaveBeenCalledTimes(2);
   });
 
   it('explains when the app bridge is missing, with no retry', () => {
     renderList(null);
-    const note = screen.getByText(ar.threadsUnavailable);
+    const note = screen.getByText(en.threadsUnavailable);
     expect(note).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: ar.retry })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: en.retry })).not.toBeInTheDocument();
   });
 });
 
@@ -102,9 +98,9 @@ describe('ThreadList review fixes', () => {
       .fn<MajarraBridge['invoke']>()
       .mockResolvedValue({ ok: false, error: { code: 'NOT_IMPLEMENTED', message: 'x' } });
     renderList({ channels: BRIDGE_CHANNELS, invoke });
-    expect(await screen.findByText(ar.threadsNotReady)).toBeInTheDocument();
+    expect(await screen.findByText(en.threadsNotReady)).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: ar.retry })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: en.retry })).not.toBeInTheDocument();
   });
 
 });
@@ -135,15 +131,13 @@ describe('helpers under the chat that asked (P8-B5)', () => {
     const onSelect = vi.fn();
     const onLoaded = vi.fn();
     render(
-      <I18nProvider locale="ar">
-        <ThreadList bridge={answering(threads)} onSelect={onSelect} onLoaded={onLoaded} />
-      </I18nProvider>,
+      <ThreadList bridge={answering(threads)} onSelect={onSelect} onLoaded={onLoaded} />,
     );
-    const helpers = await screen.findByRole('list', { name: ar.threadHelpers });
+    const helpers = await screen.findByRole('list', { name: en.threadHelpers });
     const rows = within(helpers).getAllByRole('button');
     expect(rows.map((r) => r.textContent)).toEqual([
-      expect.stringContaining(`${ar.threadHelper}: Research (for Launch plan)`),
-      expect.stringContaining(`${ar.threadHelper}: Copy (for Launch plan)`),
+      expect.stringContaining(`${en.threadHelper}: Research (for Launch plan)`),
+      expect.stringContaining(`${en.threadHelper}: Copy (for Launch plan)`),
     ]);
     // The helpers' list sits inside the asking chat's row.
     expect(helpers.closest('li')).toHaveTextContent('Launch plan');
@@ -160,6 +154,6 @@ describe('helpers under the chat that asked (P8-B5)', () => {
 
   it('refuses a thread list whose parent is not text', async () => {
     renderList(answering([{ id: 'x', title: 't', createdAt: at(0), updatedAt: at(0), parentThreadId: 7 }]));
-    expect(await screen.findByText(ar.threadsError)).toBeInTheDocument();
+    expect(await screen.findByText(en.threadsError)).toBeInTheDocument();
   });
 });

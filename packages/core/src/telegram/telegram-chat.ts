@@ -1,4 +1,4 @@
-import { telegramAnswerText, type TelegramChat, type TelegramWords } from './telegram-bridge.js';
+import { telegramAnswerText, type TelegramChat } from './telegram-bridge.js';
 
 /**
  * Where a Telegram message goes (P8-B6): a new or continued Majarra chat with no bot, one bot, or
@@ -22,7 +22,6 @@ export interface TelegramChatOptions {
     readonly done: Promise<unknown>;
   };
   readonly botName: (botId: string) => string | null;
-  readonly words: () => TelegramWords;
   readonly title: (text: string) => string;
 }
 
@@ -35,7 +34,7 @@ export function telegramChat(options: TelegramChatOptions): TelegramChat {
       const replies = options.threads.repliesAfter(threadId, started.message.id);
       if (replies.length === 0) return null;
       const named = replies.map((r) => ({ name: room && r.botId !== null ? options.botName(r.botId) : null, text: r.text }));
-      return telegramAnswerText(named, options.words());
+      return telegramAnswerText(named);
     });
     return { answer };
   };

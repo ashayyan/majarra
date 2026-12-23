@@ -9,30 +9,27 @@ const shell = read('../src/styles/shell.css');
 const html = read('../index.html');
 const fonts = read('../src/fonts.ts');
 
-describe('brand and RTL rules (STYLE.md §1–§3)', () => {
-  it('index.html is Arabic and right to left', () => {
-    expect(html).toMatch(/<html[^>]*lang="ar"/);
-    expect(html).toMatch(/<html[^>]*dir="rtl"/);
+describe('brand and layout rules (STYLE.md §1–§3)', () => {
+  it('index.html is English and left to right', () => {
+    expect(html).toMatch(/<html[^>]*lang="en"/);
+    expect(html).toMatch(/<html[^>]*dir="ltr"/);
   });
 
   it('uses the four brand fonts, bundled locally, never from a CDN', () => {
-    for (const family of ['IBM Plex Sans Arabic', 'Readex Pro', 'Pixelify Sans', 'Jersey 10']) {
+    for (const family of ['IBM Plex Sans', 'Readex Pro', 'Pixelify Sans', 'Jersey 10']) {
       expect(tokens).toContain(family);
     }
     for (const src of [html, tokens, app, fonts]) {
       expect(src).not.toMatch(/fonts\.(googleapis|gstatic)\.com|cdn\./);
     }
-    expect(fonts).toContain('@fontsource/ibm-plex-sans-arabic');
+    expect(fonts).toContain('@fontsource/ibm-plex-sans/');
     expect(fonts).toContain('@fontsource/jersey-10');
   });
 
-  it('defines both themes with the STYLE.md v2 palette', () => {
-    expect(tokens).toMatch(/\[data-theme='dark'\][^}]*--night:\s*#0D0E14/i);
-    expect(tokens).toMatch(/\[data-theme='light'\][^}]*--night:\s*#F8F5EE/i);
-    expect(tokens).toMatch(/\[data-theme='dark'\][^}]*--control:\s*#70758A/i);
-    expect(tokens).toMatch(/\[data-theme='light'\][^}]*--control:\s*#7A756B/i);
+  it('defines the dark STYLE.md v2 palette on :root', () => {
+    expect(tokens).toMatch(/:root\s*\{[^}]*--night:\s*#0D0E14/i);
+    expect(tokens).toMatch(/:root\s*\{[^}]*--control:\s*#70758A/i);
     expect(tokens).toMatch(/--gold:\s*#E8B04B/i);
-    expect(tokens).toMatch(/--gold:\s*#8A5A00/i);
   });
 
   it('uses only logical properties for direction-sensitive layout', () => {
@@ -71,11 +68,11 @@ describe('review fixes from QA screenshots on #9', () => {
     const at = app.indexOf(selector + ' {');
     return at < 0 ? '' : app.slice(at, app.indexOf('}', at));
   };
-  it('KPI label is at least 14px, readable in Arabic', () => {
+  it('KPI label is at least 14px, readable', () => {
     const size = Number(/font-size:\s*(\d+)px/.exec(rule('.kpi-label'))?.[1] ?? 0);
     expect(size).toBeGreaterThanOrEqual(14);
   });
-  it('theme toggle looks different when it is on', () => {
+  it('a pressed toggle looks different when it is on', () => {
     expect(rule(".btn[aria-pressed='true']")).toMatch(/box-shadow:[^;]*var\(--gold\)/);
   });
 });

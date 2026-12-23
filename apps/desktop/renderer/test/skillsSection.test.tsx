@@ -1,21 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { SkillsSection } from '../src/skills/SkillsSection';
 import { readSkill } from '../src/skills/api';
 import { createMockBridge } from '../src/mockBridge';
 import type { BridgeChannel, MajarraBridge } from '../src/bridge';
 
-function setup(botId: string | null = null, locale: Locale = 'en') {
+function setup(botId: string | null = null) {
   const mock = createMockBridge({});
   const invoke = vi.fn((channel: BridgeChannel, payload: unknown) => mock.invoke(channel, payload as never));
   const bridge: MajarraBridge = { channels: mock.channels, invoke: invoke as MajarraBridge['invoke'] };
   const user = userEvent.setup();
   render(
-    <I18nProvider locale={locale}>
-      <SkillsSection bridge={bridge} botId={botId} />
-    </I18nProvider>,
+    <SkillsSection bridge={bridge} botId={botId} />,
   );
   return { user, invoke };
 }
@@ -34,7 +31,7 @@ describe('P12-S3 skills: written instructions become a skill only when saved', (
     await user.click(screen.getByRole('button', { name: 'Save skill' }));
     expect(await screen.findByText('Saved the skill weekly-expense-report.')).toBeInTheDocument();
     const list = await screen.findByRole('list', { name: 'Skills' });
-    expect(within(list).getByText('weekly-expense-report')).toHaveAttribute('dir', 'ltr');
+    expect(within(list).getByText('weekly-expense-report')).toBeInTheDocument();
     expect(within(list).getByText('Version 1 · used 0 times')).toBeInTheDocument();
   });
 
@@ -65,9 +62,9 @@ describe('P12-S3 skills: written instructions become a skill only when saved', (
     expect(await screen.findByText('Removed the skill greet.')).toBeInTheDocument();
   });
 
-  it('shows Arabic words and nothing at all without the channel', async () => {
-    setup(null, 'ar');
-    expect(await screen.findByText('المهارات')).toBeInTheDocument();
+  it('shows its heading and nothing else without the channel', async () => {
+    setup(null);
+    expect(await screen.findByText('Skills')).toBeInTheDocument();
   });
 
   it('reads only well-formed skills from main', () => {

@@ -106,7 +106,7 @@ export function ToolRow({ name, input, status, target: storedTarget, storedId, d
       text !== null ? (
         <>
           <p className="tool-detail-label">{t('toolInput')}</p>
-          <pre dir="ltr" tabIndex={0} translate="no">
+          <pre tabIndex={0} translate="no">
             <code>{text}</code>
           </pre>
         </>

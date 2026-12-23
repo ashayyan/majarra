@@ -28,18 +28,12 @@ export interface LaunchedApp {
   close(): Promise<void>;
 }
 
-/** Main's settings file in the profile (apps/desktop/main/src/locale.ts). */
+/** Main's settings file in the profile (apps/desktop/main/src/settings-file.ts). */
 export const SETTINGS_FILE_NAME = 'settings.json';
 
 export interface LaunchOptions {
   /** FakeEngine script every run plays (E2E builds only). Never inherited from the shell. */
   readonly fakeScript?: string;
-  /**
-   * UI language saved in the profile before launch (D21). Default 'ar', so specs do not depend
-   * on the runner's Windows language. 'system' saves nothing: a true first run, where main
-   * follows app.getPreferredSystemLanguages().
-   */
-  readonly locale?: 'ar' | 'en' | 'system';
   /**
    * First-run welcome (P5-F2). Default 'done': the profile says it was finished, so specs and the
    * visual baselines open on the shell. 'fresh' saves no onboarding state, as on a new install.
@@ -94,9 +88,7 @@ export async function launchApp(options: LaunchOptions = {}): Promise<LaunchedAp
 
   const ownProfile = options.profileDir === undefined;
   const profileDir = options.profileDir ?? mkdtempSync(path.join(os.tmpdir(), 'majarra-e2e-'));
-  const locale = options.locale ?? 'ar';
   const settings: Record<string, unknown> = {};
-  if (locale !== 'system') settings.locale = locale;
   if ((options.onboarding ?? 'done') === 'done') settings.onboarding = { done: true, step: 'meet' };
   Object.assign(settings, options.settings);
   if (Object.keys(settings).length > 0) writeFileSync(path.join(profileDir, SETTINGS_FILE_NAME), JSON.stringify(settings));

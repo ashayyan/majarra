@@ -1,20 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { I18nProvider } from '../src/i18n';
 import { Message } from '../src/messages/Message';
 import { MessageToolsContext, type MessageTools } from '../src/messages/messageTools';
 import { filePathHref, parseMarkdown } from '../src/messages/markdown';
 import { VIZ_FRAME_SANDBOX } from '../src/viz/HtmlVisual';
-import ar from '../src/i18n/ar.json';
+import en from '../src/i18n/en.json';
 
 function show(text: string, tools: MessageTools = {}) {
   render(
-    <I18nProvider locale="ar">
-      <MessageToolsContext.Provider value={tools}>
+    <MessageToolsContext.Provider value={tools}>
         <Message role="assistant" text={text} />
-      </MessageToolsContext.Provider>
-    </I18nProvider>,
+      </MessageToolsContext.Provider>,
   );
   return userEvent.setup();
 }
@@ -53,7 +50,7 @@ describe('charts and dashboards in a reply', () => {
     expect(screen.getByText('Visits')).toBeInTheDocument();
     const lines = () => document.querySelectorAll('.viz-svg path[fill="none"]').length;
     expect(lines()).toBe(2);
-    const legend = screen.getByRole('group', { name: ar.vizLegend });
+    const legend = screen.getByRole('group', { name: en.vizLegend });
     const app = within(legend).getByRole('button', { name: 'App' });
     expect(app).toHaveAttribute('aria-pressed', 'true');
     await user.click(app);
@@ -73,8 +70,8 @@ describe('charts and dashboards in a reply', () => {
 
   it('a spec that does not read shows a plain line and its text, and the reply goes on', () => {
     show(`Here:\n\n${fence('majarra-chart', '{"type": "line", oops')}\n\nDone.`);
-    expect(screen.getByRole('note')).toHaveTextContent(ar.vizCouldNotDraw);
-    expect(screen.getByRole('note')).toHaveTextContent(ar.vizProblemJson);
+    expect(screen.getByRole('note')).toHaveTextContent(en.vizCouldNotDraw);
+    expect(screen.getByRole('note')).toHaveTextContent(en.vizProblemJson);
     expect(screen.getByText('{"type": "line", oops')).toBeInTheDocument();
     expect(screen.getByText('Done.')).toBeInTheDocument();
   });
@@ -119,8 +116,8 @@ describe('a bot HTML visual', () => {
     const frame = vi.fn(async () => 'app://majarra/frames/3f2504e0-4f89-41d3-9a0c-0305e82c3301');
     const user = show(fence('html', '<script>document.body.textContent = 1</script>'), { frame });
     expect(document.querySelector('iframe')).toBeNull();
-    await user.click(screen.getByRole('button', { name: ar.vizHtmlShow }));
-    const iframe = await screen.findByTitle(ar.vizHtmlFrame);
+    await user.click(screen.getByRole('button', { name: en.vizHtmlShow }));
+    const iframe = await screen.findByTitle(en.vizHtmlFrame);
     expect(frame).toHaveBeenCalledWith('<script>document.body.textContent = 1</script>');
     expect(iframe).toHaveAttribute('sandbox', 'allow-scripts');
     expect(VIZ_FRAME_SANDBOX).not.toContain('allow-same-origin');
@@ -131,7 +128,7 @@ describe('a bot HTML visual', () => {
 
   it('with no frame to ask for, stays code with no button', () => {
     show(fence('html', '<b>x</b>'));
-    expect(screen.queryByRole('button', { name: ar.vizHtmlShow })).toBeNull();
+    expect(screen.queryByRole('button', { name: en.vizHtmlShow })).toBeNull();
     expect(screen.getByText('<b>x</b>')).toBeInTheDocument();
   });
 });

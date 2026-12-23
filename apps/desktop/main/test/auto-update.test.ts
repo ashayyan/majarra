@@ -79,7 +79,7 @@ const DOWNLOAD: Array<[AutoUpdaterEvent, unknown?]> = [
   ['update-downloaded', { version: '0.2.0' }],
 ];
 
-function harness(opts: { check?: boolean; current?: string; locale?: 'en' | 'ar' } = {}) {
+function harness(opts: { check?: boolean; current?: string } = {}) {
   const updater = new FakeUpdater();
   const notify = vi.fn();
   const log = vi.fn();
@@ -94,7 +94,6 @@ function harness(opts: { check?: boolean; current?: string; locale?: 'en' | 'ar'
     settings,
     currentVersion: opts.current ?? '0.1.0',
     notify,
-    locale: () => opts.locale ?? 'en',
     log,
     beforeRestart,
     now: () => 5_000,
@@ -184,14 +183,11 @@ describe('AutoUpdateService (electron-updater)', () => {
     expect(h.log).toHaveBeenCalledWith({ event: 'update-check', outcome: 'ready' });
   });
 
-  it('tells a ready version once, in the person’s language', async () => {
-    const h = harness({ locale: 'ar' });
+  it('tells a ready version once', async () => {
+    const h = harness();
     h.updater.next = DOWNLOAD;
     await h.service.checkNow();
-    expect(h.notify).toHaveBeenCalledWith({
-      title: 'تحديث مجرة جاهز',
-      body: 'نُزّلت النسخة 0.2.0. أعد تشغيل مجرة لإكمال التحديث، وتبقى محادثاتك وبوتاتك كما هي.',
-    });
+    expect(h.notify).toHaveBeenCalledTimes(1);
     // electron-updater says downloaded again after the next start (the file is cached): no second note.
     h.updater.emit('update-downloaded', { version: '0.2.0' });
     expect(h.notify).toHaveBeenCalledTimes(1);

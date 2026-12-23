@@ -26,10 +26,6 @@ describe('P5-F2 welcome styles (BRAND.md §5-§7)', () => {
     expect(css).toMatch(/\.onb\[data-motion='still'\] \.onb-star/);
   });
 
-  it('mirrors the narrow sky walk in RTL', () => {
-    expect(css).toMatch(/\[dir='rtl'\] \.onb-sky\s*{\s*--flow:\s*-1/);
-  });
-
   it('gives its controls the 4px gold focus ring and sits under the editor and memory sheets', () => {
     expect(css).toMatch(/\.onb-skip:focus-visible[^{]*{\s*outline:\s*var\(--focus-width\) solid var\(--gold\)/);
     const z = Number(/\.onb-layer\s*{[^}]*z-index:\s*(\d+)/.exec(css)?.[1]);

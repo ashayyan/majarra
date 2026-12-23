@@ -1,4 +1,4 @@
-import type { JobView, Locale } from '@majarra/shared';
+import type { JobView } from '@majarra/shared';
 
 /**
  * P11-B2: when a goal-mode job stops for the person (a block), finishes or fails while Majarra's
@@ -21,8 +21,6 @@ export interface JobAlerterDeps {
   isFocused: () => boolean;
   /** Bring a Majarra window to the front. */
   focus: () => void;
-  /** The UI language, for the notification's own words. */
-  locale: () => Locale;
   /** Also tell the person's phone (P11-B2), at the same moments. Must not throw. */
   toPhone?: (job: JobView) => void;
 }
@@ -33,50 +31,18 @@ export const ALERT_MEMORY = 200;
 /** Longest goal the title carries; the rest is cut with an ellipsis. */
 export const ALERT_GOAL_MAX = 60;
 
-type Reason = 'login' | 'payment' | 'captcha' | 'decision' | 'cap' | 'stuck' | 'run_check' | 'connect' | 'purchase' | 'clarify';
-
-interface Words {
-  readonly waiting: string;
-  readonly reasons: Readonly<Record<Reason, string>>;
-  readonly done: string;
-  readonly failed: string;
-}
-
-const WORDS: Readonly<Record<Locale, Words>> = Object.freeze({
-  en: {
-    waiting: 'Waiting on you: {reason}.',
-    reasons: {
-      login: 'a sign-in only you can do',
-      payment: 'a payment only you can make',
-      captcha: 'a human check only you can pass',
-      decision: 'a decision',
-      cap: 'its spending limit was reached',
-      stuck: 'a step it could not finish',
-      run_check: 'your OK to run a script from the workspace',
-      connect: 'apps to connect',
-      purchase: 'your yes to a purchase',
-      clarify: 'a few questions before it plans',
-    },
-    done: 'Done. Every step passed its check.',
-    failed: 'Stopped. It could not finish a step.',
-  },
-  ar: {
-    waiting: 'ينتظرك: {reason}.',
-    reasons: {
-      login: 'تسجيل دخول لا يقوم به غيرك',
-      payment: 'دفعة لا يقوم بها غيرك',
-      captcha: 'تحقق بشري لا يجتازه غيرك',
-      decision: 'قرار منك',
-      cap: 'بلغ حد الصرف',
-      stuck: 'خطوة لم يستطع إنهاءها',
-      run_check: 'إذنك بتشغيل سكربت من مساحة العمل',
-      connect: 'تطبيقات تحتاج إلى ربطها',
-      purchase: 'موافقتك على عملية شراء',
-      clarify: 'بضعة أسئلة قبل أن يضع الخطة',
-    },
-    done: 'انتهى. كل خطوة اجتازت فحصها.',
-    failed: 'توقف. لم يستطع إنهاء خطوة.',
-  },
+/** Why a job waits, by its block's kind; the body reads "Waiting on you: <reason>." */
+const REASONS: Readonly<Record<NonNullable<JobView['block']>['kind'], string>> = Object.freeze({
+  login: 'a sign-in only you can do',
+  payment: 'a payment only you can make',
+  captcha: 'a human check only you can pass',
+  decision: 'a decision',
+  cap: 'its spending limit was reached',
+  stuck: 'a step it could not finish',
+  run_check: 'your OK to run a script from the workspace',
+  connect: 'apps to connect',
+  purchase: 'your yes to a purchase',
+  clarify: 'a few questions before it plans',
 });
 
 /** The goal on one line, cut to ALERT_GOAL_MAX characters. */
@@ -102,17 +68,16 @@ export function alertKey(job: JobView): string | null {
   }
 }
 
-/** The notification for a job in that moment, in the UI language. */
-export function jobAlert(job: JobView, locale: Locale): JobAlert | null {
-  const words = WORDS[locale] ?? WORDS.en;
+/** The notification for a job in that moment. */
+export function jobAlert(job: JobView): JobAlert | null {
   const title = alertGoal(job.goal);
   switch (job.status) {
     case 'blocked':
-      return job.block ? { title, body: words.waiting.replace('{reason}', words.reasons[job.block.kind]) } : null;
+      return job.block ? { title, body: `Waiting on you: ${REASONS[job.block.kind]}.` } : null;
     case 'done':
-      return { title, body: words.done };
+      return { title, body: 'Done. Every step passed its check.' };
     case 'failed':
-      return { title, body: words.failed };
+      return { title, body: 'Stopped. It could not finish a step.' };
     default:
       return null;
   }
@@ -136,7 +101,7 @@ export function createJobAlerter(deps: JobAlerterDeps): (job: JobView) => void {
     try {
       if (deps.isFocused()) return;
       deps.toPhone?.(job);
-      const alert = jobAlert(job, deps.locale());
+      const alert = jobAlert(job);
       if (alert) deps.notify(alert, deps.focus);
     } catch {
       // No notification is fine; the in-app notice still shows.

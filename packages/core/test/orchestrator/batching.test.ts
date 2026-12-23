@@ -82,7 +82,7 @@ beforeEach(() => {
   db = openDatabase(':memory:');
   runMigrations(db);
   threads = new ThreadStore(db);
-  threadId = threads.create({ title: 'دفعات' }).id;
+  threadId = threads.create({ title: 'Batches' }).id;
   pushed = [];
   time = new ManualTime();
   // Count every write to message rows, inserts and updates alike.
@@ -141,7 +141,7 @@ describe('delta batching (P1.5-B3)', () => {
   });
 
   it('a slow stream still arrives delta by delta', async () => {
-    const steps: Step[] = Array.from({ length: 20 }, (_, i) => delta(i * 50, `كلمة${i} `));
+    const steps: Step[] = Array.from({ length: 20 }, (_, i) => delta(i * 50, `word${i} `));
     steps.push({ at: 1_000, body: { type: 'result', status: 'completed' } });
     await make(steps).send({ threadId, text: 'x' }).done;
     expect(deltas()).toHaveLength(20);
@@ -150,20 +150,20 @@ describe('delta batching (P1.5-B3)', () => {
 
   it('a pending frame goes out when its time is up, while the engine is quiet', async () => {
     const steps: Step[] = [
-      delta(0, 'أ'),
-      delta(5, 'ب'),
-      delta(6, 'ج'),
+      delta(0, 'a'),
+      delta(5, 'b'),
+      delta(6, 'c'),
       {
         at: 5 + DELTA_FRAME_MS + 1,
         check: () => {
-          expect(deltas()).toEqual(['أ', 'بج']);
-          expect(assistantText()).toBe('أبج');
+          expect(deltas()).toEqual(['a', 'bc']);
+          expect(assistantText()).toBe('abc');
         },
       },
       { at: 500, body: { type: 'result', status: 'completed' } },
     ];
     await make(steps).send({ threadId, text: 'x' }).done;
-    expect(deltas()).toEqual(['أ', 'بج']);
+    expect(deltas()).toEqual(['a', 'bc']);
     expectGaplessAndValid();
   });
 
@@ -207,7 +207,7 @@ describe('delta batching (P1.5-B3)', () => {
   });
 
   it('a burst of large deltas is split so no frame breaks the event schema', async () => {
-    const big = 'ن'.repeat(10_000);
+    const big = 'é'.repeat(10_000);
     const steps: Step[] = [
       ...Array.from({ length: 10 }, () => delta(0, big)),
       { at: 0, body: { type: 'result', status: 'completed' } },

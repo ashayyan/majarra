@@ -13,8 +13,7 @@ import {
   type GodModeView,
   type MajarraBridge,
 } from '../bridge';
-import ar from '../i18n/ar.json';
-import en from '../i18n/en.json';
+import { translate } from '../i18n';
 
 export type GodResult<T> = { ok: true; value: T } | { ok: false; code: string };
 
@@ -23,17 +22,13 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 const fold = (s: string): string =>
   s
     .normalize('NFKC')
-    .replace(/\p{Mn}|\u0640/gu, '')
-    .replace(/[\u0622\u0623\u0625]/g, '\u0627')
-    .replace(/\u0629/g, '\u0647')
     .toLowerCase()
-    .replace(/[\s.!،,]+/g, ' ')
+    .replace(/[\s.!,]+/g, ' ')
     .trim();
 
-/** The phrase in either language, as shared/god-mode.ts's godPhraseMatches reads it. */
+/** The typed phrase, as shared/god-mode.ts's godPhraseMatches reads it. */
 export function godPhraseMatches(typed: string): boolean {
-  const t = fold(typed);
-  return t !== '' && (t === fold(en.godPhrase) || t === fold(ar.godPhrase));
+  return fold(typed) === fold(translate('godPhrase'));
 }
 
 function readScope(raw: unknown): GodModeScope | null {

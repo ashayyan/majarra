@@ -366,10 +366,9 @@ export class BackgroundQueue implements BackgroundScheduler {
   #titleSpec(job: Extract<Job, { kind: 'title' }>): JobSpec {
     const exchange = this.#firstExchange(job.threadId);
     if (!exchange) throw new JobFailed('no-text');
-    const language = isMostlyArabic(exchange.user) ? 'Arabic' : 'English';
     return {
       prompt: titlePrompt(exchange.user, exchange.assistant),
-      instructions: titleInstructions(language),
+      instructions: TITLE_INSTRUCTIONS,
       maxOutputChars: MAX_OUTPUT_CHARS,
       finish: (text) => {
         const title = cleanTitle(text);
@@ -558,25 +557,12 @@ export class BackgroundQueue implements BackgroundScheduler {
   }
 }
 
-const ARABIC_LETTER = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFC]/gu;
-const LATIN_LETTER = /[A-Za-z]/g;
-
-/** True when the text has more Arabic letters than Latin ones. */
-export function isMostlyArabic(text: string): boolean {
-  const arabic = text.match(ARABIC_LETTER)?.length ?? 0;
-  const latin = text.match(LATIN_LETTER)?.length ?? 0;
-  return arabic > latin;
-}
-
 const cut = (text: string, max: number): string => Array.from(text).slice(0, max).join('');
 
-function titleInstructions(language: 'Arabic' | 'English'): string {
-  return (
-    `You write titles for chat threads. Reply with the title only, in ${language}: ` +
-    `at most ${TITLE_MAX_WORDS} words, plain text on one line, no quotes, no markdown, no final punctuation. ` +
-    'Do not answer or continue the conversation.'
-  );
-}
+const TITLE_INSTRUCTIONS =
+  "You write titles for chat threads. Reply with the title only, in the language of the user's message: " +
+  `at most ${TITLE_MAX_WORDS} words, plain text on one line, no quotes, no markdown, no final punctuation. ` +
+  'Do not answer or continue the conversation.';
 
 function titlePrompt(user: string, assistant: string): string {
   return (
@@ -586,7 +572,7 @@ function titlePrompt(user: string, assistant: string): string {
   );
 }
 
-const EDGE_PUNCTUATION = /^[\s.,;:!?\u060C\u061B\u2026\-\u2013\u2014'\u2018\u2019]+|[\s.,;:!?\u060C\u061B\u2026\-\u2013\u2014'\u2018\u2019]+$/gu;
+const EDGE_PUNCTUATION = /^[\s.,;:!?\u2026\-\u2013\u2014'\u2018\u2019]+|[\s.,;:!?\u2026\-\u2013\u2014'\u2018\u2019]+$/gu;
 
 /** Model output → a plain one-line title of at most TITLE_MAX_WORDS words; '' when nothing is left. */
 export function cleanTitle(output: string): string {
@@ -597,7 +583,7 @@ export function cleanTitle(output: string): string {
   if (line === undefined) return '';
   const plain = line
     .replace(/[*_`#>"\u201C\u201D\u00AB\u00BB[\]]/g, ' ')
-    .replace(/^\s*(title|العنوان)\s*[:\uFF1A]\s*/iu, '')
+    .replace(/^\s*title\s*[:\uFF1A]\s*/i, '')
     .replace(EDGE_PUNCTUATION, '');
   const words = plain.split(/\s+/).filter((w) => w !== '');
   return cut(words.slice(0, TITLE_MAX_WORDS).join(' '), TITLE_MAX_CHARS).replace(EDGE_PUNCTUATION, '');

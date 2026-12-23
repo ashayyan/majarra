@@ -1,6 +1,6 @@
 import path from 'node:path';
 import type { TokenSavings } from '@majarra/shared';
-import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './locale.js';
+import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './settings-file.js';
 
 export interface TokenSavingsSettings {
   get(): TokenSavings;
@@ -17,7 +17,7 @@ const TOOL_OUTPUT_STORE_KEY = 'toolOutputStore';
 const OUTPUT_TRIM_KEY = 'outputTrim';
 
 /**
- * P9-F1: ways to save tokens, in `dataDir/settings.json` next to the UI language. Off by default
+ * P9-F1: ways to save tokens, in `dataDir/settings.json`. Off by default
  * until P9-Q2 measures them (ROADMAP R5); only `true` turns one on, so a missing, broken or odd
  * value means off. Read once when opened.
  */

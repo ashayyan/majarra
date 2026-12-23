@@ -4,7 +4,6 @@
  * estimate reads as. Never throws on what main sends: anything off is dropped.
  */
 import { BOT_ENGINE_CHOICES, type BotEngineChoice } from '../bridge';
-import { latinDigits } from '../bots/draft';
 import { formatCost } from '../chat/replyMeta';
 
 export const TEAM_ROLE_KINDS = Object.freeze(['planner', 'builder', 'reviewer', 'researcher', 'custom'] as const);
@@ -143,7 +142,7 @@ export function withEngine(role: TeamRoleDraft, engine: BotEngineChoice): TeamRo
 }
 
 export function parseCap(text: string): number | null | 'bad' {
-  const plain = latinDigits(text.trim());
+  const plain = text.trim().replace(',', '.');
   if (plain === '') return null;
   if (!/^\d{1,3}(\.\d{1,2})?$/.test(plain)) return 'bad';
   const n = Number(plain);

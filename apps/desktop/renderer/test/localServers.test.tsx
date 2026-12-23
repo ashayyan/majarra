@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event';
 import type { LocalMcpView, MajarraBridge } from '../src/bridge';
 import { LocalServersSection } from '../src/connections/LocalServersSection';
 import { addLocal, listLocal, readArgs, readEnvNames, readLocalView, readPreview } from '../src/connections/localMcpApi';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { createMockBridge } from '../src/mockBridge';
 
 // Local (stdio) MCP servers: added only by the person, after seeing the exact command line.
@@ -23,13 +22,11 @@ const VIEW: LocalMcpView = {
   addedAt: '2026-12-12T10:00:00.000Z',
 };
 
-function renderLocal(bridge: MajarraBridge, locale: Locale = 'en') {
+function renderLocal(bridge: MajarraBridge) {
   render(
-    <I18nProvider locale={locale}>
-      <main>
+    <main>
         <LocalServersSection bridge={bridge} />
-      </main>
-    </I18nProvider>,
+      </main>,
   );
 }
 
@@ -124,13 +121,13 @@ describe('local servers section', () => {
     expect(bridge.localMcpView()).toEqual([]);
   });
 
-  it('shows a server that does not start in plain words, in Arabic too', async () => {
+  it('shows a server that does not start in plain words', async () => {
     const user = userEvent.setup();
     const bridge = createMockBridge({ localMcp: [{ ...VIEW, envNames: [], status: 'not_started' }], localCheck: 'start_failed' });
-    renderLocal(bridge, 'ar');
-    await user.click(await screen.findByRole('button', { name: 'افحص' }));
-    expect(await screen.findByText('لا يعمل')).toBeInTheDocument();
-    expect(screen.getByText('تعذّر تشغيل البرنامج. تحقّق من اسمه أو مساره.')).toBeInTheDocument();
+    renderLocal(bridge);
+    await user.click(await screen.findByRole('button', { name: 'Check' }));
+    expect(await screen.findByText('Not working')).toBeInTheDocument();
+    expect(screen.getByText("The program couldn't be started. Check its name or path.")).toBeInTheDocument();
     await waitFor(() => expect(bridge.localMcpView()[0]?.problem).toBe('start_failed'));
   });
 });

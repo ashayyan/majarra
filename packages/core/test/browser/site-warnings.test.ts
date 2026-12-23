@@ -27,7 +27,7 @@ describe('siteHost and hostsInGoal', () => {
       'zillow.com',
     ]);
     expect(hostsInGoal('mail sam@example.com about it')).toEqual([]);
-    expect(hostsInGoal('احجز على booking.com')).toEqual(['booking.com']);
+    expect(hostsInGoal('Réserve sur booking.com')).toEqual(['booking.com']);
   });
 });
 

@@ -4,20 +4,17 @@ import userEvent from '@testing-library/user-event';
 import type { MajarraBridge, TelegramView } from '../src/bridge';
 import { TelegramSection } from '../src/connections/TelegramSection';
 import { getTelegram, pasteTelegramToken, readTelegramView, routeFromValue, routeValue } from '../src/connections/telegramApi';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { SAMPLE_BOTS, SAMPLE_ROOMS, createMockBridge } from '../src/mockBridge';
 
 // P8-B6: messaging gateway v1, Telegram.
 const VIEW: TelegramView = { enabled: false, route: { kind: 'chat' }, token: false, paired: 0, pairing: null, state: 'off', failure: null };
 const TOKEN = ['123456789', 'TESTnotARealTokenTESTnotARealToken00'].join(':');
 
-function renderTelegram(bridge: MajarraBridge, locale: Locale = 'en') {
+function renderTelegram(bridge: MajarraBridge) {
   render(
-    <I18nProvider locale={locale}>
-      <main>
+    <main>
         <TelegramSection bridge={bridge} />
-      </main>
-    </I18nProvider>,
+      </main>,
   );
 }
 
@@ -117,8 +114,8 @@ describe('P8-B6 telegram section', () => {
     expect(bridge.telegramView()).toMatchObject({ enabled: false, token: false, paired: 0 });
   });
 
-  it('reads in Arabic', async () => {
-    renderTelegram(createMockBridge({ telegram: VIEW }), 'ar');
-    expect(await screen.findByRole('button', { name: 'لصق رمز البوت' })).toBeInTheDocument();
+  it('offers to paste the bot token', async () => {
+    renderTelegram(createMockBridge({ telegram: VIEW }));
+    expect(await screen.findByRole('button', { name: 'Paste bot token' })).toBeInTheDocument();
   });
 });

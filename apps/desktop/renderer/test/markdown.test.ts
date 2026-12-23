@@ -3,15 +3,15 @@ import { parseInline, parseMarkdown, safeHref } from '../src/messages/markdown';
 
 describe('parseMarkdown', () => {
   it('groups lines into paragraphs split by blank lines', () => {
-    expect(parseMarkdown('سطر أول\nسطر ثاني\n\nفقرة')).toEqual([
-      { kind: 'paragraph', lines: ['سطر أول', 'سطر ثاني'] },
-      { kind: 'paragraph', lines: ['فقرة'] },
+    expect(parseMarkdown('First line\nSecond line\n\nParagraph')).toEqual([
+      { kind: 'paragraph', lines: ['First line', 'Second line'] },
+      { kind: 'paragraph', lines: ['Paragraph'] },
     ]);
   });
 
   it('reads a closed fence with its language', () => {
-    expect(parseMarkdown('شغل:\n```bash\npnpm install\npnpm test\n```')).toEqual([
-      { kind: 'paragraph', lines: ['شغل:'] },
+    expect(parseMarkdown('Run:\n```bash\npnpm install\npnpm test\n```')).toEqual([
+      { kind: 'paragraph', lines: ['Run:'] },
       { kind: 'code', lang: 'bash', code: 'pnpm install\npnpm test', open: false },
     ]);
   });
@@ -23,16 +23,16 @@ describe('parseMarkdown', () => {
   });
 
   it('reads bullet and numbered lists', () => {
-    expect(parseMarkdown('- واحد\n- اثنين\n\n1. first\n2. second')).toEqual([
-      { kind: 'list', ordered: false, items: ['واحد', 'اثنين'] },
+    expect(parseMarkdown('- one\n- two\n\n1. first\n2. second')).toEqual([
+      { kind: 'list', ordered: false, items: ['one', 'two'] },
       { kind: 'list', ordered: true, items: ['first', 'second'] },
     ]);
   });
 
   it('reads headings up to level 3', () => {
-    expect(parseMarkdown('# عنوان\n#### أصغر')).toEqual([
-      { kind: 'heading', level: 1, text: 'عنوان' },
-      { kind: 'heading', level: 3, text: 'أصغر' },
+    expect(parseMarkdown('# Title\n#### Smaller')).toEqual([
+      { kind: 'heading', level: 1, text: 'Title' },
+      { kind: 'heading', level: 3, text: 'Smaller' },
     ]);
   });
 
@@ -49,18 +49,18 @@ describe('parseMarkdown', () => {
 
 describe('parseInline', () => {
   it('splits inline code, bold and links', () => {
-    expect(parseInline('شغل `pnpm test` ثم **راجع** [الدليل](https://majarra.app/docs)')).toEqual([
-      { kind: 'text', text: 'شغل ' },
+    expect(parseInline('Run `pnpm test` then **read** [the guide](https://majarra.app/docs)')).toEqual([
+      { kind: 'text', text: 'Run ' },
       { kind: 'code', text: 'pnpm test' },
-      { kind: 'text', text: ' ثم ' },
-      { kind: 'strong', text: 'راجع' },
+      { kind: 'text', text: ' then ' },
+      { kind: 'strong', text: 'read' },
       { kind: 'text', text: ' ' },
-      { kind: 'link', text: 'الدليل', href: 'https://majarra.app/docs' },
+      { kind: 'link', text: 'the guide', href: 'https://majarra.app/docs' },
     ]);
   });
 
   it('turns an unsafe link into its plain label', () => {
-    expect(parseInline('[اضغط](javascript:alert(1))')).toEqual([{ kind: 'text', text: 'اضغط)' }]);
+    expect(parseInline('[press](javascript:alert(1))')).toEqual([{ kind: 'text', text: 'press)' }]);
   });
 });
 

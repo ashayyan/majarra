@@ -3,14 +3,14 @@ import { filterMembers, mentionAt, parseMentions, routeRoomMessage } from '../sr
 
 const members = [
   { botId: 'g', name: 'General' },
-  { botId: 'r', name: 'الباحث' },
+  { botId: 'r', name: 'Researcher' },
   { botId: 'c', name: 'Computer operator' },
   { botId: 'cc', name: 'Computer' },
 ];
 
 describe('parseMentions (mirror of core rooms/mentions.ts)', () => {
   it('finds whole names, case-insensitive, in mention order, once each', () => {
-    expect(parseMentions('@الباحث then @general and @General again', members)).toEqual(['r', 'g']);
+    expect(parseMentions('@Researcher then @general and @General again', members)).toEqual(['r', 'g']);
   });
 
   it('prefers the longest name and needs the name to end the word', () => {
@@ -28,6 +28,12 @@ describe('parseMentions (mirror of core rooms/mentions.ts)', () => {
     expect(parseMentions('@René hi', decomposed)).toEqual(['e']);
   });
 
+  it('finds a name the person wrote in another alphabet', () => {
+    const named = [...members, { botId: 'ar', name: 'الباحث' }];
+    expect(parseMentions('hi @الباحث', named)).toEqual(['ar']);
+    expect(mentionAt('hi @البا', 8)).toEqual({ start: 3, query: 'البا' });
+  });
+
   it('routes untagged messages to the lead, else the first member', () => {
     expect(routeRoomMessage('hello', { members, leadBotId: 'r' })).toEqual(['r']);
     expect(routeRoomMessage('hello', { members, leadBotId: null })).toEqual(['g']);
@@ -39,7 +45,7 @@ describe('mentionAt: the @word being typed at the caret', () => {
   it('opens after @ at the start or after a space, with the text typed so far', () => {
     expect(mentionAt('@', 1)).toEqual({ start: 0, query: '' });
     expect(mentionAt('hi @Gen', 7)).toEqual({ start: 3, query: 'Gen' });
-    expect(mentionAt('مرحبا @البا', 11)).toEqual({ start: 6, query: 'البا' });
+    expect(mentionAt('hello @Rese', 11)).toEqual({ start: 6, query: 'Rese' });
   });
 
   it('stays closed in an email, after the word ended, or in code', () => {
@@ -56,14 +62,14 @@ describe('mentionAt: the @word being typed at the caret', () => {
 describe('filterMembers', () => {
   const list = [
     { id: 'g', name: 'General' },
-    { id: 'r', name: 'الباحث' },
+    { id: 'r', name: 'Researcher' },
     { id: 'c', name: 'Computer operator' },
   ];
   it('keeps everyone for an empty query and filters by prefix first, then contains', () => {
     expect(filterMembers(list, '').map((m) => m.id)).toEqual(['g', 'r', 'c']);
     expect(filterMembers(list, 'gEN').map((m) => m.id)).toEqual(['g']);
     expect(filterMembers(list, 'op').map((m) => m.id)).toEqual(['c']);
-    expect(filterMembers(list, 'الب').map((m) => m.id)).toEqual(['r']);
+    expect(filterMembers(list, 'res').map((m) => m.id)).toEqual(['r']);
     expect(filterMembers(list, 'zz')).toEqual([]);
   });
 });

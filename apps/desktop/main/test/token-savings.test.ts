@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createDefaultHandlers, NotImplementedError } from '../src/handlers.js';
-import { SETTINGS_FILE_NAME } from '../src/locale.js';
+import { SETTINGS_FILE_NAME } from '../src/settings-file.js';
 import { openTokenSavings } from '../src/token-savings.js';
 
 const dirs: string[] = [];
@@ -25,7 +25,7 @@ describe('openTokenSavings (P9-F1)', () => {
     expect(savings.outputTrim()).toBe(false);
   });
 
-  it('keeps the switch in settings.json under the key a hand edit used, next to the language', () => {
+  it('keeps the switch in settings.json under the key a hand edit used, next to the other settings', () => {
     const dir = tempDir();
     writeFileSync(join(dir, SETTINGS_FILE_NAME), JSON.stringify({ locale: 'ar' }));
     const savings = openTokenSavings(dir);

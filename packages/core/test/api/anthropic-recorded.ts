@@ -73,7 +73,7 @@ function scenario(body: AnthropicBody): Reply {
   const last = String(results.at(-1)?.['content'] ?? '');
   switch (prompt) {
     case 'plain':
-      return { lines: anthropicSse([{ thinking: 'Say hello.' }, { text: 'أهلًا! This is a short reply.' }], { input: 30, output: 9, cacheWrite: 1200 }) };
+      return { lines: anthropicSse([{ thinking: 'Say hello.' }, { text: 'Hello! This is a short reply.' }], { input: 30, output: 9, cacheWrite: 1200 }) };
     case 'tool_call':
       return results.length === 0
         ? { lines: anthropicSse([{ text: 'Let me look.' }, { tool: { id: 'toolu_list', name: 'list_files', json: ['{"path":', '"C:\\\\Users"}'] } }], { input: 12, output: 18, cacheRead: 1200 }) }

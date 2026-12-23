@@ -201,8 +201,8 @@ describe('onThreadUpdated', () => {
     const off = api.onThreadUpdated(listener);
 
     expect(subscribe).toHaveBeenCalledWith('thread.updated', expect.any(Function));
-    handler?.({ threadId: 't', title: 'خطة' });
-    expect(listener).toHaveBeenCalledWith({ threadId: 't', title: 'خطة' });
+    handler?.({ threadId: 't', title: 'Plan' });
+    expect(listener).toHaveBeenCalledWith({ threadId: 't', title: 'Plan' });
     expect(listener.mock.calls[0]).toHaveLength(1);
 
     off();

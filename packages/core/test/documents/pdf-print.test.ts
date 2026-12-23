@@ -171,7 +171,7 @@ describe('documents__write with a PDF printer', () => {
         return Promise.resolve(new Uint8Array(fixture));
       },
     });
-    expect((await t.list())[0]?.description).toContain('Arabic is set right to left in all three');
+    expect((await t.list())[0]?.description).toContain('Right-to-left text is set right to left in all three');
     const result = await t.call('documents__write', { path: 'out/report.pdf', ...FIXTURE_WORDS });
     expect(result.isError).toBe(false);
     expect(pages).toHaveLength(1);

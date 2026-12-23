@@ -4,19 +4,17 @@ import userEvent from '@testing-library/user-event';
 import type { MajarraBridge } from '../src/bridge';
 import { DevinSection } from '../src/settings/DevinSection';
 import { checkDevin, getDevin, pasteDevinToken } from '../src/connections/devin';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { createMockBridge } from '../src/mockBridge';
+import en from '../src/i18n/en.json';
 
 // Devin as a bot engine (owner, 2026-12-17). Built at run time so secret scanners see no token in the source.
 const FAKE_TOKEN = ['cog', 'x'.repeat(30)].join('_');
 
-function renderSection(bridge: MajarraBridge, locale: Locale = 'en') {
+function renderSection(bridge: MajarraBridge) {
   render(
-    <I18nProvider locale={locale}>
-      <main>
+    <main>
         <DevinSection bridge={bridge} />
-      </main>
-    </I18nProvider>,
+      </main>,
   );
 }
 
@@ -68,9 +66,9 @@ describe('Devin section', () => {
     expect(screen.getByText('No token yet')).toBeInTheDocument();
   });
 
-  it('reads in Arabic', async () => {
-    renderSection(createMockBridge({}), 'ar');
-    expect(await screen.findByRole('button', { name: 'ألصق الرمز' })).toBeInTheDocument();
-    expect(screen.getByText(/خوادم Cognition/)).toBeInTheDocument();
+  it('offers to paste a token and says where Devin runs', async () => {
+    renderSection(createMockBridge({}));
+    expect(await screen.findByRole('button', { name: en.devinPasteToken })).toBeInTheDocument();
+    expect(screen.getByText(/Cognition's servers/)).toBeInTheDocument();
   });
 });

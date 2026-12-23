@@ -1,7 +1,6 @@
 import { memo, useMemo, useState, type ReactNode } from 'react';
 import { useT } from '../i18n';
 import { useReducedMotion } from '../sprites/motion';
-import { segmentLine, strongDirection, type Dir } from './bidi';
 import { createBlockStream } from './blockStream';
 import { parseInline, type Block, type Inline } from './markdown';
 import { useMessageTools } from './messageTools';
@@ -17,35 +16,23 @@ interface MessageProps {
   streaming?: boolean;
 }
 
-/** One inline Markdown piece with its offsets in the visible line (markup stripped). */
-interface Placed {
-  piece: Inline;
-  start: number;
-  end: number;
-}
-
-/** The formatting for the part of `p` between `from` and `to`. */
-function slice(p: Placed, from: number, to: number, key: string): ReactNode {
-  const text = p.piece.text.slice(from - p.start, to - p.start);
-  switch (p.piece.kind) {
+/** One inline Markdown piece with its formatting. Code reads left to right in any text. */
+function Piece({ piece }: { piece: Inline }): ReactNode {
+  switch (piece.kind) {
     case 'code':
-      return (
-        <code key={key} dir="ltr">
-          {text}
-        </code>
-      );
+      return <code dir="ltr">{piece.text}</code>;
     case 'strong':
-      return <strong key={key}>{text}</strong>;
+      return <strong>{piece.text}</strong>;
     case 'link':
       return (
-        <a key={key} href={p.piece.href} target="_blank" rel="noreferrer noopener">
-          {text}
+        <a href={piece.href} target="_blank" rel="noreferrer noopener">
+          {piece.text}
         </a>
       );
     case 'file':
-      return <FileLink key={key} path={p.piece.path} text={text} />;
+      return <FileLink path={piece.path} text={piece.text} />;
     default:
-      return text;
+      return piece.text;
   }
 }
 
@@ -61,56 +48,13 @@ function FileLink({ path, text }: { path: string; text: string }) {
   );
 }
 
-/** A line's inline pieces placed on its visible text, and its inline code ranges. */
-function layOut(text: string): { placed: Placed[]; visible: string; code: Placed[] } {
-  const placed: Placed[] = [];
-  let visible = '';
-  for (const piece of parseInline(text)) {
-    placed.push({ piece, start: visible.length, end: visible.length + piece.text.length });
-    visible += piece.text;
-  }
-  return { placed, visible, code: placed.filter((p) => p.piece.kind === 'code') };
-}
-
-/**
- * A block's own direction: that of its first line with a letter (outside code, links, paths).
- * Undefined when no line has one, so the block keeps the page direction. Set on the block so a
- * list's markers and indent follow its text: an English list in the Arabic UI keeps its bullets
- * on the left beside the words, not on the far right edge.
- */
-function blockDir(lines: readonly string[]): Dir | undefined {
-  for (const line of lines) {
-    const { visible, code } = layOut(line);
-    const dir = strongDirection(visible, code);
-    if (dir) return dir;
-  }
-  return undefined;
-}
-
-/**
- * Direction runs are found on the whole visible line, then the bold, link and code pieces are
- * laid into them. A run that crosses a formatting edge ("**Visual** Studio") stays one isolate,
- * so its words keep their order in an Arabic line.
- */
+/** One line of a block, its bold, link and code pieces in place. */
 function Line({ text }: { text: string }) {
-  const { placed, visible, code } = layOut(text);
-  const { base, parts } = segmentLine(visible, undefined, code);
   return (
-    <span className="msg-line" dir={base} data-line="">
-      {parts.map((part) => {
-        const from = part.start;
-        const to = part.start + part.text.length;
-        const inner = placed
-          .filter((p) => p.start < to && from < p.end)
-          .map((p) => slice(p, Math.max(from, p.start), Math.min(to, p.end), `${from}-${p.start}`));
-        const isCode = inner.length === 1 && code.some((c) => c.start === from && c.end === to);
-        if (!part.dir || isCode) return inner;
-        return (
-          <bdi key={`b${from}`} dir={part.dir}>
-            {inner}
-          </bdi>
-        );
-      })}
+    <span className="msg-line" data-line="" dir="auto">
+      {parseInline(text).map((piece, i) => (
+        <Piece key={i} piece={piece} />
+      ))}
     </span>
   );
 }
@@ -129,26 +73,22 @@ const BlockView = memo(function BlockView({ block, index }: { block: Block; inde
         );
       return (
         <div className="msg-code" data-block={index}>
-          {block.lang && (
-            <span className="msg-code-lang" dir="ltr">
-              {block.lang}
-            </span>
-          )}
-          <pre dir="ltr" data-open={block.open ? 'true' : 'false'} tabIndex={0}>
+          {block.lang && <span className="msg-code-lang">{block.lang}</span>}
+          <pre data-open={block.open ? 'true' : 'false'} tabIndex={0}>
             <code>{block.code}</code>
           </pre>
         </div>
       );
     case 'table':
       return (
-        <div className="msg-table" data-block={index} dir={blockDir(block.headers)}>
+        <div className="msg-table" data-block={index} dir="auto">
           <DataTable columns={block.headers} rows={block.rows} align={block.align} renderCell={(cell) => <Line text={cell} />} />
         </div>
       );
     case 'heading': {
       const H = `h${block.level + 2}` as 'h3' | 'h4' | 'h5';
       return (
-        <H className="msg-heading" data-block={index} dir={blockDir([block.text])}>
+        <H className="msg-heading" data-block={index} dir="auto">
           <Line text={block.text} />
         </H>
       );
@@ -156,7 +96,7 @@ const BlockView = memo(function BlockView({ block, index }: { block: Block; inde
     case 'list': {
       const L = block.ordered ? 'ol' : 'ul';
       return (
-        <L className="msg-list" data-block={index} dir={blockDir(block.items)}>
+        <L className="msg-list" data-block={index} dir="auto">
           {block.items.map((item, i) => (
             <li key={i}>
               <Line text={item} />
@@ -167,7 +107,7 @@ const BlockView = memo(function BlockView({ block, index }: { block: Block; inde
     }
     default:
       return (
-        <p className="msg-paragraph" data-block={index} dir={blockDir(block.lines)}>
+        <p className="msg-paragraph" data-block={index} dir="auto">
           {block.lines.map((line, i) => (
             <Line key={i} text={line} />
           ))}

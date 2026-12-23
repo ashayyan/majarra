@@ -21,7 +21,7 @@ interface TopbarProps {
 
 /**
  * Title bar (DESIGN.md F3): the mark, today's cost, Commands and Stop all, one row at every width.
- * Theme and language live in Settings and the palette. Stop all closes the row, where the eye ends.
+ * Stop all closes the row, where the eye ends.
  */
 export function Topbar({
   today,
@@ -55,10 +55,7 @@ function BrandMark() {
         <Moon scale={1} />
       </Orbit>
       <h1 className="brand-name">
-        <span className="brand-ar">{t('appName')}</span>
-        <span className="wordmark" lang="en" dir="ltr">
-          {t('wordmark')}
-        </span>
+        <span className="wordmark">{t('wordmark')}</span>
       </h1>
     </div>
   );

@@ -2,23 +2,17 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { BridgeChannel, MajarraBridge } from '../src/bridge';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { UpdatesSection } from '../src/settings/UpdatesSection';
 import { readUpdateStatus } from '../src/settings/updates';
 import { createMockBridge, type MockBridgeOptions } from '../src/mockBridge';
-import ar from '../src/i18n/ar.json';
 import en from '../src/i18n/en.json';
 
-const WORDS = { ar, en } as const;
-
-function setup(updates: MockBridgeOptions['updates'] = {}, locale: Locale = 'en') {
+function setup(updates: MockBridgeOptions['updates'] = {}) {
   const mock = createMockBridge({ updates });
   const invoke = vi.fn((channel: BridgeChannel, payload: unknown) => mock.invoke(channel, payload as never));
   const bridge: MajarraBridge = { channels: mock.channels, invoke: invoke as MajarraBridge['invoke'] };
   render(
-    <I18nProvider locale={locale}>
-      <UpdatesSection bridge={bridge} />
-    </I18nProvider>,
+    <UpdatesSection bridge={bridge} />,
   );
   return { invoke, user: userEvent.setup() };
 }
@@ -26,19 +20,16 @@ function setup(updates: MockBridgeOptions['updates'] = {}, locale: Locale = 'en'
 const calls = (invoke: ReturnType<typeof vi.fn>, channel: string) => invoke.mock.calls.filter(([c]) => c === channel);
 
 describe('P5-B3 settings: updates', () => {
-  for (const locale of ['en', 'ar'] as const) {
-    it(`is off by default and shows this build's version (${locale})`, async () => {
-      const t = WORDS[locale];
-      const { invoke } = setup({}, locale);
-      const section = await screen.findByRole('region', { name: t.updatesTitle });
-      expect(within(section).getByRole('switch', { name: t.updatesCheck })).not.toBeChecked();
-      expect(within(section).getByText(t.updatesVersion.replace('{version}', '0.1.0'))).toBeInTheDocument();
-      expect(within(section).queryByRole('button', { name: t.updatesOpenPage })).toBeNull();
-      expect(within(section).queryByTestId('update-state')).toBeNull();
-      expect(calls(invoke, 'updates.checkNow')).toHaveLength(0);
-      expect(calls(invoke, 'updates.setCheck')).toHaveLength(0);
-    });
-  }
+  it('is off by default and shows the version of this build', async () => {
+    const { invoke } = setup({});
+    const section = await screen.findByRole('region', { name: en.updatesTitle });
+    expect(within(section).getByRole('switch', { name: en.updatesCheck })).not.toBeChecked();
+    expect(within(section).getByText(en.updatesVersion.replace('{version}', '0.1.0'))).toBeInTheDocument();
+    expect(within(section).queryByRole('button', { name: en.updatesOpenPage })).toBeNull();
+    expect(within(section).queryByTestId('update-state')).toBeNull();
+    expect(calls(invoke, 'updates.checkNow')).toHaveLength(0);
+    expect(calls(invoke, 'updates.setCheck')).toHaveLength(0);
+  });
 
   it('turning it on checks once and says this is the newest', async () => {
     const { invoke, user } = setup();
@@ -72,40 +63,31 @@ describe('P5-B3 settings: updates', () => {
     const mock = createMockBridge();
     const bridge: MajarraBridge = { channels: mock.channels.filter((c) => !c.startsWith('updates.')), invoke: mock.invoke };
     const { container } = render(
-      <I18nProvider locale="en">
-        <UpdatesSection bridge={bridge} />
-      </I18nProvider>,
+      <UpdatesSection bridge={bridge} />,
     );
     await waitFor(() => expect(container).toBeEmptyDOMElement());
   });
 });
 
 describe('P5-B3 automatic updates in Settings', () => {
-  for (const locale of ['en', 'ar'] as const) {
-    it(`says what auto mode does, and offers Restart now when a version is ready (${locale})`, async () => {
-      const t = WORDS[locale];
-      const { invoke, user } = setup({ mode: 'auto', check: true, latest: '0.2.0' }, locale);
-      const section = await screen.findByRole('region', { name: t.updatesTitle });
-      expect(within(section).getByText(t.updatesIntroAuto)).toBeInTheDocument();
-      expect(within(section).getByRole('switch', { name: t.updatesCheckAuto })).toBeChecked();
-      await user.click(within(section).getByRole('button', { name: t.updatesCheckNow }));
-      await waitFor(() => expect(within(section).getByTestId('update-state')).toHaveTextContent(t.updatesReady.replace('{version}', '0.2.0')));
-      await user.click(within(section).getByRole('button', { name: t.updatesRestart }));
-      await waitFor(() => expect(calls(invoke, 'updates.restart')).toHaveLength(1));
-      expect(calls(invoke, 'updates.restart')[0]?.[1]).toEqual({});
-      // Auto mode has no download page to open.
-      expect(within(section).queryByRole('button', { name: t.updatesOpenPage })).toBeNull();
-    });
-  }
+  it('says what auto mode does, and offers Restart now when a version is ready', async () => {
+    const { invoke, user } = setup({ mode: 'auto', check: true, latest: '0.2.0' });
+    const section = await screen.findByRole('region', { name: en.updatesTitle });
+    expect(within(section).getByText(en.updatesIntroAuto)).toBeInTheDocument();
+    expect(within(section).getByRole('switch', { name: en.updatesCheckAuto })).toBeChecked();
+    await user.click(within(section).getByRole('button', { name: en.updatesCheckNow }));
+    await waitFor(() => expect(within(section).getByTestId('update-state')).toHaveTextContent(en.updatesReady.replace('{version}', '0.2.0')));
+    await user.click(within(section).getByRole('button', { name: en.updatesRestart }));
+    await waitFor(() => expect(calls(invoke, 'updates.restart')).toHaveLength(1));
+    expect(calls(invoke, 'updates.restart')[0]?.[1]).toEqual({});
+    // Auto mode has no download page to open.
+    expect(within(section).queryByRole('button', { name: en.updatesOpenPage })).toBeNull();
+  });
 
   it('shows the download moving, with its per cent in words', async () => {
     const mock = createMockBridge({ updates: { mode: 'auto', check: true } });
     const bridge: MajarraBridge = { channels: mock.channels, invoke: mock.invoke, onUpdatesChanged: mock.onUpdatesChanged };
-    render(
-      <I18nProvider locale="en">
-        <UpdatesSection bridge={bridge} />
-      </I18nProvider>,
-    );
+    render(<UpdatesSection bridge={bridge} />);
     const section = await screen.findByRole('region', { name: en.updatesTitle });
     mock.emitUpdatesChanged({ ...STATUS, mode: 'auto', state: 'downloading', latest: '0.2.0', progress: 40 });
     await waitFor(() =>

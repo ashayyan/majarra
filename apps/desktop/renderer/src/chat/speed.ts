@@ -36,7 +36,7 @@ export function liveTokensPerSecond(text: string, firstTextAt: number | null, no
 const RATE = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 const RATE_SMALL = new Intl.NumberFormat('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
-/** Whole tokens per second, one decimal under 10. Latin digits, like the other chips. */
+/** Whole tokens per second, one decimal under 10. */
 export function formatRate(rate: number): string {
   return rate < 10 ? RATE_SMALL.format(rate) : RATE.format(rate);
 }

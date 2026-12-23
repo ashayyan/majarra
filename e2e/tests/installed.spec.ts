@@ -102,14 +102,14 @@ test.describe('installed app (NSIS, per-user)', () => {
     expect(realpathSync.native(seen.userData)).toBe(realpathSync.native(launched?.profileDir ?? ''));
   });
 
-  test('a window opens, titled, from the app origin, right-to-left, with the wordmark', async () => {
+  test('a window opens, titled, from the app origin, left to right, with the wordmark', async () => {
     test.info().annotations.push({ type: 'window ready (ms)', description: String(windowReadyMs) });
     process.stdout.write(
       `[P0-Q4] installed app window visible after ${windowReadyMs} ms (AC12 budget ${WINDOW_READY_BUDGET_MS} ms)\n`,
     );
     await expect(page).toHaveTitle(APP_TITLE);
     expect(page.url()).toBe('app://majarra/index.html');
-    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
     await expect(page.locator('.brand-name .wordmark')).toBeVisible();
     await expect(page.locator('.brand-name .wordmark')).toHaveText('MAJARRA');
   });
@@ -143,12 +143,12 @@ test.describe('installed app (NSIS, per-user)', () => {
 
     // Launched with MAJARRA_FAKE_SCRIPT=error. A shipped build runs the user's own Claude Code; CI has
     // none, so the run ends in a clean engine error, but never in the scripted RATE_LIMITED one.
-    const { events } = await converse(page, 'مرحبا، كيف الحال؟');
+    const { events } = await converse(page, 'Hello, how are you?');
     expect(events.length).toBeGreaterThan(0);
     expect(['result', 'error']).toContain(events.at(-1)?.type);
     expect(events.at(-1)?.code).not.toBe('RATE_LIMITED');
-    expect(replyText(events)).not.toContain('لحظة…');
-    expect(replyText(events)).not.toContain('محرك تجريبي');
+    expect(replyText(events)).not.toContain('One moment…');
+    expect(replyText(events)).not.toContain('test engine');
   });
 
   test('the app quits cleanly', async () => {

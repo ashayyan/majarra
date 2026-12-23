@@ -15,14 +15,14 @@ const ROOM = '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1b01';
 const ROUTINE = '0d6c1b2a-3f40-4a51-8b62-7c8d9e0f1c01';
 const ok = (channel: string, payload: unknown) => parseIpcRequest(channel, payload).ok;
 const daily = { kind: 'cron', expr: '0 9 * * *' } as const;
-const create = { name: 'Morning brief', botId: BOT, prompt: 'لخّص بريدي', schedule: daily };
+const create = { name: 'Morning brief', botId: BOT, prompt: 'Summarise my mail', schedule: daily };
 
 const routine = {
   id: ROUTINE,
   name: 'Morning brief',
   botId: BOT,
   roomId: null,
-  prompt: 'لخّص بريدي',
+  prompt: 'Summarise my mail',
   schedule: daily,
   timezone: 'Asia/Riyadh',
   enabled: true,
@@ -115,7 +115,7 @@ describe('routine.* channels (P5-B1)', () => {
   });
 
   it('routine.parseSchedule takes a sentence (1..200), an optional zone and work week', () => {
-    expect(ok('routine.parseSchedule', { text: 'كل يوم الساعة 9' })).toBe(true);
+    expect(ok('routine.parseSchedule', { text: 'every day at 9' })).toBe(true);
     expect(ok('routine.parseSchedule', { text: 'every weekday at 7pm', timezone: 'Asia/Dubai', workWeek: 'mon_fri' })).toBe(true);
     expect(ok('routine.parseSchedule', { text: '   ' })).toBe(false);
     expect(ok('routine.parseSchedule', { text: 'x'.repeat(201) })).toBe(false);
@@ -148,14 +148,14 @@ describe('routine.* channels (P5-B1)', () => {
     expect(routineResponseSchemas['routine.get'].safeParse(noNotify).success).toBe(false);
     expect(routineResponseSchemas['routine.list'].safeParse({ routines: [routine] }).success).toBe(true);
     expect(routineResponseSchemas['routine.runNow'].safeParse({ threadId: 't', runId: 'r' }).success).toBe(true);
-    const echo = { ar: 'كل يوم', en: 'Every day' };
+    const echo = 'Every day';
     const nextRuns = ['2026-12-11T06:00:00.000Z', '2026-12-12T06:00:00.000Z', '2026-12-13T06:00:00.000Z'];
     for (const channel of ['routine.parseSchedule', 'routine.previewSchedule'] as const) {
       const schema = routineResponseSchemas[channel];
       expect(schema.safeParse({ schedule: daily, echo, nextRuns }).success).toBe(true);
       expect(schema.safeParse({ schedule: daily, echo, nextRuns: [] }).success).toBe(true);
       expect(schema.safeParse({ schedule: daily, echo }).success).toBe(false);
-      expect(schema.safeParse({ schedule: daily, echo: { en: 'x' }, nextRuns }).success).toBe(false);
+      expect(schema.safeParse({ schedule: daily, echo: { en: 'Every day' }, nextRuns }).success).toBe(false);
       expect(schema.safeParse({ schedule: daily, echo, nextRuns: [...nextRuns, '2026-12-14T06:00:00.000Z'] }).success).toBe(false);
       expect(schema.safeParse({ schedule: daily, echo, nextRuns: ['tomorrow'] }).success).toBe(false);
       expect(schema.safeParse({ schedule: { kind: 'interval', minutes: 2 }, echo, nextRuns }).success).toBe(false);

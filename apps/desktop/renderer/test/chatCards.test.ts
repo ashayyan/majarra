@@ -109,8 +109,8 @@ describe('readClarify', () => {
 
 describe('/model', () => {
   const names = (m: Parameters<typeof matchModel>[1] extends (m: infer M) => unknown ? M : never) => [
-    translate('ar', MODEL_KEYS[m]),
-    translate('en', MODEL_KEYS[m]),
+    translate(MODEL_KEYS[m]),
+    translate(MODEL_KEYS[m]),
   ];
 
   it('reads only a whole /model draft as the command', () => {
@@ -130,12 +130,11 @@ describe('/model', () => {
     expect(typingModel('model')).toBe(false);
   });
 
-  it('matches a model by id or by its name in either language, or a start that fits one', () => {
+  it('matches a model by id or by its name, or a start that fits one', () => {
     expect(matchModel('sonnet', names)).toBe('sonnet');
     expect(matchModel('Opus', names)).toBe('opus');
     expect(matchModel('hai', names)).toBe('haiku');
     expect(matchModel('default', names)).toBe('');
-    expect(matchModel('الافتراضي', names)).toBe('');
     expect(matchModel('gpt-9', names)).toBeNull();
     expect(matchModel('', names)).toBeNull();
   });

@@ -38,10 +38,10 @@ describe('load error page', () => {
     expect(isLoadErrorUrl('not a url')).toBe(false);
   });
 
-  it('is Arabic, right-to-left and titled', () => {
-    expect(LOAD_ERROR_HTML).toContain('<html lang="ar" dir="rtl">');
-    expect(LOAD_ERROR_HTML).toContain('<title>مجرة</title>');
-    expect(LOAD_ERROR_HTML).toMatch(/تعذّر تحميل/);
+  it('is English, left to right and titled', () => {
+    expect(LOAD_ERROR_HTML).toContain('<html lang="en" dir="ltr">');
+    expect(LOAD_ERROR_HTML).toContain('<title>Majarra</title>');
+    expect(LOAD_ERROR_HTML).toMatch(/could not load/);
   });
 
   it('runs no script and loads nothing from outside', () => {
@@ -70,7 +70,7 @@ describe('load error page', () => {
 });
 
 describe('createLoadFailureHandler', () => {
-  it('logs a main-frame failure and shows the Arabic error page', () => {
+  it('logs a main-frame failure and shows the error page', () => {
     const { log, showErrorPage, showFallback, handle } = setup();
     expect(handle(failure())).toBe('error-page');
     expect(log).toHaveBeenCalledWith({
@@ -129,21 +129,5 @@ describe('createLoadFailureHandler', () => {
     });
     expect(handle(failure())).toBe('error-page');
     expect(showErrorPage).toHaveBeenCalledOnce();
-  });
-});
-
-describe('load error page in the UI language (P1.5-F3 follow-up)', () => {
-  it('is English and left to right for en, Arabic for ar, with the same style hash', async () => {
-    const { loadErrorHtml, LOAD_ERROR_CSP: csp } = await import('../src/load-failure.js');
-    const en = loadErrorHtml('en');
-    expect(en).toContain('<html lang="en" dir="ltr">');
-    expect(en).toMatch(/could not load/i);
-    expect(en).not.toMatch(/[؀-ۿ]/);
-    expect(loadErrorHtml('ar')).toBe(LOAD_ERROR_HTML);
-    const style = (html: string) => /<style>([\s\S]*?)<\/style>/.exec(html)?.[1];
-    expect(style(en)).toBe(style(LOAD_ERROR_HTML));
-    expect(csp).toContain("style-src 'sha256-");
-    const res = loadErrorResponse('en');
-    expect(await res.text()).toBe(en);
   });
 });

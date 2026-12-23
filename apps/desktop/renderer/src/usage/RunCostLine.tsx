@@ -3,18 +3,12 @@ import type { MajarraBridge } from '../bridge';
 import { engineName } from '../bots/engineNames';
 import { formatCost } from '../chat/replyMeta';
 import { fillTemplate } from '../galaxy/model';
-import { useLocale, useT } from '../i18n';
+import { useT } from '../i18n';
 import { pluralKey, type PluralKeys } from '../i18n/plural';
 import { fetchEngineUsage, type UsageEngineView } from './api';
 import { runCostFor } from './runCost';
 
-const RUNS: PluralKeys = {
-  one: 'runCostRunsOne',
-  two: 'runCostRunsTwo',
-  few: 'runCostRunsFew',
-  many: 'runCostRunsMany',
-  other: 'runCostRunsOther',
-};
+const RUNS: PluralKeys = { one: 'runCostRunsOne', other: 'runCostRunsOther' };
 
 /**
  * P3-F1: the ledger's runs per engine and model over the last 30 days, loaded once. undefined
@@ -48,7 +42,6 @@ export function RunCostLine({
   id?: string;
 }) {
   const t = useT();
-  const locale = useLocale();
   const cost = runCostFor(rows, engine, model);
   if (cost === null) return null;
   let text: string;
@@ -57,7 +50,7 @@ export function RunCostLine({
       text = t('runCostFree');
       break;
     case 'average': {
-      const runs = fillTemplate(t(pluralKey(locale, cost.runs, RUNS)), { count: String(cost.runs) });
+      const runs = fillTemplate(t(pluralKey(cost.runs, RUNS)), { count: String(cost.runs) });
       text = fillTemplate(t('runCostAverage'), { cost: formatCost(cost.usd), runs });
       if (cost.estimated) text = `${text} ${t('runCostEstimated')}`;
       break;

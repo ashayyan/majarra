@@ -6,26 +6,22 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { MajarraBridge } from '../src/bridge';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { createMockBridge, SAMPLE_BOTS, SAMPLE_THREADS, type MockBridgeOptions } from '../src/mockBridge';
 import { readTokenSavings, readUsageThread } from '../src/usage/api';
 import { BotUsage } from '../src/usage/BotUsage';
 import { TokenSavingsBlock } from '../src/usage/TokenSavingsBlock';
 import { sampleUsage } from '../src/usage/sampleUsage';
 import en from '../src/i18n/en.json';
-import ar from '../src/i18n/ar.json';
 
 const NOW = new Date(2026, 11, 11, 18, 30);
 const IDS = SAMPLE_THREADS.map((t) => t.id);
 const BOT_IDS = SAMPLE_BOTS.map((b) => b.id);
 
-function renderBots(bridge: MajarraBridge, locale: Locale = 'en') {
+function renderBots(bridge: MajarraBridge) {
   return render(
-    <I18nProvider locale={locale}>
-      <main>
+    <main>
         <BotUsage bridge={bridge} days={30} />
-      </main>
-    </I18nProvider>,
+      </main>,
   );
 }
 
@@ -120,20 +116,18 @@ describe('cache share per conversation', () => {
     await waitFor(() => expect(screen.getByText('No conversation used tokens in the last 30 days.')).toBeTruthy());
   });
 
-  it('reads in Arabic', async () => {
-    renderBots(createMockBridge({ threads: SAMPLE_THREADS, usage: sampleUsage(IDS, NOW, BOT_IDS) }), 'ar');
-    await userEvent.click(await screen.findByText(ar.usageThreadsSummary));
-    expect(await screen.findByRole('region', { name: ar.usageThreadsRegion })).toBeTruthy();
+  it('names the threads region', async () => {
+    renderBots(createMockBridge({ threads: SAMPLE_THREADS, usage: sampleUsage(IDS, NOW, BOT_IDS) }));
+    await userEvent.click(await screen.findByText(en.usageThreadsSummary));
+    expect(await screen.findByRole('region', { name: en.usageThreadsRegion })).toBeTruthy();
   });
 });
 
 describe('Ways to save tokens', () => {
-  const renderBlock = (opts: MockBridgeOptions = {}, locale: Locale = 'en') => {
+  const renderBlock = (opts: MockBridgeOptions = {}) => {
     const mock = createMockBridge(opts);
     render(
-      <I18nProvider locale={locale}>
-        <TokenSavingsBlock bridge={mock} />
-      </I18nProvider>,
+      <TokenSavingsBlock bridge={mock} />,
     );
     return { mock, user: userEvent.setup() };
   };
@@ -182,9 +176,7 @@ describe('Ways to save tokens', () => {
           : mock.invoke(channel as never, payload as never),
     } as unknown as MajarraBridge;
     render(
-      <I18nProvider locale="en">
-        <TokenSavingsBlock bridge={bridge} />
-      </I18nProvider>,
+      <TokenSavingsBlock bridge={bridge} />,
     );
     const box = await screen.findByRole('checkbox', { name: en.usageSavingsToolOutput });
     await userEvent.click(box);
@@ -196,19 +188,17 @@ describe('Ways to save tokens', () => {
     const mock = createMockBridge();
     const bridge = { ...mock, channels: mock.channels.filter((c) => !c.startsWith('settings.') || !c.endsWith('TokenSavings')) } as MajarraBridge;
     const { container } = render(
-      <I18nProvider locale="en">
-        <TokenSavingsBlock bridge={bridge} />
-      </I18nProvider>,
+      <TokenSavingsBlock bridge={bridge} />,
     );
     await waitFor(() => expect(container.querySelector('.usage-savings')).toBeNull());
   });
 
-  it('shows in Arabic, with the same plain warning', async () => {
-    renderBlock({}, 'ar');
-    expect(await screen.findByRole('checkbox', { name: ar.usageSavingsToolOutput })).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: ar.usageSavingsOutputTrim })).toBeInTheDocument();
-    expect(screen.getByText(ar.usageSavingsIntro)).toBeInTheDocument();
-    expect(ar.usageSavingsOutputTrimHint).toMatch(/لم تُقَس|لم تُقس/);
-    expect(ar.usageSavingsIntro).toMatch(/لم تُقَس|لم تُقس/);
+  it('shows both switches with the plain warning', async () => {
+    renderBlock({});
+    expect(await screen.findByRole('checkbox', { name: en.usageSavingsToolOutput })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: en.usageSavingsOutputTrim })).toBeInTheDocument();
+    expect(screen.getByText(en.usageSavingsIntro)).toBeInTheDocument();
+    expect(en.usageSavingsOutputTrimHint).toMatch(/not measured|not been measured/i);
+    expect(en.usageSavingsIntro).toMatch(/not measured|not been measured/i);
   });
 });

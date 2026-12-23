@@ -15,15 +15,13 @@ describe('Comet sprite (BRAND.md §5, §6; UX.md §1.6)', () => {
     expect(svg.getAttribute('shape-rendering')).toBe('crispEdges');
   });
 
-  it('art points the head at x=3 (toward reading direction in RTL) and the tail fades in 4 steps', () => {
+  it('art points the head at x=3 and the tail fades in 4 steps', () => {
     const { container } = render(<Comet />);
     const rects = Array.from(container.querySelectorAll('svg rect'));
     const head = rects.find((r) => r.getAttribute('x') === '3' && r.getAttribute('y') === '2');
-    // Canopus white on night; darkened in the light theme so it never vanishes on sand.
+    // Canopus white on night.
     expect(head).toHaveAttribute('fill', 'var(--comet-head)');
-    const tokens = readSrc('src/styles/tokens.css');
-    expect(tokens).toMatch(/\[data-theme='dark'\][^}]*--comet-head:\s*#FFF4D6/);
-    expect(tokens).toMatch(/\[data-theme='light'\][^}]*--comet-head:\s*#8A5A00/);
+    expect(readSrc('src/styles/tokens.css')).toMatch(/:root\s*\{[^}]*--comet-head:\s*#FFF4D6/);
     const tailOpacities = new Set(
       rects.filter((r) => r.getAttribute('fill') === 'var(--gold)').map((r) => r.getAttribute('fill-opacity')),
     );
@@ -47,10 +45,9 @@ describe('Comet sprite (BRAND.md §5, §6; UX.md §1.6)', () => {
     expect(container.firstElementChild).toHaveAttribute('aria-hidden', 'true');
   });
 
-  it('follows document direction: flies toward inline-end, art mirrored in LTR', () => {
-    expect(css).toMatch(/\.sprite-comet\s*{[^}]*--comet-dir:\s*-1/);
-    expect(css).toMatch(/\.sprite-comet:dir\(ltr\)\s*{[^}]*--comet-dir:\s*1/);
-    expect(css).toMatch(/\.sprite-comet:dir\(ltr\)\s+\.sprite-comet__art\s*{[^}]*scaleX\(-1\)/);
+  it('flies toward inline-end, with the art mirrored to lead with its head', () => {
+    expect(css).toMatch(/@keyframes sprite-comet\s*{[^@]*to\s*{\s*transform:\s*translateX\(var\(--comet-travel\)\)/);
+    expect(css).toMatch(/\.sprite-comet__art\s*{[^}]*scaleX\(-1\)/);
     expect(css).toMatch(/\.sprite-comet__body\s*{[^}]*inset-inline-start:\s*0/);
   });
 

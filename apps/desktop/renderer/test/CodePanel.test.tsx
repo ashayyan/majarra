@@ -8,10 +8,8 @@ import { CodePanel, useWorktree } from '../src/code/CodePanel';
 import { ChatView } from '../src/chat/ChatView';
 import { readWorktree, splitRows, type DiffLine } from '../src/code/api';
 import { appCommands, type AppCommandInput } from '../src/palette/appCommands';
-import { I18nProvider } from '../src/i18n';
 import type { MajarraBridge } from '../src/bridge';
 import { createMockBridge, SAMPLE_THREADS } from '../src/mockBridge';
-import ar from '../src/i18n/ar.json';
 import en from '../src/i18n/en.json';
 import { chatMenuItem, pickChatMenu } from './chatMenuPick';
 
@@ -28,7 +26,7 @@ function Harness({ bridge }: { bridge: MajarraBridge }) {
 type Calls = [string, unknown][];
 const invoked = (calls: Calls, channel: string) => calls.filter((c) => c[0] === channel);
 
-async function withCopy(locale: 'ar' | 'en' = 'ar') {
+async function withCopy() {
   const mock = createMockBridge({ threads: SAMPLE_THREADS });
   // The mock is frozen, so its calls are kept by a thin wrapper.
   const spy: Calls = [];
@@ -40,15 +38,12 @@ async function withCopy(locale: 'ar' | 'en' = 'ar') {
     },
   };
   const user = userEvent.setup();
-  const words = locale === 'ar' ? ar : en;
   render(
-    <I18nProvider locale={locale}>
-      <Harness bridge={bridge} />
-    </I18nProvider>,
+    <Harness bridge={bridge} />,
   );
-  await user.click(await screen.findByRole('button', { name: words.codeStartPick }));
+  await user.click(await screen.findByRole('button', { name: en.codeStartPick }));
   await screen.findByText('src/greet.ts');
-  return { bridge, spy, user, words };
+  return { bridge, spy, user };
 }
 
 describe('code api (P7-F1)', () => {
@@ -89,91 +84,81 @@ describe('CodePanel (P7-F1)', () => {
     expect(screen.getByText('majarra')).toBeInTheDocument();
     expect(screen.getByText(/^majarra\//)).toBeInTheDocument();
     expect(screen.getByText('docs/notes.md')).toBeInTheDocument();
-    expect(screen.getByText('return `مرحبًا ${name}`;')).toBeInTheDocument();
-  });
-
-  it('keeps the diff left to right inside the Arabic shell', async () => {
-    await withCopy();
-    const diff = document.querySelector('.diff');
-    expect(diff?.getAttribute('dir')).toBe('ltr');
-    // The panel's own words stay in the app's language and direction.
-    expect(screen.getByRole('heading', { name: ar.codeHeading })).toBeInTheDocument();
+    expect(screen.getByText('return `Welcome, ${name}`;')).toBeInTheDocument();
   });
 
   it('switches between unified and side by side, and between all changes and one reply', async () => {
     const { user, spy } = await withCopy();
     const table = () => document.querySelector('.diff-table') as HTMLTableElement;
     expect(table().rows[1]?.cells).toHaveLength(4);
-    await user.click(screen.getByRole('button', { name: ar.codeSplit }));
-    expect(screen.getByRole('button', { name: ar.codeSplit })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', { name: en.codeSplit }));
+    expect(screen.getByRole('button', { name: en.codeSplit })).toHaveAttribute('aria-pressed', 'true');
     expect(table().rows[1]?.cells).toHaveLength(6);
 
-    await user.selectOptions(screen.getByRole('combobox', { name: ar.codeShow }), 'mock-worktree-run-1');
+    await user.selectOptions(screen.getByRole('combobox', { name: en.codeShow }), 'mock-worktree-run-1');
     await waitFor(() => expect(screen.queryByText('docs/notes.md')).not.toBeInTheDocument());
     expect(invoked(spy, 'worktree.diff').at(-1)).toEqual(['worktree.diff', { threadId: THREAD, runId: 'mock-worktree-run-1' }]);
   });
 
   it('commits on the chat’s branch', async () => {
     const { user, spy } = await withCopy();
-    await user.type(screen.getByRole('textbox', { name: ar.codeCommitLabel }), 'Greet in Arabic');
-    await user.click(screen.getByRole('button', { name: ar.codeCommit }));
-    expect(await screen.findByRole('status')).toHaveTextContent(/^تم الإيداع في majarra\//);
-    expect(invoked(spy, 'worktree.commit')).toEqual([['worktree.commit', { threadId: THREAD, message: 'Greet in Arabic' }]]);
+    await user.type(screen.getByRole('textbox', { name: en.codeCommitLabel }), 'Greet by name');
+    await user.click(screen.getByRole('button', { name: en.codeCommit }));
+    expect(await screen.findByRole('status')).toHaveTextContent(/^Committed on majarra\//);
+    expect(invoked(spy, 'worktree.commit')).toEqual([['worktree.commit', { threadId: THREAD, message: 'Greet by name' }]]);
   });
 
   it('brings the work into the person’s branch only on a second press', async () => {
     const { user, spy } = await withCopy();
-    await user.type(screen.getByRole('textbox', { name: ar.codeCommitLabel }), 'Greet');
-    await user.click(screen.getByRole('button', { name: ar.codeCommit }));
-    await screen.findByText(/^تم الإيداع/);
+    await user.type(screen.getByRole('textbox', { name: en.codeCommitLabel }), 'Greet');
+    await user.click(screen.getByRole('button', { name: en.codeCommit }));
+    await screen.findByText(/^Committed on/);
 
-    await user.click(screen.getByRole('button', { name: 'أضِف إلى main' }));
+    await user.click(screen.getByRole('button', { name: 'Bring into main' }));
     expect(invoked(spy, 'worktree.apply')).toHaveLength(0);
-    expect(screen.getByText('سيدمج هذا إيداعات المحادثة في main داخل مجلدك.')).toBeInTheDocument();
-    const confirm = screen.getByRole('button', { name: 'نعم، ادمج في main' });
+    expect(screen.getByText('This merges the chat\'s commits into main in your own folder.')).toBeInTheDocument();
+    const confirm = screen.getByRole('button', { name: 'Yes, merge into main' });
     expect(confirm).toHaveFocus();
-    await user.click(screen.getByRole('button', { name: ar.codeCancel }));
+    await user.click(screen.getByRole('button', { name: en.codeCancel }));
     expect(invoked(spy, 'worktree.apply')).toHaveLength(0);
 
-    await user.click(screen.getByRole('button', { name: 'أضِف إلى main' }));
-    await user.click(screen.getByRole('button', { name: 'نعم، ادمج في main' }));
-    expect(await screen.findByText('أُضيفت إلى main.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Bring into main' }));
+    await user.click(screen.getByRole('button', { name: 'Yes, merge into main' }));
+    expect(await screen.findByText('Brought into main.')).toBeInTheDocument();
     expect(invoked(spy, 'worktree.apply')).toEqual([['worktree.apply', { threadId: THREAD, confirm: true }]]);
   });
 
   it('says why bringing the work in was refused', async () => {
     const { user } = await withCopy();
-    await user.click(screen.getByRole('button', { name: 'أضِف إلى main' }));
-    await user.click(screen.getByRole('button', { name: 'نعم، ادمج في main' }));
-    expect(await screen.findByText(ar.codeErrUncommitted)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Bring into main' }));
+    await user.click(screen.getByRole('button', { name: 'Yes, merge into main' }));
+    expect(await screen.findByText(en.codeErrUncommitted)).toBeInTheDocument();
   });
 
   it('deletes the copy only on a second press, then offers to start again', async () => {
     const { user, spy } = await withCopy();
-    await user.click(screen.getByRole('button', { name: ar.codeDiscard }));
+    await user.click(screen.getByRole('button', { name: en.codeDiscard }));
     expect(invoked(spy, 'worktree.discard')).toHaveLength(0);
-    expect(screen.getByText(ar.codeDiscardWarn)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: ar.codeDiscardConfirm }));
-    expect(await screen.findByText(ar.codeDiscarded)).toBeInTheDocument();
+    expect(screen.getByText(en.codeDiscardWarn)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: en.codeDiscardConfirm }));
+    expect(await screen.findByText(en.codeDiscarded)).toBeInTheDocument();
     expect(invoked(spy, 'worktree.discard')).toEqual([['worktree.discard', { threadId: THREAD, confirm: true }]]);
-    expect(screen.getByRole('button', { name: ar.codeStartPick })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: en.codeStartPick })).toBeInTheDocument();
   });
 
-  it('reads in English too', async () => {
-    await withCopy('en');
+  it('says how many files and commits the copy has', async () => {
+    await withCopy();
     expect(screen.getByRole('button', { name: 'Bring into main' })).toBeInTheDocument();
     expect(screen.getByText('Files not committed: 2 · Commits on this branch: 0')).toBeInTheDocument();
   });
 
-  it.each(['dark', 'light'])('matches the %s theme snapshot', async (theme) => {
-    document.documentElement.setAttribute('data-theme', theme);
+  it('matches the snapshot', async () => {
     await withCopy();
     const panel = document.querySelector('.code')?.cloneNode(true) as Element;
     for (const el of [panel, ...panel.querySelectorAll('*')]) {
       for (const attr of ['id', 'aria-labelledby', 'for']) if (el.hasAttribute(attr)) el.setAttribute(attr, 'ID');
     }
     expect(panel).toMatchSnapshot();
-    document.documentElement.removeAttribute('data-theme');
   });
 
   it('never shows a password field', async () => {
@@ -188,44 +173,40 @@ describe('ChatView with a git copy (P7-F1)', () => {
     const bridge = createMockBridge({ threads: SAMPLE_THREADS });
     const user = userEvent.setup();
     const { rerender } = render(<ChatView bridge={bridge} threadId={THREAD} />);
-    await screen.findByText(ar.chatEmptyTitle);
-    expect(screen.queryByRole('heading', { name: ar.codeHeading })).not.toBeInTheDocument();
+    await screen.findByText(en.chatEmptyTitle);
+    expect(screen.queryByRole('heading', { name: en.codeHeading })).not.toBeInTheDocument();
     // No copy yet: the menu starts one (it was only in the palette before).
-    expect(await chatMenuItem(user, ar.chatMore, ar.cmdCode)).toHaveAttribute('role', 'menuitem');
-    expect(screen.queryByText(ar.codeOpen)).not.toBeInTheDocument();
-    await user.click(screen.getByText(ar.cmdCode));
-    expect(await screen.findByRole('button', { name: ar.codeStartPick })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: ar.codeClose }));
+    expect(await chatMenuItem(user, en.chatMore, en.cmdCode)).toHaveAttribute('role', 'menuitem');
+    expect(screen.queryByText(en.codeOpen)).not.toBeInTheDocument();
+    await user.click(screen.getByText(en.cmdCode));
+    expect(await screen.findByRole('button', { name: en.codeStartPick })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: en.codeClose }));
 
     rerender(<ChatView bridge={bridge} threadId={THREAD} codeRequest={1} />);
-    await user.click(await screen.findByRole('button', { name: ar.codeStartPick }));
-    expect(await chatMenuItem(user, ar.chatMore, ar.codeOpen)).toHaveAttribute('aria-checked', 'true');
-    await user.click(screen.getByText(ar.codeOpen));
-    expect(screen.queryByRole('heading', { name: ar.codeHeading })).not.toBeInTheDocument();
-    await pickChatMenu(user, ar.chatMore, ar.codeOpen);
+    await user.click(await screen.findByRole('button', { name: en.codeStartPick }));
+    expect(await chatMenuItem(user, en.chatMore, en.codeOpen)).toHaveAttribute('aria-checked', 'true');
+    await user.click(screen.getByText(en.codeOpen));
+    expect(screen.queryByRole('heading', { name: en.codeHeading })).not.toBeInTheDocument();
+    await pickChatMenu(user, en.chatMore, en.codeOpen);
     expect(await screen.findByText('src/greet.ts')).toBeInTheDocument();
   });
 });
 
 describe('palette (P7-F1)', () => {
   const base: AppCommandInput = {
-    locale: 'ar',
-    theme: 'dark',
     threads: [],
     canChat: true,
     newChat: () => undefined,
     focusComposer: () => undefined,
     openThread: () => undefined,
-    toggleTheme: () => undefined,
-    setLocale: () => undefined,
     stopAll: () => undefined,
   };
-  it('offers Work in a git copy only for an open chat, findable in both languages', () => {
+  it('offers Work in a git copy only for an open chat, findable by its label and other words', () => {
     expect(appCommands(base).some((c) => c.id === 'git-copy')).toBe(false);
     const run = vi.fn();
     const row = appCommands({ ...base, openCode: run }).find((c) => c.id === 'git-copy');
-    expect(row?.label).toBe(ar.cmdCode);
-    expect(row?.alt).toContain(en.cmdCode);
+    expect(row?.label).toBe(en.cmdCode);
+    expect(row?.alt).toContain(en.cmdCodeAlt);
     row?.run();
     expect(run).toHaveBeenCalledOnce();
   });
@@ -244,7 +225,7 @@ describe('P7-F1 code panel styles', () => {
     expect(read('src/main.tsx')).toContain("import './styles/code.css'");
   });
 
-  it('uses logical sides only, so it mirrors in RTL', () => {
+  it('uses logical sides only', () => {
     expect(css).not.toMatch(/\b(margin|padding|border)-(left|right)\b|(^|[\s;{])(left|right)\s*:|text-align:\s*(left|right)|float:\s*(left|right)/m);
   });
 

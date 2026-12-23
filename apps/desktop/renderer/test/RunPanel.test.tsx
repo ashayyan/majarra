@@ -13,9 +13,8 @@ import { ChatView } from '../src/chat/ChatView';
 import { chatReducer, initialChat, type ChatState, type RunEvent } from '../src/chat/chatState';
 import { activityView } from '../src/chat/activity';
 import { createRunPanelStore, RunPanel } from '../src/runpanel/RunPanel';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
-import ar from '../src/i18n/ar.json';
+import en from '../src/i18n/en.json';
 
 const THREAD = SAMPLE_THREADS[0] as ThreadSummary;
 
@@ -32,12 +31,10 @@ const emit = (bridge: MockBridge, event: Record<string, unknown>) =>
 
 const nextFrame = () => act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
 
-async function renderApp(bridge: MajarraBridge, locale: Locale = 'en') {
+async function renderApp(bridge: MajarraBridge) {
   const user = userEvent.setup();
   render(
-    <I18nProvider locale={locale} onLocaleChange={() => undefined}>
-      <App bridge={bridge} />
-    </I18nProvider>,
+    <App bridge={bridge} />,
   );
   await user.click(await screen.findByRole('button', { name: new RegExp(THREAD.title) }));
   await screen.findByRole('heading', { name: THREAD.title });
@@ -147,12 +144,12 @@ describe('UX-4 run panel: render budget', () => {
     let commits = 0;
     const user = userEvent.setup();
     render(
-      <I18nProvider locale="en" onLocaleChange={() => undefined}>
+      <>
         <ChatView bridge={bridge} threadId={THREAD.id} onRunSnapshot={store.set} />
         <Profiler id="panel" onRender={() => commits++}>
           <RunPanel store={store} layout="wide" onStop={() => undefined} />
         </Profiler>
-      </I18nProvider>,
+      </>,
     );
     await screen.findByText('Nothing here yet. Write the first message below.');
     await send(user);
@@ -190,34 +187,29 @@ function scripted(decision: 'approved' | 'denied' | null): ChatState {
   return chatReducer(s, { type: 'events', at: 2500, events: [ev(2, { type: 'result', status: 'completed' })] });
 }
 
-function renderSnapshot(state: ChatState, locale: Locale) {
+function renderSnapshot(state: ChatState) {
   const store = createRunPanelStore();
   store.set({ threadId: 't', view: activityView(state), hasHistory: true });
   render(
-    <I18nProvider locale={locale} onLocaleChange={() => undefined}>
-      <RunPanel store={store} layout="wide" onStop={() => undefined} />
-    </I18nProvider>,
+    <RunPanel store={store} layout="wide" onStop={() => undefined} />,
   );
 }
 
-describe('UX-4 run panel: status in words, both languages', () => {
+describe('UX-4 run panel: status in words', () => {
   it.each([
-    ['en', null, ['Thinking', 'Done', 'Waiting for you'], 'Running'],
-    ['ar', null, ['يفكّر', ar.toolDone, 'ينتظرك'], ar.runStateLive],
-    ['en', 'approved', ['Allowed', 'Finished'], 'Finished'],
-    ['ar', 'approved', ['سمحت به', ar.runFinished], ar.runFinished],
-    ['en', 'denied', ['Denied'], 'Finished'],
-    ['ar', 'denied', ['رفضته'], ar.runFinished],
-  ] as const)('%s, decision %s', (locale, decision, words, state) => {
-    renderSnapshot(scripted(decision), locale);
-    const label = locale === 'en' ? 'Run activity' : 'نشاط التشغيل';
+    [null, ['Thinking', 'Done', 'Waiting for you'], 'Running'],
+    ['approved', ['Allowed', 'Finished'], 'Finished'],
+    ['denied', ['Denied'], 'Finished'],
+  ] as const)('decision %s', (decision, words, state) => {
+    renderSnapshot(scripted(decision));
+    const label = 'Run activity';
     const aside = screen.getByRole('complementary', { name: label });
     for (const word of words) expect(aside).toHaveTextContent(word);
     expect(within(aside).getByTestId('run-state')).toHaveTextContent(state);
   });
 
   it('shows step times as tabular numbers and the run time once it ends', () => {
-    renderSnapshot(scripted('approved'), 'en');
+    renderSnapshot(scripted('approved'));
     const aside = screen.getByRole('complementary', { name: 'Run activity' });
     expect(aside).toHaveTextContent('0.5 s');
     expect(within(aside).getByTestId('run-elapsed')).toHaveTextContent('0:02');
@@ -226,14 +218,12 @@ describe('UX-4 run panel: status in words, both languages', () => {
   it('speaks in Suhail’s voice when the thread has no run yet', () => {
     const store = createRunPanelStore();
     render(
-      <I18nProvider locale="ar" onLocaleChange={() => undefined}>
-        <RunPanel store={store} layout="wide" onStop={() => undefined} />
-      </I18nProvider>,
+      <RunPanel store={store} layout="wide" onStop={() => undefined} />,
     );
-    const aside = screen.getByRole('complementary', { name: 'نشاط التشغيل' });
+    const aside = screen.getByRole('complementary', { name: 'Run activity' });
     // No run yet: folded to the strip even on a roomy window; opening it shows Suhail's line.
     fireEvent.click(within(aside).getByRole('button', { expanded: false }));
-    expect(aside).toHaveTextContent('لا تشغيل بعد في هذه المحادثة');
+    expect(aside).toHaveTextContent(en.runPanelEmpty);
   });
 });
 

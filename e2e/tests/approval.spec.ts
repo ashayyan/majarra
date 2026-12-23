@@ -2,40 +2,40 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { isE2eBuild, launchApp, type LaunchedApp } from '../launch-app.js';
+import { say } from '../team.js';
 
 // P1-Q1 (second half), written test-first: shell call -> approval card -> Deny blocks the command.
 // Every run plays the FakeEngine `approval` script (P1-Q2 harness): a text delta, a `shell` tool
-// call with input { command: 'dir' }, then an approval gate. Approve plays 'تم تنفيذ الأمر.' plus
-// usage 30/10; Deny plays 'لم يُنفَّذ الأمر.' and no usage.
+// call with input { command: 'dir' }, then an approval gate. Approve plays 'The command ran.' plus
+// usage 30/10; Deny plays 'The command did not run.' and no usage.
 //
 // Runs against P1-B6 (PolicyEngine, tool_run + approval rows, IPC approval.decide) and P1-F2b
 // (card wired into the chat view, ~300 ms key guard after mount). Anything here that disagrees
 // with the final design is a test to change, not a bug to build around.
 
-const ARABIC_PROMPT = 'شغّل الأمر dir في C:\\Users\\Public لو سمحت';
+const PROMPT = 'Please run the dir command in C:\\Users\\Public';
 const DB_FILE_NAME = 'majarra.db';
 
-// Strings the person sees, from apps/desktop/renderer/src/i18n/ar.json.
-const AR = {
-  promptLabel: 'رسالتك',
-  done: 'وصل الرد.',
-  approvalTitle: 'يستأذنك البوت',
-  threads: 'المحادثات',
-  waiting: 'البوت ينتظر موافقتك.',
-  send: 'أرسل',
+// Strings the person sees, from apps/desktop/renderer/src/i18n/en.json.
+const UI = {
+  promptLabel: say('chatPromptLabel'),
+  done: say('chatReplyDone'),
+  approvalTitle: say('approvalTitle'),
+  threads: say('threadsNav'),
+  waiting: say('runWaiting'),
   // P7-B1: while a run is live, the composer's button queues the next message.
-  queue: 'أضِف للانتظار',
-  approve: 'اسمح',
+  queue: say('chatQueue'),
+  approve: say('approvalApprove'),
   // P12-L2: when the step can be saved as Always allow, Approve reads "Allow once".
-  allowOnce: 'السماح مرة واحدة',
-  deny: 'ارفض',
-  riskShell: 'يشغّل أمرًا على جهازك',
+  allowOnce: say('approvalAllowOnce'),
+  deny: say('approvalDeny'),
+  riskShell: say('riskShell'),
 } as const;
 
 // From FAKE_SCRIPTS.approval (packages/core/src/engines/fake-engine.ts).
-const BEFORE_GATE = 'أحتاج إلى تشغيل أمر.';
-const DENIED_TEXT = 'لم يُنفَّذ الأمر.';
-const APPROVED_TEXT = 'تم تنفيذ الأمر.';
+const BEFORE_GATE = 'I need to run a command.';
+const DENIED_TEXT = 'The command did not run.';
+const APPROVED_TEXT = 'The command ran.';
 
 /** Longer than the F2b key guard (~300 ms) plus the script's 5 ms steps, with margin for CI. */
 const SETTLE_MS = 1_000;
@@ -73,18 +73,18 @@ test.afterEach(async () => {
   launched = undefined;
 });
 
-const composer = (page: Page) => page.getByRole('textbox', { name: AR.promptLabel, exact: true });
+const composer = (page: Page) => page.getByRole('textbox', { name: UI.promptLabel, exact: true });
 const status = (page: Page) => page.locator('.chat-notice');
 const botMessages = (page: Page) => page.locator('.chat-log .msg--assistant');
-const card = (page: Page) => page.getByRole('region', { name: AR.approvalTitle, exact: true });
-const denyButton = (c: Locator) => c.getByRole('button', { name: AR.deny, exact: true });
+const card = (page: Page) => page.getByRole('region', { name: UI.approvalTitle, exact: true });
+const denyButton = (c: Locator) => c.getByRole('button', { name: UI.deny, exact: true });
 const approveButton = (c: Locator) =>
-  c.getByRole('button', { name: AR.approve, exact: true }).or(c.getByRole('button', { name: AR.allowOnce, exact: true }));
+  c.getByRole('button', { name: UI.approve, exact: true }).or(c.getByRole('button', { name: UI.allowOnce, exact: true }));
 
 async function sendPrompt(page: Page): Promise<void> {
   const box = composer(page);
   await expect(box).toBeVisible();
-  await box.fill(ARABIC_PROMPT);
+  await box.fill(PROMPT);
   await box.press('Enter');
 }
 
@@ -94,7 +94,7 @@ async function expectShellCard(page: Page): Promise<Locator> {
   await expect(c).toBeVisible();
   await expect(c.locator('.approval-tool')).toHaveText('shell');
   await expect(c.locator('.approval-command')).toHaveText('dir');
-  await expect(c.locator('.approval-risk')).toHaveText(AR.riskShell);
+  await expect(c.locator('.approval-risk')).toHaveText(UI.riskShell);
   await expect(c.locator('.approval-risk')).toHaveAttribute('data-risk', 'shell');
   // P1-F2a: focus starts on Deny, the safe choice.
   await expect(denyButton(c)).toBeFocused();
@@ -125,7 +125,7 @@ async function expectDenied(page: Page, app: LaunchedApp, c: Locator): Promise<v
   await expect(c).toHaveAttribute('data-decision', 'denied');
   await expect(denyButton(c)).toHaveAttribute('aria-disabled', 'true');
   await expect(approveButton(c)).toHaveAttribute('aria-disabled', 'true');
-  await expect(status(page)).toHaveText(AR.done);
+  await expect(status(page)).toHaveText(UI.done);
   await expect(botMessages(page).last()).toHaveText(BEFORE_GATE + DENIED_TEXT);
   // A late Approve click on the decided card changes nothing.
   await approveButton(c).click({ force: true });
@@ -217,7 +217,7 @@ test.describe('approval card (P1-F2b + P1-B6)', () => {
     await approveButton(c).click();
 
     await expect(c).toHaveAttribute('data-decision', 'approved');
-    await expect(status(page)).toHaveText(AR.done);
+    await expect(status(page)).toHaveText(UI.done);
     await expect(botMessages(page).last()).toHaveText(BEFORE_GATE + APPROVED_TEXT);
     await expect(page.getByText(DENIED_TEXT)).toHaveCount(0);
 
@@ -241,7 +241,7 @@ test.describe('approval card (P1-F2b + P1-B6)', () => {
     await page.reload();
     await expect(composer(page)).toBeVisible();
     // A reload opens a new chat; the waiting thread is in the rail.
-    const rail = page.getByRole('list', { name: AR.threads, exact: true });
+    const rail = page.getByRole('list', { name: UI.threads, exact: true });
     await rail.getByRole('button').first().click();
 
     const c = card(page);
@@ -251,15 +251,15 @@ test.describe('approval card (P1-F2b + P1-B6)', () => {
     await expect(c.locator('.approval-command')).toHaveText('dir');
     await expect(c).not.toHaveAttribute('data-decision', /.+/);
     // The run is still live: the composer holds and the run line says it waits on the card.
-    await expect(status(page)).toHaveText(AR.waiting);
-    await expect(page.getByRole('button', { name: AR.queue, exact: true })).toHaveAttribute('aria-disabled', 'true');
+    await expect(status(page)).toHaveText(UI.waiting);
+    await expect(page.getByRole('button', { name: UI.queue, exact: true })).toHaveAttribute('aria-disabled', 'true');
     await expect(page.getByText(DENIED_TEXT)).toHaveCount(0);
 
     await page.waitForTimeout(SETTLE_MS);
     await denyButton(c).click();
 
     await expect(c).toHaveAttribute('data-decision', 'denied');
-    await expect(status(page)).toHaveText(AR.done);
+    await expect(status(page)).toHaveText(UI.done);
     // Only what came after the gate streams into the reopened view; the store keeps the whole reply.
     await expect(botMessages(page).last()).toContainText(DENIED_TEXT);
     await page.waitForTimeout(SETTLE_MS);

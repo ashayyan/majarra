@@ -1,6 +1,6 @@
 // @ts-check
-// P0-F2 lint rules (TASKS.md): every user-visible string comes from ar.json / en.json,
-// and layout never names a physical side, so RTL and LTR both work (BRAND.md §7).
+// P0-F2 lint rules (TASKS.md): every user-visible string comes from en.json,
+// and layout uses logical sides (inline-start), one way of writing it everywhere (BRAND.md §7).
 
 /** Text attributes a user hears or sees. Non-visible ones (lang, dir, data-*, className) are fine. */
 const TEXT_ATTRS = new Set([
@@ -183,7 +183,7 @@ const noInlineStrings = {
 const noPhysicalDirection = {
   meta: {
     type: 'problem',
-    docs: { description: 'Use logical sides (ms-, pe-, start-, text-start, marginInlineStart) so RTL works.' },
+    docs: { description: 'Use logical sides (ms-, pe-, start-, text-start, marginInlineStart).' },
     messages: {
       cls: 'Physical class "{{found}}". Use the logical one (ms-/me-, ps-/pe-, start-/end-, text-start/text-end).',
       style: 'Physical style "{{found}}". Use the logical one (marginInlineStart, insetInlineEnd, ...).',

@@ -75,9 +75,9 @@ describe('PcControl', () => {
     pc.start('writer');
     expect(await pc.act('writer', { kind: 'look' })).toBe('png');
     await pc.act('writer', { kind: 'click', x: 10, y: 20 });
-    await pc.act('writer', { kind: 'type', text: 'مرحبا' });
+    await pc.act('writer', { kind: 'type', text: 'hello' });
     await pc.act('writer', { kind: 'key', key: 'Ctrl+S' });
-    expect(calls).toEqual(['look', 'click 10,20', 'password?', 'type مرحبا', 'password?', 'key Ctrl+S']);
+    expect(calls).toEqual(['look', 'click 10,20', 'password?', 'type hello', 'password?', 'key Ctrl+S']);
     expect(log).toEqual([
       { kind: 'start', botId: 'writer' },
       { kind: 'act', botId: 'writer', exe: 'notepad', action: 'look' },
@@ -85,7 +85,7 @@ describe('PcControl', () => {
       { kind: 'act', botId: 'writer', exe: 'notepad', action: 'type', chars: 5 },
       { kind: 'act', botId: 'writer', exe: 'notepad', action: 'key' },
     ]);
-    expect(JSON.stringify(log)).not.toContain('مرحبا');
+    expect(JSON.stringify(log)).not.toContain('hello');
   });
 
   it('refuses an app not allowed for this bot, and holds per bot', async () => {

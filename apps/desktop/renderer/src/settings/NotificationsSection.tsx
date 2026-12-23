@@ -130,7 +130,6 @@ export function NotificationsSection({ bridge }: { bridge: MajarraBridge }) {
             id={fromId}
             type="time"
             className="connections-input brief-time-input"
-            dir="ltr"
             value={settings.quiet.from}
             disabled={busy}
             onChange={(e) => settings.quiet && void save({ ...settings, quiet: { ...settings.quiet, from: e.target.value } })}
@@ -142,7 +141,6 @@ export function NotificationsSection({ bridge }: { bridge: MajarraBridge }) {
             id={toId}
             type="time"
             className="connections-input brief-time-input"
-            dir="ltr"
             value={settings.quiet.to}
             disabled={busy}
             onChange={(e) => settings.quiet && void save({ ...settings, quiet: { ...settings.quiet, to: e.target.value } })}

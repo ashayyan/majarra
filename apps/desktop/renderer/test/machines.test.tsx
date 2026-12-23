@@ -2,14 +2,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { I18nProvider } from '../src/i18n';
 import { createMockBridge, SAMPLE_BOTS } from '../src/mockBridge';
 import type { BridgeChannel, MajarraBridge } from '../src/bridge';
 import { MachinesSection, draftOf } from '../src/settings/MachinesSection';
 import { MachinePicker } from '../src/settings/MachinePicker';
 import { readCheck, readMachine } from '../src/settings/machines';
 import en from '../src/i18n/en.json';
-import ar from '../src/i18n/ar.json';
 
 const BOT = SAMPLE_BOTS[0]?.id ?? '';
 
@@ -21,14 +19,6 @@ function bridgeWith(fail: Partial<Record<BridgeChannel, string>> = {}) {
 }
 
 const FORM = { kind: 'ssh', name: 'Box', distro: '', host: 'box.example.com', port: '22', user: 'me', keyFile: '', os: 'linux', workdir: '/home/me', container: '', context: '' } as const;
-
-describe('machine copy', () => {
-  it('every machine key is in both languages', () => {
-    const keys = (o: object) => Object.keys(o).filter((k) => k.startsWith('machine'));
-    expect(keys(ar).sort()).toEqual(keys(en).sort());
-    expect(keys(en).length).toBeGreaterThan(50);
-  });
-});
 
 describe('machine readers and the form', () => {
   it('reads machines and checks, refusing anything else', () => {
@@ -65,9 +55,7 @@ describe('MachinesSection', () => {
   const renderSection = (fail: Partial<Record<BridgeChannel, string>> = {}) => {
     const b = bridgeWith(fail);
     render(
-      <I18nProvider locale="en">
-        <MachinesSection bridge={b.bridge} />
-      </I18nProvider>,
+      <MachinesSection bridge={b.bridge} />,
     );
     return { ...b, user: userEvent.setup() };
   };
@@ -119,9 +107,7 @@ describe('MachinePicker', () => {
     const { bridge, invoke } = bridgeWith();
     await bridge.invoke('machine.add', { draft: { kind: 'wsl', name: 'Ubuntu', distro: 'Ubuntu-24.04' } });
     render(
-      <I18nProvider locale="en">
-        <MachinePicker bridge={bridge} botId={BOT} />
-      </I18nProvider>,
+      <MachinePicker bridge={bridge} botId={BOT} />,
     );
     const select = await screen.findByLabelText(en.machineWorksOn);
     await waitFor(() => expect(select).not.toBeDisabled());

@@ -17,7 +17,7 @@ import {
 } from '@majarra/shared';
 import { readPointed, type PcPointer, type UntrustedContext } from '@majarra/core';
 import type { GlobalShortcutLike } from './kill-switch.js';
-import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './locale.js';
+import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './settings-file.js';
 import type { Logger } from './log.js';
 import type { PushTarget } from './run-events.js';
 

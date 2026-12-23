@@ -117,7 +117,7 @@ export function useSlashMenu({
             onClick={() => run(c)}
             onMouseMove={() => i !== current && setActive(i)}
           >
-            <span className="slash-name" dir="ltr">
+            <span className="slash-name">
               /{c.name}
               {c.arg && <span className="muted"> {t(c.arg)}</span>}
             </span>

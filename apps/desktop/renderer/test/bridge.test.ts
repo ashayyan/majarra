@@ -26,7 +26,7 @@ const bridgeReturning = (value: unknown): MajarraBridge => ({
 
 describe('listThreads', () => {
   it('asks thread.list with an empty payload and returns the threads', async () => {
-    const threads = [{ id: 'a', title: 'أ', createdAt: '2026-12-10T06:00:00Z', updatedAt: '2026-12-10T07:00:00Z' }];
+    const threads = [{ id: 'a', title: 'a', createdAt: '2026-12-10T06:00:00Z', updatedAt: '2026-12-10T07:00:00Z' }];
     const bridge = bridgeReturning({ ok: true, data: threads });
     await expect(listThreads(bridge)).resolves.toEqual({ ok: true, threads });
     expect(bridge.invoke).toHaveBeenCalledWith('thread.list', {});
@@ -122,8 +122,6 @@ describe('mock bridge', () => {
       'skills.importPick',
       'skills.importApply',
       'skills.installPick',
-      'settings.getLocale',
-      'settings.setLocale',
       'settings.getOnboarding',
       'settings.setOnboarding',
       'settings.getBotToBot',
@@ -388,7 +386,6 @@ describe('mock bridge', () => {
     expect(user.map((f) => f.text)).toEqual(
       SAMPLE_MEMORY.filter((f) => f.scope === 'user' && f.supersededBy === null).map((f) => f.text),
     );
-    expect(user.some((f) => /[\u0600-\u06FF]/.test(f.text))).toBe(true);
     expect(user.some((f) => /^[\x20-\x7E]+$/.test(f.text))).toBe(true);
     expect((await list({ scope: 'bot', botId: must(SAMPLE_BOTS[1]).id })).length).toBeGreaterThan(0);
     expect((await list({ scope: 'user', includeSuperseded: true })).length).toBe(user.length + 1);
@@ -397,17 +394,17 @@ describe('mock bridge', () => {
       error: { code: 'NOT_FOUND' },
     });
 
-    const added = (await bridge.invoke('memory.add', { scope: 'user', text: '  يحب الشاي  ' })) as {
+    const added = (await bridge.invoke('memory.add', { scope: 'user', text: '  Likes tea  ' })) as {
       ok: true;
       data: { fact: MockMemoryFact };
     };
-    expect(added.data.fact).toMatchObject({ scope: 'user', botId: null, text: 'يحب الشاي', source: 'user' });
+    expect(added.data.fact).toMatchObject({ scope: 'user', botId: null, text: 'Likes tea', source: 'user' });
     expect((await list({ scope: 'user' }))[0]?.id).toBe(added.data.fact.id);
 
-    const edited = (await bridge.invoke('memory.update', { id: added.data.fact.id, text: 'يحب القهوة' })) as {
+    const edited = (await bridge.invoke('memory.update', { id: added.data.fact.id, text: 'Likes coffee' })) as {
       data: { fact: MockMemoryFact };
     };
-    expect((await list({ scope: 'user' })).map((f) => f.text)).not.toContain('يحب الشاي');
+    expect((await list({ scope: 'user' })).map((f) => f.text)).not.toContain('Likes tea');
     expect((await list({ scope: 'user', includeSuperseded: true })).find((f) => f.id === added.data.fact.id)).toMatchObject({
       supersededBy: edited.data.fact.id,
     });
@@ -587,7 +584,7 @@ describe('mock bridge', () => {
       const bridge = createMockBridge({ threads: SAMPLE_THREADS, reply: 'approval', stepMs: 10 });
       const id = SAMPLE_THREADS[0]?.id ?? '';
       const otherId = SAMPLE_THREADS[1]?.id ?? '';
-      await bridge.invoke('thread.send', { threadId: id, text: 'شغّل' });
+      await bridge.invoke('thread.send', { threadId: id, text: 'run' });
       await expect(bridge.invoke('approval.listPending', { threadId: id })).resolves.toEqual({
         ok: true,
         data: { approvals: [] },
@@ -669,7 +666,7 @@ describe('mock bridge', () => {
       const seen: unknown[] = [];
       const stop = bridge.onRunEvent((p) => seen.push(p));
       const id = SAMPLE_THREADS[0]?.id ?? '';
-      await bridge.invoke('thread.send', { threadId: id, text: 'مرحبا' });
+      await bridge.invoke('thread.send', { threadId: id, text: 'hello' });
       await vi.advanceTimersByTimeAsync(100);
       stop();
       const events = seen.map((p) => (p as { event: { type: string; seq: number } }).event);
@@ -683,8 +680,8 @@ describe('mock bridge', () => {
         data: { messages: { role: string; text: string }[] };
       };
       expect(got.data.messages.map((m) => [m.role, m.text])).toEqual([
-        ['user', 'مرحبا'],
-        ['assistant', 'أهلًا! أنا محرك تجريبي، وهذا ردّ قصير.'],
+        ['user', 'hello'],
+        ['assistant', 'Hello! I am a test engine, and this is a short reply.'],
       ]);
     } finally {
       vi.useRealTimers();
@@ -819,11 +816,11 @@ describe('routines (P5-B1)', () => {
   it('mock routine.parseSchedule knows a few sentences and refuses to guess the rest', async () => {
     // Friday 11 December 2026, 08:00 UTC; times are read in Riyadh (UTC+3), so 9:00 there is 06:00 UTC.
     const bridge = createMockBridge({ scheduleNow: () => Date.parse('2026-12-11T08:00:00Z') });
-    await expect(bridge.invoke('routine.parseSchedule', { text: 'كل يوم الساعة 9', timezone: 'Asia/Riyadh' })).resolves.toEqual({
+    await expect(bridge.invoke('routine.parseSchedule', { text: 'every day at 9am', timezone: 'Asia/Riyadh' })).resolves.toEqual({
       ok: true,
       data: {
         schedule: { kind: 'cron', expr: '0 9 * * *' },
-        echo: { ar: 'كل يوم الساعة 9:00 صباحًا', en: 'Every day at 9:00 AM' },
+        echo: 'Every day at 9:00 AM',
         nextRuns: ['2026-12-12T06:00:00.000Z', '2026-12-13T06:00:00.000Z', '2026-12-14T06:00:00.000Z'],
       },
     });
@@ -840,13 +837,13 @@ describe('routines (P5-B1)', () => {
       ok: true,
       data: {
         schedule: { kind: 'cron', expr: '30 7 * * 0-4' },
-        echo: { ar: expect.any(String), en: 'Every workday (Sunday to Thursday) at 7:30' },
+        echo: 'Every workday (Sunday to Thursday) at 7:30',
         nextRuns: ['2026-12-13T07:30:00.000Z', '2026-12-14T07:30:00.000Z', '2026-12-15T07:30:00.000Z'],
       },
     });
     await expect(bridge.invoke('routine.previewSchedule', { schedule: { kind: 'interval', minutes: 45 } })).resolves.toMatchObject({
       ok: true,
-      data: { schedule: { kind: 'interval', minutes: 45 }, echo: { en: 'Every 45 minutes' }, nextRuns: ['2026-12-11T08:45:00.000Z', '2026-12-11T09:30:00.000Z', '2026-12-11T10:15:00.000Z'] },
+      data: { schedule: { kind: 'interval', minutes: 45 }, echo: 'Every 45 minutes', nextRuns: ['2026-12-11T08:45:00.000Z', '2026-12-11T09:30:00.000Z', '2026-12-11T10:15:00.000Z'] },
     });
     await expect(bridge.invoke('routine.previewSchedule', { schedule: { kind: 'cron', expr: '0 25 * * *' } })).resolves.toMatchObject({
       ok: false,

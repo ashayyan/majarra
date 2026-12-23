@@ -65,7 +65,7 @@ const ROLE_PART: Readonly<Record<TeamRoleKind, string>> = {
   custom: 'Do the part your role name says, and hand on what the next role needs.',
 };
 
-const ENGLISH_ROLE: Readonly<Record<Exclude<TeamRoleKind, 'custom'>, string>> = {
+const ROLE_NAMES: Readonly<Record<Exclude<TeamRoleKind, 'custom'>, string>> = {
   planner: 'Planner',
   builder: 'Builder',
   reviewer: 'Reviewer',
@@ -103,8 +103,6 @@ export interface ModelTeamsOptions {
   readonly bots: Pick<BotStore, 'get'>;
   readonly pipeline: Pick<Pipeline, 'start'>;
   readonly book: Pick<PriceBook, 'lookup'>;
-  /** A named role's name in the person's language, for chat titles; default English. */
-  readonly roleName?: (kind: Exclude<TeamRoleKind, 'custom'>) => string;
   readonly now?: () => Date;
   readonly newId?: () => string;
 }
@@ -123,7 +121,6 @@ export class ModelTeams {
   readonly #bots: ModelTeamsOptions['bots'];
   readonly #pipeline: ModelTeamsOptions['pipeline'];
   readonly #book: ModelTeamsOptions['book'];
-  readonly #roleName: NonNullable<ModelTeamsOptions['roleName']>;
   readonly #now: () => Date;
   readonly #newId: () => string;
   #runCost: StatementSync | null = null;
@@ -133,7 +130,6 @@ export class ModelTeams {
     this.#bots = options.bots;
     this.#pipeline = options.pipeline;
     this.#book = options.book;
-    this.#roleName = options.roleName ?? ((kind) => ENGLISH_ROLE[kind]);
     this.#now = options.now ?? (() => new Date());
     this.#newId = options.newId ?? randomUUID;
   }
@@ -251,7 +247,7 @@ export class ModelTeams {
     if (team.roles.some((r) => checkEngineUse(r.engine, { model: r.model }) !== null)) throw new ModelTeamError('ENGINE_NOT_ALLOWED');
     const estimates = team.roles.map((r) => this.estimateRole(r));
     const roles: PipelineRole[] = team.roles.map((r) => ({
-      name: r.kind === 'custom' ? r.label : this.#roleName(r.kind),
+      name: r.kind === 'custom' ? r.label : ROLE_NAMES[r.kind],
       part: ROLE_PART[r.kind],
       engine: r.engine,
       ...(r.model !== null && { model: r.model }),

@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { MajarraBridge } from '../src/bridge';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { createMockBridge, SAMPLE_BOTS, SAMPLE_THREADS } from '../src/mockBridge';
 import { readUsageSeriesDay, USAGE_RANGE_DEFAULT, type UsageRange } from '../src/usage/api';
 import { CALENDAR_KEY, readInitialCalendar } from '../src/usage/calendar';
@@ -44,13 +43,11 @@ function Trend({ bridge, start = USAGE_RANGE_DEFAULT }: { bridge: MajarraBridge;
   return <UsageTrend bridge={bridge} range={range} onRange={setRange} />;
 }
 
-function renderTrend(bridge: MajarraBridge, locale: Locale = 'en') {
+function renderTrend(bridge: MajarraBridge) {
   return render(
-    <I18nProvider locale={locale}>
-      <main>
+    <main>
         <Trend bridge={bridge} />
-      </main>
-    </I18nProvider>,
+      </main>,
   );
 }
 
@@ -78,36 +75,30 @@ describe('usage series reader and format', () => {
     }
   });
 
-  it('names the periods with the right Arabic plural', () => {
-    expect([7, 30, 90].map((n) => periodWord(n, 'ar'))).toEqual(['7 أيام', '30 يومًا', '90 يومًا']);
-    expect([7, 30, 90].map((n) => periodWord(n, 'en'))).toEqual(['7 days', '30 days', '90 days']);
+  it('names the periods', () => {
+    expect([7, 30, 90].map((n) => periodWord(n))).toEqual(['7 days', '30 days', '90 days']);
   });
 
-  it('lets time flow with the reading direction', () => {
-    const ltr = trendColumns(3, 300, false).map((c) => c.x);
-    const rtl = trendColumns(3, 300, true).map((c) => c.x);
-    expect(ltr[0]).toBeLessThan(ltr[2] ?? 0);
-    expect(rtl[0]).toBeGreaterThan(rtl[2] ?? 0);
-    expect(rtl).toEqual([...ltr].reverse());
+  it('lets time flow left to right', () => {
+    const x = trendColumns(3, 300).map((c) => c.x);
+    expect(x[0]).toBeLessThan(x[2] ?? 0);
   });
 
-  it('writes days in the Umm al-Qura calendar when asked, Latin digits in Arabic', () => {
-    expect(formatDayLong('2026-12-11', 'en')).toBe('Fri 11 Dec');
-    expect(formatDayLong('2026-12-11', 'en', 'hijri')).toBe('Fri 2 Raj.');
-    expect(formatDayLong('2026-12-11', 'ar', 'hijri')).toBe('الجمعة 2 رجب');
-    expect(formatDayShort('2026-11-12', 'ar', 'hijri')).toBe('2 جمادى الآخرة');
-    expect(formatDayLong('2026-12-11', 'ar', 'hijri')).not.toMatch(/[٠-٩]/);
+  it('writes days in the Umm al-Qura calendar when asked', () => {
+    expect(formatDayLong('2026-12-11')).toBe('Fri 11 Dec');
+    expect(formatDayLong('2026-12-11', 'hijri')).toBe('Fri 2 Raj.');
+    expect(formatDayShort('2026-11-12', 'hijri')).toBe('2 Jum. II');
   });
 
   it('sums each measure in its takeaway', () => {
     const days = sample().series?.(30) ?? [];
     const failed = days.reduce((s, d) => s + d.failedRuns, 0);
     expect(failed).toBeGreaterThan(0);
-    expect(trendTakeaway(days, 'failures', 'en')).toMatch(new RegExp(`^Runs that ended in an error over the last 30 days: ${failed}\\. Most on `));
-    expect(trendTakeaway(days, 'cache', 'en')).toMatch(/^Over the last 30 days, \d+% of input tokens were read from the cache\. Most on /);
-    expect(trendTakeaway(days, 'cost', 'ar')).toMatch(/^إجمالي التكلفة في آخر 30 يومًا: /);
+    expect(trendTakeaway(days, 'failures')).toMatch(new RegExp(`^Runs that ended in an error over the last 30 days: ${failed}\\. Most on `));
+    expect(trendTakeaway(days, 'cache')).toMatch(/^Over the last 30 days, \d+% of input tokens were read from the cache\. Most on /);
+    expect(trendTakeaway(days, 'cost')).toMatch(/^Cost over the last 30 days: \$/);
     const quiet = days.map((d) => ({ ...d, failedRuns: 0 }));
-    expect(trendTakeaway(quiet, 'failures', 'en')).toBe('No run ended in an error over the last 30 days.');
+    expect(trendTakeaway(quiet, 'failures')).toBe('No run ended in an error over the last 30 days.');
   });
 
   it('reads the saved calendar, Gregorian when storage is empty, odd or blocked', () => {
@@ -144,7 +135,7 @@ describe('UsageTrend', () => {
     expect(within(rows[29] as HTMLElement).getByRole('rowheader')).toHaveTextContent('Fri 11 Dec');
   });
 
-  it('draws time left to right in English, oldest at the start', async () => {
+  it('draws time left to right, oldest at the start', async () => {
     renderTrend(bridgeOf());
     const figure = await screen.findByRole('figure', { name: 'Cost per day, last 30 days' });
     const bars = barsOf(figure);
@@ -153,18 +144,6 @@ describe('UsageTrend', () => {
     expect((first.getAttribute('data-day') ?? '') < (last.getAttribute('data-day') ?? '')).toBe(true);
     expect(xOf(first)).toBeLessThan(xOf(last));
     expect(last).toHaveAttribute('data-today', 'true');
-  });
-
-  it('draws time right to left in Arabic, with Arabic words and Latin digits', async () => {
-    renderTrend(bridgeOf(), 'ar');
-    const figure = await screen.findByRole('figure', { name: 'التكلفة لكل يوم، آخر 30 يومًا' });
-    const bars = barsOf(figure);
-    const oldest = bars[0] as SVGRectElement;
-    const today = bars.at(-1) as SVGRectElement;
-    expect(xOf(oldest)).toBeGreaterThan(xOf(today));
-    expect(figure.textContent).not.toMatch(/[٠-٩]/);
-    expect(screen.getByRole('button', { name: '7 أيام' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'تشغيلات تعثّرت' })).toBeInTheDocument();
   });
 
   it('switches the range and the measure', async () => {
@@ -227,13 +206,11 @@ describe('UsageTrend', () => {
 });
 
 describe('the usage screen with the dashboard (P5-F1)', () => {
-  function renderScreen(bridge: MajarraBridge, locale: Locale = 'en') {
+  function renderScreen(bridge: MajarraBridge) {
     return render(
-      <I18nProvider locale={locale}>
-        <main>
+      <main>
           <UsageScreen bridge={bridge} today={{ tokens: 1, costUsd: 0.01, capUsd: null }} onClose={vi.fn()} />
-        </main>
-      </I18nProvider>,
+        </main>,
     );
   }
 
@@ -277,13 +254,13 @@ describe('the usage screen with the dashboard (P5-F1)', () => {
     expect(window.localStorage.getItem(CALENDAR_KEY)).toBe('hijri');
     unmount();
 
-    // Opened again: still Hijri, in Arabic too.
-    renderScreen(bridgeOf(), 'ar');
-    expect(await screen.findByRole('table', { name: 'تشغيلات الجمعة 2 رجب' })).toBeInTheDocument();
-    const again = screen.getByRole('button', { name: 'التاريخ الهجري' });
+    // Opened again: still Hijri.
+    renderScreen(bridgeOf());
+    expect(await screen.findByRole('table', { name: 'Runs on Fri 2 Raj.' })).toBeInTheDocument();
+    const again = screen.getByRole('button', { name: 'Hijri dates' });
     expect(again).toHaveAttribute('aria-pressed', 'true');
     await user.click(again);
-    expect(screen.getByRole('table', { name: 'تشغيلات الجمعة 11 ديسمبر' })).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Runs on Fri 11 Dec' })).toBeInTheDocument();
     expect(window.localStorage.getItem(CALENDAR_KEY)).toBe('gregory');
   });
 });

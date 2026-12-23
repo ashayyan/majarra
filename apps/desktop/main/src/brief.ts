@@ -1,8 +1,7 @@
 import path from 'node:path';
 import { briefDue, DEFAULT_BRIEF_SETTINGS, type Brief, type BriefSettings, type MorningBrief } from '@majarra/core';
-import type { Locale } from '@majarra/shared';
 import type { JobAlert } from './job-alerts.js';
-import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './locale.js';
+import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './settings-file.js';
 
 /**
  * P12-G4: the morning brief. Off until the person turns it on; then once a day, at or after the set
@@ -47,17 +46,11 @@ export function openBriefSettings(dataDir: string): BriefSettingsFile {
   };
 }
 
-const WORDS: Readonly<Record<Locale, { title: string; body: string }>> = Object.freeze({
-  en: { title: 'Your morning brief', body: 'Meetings today: {m}. Mail with a deadline: {d}. Jobs waiting on you: {w}.' },
-  ar: { title: 'موجزك الصباحي', body: 'اجتماعات اليوم: {m}. بريد بموعد نهائي: {d}. مهام تنتظرك: {w}.' },
-});
-
 /** Counts only: no meeting or mail title leaves the window. */
-export function briefAlert(brief: Brief, locale: Locale): JobAlert {
-  const words = WORDS[locale] ?? WORDS.en;
+export function briefAlert(brief: Brief): JobAlert {
   return {
-    title: words.title,
-    body: words.body.replace('{m}', String(brief.meetings.length)).replace('{d}', String(brief.deadlines.length)).replace('{w}', String(brief.waiting)),
+    title: 'Your morning brief',
+    body: `Meetings today: ${brief.meetings.length}. Mail with a deadline: ${brief.deadlines.length}. Jobs waiting on you: ${brief.waiting}.`,
   };
 }
 
@@ -66,7 +59,6 @@ export interface BriefLoopDeps {
   settings: BriefSettingsFile;
   notify: (alert: JobAlert, onClick: () => void) => void;
   focus: () => void;
-  locale: () => Locale;
   toPhone?: (alert: JobAlert) => void;
   now?: () => Date;
   every?: number;
@@ -103,7 +95,7 @@ export function startBrief(deps: BriefLoopDeps): BriefLoop {
     busy = true;
     try {
       const brief = await makeNow();
-      const alert = briefAlert(brief, deps.locale());
+      const alert = briefAlert(brief);
       try {
         deps.toPhone?.(alert);
         deps.notify(alert, deps.focus);

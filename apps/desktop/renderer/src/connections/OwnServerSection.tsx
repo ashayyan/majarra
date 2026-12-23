@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { OWN_SERVER_ENGINES, listBots, type BotSummary, type MajarraBridge, type OwnServerEngine, type OwnServerRoutineView, type OwnServerView, type RoutineSummary } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
-import { useLocale, useT, type MessageKey } from '../i18n';
+import { useT, type MessageKey } from '../i18n';
 import { listRoutines } from '../routines/api';
 import { Skeleton } from '../states/Skeleton';
 import {
@@ -53,7 +53,7 @@ const LAST_WORDS: Record<NonNullable<OwnServerRoutineView['lastStatus']>, Messag
   cancelled: 'ownServerLastCancelled',
 };
 
-/** Brand names, the same in both languages. */
+/** Brand names. */
 const ENGINE_NAMES: Record<OwnServerEngine, string> = {
   anthropic: 'Anthropic',
   openai: 'OpenAI',
@@ -67,10 +67,7 @@ const ENGINE_NAMES: Record<OwnServerEngine, string> = {
   lmstudio: 'LM Studio',
 };
 
-const WHEN = {
-  ar: new Intl.DateTimeFormat('ar-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' }),
-  en: new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' }),
-} as const;
+const WHEN = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 
 const isServerEngine = (engine: string): engine is OwnServerEngine => (OWN_SERVER_ENGINES as readonly string[]).includes(engine);
 
@@ -84,7 +81,6 @@ function pushable(routines: RoutineSummary[], bots: BotSummary[]): RoutineSummar
 
 export function OwnServerSection({ bridge }: { bridge: MajarraBridge }) {
   const t = useT();
-  const locale = useLocale();
   const ids = { title: useId(), pasteHint: useId(), keysHint: useId(), push: useId(), pushHint: useId() };
   const [load, setLoad] = useState<Load>({ status: 'loading' });
   const [routines, setRoutines] = useState<RoutineSummary[]>([]);
@@ -158,7 +154,7 @@ export function OwnServerSection({ bridge }: { bridge: MajarraBridge }) {
 
   const when = (iso: string) => {
     const at = new Date(iso);
-    return Number.isNaN(at.getTime()) ? iso : WHEN[locale].format(at);
+    return Number.isNaN(at.getTime()) ? iso : WHEN.format(at);
   };
 
   const header = (
@@ -183,7 +179,7 @@ export function OwnServerSection({ bridge }: { bridge: MajarraBridge }) {
         <ol className="phone-steps">
           <li>
             {t('ownServerStepInstall')}{' '}
-            <code dir="ltr" className="own-server-command">
+            <code className="own-server-command">
               {OWN_SERVER_INSTALL}
             </code>
           </li>
@@ -313,7 +309,7 @@ export function OwnServerSection({ bridge }: { bridge: MajarraBridge }) {
         </div>
         <p className="field-hint">
           {t('ownServerForgetHint')}{' '}
-          <code dir="ltr" className="own-server-command">
+          <code className="own-server-command">
             {OWN_SERVER_UNINSTALL}
           </code>
         </p>

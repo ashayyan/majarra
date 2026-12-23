@@ -74,7 +74,7 @@ function scenario(flavor: Flavor, prompt: string, body: Body): Reply {
   const last = tools.at(-1)?.content ?? '';
   switch (prompt) {
     case 'plain':
-      return { lines: sse(flavor, [{ reasoning: 'Say hello.' }, { content: 'أهلًا! ' }, { content: 'This is a short reply.' }], [24, 9, 0]) };
+      return { lines: sse(flavor, [{ reasoning: 'Say hello.' }, { content: 'Hello! ' }, { content: 'This is a short reply.' }], [24, 9, 0]) };
     case 'tool_call':
       // The model calls a tool it was not given: the call shows, nothing runs, the model hears why.
       return tools.length === 0

@@ -484,7 +484,7 @@ function Subscriptions({
             <li key={key} className="model-api-row" data-subscription={kind} data-sign-in={state}>
               <div className="phone-topic-row">
                 <Logo engine={engine} />
-                <span lang="en" dir="ltr" className="model-api-name">
+                <span className="model-api-name">
                   {name}
                 </span>
                 {account !== null && account.label !== name && (

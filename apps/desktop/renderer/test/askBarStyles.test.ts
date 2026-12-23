@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-// Vitest blanks CSS imports, so the brand and RTL rules are checked on the stylesheet itself (as jobStyles).
+// Vitest blanks CSS imports, so the brand rules are checked on the stylesheet itself (as jobStyles).
 const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
 const css = read('src/styles/askbar.css').replace(/\/\*[\s\S]*?\*\//g, '');
 const rule = (selector: string) => {
@@ -15,7 +15,7 @@ describe('P12-B1 ask bar styles', () => {
     expect(read('src/main.tsx')).toContain("import './styles/askbar.css'");
   });
 
-  it('uses logical sides only, so it mirrors in RTL, and no fixed widths', () => {
+  it('uses logical sides only, and no fixed widths', () => {
     expect(css).not.toMatch(
       /\b(margin|padding|border)-(left|right)\b|(^|[\s;{])(left|right)\s*:|text-align:\s*(left|right)|float:\s*(left|right)/m,
     );

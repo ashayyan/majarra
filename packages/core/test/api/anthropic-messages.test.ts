@@ -62,7 +62,7 @@ describe('AnthropicApiEngine', () => {
     expect(log[0]?.headers['authorization']).toBeUndefined();
     expect(log[0]?.body).toMatchObject({ model: 'claude-haiku-4-5', stream: true, max_tokens: 8192 });
     expect(JSON.stringify(events)).not.toContain('sk-ant-test');
-    expect(events.filter((e) => e.type === 'text_delta').map((e) => (e as { text: string }).text).join('')).toBe('أهلًا! This is a short reply.');
+    expect(events.filter((e) => e.type === 'text_delta').map((e) => (e as { text: string }).text).join('')).toBe('Hello! This is a short reply.');
     expect(JSON.stringify(events)).not.toContain('Say hello');
   });
 

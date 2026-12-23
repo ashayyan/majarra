@@ -5,7 +5,6 @@ import { ChatView } from '../src/chat/ChatView';
 import type { MajarraBridge, ThreadSummary } from '../src/bridge';
 import { createMockBridge, SAMPLE_THREADS } from '../src/mockBridge';
 import { ATTACH_FILES_MAX, addAttached, pickAttachments } from '../src/chat/attachments';
-import ar from '../src/i18n/ar.json';
 import en from '../src/i18n/en.json';
 
 const THREAD = SAMPLE_THREADS[0] as ThreadSummary;
@@ -17,7 +16,7 @@ const fill = (template: string, values: Record<string, string>) => template.repl
 function bridgeWithFiles() {
   return createMockBridge({
     threads: SAMPLE_THREADS,
-    messages: { [THREAD.id]: [{ role: 'user', text: 'وش الخطة؟' }] },
+    messages: { [THREAD.id]: [{ role: 'user', text: 'What is the plan?' }] },
     reply: 'manual',
     attachPick: {
       files: [
@@ -40,13 +39,13 @@ function failing(bridge: MajarraBridge, channel: string, code: string): MajarraB
 
 /** Attach > Files…, the composer's own menu (composer audit). */
 async function attachFilesVia(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole('button', { name: ar.chatPlusMenu }));
-  await user.click(await screen.findByRole('menuitem', { name: ar.chatAttachFiles }));
+  await user.click(screen.getByRole('button', { name: en.chatPlusMenu }));
+  await user.click(await screen.findByRole('menuitem', { name: en.chatAttachFiles }));
 }
 
 async function openChat(bridge: MajarraBridge) {
   render(<ChatView bridge={bridge} threadId={THREAD.id} />);
-  await screen.findByRole('list', { name: 'الرسائل' });
+  await screen.findByRole('list', { name: en.chatMessages });
   return userEvent.setup();
 }
 
@@ -54,58 +53,58 @@ describe('attach files in the chat box (P12-O3)', () => {
   it('lists picked files, names the refused ones and says they are outside text', async () => {
     const user = await openChat(bridgeWithFiles());
     await attachFilesVia(user);
-    const list = await screen.findByRole('list', { name: ar.chatAttachedLabel });
+    const list = await screen.findByRole('list', { name: en.chatAttachedLabel });
     const items = within(list).getAllByRole('listitem');
     expect(items.map((i) => i.textContent)).toEqual([
       'plan.mdMD×',
-      `long.txtTXT · ${ar.chatAttachCut}×`,
+      `long.txtTXT · ${en.chatAttachCut}×`,
     ]);
-    expect(screen.getByText(ar.chatAttachNote)).toBeInTheDocument();
-    expect(screen.getByText(fill(ar.chatAttachRefused, { names: '\u2068song.mp3\u2069' }))).toBeInTheDocument();
+    expect(screen.getByText(en.chatAttachNote)).toBeInTheDocument();
+    expect(screen.getByText(fill(en.chatAttachRefused, { names: '\u2068song.mp3\u2069' }))).toBeInTheDocument();
   });
 
   it('sends the kept files by id with the message, then clears them', async () => {
     const bridge = bridgeWithFiles();
     const user = await openChat(bridge);
     await attachFilesVia(user);
-    await user.click(await screen.findByRole('button', { name: fill(ar.chatAttachRemove, { name: 'long.txt' }) }));
-    await user.click(screen.getByRole('textbox', { name: 'رسالتك' }));
-    await user.keyboard('لخّص هذا{Enter}');
-    await waitFor(() => expect(bridge.sent.at(-1)).toEqual({ threadId: THREAD.id, text: 'لخّص هذا', attachments: [PLAN] }));
-    expect(screen.queryByRole('list', { name: ar.chatAttachedLabel })).toBeNull();
+    await user.click(await screen.findByRole('button', { name: fill(en.chatAttachRemove, { name: 'long.txt' }) }));
+    await user.click(screen.getByRole('textbox', { name: en.msgFromYou }));
+    await user.keyboard('Summarise this{Enter}');
+    await waitFor(() => expect(bridge.sent.at(-1)).toEqual({ threadId: THREAD.id, text: 'Summarise this', attachments: [PLAN] }));
+    expect(screen.queryByRole('list', { name: en.chatAttachedLabel })).toBeNull();
   });
 
   it('sends no attachments field when nothing is attached', async () => {
     const bridge = bridgeWithFiles();
     const user = await openChat(bridge);
-    await user.click(screen.getByRole('textbox', { name: 'رسالتك' }));
-    await user.keyboard('مرحبا{Enter}');
-    await waitFor(() => expect(bridge.sent.at(-1)).toEqual({ threadId: THREAD.id, text: 'مرحبا' }));
+    await user.click(screen.getByRole('textbox', { name: en.msgFromYou }));
+    await user.keyboard('hello{Enter}');
+    await waitFor(() => expect(bridge.sent.at(-1)).toEqual({ threadId: THREAD.id, text: 'hello' }));
   });
 
   it('says so when the picker could not open', async () => {
     const user = await openChat(failing(bridgeWithFiles(), 'attach.pick', 'UNAVAILABLE'));
     await attachFilesVia(user);
-    expect(await screen.findByText(ar.chatAttachFailed)).toBeInTheDocument();
+    expect(await screen.findByText(en.chatAttachFailed)).toBeInTheDocument();
   });
 
   it('drops the files and says to attach again when main no longer keeps them', async () => {
     const user = await openChat(failing(bridgeWithFiles(), 'thread.send', 'NOT_FOUND'));
     await attachFilesVia(user);
-    await screen.findByRole('list', { name: ar.chatAttachedLabel });
-    await user.click(screen.getByRole('textbox', { name: 'رسالتك' }));
-    await user.keyboard('لخّص{Enter}');
-    expect(await screen.findByText(ar.chatAttachGone)).toBeInTheDocument();
-    expect(screen.queryByRole('list', { name: ar.chatAttachedLabel })).toBeNull();
+    await screen.findByRole('list', { name: en.chatAttachedLabel });
+    await user.click(screen.getByRole('textbox', { name: en.msgFromYou }));
+    await user.keyboard('Summarise{Enter}');
+    expect(await screen.findByText(en.chatAttachGone)).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: en.chatAttachedLabel })).toBeNull();
   });
 
   it('keeps the files with the message when sending is refused for another reason', async () => {
     const user = await openChat(failing(bridgeWithFiles(), 'thread.send', 'BUSY'));
     await attachFilesVia(user);
-    await screen.findByRole('list', { name: ar.chatAttachedLabel });
-    await user.click(screen.getByRole('textbox', { name: 'رسالتك' }));
-    await user.keyboard('لخّص{Enter}');
-    expect(await screen.findByRole('list', { name: ar.chatAttachedLabel })).toBeInTheDocument();
+    await screen.findByRole('list', { name: en.chatAttachedLabel });
+    await user.click(screen.getByRole('textbox', { name: en.msgFromYou }));
+    await user.keyboard('Summarise{Enter}');
+    expect(await screen.findByRole('list', { name: en.chatAttachedLabel })).toBeInTheDocument();
   });
 });
 

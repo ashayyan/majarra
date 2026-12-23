@@ -11,8 +11,7 @@ export type PaletteGroup = 'create' | 'go' | 'actions' | 'bots' | 'rooms' | 'rou
 export type PaletteIcon =
   | 'new'
   | 'composer'
-  | 'theme'
-  | 'language'
+  | 'settings'
   | 'stop'
   | 'thread'
   | 'memory'
@@ -28,9 +27,9 @@ export interface PaletteCommand {
   id: string;
   group: PaletteGroup;
   icon: PaletteIcon;
-  /** The row's text in the UI language. Thread titles are user data and keep their own direction. */
+  /** The row's text. Thread titles are user data and keep their own direction. */
   label: string;
-  /** Other names that also find this row, such as the label in the other language. */
+  /** Other words that also find this row. */
   alt: readonly string[];
   shortcut?: Shortcut | null;
   /** The kill switch wears ember. */
@@ -249,10 +248,10 @@ function Option({ id, command, selected, onPoint, onPick }: OptionProps) {
   );
 }
 
-/** Key caps: Latin in both languages, in Pixelify Sans, always left to right. */
+/** Key caps, in Pixelify Sans. */
 export function Keys({ keys }: { keys: readonly string[] }) {
   return (
-    <span className="keys" dir="ltr" lang="en">
+    <span className="keys">
       {keys.map((key) => (
         <kbd key={key}>{key}</kbd>
       ))}

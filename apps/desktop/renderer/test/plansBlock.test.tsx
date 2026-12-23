@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { createMockBridge } from '../src/mockBridge';
 import { PlansBlock } from '../src/usage/PlansBlock';
 import { planLine, readUsagePlan, type UsagePlanView } from '../src/usage/plans';
@@ -40,15 +39,13 @@ const copilot: UsagePlanView = {
   full: false,
 };
 
-/** Product names are isolated so they keep their direction in Arabic; the words are what matter here. */
+/** Product names are wrapped in isolation marks; the words are what matter here. */
 const plain = (s: string | null) => (s ?? '').replace(/[\u2068\u2069]/g, '');
 
-function show(plans: readonly UsagePlanView[], locale: Locale = 'en') {
+function show(plans: readonly UsagePlanView[]) {
   const bridge = createMockBridge({ usage: { runs: {}, daily: () => [], plans: () => [...plans] } });
   render(
-    <I18nProvider locale={locale}>
-      <PlansBlock bridge={bridge} now={() => NOW} />
-    </I18nProvider>,
+    <PlansBlock bridge={bridge} now={() => NOW} />,
   );
 }
 
@@ -80,16 +77,10 @@ describe('P3-B12 plans on the usage screen', () => {
     ]);
   });
 
-  it('says where plans will show when none has run yet, in Arabic too', async () => {
-    show([], 'ar');
-    const block = await screen.findByRole('region', { name: 'خططك' });
-    expect(within(block).getByText('تظهر خططك هنا بعد أن يعمل Claude Code أو Codex أو GitHub Copilot.')).toBeInTheDocument();
-  });
-
-  it('reads Arabic lines with the product names kept as they are', async () => {
-    show([codex], 'ar');
-    const block = await screen.findByRole('region', { name: 'خططك' });
-    expect(plain(within(block).getByRole('listitem').textContent)).toBe('Codex: استُخدم 62% من نافذة الساعات الخمس هذه، وتتجدد عند 15:40');
+  it('says where plans will show when none has run yet', async () => {
+    show([]);
+    const block = await screen.findByRole('region', { name: 'Your plans' });
+    expect(within(block).getByText('Your plans show here once Claude Code, Codex or GitHub Copilot has run.')).toBeInTheDocument();
   });
 
   it('refuses an off-shape row, and picks the line from the fields', () => {

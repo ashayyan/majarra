@@ -5,7 +5,7 @@ import { VoiceError, VoiceModelStore, VoiceService, type TranscriberFactory, typ
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultHandlers } from '../src/handlers.js';
 import { NotImplementedError, VoiceRuleError } from '../src/ipc-router.js';
-import { SETTINGS_FILE_NAME } from '../src/locale.js';
+import { SETTINGS_FILE_NAME } from '../src/settings-file.js';
 import { isAllowedNavigation } from '../src/security.js';
 import {
   loadSherpa,
@@ -29,25 +29,25 @@ afterEach(() => {
 });
 
 describe('openVoiceSettings (P12-B3)', () => {
-  it('is off in a fresh profile, in the UI language', () => {
-    expect(openVoiceSettings(tempDir(), () => 'en').get()).toEqual({ on: false, model: 'whisper-turbo', language: 'en' });
+  it('is off in a fresh profile', () => {
+    expect(openVoiceSettings(tempDir()).get()).toEqual({ on: false, model: 'whisper-turbo' });
   });
 
-  it('keeps the choice across restarts, next to the language', () => {
+  it('keeps the choice across restarts, next to the other settings', () => {
     const dir = tempDir();
-    writeFileSync(join(dir, SETTINGS_FILE_NAME), JSON.stringify({ locale: 'ar' }));
-    openVoiceSettings(dir, () => 'ar').set({ on: true, model: 'cohere-transcribe', language: 'ar' });
+    writeFileSync(join(dir, SETTINGS_FILE_NAME), JSON.stringify({ botToBot: { on: false } }));
+    openVoiceSettings(dir).set({ on: true, model: 'cohere-transcribe' });
     expect(JSON.parse(readFileSync(join(dir, SETTINGS_FILE_NAME), 'utf8'))).toEqual({
-      locale: 'ar',
-      voice: { on: true, model: 'cohere-transcribe', language: 'ar' },
+      botToBot: { on: false },
+      voice: { on: true, model: 'cohere-transcribe' },
     });
-    expect(openVoiceSettings(dir, () => 'en').get()).toEqual({ on: true, model: 'cohere-transcribe', language: 'ar' });
+    expect(openVoiceSettings(dir).get()).toEqual({ on: true, model: 'cohere-transcribe' });
   });
 
   it('a broken saved value means off', () => {
     const dir = tempDir();
-    writeFileSync(join(dir, SETTINGS_FILE_NAME), JSON.stringify({ voice: { on: true, model: 'other', language: 'ar' } }));
-    expect(openVoiceSettings(dir, () => 'ar').get().on).toBe(false);
+    writeFileSync(join(dir, SETTINGS_FILE_NAME), JSON.stringify({ voice: { on: true, model: 'other' } }));
+    expect(openVoiceSettings(dir).get().on).toBe(false);
   });
 });
 
@@ -143,7 +143,7 @@ describe('voice.* handlers (P12-B3)', () => {
   it('pass the text back to the window that asked, and turn voice errors into rule codes', async () => {
     const store = new VoiceModelStore({ root: tempDir(), fetch: vi.fn() as unknown as typeof fetch });
     const voice = new VoiceService({
-      settings: openVoiceSettings(tempDir(), () => 'ar'),
+      settings: openVoiceSettings(tempDir()),
       store,
       engine: null,
     });
@@ -158,19 +158,18 @@ describe('voice.* handlers (P12-B3)', () => {
       id: 'whisper-turbo',
       kind: 'whisper',
       approxBytes: 1,
-      needsLanguage: false,
       licence: 'test',
       files: [],
     };
-    const engine: TranscriberFactory = async () => ({ transcribe: async () => 'مرحبا', close: () => undefined });
+    const engine: TranscriberFactory = async () => ({ transcribe: async () => 'hello there', close: () => undefined });
     const ready = new VoiceService({
-      settings: { get: () => ({ on: true, model: 'whisper-turbo', language: 'ar' }), set: (s) => s },
+      settings: { get: () => ({ on: true, model: 'whisper-turbo' }), set: (s) => s },
       store: { installed: async () => true, dir: () => tempDir() } as unknown as VoiceModelStore,
       engine,
       models: [pinned],
     });
     const readyHandlers = createDefaultHandlers({ appVersion: '0.0.0', voice: ready });
-    await expect(readyHandlers['voice.transcribe']({ pcm: new Float32Array(16_000) })).resolves.toEqual({ text: 'مرحبا' });
+    await expect(readyHandlers['voice.transcribe']({ pcm: new Float32Array(16_000) })).resolves.toEqual({ text: 'hello there' });
     expect(new VoiceError('VOICE_FAILED').code).toBe('VOICE_FAILED');
   });
 });

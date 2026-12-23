@@ -6,7 +6,6 @@
  * and, once PR #7 lands, packages/shared/src/thread.ts (ThreadSummary). Switch these to
  * imports when the renderer takes that dependency.
  */
-import type { Locale } from './i18n/locales';
 import { PLAN_UNIT_NAMES, type EnginePlanUnitsView, type PlanUnitName } from './galaxy/model';
 import type { TeamRoleView } from './teams/model';
 import type { MachineBridgeRequests } from './settings/machines';
@@ -47,8 +46,6 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'skills.importPick',
   'skills.importApply',
   'skills.installPick',
-  'settings.getLocale',
-  'settings.setLocale',
   'settings.getOnboarding',
   'settings.setOnboarding',
   'settings.getBotToBot',
@@ -397,8 +394,6 @@ export interface LearnStateView {
 /** Mirrors packages/shared/src/voice.ts (P12-B3). */
 export const VOICE_MODEL_IDS = ['whisper-turbo', 'cohere-transcribe', 'whisper-small'] as const;
 export type VoiceModelIdView = (typeof VOICE_MODEL_IDS)[number];
-export const VOICE_LANGUAGES = ['ar', 'en'] as const;
-export type VoiceLanguageView = (typeof VOICE_LANGUAGES)[number];
 export const VOICE_SAMPLE_RATE = 16_000;
 export const VOICE_MAX_SECONDS = 30;
 export const VOICE_MIN_SAMPLES = VOICE_SAMPLE_RATE / 10;
@@ -407,14 +402,12 @@ export const VOICE_DOWNLOAD_ERRORS = ['network', 'checksum', 'disk', 'unavailabl
 export interface VoiceSettingView {
   on: boolean;
   model: VoiceModelIdView;
-  language: VoiceLanguageView;
 }
 export interface VoiceModelView {
   id: VoiceModelIdView;
   bytes: number;
   available: boolean;
   installed: boolean;
-  needsLanguage: boolean;
 }
 export interface VoiceDownloadView {
   model: VoiceModelIdView;
@@ -579,8 +572,6 @@ export interface BridgeRequests extends MachineBridgeRequests {
   'skills.importApply': { previewId: string; skills: string[]; facts: number[]; botId: string | null };
   'skills.installPick': { botId: string | null; from: 'file' | 'folder' };
   'settings.addAskRule': { botId: string | null; scope: { kind: 'tool' | 'host' | 'command'; tool: string; value: string } };
-  'settings.getLocale': Record<string, never>;
-  'settings.setLocale': { locale: Locale };
   /** First-run onboarding (P5-F2): resolves { done, step }. A fresh profile answers { done: false, step: 'meet' }. */
   'settings.getOnboarding': Record<string, never>;
   /** Save where the person is, or that they finished or skipped. Strict: exactly { done, step }. */
@@ -880,8 +871,8 @@ export interface BridgeRequests extends MachineBridgeRequests {
   /** Fire now, outside the schedule. Resolves { threadId, runId }; BUSY while it runs; the budget and cap codes. */
   'routine.runNow': { routineId: string };
   /**
-   * One sentence, Arabic or English, to a schedule: resolves { schedule, echo: { ar, en }, nextRuns }
-   * (nextRuns: up to SCHEDULE_PREVIEW_RUNS ISO times, soonest first), or SCHEDULE_NOT_UNDERSTOOD
+   * One sentence to a schedule: resolves { schedule, echo, nextRuns } (echo: the schedule in words;
+   * nextRuns: up to SCHEDULE_PREVIEW_RUNS ISO times, soonest first), or SCHEDULE_NOT_UNDERSTOOD
    * (never a guess) / SCHEDULE_OUT_OF_RANGE.
    */
   'routine.parseSchedule': { text: string; timezone?: string; workWeek?: WorkWeek };
@@ -916,7 +907,7 @@ export interface BridgeRequests extends MachineBridgeRequests {
   'job.siteWarnings': { goal: string };
   /** P12-B3: voice input. Resolves VoiceStatusView. */
   'voice.status': Record<string, never>;
-  /** Turn voice on or off, pick the model and the language. Strict: exactly these three. */
+  /** Turn voice on or off and pick the model. Strict: exactly these two. */
   'voice.set': VoiceSettingView;
   /** Start downloading a model, after the person said yes to its size. Resolves VoiceStatusView. */
   'voice.download': { model: VoiceModelIdView };
@@ -1179,7 +1170,6 @@ export const TROPHY_IDS = [
 export type TrophyId = (typeof TROPHY_IDS)[number];
 export const SEASON_CHALLENGE_IDS = [
   'job_done',
-  'job_arabic',
   'jobs_done_5',
   'job_under_budget',
   'job_steps_20',
@@ -2082,7 +2072,7 @@ export const BOT_ROLE_PROMPT_MAX = 4000;
 export const BOT_ABOUT_MAX = 300;
 export const BOT_AVATARS = Object.freeze(['sky', 'oasis', 'rose', 'gold', 'ember'] as const);
 export const APPROVAL_LEVELS = Object.freeze(['ask_always', 'ask_risky', 'just_do_it'] as const);
-export const BOT_TONES = Object.freeze(['fusha', 'khaleeji', 'brief'] as const);
+export const BOT_TONES = Object.freeze(['brief'] as const);
 export type BotAvatar = (typeof BOT_AVATARS)[number];
 export type ApprovalLevel = (typeof APPROVAL_LEVELS)[number];
 /** What a chat can pick when it starts: Ask every time, Ask for risky steps, Full access. */
@@ -2413,40 +2403,6 @@ export async function listThreads(bridge: MajarraBridge): Promise<ThreadListResu
   if (!Array.isArray(answer.data) || !answer.data.every(isThreadSummary)) return { ok: false, code: 'BAD_RESPONSE' };
   const threads = [...(answer.data as ThreadSummary[])].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   return { ok: true, threads };
-}
-
-const isLocale = (v: unknown): v is Locale => v === 'ar' || v === 'en';
-
-/**
- * The saved UI language from main (D21: on first run main picks it from the Windows language).
- * Null when main has no answer (an older preload, an error or a bad shape). Never throws.
- */
-export async function readLocale(bridge: MajarraBridge): Promise<Locale | null> {
-  try {
-    const answer: unknown = await bridge.invoke('settings.getLocale', {});
-    if (!isRecord(answer) || answer.ok !== true || !isRecord(answer.data)) return null;
-    return isLocale(answer.data.locale) ? answer.data.locale : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Save the UI language in main. Resolves true when main stored it; never throws. */
-export async function saveLocale(bridge: MajarraBridge, locale: Locale): Promise<boolean> {
-  try {
-    const answer: unknown = await bridge.invoke('settings.setLocale', { locale });
-    return isRecord(answer) && answer.ok === true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * The language for the first render. Main decides it (saved choice, else the Windows language);
- * with no bridge or no answer the shell stays in Arabic, as before D21.
- */
-export async function initialLocale(bridge: MajarraBridge | null): Promise<Locale> {
-  return (bridge ? await readLocale(bridge) : null) ?? 'ar';
 }
 
 const oneOf = <T extends string>(list: readonly T[], v: unknown): v is T =>

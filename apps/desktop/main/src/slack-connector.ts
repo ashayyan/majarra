@@ -2,7 +2,7 @@ import path from 'node:path';
 import { SLACK_CLIENT_ID_PATTERN, SLACK_MCP_URL, type SlackClientView } from '@majarra/shared';
 import { ConnectionStoreError, McpError, SLACK_CONNECTION_NAME, signInWithOwnSlackApp, type ConnectionInfo } from '@majarra/core';
 import type { OwnSignIn } from './connections.js';
-import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './locale.js';
+import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './settings-file.js';
 import { ConnectionRuleError, SecretUnavailableError, SlackClientRuleError } from './ipc-router.js';
 
 /**

@@ -95,7 +95,7 @@ export function PcAppsSection({ bridge, botId }: PcAppsSectionProps) {
         ) : (
           <ul className="pc-app-list" aria-labelledby={ids.label}>
             {apps.map((app) => (
-              <li key={app} className="pc-app" dir="ltr">
+              <li key={app} className="pc-app">
                 <span className="pc-app-name">{app}</span>
                 <button
                   type="button"
@@ -118,7 +118,6 @@ export function PcAppsSection({ bridge, botId }: PcAppsSectionProps) {
           <input
             id={ids.input}
             className="bot-input"
-            dir="ltr"
             value={text}
             maxLength={PC_APP_INPUT_MAX}
             spellCheck={false}

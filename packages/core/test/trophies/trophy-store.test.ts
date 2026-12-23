@@ -3,7 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { migrateDown, openDatabase, runMigrations, currentVersion } from '../../src/store/index.js';
 import { SCHEMA_V54 } from '../../src/store/schema-v54.js';
-import { arabicShare, seasonAt, TrophyError, TrophyStore } from '../../src/index.js';
+import { seasonAt, TrophyError, TrophyStore } from '../../src/index.js';
 
 const T0 = '2026-12-15T09:00:00.000Z';
 let db: DatabaseSync;
@@ -225,31 +225,31 @@ describe('season pass', () => {
   it('counts only this season, and fills the track with fixed cosmetic rewards', () => {
     job({ goal: 'old job', at: '2026-12-01T00:00:00.000Z' });
     expect(challenge('job_done')?.doneAt).toBeNull();
-    job({ goal: 'احجز طاولة لشخصين يوم الخميس', budget: 1, cost: 0.1 });
+    job({ budget: 1, cost: 0.1 });
     const s = store.state();
-    expect(s.season.points).toBe(10 + 20 + 20);
+    expect(s.season.points).toBe(10 + 20);
     expect(s.owned).toEqual(['badge_comet']);
-    expect(challenge('job_arabic')?.doneAt).not.toBeNull();
+    expect(challenge('job_under_budget')?.doneAt).not.toBeNull();
     expect(challenge('jobs_done_5')?.progress).toEqual({ done: 1, goal: 5 });
   });
 
   it('keeps challenges and rewards after the season ends', () => {
     job({ budget: 1 });
-    job({ goal: 'رتب البريد' });
+    job();
     store.state();
     clock = new Date('2027-03-01T00:00:00Z');
     const s = store.state();
     expect(s.season.number).toBe(2);
     expect(s.season.points).toBe(0);
     expect(s.owned).toContain('badge_comet');
-    expect(db.prepare(`SELECT COUNT(*) AS n FROM season_challenge WHERE season = 1`).get()).toMatchObject({ n: 3 });
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM season_challenge WHERE season = 1`).get()).toMatchObject({ n: 2 });
   });
 
   it('wears only owned rewards of the right kind on live bots', () => {
     const b = bot();
     expect(() => store.equip({ kind: 'badge', botId: b, item: 'badge_comet' })).toThrow(TrophyError);
     job();
-    job({ goal: 'رتب البريد', budget: 1 });
+    job({ budget: 1 });
     store.state();
     expect(store.equip({ kind: 'badge', botId: b, item: 'badge_comet' }).badges).toEqual({ [b]: 'badge_comet' });
     expect(() => store.equip({ kind: 'skin', botId: b, item: 'badge_comet' })).toThrow('WRONG_KIND');
@@ -257,13 +257,5 @@ describe('season pass', () => {
     db.prepare(`UPDATE bot SET archived_at = ? WHERE id = ?`).run(T0, b);
     expect(store.equipped().badges).toEqual({});
     expect(store.equip({ kind: 'theme', item: null }).theme).toBeNull();
-  });
-});
-
-describe('arabicShare', () => {
-  it('reads the share of Arabic letters', () => {
-    expect(arabicShare('احجز موعدا مع سارة at 5')).toBeGreaterThan(0.5);
-    expect(arabicShare('Book a table')).toBe(0);
-    expect(arabicShare('123')).toBe(0);
   });
 });

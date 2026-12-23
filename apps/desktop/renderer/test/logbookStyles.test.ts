@@ -21,7 +21,7 @@ describe('P4-F1 logbook styles (BRAND.md §3-§8)', () => {
     );
   });
 
-  it('follows both themes: colours only through the tokens, never a literal', () => {
+  it('takes colours only through the tokens, never a literal', () => {
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b/i);
     expect(css).not.toMatch(/\b(rgb|hsl)a?\(/);
   });

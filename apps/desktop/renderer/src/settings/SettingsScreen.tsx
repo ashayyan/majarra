@@ -3,8 +3,6 @@ import type { MajarraBridge } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
 import { PixelIcon } from '../sprites';
 import { GroupTabs } from '../states/GroupTabs';
-import { LanguageSwitch } from '../LanguageSwitch';
-import type { Theme } from '../theme';
 import { useCalendarSetting } from '../usage/calendar';
 import { setMotionStill, useMotionStill } from '../motion/motionSetting';
 import { YesRulesSection } from '../approval/YesRulesSection';
@@ -39,7 +37,7 @@ const GROUP_NAME: Readonly<Record<SettingsGroup, MessageKey>> = {
 
 /**
  * P12-F3: one place for how Majarra behaves, in five groups so personal and technical settings
- * do not mix: General (language, notifications, background, brief, ask bar, voice), Bots and
+ * do not mix: General (dates and motion, notifications, background, brief, ask bar, voice), Bots and
  * safety (what needs a yes, what they learned, bots talking to each other, sites they stay signed
  * in to), Accounts (the AI accounts in order, their limits and switching), Phone and chat apps
  * (phone, Slack, Telegram) and Advanced (model APIs, machines, your own server, updates). Each
@@ -48,16 +46,11 @@ const GROUP_NAME: Readonly<Record<SettingsGroup, MessageKey>> = {
 export function SettingsScreen({
   bridge,
   onClose,
-  theme,
-  onToggleTheme,
   onShowBrief,
   onOpenSkills,
 }: {
   bridge: MajarraBridge;
   onClose: () => void;
-  /** The app's theme; without it (the screen on its own) the switch is left out. */
-  theme?: Theme;
-  onToggleTheme?: () => void;
   /** Open Home with today's brief once "Show today's brief" made it. */
   onShowBrief?: () => void;
   /** Dec 17 tidy-up: skills are listed in the Skills pop-up; What Majarra learned links there. */
@@ -65,7 +58,7 @@ export function SettingsScreen({
 }) {
   const t = useT();
   const titleId = useId();
-  const languageId = useId();
+  const lookId = useId();
   const hijriHintId = useId();
   const motionHintId = useId();
   const motionStill = useMotionStill();
@@ -85,19 +78,12 @@ export function SettingsScreen({
   const panels: Readonly<Record<SettingsGroup, ReactNode>> = {
     general: (
       <>
-        <section className="phone settings-language" aria-labelledby={languageId}>
+        <section className="phone settings-look" aria-labelledby={lookId}>
           <div className="catalogue-head">
-            <h3 id={languageId} className="catalogue-title">
-              {t('settingsLanguageDates')}
+            <h3 id={lookId} className="catalogue-title">
+              {t('settingsLook')}
             </h3>
           </div>
-          <LanguageSwitch />
-          {theme !== undefined && onToggleTheme && (
-            <label className="memory-check settings-theme">
-              <input type="checkbox" role="switch" checked={theme === 'light'} onChange={() => onToggleTheme()} />
-              <span>{t('lightMode')}</span>
-            </label>
-          )}
           <label className="memory-check settings-hijri">
             <input
               type="checkbox"

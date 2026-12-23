@@ -29,10 +29,6 @@
   filter: drop-shadow(var(--shadow-card) var(--shadow-card) 0 rgb(0 0 0 / 0.45));
 }
 
-[data-theme='light'] .palette {
-  filter: drop-shadow(var(--shadow-card) var(--shadow-card) 0 var(--line));
-}
-
 /* Square pixel corners with one art pixel notched out of each: the frame reads as drawn, not boxed. */
 .palette-panel {
   display: flex;
@@ -257,8 +253,8 @@
     50% 100%;
 }
 
-/* A pixel sun: a core and four rays. */
-.palette-icon[data-icon='theme'] {
+/* A core and four points: settings. */
+.palette-icon[data-icon='settings'] {
   background-image:
     linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor),
     linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor),
@@ -275,28 +271,6 @@
     50% 100%,
     0 50%,
     100% 50%;
-}
-
-/* Two panes, one behind the other: one text, two languages. */
-.palette-icon[data-icon='language']::before {
-  content: '';
-  position: absolute;
-  inset-block-start: 1px;
-  inset-inline-start: 1px;
-  inline-size: 10px;
-  block-size: 10px;
-  border: 1px solid currentColor;
-  box-sizing: border-box;
-}
-
-.palette-icon[data-icon='language']::after {
-  content: '';
-  position: absolute;
-  inset-block-end: 1px;
-  inset-inline-end: 1px;
-  inline-size: 8px;
-  block-size: 8px;
-  background: currentColor;
 }
 
 .palette-icon[data-icon='stop'] {

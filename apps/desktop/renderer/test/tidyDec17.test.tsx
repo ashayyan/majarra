@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { I18nProvider } from '../src/i18n';
 import { createMockBridge, SAMPLE_BOTS } from '../src/mockBridge';
 import { SkillsSection } from '../src/skills/SkillsSection';
 import { LearnedSection } from '../src/settings/LearnedSection';
@@ -12,7 +11,7 @@ import en from '../src/i18n/en.json';
 
 // Dec 17 tidy-up: skills are listed in one place (the Skills pop-up); the memory panel, Settings'
 // What Majarra learned and the bot editor link there. Not signed in is a slim banner.
-const wrap = (ui: React.ReactNode) => render(<I18nProvider locale="en">{ui}</I18nProvider>);
+const wrap = (ui: React.ReactNode) => render(<>{ui}</>);
 
 describe('skills in one place', () => {
   it('the memory panel section shows no list of skills, only a way to the pop-up', async () => {

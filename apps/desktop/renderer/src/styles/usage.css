@@ -90,7 +90,7 @@
 }
 
 /* The chevron points back: toward the inline start. */
-.usage-back-mark:dir(ltr) {
+.usage-back-mark {
   transform: scaleX(-1);
 }
 
@@ -479,10 +479,6 @@
   block-size: 8px;
   background: var(--sand);
   clip-path: polygon(0 0, 100% 50%, 0 100%);
-}
-
-.usage-numbers > summary:dir(rtl)::before {
-  clip-path: polygon(100% 0, 0 50%, 100% 100%);
 }
 
 .usage-numbers[open] > summary::before {
@@ -880,10 +876,6 @@
   background: linear-gradient(to right, var(--gold) var(--share), var(--raised) var(--share));
 }
 
-.usage-bots-share:dir(rtl) {
-  background: linear-gradient(to left, var(--gold) var(--share), var(--raised) var(--share));
-}
-
 .usage-bots-share-text {
   color: var(--sand);
   font-size: 12px;
@@ -948,7 +940,7 @@
   block-size: 160px;
 }
 
-/* Days in a quiet colour that still reads on both themes; today in gold, the one accent. */
+/* Days in a quiet colour that still reads; today in gold, the one accent. */
 .usage-trend-bar {
   fill: var(--muted);
 }
@@ -970,7 +962,7 @@
   vector-effect: non-scaling-stroke;
 }
 
-/* The first day at the start of the reading direction, today at its end. */
+/* The first day at the start, today at the end. */
 .usage-trend-axis {
   display: flex;
   justify-content: space-between;
@@ -1092,19 +1084,6 @@
   to {
     transform: translateX(250%);
   }
-}
-
-@keyframes plan-value-slide-rtl {
-  from {
-    transform: translateX(100%);
-  }
-  to {
-    transform: translateX(-250%);
-  }
-}
-
-[dir='rtl'] .plan-value-progress-bar {
-  animation-name: plan-value-slide-rtl;
 }
 
 .plan-value[data-motion='still'] .plan-value-progress-bar {

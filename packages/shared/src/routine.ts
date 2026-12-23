@@ -196,7 +196,7 @@ export const routineRequestSchemas = {
   'routine.delete': z.strictObject({ routineId }),
   // Fire now, outside the schedule (its next scheduled time is unchanged).
   'routine.runNow': z.strictObject({ routineId }),
-  // One sentence, Arabic or English ("كل يوم الساعة 9", "every weekday at 7pm") → a schedule.
+  // One sentence ("every weekday at 7pm") → a schedule.
   'routine.parseSchedule': z.strictObject({
     text: z.string().trim().min(1).max(SCHEDULE_TEXT_MAX),
     /** For one-shot times ("tomorrow at 10"). Default: the computer's own time zone. */
@@ -239,8 +239,8 @@ export const routineSchema = z.strictObject({
   updatedAt: z.string().max(64),
 });
 
-/** A schedule told back in both UI languages, so the person can check what was understood. */
-export const scheduleEchoSchema = z.strictObject({ ar: z.string().max(300), en: z.string().max(300) });
+/** A schedule told back in words, so the person can check what was understood. */
+export const scheduleEchoSchema = z.string().max(300);
 
 /**
  * What main read: the schedule, its echo, and its next times (ISO, UTC, soonest first, at most

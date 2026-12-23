@@ -11,7 +11,7 @@ const fail = (why) => {
 app.whenReady().then(async () => {
   try {
     if (!(await safeStorage.isAsyncEncryptionAvailable())) return fail('async encryption is not available');
-    const text = 'majarra-check مفتاح ' + Date.now();
+    const text = 'majarra-check clé ✓ ' + Date.now();
     const blob = await safeStorage.encryptStringAsync(text);
     if (blob.includes(Buffer.from(text))) return fail('the async blob holds the plain text');
     const back = await safeStorage.decryptStringAsync(blob);

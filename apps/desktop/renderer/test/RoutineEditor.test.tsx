@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { I18nProvider, type Locale } from '../src/i18n';
 import {
   RoutineEditor,
   routineCapOf,
@@ -18,7 +17,6 @@ import {
 } from '../src/routines/RoutineEditor';
 import { createMockBridge, SAMPLE_BOTS, SAMPLE_ROOMS, SAMPLE_ROUTINES, type MockBridgeOptions } from '../src/mockBridge';
 import type { BridgeChannel, MajarraBridge, RoutineSummary } from '../src/bridge';
-import ar from '../src/i18n/ar.json';
 import en from '../src/i18n/en.json';
 
 const [GENERAL, RESEARCHER] = SAMPLE_BOTS.map((b) => b.id) as [string, string, string];
@@ -30,13 +28,12 @@ const NOW = new Date(2026, 11, 11, 8, 0).getTime();
 function Harness(props: {
   bridge: MajarraBridge;
   routine: RoutineSummary | null;
-  locale: Locale;
   onDone: (d: RoutineEditorDone) => void;
   start?: RoutineStart;
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <I18nProvider locale={props.locale}>
+    <>
       <button type="button" onClick={() => setOpen(true)}>
         opener
       </button>
@@ -52,11 +49,11 @@ function Harness(props: {
           {...(props.start ? { start: props.start } : {})}
         />
       )}
-    </I18nProvider>
+    </>
   );
 }
 
-async function openEditor(opts: { routine?: RoutineSummary | null; locale?: Locale; mock?: MockBridgeOptions; start?: RoutineStart } = {}) {
+async function openEditor(opts: { routine?: RoutineSummary | null; mock?: MockBridgeOptions; start?: RoutineStart } = {}) {
   const mock = createMockBridge({ routines: SAMPLE_ROUTINES, reply: 'manual', scheduleNow: () => NOW, ...opts.mock });
   const invoke = vi.fn((channel: BridgeChannel, payload: unknown) => mock.invoke(channel, payload as never));
   const bridge: MajarraBridge = { channels: mock.channels, invoke: invoke as MajarraBridge['invoke'] };
@@ -66,7 +63,6 @@ async function openEditor(opts: { routine?: RoutineSummary | null; locale?: Loca
     <Harness
       bridge={bridge}
       routine={opts.routine ?? null}
-      locale={opts.locale ?? 'en'}
       onDone={onDone}
       {...(opts.start ? { start: opts.start } : {})}
     />,
@@ -82,7 +78,7 @@ const SENTENCE_KEY = (text: string, draft = routineDraftFor(null, 'Asia/Riyadh')
 const OK_PARSE = (text: string, schedule: RoutineSummary['schedule'] = { kind: 'cron', expr: '0 9 * * *' }): ParseState => ({
   status: 'ok',
   key: SENTENCE_KEY(text),
-  parsed: { schedule, echo: { ar: 'كل يوم الساعة 9:00 صباحًا', en: 'Every day at 9:00 AM' }, nextRuns: [] },
+  parsed: { schedule, echo: 'Every day at 9:00 AM', nextRuns: [] },
 });
 const PREVIEW_KEY = (draft: ReturnType<typeof routineDraftFor>) => scheduleAskKey(scheduleAskOf(draft, null));
 const TARGETS = new Set([`bot:${GENERAL}`, `room:${STARTER}`]);
@@ -119,12 +115,12 @@ describe('routine draft rules', () => {
     expect(scheduleAskOf(cron, null)).toEqual({ kind: 'preview', schedule: { kind: 'cron', expr: '30 7 * * 0-4' }, timezone: draft.timezone });
     expect(scheduleOf(cron, { status: 'pending', key: PREVIEW_KEY(cron) }, null)).toEqual({ problem: 'scheduleMissing' });
     const tidied = { kind: 'cron' as const, expr: '30 7 * * 0-4' };
-    const answered: ParseState = { status: 'ok', key: PREVIEW_KEY(cron), parsed: { schedule: tidied, echo: { ar: '', en: '' }, nextRuns: [] } };
+    const answered: ParseState = { status: 'ok', key: PREVIEW_KEY(cron), parsed: { schedule: tidied, echo: '', nextRuns: [] } };
     expect(scheduleOf(cron, answered, null)).toEqual({ schedule: tidied });
     const bad = { ...draft, mode: 'cron' as const, cron: '0 25 * * *' };
     expect(scheduleOf(bad, { status: 'error', key: PREVIEW_KEY(bad), code: 'SCHEDULE_NOT_UNDERSTOOD' }, null)).toEqual({ problem: 'cronInvalid' });
     expect(scheduleOf({ ...draft, mode: 'cron', cron: '  ' }, { status: 'idle' }, null)).toEqual({ problem: 'cronInvalid' });
-    const minutes = { ...draft, mode: 'interval' as const, minutes: '٤٥' };
+    const minutes = { ...draft, mode: 'interval' as const, minutes: '45' };
     expect(scheduleAskOf(minutes, null)).toEqual({ kind: 'preview', schedule: { kind: 'interval', minutes: 45 }, timezone: draft.timezone });
     expect(scheduleOf({ ...draft, mode: 'interval', minutes: '3' }, { status: 'idle' }, null)).toEqual({ problem: 'minutesInvalid' });
     // P12-S6: an event, its name tidied; a name that isn't one asks nothing.
@@ -135,10 +131,10 @@ describe('routine draft rules', () => {
     expect(stored).toMatchObject({ mode: 'event', eventSource: 'github', eventName: 'deploy' });
   });
 
-  it('the daily cap is the room editor’s: none, or 0 to 1000 with Arabic digits read', () => {
+  it('the daily cap is the room editor’s: none, or 0 to 1000', () => {
     const d = routineDraftFor(null);
     expect(routineCapOf({ ...d, noCap: true, cap: 'junk' })).toBeNull();
-    expect(routineCapOf({ ...d, noCap: false, cap: '٢٫٥' })).toBe(2.5);
+    expect(routineCapOf({ ...d, noCap: false, cap: '2.5' })).toBe(2.5);
     expect(routineCapOf({ ...d, noCap: false, cap: '1000.01' })).toBeUndefined();
   });
 
@@ -156,7 +152,7 @@ describe('routine draft rules', () => {
 });
 
 describe('RoutineEditor', () => {
-  it('reads the sentence live and tells it back with the next 3 runs (English)', async () => {
+  it('reads the sentence live and tells it back with the next 3 runs', async () => {
     const { user, dialog, calls } = await openEditor();
     expect(within(dialog).getByRole('textbox', { name: 'Name' })).toHaveFocus();
     await user.type(within(dialog).getByRole('textbox', { name: 'When it runs' }), 'every day at 9am');
@@ -169,36 +165,22 @@ describe('RoutineEditor', () => {
     expect(calls('routine.parseSchedule')).toEqual([{ text: 'every day at 9am', timezone: expect.any(String), workWeek: 'sun_thu' }]);
   });
 
-  it('reads an Arabic sentence and answers in Arabic', async () => {
-    const { user, dialog } = await openEditor({ locale: 'ar' });
-    await user.type(within(dialog).getByRole('textbox', { name: ar.routineScheduleLabel }), 'كل يوم الساعة 9');
-    const echo = await within(dialog).findByText('كل يوم الساعة 9:00 صباحًا', {}, { timeout: 2000 });
-    expect(echo.closest('[role="status"]')).toHaveTextContent(`${ar.routineUnderstood} كل يوم الساعة 9:00 صباحًا`);
-    expect(within(within(dialog).getByRole('list')).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-      'اليوم الساعة 9:00',
-      'غدًا الساعة 9:00',
-      'يوم الأحد الساعة 9:00',
-    ]);
-    expect(within(dialog).getByText(new RegExp(ar.routineHonest.replace('.', '\\.')))).toBeInTheDocument();
+  it('the honest line names the Settings switch that keeps routines going with the window closed', () => {
+    expect(en.routineHonest).toContain(en.backgroundKeepWorking);
+    expect(en.routineHonest).toContain(en.settingsTitle);
   });
 
-  it('the honest line names the Settings switch that keeps routines going with the window closed, in both languages', () => {
-    for (const words of [en, ar]) {
-      expect(words.routineHonest).toContain(words.backgroundKeepWorking);
-      expect(words.routineHonest).toContain(words.settingsTitle);
-    }
-  });
-
-  it.each([
-    ['en', 'When it runs', 'Examples you can pick', ['every day at 9am', 'every weekday at 7pm', 'every 2 hours'], 'Every 2 hours'],
-    ['ar', ar.routineScheduleLabel, ar.routineExamplesLabel, ['كل يوم الساعة 9 صباحًا', 'كل يوم عمل الساعة 7 مساءً', 'كل ساعتين'], 'كل ساعتين'],
-  ] as const)('%s: a sentence not understood offers 3 examples to pick', async (locale, label, group, examples, echo) => {
-    const { user, dialog } = await openEditor({ locale });
+  it('a sentence not understood offers 3 examples to pick', async () => {
+    const label = 'When it runs';
+    const group = 'Examples you can pick';
+    const examples = ['every day at 9am', 'every weekday at 7pm', 'every 2 hours'] as const;
+    const echo = 'Every 2 hours';
+    const { user, dialog } = await openEditor({});
     const box = within(dialog).getByRole('textbox', { name: label });
     await user.type(box, 'whenever');
     const picks = await within(dialog).findByRole('group', { name: group }, { timeout: 2000 });
     expect(box).toHaveAttribute('aria-invalid', 'true');
-    expect(within(picks).getAllByRole('button').map((b) => b.textContent)).toEqual(examples);
+    expect(within(picks).getAllByRole('button').map((b) => b.textContent)).toEqual([...examples]);
     await user.click(within(picks).getByRole('button', { name: examples[2] }));
     expect(box).toHaveValue(examples[2]);
     expect(await within(dialog).findByText(echo, {}, { timeout: 2000 })).toBeInTheDocument();
@@ -282,7 +264,7 @@ describe('RoutineEditor', () => {
     expect(within(dialog).getByRole('textbox', { name: 'Name' })).toHaveFocus();
 
     await user.keyboard('Report');
-    await user.click(within(dialog).getByRole('radio', { name: 'فريق البداية' }));
+    await user.click(within(dialog).getByRole('radio', { name: 'Starter team' }));
     await user.type(within(dialog).getByRole('textbox', { name: 'The message' }), 'Status?');
     await user.type(within(dialog).getByRole('textbox', { name: 'When it runs' }), 'every 30 minutes');
     await user.click(within(dialog).getByRole('button', { name: 'Advanced' }));
@@ -349,14 +331,14 @@ describe('RoutineEditor', () => {
   });
 
   it('delete asks first; Keep it backs out, Delete it deletes', async () => {
-    const { user, dialog, calls, onDone } = await openEditor({ routine: MORNING, locale: 'ar' });
-    await user.click(within(dialog).getByRole('button', { name: 'احذف المهمة' }));
-    expect(within(dialog).getByRole('group', { name: `حذف «${MORNING.name}»؟` })).toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: 'أبقِها' })).toHaveFocus();
+    const { user, dialog, calls, onDone } = await openEditor({ routine: MORNING });
+    await user.click(within(dialog).getByRole('button', { name: 'Delete routine' }));
+    expect(within(dialog).getByRole('group', { name: en.routineDeleteTitle.replace('{name}', MORNING.name) })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: en.routineDeleteKeep })).toHaveFocus();
     await user.keyboard('{Escape}');
-    expect(within(dialog).getByRole('button', { name: 'احذف المهمة' })).toHaveFocus();
-    await user.click(within(dialog).getByRole('button', { name: 'احذف المهمة' }));
-    await user.click(within(dialog).getByRole('button', { name: 'احذفها' }));
+    expect(within(dialog).getByRole('button', { name: 'Delete routine' })).toHaveFocus();
+    await user.click(within(dialog).getByRole('button', { name: 'Delete routine' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Delete it' }));
     await waitFor(() => expect(onDone).toHaveBeenCalledWith({ kind: 'deleted', routine: MORNING }));
     expect(calls('routine.delete')).toEqual([{ routineId: MORNING.id }]);
   });

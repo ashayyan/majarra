@@ -8,7 +8,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 const BOTS = [
   { id: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a01', name: 'General', avatar: 'sky' },
-  { id: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a02', name: 'الباحث', avatar: 'oasis' },
+  { id: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a02', name: 'Researcher', avatar: 'oasis' },
   { id: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a03', name: 'Computer operator', avatar: 'rose' },
 ];
 
@@ -130,67 +130,64 @@ test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
 });
 
-test('Arabic: create a room, mention a member through autocomplete, the routed reply is attributed', async ({ page }) => {
+test('create a room, mention a member through autocomplete, the routed reply is attributed', async ({ page }) => {
   await stubPreload(page);
   await page.goto('/');
-  const region = roomsRegion(page, 'الغرف');
-  await region.getByRole('button', { name: 'غرفة جديدة' }).click();
+  const region = roomsRegion(page, 'Rooms');
+  await region.getByRole('button', { name: 'New room' }).click();
 
   // The editor: name, two members picked from the bots' planets, the second crowned as lead.
-  const dialog = page.getByRole('dialog', { name: 'ارسم كوكبة جديدة' });
-  await expect(dialog.getByRole('textbox', { name: 'الاسم' })).toBeFocused();
-  await page.keyboard.type('فريق الإطلاق');
+  const dialog = page.getByRole('dialog', { name: 'Draw a new constellation' });
+  await expect(dialog.getByRole('textbox', { name: 'Name' })).toBeFocused();
+  await page.keyboard.type('Launch room');
   await dialog.getByRole('checkbox', { name: 'General' }).check();
-  await dialog.getByRole('checkbox', { name: 'الباحث' }).check();
-  await expect(dialog.getByText('2 من بوتاتك، والقائد General.')).toBeVisible();
+  await dialog.getByRole('checkbox', { name: 'Researcher' }).check();
+  await expect(dialog.getByText('2 of your bots; General leads.')).toBeVisible();
   await expect(dialog.locator('.room-hero .room-sky-star')).toHaveCount(2);
-  await dialog.getByRole('button', { name: 'أنشئ الغرفة' }).click();
+  await dialog.getByRole('button', { name: 'Create room' }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(region.getByRole('status')).toHaveText('أضفنا «فريق الإطلاق» كوكبةً جديدة في سمائك.');
-  expect((await stub(page)).rooms).toMatchObject([{ name: 'فريق الإطلاق', memberIds: [BOTS[0]?.id, BOTS[1]?.id], leadBotId: BOTS[0]?.id }]);
+  await expect(region.getByRole('status')).toHaveText("Created Launch room. It's a constellation in your sky now.");
+  expect((await stub(page)).rooms).toMatchObject([{ name: 'Launch room', memberIds: [BOTS[0]?.id, BOTS[1]?.id], leadBotId: BOTS[0]?.id }]);
 
   // New chat in the room; the hint names the lead.
-  await region.getByRole('button', { name: 'محادثة جديدة في فريق الإطلاق' }).click();
+  await region.getByRole('button', { name: 'New chat in Launch room' }).click();
   const main = page.getByRole('main');
-  await expect(main.getByRole('heading', { level: 2 })).toHaveText('محادثة جديدة في فريق الإطلاق');
-  await expect(main.getByText('الرسالة الخالية من @اسم تذهب إلى General.', { exact: false })).toBeVisible();
-  const box = main.getByRole('combobox', { name: 'رسالتك' });
+  await expect(main.getByRole('heading', { level: 2 })).toHaveText('New chat in Launch room');
+  await expect(main.getByText('A message with no @name goes to General.', { exact: false })).toBeVisible();
+  const box = main.getByRole('combobox', { name: 'Your message' });
   await expect(box).toBeFocused();
 
-  // @ opens the members; typing filters (Arabic); arrows + Enter insert the name.
+  // @ opens the members; typing filters; arrows + Enter insert the name.
   await page.keyboard.type('@');
-  const list = main.getByRole('listbox', { name: 'أعضاء الغرفة' });
-  await expect(list.getByRole('option')).toHaveText(['Generalالقائد', 'الباحث']);
-  await page.keyboard.type('ال');
-  await expect(list.getByRole('option')).toHaveText(['الباحث']);
+  const list = main.getByRole('listbox', { name: 'Room members' });
+  await expect(list.getByRole('option')).toHaveText(['Generallead', 'Researcher']);
+  await page.keyboard.type('res');
+  await expect(list.getByRole('option')).toHaveText(['Researcher']);
   await expect(box).toHaveAttribute('aria-activedescendant', (await list.getByRole('option').first().getAttribute('id')) ?? '');
-  // In RTL the list stays inside the window.
+  // The list stays inside the window.
   const listBox = await list.boundingBox();
   expect(listBox && listBox.x >= 0 && listBox.x + listBox.width <= 1280).toBe(true);
   await page.keyboard.press('Enter');
-  await expect(box).toHaveValue('@الباحث ');
-  await page.keyboard.type('ابحث عن موعد الإطلاق');
+  await expect(box).toHaveValue('@Researcher ');
+  await page.keyboard.type('find the launch time');
   await page.keyboard.press('Enter');
 
   const roomId = (await stub(page)).rooms[0]?.id;
   await expect
     .poll(async () => (await stub(page)).calls.find((c) => c.channel === 'thread.create')?.payload)
-    .toEqual({ title: '@الباحث ابحث عن موعد الإطلاق', roomId });
+    .toEqual({ title: '@Researcher find the launch time', roomId });
   // Routed to the mentioned member only, and said so: its planet and name over the reply.
   const reply = main.locator('.chat-row--assistant').last();
-  await expect(reply.locator('.speaker')).toHaveText('الباحث');
-  await expect(reply.getByRole('article')).toContainText('الباحث: done.');
-  await expect(main.locator('.run-line-text')).toHaveText('وصل الرد.');
-  await expect(main.locator('.chat-log .speaker')).toHaveText(['الباحث']);
+  await expect(reply.locator('.speaker')).toHaveText('Researcher');
+  await expect(reply.getByRole('article')).toContainText('Researcher: done.');
+  await expect(main.locator('.run-line-text')).toHaveText('Reply received.');
+  await expect(main.locator('.chat-log .speaker')).toHaveText(['Researcher']);
 });
 
-test('English: an untagged message goes to the lead, two mentions answer in turn', async ({ page }) => {
+test('an untagged message goes to the lead, two mentions answer in turn', async ({ page }) => {
   await stubPreload(page);
   await page.goto('/');
-  await roomsRegion(page, 'الغرف').getByRole('button', { name: 'غرفة جديدة' }).waitFor();
-  await page.keyboard.press('Control+KeyK');
-  await page.getByRole('combobox', { name: /^(الأوامر|Commands)$/ }).fill('English');
-  await page.keyboard.press('Enter');
+  await roomsRegion(page, 'Rooms').getByRole('button', { name: 'New room' }).waitFor();
   const region = roomsRegion(page, 'Rooms');
   await region.getByRole('button', { name: 'New room' }).click();
   const dialog = page.getByRole('dialog', { name: 'Draw a new constellation' });
@@ -222,8 +219,8 @@ test('360px: the room editor fits and the page never scrolls sideways', async ({
   await stubPreload(page);
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto('/');
-  await roomsRegion(page, 'الغرف').getByRole('button', { name: 'غرفة جديدة' }).click();
-  const dialog = page.getByRole('dialog', { name: 'ارسم كوكبة جديدة' });
+  await roomsRegion(page, 'Rooms').getByRole('button', { name: 'New room' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Draw a new constellation' });
   expect((await dialog.boundingBox())?.width).toBe(360);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });

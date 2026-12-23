@@ -20,14 +20,14 @@ afterEach(() => {
 });
 
 describe('follow-ups (P12-G2)', () => {
-  it('words each kind in both languages, with the goal or title and nothing else', () => {
-    expect(followUpAlert(item(), 'en')).toEqual({
+  it('words each kind, with the goal or title and nothing else', () => {
+    expect(followUpAlert(item())).toEqual({
       title: 'Renew the parking permit',
       body: 'Still waiting on you since yesterday. Open it to answer, or stop the job.',
     });
-    expect(followUpAlert(item({ kind: 'chat_stopped', title: 'خطة الرحلة' }), 'ar')).toEqual({
-      title: 'خطة الرحلة',
-      body: 'توقف آخر رد قبل أن يكتمل. افتح المحادثة لتحاول مرة أخرى.',
+    expect(followUpAlert(item({ kind: 'chat_stopped', title: 'Trip plan' }))).toEqual({
+      title: 'Trip plan',
+      body: 'The last reply stopped before it finished. Open the chat to try again.',
     });
   });
 
@@ -57,7 +57,6 @@ describe('follow-ups (P12-G2)', () => {
         shown.push(alert.title);
       },
       focus: () => undefined,
-      locale: () => 'en',
       toPhone: (alert) => phoned.push(alert.title),
       setInterval: (run, ms) => {
         tick = run;

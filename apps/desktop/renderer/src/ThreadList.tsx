@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { listThreads, onThreadUpdated, type MajarraBridge, type ThreadSummary } from './bridge';
-import { useLocale, useT, type Locale } from './i18n';
+import { useT } from './i18n';
 import { Skeleton } from './states/Skeleton';
 
 type State =
@@ -10,14 +10,11 @@ type State =
   | { kind: 'unavailable' }
   | { kind: 'notReady' };
 
-const DATE_FORMAT: Record<Locale, Intl.DateTimeFormat> = {
-  ar: new Intl.DateTimeFormat('ar-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' }),
-  en: new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' }),
-};
+const DATE_FORMAT = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 
-function formatWhen(iso: string, locale: Locale): string {
+function formatWhen(iso: string): string {
   const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : DATE_FORMAT[locale].format(date);
+  return Number.isNaN(date.getTime()) ? iso : DATE_FORMAT.format(date);
 }
 
 interface ThreadListProps {
@@ -58,7 +55,7 @@ export function railOrder(threads: readonly ThreadSummary[]): ThreadSummary[] {
   return groupThreads(threads).flatMap((g) => [g.thread, ...g.helpers]);
 }
 
-function ThreadRow({ thread, locale, helper = false }: { thread: ThreadSummary; locale: Locale; helper?: boolean }) {
+function ThreadRow({ thread, helper = false }: { thread: ThreadSummary; helper?: boolean }) {
   const t = useT();
   return (
     <>
@@ -67,7 +64,7 @@ function ThreadRow({ thread, locale, helper = false }: { thread: ThreadSummary; 
         <bdi>{thread.title}</bdi>
       </span>
       <time className="thread-time muted small" dateTime={thread.updatedAt}>
-        {formatWhen(thread.updatedAt, locale)}
+        {formatWhen(thread.updatedAt)}
       </time>
     </>
   );
@@ -75,18 +72,16 @@ function ThreadRow({ thread, locale, helper = false }: { thread: ThreadSummary; 
 
 function Pick({
   thread,
-  locale,
   onSelect,
   selectedId,
   helper = false,
 }: {
   thread: ThreadSummary;
-  locale: Locale;
   onSelect: ((thread: ThreadSummary) => void) | undefined;
   selectedId: string | null;
   helper?: boolean;
 }) {
-  if (!onSelect) return <ThreadRow thread={thread} locale={locale} helper={helper} />;
+  if (!onSelect) return <ThreadRow thread={thread} helper={helper} />;
   return (
     <button
       type="button"
@@ -94,14 +89,13 @@ function Pick({
       aria-current={thread.id === selectedId ? 'true' : undefined}
       onClick={() => onSelect(thread)}
     >
-      <ThreadRow thread={thread} locale={locale} helper={helper} />
+      <ThreadRow thread={thread} helper={helper} />
     </button>
   );
 }
 
 export function ThreadList({ bridge, onSelect, selectedId = null, reloadKey = 0, onLoaded }: ThreadListProps) {
   const t = useT();
-  const locale = useLocale();
   const headingId = useId();
   const [attempt, setAttempt] = useState(0);
   // The answer is stored with the request it belongs to, so a new bridge or a retry
@@ -193,12 +187,12 @@ export function ThreadList({ bridge, onSelect, selectedId = null, reloadKey = 0,
         <ul className="thread-list" aria-labelledby={headingId}>
           {groupThreads(state.threads).map(({ thread, helpers }) => (
             <li key={thread.id} className="thread-item">
-              <Pick thread={thread} locale={locale} onSelect={onSelect} selectedId={selectedId} />
+              <Pick thread={thread} onSelect={onSelect} selectedId={selectedId} />
               {helpers.length > 0 && (
                 <ul className="thread-list thread-helpers" aria-label={t('threadHelpers')}>
                   {helpers.map((h) => (
                     <li key={h.id} className="thread-item thread-item-helper">
-                      <Pick thread={h} locale={locale} onSelect={onSelect} selectedId={selectedId} helper />
+                      <Pick thread={h} onSelect={onSelect} selectedId={selectedId} helper />
                     </li>
                   ))}
                 </ul>

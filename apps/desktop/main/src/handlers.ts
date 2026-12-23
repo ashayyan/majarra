@@ -125,7 +125,6 @@ import {
   type Room,
   type Routine,
   type Schedule,
-  type ScheduleEcho,
   type EngineDetectResult,
   type MemoryFactView,
   type PendingApproval,
@@ -178,7 +177,6 @@ import {
   VoiceRuleError,
   type IpcHandlers,
 } from './ipc-router.js';
-import type { LocaleSettings } from './locale.js';
 import { machineHandlers, type MachinesForIpc } from './machines.js';
 import { auditCopyJson, auditCopyName, type AuditSaver } from './audit-export.js';
 import type { OnboardingSettings } from './onboarding.js';
@@ -268,8 +266,6 @@ export interface HandlerContext {
    * lookups only. Without it, engine.installed answers no engines.
    */
   installedEngines?: () => readonly string[];
-  /** The saved UI language (D21). Without it, settings.* answer NOT_IMPLEMENTED. */
-  locale?: LocaleSettings;
   /** First-run onboarding state (P5-F2). Without it, settings.*Onboarding answer NOT_IMPLEMENTED. */
   onboarding?: OnboardingSettings;
   /** Which actions need a yes (P12-L1). Without it, settings.*YesRules answer NOT_IMPLEMENTED. */
@@ -1339,9 +1335,9 @@ function routineHandlers(
 > {
   const clock = ctx.scheduleClock ?? { now: () => new Date(), timeZone: systemTimeZone };
   /** The schedule, its echo and its next times from now, by the scheduler's own rules. */
-  const reading = (schedule: Schedule, echo: ScheduleEcho, now: number, timezone: string) => ({
+  const reading = (schedule: Schedule, echo: string, now: number, timezone: string) => ({
     schedule,
-    echo: { ar: echo.ar, en: echo.en },
+    echo,
     nextRuns: upcomingRuns(schedule, { now, timezone }, SCHEDULE_PREVIEW_RUNS).map((at) => new Date(at).toISOString()),
   });
   const parseSchedule: IpcHandlers['routine.parseSchedule'] = async ({ text, timezone, workWeek }) => {
@@ -2443,13 +2439,6 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     return parsed.success ? parsed.data : { engines: [] };
   };
 
-  const localeSettings = ctx.locale;
-  const getLocale: IpcHandlers['settings.getLocale'] = localeSettings
-    ? async () => ({ locale: localeSettings.get() })
-    : notYet('settings.getLocale');
-  const setLocale: IpcHandlers['settings.setLocale'] = localeSettings
-    ? async ({ locale }) => ({ locale: localeSettings.set(locale) })
-    : notYet('settings.setLocale');
   const yesRulesSettings = ctx.yesRules;
   const getYesRules: IpcHandlers['settings.getYesRules'] = yesRulesSettings
     ? async () => yesRulesSettings.get()
@@ -3038,8 +3027,6 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       'app.ping': ping,
       'engine.detect': detect,
       'engine.installed': installed,
-      'settings.getLocale': getLocale,
-      'settings.setLocale': setLocale,
       'settings.getYesRules': getYesRules,
       'settings.setYesRules': setYesRules,
       'settings.getAutoReview': getAutoReview,
@@ -3260,8 +3247,6 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'app.ping': ping,
     'engine.detect': detect,
     'engine.installed': installed,
-    'settings.getLocale': getLocale,
-    'settings.setLocale': setLocale,
     'settings.getYesRules': getYesRules,
     'settings.setYesRules': setYesRules,
     'settings.getAutoReview': getAutoReview,

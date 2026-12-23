@@ -82,7 +82,7 @@ export interface BotDraft {
   approvalLevel: ApprovalLevel;
   /** No daily cap: budgetDaily null. */
   noCap: boolean;
-  /** As typed; Arabic-Indic digits are fine. */
+  /** As typed. */
   budget: string;
   tone: ToneChoice;
 }
@@ -179,16 +179,8 @@ export function withEngine(d: BotDraft, engine: BotEngineChoice): BotDraft {
  */
 export const offersPlanSpread = (d: Pick<BotDraft, 'engine' | 'fallbacks'>): boolean => !isApiEngineChoice(d.engine) && d.fallbacks.length > 0;
 
-/** Arabic-Indic and Persian digits and the Arabic decimal separator, as Latin. */
-export function latinDigits(text: string): string {
-  return text
-    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
-    .replace(/[٫,]/g, '.');
-}
-
 export function parseBudget(text: string): number | null {
-  const plain = latinDigits(text.trim());
+  const plain = text.trim().replace(',', '.');
   if (!/^\d{1,4}(\.\d{1,2})?$/.test(plain)) return null;
   const n = Number(plain);
   return n >= 0 && n <= BOT_BUDGET_MAX ? n : null;

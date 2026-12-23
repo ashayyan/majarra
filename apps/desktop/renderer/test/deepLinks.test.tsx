@@ -2,7 +2,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from '../src/App';
-import { LocaleRoot } from '../src/i18n';
 import { createMockBridge, SAMPLE_BOTS, sampleBrief, type MockBridgeOptions } from '../src/mockBridge';
 import type { BridgeChannel, MajarraBridge } from '../src/bridge';
 import { DEEP_LINK_TEXT_MAX, readDeepLink, takeDeepLink } from '../src/links/deepLinks';
@@ -12,7 +11,7 @@ const BOT = SAMPLE_BOTS[1]?.id ?? '';
 const CHAT = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
 
 function bridgeWith(opts: MockBridgeOptions = {}) {
-  const mock = createMockBridge({ onboarding: { done: true, step: 'message' }, locale: 'en', ...opts });
+  const mock = createMockBridge({ onboarding: { done: true, step: 'message' }, ...opts });
   const invoke = vi.fn((channel: BridgeChannel, payload: unknown) => mock.invoke(channel, payload as never));
   const bridge: MajarraBridge = { ...mock, invoke: invoke as MajarraBridge['invoke'] };
   return { bridge, invoke, mock };
@@ -20,9 +19,7 @@ function bridgeWith(opts: MockBridgeOptions = {}) {
 
 function renderApp(bridge: MajarraBridge) {
   render(
-    <LocaleRoot initialLocale="en" bridge={bridge}>
-      <App bridge={bridge} />
-    </LocaleRoot>,
+    <App bridge={bridge} />,
   );
 }
 

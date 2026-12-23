@@ -188,7 +188,7 @@ export function ApprovalCard({
         <div>
           <dt>{t('approvalTool')}</dt>
           <dd>
-            <code className="approval-tool" dir="ltr">
+            <code className="approval-tool">
               {tool}
             </code>
           </dd>
@@ -216,7 +216,7 @@ export function ApprovalCard({
         {t('approvalCommand')}
       </p>
       {/* Focusable so a long command can be scrolled from the keyboard. */}
-      <pre className="approval-command" dir="ltr" role="region" aria-labelledby={commandId} tabIndex={0}>
+      <pre className="approval-command" role="region" aria-labelledby={commandId} tabIndex={0}>
         <code>{command}</code>
       </pre>
       {decision && <p className="approval-outcome">{t(OUTCOME_COPY[decision])}</p>}

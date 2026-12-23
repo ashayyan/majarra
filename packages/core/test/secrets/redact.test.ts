@@ -73,7 +73,7 @@ describe('redactSecrets: no false positives', () => {
     'PWD=/home/user/project',
     'ssh git@github.com:owner/repo.git',
     'base64 of hello is aGVsbG8=',
-    'مرحبا، كلمة السر مطلوبة في هذا الحقل',
+    'Le mot de passe est nécessaire dans ce champ',
   ];
   for (const text of ordinary) {
     it(`keeps ${JSON.stringify(text)}`, () => {

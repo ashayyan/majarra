@@ -81,19 +81,6 @@
   }
 }
 
-@keyframes memory-in-rtl {
-  from {
-    transform: translateX(32px);
-  }
-  to {
-    transform: translateX(0);
-  }
-}
-
-[dir='rtl'] .memory-sheet {
-  animation-name: memory-in-rtl;
-}
-
 .memory-sheet[data-motion='still'] {
   animation: none;
 }

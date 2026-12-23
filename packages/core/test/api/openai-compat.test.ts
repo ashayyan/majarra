@@ -129,7 +129,7 @@ describe('OpenAiCompatEngine', () => {
     expect(log[0]?.redirect).toBe('error');
     expect(log[0]?.body).toMatchObject({ model: 'gpt-4.1-mini', stream: true, stream_options: { include_usage: true } });
     expect(JSON.stringify(events)).not.toContain('sk-test');
-    expect(events.filter((e) => e.type === 'text_delta').map((e) => (e as { text: string }).text).join('')).toBe('أهلًا! This is a short reply.');
+    expect(events.filter((e) => e.type === 'text_delta').map((e) => (e as { text: string }).text).join('')).toBe('Hello! This is a short reply.');
     const usage = events.find((e) => e.type === 'usage');
     // 24 input at $0.40/M and 9 output at $1.60/M, a list price: an estimate.
     expect(usage).toMatchObject({ inputTokens: 24, outputTokens: 9, costUsd: 0.000024, costEstimated: true, model: 'gpt-4.1-mini-2025-04-14' });
@@ -379,7 +379,7 @@ describe('OpenAiCompatEngine', () => {
     await go('plain');
     expect(log[0]?.body.messages.map((m) => m.role)).toEqual(['system', 'user']);
     expect(log[1]?.body.messages.map((m) => m.role)).toEqual(['system', 'user', 'assistant', 'user']);
-    expect(log[1]?.body.messages.slice(0, 3)).toEqual(log[0]?.body.messages.concat([{ role: 'assistant', content: 'أهلًا! This is a short reply.' }]));
+    expect(log[1]?.body.messages.slice(0, 3)).toEqual(log[0]?.body.messages.concat([{ role: 'assistant', content: 'Hello! This is a short reply.' }]));
     await go('plain', 'gpt-4o-mini');
     expect(log[2]?.body.messages.map((m) => m.role)).toEqual(['system', 'user']);
     await collect(first, 'slow', { threadId: 'warm', instructions: 'Be brief.', model: 'gpt-4o-mini', onEvent: (ev, run) => { if (ev.seq === 0) run.abort(); } });
@@ -449,12 +449,12 @@ describe('OpenAiCompatEngine', () => {
 
   it('steering: a note that comes while the last answer is written gets one more answer in the same run', async () => {
     const log: FakeFetchLog[] = [];
-    const note = 'and in Arabic too';
+    const note = 'and one more thing';
     const e = engine('openai', {
       log,
       reply: (body) =>
         body.messages.at(-1)?.content === note
-          ? { lines: sse('openai', [{ content: 'وبالعربية أيضًا.' }]) }
+          ? { lines: sse('openai', [{ content: 'And once more.' }]) }
           : { lines: sse('openai', [{ content: 'one ' }, { content: 'two ' }, { content: 'three' }]), delayMs: 10 },
     });
     let sent = false;
@@ -470,7 +470,7 @@ describe('OpenAiCompatEngine', () => {
     expect(log).toHaveLength(2);
     expect(log[1]?.body.messages.slice(-2).map((m) => m.role)).toEqual(['assistant', 'user']);
     const text = events.flatMap((ev) => (ev.type === 'text_delta' ? [ev.text] : [])).join('');
-    expect(text).toBe('one two three\n\nوبالعربية أيضًا.');
+    expect(text).toBe('one two three\n\nAnd once more.');
     expect(events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
     // The kept conversation has the note, so the next turn's model saw it.
     await collect(e, 'plain', { threadId: 's2' });

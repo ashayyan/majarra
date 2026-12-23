@@ -130,6 +130,18 @@ describe('import', () => {
     expect(canonicalJson({ b: 1, a: [{ d: 2, c: 3 }] })).toBe('{"a":[{"c":3,"d":2}],"b":1}');
   });
 
+  it('a pack made with a tone this version no longer has still imports, with no tone, and stays checked', () => {
+    const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+    const keys = [publicKey.export({ type: 'spki', format: 'pem' }).toString()];
+    for (const tone of ['fusha', 'khaleeji']) {
+      const old = signPack(pack({ bots: [{ ...firstBot(), tone } as never] }), privateKey);
+      const read = readPack(JSON.stringify(old), { keys });
+      expect(read.tier).toBe('checked');
+      expect(importInputs(read.pack, [])[0]?.tone).toBeNull();
+    }
+    expect(code(() => readPack(JSON.stringify(pack({ bots: [{ ...firstBot(), tone: 'shouty' } as never] }))))).toBe('BOT_PACK_INVALID');
+  });
+
   it('a pack, checked or community, never raises the approval level: every bot starts at Ask every time', () => {
     const { privateKey, publicKey } = generateKeyPairSync('ed25519');
     const keys = [publicKey.export({ type: 'spki', format: 'pem' }).toString()];

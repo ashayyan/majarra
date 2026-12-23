@@ -4,12 +4,9 @@ import userEvent from '@testing-library/user-event';
 import type { CatalogueEntryView, MajarraBridge } from '../src/bridge';
 import { isStale, readCatalogueEntry, readCatalogueStatus, searchCatalogue } from '../src/connections/catalogueApi';
 import { ConnectionsScreen } from '../src/connections/ConnectionsScreen';
-import { I18nProvider, type Locale } from '../src/i18n';
-import ar from '../src/i18n/ar.json';
 import en from '../src/i18n/en.json';
 import { createMockBridge, SAMPLE_CATALOGUE } from '../src/mockBridge';
 
-const WORDS = { ar, en } as const;
 
 // P11-F3: find an app to connect, from the catalogue kept on the device (backend P11-B3).
 const NOTION = SAMPLE_CATALOGUE[0] as CatalogueEntryView;
@@ -23,15 +20,13 @@ const many = (n: number): CatalogueEntryView[] =>
     url: `https://s${i}.example.com/mcp`,
   }));
 
-function renderScreen(bridge: MajarraBridge, locale: Locale = 'en', onClose = vi.fn()) {
+function renderScreen(bridge: MajarraBridge, onClose = vi.fn()) {
   render(
-    <I18nProvider locale={locale}>
-      <main>
+    <main>
         <ConnectionsScreen bridge={bridge} onClose={onClose} />
-      </main>
-    </I18nProvider>,
+      </main>,
   );
-  fireEvent.click(screen.getByRole('tab', { name: WORDS[locale].connGroupCatalogue }));
+  fireEvent.click(screen.getByRole('tab', { name: en.connGroupCatalogue }));
   return { onClose };
 }
 
@@ -137,10 +132,10 @@ describe('P11-F3 find an app to connect', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('reads in Arabic', async () => {
-    renderScreen(createMockBridge(), 'ar');
+  it('shows the heading and marks a checked app', async () => {
+    renderScreen(createMockBridge());
     await waitFor(() => expect(entries().length).toBe(SAMPLE_CATALOGUE.length));
-    expect(screen.getByRole('heading', { name: 'ابحث عن تطبيق لتربطه' })).toBeTruthy();
-    expect(within(entries()[0] as HTMLElement).getByText('فحصتها مجرة')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: en.catTitle })).toBeTruthy();
+    expect(within(entries()[0] as HTMLElement).getByText(en.catVetted)).toBeTruthy();
   });
 });

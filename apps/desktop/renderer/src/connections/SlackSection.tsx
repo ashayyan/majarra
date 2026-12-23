@@ -169,7 +169,6 @@ export function SlackSection({ bridge }: { bridge: MajarraBridge }) {
           <input
             id={ids.owner}
             className="connections-input"
-            dir="ltr"
             autoComplete="off"
             spellCheck={false}
             maxLength={OWNER_MAX + 4}

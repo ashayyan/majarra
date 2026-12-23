@@ -17,7 +17,6 @@ function picker(paths: string[] | null, files: Record<string, string | number>, 
     }),
     readFile: vi.fn(async (p: string) => utf8(String(files[p]))),
     store,
-    locale: () => 'en',
     defaultDir: () => 'C:\\Users\\a\\Documents',
   };
   return { pick: createAttachmentPicker(deps), deps, store };

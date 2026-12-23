@@ -518,7 +518,6 @@ export function TeamScreen({
               <textarea
                 id={ids.pack}
                 className="bot-input team-pack-text"
-                dir="ltr"
                 rows={6}
                 maxLength={TEAM_PACK_TEXT_MAX}
                 readOnly={pack.mode === 'export'}
@@ -610,7 +609,6 @@ function RoleRow({
           <span className="field-label">{t('teamModel')}</span>
           <input
             className="bot-input"
-            dir="ltr"
             placeholder={t('teamModelDefault')}
             value={role.model}
             aria-invalid={shown.includes('modelInvalid') || undefined}
@@ -621,7 +619,6 @@ function RoleRow({
           <span className="field-label">{t('teamCap')}</span>
           <input
             className="bot-input"
-            dir="ltr"
             inputMode="decimal"
             value={role.cap}
             aria-describedby={`${id}-cap`}

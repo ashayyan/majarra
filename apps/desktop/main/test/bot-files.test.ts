@@ -38,7 +38,6 @@ function setup(disk: Record<string, string | Uint8Array> = {}) {
       const next = picks.shift();
       return next ? { canceled: false, filePaths: next } : { canceled: true, filePaths: [] };
     },
-    locale: () => 'en',
     defaultDir: () => '/home/a/Documents',
     log: (e) => logs.push({ ...e }),
   });

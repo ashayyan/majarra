@@ -30,7 +30,7 @@ const done = (seq: number): RunEvent => ({ type: 'result', runId: RUN, seq, stat
 
 function sending(): ChatState {
   let s = chatReducer(initialChat(null), { type: 'loaded', messages: [] });
-  s = chatReducer(s, { type: 'submit', localId: 'local-1', text: 'شغّل dir' });
+  s = chatReducer(s, { type: 'submit', localId: 'local-1', text: 'run dir' });
   return s;
 }
 
@@ -41,8 +41,8 @@ const card = (s: ChatState, approvalId = 'ap-shell') => s.approvals.find((a) => 
 
 describe('chatReducer approvals (P1-F2b)', () => {
   it('adds a pending card for the approval the run waits on, after the text before it', () => {
-    const s = feed(sending(), delta(0, 'أحتاج إلى تشغيل أمر.'), toolCall(1), ask(2));
-    expect(s.run?.text).toBe('أحتاج إلى تشغيل أمر.');
+    const s = feed(sending(), delta(0, 'I need to run a command.'), toolCall(1), ask(2));
+    expect(s.run?.text).toBe('I need to run a command.');
     expect(s.approvals).toEqual([
       {
         runId: RUN,
@@ -76,7 +76,7 @@ describe('chatReducer approvals (P1-F2b)', () => {
   it('keeps the card in the thread, marked with the outcome main recorded', () => {
     let s = feed(sending(), delta(0, 'a'), toolCall(1), ask(2));
     s = chatReducer(s, { type: 'deciding', approvalId: 'ap-shell' });
-    s = feed(s, delta(3, 'لم يُنفَّذ الأمر.'));
+    s = feed(s, delta(3, 'The command did not run.'));
     expect(card(s)?.status).toBe('sending');
     s = chatReducer(s, { type: 'decided', approvalId: 'ap-shell', outcome: 'denied' });
     s = feed(s, done(4));
@@ -105,7 +105,7 @@ describe('chatReducer approvals (P1-F2b)', () => {
   });
 
   it('marks the card expired when the run moves past the gate without a decision (timed out)', () => {
-    const s = feed(sending(), delta(0, 'a'), toolCall(1), ask(2), delta(3, 'لم يُنفَّذ الأمر.'));
+    const s = feed(sending(), delta(0, 'a'), toolCall(1), ask(2), delta(3, 'The command did not run.'));
     expect(card(s)).toMatchObject({ status: 'expired', passed: true });
   });
 
@@ -128,7 +128,7 @@ describe('chatReducer approvals (P1-F2b)', () => {
     s = chatReducer(s, { type: 'deciding', approvalId: 'ap-shell' });
     s = chatReducer(s, { type: 'decided', approvalId: 'ap-shell', outcome: 'approved' });
     s = feed(s, done(3));
-    s = chatReducer(s, { type: 'submit', localId: 'local-2', text: 'وبعد؟' });
+    s = chatReducer(s, { type: 'submit', localId: 'local-2', text: 'And then?' });
     expect(s.approvals.map((a) => a.status)).toEqual(['approved']);
   });
 });

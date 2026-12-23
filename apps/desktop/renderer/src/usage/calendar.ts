@@ -2,8 +2,8 @@ import { createContext, useCallback, useContext, useState } from 'react';
 
 /**
  * P5-F1: which calendar the usage screen writes its dates in. Gregorian by default; Hijri is the
- * Umm al-Qura calendar. Kept on this device next to the theme (theme.ts). Set from the usage
- * screen's toggle or from Settings, General.
+ * Umm al-Qura calendar. Kept on this device. Set from the usage screen's toggle or from
+ * Settings, General.
  */
 export type DayCalendar = 'gregory' | 'hijri';
 export const CALENDAR_KEY = 'majarra.calendar';

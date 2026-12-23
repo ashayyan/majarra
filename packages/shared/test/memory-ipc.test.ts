@@ -53,10 +53,10 @@ describe('memory.* channels (P2-B3)', () => {
   });
 
   it('memory.add takes text of 1..500 characters, trimmed', () => {
-    expect(parseIpcRequest('memory.add', { scope: 'user', text: '  يسكن في الرياض ' })).toEqual({
+    expect(parseIpcRequest('memory.add', { scope: 'user', text: '  Lives in Riyadh ' })).toEqual({
       ok: true,
       channel: 'memory.add',
-      payload: { scope: 'user', text: 'يسكن في الرياض' },
+      payload: { scope: 'user', text: 'Lives in Riyadh' },
     });
     expect(ok('memory.add', { scope: 'bot', botId: 'bot-a', text: 'x' })).toBe(true);
     expect(ok('memory.add', { scope: 'user', text: 'x'.repeat(MEMORY_TEXT_MAX) })).toBe(true);

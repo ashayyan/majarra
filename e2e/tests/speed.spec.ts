@@ -11,6 +11,7 @@ import {
   overheadsFromRuns,
   summarize,
 } from '../speed-budget.js';
+import { say } from '../team.js';
 
 // P1.5-Q1 (PLAN AC18): speed budget in CI, on Windows and Ubuntu.
 //
@@ -39,8 +40,6 @@ const SLOW_PAINT_ENV = 'MAJARRA_E2E_SLOW_PAINT_MS';
 /** How long one run may take to show done and its first paint before the spec reads on anyway. */
 const RUN_SETTLE_MS = 15_000;
 
-const AR = { promptLabel: 'رسالتك' } as const;
-
 interface SpeedRow {
   id: string;
   thread_id: string;
@@ -62,7 +61,7 @@ test.afterEach(async () => {
   launched = undefined;
 });
 
-const composer = (page: Page) => page.getByRole('textbox', { name: AR.promptLabel, exact: true });
+const composer = (page: Page) => page.getByRole('textbox', { name: say('chatPromptLabel'), exact: true });
 const userMessages = (page: Page) => page.locator('.chat-log .msg--user');
 const logRows = (page: Page) => page.locator('.chat-log li[aria-setsize]');
 const streamingReply = (page: Page) => page.locator('.chat-log .msg--assistant[aria-busy="true"]');
@@ -117,7 +116,7 @@ test(`speed: Majarra overhead from first token to paint stays under ${OVERHEAD_P
   const { page } = launched;
 
   for (let i = 1; i <= SPEED_RUNS; i += 1) {
-    const text = `رسالة رقم ${i}`;
+    const text = `message ${i}`;
     const box = composer(page);
     await expect(box).toBeVisible();
     await box.fill(text);

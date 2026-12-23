@@ -81,18 +81,18 @@ describe('switching a thread to another engine mid-thread (P3-Q1)', () => {
       orch.forgetBot(bot.id); // as bot.update does in main
     };
 
-    await orch.send({ threadId, text: 'اسمي سلمى' }).done;
-    await orch.send({ threadId, text: 'وماذا بعد؟' }).done;
+    await orch.send({ threadId, text: 'My name is Salma' }).done;
+    await orch.send({ threadId, text: 'What comes next?' }).done;
     switchTo('codex');
-    await orch.send({ threadId, text: 'هل تذكر اسمي؟' }).done;
+    await orch.send({ threadId, text: 'Do you remember my name?' }).done;
     switchTo('claude');
-    await orch.send({ threadId, text: 'وأنت يا كلود؟' }).done;
+    await orch.send({ threadId, text: 'And you, Claude?' }).done;
 
     const r = replies(threadId);
     const turns: [string, string][] = [
-      ['اسمي سلمى', r[0] ?? ''],
-      ['وماذا بعد؟', r[1] ?? ''],
-      ['هل تذكر اسمي؟', r[2] ?? ''],
+      ['My name is Salma', r[0] ?? ''],
+      ['What comes next?', r[1] ?? ''],
+      ['Do you remember my name?', r[2] ?? ''],
     ];
     expect(r).toEqual([
       fakeRecallText([]),

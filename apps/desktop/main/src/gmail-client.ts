@@ -9,7 +9,7 @@ import {
   type ConnectionInfo,
 } from '@majarra/core';
 import type { OwnSignIn } from './connections.js';
-import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './locale.js';
+import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './settings-file.js';
 import { GmailClientRuleError, SecretUnavailableError } from './ipc-router.js';
 
 /**

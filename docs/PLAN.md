@@ -1,5 +1,7 @@
 # PLAN.md — Majarra (مجرة) v1 build plan
 
+2026-12-24: Majarra is English only and dark only (owner). Older Arabic, right-to-left and light-theme rules below are history.
+
 Owner: Ahmad Hayyan. Authors: Architect (v1 spec + reconciliation D1-D20 + trial results) + dusk (research corrections), 2026-12-10.
 Companion docs: [`RESEARCH.md`](./RESEARCH.md) — every correction below cites it;
 [`COMPETITORS.md`](./COMPETITORS.md) — gap study and positioning (2026-12-11, decisions D21–D24 in §9).

@@ -81,7 +81,7 @@ describe('routine.previewSchedule (P5-F4)', () => {
       ok: true,
       data: {
         schedule: daily9,
-        echo: { en: 'Every day at 9:00 AM', ar: 'كل يوم الساعة 9:00 صباحًا' },
+        echo: 'Every day at 9:00 AM',
         // 09:00 in Riyadh is 06:00Z, still ahead today.
         nextRuns: ['2026-12-11T06:00:00.000Z', '2026-12-12T06:00:00.000Z', '2026-12-13T06:00:00.000Z'],
       },
@@ -95,7 +95,7 @@ describe('routine.previewSchedule (P5-F4)', () => {
       ok: true,
       data: {
         schedule: { kind: 'interval', minutes: 90 },
-        echo: { en: 'Every 90 minutes', ar: 'كل 90 دقيقة' },
+        echo: 'Every 90 minutes',
         nextRuns: ['2026-12-11T06:30:00.000Z', '2026-12-11T08:00:00.000Z', '2026-12-11T09:30:00.000Z'],
       },
     });
@@ -189,10 +189,10 @@ describe('routine.* (P5-B1)', () => {
   it('create, list, get, update and delete, each change audited by name and the scheduler re-armed', async () => {
     const tick = vi.spyOn(scheduler, 'tick');
     const dispatch = createIpcDispatcher(handlersWith());
-    const created = await dispatch('routine.create', { name: 'ملخص الصباح', botId, prompt: 'secret-ish prompt', schedule: daily9, capDaily: 0.5 });
+    const created = await dispatch('routine.create', { name: 'Morning summary', botId, prompt: 'secret-ish prompt', schedule: daily9, capDaily: 0.5 });
     expect(created).toMatchObject({
       ok: true,
-      data: { name: 'ملخص الصباح', botId, timezone: 'Asia/Riyadh', capDaily: 0.5, nextRunAt: '2026-12-11T06:00:00.000Z' },
+      data: { name: 'Morning summary', botId, timezone: 'Asia/Riyadh', capDaily: 0.5, nextRunAt: '2026-12-11T06:00:00.000Z' },
     });
     const id = (created as { data: { id: string } }).data.id;
     await expect(dispatch('routine.list', {})).resolves.toMatchObject({ ok: true, data: { routines: [{ id }] } });
@@ -211,9 +211,9 @@ describe('routine.* (P5-B1)', () => {
     expect(tick).toHaveBeenCalledTimes(3);
     const log = audit.list({ limit: 10 }).events;
     expect(log.map((e) => [e.kind, e.summary])).toEqual([
-      ['routine_change', 'deleted: ملخص الصباح'],
-      ['routine_change', 'updated: ملخص الصباح (enabled)'],
-      ['routine_change', 'created: ملخص الصباح'],
+      ['routine_change', 'deleted: Morning summary'],
+      ['routine_change', 'updated: Morning summary (enabled)'],
+      ['routine_change', 'created: Morning summary'],
     ]);
     expect(JSON.stringify(log)).not.toContain('secret-ish');
   });
@@ -234,14 +234,14 @@ describe('routine.* (P5-B1)', () => {
     });
   });
 
-  it('parseSchedule answers the schedule, both echoes and the next 3 times; unknown text is a typed error that never echoes it', async () => {
+  it('parseSchedule answers the schedule, its echo and the next 3 times; unknown text is a typed error that never echoes it', async () => {
     const dispatch = createIpcDispatcher(handlersWith());
     // Friday 08:00 in Riyadh: the next workdays at 19:00 (16:00Z) are Sunday, Monday, Tuesday.
-    await expect(dispatch('routine.parseSchedule', { text: 'كل يوم عمل الساعة 7 مساءً' })).resolves.toEqual({
+    await expect(dispatch('routine.parseSchedule', { text: 'every workday at 7pm' })).resolves.toEqual({
       ok: true,
       data: {
         schedule: { kind: 'cron', expr: '0 19 * * 0-4' },
-        echo: { en: 'Every workday (Sunday to Thursday) at 7:00 PM', ar: 'كل يوم عمل (من الأحد إلى الخميس) الساعة 7:00 مساءً' },
+        echo: 'Every workday (Sunday to Thursday) at 7:00 PM',
         nextRuns: ['2026-12-13T16:00:00.000Z', '2026-12-14T16:00:00.000Z', '2026-12-15T16:00:00.000Z'],
       },
     });

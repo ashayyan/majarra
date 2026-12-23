@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { readYesRules, type AutoReviewSetting, type YesRules } from '@majarra/shared';
-import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './locale.js';
+import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './settings-file.js';
 
 export interface YesRulesSettings {
   get(): YesRules;
@@ -32,7 +32,7 @@ export function openAutoReviewSettings(dataDir: string): AutoReviewSettings {
 }
 
 /**
- * Which actions need a yes (P12-L1), in `dataDir/settings.json` next to the UI language. Read once
+ * Which actions need a yes (P12-L1), in `dataDir/settings.json`. Read once
  * when opened, field by field: a missing or broken value is the default for that field, and spend
  * and passwords read as ask whatever the file says.
  */

@@ -155,11 +155,6 @@
     animation: motion-breathe 4.8s var(--ease-in-out) infinite;
   }
 
-  /* It turns with the reading direction. */
-  :root:not([data-motion='still']) [dir='rtl'] .team-orbit-arm {
-    animation-direction: reverse;
-  }
-
   :root:not([data-motion='still']) .team-orbit[data-busy] .team-orbit-arm {
     animation-duration: calc(var(--period, 12s) / 3);
   }
@@ -367,12 +362,8 @@
   }
   50% {
     opacity: 1;
-    transform: translateX(calc(4px * var(--trail-dir, 1)));
+    transform: translateX(4px);
   }
-}
-
-.run-state:dir(rtl) {
-  --trail-dir: -1;
 }
 
 @keyframes team-orbit-turn {

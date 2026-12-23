@@ -3,8 +3,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { BridgeChannel, MajarraBridge } from '../src/bridge';
-import { I18nProvider, type Locale } from '../src/i18n';
-import ar from '../src/i18n/ar.json';
 import en from '../src/i18n/en.json';
 import { SkillsSection } from '../src/skills/SkillsSection';
 import { createMockBridge, type MockBridgeOptions } from '../src/mockBridge';
@@ -28,11 +26,9 @@ const FOLDER: NonNullable<MockBridgeOptions['claudeFolder']> = {
   instructions: 1,
 };
 
-function show(bridge: MajarraBridge, locale: Locale = 'en') {
+function show(bridge: MajarraBridge) {
   return render(
-    <I18nProvider locale={locale}>
-      <SkillsSection bridge={bridge} botId={null} />
-    </I18nProvider>,
+    <SkillsSection bridge={bridge} botId={null} />,
   );
 }
 
@@ -72,12 +68,12 @@ describe('Import from Claude Code (P8-B7)', () => {
     expect(screen.queryByRole('region', { name: /In that folder/ })).toBeNull();
   });
 
-  it('says so in Arabic when the folder holds nothing to bring in', async () => {
+  it('says so when the folder holds nothing to bring in', async () => {
     const { bridge, invoke } = bridgeFor({ claudeFolder: { skills: [], facts: [] } });
     const user = userEvent.setup();
-    show(bridge, 'ar');
-    await user.click(await screen.findByRole('button', { name: ar.skillImportButton }));
-    expect(await screen.findByText(ar.skillImportNothing)).toBeInTheDocument();
+    show(bridge);
+    await user.click(await screen.findByRole('button', { name: en.skillImportButton }));
+    expect(await screen.findByText(en.skillImportNothing)).toBeInTheDocument();
     expect(called(invoke, 'skills.importApply')).toHaveLength(0);
   });
 

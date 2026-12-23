@@ -119,7 +119,8 @@ export function readPack(text: string, options: PackOptions = {}): { readonly pa
   if (holdsSecret(raw, options.known)) throw new BotPackError('BOT_PACK_SECRET');
   const parsed = botPackSchema.safeParse(raw);
   if (!parsed.success) throw new BotPackError('BOT_PACK_INVALID');
-  const tier = isBuiltin(parsed.data, options.builtin ?? []) ? 'checked' : packTier(parsed.data, options.keys ?? []);
+  // The signature covers the file as written: the schema reads an old tone as none.
+  const tier = isBuiltin(parsed.data, options.builtin ?? []) ? 'checked' : packTier(raw as BotPack, options.keys ?? []);
   return { pack: parsed.data, tier };
 }
 

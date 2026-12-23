@@ -11,11 +11,10 @@ describe('P2-F1 galaxy styles (BRAND.md §5-§7)', () => {
     expect(read('src/main.tsx')).toContain("import './styles/galaxy.css'");
   });
 
-  it('uses logical sides only and mirrors the sky with --flip', () => {
+  it('uses logical sides only', () => {
     expect(css).not.toMatch(
       /\b(margin|padding|border)-(left|right)\b|(^|[\s;{])(left|right)\s*:|text-align:\s*(left|right)|float:\s*(left|right)/m,
     );
-    expect(css).toMatch(/\.galaxy:dir\(rtl\)\s*{\s*--flip:\s*-1/);
   });
 
   it('runs no CSS loop or transition of its own: the orbit and comet step from one timeout', () => {

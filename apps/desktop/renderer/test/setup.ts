@@ -11,7 +11,4 @@ afterEach(() => {
   if (typeof document === 'undefined') return;
   cleanup();
   localStorage.clear();
-  document.documentElement.removeAttribute('data-theme');
-  document.documentElement.setAttribute('lang', 'ar');
-  document.documentElement.setAttribute('dir', 'rtl');
 });

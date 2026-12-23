@@ -6,12 +6,8 @@
 
 .trophies-screen,
 .trophy-unlock {
-  /* Art sits on night in both themes, so every tier's colours read (BRAND.md §4). */
+  /* Art sits on night, so every tier's colours read (BRAND.md §4). */
   --trophy-night: var(--bg);
-}
-
-[data-theme='light'] :is(.trophies-screen, .trophy-unlock) {
-  --trophy-night: var(--text);
 }
 
 .trophies-screen {
@@ -52,7 +48,7 @@
   margin: 0;
 }
 
-/* The constellation sits on a small piece of night, whichever theme the app is in. */
+/* The constellation sits on a small piece of night. */
 .trophy-set-sky {
   display: flex;
   justify-content: center;
@@ -155,11 +151,6 @@
   background: var(--gold);
   transform-origin: left center;
   transform: scaleX(var(--fill, 0));
-}
-
-.trophy-progress-fill:dir(rtl),
-.season-track-fill:dir(rtl) {
-  transform-origin: right center;
 }
 
 .trophies-private {

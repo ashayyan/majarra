@@ -2,21 +2,22 @@ import { expect, test, type Page } from '@playwright/test';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { isE2eBuild, launchApp, type LaunchedApp } from '../launch-app.js';
+import { say } from '../team.js';
 
 // P1-B7: the kill switch, end to end through the real main process, orchestrator and store.
 // The FakeEngine `slow` script streams 20 words 50 ms apart (about 1 s), so Stop all is
 // triggered from inside the page as soon as the first words show, not after a Playwright
 // round trip that a slow CI runner could stretch past the end of the reply.
 
-const ARABIC_PROMPT = 'اكتب لي فقرة طويلة';
+const PROMPT = 'Write me a long paragraph';
 const DB_FILE_NAME = 'majarra.db';
-const SLOW_REPLY = Array.from({ length: 20 }, () => 'كلمة').join(' ');
+const SLOW_REPLY = Array.from({ length: 20 }, () => 'word').join(' ');
 
-// Strings the person sees, from apps/desktop/renderer/src/i18n/ar.json.
-const AR = {
-  promptLabel: 'رسالتك',
-  stopAll: 'أوقف كل البوتات',
-  cancelled: 'توقّف الرد.',
+// Strings the person sees, from apps/desktop/renderer/src/i18n/en.json.
+const UI = {
+  promptLabel: say('chatPromptLabel'),
+  stopAll: say('stopAll'),
+  cancelled: say('chatCancelled'),
 } as const;
 
 let launched: LaunchedApp | undefined;
@@ -63,14 +64,14 @@ async function stopOnFirstWords(page: Page): Promise<void> {
 test('Stop all during a streaming reply ends it as stopped, on screen and in the store', async () => {
   launched = await launchApp({ fakeScript: 'slow' });
   const { page } = launched;
-  await expect(page.getByRole('button', { name: AR.stopAll })).toBeVisible();
+  await expect(page.getByRole('button', { name: UI.stopAll })).toBeVisible();
   await stopOnFirstWords(page);
 
-  const box = page.getByRole('textbox', { name: AR.promptLabel, exact: true });
-  await box.fill(ARABIC_PROMPT);
+  const box = page.getByRole('textbox', { name: UI.promptLabel, exact: true });
+  await box.fill(PROMPT);
   await box.press('Enter');
 
-  await expect(page.locator('.chat-notice')).toHaveText(AR.cancelled);
+  await expect(page.locator('.chat-notice')).toHaveText(UI.cancelled);
   await expect(page.locator('.chat-log .msg--assistant[aria-busy="true"]')).toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(0);
 
@@ -132,7 +133,7 @@ test('run.stopAll stops every running thread at once and each ends with a cancel
       again: await call<{ stopped: number }>('run.stopAll', {}),
       strict: await bridge.invoke('run.stopAll', { all: true }),
     };
-  }, ARABIC_PROMPT);
+  }, PROMPT);
 
   expect(seen.stopped).toEqual({ stopped: 2 });
   expect(seen.ends).toEqual([

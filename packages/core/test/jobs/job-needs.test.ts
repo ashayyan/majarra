@@ -267,12 +267,12 @@ describe('goal-mode protocol for any goal (P11-B8)', () => {
     expect(appKey('Google Calendar')).toBe('google-calendar');
     expect(appKey('  OpenTable ')).toBe('opentable');
     expect(appKey('Café Ordering')).toBe('cafe-ordering');
-    expect(appKey('بريد')).toBe('');
+    expect(appKey('почта')).toBe('');
     expect(appKey('x'.repeat(50))).toHaveLength(40);
   });
 
   it('the plan prompt lists the connected apps once each, and step prompts say what to do at checkout', () => {
-    const plan = planPrompt('Book a trip', [], { apps: ['Vercel', 'vercel', 'Google Calendar', 'بريد'] });
+    const plan = planPrompt('Book a trip', [], { apps: ['Vercel', 'vercel', 'Google Calendar', 'почта'] });
     expect(plan).toContain('Apps the person connected, by the names steps use: "vercel", "google-calendar".');
     expect(plan).toContain('"pays": true');
     const step = { goal: 'g', title: 't', evidence: { kind: 'file', path: 'a' } as const, position: 0, total: 1 };

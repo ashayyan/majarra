@@ -288,7 +288,7 @@ async function play(content) {
           interruptedResult();
           return;
         }
-        json({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'كلمة ' }] } });
+        json({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'word ' }] } });
         await sleep(50);
       }
       json(success);
@@ -299,7 +299,7 @@ async function play(content) {
       if (process.env.MAJARRA_REPLAY_PIDFILE) writeFileSync(process.env.MAJARRA_REPLAY_PIDFILE, `${process.pid} ${child.pid}`);
       json(init);
       for (;;) {
-        json({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'كلمة ' }] } });
+        json({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'word ' }] } });
         await sleep(50);
       }
     }

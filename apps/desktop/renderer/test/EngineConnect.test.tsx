@@ -5,23 +5,19 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ENGINE_DETECT_STATES as SHARED_STATES, engineDetectSchema } from '../../../../packages/shared/src/engine';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { EngineConnect, type ConnectStatus } from '../src/engines/EngineConnect';
 import { ENGINES, ENGINE_DETECT_STATES, stubDetect, type EngineDetectState } from '../src/engines/detect';
-import ar from '../src/i18n/ar.json';
+import en from '../src/i18n/en.json';
 
 const claude = ENGINES.claude;
 
 function renderConnect(
   status: ConnectStatus,
-  locale: Locale = 'ar',
   onCopy?: (text: string) => Promise<boolean>,
 ) {
   const onRecheck = vi.fn();
   const utils = render(
-    <I18nProvider locale={locale}>
-      <EngineConnect engine={claude} status={status} onRecheck={onRecheck} onCopy={onCopy} />
-    </I18nProvider>,
+    <EngineConnect engine={claude} status={status} onRecheck={onRecheck} onCopy={onCopy} />,
   );
   return { ...utils, onRecheck, user: userEvent.setup() };
 }
@@ -52,47 +48,46 @@ describe('local detect stub (P1-B1 names)', () => {
 });
 
 describe('EngineConnect (P1-F4a)', () => {
-  it('names the card after the engine, left to right', () => {
+  it('names the card after the engine', () => {
     renderConnect(detected('ready'));
     const card = screen.getByRole('region', { name: 'Claude Code' });
-    expect(within(card).getByText('Claude Code')).toHaveAttribute('dir', 'ltr');
+    expect(within(card).getByText('Claude Code')).toBeInTheDocument();
   });
 
   it('not_installed: says so and links to the official install page', async () => {
     const { user, onRecheck } = renderConnect(detected('not_installed'));
-    expect(screen.getByText('غير مثبّت على جهازك.')).toBeInTheDocument();
-    const link = screen.getByRole('link', { name: /افتح صفحة التثبيت/ });
+    expect(screen.getByText(en.engineNotInstalled)).toBeInTheDocument();
+    const link = screen.getByRole('link', { name: /Open the install page/ });
     expect(link).toHaveAttribute('href', claude.installUrl);
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', expect.stringContaining('noopener'));
     expect(claude.installUrl).toMatch(/^https:\/\//);
-    await user.click(screen.getByRole('button', { name: ar.engineRecheck }));
+    await user.click(screen.getByRole('button', { name: en.engineRecheck }));
     expect(onRecheck).toHaveBeenCalledTimes(1);
   });
 
   it('signed_out: shows the terminal sign-in steps and copies through the preload', async () => {
     const writeText = spyClipboard();
     const onCopy = vi.fn(async () => true);
-    const { user } = renderConnect(detected('signed_out', '2.1.0'), 'ar', onCopy);
-    expect(screen.getByText(ar.engineSignedOut)).toBeInTheDocument();
+    const { user } = renderConnect(detected('signed_out', '2.1.0'), onCopy);
+    expect(screen.getByText(en.engineSignedOut)).toBeInTheDocument();
     const steps = screen.getByRole('list');
     expect(within(steps).getAllByRole('listitem')).toHaveLength(3);
     const command = within(steps).getByText(claude.signInCommand);
     expect(command.tagName).toBe('CODE');
-    expect(command).toHaveAttribute('dir', 'ltr');
-    await user.click(screen.getByRole('button', { name: 'انسخ الأمر' }));
+    await user.click(screen.getByRole('button', { name: en.engineCopy }));
     expect(onCopy).toHaveBeenCalledWith(claude.signInCommand);
     expect(writeText).not.toHaveBeenCalled();
-    expect(await screen.findByRole('status')).toHaveTextContent(ar.engineCopied);
-    expect(screen.getByText(ar.engineNoPassword)).toBeInTheDocument();
+    expect(await screen.findByRole('status')).toHaveTextContent(en.engineCopied);
+    expect(screen.getByText(en.engineNoPassword)).toBeInTheDocument();
   });
 
   it('signed_out: says to copy by hand when the preload answers false', async () => {
     const writeText = spyClipboard();
     const onCopy = vi.fn(async () => false);
-    const { user } = renderConnect(detected('signed_out'), 'ar', onCopy);
-    await user.click(screen.getByRole('button', { name: 'انسخ الأمر' }));
-    expect(await screen.findByRole('status')).toHaveTextContent(ar.engineCopyFailed);
+    const { user } = renderConnect(detected('signed_out'), onCopy);
+    await user.click(screen.getByRole('button', { name: en.engineCopy }));
+    expect(await screen.findByRole('status')).toHaveTextContent(en.engineCopyFailed);
     expect(writeText).not.toHaveBeenCalled();
   });
 
@@ -100,43 +95,43 @@ describe('EngineConnect (P1-F4a)', () => {
     const onCopy = vi.fn(async () => {
       throw new Error('gone');
     });
-    const { user } = renderConnect(detected('signed_out'), 'ar', onCopy);
-    await user.click(screen.getByRole('button', { name: 'انسخ الأمر' }));
-    expect(await screen.findByRole('status')).toHaveTextContent(ar.engineCopyFailed);
+    const { user } = renderConnect(detected('signed_out'), onCopy);
+    await user.click(screen.getByRole('button', { name: en.engineCopy }));
+    expect(await screen.findByRole('status')).toHaveTextContent(en.engineCopyFailed);
   });
 
   it('signed_out: without a preload hook, says to copy by hand and never tries navigator.clipboard', async () => {
     const writeText = spyClipboard();
     const { user } = renderConnect(detected('signed_out'));
-    await user.click(screen.getByRole('button', { name: 'انسخ الأمر' }));
-    expect(await screen.findByRole('status')).toHaveTextContent(ar.engineCopyFailed);
+    await user.click(screen.getByRole('button', { name: en.engineCopy }));
+    expect(await screen.findByRole('status')).toHaveTextContent(en.engineCopyFailed);
     expect(writeText).not.toHaveBeenCalled();
   });
 
   it('unsupported_version: the update command copies through the same hook', async () => {
     const onCopy = vi.fn(async () => true);
-    const { user } = renderConnect(detected('unsupported_version', '0.9.3'), 'ar', onCopy);
-    await user.click(screen.getByRole('button', { name: 'انسخ الأمر' }));
+    const { user } = renderConnect(detected('unsupported_version', '0.9.3'), onCopy);
+    await user.click(screen.getByRole('button', { name: en.engineCopy }));
     expect(onCopy).toHaveBeenCalledWith(claude.updateCommand);
-    expect(await screen.findByRole('status')).toHaveTextContent(ar.engineCopied);
+    expect(await screen.findByRole('status')).toHaveTextContent(en.engineCopied);
   });
 
   it('unsupported_version: warns, shows the installed version and the update command', () => {
     renderConnect(detected('unsupported_version', '0.9.3'));
-    expect(screen.getByText(ar.engineOldVersion)).toBeInTheDocument();
+    expect(screen.getByText(en.engineOldVersion)).toBeInTheDocument();
     expect(screen.getByText('0.9.3')).toHaveAttribute('dir', 'ltr');
-    expect(screen.getByText(claude.updateCommand)).toHaveAttribute('dir', 'ltr');
-    expect(screen.getByRole('button', { name: 'انسخ الأمر' })).toBeInTheDocument();
+    expect(screen.getByText(claude.updateCommand)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: en.engineCopy })).toBeInTheDocument();
   });
 
   it('unsupported_version without a version: says the version is unknown', () => {
     renderConnect(detected('unsupported_version'));
-    expect(screen.getByText('غير معروفة')).toBeInTheDocument();
+    expect(screen.getByText(en.engineVersionUnknown)).toBeInTheDocument();
   });
 
   it('ready: says it is ready, shows the version and asks for nothing', () => {
     renderConnect(detected('ready', '2.1.0'));
-    expect(screen.getByText('جاهز.')).toBeInTheDocument();
+    expect(screen.getByText(en.engineReady)).toBeInTheDocument();
     expect(screen.getByText('2.1.0')).toHaveAttribute('dir', 'ltr');
     expect(screen.queryByRole('button')).toBeNull();
     expect(screen.queryByRole('link')).toBeNull();
@@ -144,18 +139,18 @@ describe('EngineConnect (P1-F4a)', () => {
 
   it('checking: announces the check', () => {
     renderConnect({ kind: 'checking' });
-    expect(screen.getByRole('status')).toHaveTextContent('نتحقّق من البرنامج…');
+    expect(screen.getByRole('status')).toHaveTextContent(en.engineChecking);
   });
 
   it('error: says the check failed and offers a retry', async () => {
     const { user, onRecheck } = renderConnect({ kind: 'error' });
-    expect(screen.getByRole('alert')).toHaveTextContent(ar.engineCheckFailed);
-    await user.click(screen.getByRole('button', { name: ar.engineRecheck }));
+    expect(screen.getByRole('alert')).toHaveTextContent(en.engineCheckFailed);
+    await user.click(screen.getByRole('button', { name: en.engineRecheck }));
     expect(onRecheck).toHaveBeenCalledTimes(1);
   });
 
-  it('uses English copy in the English locale', () => {
-    renderConnect(detected('signed_out'), 'en');
+  it('says in plain words that the person is not signed in', () => {
+    renderConnect(detected('signed_out'));
     expect(screen.getByText('Installed, but you are not signed in yet.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Copy the command' })).toBeInTheDocument();
   });
@@ -175,8 +170,7 @@ describe('EngineConnect (P1-F4a)', () => {
     },
   );
 
-  it.each(['dark', 'light'])('matches the %s theme snapshot for each state', (theme) => {
-    document.documentElement.setAttribute('data-theme', theme);
+  it('matches the snapshot for each state', () => {
     for (const status of everyStatus) {
       const { container, unmount } = renderConnect(status);
       const card = container.firstElementChild?.cloneNode(true) as Element;

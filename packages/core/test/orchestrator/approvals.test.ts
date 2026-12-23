@@ -17,7 +17,7 @@ const all = (sql: string, ...args: string[]): Row[] => db.prepare(sql).all(...ar
 
 function make(extra: Partial<OrchestratorOptions> = {}): Orchestrator {
   const threads = new ThreadStore(db);
-  threadId = threads.create({ title: 'أمر' }).id;
+  threadId = threads.create({ title: 'Command' }).id;
   return new Orchestrator({ db, threads, engine: new FakeEngine(), onEvent: (p) => pushed.push(p), ...extra });
 }
 
@@ -64,7 +64,7 @@ describe('Orchestrator approvals (P1-B6)', () => {
     await expect(orch.decide(approvalOf(started.runId), 'deny')).resolves.toBe('denied');
     await expect(started.done).resolves.toBe('done');
 
-    expect(assistantText()).toBe('أحتاج إلى تشغيل أمر.لم يُنفَّذ الأمر.');
+    expect(assistantText()).toBe('I need to run a command.The command did not run.');
     expect(all('SELECT status FROM tool_run')).toEqual([{ status: 'denied' }]);
     expect(all('SELECT decision, decided_by FROM approval')).toEqual([{ decision: 'denied', decided_by: 'user' }]);
   });
@@ -75,7 +75,7 @@ describe('Orchestrator approvals (P1-B6)', () => {
     await waitFor(sawApproval);
     await expect(orch.decide(approvalOf(started.runId), 'approve')).resolves.toBe('approved');
     await expect(started.done).resolves.toBe('done');
-    expect(assistantText()).toBe('أحتاج إلى تشغيل أمر.تم تنفيذ الأمر.');
+    expect(assistantText()).toBe('I need to run a command.The command ran.');
     // The FakeEngine reports the tool finished after Approve, so the row moves on to 'done' (P1-B6b).
     expect(all('SELECT status FROM tool_run')).toEqual([{ status: 'done' }]);
   });
@@ -84,7 +84,7 @@ describe('Orchestrator approvals (P1-B6)', () => {
     const orch = make({ approvalTimeoutMs: 30 });
     const started = orch.send({ threadId, text: 'approval' });
     await expect(started.done).resolves.toBe('done');
-    expect(assistantText()).toBe('أحتاج إلى تشغيل أمر.لم يُنفَّذ الأمر.');
+    expect(assistantText()).toBe('I need to run a command.The command did not run.');
     expect(all('SELECT decision, decided_by FROM approval')).toEqual([{ decision: 'denied', decided_by: 'timeout' }]);
   });
 
@@ -117,7 +117,7 @@ describe('Orchestrator approvals (P1-B6)', () => {
   it('two chats waiting on the same engine approval id are kept apart', async () => {
     const orch = make({ approvalTimeoutMs: 60 });
     const firstThread = threadId;
-    const secondThread = new ThreadStore(db).create({ title: 'ثانية' }).id;
+    const secondThread = new ThreadStore(db).create({ title: 'Second' }).id;
     const first = orch.send({ threadId: firstThread, text: 'approval' });
     const second = orch.send({ threadId: secondThread, text: 'approval' });
     await waitFor(() => approvalIds().length === 2);

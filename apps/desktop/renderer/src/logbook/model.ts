@@ -3,15 +3,15 @@
  * live entries merged in at the top, each entry in plain words, and the "on the road now" steps
  * read from run.event. Pure functions; LogbookScreen and useLogbook hold the state.
  *
- * Summaries come from main already redacted (P4-B3). They are English machine text ("created:
- * Rawi", "Bash: approved by user"); the shapes main writes are read back into the UI language
+ * Summaries come from main already redacted (P4-B3). They are machine text ("created:
+ * Rawi", "Bash: approved by user"); the shapes main writes are read back into plain words
  * here, and anything else is shown as written, never guessed at.
  */
 import type { AuditEntry, AuditKind } from '../bridge';
 import type { RunEvent } from '../chat/chatState';
 import { toolKind } from '../chat/tools';
 import { fillTemplate } from '../galaxy/model';
-import { translate, type Locale, type MessageKey } from '../i18n';
+import { translate, type MessageKey } from '../i18n';
 import type { IconName } from '../sprites';
 import { formatDayLong, localDay } from '../usage/format';
 
@@ -93,12 +93,12 @@ const pad = (n: number) => String(n).padStart(2, '0');
 const dayKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
 /** A day's heading: Today, Yesterday, else the date in words. */
-export function dayLabel(day: string, locale: Locale, now: Date = new Date()): string {
-  if (day === '') return translate(locale, 'logDayUnknown');
-  if (day === dayKey(now)) return translate(locale, 'logToday');
+export function dayLabel(day: string, now: Date = new Date()): string {
+  if (day === '') return translate('logDayUnknown');
+  if (day === dayKey(now)) return translate('logToday');
   const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-  if (day === dayKey(yesterday)) return translate(locale, 'logYesterday');
-  return formatDayLong(day, locale);
+  if (day === dayKey(yesterday)) return translate('logYesterday');
+  return formatDayLong(day);
 }
 
 // ---------- Words ----------
@@ -114,7 +114,7 @@ export interface EntryWords {
   /** The kind in plain words, next to its icon. */
   tag: MessageKey;
   icon: IconName;
-  /** A translated template; each {slot} is filled with an isolated part. */
+  /** A catalogue template; each {slot} is filled with an isolated part. */
   template: MessageKey;
   parts: Readonly<Record<string, LinePart>>;
   /** Engine text under the line (a tool's target), left to right; null for none. */
@@ -220,7 +220,7 @@ const JOB_EVENT: Readonly<Record<string, MessageKey>> = {
 };
 
 /** "<goal>: <event>" from main's job runner, in words; anything else is shown as written. */
-function jobEntry(entry: AuditEntry, tag: MessageKey, icon: IconName, locale: Locale): EntryWords {
+function jobEntry(entry: AuditEntry, tag: MessageKey, icon: IconName): EntryWords {
   const m = /^(.+): (started|answered|done|failed|cancelled|planned (\d+) steps?|step (\d+) (passed|failed)|blocked \((\w+)\))$/s.exec(entry.summary);
   if (!m) return raw(entry, tag, icon);
   const name = { text: m[1] ?? '' };
@@ -237,22 +237,20 @@ function jobEntry(entry: AuditEntry, tag: MessageKey, icon: IconName, locale: Lo
   }
   const reason = JOB_BLOCK[m[6] ?? ''];
   if (!reason) return raw(entry, tag, icon);
-  return { tag, icon, template: 'logJobBlocked', parts: { name, reason: { text: translate(locale, reason) } }, detail: null };
+  return { tag, icon, template: 'logJobBlocked', parts: { name, reason: { text: translate(reason) } }, detail: null };
 }
 
-const LIST_SEP: Readonly<Record<Locale, string>> = { ar: '، ', en: ', ' };
-
 /** "name, rolePrompt" in words; a field the UI has no word for is shown as main wrote it. */
-function fieldList(raw: string, locale: Locale): string {
+function fieldList(raw: string): string {
   return raw
     .split(',')
     .map((f) => f.trim())
     .filter(Boolean)
     .map((f) => {
       const key = FIELD[f];
-      return key ? translate(locale, key) : f;
+      return key ? translate(key) : f;
     })
-    .join(LIST_SEP[locale]);
+    .join(', ');
 }
 
 const raw = (entry: AuditEntry, tag: MessageKey, icon: IconName): EntryWords => ({
@@ -266,7 +264,6 @@ const raw = (entry: AuditEntry, tag: MessageKey, icon: IconName): EntryWords => 
 /** A change to a bot, room or routine: created / updated (fields) / archived / deleted. */
 function change(
   entry: AuditEntry,
-  locale: Locale,
   keys: { created: MessageKey; updated: MessageKey; archived?: MessageKey; deleted: MessageKey },
 ): EntryWords {
   const tag = TAG[entry.kind];
@@ -282,7 +279,7 @@ function change(
       tag,
       icon,
       template: keys.updated,
-      parts: { name: { text: updated[1] ?? '' }, fields: { text: fieldList(updated[2] ?? '', locale) } },
+      parts: { name: { text: updated[1] ?? '' }, fields: { text: fieldList(updated[2] ?? '') } },
       detail: null,
     };
   }
@@ -291,8 +288,8 @@ function change(
   return raw(entry, tag, icon);
 }
 
-/** One entry in plain words, in the UI language. */
-export function describeEntry(entry: AuditEntry, locale: Locale): EntryWords {
+/** One entry in plain words. */
+export function describeEntry(entry: AuditEntry): EntryWords {
   const tag = TAG[entry.kind];
   const icon = ICON[entry.kind];
   const s = entry.summary;
@@ -325,11 +322,11 @@ export function describeEntry(entry: AuditEntry, locale: Locale): EntryWords {
         detail: null,
       };
     case 'bot_change':
-      return change(entry, locale, { created: 'logBotCreated', updated: 'logChanged', archived: 'logBotArchived', deleted: 'logBotDeleted' });
+      return change(entry, { created: 'logBotCreated', updated: 'logChanged', archived: 'logBotArchived', deleted: 'logBotDeleted' });
     case 'room_change':
-      return change(entry, locale, { created: 'logRoomCreated', updated: 'logChanged', archived: 'logRoomArchived', deleted: 'logRoomDeleted' });
+      return change(entry, { created: 'logRoomCreated', updated: 'logChanged', archived: 'logRoomArchived', deleted: 'logRoomDeleted' });
     case 'routine_change':
-      return change(entry, locale, { created: 'logRoutineCreated', updated: 'logChanged', deleted: 'logRoutineDeleted' });
+      return change(entry, { created: 'logRoutineCreated', updated: 'logChanged', deleted: 'logRoutineDeleted' });
     case 'routine_run': {
       const m = /^(.+): (\w+) \((\w+)(?:, ([A-Z_]+))?\)$/s.exec(s);
       const status = m ? ROUTINE_STATUS[m[2] ?? ''] : undefined;
@@ -341,14 +338,14 @@ export function describeEntry(entry: AuditEntry, locale: Locale): EntryWords {
         template: 'logRoutineRun',
         parts: {
           name: { text: m[1] ?? '' },
-          status: { text: translate(locale, status) },
-          trigger: { text: translate(locale, trigger) },
+          status: { text: translate(status) },
+          trigger: { text: translate(trigger) },
         },
         detail: m[4] ?? null,
       };
     }
     case 'job_change':
-      return jobEntry(entry, tag, icon, locale);
+      return jobEntry(entry, tag, icon);
     // God mode (2026-12-17): on, off and why, each purchase and refusal, as main wrote it.
     case 'god_mode':
       return raw(entry, tag, icon);
@@ -363,9 +360,9 @@ function splitTool(summary: string): [string, string | null] {
 }
 
 /** The line as plain text (tests, the export note, screen reader summaries). */
-export function lineText(words: EntryWords, locale: Locale): string {
+export function lineText(words: EntryWords): string {
   const values = Object.fromEntries(Object.entries(words.parts).map(([k, p]) => [k, p.text]));
-  return fillTemplate(translate(locale, words.template), values).replace(/\s+/g, ' ').trim();
+  return fillTemplate(translate(words.template), values).replace(/\s+/g, ' ').trim();
 }
 
 // ---------- On the road now ----------

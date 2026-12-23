@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -13,6 +13,14 @@ const rule = (selector: string) => {
 describe('UX-5 palette styles (BRAND.md §5-§7)', () => {
   it('is loaded by the app', () => {
     expect(read('src/main.tsx')).toContain("import './styles/palette.css'");
+  });
+
+  it('draws an icon for every kind of row', () => {
+    const type = /export type PaletteIcon =([^;]+);/.exec(read('src/palette/CommandPalette.tsx'))?.[1] ?? '';
+    const icons = [...type.matchAll(/'([a-z-]+)'/g)].map((m) => m[1]);
+    expect(icons.length).toBeGreaterThan(10);
+    const all = readdirSync(join(process.cwd(), 'src/styles')).map((file) => read(`src/styles/${file}`)).join('\n');
+    expect(icons.filter((icon) => !all.includes(`.palette-icon[data-icon='${icon}']`))).toEqual([]);
   });
 
   it('uses logical sides only', () => {

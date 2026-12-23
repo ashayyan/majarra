@@ -89,7 +89,7 @@ describe('deep links (P12-I5)', () => {
       { kind: 'chat', threadId: CHAT },
       { kind: 'job', threadId: CHAT },
       { kind: 'new' },
-      { kind: 'new', botId: BOT, text: 'Hi & bye? 100% مجرة' },
+      { kind: 'new', botId: BOT, text: 'Hi & bye? 100% café' },
     ] as const) {
       expect(parseDeepLink(formatDeepLink(link))).toEqual(link);
     }

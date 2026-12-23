@@ -3,7 +3,7 @@ import { IPC_PUSH_CHANNEL_NAMES, RUN_EVENT_CHANNEL, isIpcPushChannelName } from 
 import { parseRunEventPayload, runEventPayloadSchema } from '../src/run-event.js';
 
 const THREAD_ID = '6f1c2a4e-8b3d-4c5e-9f7a-1b2c3d4e5f60';
-const delta = { type: 'text_delta', runId: 'r1', seq: 0, text: 'مرحبا' } as const;
+const delta = { type: 'text_delta', runId: 'r1', seq: 0, text: 'Hello' } as const;
 
 describe('push channels', () => {
   it('lists exactly run.event, thread.updated and usage.updated, frozen', () => {
@@ -39,7 +39,7 @@ describe('run.event payload', () => {
   ])('rejects %s without echoing the input', (_name, value) => {
     const r = parseRunEventPayload(value);
     expect(r.ok).toBe(false);
-    expect(JSON.stringify(r)).not.toContain('مرحبا');
+    expect(JSON.stringify(r)).not.toContain('Hello');
   });
 
   it('is a strict zod schema', () => {

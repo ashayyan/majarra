@@ -5,13 +5,13 @@ import { ChatView } from '../src/chat/ChatView';
 import { listPendingApprovals } from '../src/chat/api';
 import type { MajarraBridge, ThreadSummary } from '../src/bridge';
 import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
-import ar from '../src/i18n/ar.json';
+import en from '../src/i18n/en.json';
 
 // P1-F2c: pending approval cards come back after a thread switch or reload, and the two #35
 // MINORs (card anchor when its run left no reply; focus after a failed decision).
 
 const THREAD = SAMPLE_THREADS[0] as ThreadSummary;
-const CARD = { name: ar.approvalTitle };
+const CARD = { name: en.approvalTitle };
 const STEP_MS = 5;
 
 const settle = (ms = STEP_MS * 10) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
@@ -21,10 +21,10 @@ async function leaveWhileWaiting(options: Parameters<typeof createMockBridge>[0]
   const bridge = createMockBridge({ threads: SAMPLE_THREADS, reply: 'approval', stepMs: STEP_MS, ...options });
   const first = render(<ChatView bridge={bridge} threadId={THREAD.id} />);
   const user = userEvent.setup();
-  const box = await screen.findByRole('textbox', { name: 'رسالتك' });
-  await waitFor(() => expect(screen.getByRole('status')).not.toHaveTextContent('نجيب'));
+  const box = await screen.findByRole('textbox', { name: en.chatPromptLabel });
+  await waitFor(() => expect(screen.getByRole('status')).not.toHaveTextContent(en.chatLoading));
   await user.click(box);
-  await user.keyboard('شغّل الأمر dir{Enter}');
+  await user.keyboard('run the command dir{Enter}');
   await screen.findByRole('region', CARD);
   first.unmount();
   return { bridge, user };
@@ -53,29 +53,29 @@ describe('ChatView pending approvals after a thread switch (P1-F2c)', () => {
     render(<ChatView bridge={bridge} threadId={THREAD.id} />);
     const card = await screen.findByRole('region', CARD);
     expect(screen.getAllByRole('region', CARD)).toHaveLength(1);
-    expect(within(card).getByRole('region', { name: 'الخطوة' })).toHaveTextContent('dir');
-    expect(screen.getByRole('status')).toHaveTextContent('البوت ينتظر موافقتك');
-    expect(screen.getByRole('button', { name: 'أضِف للانتظار' })).toHaveAttribute('aria-disabled', 'true'); // P7-B1: a new message would wait
+    expect(within(card).getByRole('region', { name: en.approvalCommand })).toHaveTextContent('dir');
+    expect(screen.getByRole('status')).toHaveTextContent(en.runWaiting);
+    expect(screen.getByRole('button', { name: en.chatQueue })).toHaveAttribute('aria-disabled', 'true'); // P7-B1: a new message would wait
     // The card sits right after the prompt of its run.
-    expect(card.closest('li')?.previousElementSibling).toHaveTextContent('شغّل الأمر dir');
+    expect(card.closest('li')?.previousElementSibling).toHaveTextContent('run the command dir');
 
     await settle(400); // past the card's key guard
-    await user.click(within(card).getByRole('button', { name: 'ارفض' }));
+    await user.click(within(card).getByRole('button', { name: en.approvalDeny }));
     await waitFor(() => expect(card).toHaveAttribute('data-decision', 'denied'));
     expect(bridge.decisions).toEqual([{ approvalId: 'ap-shell', decision: 'deny' }]);
     // What the run says after the gate streams into the reopened view.
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('وصل الرد'));
-    expect(screen.getAllByRole('article').at(-1)).toHaveTextContent('لم يُنفَّذ الأمر.');
-    expect(screen.queryByText('تم تنفيذ الأمر.')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(en.chatReplyDone));
+    expect(screen.getAllByRole('article').at(-1)).toHaveTextContent('The command did not run.');
+    expect(screen.queryByText('The command ran.')).not.toBeInTheDocument();
   });
 
   it('does not pull focus to a card shown again', async () => {
     const { bridge } = await leaveWhileWaiting();
     render(<ChatView bridge={bridge} threadId={THREAD.id} />);
-    const box = screen.getByRole('textbox', { name: 'رسالتك' });
+    const box = screen.getByRole('textbox', { name: en.chatPromptLabel });
     box.focus();
     const card = await screen.findByRole('region', CARD);
-    expect(within(card).getByRole('button', { name: 'ارفض' })).not.toHaveFocus();
+    expect(within(card).getByRole('button', { name: en.approvalDeny })).not.toHaveFocus();
     expect(box).toHaveFocus();
   });
 
@@ -83,13 +83,13 @@ describe('ChatView pending approvals after a thread switch (P1-F2c)', () => {
     const bridge = createMockBridge({
       threads: SAMPLE_THREADS,
       reply: 'manual',
-      messages: { [THREAD.id]: [{ role: 'user', text: 'هلا' }] },
+      messages: { [THREAD.id]: [{ role: 'user', text: 'hey' }] },
     });
     render(<ChatView bridge={bridge} threadId={THREAD.id} />);
-    await screen.findByRole('list', { name: 'الرسائل' });
+    await screen.findByRole('list', { name: en.chatMessages });
     await settle();
     expect(screen.queryByRole('region', CARD)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'أرسل' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: en.chatSend })).toBeInTheDocument();
   });
 });
 
@@ -101,10 +101,10 @@ describe('#35 MINORs', () => {
     const bridge = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' });
     render(<ChatView bridge={bridge} threadId={THREAD.id} />);
     const user = userEvent.setup();
-    const box = await screen.findByRole('textbox', { name: 'رسالتك' });
-    await waitFor(() => expect(screen.getByRole('status')).not.toHaveTextContent('نجيب'));
+    const box = await screen.findByRole('textbox', { name: en.chatPromptLabel });
+    await waitFor(() => expect(screen.getByRole('status')).not.toHaveTextContent(en.chatLoading));
     await user.click(box);
-    await user.keyboard('أول طلب{Enter}');
+    await user.keyboard('first request{Enter}');
     await waitFor(() => expect(bridge.sent).toHaveLength(1));
     emit(bridge, {
       type: 'approval_request',
@@ -117,18 +117,18 @@ describe('#35 MINORs', () => {
     });
     emit(bridge, { type: 'result', seq: 1, status: 'cancelled' });
     await user.click(box);
-    await user.keyboard('ثاني طلب{Enter}');
+    await user.keyboard('second request{Enter}');
     await waitFor(() => expect(bridge.sent).toHaveLength(2));
     act(() =>
-      bridge.emit({ threadId: THREAD.id, event: { runId: 'run-2', seq: 0, type: 'text_delta', text: 'رد ثاني' } }),
+      bridge.emit({ threadId: THREAD.id, event: { runId: 'run-2', seq: 0, type: 'text_delta', text: 'second reply' } }),
     );
     act(() =>
       bridge.emit({ threadId: THREAD.id, event: { runId: 'run-2', seq: 1, type: 'result', status: 'completed' } }),
     );
     const card = screen.getByRole('region', CARD);
     const row = card.closest('li') as HTMLElement;
-    expect(row.previousElementSibling).toHaveTextContent('أول طلب');
-    expect(row.nextElementSibling).toHaveTextContent('ثاني طلب');
+    expect(row.previousElementSibling).toHaveTextContent('first request');
+    expect(row.nextElementSibling).toHaveTextContent('second request');
   });
 
   it('a failed decision gives a fresh card but leaves focus in the composer if the person went there', async () => {
@@ -140,10 +140,10 @@ describe('#35 MINORs', () => {
     });
     render(<ChatView bridge={bridge} threadId={THREAD.id} />);
     const user = userEvent.setup();
-    const box = await screen.findByRole('textbox', { name: 'رسالتك' });
-    await waitFor(() => expect(screen.getByRole('status')).not.toHaveTextContent('نجيب'));
+    const box = await screen.findByRole('textbox', { name: en.chatPromptLabel });
+    await waitFor(() => expect(screen.getByRole('status')).not.toHaveTextContent(en.chatLoading));
     await user.click(box);
-    await user.keyboard('شغّل{Enter}');
+    await user.keyboard('run it{Enter}');
     await waitFor(() => expect(bridge.sent).toHaveLength(1));
     emit(bridge, {
       type: 'approval_request',
@@ -155,12 +155,12 @@ describe('#35 MINORs', () => {
       risk: 'high',
     });
     // Mouse click on Deny, then straight back to the composer before the answer lands.
-    const deny = within(screen.getByRole('region', CARD)).getByRole('button', { name: 'ارفض' });
+    const deny = within(screen.getByRole('region', CARD)).getByRole('button', { name: en.approvalDeny });
     await user.click(deny);
     act(() => box.focus());
-    expect(await screen.findByRole('alert')).toHaveTextContent(ar.approvalSendFailed);
+    expect(await screen.findByRole('alert')).toHaveTextContent(en.approvalSendFailed);
     expect(box).toHaveFocus();
-    expect(within(screen.getByRole('region', CARD)).getByRole('button', { name: 'ارفض' })).not.toHaveAttribute(
+    expect(within(screen.getByRole('region', CARD)).getByRole('button', { name: en.approvalDeny })).not.toHaveAttribute(
       'aria-disabled',
     );
   });

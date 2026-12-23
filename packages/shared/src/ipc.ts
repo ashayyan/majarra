@@ -50,7 +50,7 @@ import { publicCheckRequestSchemas } from './public-check.js';
 import { skillsRequestSchemas } from './skills.js';
 import { deepLinkRequestSchemas } from './deep-link.js';
 import { secretRequestSchemas } from './secret.js';
-import { backgroundSettingsSchema, botToBotSettingSchema, tokenSavingsSchema, localeSchema, notificationSettingsSchema, onboardingStateSchema } from './settings.js';
+import { backgroundSettingsSchema, botToBotSettingSchema, tokenSavingsSchema, notificationSettingsSchema, onboardingStateSchema } from './settings.js';
 import { usageRequestSchemas } from './usage.js';
 import { voiceRequestSchemas } from './voice.js';
 import type { IpcResponses } from './thread.js';
@@ -130,9 +130,6 @@ export const ipcRequestSchemas = {
     // P12-L2: with approve, also save an Always allow rule for the scope approval.alwaysOffer named.
     always: z.literal(true).optional(),
   }),
-  // UI language (D21). Main answers with the saved choice, or the Windows language on first run.
-  'settings.getLocale': z.strictObject({}),
-  'settings.setLocale': z.strictObject({ locale: localeSchema }),
   // First-run onboarding (P5-F2): where the person is, and whether it is finished or skipped.
   'settings.getOnboarding': z.strictObject({}),
   'settings.setOnboarding': onboardingStateSchema,
@@ -202,7 +199,7 @@ export const ipcRequestSchemas = {
   ...roomRequestSchemas,
   // Audit log (P4-B3): read-only pages, newest first. Nothing over IPC writes or deletes an entry.
   ...auditRequestSchemas,
-  // Routines (P5-B1): CRUD, run now, and one-sentence schedule parsing (Arabic or English).
+  // Routines (P5-B1): CRUD, run now, and one-sentence schedule parsing.
   ...routineRequestSchemas,
   // Goal mode (P11-B1, P11-F1): start a job on a thread, read it, answer its question, stop it.
   ...jobRequestSchemas,

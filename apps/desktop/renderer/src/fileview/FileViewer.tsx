@@ -153,7 +153,7 @@ export function FileViewer({ bridge, request, onClose }: { bridge: MajarraBridge
             </h2>
             {file && (
               <p className="muted small fv-meta">
-                {t(FORMAT_KEYS[file.format])} · <span dir="ltr">{sizeLabel(file.bytes)}</span>
+                {t(FORMAT_KEYS[file.format])} · <span>{sizeLabel(file.bytes)}</span>
                 {dirty && <> · {t('fileViewUnsaved')}</>}
               </p>
             )}

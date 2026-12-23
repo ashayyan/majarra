@@ -2,7 +2,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { I18nProvider } from '../src/i18n';
 import { createMockBridge, type MockBridge, type MockBridgeOptions } from '../src/mockBridge';
 import { VOICE_SAMPLE_RATE, type MajarraBridge } from '../src/bridge';
 import { readVoiceStatus, transcribe, withTranscript } from '../src/voice/api';
@@ -10,7 +9,6 @@ import { monoSamples, startRecording, type CaptureDeps } from '../src/voice/capt
 import { MicButton } from '../src/voice/MicButton';
 import { VoiceSection, voiceSize } from '../src/settings/VoiceSection';
 import en from '../src/i18n/en.json';
-import ar from '../src/i18n/ar.json';
 
 /** The mock with a log of channel names in front of it (the mock itself is frozen). */
 function logged(mock: MockBridge): { bridge: MajarraBridge; channels: string[] } {
@@ -27,9 +25,9 @@ function logged(mock: MockBridge): { bridge: MajarraBridge; channels: string[] }
 }
 
 const STATUS = {
-  setting: { on: true, model: 'whisper-turbo', language: 'en' },
+  setting: { on: true, model: 'whisper-turbo' },
   engine: true,
-  models: [{ id: 'whisper-turbo', bytes: 10, available: true, installed: true, needsLanguage: false }],
+  models: [{ id: 'whisper-turbo', bytes: 10, available: true, installed: true }],
   download: null,
   ready: true,
 };
@@ -70,14 +68,12 @@ function fakeCapture(samples = VOICE_SAMPLE_RATE, opts: { deny?: boolean; empty?
   return { deps, stop, constraints };
 }
 
-function renderMic(opts: MockBridgeOptions = { voice: { ready: true } }, capture = fakeCapture().deps, locale: 'en' | 'ar' = 'en') {
+function renderMic(opts: MockBridgeOptions = { voice: { ready: true } }, capture = fakeCapture().deps) {
   const mock = createMockBridge(opts);
   const { bridge, channels } = logged(mock);
   const onText = vi.fn();
   const view = render(
-    <I18nProvider locale={locale}>
-      <MicButton bridge={bridge} onText={onText} capture={capture} />
-    </I18nProvider>,
+    <MicButton bridge={bridge} onText={onText} capture={capture} />,
   );
   return { mock, onText, view, channels: () => channels };
 }
@@ -100,7 +96,6 @@ describe('P12-B3 voice bridge readers', () => {
       { ...STATUS, extra: 1 },
       { ...STATUS, ready: 'yes' },
       { ...STATUS, setting: { ...STATUS.setting, model: 'other' } },
-      { ...STATUS, setting: { ...STATUS.setting, language: 'fr' } },
       { ...STATUS, models: [{ ...STATUS.models[0], bytes: -1 }] },
       { ...STATUS, models: [STATUS.models[0], STATUS.models[0]] },
       { ...STATUS, download: { model: 'whisper-turbo', state: 'done', receivedBytes: 0, totalBytes: 0, error: null } },
@@ -192,20 +187,13 @@ describe('P12-B3 mic button', () => {
     expect(await screen.findByText(en.voiceFailed)).toBeInTheDocument();
     expect(onText).not.toHaveBeenCalled();
   });
-
-  it('shows in Arabic', async () => {
-    renderMic({ voice: { ready: true } }, fakeCapture().deps, 'ar');
-    expect(await screen.findByRole('button', { name: ar.voiceHold })).toBeInTheDocument();
-  });
 });
 
-const renderSection = (opts: MockBridgeOptions = {}, locale: 'en' | 'ar' = 'en') => {
+const renderSection = (opts: MockBridgeOptions = {}) => {
   const mock: MockBridge = createMockBridge(opts);
   const { bridge, channels } = logged(mock);
   render(
-    <I18nProvider locale={locale}>
-      <VoiceSection bridge={bridge} />
-    </I18nProvider>,
+    <VoiceSection bridge={bridge} />,
   );
   return { mock, user: userEvent.setup(), channels: () => channels };
 };
@@ -237,24 +225,15 @@ describe('P12-B3 voice settings', () => {
     expect(screen.queryByRole('button', { name: en.voiceDownload })).toBeNull();
   });
 
-  it('asks for the language only for the model that needs it', async () => {
-    const { user } = renderSection();
-    await screen.findByRole('switch', { name: en.voiceLabel });
-    expect(screen.queryByRole('combobox', { name: en.voiceLanguageLabel })).toBeNull();
-    await user.click(screen.getByRole('radio', { name: new RegExp(en.voiceModelCohere) }));
-    expect(await screen.findByRole('combobox', { name: en.voiceLanguageLabel })).toBeInTheDocument();
-  });
-
   it('says so when this build has no speech engine', async () => {
     renderSection({ voice: { engine: false } });
     expect(await screen.findByText(en.voiceNoEngine)).toBeInTheDocument();
   });
 
-  it('shows in Arabic, with Western digits', async () => {
-    renderSection({}, 'ar');
-    expect(await screen.findByRole('switch', { name: ar.voiceLabel })).toBeInTheDocument();
-    expect(voiceSize(1_040_000_000, 'ar')).toMatch(/[0-9]/);
-    expect(voiceSize(1_040_000_000, 'ar')).not.toMatch(/[٠-٩]/);
+  it('shows the switch and writes sizes in digits', async () => {
+    renderSection({});
+    expect(await screen.findByRole('switch', { name: en.voiceLabel })).toBeInTheDocument();
+    expect(voiceSize(1_040_000_000)).toMatch(/[0-9]/);
   });
 
   it('stays out of the way when main has no voice', async () => {

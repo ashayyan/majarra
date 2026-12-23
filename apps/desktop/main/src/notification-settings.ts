@@ -5,7 +5,7 @@ import {
   type NotificationSettings,
   type NotifyKind,
 } from '@majarra/shared';
-import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './locale.js';
+import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './settings-file.js';
 
 export interface NotificationSettingsStore {
   get(): NotificationSettings;
@@ -32,8 +32,8 @@ export function inQuietHours(quiet: NotificationSettings['quiet'], now: Date): b
 }
 
 /**
- * P12-F3: which moments show a notification on this PC, in `dataDir/settings.json` next to the
- * UI language. No saved value (a new profile, or a missing or broken file) means all on and no
+ * P12-F3: which moments show a notification on this PC, in `dataDir/settings.json`.
+ * No saved value (a new profile, or a missing or broken file) means all on and no
  * quiet hours. Only desktop notifications follow it; the phone has its own switch.
  */
 export function openNotificationSettings(dataDir: string): NotificationSettingsStore {

@@ -4,12 +4,11 @@ import { BOT_PACK_FORMAT, BOT_PACK_VERSION, botPackSchema, type BotPack, type Bo
  * P12-B14: job and industry templates. Each is a bot pack built into the app, so importing one
  * goes through the same checks as any pack (every bot at Ask every time, no budget, no PC app
  * until the person allows one), and it shows as "checked" because the app itself ships it.
- * The instructions are in English, which every engine reads well; the app names each template in
- * the person's language.
+ * The instructions are in English, which every engine reads well.
  */
 
 export interface BotTemplate {
-  /** Stable id: the renderer names the template in the person's language by it. */
+  /** Stable id: the renderer names the template by it. */
   readonly id: string;
   readonly pack: BotPack;
 }

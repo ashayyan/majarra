@@ -7,6 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { isE2eBuild, launchApp, removeProfileDir, type LaunchedApp } from '../launch-app.js';
 import { evaluatePerf, formatPerfMarkdown, perfFailures } from '../perf-budget.js';
 import { formatMs, summarize } from '../speed-budget.js';
+import { say } from '../team.js';
 
 // P7-Q1: UI performance budget in CI (Windows and Ubuntu), docs/research/speed-pass-2026-12-17.md.
 //
@@ -25,23 +26,23 @@ import { formatMs, summarize } from '../speed-budget.js';
 // measures, as a regression would, and the budget must fail. Nothing in the app changes for it.
 
 const DB_FILE_NAME = 'majarra.db';
-const LONG = { title: 'محادثة طويلة للقياس', messages: 1_000, marker: 'آخر رسالة في المحادثة الطويلة' } as const;
-const SHORT = { title: 'محادثة قصيرة للقياس', messages: 10, marker: 'آخر رسالة في المحادثة القصيرة' } as const;
+const LONG = { title: 'Long chat to measure', messages: 1_000, marker: 'Last message of the long chat' } as const;
+const SHORT = { title: 'Short chat to measure', messages: 10, marker: 'Last message of the short chat' } as const;
 const FILLER_THREADS = 30;
 const FILLER_MESSAGES = 300;
 const SWITCH_ROUNDS = 6;
-const AR = {
-  promptLabel: 'رسالتك',
-  newChat: 'محادثة جديدة',
-  settings: 'الإعدادات',
-  connections: 'التطبيقات المتصلة',
+const UI = {
+  promptLabel: say('chatPromptLabel'),
+  newChat: say('chatNew'),
+  settings: say('settingsTitle'),
+  connections: say('connTitle'),
 } as const;
 
 const ASSISTANT_TEXT = [
-  'هذا رد محفوظ من محادثة سابقة، فيه **نص عريض** وقائمة:',
+  'A saved reply from an earlier chat, with **bold text** and a list:',
   '',
-  '- البند الأول',
-  '- البند الثاني',
+  '- First item',
+  '- Second item',
   '',
   '```ts',
   'const answer = 42;',
@@ -97,12 +98,12 @@ function seed(dir: string): void {
       thread.run(id, title, at(startMinute), at(startMinute + count));
       for (let i = 0; i < count; i += 1) {
         const role = i % 2 === 0 ? 'user' : 'assistant';
-        const text = i === count - 1 ? marker : role === 'user' ? `سؤال رقم ${i + 1}: كيف أرتّب هذا العمل؟` : ASSISTANT_TEXT;
+        const text = i === count - 1 ? marker : role === 'user' ? `Question ${i + 1}: how should I order this work?` : ASSISTANT_TEXT;
         message.run(randomUUID(), id, role, text, at(startMinute + i));
       }
     };
     db.exec('BEGIN');
-    for (let n = 0; n < FILLER_THREADS; n += 1) fill(`محادثة قديمة ${n + 1}`, FILLER_MESSAGES, n * 400, `نهاية ${n + 1}`);
+    for (let n = 0; n < FILLER_THREADS; n += 1) fill(`Old chat ${n + 1}`, FILLER_MESSAGES, n * 400, `End ${n + 1}`);
     fill(LONG.title, LONG.messages, 20_000, LONG.marker);
     fill(SHORT.title, SHORT.messages, 22_000, SHORT.marker);
     db.exec('COMMIT');
@@ -266,22 +267,22 @@ test('perf (P7-Q1): start, thread switch, three streams, typing and screens stay
   // Settings and Connected apps: first opens included, since that is when a screen loads.
   const screenOpenMs: number[] = [];
   for (let i = 0; i < 3; i += 1) {
-    screenOpenMs.push(await openPlace(page, AR.settings));
-    screenOpenMs.push(await openPlace(page, AR.connections));
+    screenOpenMs.push(await openPlace(page, UI.settings));
+    screenOpenMs.push(await openPlace(page, UI.connections));
   }
 
   // Three new chats, each sent a prompt; all three stream at once while one is on screen.
-  const composer = page.getByRole('textbox', { name: AR.promptLabel, exact: true });
+  const composer = page.getByRole('textbox', { name: UI.promptLabel, exact: true });
   for (let i = 1; i <= 3; i += 1) {
-    await page.getByRole('button', { name: AR.newChat, exact: true }).first().click();
-    await composer.fill(`اكتب ردًا طويلًا رقم ${i}`);
+    await page.getByRole('button', { name: UI.newChat, exact: true }).first().click();
+    await composer.fill(`Write a long reply, number ${i}`);
     await composer.press('Enter');
     await expect(page.locator('.chat-log .msg--assistant[aria-busy="true"]')).toHaveCount(1);
   }
   await startRecorder(page);
   // Type into the message box while it streams; Enter is never pressed, so nothing is sent.
   await composer.click();
-  await page.keyboard.type('ملاحظة أكتبها أثناء البث دون إرسال', { delay: 40 });
+  await page.keyboard.type('A note typed while streaming, never sent', { delay: 40 });
   await expect(page.locator('.chat-log .msg--assistant[aria-busy="true"]')).toHaveCount(0, { timeout: 20_000 });
   const recorded = await stopRecorder(page);
   // The first frame after the recorder starts can carry Playwright's own work; drop it.

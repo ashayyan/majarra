@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useLocale, useSetLocale, useT } from './i18n';
+import { useT } from './i18n';
 import { Starfield, Suhail } from './sprites';
-import { useTheme } from './theme';
 import type { BotSummary, JobView, MajarraBridge, RoomSummary, RoutineFired, RoutineSummary, ThreadSummary } from './bridge';
 import { EMPTY_GALAXY, fillTemplate, type BotView, type GalaxyView, type RoomView } from './galaxy/model';
 import { GalaxyRail, type RoutineView } from './shell/GalaxyRail';
@@ -120,9 +119,6 @@ export function App({
   onCancelRun = cancelRunVia(bridge),
 }: AppProps) {
   const t = useT();
-  const locale = useLocale();
-  const setLocale = useSetLocale();
-  const [theme, toggleTheme] = useTheme();
   const layout = useShellLayout();
   const drawerWidth = useDrawerWidth();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -687,8 +683,6 @@ export function App({
           <SettingsScreen
             bridge={bridge}
             onClose={closeUsage}
-            theme={theme}
-            onToggleTheme={toggleTheme}
             onShowBrief={showBrief}
             onOpenSkills={openSkillsPopup}
           />
@@ -792,15 +786,11 @@ export function App({
         <CommandPalette
           onClose={() => setPaletteOpen(false)}
           commands={appCommands({
-            locale,
-            theme,
             threads: bridge ? threads : [],
             canChat: bridge !== null,
             newChat,
             focusComposer,
             openThread,
-            toggleTheme,
-            setLocale,
             stopAll: onStopAll,
             ...(bridge ? { openGalaxy } : {}),
             ...(openMemory ? { openMemory } : {}),

@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useT } from '../i18n';
+import { foldText } from '../palette/foldText';
 import { PlusIcon, type PlusIconName } from './plusIcons';
 import './plusMenu.css';
 
@@ -27,22 +28,12 @@ export interface PlusSection {
 /** Past this many entries the menu offers a search box. */
 export const PLUS_SEARCH_FROM = 8;
 
-/** Lower case, Arabic letter forms and marks folded, for the search. */
-export const fold = (s: string): string =>
-  s
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036F\u064B-\u065F\u0670\u0640]/g, '')
-    .replace(/[أإآ]/g, 'ا')
-    .replace(/ى/g, 'ي')
-    .replace(/ة/g, 'ه');
-
 /** The sections with only the entries the search matches; empty sections drop out. */
 export function filterSections(sections: readonly PlusSection[], query: string): PlusSection[] {
-  const q = fold(query.trim());
+  const q = foldText(query.trim());
   if (q === '') return sections.filter((s) => s.entries.length > 0 || s.note !== undefined);
   return sections
-    .map((s) => ({ ...s, entries: s.entries.filter((e) => fold(`${e.label} ${e.hint ?? ''} ${s.label}`).includes(q)), note: undefined }))
+    .map((s) => ({ ...s, entries: s.entries.filter((e) => foldText(`${e.label} ${e.hint ?? ''} ${s.label}`).includes(q)), note: undefined }))
     .filter((s) => s.entries.length > 0);
 }
 

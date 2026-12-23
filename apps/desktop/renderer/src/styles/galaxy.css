@@ -1,18 +1,13 @@
 /* P2-F1 galaxy home: a night sky over the dunes with you as the Sun. Geometry comes from
-   src/galaxy/layout.ts in inline coordinates; --flip mirrors it for Arabic, so nothing here names
-   a physical side. Art is crisp on the --s grid (BRAND.md §5); motion is stepped and driven by one
+   src/galaxy/layout.ts in inline coordinates. Art is crisp on the
+   --s grid (BRAND.md §5); motion is stepped and driven by one
    timeout in GalaxyHome, never by a CSS loop, except the thinking pulse from the Planet sprite. */
 
 .galaxy {
-  --flip: 1;
   display: flex;
   flex-direction: column;
   gap: var(--s-3);
   min-inline-size: 0;
-}
-
-.galaxy:dir(rtl) {
-  --flip: -1;
 }
 
 .galaxy-say {
@@ -42,16 +37,6 @@
   );
 }
 
-[data-theme='light'] .galaxy-sky {
-  background: linear-gradient(
-    to top,
-    color-mix(in srgb, var(--ember) 16%, var(--night)) 0 calc(14 * var(--s)),
-    color-mix(in srgb, var(--gold) 12%, var(--night)) calc(14 * var(--s)) calc(26 * var(--s)),
-    color-mix(in srgb, var(--gold) 6%, var(--night)) calc(26 * var(--s)) calc(40 * var(--s)),
-    var(--night) calc(40 * var(--s))
-  );
-}
-
 .galaxy-backdrop {
   position: absolute;
   inset: 0;
@@ -66,7 +51,6 @@
   inset-inline-start: 0;
   z-index: 0;
   pointer-events: none;
-  transform: scaleX(var(--flip));
 }
 
 .galaxy-haze {
@@ -82,14 +66,6 @@
 .galaxy-star {
   fill: var(--canopus);
   opacity: 0.85;
-}
-
-[data-theme='light'] .galaxy-haze {
-  opacity: 0.09;
-}
-
-[data-theme='light'] .galaxy-dust {
-  opacity: 0.28;
 }
 
 .galaxy-orbit--far {
@@ -125,7 +101,7 @@
   position: absolute;
   inset-block-start: 0;
   inset-inline-start: 0;
-  transform: translate(calc(var(--flip) * (var(--x) - 50%)), calc(var(--y) - 50%));
+  transform: translate(calc(var(--x) - 50%), calc(var(--y) - 50%));
 }
 
 .galaxy-list {
@@ -177,7 +153,7 @@
 .galaxy-planet-state {
   position: absolute;
   inset-inline-start: 50%;
-  translate: calc(var(--flip) * -50%) 0;
+  translate: -50% 0;
   white-space: nowrap;
   pointer-events: none;
   text-shadow:
@@ -301,10 +277,6 @@
   );
 }
 
-.galaxy-room:dir(rtl) .galaxy-room-mark {
-  transform: scaleX(-1);
-}
-
 .galaxy-room[data-style='1'] .galaxy-room-mark {
   background: repeating-linear-gradient(to right, var(--sky) 0 var(--s), transparent var(--s) calc(3 * var(--s)));
 }
@@ -322,7 +294,7 @@
 
 .galaxy-comet-art {
   display: block;
-  transform: scaleX(calc(var(--flip) * var(--toward) * -1));
+  transform: scaleX(calc(var(--toward) * -1));
 }
 
 /* Reduced motion: the hand-off is a still comet halfway along, half lit. */
@@ -361,11 +333,11 @@
   background: var(--surface);
   border: var(--border-card) solid var(--raised);
   box-shadow: none;
-  transform: translate(calc(var(--flip) * (var(--x) - 50%)), calc(var(--y) - 100%));
+  transform: translate(calc(var(--x) - 50%), calc(var(--y) - 100%));
 }
 
 .galaxy-menu[data-below] {
-  transform: translate(calc(var(--flip) * (var(--x) - 50%)), var(--y));
+  transform: translate(calc(var(--x) - 50%), var(--y));
 }
 
 .galaxy-menu-head {
@@ -414,7 +386,7 @@
   color: var(--gold);
 }
 
-.galaxy-menu-item [data-icon='resume']:dir(ltr) {
+.galaxy-menu-item [data-icon='resume'] {
   transform: scaleX(-1);
 }
 

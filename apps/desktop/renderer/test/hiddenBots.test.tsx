@@ -2,24 +2,21 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../src/App';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { createMockBridge, SAMPLE_BOTS, SAMPLE_THREADS } from '../src/mockBridge';
 import type { BridgeChannel, MajarraBridge } from '../src/bridge';
 
 /** GU-2 (Grok Bot 1.10.0 parity): hide a bot from the rail and bring it back. */
 
-function renderShell(locale: Locale = 'en') {
+function renderShell() {
   const mock = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual', bots: SAMPLE_BOTS.slice(0, 2) });
   const invoke = vi.fn((channel: BridgeChannel, payload: unknown) => mock.invoke(channel, payload as never));
   const bridge: MajarraBridge = { ...mock, channels: mock.channels, invoke: invoke as MajarraBridge['invoke'] };
   const user = userEvent.setup();
   const view = render(
-    <I18nProvider locale={locale}>
-      <App bridge={bridge} />
-    </I18nProvider>,
+    <App bridge={bridge} />,
   );
-  const rail = screen.getByRole('navigation', { name: locale === 'ar' ? 'المجرة' : 'Galaxy' });
-  const region = () => within(rail).getByRole('region', { name: /^(Bots|البوتات)$/ });
+  const rail = screen.getByRole('navigation', { name: 'Galaxy' });
+  const region = () => within(rail).getByRole('region', { name: 'Bots' });
   return { user, rail, region, invoke, view };
 }
 
@@ -46,16 +43,16 @@ describe('hidden bots (GU-2)', () => {
     expect(invoke.mock.calls.some(([c]) => c === 'bot.update' || c === 'bot.delete')).toBe(false);
   });
 
-  it('stays hidden after the app opens again, and reads in Arabic', async () => {
-    const first = renderShell('ar');
-    await first.user.click(await within(first.region()).findByRole('button', { name: /^الباحث/ }));
-    await first.user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'أخفِه من المجرة' }));
-    await waitFor(() => expect(within(first.region()).queryByRole('button', { name: /^الباحث/ })).toBeNull());
+  it('stays hidden after the app opens again', async () => {
+    const first = renderShell();
+    await first.user.click(await within(first.region()).findByRole('button', { name: /^Researcher/ }));
+    await first.user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Hide from the galaxy' }));
+    await waitFor(() => expect(within(first.region()).queryByRole('button', { name: /^Researcher/ })).toBeNull());
     first.view.unmount();
-    const again = renderShell('ar');
+    const again = renderShell();
     await within(again.region()).findByRole('button', { name: /^General/ });
-    expect(within(again.region()).queryByRole('button', { name: /^الباحث/ })).toBeNull();
-    expect(within(again.region()).getByRole('button', { name: 'البوتات المخفية (1)' })).toBeInTheDocument();
+    expect(within(again.region()).queryByRole('button', { name: /^Researcher/ })).toBeNull();
+    expect(within(again.region()).getByRole('button', { name: 'Hidden bots (1)' })).toBeInTheDocument();
   });
 
   it('a stored list that is not a list of ids hides nothing', async () => {

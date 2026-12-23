@@ -3,23 +3,17 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../src/App';
 import { EMPTY_GALAXY, type GalaxyView } from '../src/galaxy/model';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { createMockBridge, SAMPLE_GALAXY, SAMPLE_THREADS } from '../src/mockBridge';
 import { one } from './sprites/helpers';
-import ar from '../src/i18n/ar.json';
+import en from '../src/i18n/en.json';
 
 function renderShell(
   props: { galaxy?: GalaxyView; onStopAll?: () => void; bridge?: ReturnType<typeof createMockBridge> | null } = {},
-  locale: Locale = 'ar',
 ) {
-  return render(
-    <I18nProvider locale={locale}>
-      <App {...props} />
-    </I18nProvider>,
-  );
+  return render(<App {...props} />);
 }
 
-const rail = (name = 'المجرة') => screen.getByRole('navigation', { name });
+const rail = () => screen.getByRole('navigation', { name: 'Galaxy' });
 
 describe('UX-1 shell structure (UX.md §2)', () => {
   it('has the header, the galaxy rail on the inline-start side, the thread and the run slot', () => {
@@ -63,45 +57,42 @@ describe('UX-1 shell structure (UX.md §2)', () => {
   it('shows the brand mark and wordmark in the header', () => {
     renderShell();
     const h1 = screen.getByRole('heading', { level: 1 });
-    expect(h1).toHaveTextContent('مجرة');
-    expect(within(h1).getByText('MAJARRA')).toHaveAttribute('lang', 'en');
+    expect(h1).toHaveTextContent('MAJARRA');
   });
 });
 
 describe("title bar: today's cost (DESIGN.md F3)", () => {
   it("shows today's cost as one chip, with the cap's share in words and no tokens or bar", () => {
     renderShell({ galaxy: { ...EMPTY_GALAXY, today: { tokens: 12_400, costUsd: 0.31, capUsd: 2 } } });
-    const kpi = screen.getByRole('group', { name: 'اليوم' });
+    const kpi = screen.getByRole('group', { name: 'Today' });
     const cost = within(kpi).getByText('$0.31');
     expect(cost).toHaveClass('kpi-cost');
     expect(cost).not.toHaveClass('num-pixel');
-    expect(cost).toHaveAttribute('dir', 'ltr');
     expect(within(kpi).queryByText('12.4K')).toBeNull();
     expect(within(kpi).queryByRole('meter')).toBeNull();
-    expect(within(kpi).getByText(ar.budgetUsed.replace('{percent}', '16').replace('{cap}', '$2.00'))).toBeInTheDocument();
+    expect(within(kpi).getByText(en.budgetUsed.replace('{percent}', '16').replace('{cap}', '$2.00'))).toBeInTheDocument();
     expect(kpi).not.toHaveAttribute('data-near-cap');
   });
 
   it('turns ember near the cap and says so in words', () => {
-    renderShell({ galaxy: { ...EMPTY_GALAXY, today: { tokens: 90_000, costUsd: 1.8, capUsd: 2 } } }, 'en');
+    renderShell({ galaxy: { ...EMPTY_GALAXY, today: { tokens: 90_000, costUsd: 1.8, capUsd: 2 } } });
     const kpi = screen.getByRole('group', { name: 'Today' });
     expect(kpi).toHaveAttribute('data-near-cap', 'true');
     expect(within(kpi).getByText(/near the cap/i)).toBeInTheDocument();
   });
 
   it('with no cap set, shows only the cost', () => {
-    renderShell({}, 'en');
+    renderShell({});
     const kpi = screen.getByRole('group', { name: 'Today' });
     expect(within(kpi).getByText('$0.00')).toBeInTheDocument();
     expect(within(kpi).queryByText('No daily cap')).toBeNull();
   });
 
-  it('keeps theme and language out of the title bar (Settings and the palette hold them)', () => {
+  it('keeps only Commands and Stop all in the title bar (Settings and the palette hold the rest)', () => {
     renderShell();
     const header = one<HTMLElement>(document, 'header.topbar');
-    expect(within(header).queryByRole('group', { name: ar.language })).toBeNull();
-    expect(within(header).queryByRole('button', { name: ar.lightMode })).toBeNull();
-    expect(within(header).getByRole('button', { name: ar.stopAll })).toBeInTheDocument();
+    expect(within(header).queryByRole('switch')).toBeNull();
+    expect(within(header).getByRole('button', { name: en.stopAll })).toBeInTheDocument();
   });
 });
 
@@ -109,10 +100,10 @@ describe('galaxy rail', () => {
   it('puts the user as the Sun at the top, then bots as planets with name and state', () => {
     renderShell({ galaxy: SAMPLE_GALAXY });
     const nav = rail();
-    const sun = within(nav).getByText('أنت');
+    const sun = within(nav).getByText('You');
     expect(sun.closest('.rail-sun')?.querySelector('.sprite-suhail')).not.toBeNull();
 
-    const bots = within(nav).getByRole('list', { name: 'البوتات' });
+    const bots = within(nav).getByRole('list', { name: 'Bots' });
     const items = within(bots).getAllByRole('listitem');
     expect(items).toHaveLength(SAMPLE_GALAXY.bots.length);
     SAMPLE_GALAXY.bots.forEach((bot, i) => {
@@ -135,8 +126,8 @@ describe('galaxy rail', () => {
         { id: 'd', name: 'D', color: 'gold', state: 'error' },
       ],
     };
-    renderShell({ galaxy }, 'en');
-    const list = within(rail('Galaxy')).getByRole('list', { name: 'Bots' });
+    renderShell({ galaxy });
+    const list = within(rail()).getByRole('list', { name: 'Bots' });
     const words = within(list)
       .getAllByRole('listitem')
       .map((li) => li.querySelector('.bot-state')?.textContent);
@@ -144,8 +135,8 @@ describe('galaxy rail', () => {
   });
 
   it('shows rooms as small constellations with their members named', () => {
-    renderShell({ galaxy: SAMPLE_GALAXY }, 'en');
-    const rooms = within(rail('Galaxy')).getByRole('list', { name: 'Rooms' });
+    renderShell({ galaxy: SAMPLE_GALAXY });
+    const rooms = within(rail()).getByRole('list', { name: 'Rooms' });
     const items = within(rooms).getAllByRole('listitem');
     expect(items).toHaveLength(SAMPLE_GALAXY.rooms.length);
     const first = items[0] as HTMLElement;
@@ -163,61 +154,52 @@ describe('galaxy rail', () => {
 
   it('keeps the thread list in the rail, after the galaxy', async () => {
     renderShell({ galaxy: SAMPLE_GALAXY, bridge: createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' }) });
-    const region = screen.getByRole('region', { name: 'المحادثات' });
+    const region = screen.getByRole('region', { name: 'Conversations' });
     expect(region.closest('nav.rail')).not.toBeNull();
-    const list = await within(region).findByRole('list', { name: 'المحادثات' });
+    const list = await within(region).findByRole('list', { name: 'Conversations' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(SAMPLE_THREADS.length);
-    const bots = within(rail()).getByRole('list', { name: 'البوتات' });
+    const bots = within(rail()).getByRole('list', { name: 'Bots' });
     expect(bots.compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
 
 describe('no bots yet: Suhail speaks (UX.md §4)', () => {
-  it('Arabic', () => {
+  it('says Suhail can make a starter team', () => {
     renderShell();
-    const empty = within(rail()).getByRole('region', { name: 'البوتات' });
-    expect(empty).toHaveTextContent(ar.galaxyNoBots);
+    const empty = within(rail()).getByRole('region', { name: 'Bots' });
+    expect(empty).toHaveTextContent(en.galaxyNoBots);
     expect(empty.querySelector('.sprite-sadu')).not.toBeNull();
-    expect(within(rail()).queryByRole('list', { name: 'البوتات' })).toBeNull();
-  });
-
-  it('English', () => {
-    renderShell({}, 'en');
-    const empty = within(rail('Galaxy')).getByRole('region', { name: 'Bots' });
-    expect(empty).toHaveTextContent('You have no bots yet. Suhail can make a starter team for you.');
+    expect(within(rail()).queryByRole('list', { name: 'Bots' })).toBeNull();
   });
 
   it('has no rooms section without rooms', () => {
-    renderShell({}, 'en');
-    expect(within(rail('Galaxy')).queryByRole('list', { name: 'Rooms' })).toBeNull();
+    renderShell({});
+    expect(within(rail()).queryByRole('list', { name: 'Rooms' })).toBeNull();
   });
 });
 
 describe('Stop all bots (kill switch, UX.md §1.5)', () => {
-  it('is an ember button in the header, labelled in both languages, with its hotkey', () => {
-    const { unmount } = renderShell();
-    const ar = within(screen.getByRole('banner')).getByRole('button', { name: 'أوقف كل البوتات' });
-    expect(ar).toHaveClass('btn-stop');
-    expect(ar).toHaveAttribute('aria-keyshortcuts', 'Control+Shift+Period');
-    unmount();
-    renderShell({}, 'en');
-    expect(screen.getByRole('button', { name: 'Stop all bots' })).toBeInTheDocument();
+  it('is an ember button in the header with its hotkey', () => {
+    renderShell();
+    const stop = within(screen.getByRole('banner')).getByRole('button', { name: en.stopAll });
+    expect(stop).toHaveClass('btn-stop');
+    expect(stop).toHaveAttribute('aria-keyshortcuts', 'Control+Shift+Period');
   });
 
   it("is reachable by keyboard right after Commands, the title bar's first stop", async () => {
     const user = userEvent.setup();
     renderShell();
     await user.tab();
-    expect(screen.getByRole('button', { name: /الأوامر/ })).toHaveFocus();
+    expect(screen.getByRole('button', { name: /Commands/ })).toHaveFocus();
     await user.tab();
-    expect(screen.getByRole('button', { name: 'أوقف كل البوتات' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Stop all bots' })).toHaveFocus();
   });
 
   it('calls onStopAll from click and keyboard and shows no made-up result', async () => {
     const user = userEvent.setup();
     const onStopAll = vi.fn();
     renderShell({ onStopAll });
-    const stop = screen.getByRole('button', { name: 'أوقف كل البوتات' });
+    const stop = screen.getByRole('button', { name: 'Stop all bots' });
     await user.click(stop);
     stop.focus();
     await user.keyboard('{Enter}');
@@ -240,14 +222,14 @@ describe('Stop all bots (kill switch, UX.md §1.5)', () => {
   it('works with no handler given (backend stop lands with P1-B7)', async () => {
     const user = userEvent.setup();
     renderShell();
-    await user.click(screen.getByRole('button', { name: 'أوقف كل البوتات' }));
+    await user.click(screen.getByRole('button', { name: 'Stop all bots' }));
     expect(screen.getByRole('banner')).toBeInTheDocument();
   });
 });
 
 describe('command palette button (UX-5)', () => {
   it('opens the palette, shows its shortcut in key caps, and names it', () => {
-    renderShell({}, 'en');
+    renderShell({});
     const button = screen.getByRole('button', { name: /Commands/ });
     expect(button).toHaveTextContent('CtrlK');
     expect(button).toHaveAttribute('aria-keyshortcuts', 'Control+K');
@@ -317,8 +299,8 @@ describe('responsive layout classes', () => {
 
   it('keeps bot names for screen readers when the rail shows planets only', () => {
     fakeWindow(800);
-    renderShell({ galaxy: SAMPLE_GALAXY }, 'en');
-    const list = within(rail('Galaxy')).getByRole('list', { name: 'Bots' });
+    renderShell({ galaxy: SAMPLE_GALAXY });
+    const list = within(rail()).getByRole('list', { name: 'Bots' });
     for (const bot of SAMPLE_GALAXY.bots) expect(within(list).getByText(bot.name)).toBeInTheDocument();
   });
 });
@@ -329,37 +311,55 @@ describe('UX-9 rail head, folds and foot (DESIGN.md §4, F11)', () => {
   it('starts with search, which opens the palette, and New chat', async () => {
     const user = userEvent.setup();
     renderShell({ galaxy: SAMPLE_GALAXY, bridge: createMockBridge({ threads: SAMPLE_THREADS }) });
-    const search = within(rail()).getByRole('button', { name: ar.railSearch });
+    const search = within(rail()).getByRole('button', { name: en.railSearch });
     expect(search).toHaveAttribute('aria-expanded', 'false');
     await user.click(search);
-    expect(screen.getByRole('dialog', { name: ar.paletteTitle })).toBeInTheDocument();
-    expect(within(rail()).getByRole('button', { name: ar.chatNew })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: en.paletteTitle })).toBeInTheDocument();
+    expect(within(rail()).getByRole('button', { name: en.chatNew })).toBeInTheDocument();
   });
 
   it('ends with Usage, Trophies, Connected apps and Settings; the open one is marked', async () => {
     const user = userEvent.setup();
     renderShell({ galaxy: SAMPLE_GALAXY, bridge: createMockBridge({ threads: SAMPLE_THREADS }) });
-    const places = within(rail()).getByRole('list', { name: ar.railPlacesNav });
+    const places = within(rail()).getByRole('list', { name: en.railPlacesNav });
     expect(within(places).getAllByRole('button').map((b) => b.textContent)).toEqual([
-      ar.usageTitle,
-      ar.trophiesTitle,
-      ar.connTitle,
-      ar.settingsTitle,
+      en.usageTitle,
+      en.trophiesTitle,
+      en.connTitle,
+      en.settingsTitle,
     ]);
-    await user.click(within(places).getByRole('button', { name: ar.settingsTitle }));
-    expect(within(places).getByRole('button', { name: ar.settingsTitle })).toHaveAttribute('aria-current', 'page');
+    await user.click(within(places).getByRole('button', { name: en.settingsTitle }));
+    expect(within(places).getByRole('button', { name: en.settingsTitle })).toHaveAttribute('aria-current', 'page');
   });
 
   it('folds a section from its title and remembers it on this device', async () => {
     const user = userEvent.setup();
     const { unmount } = renderShell({ galaxy: SAMPLE_GALAXY, bridge: createMockBridge({ threads: SAMPLE_THREADS }) });
-    const fold = within(rail()).getByRole('button', { name: ar.botsNav });
+    const fold = within(rail()).getByRole('button', { name: en.botsNav });
     expect(fold).toHaveAttribute('aria-expanded', 'true');
     await user.click(fold);
     expect(fold).toHaveAttribute('aria-expanded', 'false');
     expect(fold.closest('section')).toHaveAttribute('data-folded', 'true');
     unmount();
     renderShell({ galaxy: SAMPLE_GALAXY, bridge: createMockBridge({ threads: SAMPLE_THREADS }) });
-    expect(within(rail()).getByRole('button', { name: ar.botsNav })).toHaveAttribute('aria-expanded', 'false');
+    expect(within(rail()).getByRole('button', { name: en.botsNav })).toHaveAttribute('aria-expanded', 'false');
+  });
+});
+
+describe('blocked storage', () => {
+  it('renders the shell when reading localStorage itself throws', () => {
+    const original = Object.getOwnPropertyDescriptor(window, 'localStorage');
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      get() {
+        throw new DOMException('denied', 'SecurityError');
+      },
+    });
+    try {
+      render(<App />);
+      expect(screen.getByRole('main')).toBeInTheDocument();
+    } finally {
+      if (original) Object.defineProperty(window, 'localStorage', original);
+    }
   });
 });

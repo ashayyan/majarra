@@ -1,8 +1,8 @@
 import { useEffect, useId, useState } from 'react';
 import { BOT_PACK_TEXT_MAX, type BotPackPreview, type BotSummary, type BotTemplate, type MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
-import { useLocale, useT, type MessageKey } from '../i18n';
-import { pluralKey } from '../i18n/plural';
+import { useT, type MessageKey } from '../i18n';
+import { pluralKey, type PluralKeys } from '../i18n/plural';
 import { Planet } from '../sprites';
 import { SuhailNote } from '../states/SuhailNote';
 import { importBotPack, listBotTemplates, previewBotPack } from './api';
@@ -22,7 +22,7 @@ export function packErrorKey(code: string): MessageKey {
   }
 }
 
-/** P12-B14: each built-in template's name and line, in the person's language. */
+/** P12-B14: each built-in template's name and line. */
 const TEMPLATE_TEXT: Readonly<Record<string, { name: MessageKey; line: MessageKey }>> = {
   'sales-outbound': { name: 'botTemplateSales', line: 'botTemplateSalesLine' },
   'talent-scout': { name: 'botTemplateTalent', line: 'botTemplateTalentLine' },
@@ -34,13 +34,7 @@ const TEMPLATE_TEXT: Readonly<Record<string, { name: MessageKey; line: MessageKe
   'finance-ops': { name: 'botTemplateFinance', line: 'botTemplateFinanceLine' },
 };
 
-const COUNT = {
-  one: 'botPackCountOne',
-  two: 'botPackCountTwo',
-  few: 'botPackCountFew',
-  many: 'botPackCountMany',
-  other: 'botPackCountOther',
-} as const;
+const COUNT: PluralKeys = { one: 'botPackCountOne', other: 'botPackCountOther' };
 
 interface BotPackImportProps {
   bridge: MajarraBridge;
@@ -55,7 +49,6 @@ interface BotPackImportProps {
  */
 export function BotPackImport({ bridge, onImported }: BotPackImportProps) {
   const t = useT();
-  const locale = useLocale();
   const ids = { section: useId(), text: useId(), file: useId(), hint: useId(), title: useId(), templates: useId() };
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
@@ -64,7 +57,7 @@ export function BotPackImport({ bridge, onImported }: BotPackImportProps) {
   const [note, setNote] = useState<MessageKey | null>(null);
   /** P12-B14: the app's templates, read once the section opens; null until then or on failure. */
   const [templates, setTemplates] = useState<BotTemplate[] | null>(null);
-  /** The template the text came from, so its name shows in the person's language. */
+  /** The template the text came from, so its name shows. */
   const [templateId, setTemplateId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -122,7 +115,7 @@ export function BotPackImport({ bridge, onImported }: BotPackImportProps) {
     const words = templateId === null ? undefined : TEMPLATE_TEXT[templateId];
     return words && p.tier === 'checked' ? t(words.name) : p.title;
   };
-  const count = preview ? fillTemplate(t(pluralKey(locale, preview.bots.length, COUNT)), { count: String(preview.bots.length) }) : '';
+  const count = preview ? fillTemplate(t(pluralKey(preview.bots.length, COUNT)), { count: String(preview.bots.length) }) : '';
   const tooMany = preview !== null && preview.bots.length > preview.room;
 
   return (
@@ -173,7 +166,6 @@ export function BotPackImport({ bridge, onImported }: BotPackImportProps) {
           <textarea
             id={ids.text}
             className="memory-input bot-pack-text"
-            dir="ltr"
             rows={3}
             spellCheck={false}
             maxLength={BOT_PACK_TEXT_MAX}

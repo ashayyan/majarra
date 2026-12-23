@@ -37,6 +37,11 @@ describe('buildWindowOptions', () => {
     expect(web.plugins).toBe(true);
   });
 
+  it('names the window Majarra', () => {
+    expect(opts.title).toBe('Majarra');
+    expect(buildAskBarWindowOptions('/app/dist/preload.cjs').title).toBe('Majarra');
+  });
+
   it('uses the given preload path and hides the window until ready', () => {
     expect(web.preload).toBe('/app/dist/preload.cjs');
     expect(opts.show).toBe(false);

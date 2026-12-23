@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
-import { I18nProvider } from '../src/i18n';
 import { SettingsScreen } from '../src/settings/SettingsScreen';
 import { createMockBridge } from '../src/mockBridge';
 import en from '../src/i18n/en.json';
@@ -21,18 +20,13 @@ describe('UX-12 settings rows', () => {
     expect(rule(SWITCH)).toMatch(/appearance:\s*none/);
     expect(rule(`${SWITCH}:checked`)).toMatch(/background:\s*var\(--gold\)/);
     expect(rule(`${SWITCH}:focus-visible`)).toMatch(/outline:\s*var\(--focus-width\) solid var\(--gold\)/);
-    expect(rule(`${SWITCH}:checked::before`)).toMatch(/transform:\s*translateX\(calc\(16px \* var\(--switch-dir, 1\)\)\)/);
-    expect(css).toMatch(/\.settings-screen:dir\(rtl\)\s*{\s*--switch-dir:\s*-1/);
+    expect(rule(`${SWITCH}:checked::before`)).toMatch(/transform:\s*translateX\(16px\)/);
   });
 
   it('names every on/off setting in the General tab as a switch', async () => {
-    render(
-      <I18nProvider locale="en">
-        <SettingsScreen bridge={createMockBridge()} onClose={() => {}} theme="dark" onToggleTheme={() => {}} />
-      </I18nProvider>,
-    );
+    render(<SettingsScreen bridge={createMockBridge()} onClose={() => {}} />);
     const panel = screen.getByRole('tabpanel');
-    for (const name of [en.lightMode, en.usageHijri, en.backgroundKeepWorking, en.briefOn]) {
+    for (const name of [en.usageHijri, en.backgroundKeepWorking, en.briefOn]) {
       expect(await within(panel).findByRole('switch', { name })).toBeInTheDocument();
     }
     expect(within(panel).queryAllByRole('checkbox')).toEqual([]);

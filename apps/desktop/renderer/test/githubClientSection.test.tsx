@@ -4,8 +4,8 @@ import userEvent from '@testing-library/user-event';
 import type { MajarraBridge } from '../src/bridge';
 import { GithubClientSection } from '../src/connections/GithubClientSection';
 import { connectGithub, getGithubClient, normalizeGithubClientId, readGithubClientView } from '../src/connections/githubClientApi';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { createMockBridge } from '../src/mockBridge';
+import en from '../src/i18n/en.json';
 
 // P6-B3: GitHub with the person's own OAuth app and GitHub's device flow.
 // Built at run time so no token-shaped text sits in the source.
@@ -13,13 +13,11 @@ const CLIENT_ID = ['Ov23', 'liAbCdEfGhIjKlMn'].join('');
 const TOKEN = ['gho', 'abcdefghijklmnopqrstuvwxyz0123456789'].join('_');
 const VIEW = { clientId: '', status: 'none' as const, code: null, problem: null };
 
-function renderGithub(bridge: MajarraBridge, locale: Locale = 'en', onChanged?: () => void) {
+function renderGithub(bridge: MajarraBridge, onChanged?: () => void) {
   render(
-    <I18nProvider locale={locale}>
-      <main>
+    <main>
         <GithubClientSection bridge={bridge} pollMs={250} {...(onChanged && { onChanged })} />
-      </main>
-    </I18nProvider>,
+      </main>,
   );
 }
 
@@ -55,7 +53,7 @@ describe('P6-B3 github client section', () => {
     const user = userEvent.setup();
     const bridge = createMockBridge({ githubClient: VIEW });
     const changed = vi.fn();
-    renderGithub(bridge, 'en', changed);
+    renderGithub(bridge, changed);
     await screen.findByText('GitHub is not connected.');
     // Steps as plain text, no links.
     expect(screen.getByText(/Enable Device Flow/)).toBeInTheDocument();
@@ -101,15 +99,13 @@ describe('P6-B3 github client section', () => {
   it('Cancel stops the wait', async () => {
     const bridge = createMockBridge({ githubClient: { ...VIEW, clientId: CLIENT_ID, status: 'waiting', code: { userCode: 'WDJB-MJHT', expiresAt: Date.now() + 60_000 } } });
     render(
-      <I18nProvider locale="ar">
-        <main>
+      <main>
           <GithubClientSection bridge={bridge} pollMs={60_000} />
-        </main>
-      </I18nProvider>,
+        </main>,
     );
     expect(await screen.findByText('WDJB-MJHT')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'ألغِ' }));
-    await screen.findByText('أُوقف تسجيل الدخول.');
+    await userEvent.click(screen.getByRole('button', { name: en.githubCancel }));
+    await screen.findByText(en.githubCancelled);
     expect(bridge.githubClientView().status).toBe('none');
   });
 });

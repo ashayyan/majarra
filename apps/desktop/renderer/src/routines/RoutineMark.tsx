@@ -5,11 +5,10 @@ import { Pixels, wholeScale } from '../sprites/Pixels';
 /**
  * A routine's mark (P5-F4): a small pixel comet on a dotted orbit round its target, the bot's
  * planet or the room's stars, so a routine reads as "this comes back round to that". 16x16 art,
- * still (the rail never animates). The comet's tail trails against the reading direction; CSS
- * mirrors the art in RTL. A paused routine dims and its comet goes grey (CSS, data-enabled).
+ * still (the rail never animates). A paused routine dims and its comet goes grey (CSS, data-enabled).
  */
 
-/** Dotted ring, leaving room for the comet and its tail on the upper inline-end arc. */
+/** Dotted ring, leaving room for the comet and its tail on the upper right arc. */
 const RING: Pixel[] = pixelCircle(7.5, 7.5, 6.5, 'var(--muted)', 30).map((p) => ({ ...p, o: 0.6 })).filter((p) => !(p.y <= 4 && p.x >= 8));
 
 /** Head on the ring's upper inline-end, the tail fading back along the ring in three steps. */

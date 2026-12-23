@@ -4,8 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { MajarraBridge } from '../src/bridge';
 import { SlackClientSection } from '../src/connections/SlackClientSection';
 import { connectSlackClient, getSlackClient, normalizeSlackClientId, readSlackClientView } from '../src/connections/slackClientApi';
-import { I18nProvider, type Locale } from '../src/i18n';
-import ar from '../src/i18n/ar.json';
+import en from '../src/i18n/en.json';
 import { createMockBridge } from '../src/mockBridge';
 
 // P6-B3: Slack's MCP server with the person's own Slack app.
@@ -14,13 +13,11 @@ const CLIENT_ID = '2141029472.691202649728';
 const TOKEN = ['xoxp', '1234', '5678', 'abcdefabcdef'].join('-');
 const VIEW = { clientId: '', status: 'none' as const };
 
-function renderSlack(bridge: MajarraBridge, locale: Locale = 'en', onChanged?: () => void) {
+function renderSlack(bridge: MajarraBridge, onChanged?: () => void) {
   render(
-    <I18nProvider locale={locale}>
-      <main>
+    <main>
         <SlackClientSection bridge={bridge} {...(onChanged && { onChanged })} />
-      </main>
-    </I18nProvider>,
+      </main>,
   );
 }
 
@@ -48,7 +45,7 @@ describe('P6-B3 slack client section', () => {
     const user = userEvent.setup();
     const bridge = createMockBridge({ slackClient: VIEW });
     const changed = vi.fn();
-    renderSlack(bridge, 'en', changed);
+    renderSlack(bridge, changed);
     await screen.findByText('Slack is not connected.');
     expect(screen.getByText('http://localhost:47719/callback')).toBeInTheDocument();
     expect(document.querySelector('[data-slack-mcp="scopes"]')?.textContent).toContain('chat:write');
@@ -75,11 +72,11 @@ describe('P6-B3 slack client section', () => {
     expect(document.body.textContent).not.toContain(TOKEN);
   });
 
-  it('says plainly when the sign-in port is busy, in Arabic too', async () => {
+  it('says plainly when the sign-in port is busy', async () => {
     const bridge = createMockBridge({ slackClient: { ...VIEW, clientId: CLIENT_ID }, slackClientConnectError: 'SLACK_PORT_BUSY' });
-    renderSlack(bridge, 'ar');
-    await userEvent.click(await screen.findByRole('button', { name: ar.slackMcpConnect }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(ar.slackMcpErrPortBusy);
+    renderSlack(bridge);
+    await userEvent.click(await screen.findByRole('button', { name: en.slackMcpConnect }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(en.slackMcpErrPortBusy);
   });
 
   it('says why a sign-in did not finish', async () => {

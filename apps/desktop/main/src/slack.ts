@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { SLACK_OWNER_PATTERN, type SlackView } from '@majarra/shared';
 import { SLACK_APP_TOKEN_PATTERN, SLACK_BOT_TOKEN_PATTERN, type SlackBridge } from '@majarra/core';
-import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './locale.js';
+import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './settings-file.js';
 import { SlackRuleError } from './ipc-router.js';
 
 /**

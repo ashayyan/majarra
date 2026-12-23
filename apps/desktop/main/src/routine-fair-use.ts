@@ -1,5 +1,5 @@
 import { firingWouldPassCap, localDay } from '@majarra/core';
-import type { Locale, RoutineForecast, RoutineTrigger } from '@majarra/shared';
+import type { RoutineForecast, RoutineTrigger } from '@majarra/shared';
 import type { JobAlert } from './job-alerts.js';
 
 /**
@@ -17,7 +17,6 @@ export interface FairUseNoticeDeps {
   notify: (alert: JobAlert, onClick: () => void) => void;
   /** Bring a Majarra window to the front. */
   focus: () => void;
-  locale: () => Locale;
   now?: () => Date;
   /**
    * Where the told day is kept beyond this process (core FairUseNoticeDays, in app_meta), so a
@@ -26,28 +25,17 @@ export interface FairUseNoticeDeps {
   days?: { toldOn: (routineId: string) => string | null; markTold: (routineId: string, day: string) => void };
 }
 
-const WORDS: Readonly<Record<Locale, { title: string; routine: string; bot: string; plan: string }>> = Object.freeze({
-  en: {
-    title: '{name} will likely stop at its cap today',
-    routine:
-      'At its recent cost per run it will likely reach its {cap} daily cap today and stop. It runs now as usual; the cap protects your spending.',
-    bot: 'At its recent cost per run its bot will likely reach its {cap} daily budget today, and the routine will stop. It runs now as usual; the budget protects your spending.',
-    plan: "On a subscription, your plan's usage window is the real limit.",
-  },
-  ar: {
-    title: 'قد تتوقف «{name}» عند حدّها اليوم',
-    routine: 'بحسب تكلفة تشغيلها مؤخرًا، يُرجَّح أن تبلغ حدّها اليومي {cap} اليوم فتتوقف. تعمل الآن كالمعتاد، والحد يحمي إنفاقك.',
-    bot: 'بحسب تكلفة تشغيلها مؤخرًا، يُرجَّح أن يبلغ البوت حدّه اليومي {cap} اليوم فتتوقف. تعمل الآن كالمعتاد، والحد يحمي إنفاقك.',
-    plan: 'في الاشتراك، الحد الفعلي هو نافذة الاستخدام في خطتك.',
-  },
-});
-
 /** The notice's words: the routine's own name, the cap that applies, and the plan note on a subscription. */
-export function fairUseAlert(name: string, forecast: RoutineForecast, locale: Locale): JobAlert {
-  const words = WORDS[locale] ?? WORDS.en;
+export function fairUseAlert(name: string, forecast: RoutineForecast): JobAlert {
   const cap = `$${(forecast.cap?.capUsd ?? 0).toFixed(2)}`;
-  const body = (forecast.cap?.source === 'bot' ? words.bot : words.routine).replace('{cap}', cap);
-  return { title: words.title.replace('{name}', name), body: forecast.onPlan ? `${body} ${words.plan}` : body };
+  const body =
+    forecast.cap?.source === 'bot'
+      ? `At its recent cost per run its bot will likely reach its ${cap} daily budget today, and the routine will stop. It runs now as usual; the budget protects your spending.`
+      : `At its recent cost per run it will likely reach its ${cap} daily cap today and stop. It runs now as usual; the cap protects your spending.`;
+  return {
+    title: `${name} will likely stop at its cap today`,
+    body: forecast.onPlan ? `${body} On a subscription, your plan's usage window is the real limit.` : body,
+  };
 }
 
 /** Never throws: the store only saves a second notice; memory still holds the day. */
@@ -82,7 +70,7 @@ export function createFairUseNotice(
       if (forecast === null || !firingWouldPassCap(forecast)) return false;
       told.set(routine.id, day);
       quietly(() => deps.days?.markTold(routine.id, day), undefined);
-      deps.notify(fairUseAlert(routine.name, forecast, deps.locale()), deps.focus);
+      deps.notify(fairUseAlert(routine.name, forecast), deps.focus);
       return true;
     } catch {
       return false;

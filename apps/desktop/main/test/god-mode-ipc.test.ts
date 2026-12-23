@@ -42,9 +42,9 @@ describe('godMode.* over IPC', () => {
     expect(await dispatch('godMode.get', {})).toMatchObject({ ok: true, data: { sessions: [] } });
   });
 
-  it('turns on with the phrase in English or Arabic, and Stop turns it off', async () => {
+  it('turns on with the phrase, and Stop turns it off', async () => {
     const dispatch = setup();
-    const on = await dispatch('godMode.enable', { ...enable, phrase: 'أتحمل المخاطرة' });
+    const on = await dispatch('godMode.enable', { ...enable, phrase: 'I take the risk' });
     expect(on).toMatchObject({ ok: true, data: { sessions: [{ scope: { kind: 'chat', threadId: T }, cap: 100, currency: 'SAR', spent: 0 }] } });
     expect(await dispatch('godMode.stop', {})).toMatchObject({ ok: true, data: { sessions: [] } });
   });

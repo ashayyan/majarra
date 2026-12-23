@@ -92,53 +92,53 @@ async function openAndSend(page: Page, width: number) {
   await page.setViewportSize({ width, height: 800 });
   await page.goto('/');
   await page.getByRole('button', { name: /Fix CI on Windows runner/ }).first().click();
-  const box = page.getByRole('textbox', { name: 'رسالتك' });
-  await box.fill('شغّل الأمر');
+  const box = page.getByRole('textbox', { name: 'Your message' });
+  await box.fill('run the command');
   await box.press('Enter');
 }
 
 test('1280: the side panel follows the run through the approval to the end', async ({ page }) => {
   await openAndSend(page, 1280);
-  const panel = page.getByRole('complementary', { name: 'نشاط التشغيل' });
+  const panel = page.getByRole('complementary', { name: 'Run activity' });
   await expect(panel).toBeVisible();
-  const steps = panel.getByRole('list', { name: 'خطوات هذا التشغيل' }).getByRole('listitem');
+  const steps = panel.getByRole('list', { name: 'Steps of this run' }).getByRole('listitem');
   await expect(steps).toHaveCount(4);
   await expect(steps.nth(3)).toHaveAttribute('aria-current', 'step');
-  await expect(steps.nth(3)).toContainText('ينتظرك');
+  await expect(steps.nth(3)).toContainText('Waiting for you');
 
-  // Panel on the inline-end side: left of the thread in Arabic.
+  // Panel on the right of the thread.
   const p = await panel.boundingBox();
   const main = await page.locator('main').boundingBox();
-  expect(p && main && p.x + p.width <= main.x + 1).toBe(true);
+  expect(p && main && main.x + main.width <= p.x + 1).toBe(true);
   // UX-14: the chat with its run panel and an approval waiting.
   await expectNoAxeViolations(page, 'chat with run panel and approval');
 
-  await page.getByRole('button', { name: 'اسمح' }).click();
-  await expect(steps.last()).toContainText('اكتمل التشغيل');
-  await expect(panel.getByRole('group', { name: 'استهلاك هذا التشغيل' })).toContainText('2,252');
-  await expect(panel.getByRole('button', { name: 'أوقف هذا التشغيل' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Allow' }).click();
+  await expect(steps.last()).toContainText('Finished');
+  await expect(panel.getByRole('group', { name: 'Usage of this run' })).toContainText('2,252');
+  await expect(panel.getByRole('button', { name: 'Stop this run' })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
 
 test('1280: Stop this run cancels it and the timeline ends as stopped', async ({ page }) => {
   await openAndSend(page, 1280);
-  const panel = page.getByRole('complementary', { name: 'نشاط التشغيل' });
-  const stop = panel.getByRole('button', { name: 'أوقف هذا التشغيل' });
+  const panel = page.getByRole('complementary', { name: 'Run activity' });
+  const stop = panel.getByRole('button', { name: 'Stop this run' });
   await stop.focus();
   expect(await stop.evaluate((el) => getComputedStyle(el).outlineWidth)).toBe('2px');
   await stop.click();
-  await expect(panel.getByRole('listitem').last()).toContainText('توقّف');
+  await expect(panel.getByRole('listitem').last()).toContainText('Stopped');
 });
 
 test('360: a strip opens the panel as a drawer, and Esc brings focus back', async ({ page }) => {
   await openAndSend(page, 360);
-  const open = page.getByRole('button', { name: 'اعرض خطوات التشغيل' });
+  const open = page.getByRole('button', { name: 'Show run steps' });
   await expect(open).toBeVisible();
   await open.click();
-  const dialog = page.getByRole('dialog', { name: 'نشاط التشغيل' });
+  const dialog = page.getByRole('dialog', { name: 'Run activity' });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole('button', { name: 'إغلاق' })).toBeFocused();
-  await expect(dialog.getByRole('list', { name: 'خطوات هذا التشغيل' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
+  await expect(dialog.getByRole('list', { name: 'Steps of this run' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(open).toBeFocused();

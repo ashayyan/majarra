@@ -1,19 +1,16 @@
 /**
  * P11-B2 job notices: a goal-mode job on another thread that waits on you, finished or failed, is
- * said once in the corner, with Open and Dismiss. English and Arabic; copy is read from the catalogues.
+ * said once in the corner, with Open and Dismiss. Copy is read from the catalogue.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { JobBlockKind, JobView } from '../src/bridge';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { fillTemplate } from '../src/galaxy/model';
 import { JobNotices, jobNoticeKey, jobNoticeText, MAX_JOB_NOTICES, NOTICE_GOAL_MAX, noticeGoal } from '../src/jobs/JobNotices';
 import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
-import ar from '../src/i18n/ar.json';
 import en from '../src/i18n/en.json';
 
-const COPY: Record<Locale, typeof en> = { ar, en };
 const AT = '2026-12-11T08:00:00.000Z';
 const THREAD = SAMPLE_THREADS[0]?.id ?? 'thread-a';
 const OTHER = SAMPLE_THREADS[1]?.id ?? 'thread-b';
@@ -40,16 +37,14 @@ function view(over: Partial<JobView> = {}): JobView {
 const blocked = (kind: JobBlockKind = 'decision', question = 'Which domain?', over: Partial<JobView> = {}) =>
   view({ status: 'blocked', block: { kind, question, prepared: 'Three domains compared', position: 1 }, ...over });
 
-function show(bridge: MockBridge, { locale = 'en' as Locale, openThreadId = THREAD as string | null, onOpen = vi.fn() } = {}) {
+function show(bridge: MockBridge, { openThreadId = THREAD as string | null, onOpen = vi.fn() } = {}) {
   const utils = render(
-    <I18nProvider locale={locale}>
-      <JobNotices bridge={bridge} openThreadId={openThreadId} onOpen={onOpen} />
-    </I18nProvider>,
+    <JobNotices bridge={bridge} openThreadId={openThreadId} onOpen={onOpen} />,
   );
   return { ...utils, onOpen };
 }
 
-const region = (locale: Locale = 'en') => screen.queryByRole('region', { name: COPY[locale].jobNoticesLabel });
+const region = () => screen.queryByRole('region', { name: en.jobNoticesLabel });
 const mock = () => createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' });
 
 describe('job notice model', () => {
@@ -60,11 +55,10 @@ describe('job notice model', () => {
     expect(jobNoticeKey(view({ status: 'done' }))).toBe('done');
   });
 
-  it('has words for every block kind in both languages', () => {
+  it('has words for every block kind', () => {
     for (const kind of ['login', 'payment', 'captcha', 'decision', 'cap', 'stuck'] as const) {
       const text = jobNoticeText(blocked(kind));
-      expect(text?.reason).toBeTruthy();
-      for (const locale of ['en', 'ar'] as const) expect(COPY[locale][text?.reason as keyof typeof en]).toBeTruthy();
+      expect(en[text?.reason as keyof typeof en]).toBeTruthy();
     }
     expect(jobNoticeText(view({ status: 'failed' }))?.tone).toBe('error');
     expect(jobNoticeText(view())).toBeNull();
@@ -72,7 +66,7 @@ describe('job notice model', () => {
 
   it('cuts a long goal and keeps it on one line', () => {
     expect(noticeGoal(' Build\n the  site ')).toBe('Build the site');
-    expect([...noticeGoal('ا'.repeat(200))]).toHaveLength(NOTICE_GOAL_MAX);
+    expect([...noticeGoal('a'.repeat(200))]).toHaveLength(NOTICE_GOAL_MAX);
   });
 });
 
@@ -85,7 +79,7 @@ describe('JobNotices (P11-B2)', () => {
     const notices = region();
     expect(notices).not.toBeNull();
     const text = (notices as HTMLElement).textContent ?? '';
-    expect(text).toContain(fillTemplate(en.jobNoticeBlocked, { name: 'Build the shop site' }).replace(/«|»/g, ''));
+    expect(text).toContain(fillTemplate(en.jobNoticeBlocked, { name: 'Build the shop site' }));
     expect(text).toContain(en.jobNoticePayment);
     expect(text).not.toContain('shop.example');
     expect(text).not.toContain('Three domains');
@@ -139,9 +133,7 @@ describe('JobNotices (P11-B2)', () => {
     const { rerender, onOpen } = show(bridge);
     act(() => bridge.emitJobUpdated(blocked()));
     rerender(
-      <I18nProvider locale="en">
-        <JobNotices bridge={bridge} openThreadId={OTHER} onOpen={onOpen} />
-      </I18nProvider>,
+      <JobNotices bridge={bridge} openThreadId={OTHER} onOpen={onOpen} />,
     );
     expect(region()).toBeNull();
   });
@@ -157,12 +149,12 @@ describe('JobNotices (P11-B2)', () => {
     expect(screen.getAllByRole('button', { name: /^Dismiss/ })).toHaveLength(MAX_JOB_NOTICES);
   });
 
-  it('speaks Arabic', () => {
+  it('says a sign-in is needed, with Open for that job', () => {
     const bridge = mock();
-    show(bridge, { locale: 'ar' });
+    show(bridge);
     act(() => bridge.emitJobUpdated(blocked('login')));
-    const text = region('ar')?.textContent ?? '';
-    expect(text).toContain(ar.jobNoticeLogin);
-    expect(screen.getByRole('button', { name: fillTemplate(ar.jobNoticeOpenLabel, { name: 'Build the shop site' }) })).toBeTruthy();
+    const text = region()?.textContent ?? '';
+    expect(text).toContain(en.jobNoticeLogin);
+    expect(screen.getByRole('button', { name: fillTemplate(en.jobNoticeOpenLabel, { name: 'Build the shop site' }) })).toBeTruthy();
   });
 });

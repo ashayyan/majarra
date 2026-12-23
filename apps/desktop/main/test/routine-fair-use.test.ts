@@ -30,7 +30,6 @@ function setup(forecast: RoutineForecast | null = passing, start = new Date(2026
       onClick();
     },
     focus,
-    locale: () => 'en',
     now: () => now,
   });
   return {
@@ -76,7 +75,7 @@ describe('fair-use notice (P5-B2)', () => {
     let now = new Date(2026, 11, 12, 9, 0);
     const shown: JobAlert[] = [];
     const open = () =>
-      createFairUseNotice({ forecast: () => passing, notify: (alert) => shown.push(alert), focus: () => undefined, locale: () => 'en', now: () => now, days });
+      createFairUseNotice({ forecast: () => passing, notify: (alert) => shown.push(alert), focus: () => undefined, now: () => now, days });
     expect(open()(ROUTINE, 'schedule')).toBe(true);
     expect(kept.get('r1')).toBe('2026-12-12');
     // Majarra restarts; the catch-up at start is the same day.
@@ -92,7 +91,6 @@ describe('fair-use notice (P5-B2)', () => {
       forecast: () => passing,
       notify: (alert) => shown.push(alert),
       focus: () => undefined,
-      locale: () => 'en',
       days: {
         toldOn: () => {
           throw new Error('store closed');
@@ -114,20 +112,21 @@ describe('fair-use notice (P5-B2)', () => {
       },
       notify: () => undefined,
       focus: () => undefined,
-      locale: () => 'en',
     });
     expect(notice(ROUTINE, 'schedule')).toBe(false);
   });
 
-  it('words in both languages: the cap or the bot budget, and the plan note on a subscription', () => {
-    expect(fairUseAlert(ROUTINE.name, passing, 'en')).toEqual({
+  it('words: the cap or the bot budget, and the plan note on a subscription', () => {
+    expect(fairUseAlert(ROUTINE.name, passing)).toEqual({
       title: 'Morning brief will likely stop at its cap today',
       body:
         "At its recent cost per run it will likely reach its $2.00 daily cap today and stop. It runs now as usual; the cap protects your spending. On a subscription, your plan's usage window is the real limit.",
     });
-    const bot = fairUseAlert(ROUTINE.name, { ...passing, cap: { source: 'bot', capUsd: 1, spentUsd: 0.9 }, onPlan: false }, 'ar');
-    expect(bot.title).toBe('قد تتوقف «Morning brief» عند حدّها اليوم');
-    expect(bot.body).toBe('بحسب تكلفة تشغيلها مؤخرًا، يُرجَّح أن يبلغ البوت حدّه اليومي $1.00 اليوم فتتوقف. تعمل الآن كالمعتاد، والحد يحمي إنفاقك.');
+    const bot = fairUseAlert(ROUTINE.name, { ...passing, cap: { source: 'bot', capUsd: 1, spentUsd: 0.9 }, onPlan: false });
+    expect(bot.title).toBe('Morning brief will likely stop at its cap today');
+    expect(bot.body).toBe(
+      'At its recent cost per run its bot will likely reach its $1.00 daily budget today, and the routine will stop. It runs now as usual; the budget protects your spending.',
+    );
   });
 
   it('main wires the notice before the scheduler starts, so a catch-up at start is told too', () => {

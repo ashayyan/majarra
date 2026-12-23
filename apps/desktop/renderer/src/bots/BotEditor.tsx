@@ -27,7 +27,7 @@ import { BotFilesSection } from './BotFilesSection';
 import { MachinePicker } from '../settings/MachinePicker';
 import { fillTemplate } from '../galaxy/model';
 import { RunCostLine, useEngineUsage } from '../usage/RunCostLine';
-import { LOCALE_DIR, useLocale, useT, type MessageKey } from '../i18n';
+import { useT, type MessageKey } from '../i18n';
 import { SHORTCUTS } from '../keymap/keymap';
 import { Keys } from '../palette/CommandPalette';
 import { Planet, Starfield, Suhail, useReducedMotion } from '../sprites';
@@ -123,8 +123,6 @@ const APPROVAL: Readonly<Record<ApprovalLevel, { label: MessageKey; hint: Messag
 
 const TONES: readonly { value: ToneChoice; label: MessageKey }[] = [
   { value: 'default', label: 'toneDefault' },
-  { value: 'fusha', label: 'toneFusha' },
-  { value: 'khaleeji', label: 'toneKhaleeji' },
   { value: 'brief', label: 'toneBrief' },
 ];
 
@@ -181,7 +179,6 @@ interface BotEditorProps {
  */
 export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpenSkills }: BotEditorProps) {
   const t = useT();
-  const locale = useLocale();
   const still = useReducedMotion();
   const { hide: hideBot } = useHiddenBots();
   const ids = {
@@ -447,15 +444,14 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
     }
   };
 
-  // Planet picker: a radio group with roving focus; arrows follow the reading direction.
+  // Planet picker: a radio group with roving focus.
   const onPlanetKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    const rtl = LOCALE_DIR[locale] === 'rtl';
     const at = BOT_AVATARS.indexOf(draft.avatar);
     const n = BOT_AVATARS.length;
     const to: Record<string, number> = {
-      [rtl ? 'ArrowLeft' : 'ArrowRight']: (at + 1) % n,
+      ArrowRight: (at + 1) % n,
       ArrowDown: (at + 1) % n,
-      [rtl ? 'ArrowRight' : 'ArrowLeft']: (at - 1 + n) % n,
+      ArrowLeft: (at - 1 + n) % n,
       ArrowUp: (at - 1 + n) % n,
       Home: 0,
       End: n - 1,
@@ -616,7 +612,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
                   <p id={ids.nameHint} className="field-hint">
                     {t('botNameHint')}
                   </p>
-                  <span id={ids.nameCount} className="field-count num-small" dir="ltr">
+                  <span id={ids.nameCount} className="field-count num-small">
                     {fillTemplate(t('fieldCount'), { count: String(draft.name.length), max: String(BOT_NAME_MAX) })}
                   </span>
                 </div>
@@ -681,7 +677,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
                   <p id={ids.roleHint} className="field-hint">
                     {t('botRoleHint')}
                   </p>
-                  <span id={ids.roleCount} className="field-count num-small" dir="ltr">
+                  <span id={ids.roleCount} className="field-count num-small">
                     {fillTemplate(t('fieldCount'), {
                       count: String(draft.rolePrompt.length),
                       max: String(BOT_ROLE_PROMPT_MAX),
@@ -710,7 +706,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
                   <p id={ids.aboutHint} className="field-hint">
                     {t('botAboutHint')}
                   </p>
-                  <span id={ids.aboutCount} className="field-count num-small" dir="ltr">
+                  <span id={ids.aboutCount} className="field-count num-small">
                     {fillTemplate(t('fieldCount'), { count: String(draft.description.length), max: String(BOT_ABOUT_MAX) })}
                   </span>
                 </div>
@@ -769,7 +765,6 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
                             name={`${ids.title}-engine`}
                             checked={draft.engine === engine}
                             onChange={() => setEngine(engine)}
-                            lang="en"
                           >
                             {ENGINE_NAME[engine]}
                           </Choice>
@@ -796,7 +791,6 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
                       name={`${ids.title}-model`}
                       checked={draft.model === choice}
                       onChange={() => set('model', choice)}
-                      lang={choice === 'default' || choice === 'other' ? undefined : 'en'}
                     >
                       {t(choice === 'default' ? ENGINE_DEFAULT_MODEL[draft.engine] : MODEL_LABEL[choice])}
                     </Choice>
@@ -810,8 +804,6 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
                     <input
                       id={ids.modelOther}
                       className="bot-input"
-                      dir="ltr"
-                      lang="en"
                       autoComplete="off"
                       spellCheck={false}
                       maxLength={100}
@@ -844,8 +836,6 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
                   <input
                     id={ids.light}
                     className="bot-input"
-                    dir="ltr"
-                    lang="en"
                     autoComplete="off"
                     spellCheck={false}
                     maxLength={100}
@@ -899,7 +889,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
                                   return engines.length === 0 ? null : (
                                     <optgroup key={group.key} label={t(group.label)}>
                                       {engines.map((engine) => (
-                                        <option key={engine} value={engine} lang="en">
+                                        <option key={engine} value={engine}>
                                           {ENGINE_NAME[engine]}
                                         </option>
                                       ))}
@@ -912,8 +902,6 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
                               <span className="field-label">{fillTemplate(t('botFallbackModel'), { n })}</span>
                               <input
                                 className="bot-input"
-                                dir="ltr"
-                                lang="en"
                                 autoComplete="off"
                                 spellCheck={false}
                                 maxLength={100}
@@ -983,7 +971,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
                       <label htmlFor={ids.budget} className="field-label">
                         {t('botBudgetAmount')}
                       </label>
-                      <div className="bot-budget-row" dir="ltr">
+                      <div className="bot-budget-row">
                         <span className="bot-budget-unit" aria-hidden="true">
                           $
                         </span>

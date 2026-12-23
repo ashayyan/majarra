@@ -38,11 +38,6 @@
   color: var(--sand);
 }
 
-.onb-bar .lang-switch {
-  display: flex;
-  gap: var(--s-2);
-}
-
 .onb-ask {
   display: flex;
   flex-wrap: wrap;
@@ -138,8 +133,7 @@
 
 .onb-skip:focus-visible,
 .onb-rename:focus-visible,
-.onb-memory:focus-visible,
-.onb .lang-switch .btn:focus-visible {
+.onb-memory:focus-visible {
   outline: var(--focus-width) solid var(--gold);
   outline-offset: 2px;
 }
@@ -358,8 +352,7 @@
 @media (max-width: 720px) {
   .onb {
     overflow-y: auto;
-    /* A scrollbar sits on the inline-end in LTR and the inline-start in RTL; reserving its room
-       on both edges keeps the content's two inline margins equal in both directions. */
+    /* Reserving the scrollbar's room on both edges keeps the content's two inline margins equal. */
     scrollbar-gutter: stable both-edges;
   }
 
@@ -378,11 +371,6 @@
     border-block-end: var(--border-card) solid var(--raised);
     --base: 28px;
     --gap: 20cqw;
-    --flow: 1;
-  }
-
-  [dir='rtl'] .onb-sky {
-    --flow: -1;
   }
 
   .onb-path::before {
@@ -410,8 +398,8 @@
   .onb-star {
     justify-content: flex-start;
     padding-inline-start: 12%;
-    /* The one physical move: along the reading direction, mirrored by --flow in RTL. */
-    transform: translateX(calc(var(--at) * var(--gap) * var(--flow)));
+    /* The one physical move: toward the inline end. */
+    transform: translateX(calc(var(--at) * var(--gap)));
   }
 
   .onb-step {

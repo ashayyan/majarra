@@ -82,8 +82,6 @@ describe('IPC allowlist', () => {
         'secret.has',
         'secret.list',
         'secret.put',
-        'settings.getLocale',
-        'settings.setLocale',
         'settings.getOnboarding',
         'settings.setOnboarding',
         'settings.getBotToBot',
@@ -336,7 +334,7 @@ describe('parseIpcRequest', () => {
 
   it('accepts valid thread stubs', () => {
     expect(parseIpcRequest('thread.list', {}).ok).toBe(true);
-    expect(parseIpcRequest('thread.create', { title: 'مرحبا' }).ok).toBe(true);
+    expect(parseIpcRequest('thread.create', { title: 'Hello' }).ok).toBe(true);
     expect(parseIpcRequest('thread.get', { threadId: THREAD_ID }).ok).toBe(true);
     expect(parseIpcRequest('thread.send', { threadId: THREAD_ID, text: 'hi' }).ok).toBe(true);
     expect(parseIpcRequest('thread.fork', { threadId: THREAD_ID, messageId: THREAD_ID, text: 'again' }).ok).toBe(true);
@@ -409,8 +407,8 @@ describe('parseIpcRequest', () => {
   });
 
   it('keeps surrounding whitespace in a real message', () => {
-    const result = parseIpcRequest('thread.send', { threadId: THREAD_ID, text: '  مرحبا  ' });
-    expect(result).toMatchObject({ ok: true, payload: { text: '  مرحبا  ' } });
+    const result = parseIpcRequest('thread.send', { threadId: THREAD_ID, text: '  Hello  ' });
+    expect(result).toMatchObject({ ok: true, payload: { text: '  Hello  ' } });
   });
 });
 

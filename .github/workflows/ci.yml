@@ -3,7 +3,7 @@ name: CI
 # P0-Q1: Windows CI for the pnpm workspace, rebuilt from trial T4 (docs/trials/T4.md).
 # Renderer smoke: the dev-page Playwright suite (apps/desktop/renderer/smoke) on Ubuntu Chromium.
 # P0-Q2: Electron launch smoke (e2e/) against the built main process on Windows and Ubuntu.
-# P0-Q3/UX-7: RTL and LTR visual snapshots (e2e/tests/visual.spec.ts) run in the same e2e step, Windows only.
+# P0-Q3/UX-7: visual snapshots (e2e/tests/visual.spec.ts) run in the same e2e step, Windows only.
 # P1-Q2: FakeEngine harness. The shipped build is checked to strip the MAJARRA_FAKE_SCRIPT selector,
 #        then main is rebuilt with MAJARRA_E2E_BUILD=1 for the full e2e run.
 # P0-B8: package job builds the per-user NSIS installer from the shipped build, checks its fuses
@@ -82,7 +82,7 @@ jobs:
       - name: Lint
         run: pnpm -r lint
 
-      # P5-F3: the static landing page (site/) has matching Arabic and English pages and loads nothing from other sites.
+      # P5-F3: the static landing page (site/) is one English page that loads nothing from other sites.
       - name: Landing page check
         run: node .github/scripts/check-site.mjs site
 
@@ -119,7 +119,7 @@ jobs:
           MAJARRA_E2E_PERF_JANK_MS: ${{ inputs.perf_jank_ms }}
         run: pnpm --filter @majarra/e2e e2e
 
-      # Prints the actual RTL snapshots as base64 so a deliberate baseline update can be taken from the
+      # Prints the actual snapshots as base64 so a deliberate baseline update can be taken from the
       # job log when artifact downloads are not reachable (e.g. from an agent sandbox).
       - name: Print actual visual snapshots (base64)
         if: failure()
@@ -232,7 +232,7 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
 
       # The browser smoke against the dev page (apps/desktop/renderer/smoke): every screen in
-      # ar/en, dark/light, 1280 and 360, keyboard only.
+      # 1280 and 360, keyboard only.
       - name: Renderer smoke (Chromium)
         working-directory: apps/desktop/renderer
         run: pnpm smoke

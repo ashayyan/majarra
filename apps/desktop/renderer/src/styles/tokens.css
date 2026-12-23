@@ -1,7 +1,7 @@
 /* Majarra design tokens v2. Source of truth: docs/STYLE.md (§1 colour, §2 type, §3 shape, §4 elevation). */
 :root {
-  --f-body: 'IBM Plex Sans Arabic', system-ui, sans-serif;
-  --f-display: 'Readex Pro Variable', 'Readex Pro', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+  --f-body: 'IBM Plex Sans', system-ui, sans-serif;
+  --f-display: 'Readex Pro Variable', 'Readex Pro', 'IBM Plex Sans', system-ui, sans-serif;
   --f-pixel: 'Pixelify Sans Variable', 'Pixelify Sans', ui-monospace, monospace;
   --f-num: 'Jersey 10', ui-monospace, monospace;
 
@@ -24,9 +24,9 @@
   --control-h: 32px;
 }
 
-/* Sprite art palette (UX-2), from docs/brand/brand-board.html. Theme-independent on purpose:
-   a planet keeps its colour in both themes so a bot is always recognisable (BRAND.md §3).
-   Halos, orbit rings, comet tails, Sadu and stars use the theme tokens below instead. */
+/* Sprite art palette (UX-2), from docs/brand/brand-board.html. Separate from the UI tokens on purpose:
+   a planet keeps its own colour so a bot is always recognisable (BRAND.md §3).
+   Halos, orbit rings, comet tails, Sadu and stars use the UI tokens below instead. */
 :root {
   --art-canopus: #FFF4D6;
   --art-sand: #D9CBB0;
@@ -47,8 +47,7 @@
   --art-ember-lo: #8A3423;
 }
 
-:root,
-[data-theme='dark'] {
+:root {
   color-scheme: dark;
   --night: #0D0E14;
   --surface: #14161F;
@@ -68,28 +67,6 @@
   --comet-head: #FFF4D6;
   /* Near dune of the empty-state horizon (UX-6): a night silhouette. */
   --dune-near: #14161F;
-}
-
-[data-theme='light'] {
-  color-scheme: light;
-  --night: #F8F5EE;
-  --surface: #FFFFFF;
-  --raised: #F0ECE2;
-  --line: #E3DDD0;
-  --canopus: #1B1A22;
-  --sand: #4A4752;
-  --muted: #68645C;
-  --gold: #8A5A00;
-  --control: #7A756B;
-  --elev-1: 0 8px 24px rgb(27 26 34 / 0.12);
-  --on-gold: #FFFFFF;
-  --oasis: #1F6B55;
-  --ember: #B23A22;
-  --sky: #2A5F95;
-  --rose: #8E3D66;
-  --comet-head: #8A5A00;
-  /* Near dune by day: warm sand, a step darker than the sky. */
-  --dune-near: #F0ECE2;
 }
 
 /* Touch or a narrow window: controls grow to 40px (STYLE.md §3). */

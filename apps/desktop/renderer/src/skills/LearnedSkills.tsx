@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { LearnProposalView, MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
-import { useLocale, useT, type Locale, type MessageKey } from '../i18n';
+import { useT, type MessageKey } from '../i18n';
 import { discardProposal, getLearnState, keepProposal, LEARN_PROBLEM_WORDS } from '../settings/learn';
 import {
   archiveSkill,
@@ -15,10 +15,7 @@ import {
 } from './api';
 import { PROBLEM_TEXT } from './problem-text';
 
-const DATES: Readonly<Record<Locale, Intl.DateTimeFormat>> = {
-  ar: new Intl.DateTimeFormat('ar-u-nu-latn', { dateStyle: 'medium' }),
-  en: new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium' }),
-};
+const DATES = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium' });
 const ORIGIN_WORDS: Readonly<Record<SkillView['origin'], MessageKey>> = {
   learned: 'skillsStateLearned',
   user: 'skillsStateUser',
@@ -62,7 +59,6 @@ async function loadAll(bridge: MajarraBridge, botId: string | null): Promise<{ d
  */
 export function LearnedSkills({ bridge, botId, onUse }: { bridge: MajarraBridge; botId: string | null; onUse?: ((name: string) => void) | undefined }) {
   const t = useT();
-  const locale = useLocale();
   const headingId = useId();
   const editId = useId();
   const [data, setData] = useState<Loaded | 'loading' | 'error'>('loading');
@@ -189,7 +185,7 @@ export function LearnedSkills({ bridge, botId, onUse }: { bridge: MajarraBridge;
     if (s.lastUsed === null) return times;
     const when = new Date(s.lastUsed);
     if (Number.isNaN(when.getTime())) return times;
-    return `${times} · ${fillTemplate(t('skillsLastUsed'), { date: DATES[locale].format(when) })}`;
+    return `${times} · ${fillTemplate(t('skillsLastUsed'), { date: DATES.format(when) })}`;
   };
 
   return (
@@ -205,7 +201,7 @@ export function LearnedSkills({ bridge, botId, onUse }: { bridge: MajarraBridge;
             {data.proposals.map((p) => (
               <li key={p.id} className="skills-row skills-row-proposed">
                 <div className="skills-row-main">
-                  <span className="skills-name" dir="ltr">
+                  <span className="skills-name">
                     {p.skillName}
                   </span>
                   <span className="skills-chip">{t('skillsStateProposed')}</span>
@@ -268,7 +264,7 @@ export function LearnedSkills({ bridge, botId, onUse }: { bridge: MajarraBridge;
                         }
                       }}
                     >
-                      <span className="skills-name" dir="ltr">
+                      <span className="skills-name">
                         {s.name}
                       </span>
                       <label htmlFor={`${editId}-d`}>{t('skillDescriptionLabel')}</label>
@@ -303,7 +299,7 @@ export function LearnedSkills({ bridge, botId, onUse }: { bridge: MajarraBridge;
               return (
                 <li key={key} className="skills-row">
                   <div className="skills-row-main">
-                    <span className="skills-name" dir="ltr">
+                    <span className="skills-name">
                       {s.name}
                     </span>
                     <span className="skills-chip">{t(ORIGIN_WORDS[s.origin])}</span>
@@ -360,7 +356,7 @@ export function LearnedSkills({ bridge, botId, onUse }: { bridge: MajarraBridge;
             {data.off.map((s) => (
               <li key={keyOf(s)} className="skills-row skills-row-off">
                 <div className="skills-row-main">
-                  <span className="skills-name" dir="ltr">
+                  <span className="skills-name">
                     {s.name}
                   </span>
                   <p className="skills-line" dir="auto">

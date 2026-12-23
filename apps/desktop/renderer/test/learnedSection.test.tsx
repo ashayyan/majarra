@@ -3,14 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { BridgeChannel, LearnProposalView, MajarraBridge } from '../src/bridge';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { LearnedSection } from '../src/settings/LearnedSection';
 import { readLearnProposal, readLearnState } from '../src/settings/learn';
 import { createMockBridge, type MockBridgeOptions } from '../src/mockBridge';
-import ar from '../src/i18n/ar.json';
 import en from '../src/i18n/en.json';
-
-const WORDS = { ar, en } as const;
 
 const fact: LearnProposalView = {
   id: 'p1',
@@ -39,16 +35,14 @@ const skill: LearnProposalView = {
   skillSteps: '1. Numbers.\n2. Bullets.',
 };
 
-function setup(learn: MockBridgeOptions['learn'] = { proposals: [fact, botFact, skill] }, locale: Locale = 'en', override?: Partial<Record<BridgeChannel, unknown>>) {
+function setup(learn: MockBridgeOptions['learn'] = { proposals: [fact, botFact, skill] }, override?: Partial<Record<BridgeChannel, unknown>>) {
   const mock = createMockBridge({ learn });
   const invoke = vi.fn((channel: BridgeChannel, payload: unknown) =>
     override && channel in override ? Promise.resolve(override[channel]) : mock.invoke(channel, payload as never),
   );
   const bridge: MajarraBridge = { channels: mock.channels, invoke: invoke as MajarraBridge['invoke'] };
   render(
-    <I18nProvider locale={locale}>
-      <LearnedSection bridge={bridge} />
-    </I18nProvider>,
+    <LearnedSection bridge={bridge} />,
   );
   return { invoke, user: userEvent.setup() };
 }
@@ -61,20 +55,17 @@ function must<T>(value: T | undefined): T {
 const calls = (invoke: ReturnType<typeof vi.fn>, channel: string) => invoke.mock.calls.filter(([c]) => c === channel);
 
 describe('P8-F1 settings: what Majarra learned', () => {
-  for (const locale of ['en', 'ar'] as const) {
-    it(`shows each suggestion with who it is for, review on by default (${locale})`, async () => {
-      const t = WORDS[locale];
-      setup(undefined, locale);
-      const section = await screen.findByRole('region', { name: t.learnTitle });
-      expect(within(section).getByRole('switch', { name: t.learnReview })).toBeChecked();
-      const cards = within(section).getAllByTestId('learned-card');
-      expect(cards).toHaveLength(3);
-      expect(cards[0]).toHaveTextContent(t.learnAboutYou);
-      expect(cards[1]).toHaveTextContent(t.learnForBot.replace('{name}', 'Writer'));
-      expect(cards[2]).toHaveTextContent(t.learnSkillNew.replace('{name}', 'weekly-update'));
-      expect(within(cards[2] as HTMLElement).getByText(t.learnShowSteps)).toBeInTheDocument();
-    });
-  }
+  it('shows each suggestion with who it is for, review on by default', async () => {
+    setup(undefined);
+    const section = await screen.findByRole('region', { name: en.learnTitle });
+    expect(within(section).getByRole('switch', { name: en.learnReview })).toBeChecked();
+    const cards = within(section).getAllByTestId('learned-card');
+    expect(cards).toHaveLength(3);
+    expect(cards[0]).toHaveTextContent(en.learnAboutYou);
+    expect(cards[1]).toHaveTextContent(en.learnForBot.replace('{name}', 'Writer'));
+    expect(cards[2]).toHaveTextContent(en.learnSkillNew.replace('{name}', 'weekly-update'));
+    expect(within(cards[2] as HTMLElement).getByText(en.learnShowSteps)).toBeInTheDocument();
+  });
 
   it('Keep sends only the id, removes the card and says so', async () => {
     const { invoke, user } = setup();
@@ -128,7 +119,7 @@ describe('P8-F1 settings: what Majarra learned', () => {
   });
 
   it('says why a skill could not be kept and leaves the card', async () => {
-    const { user } = setup(undefined, 'en', { 'learn.keep': { ok: true, data: { kept: false, problem: 'secret' } } });
+    const { user } = setup(undefined, { 'learn.keep': { ok: true, data: { kept: false, problem: 'secret' } } });
     const section = await screen.findByRole('region', { name: en.learnTitle });
     const cards = within(section).getAllByTestId('learned-card');
     await user.click(within(cards[2] as HTMLElement).getByRole('button', { name: en.learnKeep }));
@@ -137,7 +128,7 @@ describe('P8-F1 settings: what Majarra learned', () => {
   });
 
   it('drops a skill whose steps no longer fit the tools available, and says so (P8-B3)', async () => {
-    const { user } = setup(undefined, 'en', { 'learn.keep': { ok: true, data: { kept: false, problem: 'replay' } } });
+    const { user } = setup(undefined, { 'learn.keep': { ok: true, data: { kept: false, problem: 'replay' } } });
     const section = await screen.findByRole('region', { name: en.learnTitle });
     const cards = within(section).getAllByTestId('learned-card');
     await user.click(within(cards[2] as HTMLElement).getByRole('button', { name: en.learnKeep }));
@@ -145,16 +136,13 @@ describe('P8-F1 settings: what Majarra learned', () => {
     expect(within(section).getAllByTestId('learned-card')).toHaveLength(2);
   });
 
-  for (const locale of ['en', 'ar'] as const) {
-    it(`shows a checked sign on a skill, not on a memory (${locale})`, async () => {
-      setup({ proposals: [fact, skill] }, locale);
-      const words = WORDS[locale];
-      const section = await screen.findByRole('region', { name: words.learnTitle });
-      const [factCard, skillCard] = within(section).getAllByTestId('learned-card');
-      expect(within(must(skillCard)).getByText(words.learnSkillChecked)).toBeInTheDocument();
-      expect(within(must(factCard)).queryByText(words.learnSkillChecked)).toBeNull();
-    });
-  }
+  it('shows a checked sign on a skill, not on a memory', async () => {
+    setup({ proposals: [fact, skill] });
+    const section = await screen.findByRole('region', { name: en.learnTitle });
+    const [factCard, skillCard] = within(section).getAllByTestId('learned-card');
+    expect(within(must(skillCard)).getByText(en.learnSkillChecked)).toBeInTheDocument();
+    expect(within(must(factCard)).queryByText(en.learnSkillChecked)).toBeNull();
+  });
 
   it('marks a skill that replaces one already kept', async () => {
     setup({ proposals: [{ ...skill, updatesSkill: true }] });
@@ -163,7 +151,7 @@ describe('P8-F1 settings: what Majarra learned', () => {
   });
 
   it('hides itself without the channel, and offers a retry on a bad answer', async () => {
-    const { user } = setup(undefined, 'en', { 'learn.list': { ok: true, data: { review: true } } });
+    const { user } = setup(undefined, { 'learn.list': { ok: true, data: { review: true } } });
     expect(await screen.findByText(en.learnLoadFailed)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: en.connRetry }));
   });

@@ -77,7 +77,7 @@ export function ConnectApps({ apps, tools, busy, onAllConnected }: ConnectAppsPr
           const state = found[app] ?? { status: 'finding' };
           return (
             <li key={app} className="job-connect-app" data-app={app}>
-              <p className="job-connect-name" dir="ltr">
+              <p className="job-connect-name">
                 {appWords(app)}
               </p>
               {done.has(app) ? (
@@ -98,7 +98,7 @@ export function ConnectApps({ apps, tools, busy, onAllConnected }: ConnectAppsPr
                         <span className="connection-name">
                           <bdi>{entry.title}</bdi>
                         </span>
-                        <span className="connection-url" dir="ltr">
+                        <span className="connection-url">
                           {host(entry.url)}
                         </span>
                       </span>

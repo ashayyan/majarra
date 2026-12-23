@@ -1,25 +1,20 @@
 import { useId, useState, type KeyboardEvent } from 'react';
 import { MEMORY_TEXT_MAX, type MemoryFact } from '../bridge';
-import { useLocale, useT, type Locale } from '../i18n';
+import { useT } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
 import { PixelIcon } from '../sprites';
 import type { FactEntry } from './api';
 
 export type FactMode = 'view' | 'edit' | 'confirm';
 
-// Latin digits in both languages (BRAND.md §4), as the thread list.
-const DATE_FORMAT: Record<Locale, Intl.DateTimeFormat> = {
-  ar: new Intl.DateTimeFormat('ar-u-nu-latn', { dateStyle: 'medium' }),
-  en: new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium' }),
-};
+const DATE_FORMAT = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium' });
 
 function FactDate({ at }: { at: string }) {
-  const locale = useLocale();
   const date = new Date(at);
   if (Number.isNaN(date.getTime())) return null;
   return (
     <time className="num-small" dateTime={at}>
-      {DATE_FORMAT[locale].format(date)}
+      {DATE_FORMAT.format(date)}
     </time>
   );
 }
@@ -44,7 +39,7 @@ interface FactItemProps {
 
 /**
  * One remembered fact (P2-F3): a star on the panel's dotted thread. Its text is user data, so it
- * keeps its own direction (dir=auto) whatever the UI language. Edit opens in place and holds Forget,
+ * keeps its own direction (dir=auto). Edit opens in place and holds Forget,
  * whose question opens in place too; Escape inside either backs out of that step only.
  */
 export function FactItem({ entry, mode, showEarlier, busy, onEdit, onAskForget, onBack, onKeep, onSave, onForget, onPin }: FactItemProps) {

@@ -3,19 +3,18 @@ import {
   PHONE_SERVER_DEFAULT,
   phoneSettingsSchema,
   type JobView,
-  type Locale,
   type PhoneErrorCode,
   type PhoneSettings,
 } from '@majarra/shared';
 import { phoneAnswerable, phoneBlockKey, type PhoneAnswerMessage, type PhoneAnswers } from '@majarra/core';
-import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './locale.js';
+import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './settings-file.js';
 import { jobAlert, type JobAlert } from './job-alerts.js';
 
 /**
- * Job news on the person's phone (P11-B2). The settings live in `dataDir/settings.json` next to the
- * UI language. Pushes go out at the same moments as the desktop notification (a job that waits on
- * the person, finishes or fails while Majarra is not in front), with the same words, and with the
- * goal swapped for "Majarra" unless the person chose to show it.
+ * Job news on the person's phone (P11-B2). The settings live in `dataDir/settings.json`. Pushes go
+ * out at the same moments as the desktop notification (a job that waits on the person, finishes or
+ * fails while Majarra is not in front), with the same words, and with the goal swapped for "Majarra"
+ * unless the person chose to show it.
  */
 
 const SETTINGS_KEY = 'phone';
@@ -70,7 +69,6 @@ export type PhoneSender = (target: { server: string; topic: string }, push: Phon
 export interface PhoneDeps {
   readonly settings: PhoneSettingsStore;
   readonly send: PhoneSender;
-  readonly locale: () => Locale;
   /** Told the code of a push that failed. Never the topic or the words. */
   readonly onFailure?: (code: PhoneErrorCode) => void;
   /**
@@ -85,22 +83,25 @@ export interface PhoneDeps {
   readonly log?: (entry: { readonly event: string; readonly [key: string]: unknown }) => void;
 }
 
-const ANSWER_LABEL: Readonly<Record<Locale, string>> = Object.freeze({ en: 'Go with what is ready', ar: '\u0627\u0645\u0636\u0650 \u0628\u0645\u0627 \u062c\u064f\u0647\u0651\u0632' });
+const ANSWER_LABEL = 'Go with what is ready';
 
 /** The words a job hears when its decision is answered from the phone. */
 export const PHONE_ANSWER_TEXT = 'Yes, go ahead with what you prepared. (Answered from my phone.)';
 
-const TEST_WORDS: Readonly<Record<Locale, PhonePushRequest>> = Object.freeze({
-  en: { title: 'Majarra', body: 'This phone will hear when a job waits on you, finishes or stops.' },
-  ar: { title: 'مجرة', body: 'سيصل إلى هذا الهاتف خبر كل مهمة تنتظرك أو تنتهي أو تتوقف.' },
+/** The title of a push that does not show the goal. */
+const PLAIN_TITLE = 'Majarra';
+
+const TEST_PUSH: PhonePushRequest = Object.freeze({
+  title: PLAIN_TITLE,
+  body: 'This phone will hear when a job waits on you, finishes or stops.',
 });
 
 /** The push for a job in that moment, or null when there is nothing to tell. */
-export function phoneAlert(job: JobView, locale: Locale, showGoal: boolean): PhonePushRequest | null {
-  const alert: JobAlert | null = jobAlert(job, locale);
+export function phoneAlert(job: JobView, showGoal: boolean): PhonePushRequest | null {
+  const alert: JobAlert | null = jobAlert(job);
   if (!alert) return null;
   return {
-    title: showGoal ? alert.title : (TEST_WORDS[locale] ?? TEST_WORDS.en).title,
+    title: showGoal ? alert.title : PLAIN_TITLE,
     body: alert.body,
     urgent: job.status === 'blocked',
   };
@@ -141,7 +142,7 @@ export function createPhone(deps: PhoneDeps): Phone {
     set: (choice) => deps.settings.set(choice),
     async test() {
       try {
-        await deps.send(target(), TEST_WORDS[deps.locale()] ?? TEST_WORDS.en);
+        await deps.send(target(), TEST_PUSH);
       } catch (error) {
         throw Object.assign(new Error('Phone push failed'), { code: phoneErrorCode(error) });
       }
@@ -150,12 +151,12 @@ export function createPhone(deps: PhoneDeps): Phone {
       try {
         const settings = deps.settings.get();
         if (!settings.enabled) return;
-        const alerted = phoneAlert(job, deps.locale(), settings.showGoal);
+        const alerted = phoneAlert(job, settings.showGoal);
         if (!alerted) return;
         let push: PhonePushRequest = alerted;
         if (deps.answers && deps.answerJob && job.status === 'blocked' && job.block && phoneAnswerable(job.block)) {
           const token = deps.answers.offer(job.id, phoneBlockKey(job.block));
-          push = { ...alerted, answer: { label: ANSWER_LABEL[deps.locale()] ?? ANSWER_LABEL.en, token } };
+          push = { ...alerted, answer: { label: ANSWER_LABEL, token } };
         } else deps.answers?.drop(job.id);
         deps.send(target(), push).catch((error: unknown) => deps.onFailure?.(phoneErrorCode(error)));
       } catch {
@@ -187,8 +188,7 @@ export function createPhone(deps: PhoneDeps): Phone {
       try {
         const settings = deps.settings.get();
         if (!settings.enabled) return;
-        const locale = deps.locale();
-        const push = { title: settings.showGoal ? alert.title : (TEST_WORDS[locale] ?? TEST_WORDS.en).title, body: alert.body };
+        const push = { title: settings.showGoal ? alert.title : PLAIN_TITLE, body: alert.body };
         deps.send(target(), push).catch((error: unknown) => deps.onFailure?.(phoneErrorCode(error)));
       } catch {
         // A push that could not be built is nobody's problem.

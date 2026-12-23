@@ -11,9 +11,9 @@ describe('thread.updated payload', () => {
   });
 
   it('accepts a thread id and its new title', () => {
-    expect(parseThreadUpdatedPayload({ threadId: THREAD_ID, title: 'خطة الإطلاق' })).toEqual({
+    expect(parseThreadUpdatedPayload({ threadId: THREAD_ID, title: 'Launch plan' })).toEqual({
       ok: true,
-      payload: { threadId: THREAD_ID, title: 'خطة الإطلاق' },
+      payload: { threadId: THREAD_ID, title: 'Launch plan' },
     });
   });
 

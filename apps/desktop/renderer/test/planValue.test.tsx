@@ -6,24 +6,20 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MajarraBridge } from '../src/bridge';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { createMockBridge, SAMPLE_PLAN_VALUE_ACCOUNTS, type MockBridgeOptions } from '../src/mockBridge';
 import { ReducedMotionProvider } from '../src/sprites/motion';
 import { PlanValueBlock } from '../src/usage/PlanValueBlock';
 import { parseMonthlyPrice, readPlanValue, readRefresh } from '../src/usage/planValue';
 import { COUNT_UP_MS } from '../src/usage/useCountUp';
 import en from '../src/i18n/en.json';
-import ar from '../src/i18n/ar.json';
 
-function renderBlock(bridge: MajarraBridge, opts: { locale?: Locale; reduced?: boolean } = {}) {
+function renderBlock(bridge: MajarraBridge, opts: { reduced?: boolean } = {}) {
   return render(
-    <I18nProvider locale={opts.locale ?? 'en'}>
-      <ReducedMotionProvider reduced={opts.reduced ?? true}>
+    <ReducedMotionProvider reduced={opts.reduced ?? true}>
         <main>
           <PlanValueBlock bridge={bridge} />
         </main>
-      </ReducedMotionProvider>
-    </I18nProvider>,
+      </ReducedMotionProvider>,
   );
 }
 
@@ -146,10 +142,10 @@ describe('PlanValueBlock', () => {
     await waitFor(() => expect(container.querySelector('.plan-value')).toBeNull());
   });
 
-  it('speaks Arabic', async () => {
-    renderBlock(mock(), { locale: 'ar' });
-    expect(await screen.findByText(ar.planValueOnlyMajarra)).toBeTruthy();
-    expect(screen.getByRole('button', { name: ar.planValueRefresh })).toBeTruthy();
+  it('names the source line and the refresh button', async () => {
+    renderBlock(mock(), {});
+    expect(await screen.findByText(en.planValueOnlyMajarra)).toBeTruthy();
+    expect(screen.getByRole('button', { name: en.planValueRefresh })).toBeTruthy();
   });
 
   it('rolls the figures up from zero, and shows them at once under reduced motion', async () => {

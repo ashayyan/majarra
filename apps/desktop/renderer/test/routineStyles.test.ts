@@ -21,12 +21,11 @@ describe('P5-F4 routine styles (BRAND.md §5-§7)', () => {
     );
   });
 
-  it('moves in steps, mirrors in RTL, and holds still under reduced motion', () => {
+  it('moves in steps and holds still under reduced motion', () => {
     const animations = [...css.matchAll(/animation:\s*([^;]+);/g)].map((m) => m[1] ?? '');
     expect(animations.length).toBeGreaterThan(0);
     for (const a of animations) expect(a === 'none' || /steps\(/.test(a), a).toBe(true);
     expect(css).not.toMatch(/transition:/);
-    expect(rule("[dir='rtl'] .routine-mark")).toMatch(/scaleX\(-1\)/);
     expect(css).toMatch(/prefers-reduced-motion:\s*reduce[^]*\.routine-notice\s*{\s*animation:\s*none/);
   });
 

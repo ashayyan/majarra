@@ -1,15 +1,12 @@
 // P5-F3: checks the static landing page in site/ (no build step, no dependencies).
 // Usage: node .github/scripts/check-site.mjs [siteDir]   (default: site)
-// Fails when the Arabic and English pages drift apart, when anything would load from another site,
+// Fails when the page is not English left to right, when anything would load from another site,
 // when a link points somewhere unexpected, or when a basic accessibility rule is broken.
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
 const root = resolve(process.argv[2] ?? 'site');
-const pages = [
-  { file: 'index.html', lang: 'ar', dir: 'rtl' },
-  { file: 'en/index.html', lang: 'en', dir: 'ltr' },
-];
+const page = { file: 'index.html', lang: 'en', dir: 'ltr' };
 const REQUIRED_SECTIONS = ['what', 'dots-duet', 'free', 'numbers', 'teams', 'download'];
 // The only other site a page may link to (never load from): the project on GitHub.
 const ALLOWED_EXTERNAL = /^https:\/\/github\.com\/ashayyan\/majarra(\/[\w./-]*)?$/;
@@ -49,12 +46,11 @@ function checkRefs(where, fromFile, html, refs) {
   }
 }
 
-const idLists = [];
-for (const page of pages) {
+function checkPage() {
   const file = join(root, page.file);
   if (!existsSync(file)) {
     fail(page.file, 'missing');
-    continue;
+    return;
   }
   const html = readFileSync(file, 'utf8');
   const htmlTag = attrs(tags(html, 'html')[0] ?? '');
@@ -113,24 +109,11 @@ for (const page of pages) {
     }
   }
 
-  const alternates = tags(html, 'link').map(attrs).filter((a) => a.rel === 'alternate').map((a) => a.hreflang).sort();
-  if (alternates.join(',') !== 'ar,en') fail(page.file, 'needs <link rel="alternate"> for both ar and en');
-
   const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
   const dupes = ids.filter((id, i) => ids.indexOf(id) !== i);
   if (dupes.length) fail(page.file, `duplicate ids: ${[...new Set(dupes)].join(', ')}`);
-  idLists.push({ file: page.file, ids, sections });
 }
-
-if (idLists.length === 2) {
-  const [ar, en] = idLists;
-  if (ar.sections.join(',') !== en.sections.join(',')) {
-    fail('both pages', `sections differ: ar [${ar.sections}] vs en [${en.sections}]`);
-  }
-  if (ar.ids.join(',') !== en.ids.join(',')) {
-    fail('both pages', `ids differ: ar [${ar.ids}] vs en [${en.ids}]`);
-  }
-}
+checkPage();
 
 // Stylesheets: nothing from another site, every local url() present.
 const cssFile = join(root, 'assets/site.css');
@@ -148,7 +131,7 @@ if (existsSync(cssFile)) {
 }
 
 // Self-hosted fonts ship with their licence.
-for (const licence of ['OFL-IBMPlexSansArabic.txt', 'OFL-ReadexPro.txt', 'OFL-PixelifySans.txt']) {
+for (const licence of ['OFL-IBMPlexSans.txt', 'OFL-ReadexPro.txt', 'OFL-PixelifySans.txt']) {
   if (!existsSync(join(root, 'fonts', licence))) fail('fonts', `missing ${licence}`);
 }
 
@@ -157,4 +140,4 @@ if (problems.length) {
   for (const p of problems) console.error(`- ${p}`);
   process.exit(1);
 }
-console.log(`Landing page check passed: ${pages.length} pages, sections ${REQUIRED_SECTIONS.join(', ')}.`);
+console.log(`Landing page check passed: sections ${REQUIRED_SECTIONS.join(', ')}.`);

@@ -81,7 +81,6 @@ export function roomMembers(room: RoomView, bots: readonly BotView[]): BotView[]
   });
 }
 
-// Jersey 10 only has Latin digits, so KPI numbers are Latin in both languages (BRAND.md §4).
 const TOKENS = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 const USD = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 });
 

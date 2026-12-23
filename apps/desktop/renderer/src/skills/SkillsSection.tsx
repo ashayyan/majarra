@@ -246,7 +246,7 @@ export function SkillsSection({
                 {shown.map((skill) => (
                   <li key={skill.name} className="skills-item">
                     <div className="skills-item-text">
-                      <span className="skills-name" dir="ltr">
+                      <span className="skills-name">
                         {skill.name}
                       </span>
                       <span className="skills-description">{skill.description}</span>
@@ -317,7 +317,7 @@ export function SkillsSection({
                 {archived.map((skill) => (
                   <li key={skill.name} className="skills-item">
                     <div className="skills-item-text">
-                      <span className="skills-name" dir="ltr">
+                      <span className="skills-name">
                         {skill.name}
                       </span>
                       <span className="skills-description">{skill.description}</span>
@@ -385,7 +385,6 @@ export function SkillsSection({
           <label htmlFor={nameId}>{t('skillNameLabel')}</label>
           <input
             id={nameId}
-            dir="ltr"
             value={view.name}
             readOnly={!view.isNew}
             maxLength={64}

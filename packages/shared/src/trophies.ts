@@ -50,7 +50,6 @@ export type TrophyId = (typeof TROPHY_IDS)[number];
 /** Season challenges; every one is checked against records kept on this PC. */
 export const SEASON_CHALLENGE_IDS = [
   'job_done',
-  'job_arabic',
   'jobs_done_5',
   'job_under_budget',
   'job_steps_20',

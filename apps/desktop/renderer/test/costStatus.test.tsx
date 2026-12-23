@@ -3,7 +3,6 @@ import { render, screen, within } from '@testing-library/react';
 import { readUsageToday } from '../src/bridge';
 import { replyChips } from '../src/chat/replyMeta';
 import type { TodayUsage } from '../src/galaxy/model';
-import { I18nProvider } from '../src/i18n';
 import { createMockBridge, SAMPLE_THREADS } from '../src/mockBridge';
 import { TodayKpi } from '../src/shell/TodayKpi';
 import { readUsageDay, readUsageRun, type UsageRun } from '../src/usage/api';
@@ -81,23 +80,21 @@ describe('cost status readers', () => {
 
 describe('cost status on screen', () => {
   it('marks an estimated reply cost, and labels it as one', () => {
-    const [chip] = replyChips({ costUsd: 0.042, costEstimated: true }, 'en');
+    const [chip] = replyChips({ costUsd: 0.042, costEstimated: true });
     expect(chip).toEqual({ kind: 'cost', text: '≈$0.042', label: 'Estimated cost' });
-    expect(replyChips({ costUsd: 0.042 }, 'en')[0]?.text).toBe('$0.042');
+    expect(replyChips({ costUsd: 0.042 })[0]?.text).toBe('$0.042');
   });
 
-  it('writes plan units in words with Latin digits in both languages', () => {
-    expect(planUnitsText([{ unit: 'premium_request', amount: 3 }, { unit: 'acu', amount: 1.5 }], 'en')).toBe('Premium requests 3 · ACUs 1.5');
-    expect(planUnitsText([{ unit: 'credit', amount: 1250 }], 'ar')).toBe('الأرصدة 1,250');
-    expect(enginePlanUnitsLines([{ engine: 'copilot', unit: 'premium_request', amount: 0.333 }], 'en')).toEqual(['Premium requests (copilot) 0.33']);
+  it('writes plan units in words', () => {
+    expect(planUnitsText([{ unit: 'premium_request', amount: 3 }, { unit: 'acu', amount: 1.5 }])).toBe('Premium requests 3 · ACUs 1.5');
+    expect(planUnitsText([{ unit: 'credit', amount: 1250 }])).toBe('Credits 1,250');
+    expect(enginePlanUnitsLines([{ engine: 'copilot', unit: 'premium_request', amount: 0.333 }])).toEqual(['Premium requests (copilot) 0.33']);
   });
 
   it('the header marks a total with estimates in it', () => {
     const today: TodayUsage = { tokens: 10, costUsd: 0.5, capUsd: null, costEstimated: true };
     const { container } = render(
-      <I18nProvider locale="en">
-        <TodayKpi today={today} />
-      </I18nProvider>,
+      <TodayKpi today={today} />,
     );
     const cost = container.querySelector('[data-cost-estimated]');
     expect(cost?.textContent).toBe('≈$0.50');
@@ -132,11 +129,9 @@ describe('cost status on screen', () => {
       planUnits: [{ engine: 'copilot', unit: 'premium_request', amount: 2 }],
     };
     const { container } = render(
-      <I18nProvider locale="en">
-        <main>
+      <main>
           <UsageScreen bridge={bridge} today={today} onClose={() => {}} />
-        </main>
-      </I18nProvider>,
+        </main>,
     );
     await screen.findByText('Runs today with no cost reported: 1. They are not in this total.');
     expect(container.querySelector('.usage-stat--main [data-cost-estimated]')?.textContent).toBe('≈$0.35');
@@ -160,23 +155,15 @@ describe('cost status on screen', () => {
     const sample = sampleUsage(IDS, NOW);
     const bridge = createMockBridge({ threads: SAMPLE_THREADS, usage: { runs: { [thread]: runs }, daily: sample.daily } });
     const today: TodayUsage = { tokens: 100, costUsd: 0, capUsd: null, uncostedRuns: 1, listPriceUsd: 2.25, listPricedRuns: 1 };
-    for (const [locale, note, cell] of [
-      ['en', 'At list prices, 1 of those runs would cost about $2.25. That is not a bill: plans charge per month.', 'about $2.25 at list price'],
-      ['ar', 'بالأسعار المعلنة، تكلّف 1 من هذه التشغيلات نحو $2.25. هذه ليست فاتورة، فالاشتراكات تُحاسَب شهريًا.', 'نحو $2.25 بالسعر المعلن'],
-    ] as const) {
-      const { container, unmount } = render(
-        <I18nProvider locale={locale}>
-          <main>
-            <UsageScreen bridge={bridge} today={today} onClose={() => {}} />
-          </main>
-        </I18nProvider>,
-      );
-      expect((await within(container).findByText(note)).hasAttribute('data-list-price')).toBe(true);
-      // The total stays what was billed.
-      expect(container.querySelector('.usage-stat--main')?.textContent).not.toContain('2.25');
-      const cell2 = await within(container).findByText(cell);
-      expect(cell2.closest('[data-cost-status]')?.getAttribute('data-cost-status')).toBe('unknown');
-      unmount();
-    }
+    const { container } = render(
+      <main>
+          <UsageScreen bridge={bridge} today={today} onClose={() => {}} />
+        </main>,
+    );
+    expect((await within(container).findByText('At list prices, 1 of those runs would cost about $2.25. That is not a bill: plans charge per month.')).hasAttribute('data-list-price')).toBe(true);
+    // The total stays what was billed.
+    expect(container.querySelector('.usage-stat--main')?.textContent).not.toContain('2.25');
+    const listCell = await within(container).findByText('about $2.25 at list price');
+    expect(listCell.closest('[data-cost-status]')?.getAttribute('data-cost-status')).toBe('unknown');
   });
 });

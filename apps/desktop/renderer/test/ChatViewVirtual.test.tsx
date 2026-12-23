@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { ChatView } from '../src/chat/ChatView';
 import type { ThreadSummary } from '../src/bridge';
 import { createMockBridge, SAMPLE_THREADS, type MockStoredTool } from '../src/mockBridge';
-import ar from '../src/i18n/ar.json';
+import en from '../src/i18n/en.json';
 
 // P1.5-F2: a long thread mounts only the rows near the viewport, history comes in bounded pages,
 // and a stored tool row fetches its input only when opened, once.
@@ -31,7 +31,7 @@ describe('ChatView virtualized log (P1.5-F2)', () => {
         bridge.invoke(c, (c === 'thread.get' ? { threadId: p.threadId } : p) as never),
     } as typeof bridge;
     render(<ChatView bridge={unpaged} threadId={THREAD.id} />);
-    const log = await screen.findByRole('list', { name: 'الرسائل' });
+    const log = await screen.findByRole('list', { name: en.chatMessages });
     await waitFor(() => expect(log).toHaveTextContent('message 1999'));
     expect(rowsIn(log).length).toBeGreaterThan(0);
     expect(rowsIn(log).length).toBeLessThanOrEqual(60);
@@ -53,7 +53,7 @@ describe('ChatView virtualized log (P1.5-F2)', () => {
       },
     } as typeof bridge;
     render(<ChatView bridge={spy} threadId={THREAD.id} />);
-    const log = await screen.findByRole('list', { name: 'الرسائل' });
+    const log = await screen.findByRole('list', { name: en.chatMessages });
     await waitFor(() => expect(log).toHaveTextContent('message 249'));
     expect(calls[0]).toEqual({ threadId: THREAD.id, limit: 100 });
     // Scrolled to the very top: the page before the oldest loaded message comes in front.
@@ -106,20 +106,20 @@ describe('ChatView virtualized log (P1.5-F2)', () => {
     const bridge = createMockBridge({ threads: SAMPLE_THREADS, messages: { [THREAD.id]: longThread(40) } });
     const user = userEvent.setup();
     render(<ChatView bridge={bridge} threadId={THREAD.id} />);
-    const log = await screen.findByRole('list', { name: 'الرسائل' });
+    const log = await screen.findByRole('list', { name: en.chatMessages });
     await waitFor(() => expect(log).toHaveTextContent('message 39'));
-    expect(screen.queryByRole('button', { name: ar.chatJumpLatest })).toBeNull();
+    expect(screen.queryByRole('button', { name: en.chatJumpLatest })).toBeNull();
     Object.defineProperty(log, 'scrollHeight', { configurable: true, value: 5000 });
     Object.defineProperty(log, 'clientHeight', { configurable: true, value: 400 });
     await act(async () => {
       log.scrollTop = 1000;
       fireEvent.scroll(log);
     });
-    const jump = await screen.findByRole('button', { name: ar.chatJumpLatest });
+    const jump = await screen.findByRole('button', { name: en.chatJumpLatest });
     await user.click(jump);
     expect(log.scrollTop).toBe(5000);
-    expect(screen.queryByRole('button', { name: ar.chatJumpLatest })).toBeNull();
-    expect(screen.getByRole('textbox', { name: 'رسالتك' })).toHaveFocus();
+    expect(screen.queryByRole('button', { name: en.chatJumpLatest })).toBeNull();
+    expect(screen.getByRole('textbox', { name: en.chatPromptLabel })).toHaveFocus();
   });
 
   it('does not snap back to the end when something scrolls the log up before its scroll event', async () => {
@@ -129,7 +129,7 @@ describe('ChatView virtualized log (P1.5-F2)', () => {
       messages: { [THREAD.id]: [...longThread(30), { role: 'assistant', text: 'with a tool', tools }, ...longThread(9)] },
     });
     const view = render(<ChatView bridge={bridge} threadId={THREAD.id} />);
-    const log = await screen.findByRole('list', { name: 'الرسائل' });
+    const log = await screen.findByRole('list', { name: en.chatMessages });
     Object.defineProperty(log, 'scrollHeight', { configurable: true, value: 5000 });
     Object.defineProperty(log, 'clientHeight', { configurable: true, value: 400 });
     const toggle = await screen.findByRole('button', { name: /Bash/ });

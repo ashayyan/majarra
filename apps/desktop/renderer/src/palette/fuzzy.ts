@@ -1,35 +1,9 @@
+import { foldText } from './foldText';
+
 /**
- * Palette filter (UX-5): a small fuzzy match that works for Arabic and English.
- *
- * Both sides are folded first: Latin lowercased; Arabic without tashkeel or tatweel, with the
- * alef forms, alef maqsura and taa marbuta folded the way people type them in a hurry; Arabic-
- * Indic digits as Latin. Then the query's letters must appear in order. Runs of consecutive
- * letters and matches at the start of a word score higher.
+ * Palette filter (UX-5): a small fuzzy match. Both sides are folded (foldText); then the query's letters
+ * must appear in order. Runs of consecutive letters and matches at the start of a word score higher.
  */
-
-const TASHKEEL = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g;
-const FOLD: Readonly<Record<string, string>> = {
-  أ: 'ا',
-  إ: 'ا',
-  آ: 'ا',
-  ٱ: 'ا',
-  ى: 'ي',
-  ة: 'ه',
-  ؤ: 'و',
-  ئ: 'ي',
-};
-const ARABIC_INDIC = /[\u0660-\u0669\u06F0-\u06F9]/g;
-
-export function normalize(text: string): string {
-  return text
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(TASHKEEL, '')
-    .replace(/[أإآٱىةؤئ]/g, (ch) => FOLD[ch] ?? ch)
-    .replace(ARABIC_INDIC, (d) => String((d.codePointAt(0) ?? 0) & 0xf))
-    .replace(/\s+/g, ' ')
-    .trim();
-}
 
 const isWordStart = (text: string, i: number) => i === 0 || text[i - 1] === ' ';
 
@@ -38,9 +12,9 @@ const isWordStart = (text: string, i: number) => i === 0 || text[i - 1] === ' ';
  * order. An empty query scores 0 for everything, so the given order holds.
  */
 export function fuzzyScore(query: string, text: string): number | null {
-  const q = normalize(query).replace(/ /g, '');
+  const q = foldText(query).replace(/ /g, '');
   if (q === '') return 0;
-  const t = normalize(text);
+  const t = foldText(text);
 
   // Exact substring beats any scattered match; earlier and at a word start is better.
   const at = t.indexOf(q);
@@ -60,9 +34,9 @@ export function fuzzyScore(query: string, text: string): number | null {
 }
 
 export interface Filterable {
-  /** What the row shows, in the UI language. */
+  /** What the row shows. */
   label: string;
-  /** Other names that also find it (the other language's label). Ranked below the label. */
+  /** Other words that also find it. Ranked below the label. */
   alt: readonly string[];
 }
 

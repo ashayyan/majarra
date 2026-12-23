@@ -248,7 +248,7 @@ importers:
       '@fontsource-variable/readex-pro':
         specifier: 5.3.1
         version: 5.3.1
-      '@fontsource/ibm-plex-sans-arabic':
+      '@fontsource/ibm-plex-sans':
         specifier: 5.3.1
         version: 5.3.1
       '@fontsource/jersey-10':
@@ -700,8 +700,8 @@ packages:
   '@fontsource-variable/readex-pro@5.3.1':
     resolution: {integrity: sha512-tYuNncdsbfN/r/LyeiU7Qytq7TmNsEVBI1sjUPvEvYdUgUxrWYt9HDNWZMZuY9uBluQN2pV3g89U2xzhb1lBWw==}
 
-  '@fontsource/ibm-plex-sans-arabic@5.3.1':
-    resolution: {integrity: sha512-MGCFBnmbHH3AAsJCVVQE6MteuXGHhTub4RiRkgWog/Gqso7U1tGVQfH7Y6QgxKaF5am/b3i4g1wMvA/OpKuafw==}
+  '@fontsource/ibm-plex-sans@5.3.1':
+    resolution: {integrity: sha512-hoPG0UApEs3Ih291ylTaf0nRsX8XJOC6xixDJrjyycEUtsNaEG7u4d2YSljBtxfeMtyBJYITGZXq2ssa1J4nQA==}
 
   '@fontsource/jersey-10@5.3.1':
     resolution: {integrity: sha512-tJhUYIMt3QXXpifrnu30Vd3INe4Pp6ReY8oNITJeNDXlyyN+BXGclkRDnvBHpfaMonF1LDol3uWXaNuYxii2Uw==}
@@ -3106,7 +3106,7 @@ snapshots:
 
   '@fontsource-variable/readex-pro@5.3.1': {}
 
-  '@fontsource/ibm-plex-sans-arabic@5.3.1': {}
+  '@fontsource/ibm-plex-sans@5.3.1': {}
 
   '@fontsource/jersey-10@5.3.1': {}
 

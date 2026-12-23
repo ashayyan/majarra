@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { BACKGROUND_ARG, type BackgroundSettings, type BackgroundSettingsView, type LoginItemKind } from '@majarra/shared';
-import type { TrayWords } from './tray-strings.js';
+import { TRAY_WORDS } from './tray-strings.js';
 
 /**
  * P5-B6: keep working in the background. Any computer the person owns and leaves on can be their
@@ -100,27 +100,26 @@ export interface TrayState {
   readonly paused: boolean;
 }
 
-/** The tray menu, top to bottom. Pure, so both languages are tested without Electron. */
+/** The tray menu, top to bottom. Pure, so it is tested without Electron. */
 export function trayMenuItems(
   state: TrayState,
-  words: TrayWords,
   actions: { open(): void; pause(): void; resume(): void; quit(): void },
 ): TrayMenuItem[] {
   const running: TrayMenuItem[] =
     state.chats === 0 && state.routines === 0
-      ? [{ label: words.nothingRunning, enabled: false }]
+      ? [{ label: TRAY_WORDS.nothingRunning, enabled: false }]
       : [
-          ...(state.chats > 0 ? [{ label: words.chatsRunning(state.chats), enabled: false }] : []),
-          ...(state.routines > 0 ? [{ label: words.routinesRunning(state.routines), enabled: false }] : []),
+          ...(state.chats > 0 ? [{ label: TRAY_WORDS.chatsRunning(state.chats), enabled: false }] : []),
+          ...(state.routines > 0 ? [{ label: TRAY_WORDS.routinesRunning(state.routines), enabled: false }] : []),
         ];
   return [
-    { label: words.open, click: actions.open },
+    { label: TRAY_WORDS.open, click: actions.open },
     { type: 'separator' },
     ...running,
     { type: 'separator' },
-    state.paused ? { label: words.resumeRoutines, click: actions.resume } : { label: words.pauseRoutines, click: actions.pause },
+    state.paused ? { label: TRAY_WORDS.resumeRoutines, click: actions.resume } : { label: TRAY_WORDS.pauseRoutines, click: actions.pause },
     { type: 'separator' },
-    { label: words.quit, click: actions.quit },
+    { label: TRAY_WORDS.quit, click: actions.quit },
   ];
 }
 
@@ -133,7 +132,6 @@ export interface BackgroundModeOptions {
   makeTray: () => TrayLike;
   /** Menu.buildFromTemplate. */
   buildMenu: (items: TrayMenuItem[]) => unknown;
-  words: () => TrayWords;
   /** Threads with a reply in progress (routine runs included) and routine runs, now. */
   activity: () => { chats: number; routines: number };
   routines: { paused(): boolean; pauseAll(): unknown; resumeAll(): unknown };
@@ -187,7 +185,7 @@ export function createBackgroundMode(options: BackgroundModeOptions): Background
       } catch {
         // Counts are a nicety; the menu still works.
       }
-      const items = trayMenuItems({ chats, routines, paused: options.routines.paused() }, options.words(), {
+      const items = trayMenuItems({ chats, routines, paused: options.routines.paused() }, {
         open: options.showWindow,
         pause: () => {
           options.routines.pauseAll();
@@ -199,7 +197,7 @@ export function createBackgroundMode(options: BackgroundModeOptions): Background
         },
         quit,
       });
-      tray.setToolTip(options.words().tooltip);
+      tray.setToolTip(TRAY_WORDS.tooltip);
       tray.setContextMenu(options.buildMenu(items));
     } catch {
       log('tray-failed');

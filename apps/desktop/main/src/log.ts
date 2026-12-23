@@ -33,7 +33,7 @@ export const noopLogger: Logger = () => {};
 /**
  * Logger for app startup. Resolving the logs folder can itself throw (Electron
  * creates it inside app.getPath('logs')), and that must never stop the window,
- * or the Arabic error page, from appearing. Falls back to a no-op logger.
+ * or the load error page, from appearing. Falls back to a no-op logger.
  */
 export function createStartupLogger(getLogsDir: () => string, now?: () => Date, redactor?: Redactor): Logger {
   let dir: string;

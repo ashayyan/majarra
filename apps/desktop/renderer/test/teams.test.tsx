@@ -4,25 +4,21 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { BotSummary, BridgeChannel, MajarraBridge } from '../src/bridge';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { appCommands } from '../src/palette/appCommands';
 import { createMockBridge, SAMPLE_BOTS } from '../src/mockBridge';
 import { TeamScreen, estimateText } from '../src/teams/TeamScreen';
 import { effortLevels, parseCap, readRun, rolesOf, starterDraft, teamProblems, withEngine, type TeamRoleDraft } from '../src/teams/model';
-import ar from '../src/i18n/ar.json';
 import en from '../src/i18n/en.json';
 
 // Model teams: roles with their own engine, model, effort and cap; an estimate before the run.
 
-function setup(locale: Locale = 'en', bots: readonly BotSummary[] = SAMPLE_BOTS) {
+function setup(bots: readonly BotSummary[] = SAMPLE_BOTS) {
   const mock = createMockBridge({ bots: [...bots] });
   const invoke = vi.fn((channel: BridgeChannel, payload: unknown) => mock.invoke(channel, payload as never));
   const bridge: MajarraBridge = { channels: mock.channels, invoke: invoke as MajarraBridge['invoke'] };
   const onStarted = vi.fn();
   render(
-    <I18nProvider locale={locale}>
-      <TeamScreen bridge={bridge} bots={bots} onClose={vi.fn()} onStarted={onStarted} />
-    </I18nProvider>,
+    <TeamScreen bridge={bridge} bots={bots} onClose={vi.fn()} onStarted={onStarted} />,
   );
   return { invoke, onStarted, user: userEvent.setup() };
 }
@@ -40,8 +36,8 @@ describe('model team: draft and words', () => {
     expect(withEngine({ ...role, effort: 'high' }, 'openai').effort).toBe('high');
   });
 
-  it('reads caps with Arabic digits and refuses what main would refuse', () => {
-    expect(parseCap('٠٫٥')).toBe(0.5);
+  it('reads caps and refuses what main would refuse', () => {
+    expect(parseCap('0,5')).toBe(0.5);
     expect(parseCap('')).toBeNull();
     expect(parseCap('0')).toBe('bad');
     expect(parseCap('101')).toBe('bad');
@@ -115,25 +111,25 @@ describe('model team screen', () => {
     await waitFor(() => expect(screen.getAllByRole('button', { name: 'Share me' })).toHaveLength(2));
   });
 
-  it('reads in Arabic', async () => {
-    setup('ar');
-    expect(screen.getByRole('heading', { name: ar.teamTitle })).toBeTruthy();
-    expect(screen.getAllByRole('option', { name: ar.teamKindPlanner }).length).toBeGreaterThan(0);
-    await waitFor(() => expect(screen.getAllByText(ar.teamEstNone).length).toBeGreaterThan(0));
+  it('shows its heading, the role kinds and the estimate', async () => {
+    setup();
+    expect(screen.getByRole('heading', { name: en.teamTitle })).toBeTruthy();
+    expect(screen.getAllByRole('option', { name: en.teamKindPlanner }).length).toBeGreaterThan(0);
+    await waitFor(() => expect(screen.getAllByText(en.teamEstNone).length).toBeGreaterThan(0));
   });
 
   it('asks for a bot when there is none', () => {
-    setup('en', []);
+    setup([]);
     expect(screen.getByText(en.teamNeedBots)).toBeTruthy();
   });
 
-  it('is in the palette in both languages, and its planets turn only with motion allowed', () => {
+  it('is in the palette, and its planets turn only with motion allowed', () => {
     const run = vi.fn();
-    const base = { locale: 'ar' as const, theme: 'dark' as const, threads: [], canChat: true, newChat: vi.fn(), focusComposer: vi.fn(), openThread: vi.fn(), toggleTheme: vi.fn(), setLocale: vi.fn(), stopAll: vi.fn() };
+    const base = { threads: [], canChat: true, newChat: vi.fn(), focusComposer: vi.fn(), openThread: vi.fn(), stopAll: vi.fn() };
     expect(appCommands(base).some((c) => c.id === 'model-team')).toBe(false);
     const found = appCommands({ ...base, openTeam: run }).find((c) => c.id === 'model-team');
-    expect(found?.label).toBe(ar.cmdTeam);
-    expect(found?.alt).toContain(en.cmdTeam);
+    expect(found?.label).toBe(en.cmdTeam);
+    expect(found?.alt).toContain(en.cmdTeamAlt);
     const css = readFileSync(join(process.cwd(), 'src/styles/motion.css'), 'utf8');
     expect(css).toMatch(/:root:not\(\[data-motion='still'\]\) \.team-orbit-arm \{\s*animation: team-orbit-turn/);
     // At rest each planet sits at its start angle.

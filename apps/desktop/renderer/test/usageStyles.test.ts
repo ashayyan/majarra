@@ -16,7 +16,7 @@ describe('P1-F3 usage styles (BRAND.md §3-§8)', () => {
     expect(read('src/main.tsx')).toContain("import './styles/usage.css'");
   });
 
-  it('follows both themes: colours only through the theme tokens, never a literal', () => {
+  it('takes colours only from the tokens, never a literal', () => {
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b/i);
     expect(css).not.toMatch(/\b(rgb|hsl)a?\((?!0 0 0 \/)/);
   });

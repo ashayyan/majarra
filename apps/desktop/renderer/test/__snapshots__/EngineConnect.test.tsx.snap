@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state 1`] = `
+exports[`EngineConnect (P1-F4a) > matches the snapshot for each state 1`] = `
 <section
   aria-labelledby="ID"
   class="card engine-connect"
@@ -10,10 +10,7 @@ exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state
     class="engine-name"
     id="ID"
   >
-    <span
-      dir="ltr"
-      lang="en"
-    >
+    <span>
       Claude Code
     </span>
   </h3>
@@ -21,12 +18,12 @@ exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state
     class="engine-state"
     role="status"
   >
-    نتحقّق من البرنامج…
+    Checking the app…
   </p>
 </section>
 `;
 
-exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state 2`] = `
+exports[`EngineConnect (P1-F4a) > matches the snapshot for each state 2`] = `
 <section
   aria-labelledby="ID"
   class="card engine-connect"
@@ -36,10 +33,7 @@ exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state
     class="engine-name"
     id="ID"
   >
-    <span
-      dir="ltr"
-      lang="en"
-    >
+    <span>
       Claude Code
     </span>
   </h3>
@@ -47,7 +41,7 @@ exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state
     class="engine-state"
     role="alert"
   >
-    تعذّر التحقق من البرنامج.
+    We couldn't check the app.
   </p>
   <div
     class="engine-actions"
@@ -56,13 +50,13 @@ exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state
       class="btn btn-ghost"
       type="button"
     >
-      تحقّق مرة أخرى
+      Check again
     </button>
   </div>
 </section>
 `;
 
-exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state 3`] = `
+exports[`EngineConnect (P1-F4a) > matches the snapshot for each state 3`] = `
 <section
   aria-labelledby="ID"
   class="card engine-connect"
@@ -72,22 +66,19 @@ exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state
     class="engine-name"
     id="ID"
   >
-    <span
-      dir="ltr"
-      lang="en"
-    >
+    <span>
       Claude Code
     </span>
   </h3>
   <p
     class="engine-state"
   >
-    غير مثبّت على جهازك.
+    Not installed on this PC.
   </p>
   <p
     class="sand"
   >
-    ثبّته من صفحته الرسمية، ثم عد إلى هنا.
+    Install it from its official page, then come back here.
   </p>
   <div
     class="engine-actions"
@@ -98,19 +89,19 @@ exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state
       rel="noopener noreferrer"
       target="_blank"
     >
-      افتح صفحة التثبيت
+      Open the install page
     </a>
     <button
       class="btn btn-ghost"
       type="button"
     >
-      تحقّق مرة أخرى
+      Check again
     </button>
   </div>
 </section>
 `;
 
-exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state 4`] = `
+exports[`EngineConnect (P1-F4a) > matches the snapshot for each state 4`] = `
 <section
   aria-labelledby="ID"
   class="card engine-connect"
@@ -120,33 +111,27 @@ exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state
     class="engine-name"
     id="ID"
   >
-    <span
-      dir="ltr"
-      lang="en"
-    >
+    <span>
       Claude Code
     </span>
   </h3>
   <p
     class="engine-state"
   >
-    مثبّت، لكنك لم تسجّل الدخول إليه بعد.
+    Installed, but you are not signed in yet.
   </p>
   <ol
     class="engine-steps"
   >
     <li>
-      افتح PowerShell.
+      Open PowerShell.
     </li>
     <li>
-      اكتب هذا الأمر واضغط Enter:
+      Type this command and press Enter:
       <div
         class="engine-command"
       >
-        <code
-          dir="ltr"
-          lang="en"
-        >
+        <code>
           claude
         </code>
         <button
@@ -154,7 +139,7 @@ exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state
           class="btn btn-ghost"
           type="button"
         >
-          انسخ الأمر
+          Copy the command
         </button>
         <span
           class="muted small engine-copy-status"
@@ -164,13 +149,13 @@ exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state
       </div>
     </li>
     <li>
-      سجّل الدخول في الصفحة التي تُفتح في المتصفح، ثم عد إلى هنا.
+      Sign in on the page that opens in your browser, then come back here.
     </li>
   </ol>
   <p
     class="muted small"
   >
-    لا تطلب مجرة كلمة مرورك ولا تحفظها.
+    Majarra never asks for or stores your password.
   </p>
   <div
     class="engine-actions"
@@ -179,13 +164,13 @@ exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state
       class="btn btn-ghost"
       type="button"
     >
-      تحقّق مرة أخرى
+      Check again
     </button>
   </div>
 </section>
 `;
 
-exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state 5`] = `
+exports[`EngineConnect (P1-F4a) > matches the snapshot for each state 5`] = `
 <section
   aria-labelledby="ID"
   class="card engine-connect"
@@ -195,23 +180,20 @@ exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state
     class="engine-name"
     id="ID"
   >
-    <span
-      dir="ltr"
-      lang="en"
-    >
+    <span>
       Claude Code
     </span>
   </h3>
   <p
     class="engine-state"
   >
-    جاهز.
+    Ready.
   </p>
   <dl
     class="engine-version"
   >
     <dt>
-      النسخة
+      Version
     </dt>
     <dd>
       <bdi
@@ -225,7 +207,7 @@ exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state
 </section>
 `;
 
-exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state 6`] = `
+exports[`EngineConnect (P1-F4a) > matches the snapshot for each state 6`] = `
 <section
   aria-labelledby="ID"
   class="card engine-connect"
@@ -235,23 +217,20 @@ exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state
     class="engine-name"
     id="ID"
   >
-    <span
-      dir="ltr"
-      lang="en"
-    >
+    <span>
       Claude Code
     </span>
   </h3>
   <p
     class="engine-state"
   >
-    نسختك قديمة ولا تعمل مع مجرة.
+    Your version is too old for Majarra.
   </p>
   <dl
     class="engine-version"
   >
     <dt>
-      النسخة
+      Version
     </dt>
     <dd>
       <bdi
@@ -265,15 +244,12 @@ exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state
   <p
     class="sand"
   >
-    حدّثه بهذا الأمر في PowerShell:
+    Update it with this command in PowerShell:
   </p>
   <div
     class="engine-command"
   >
-    <code
-      dir="ltr"
-      lang="en"
-    >
+    <code>
       claude update
     </code>
     <button
@@ -281,7 +257,7 @@ exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state
       class="btn btn-ghost"
       type="button"
     >
-      انسخ الأمر
+      Copy the command
     </button>
     <span
       class="muted small engine-copy-status"
@@ -296,309 +272,7 @@ exports[`EngineConnect (P1-F4a) > matches the dark theme snapshot for each state
       class="btn btn-ghost"
       type="button"
     >
-      تحقّق مرة أخرى
-    </button>
-  </div>
-</section>
-`;
-
-exports[`EngineConnect (P1-F4a) > matches the light theme snapshot for each state 1`] = `
-<section
-  aria-labelledby="ID"
-  class="card engine-connect"
-  data-tone="idle"
->
-  <h3
-    class="engine-name"
-    id="ID"
-  >
-    <span
-      dir="ltr"
-      lang="en"
-    >
-      Claude Code
-    </span>
-  </h3>
-  <p
-    class="engine-state"
-    role="status"
-  >
-    نتحقّق من البرنامج…
-  </p>
-</section>
-`;
-
-exports[`EngineConnect (P1-F4a) > matches the light theme snapshot for each state 2`] = `
-<section
-  aria-labelledby="ID"
-  class="card engine-connect"
-  data-tone="warn"
->
-  <h3
-    class="engine-name"
-    id="ID"
-  >
-    <span
-      dir="ltr"
-      lang="en"
-    >
-      Claude Code
-    </span>
-  </h3>
-  <p
-    class="engine-state"
-    role="alert"
-  >
-    تعذّر التحقق من البرنامج.
-  </p>
-  <div
-    class="engine-actions"
-  >
-    <button
-      class="btn btn-ghost"
-      type="button"
-    >
-      تحقّق مرة أخرى
-    </button>
-  </div>
-</section>
-`;
-
-exports[`EngineConnect (P1-F4a) > matches the light theme snapshot for each state 3`] = `
-<section
-  aria-labelledby="ID"
-  class="card engine-connect"
-  data-tone="todo"
->
-  <h3
-    class="engine-name"
-    id="ID"
-  >
-    <span
-      dir="ltr"
-      lang="en"
-    >
-      Claude Code
-    </span>
-  </h3>
-  <p
-    class="engine-state"
-  >
-    غير مثبّت على جهازك.
-  </p>
-  <p
-    class="sand"
-  >
-    ثبّته من صفحته الرسمية، ثم عد إلى هنا.
-  </p>
-  <div
-    class="engine-actions"
-  >
-    <a
-      class="btn btn-primary engine-link"
-      href="https://docs.claude.com/en/docs/claude-code/setup"
-      rel="noopener noreferrer"
-      target="_blank"
-    >
-      افتح صفحة التثبيت
-    </a>
-    <button
-      class="btn btn-ghost"
-      type="button"
-    >
-      تحقّق مرة أخرى
-    </button>
-  </div>
-</section>
-`;
-
-exports[`EngineConnect (P1-F4a) > matches the light theme snapshot for each state 4`] = `
-<section
-  aria-labelledby="ID"
-  class="card engine-connect"
-  data-tone="todo"
->
-  <h3
-    class="engine-name"
-    id="ID"
-  >
-    <span
-      dir="ltr"
-      lang="en"
-    >
-      Claude Code
-    </span>
-  </h3>
-  <p
-    class="engine-state"
-  >
-    مثبّت، لكنك لم تسجّل الدخول إليه بعد.
-  </p>
-  <ol
-    class="engine-steps"
-  >
-    <li>
-      افتح PowerShell.
-    </li>
-    <li>
-      اكتب هذا الأمر واضغط Enter:
-      <div
-        class="engine-command"
-      >
-        <code
-          dir="ltr"
-          lang="en"
-        >
-          claude
-        </code>
-        <button
-          aria-describedby="ID"
-          class="btn btn-ghost"
-          type="button"
-        >
-          انسخ الأمر
-        </button>
-        <span
-          class="muted small engine-copy-status"
-          id="ID"
-          role="status"
-        />
-      </div>
-    </li>
-    <li>
-      سجّل الدخول في الصفحة التي تُفتح في المتصفح، ثم عد إلى هنا.
-    </li>
-  </ol>
-  <p
-    class="muted small"
-  >
-    لا تطلب مجرة كلمة مرورك ولا تحفظها.
-  </p>
-  <div
-    class="engine-actions"
-  >
-    <button
-      class="btn btn-ghost"
-      type="button"
-    >
-      تحقّق مرة أخرى
-    </button>
-  </div>
-</section>
-`;
-
-exports[`EngineConnect (P1-F4a) > matches the light theme snapshot for each state 5`] = `
-<section
-  aria-labelledby="ID"
-  class="card engine-connect"
-  data-tone="ok"
->
-  <h3
-    class="engine-name"
-    id="ID"
-  >
-    <span
-      dir="ltr"
-      lang="en"
-    >
-      Claude Code
-    </span>
-  </h3>
-  <p
-    class="engine-state"
-  >
-    جاهز.
-  </p>
-  <dl
-    class="engine-version"
-  >
-    <dt>
-      النسخة
-    </dt>
-    <dd>
-      <bdi
-        class="num-small"
-        dir="ltr"
-      >
-        1.0.0
-      </bdi>
-    </dd>
-  </dl>
-</section>
-`;
-
-exports[`EngineConnect (P1-F4a) > matches the light theme snapshot for each state 6`] = `
-<section
-  aria-labelledby="ID"
-  class="card engine-connect"
-  data-tone="warn"
->
-  <h3
-    class="engine-name"
-    id="ID"
-  >
-    <span
-      dir="ltr"
-      lang="en"
-    >
-      Claude Code
-    </span>
-  </h3>
-  <p
-    class="engine-state"
-  >
-    نسختك قديمة ولا تعمل مع مجرة.
-  </p>
-  <dl
-    class="engine-version"
-  >
-    <dt>
-      النسخة
-    </dt>
-    <dd>
-      <bdi
-        class="num-small"
-        dir="ltr"
-      >
-        1.0.0
-      </bdi>
-    </dd>
-  </dl>
-  <p
-    class="sand"
-  >
-    حدّثه بهذا الأمر في PowerShell:
-  </p>
-  <div
-    class="engine-command"
-  >
-    <code
-      dir="ltr"
-      lang="en"
-    >
-      claude update
-    </code>
-    <button
-      aria-describedby="ID"
-      class="btn btn-ghost"
-      type="button"
-    >
-      انسخ الأمر
-    </button>
-    <span
-      class="muted small engine-copy-status"
-      id="ID"
-      role="status"
-    />
-  </div>
-  <div
-    class="engine-actions"
-  >
-    <button
-      class="btn btn-ghost"
-      type="button"
-    >
-      تحقّق مرة أخرى
+      Check again
     </button>
   </div>
 </section>

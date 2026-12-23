@@ -21,7 +21,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** 500 deltas spread over about 100 ms of wall time, then a result. */
 class BurstEngine implements EngineAdapter {
   readonly id = 'burst';
-  readonly words = Array.from({ length: 500 }, (_, i) => `ك${i} `);
+  readonly words = Array.from({ length: 500 }, (_, i) => `w${i} `);
   detect() {
     return Promise.resolve({ state: 'ready' as const });
   }
@@ -66,7 +66,7 @@ describe('delta frames through the run.event sender (P1.5-B3)', () => {
     const win = window();
     const engine = new BurstEngine();
     const orch = new Orchestrator({ db, threads, engine, onEvent: createRunEventSender(() => [win.target]) });
-    const thread = threads.create({ title: 'دفعة' });
+    const thread = threads.create({ title: 'Burst' });
     const t0 = performance.now();
     await expect(orch.send({ threadId: thread.id, text: 'x' }).done).resolves.toBe('done');
     const elapsed = performance.now() - t0;
@@ -86,7 +86,7 @@ describe('delta frames through the run.event sender (P1.5-B3)', () => {
   it('the slow FakeEngine script still reaches the window delta by delta', async () => {
     const win = window();
     const orch = new Orchestrator({ db, threads, engine: new FakeEngine(), onEvent: createRunEventSender(() => [win.target]) });
-    const thread = threads.create({ title: 'بطيء' });
+    const thread = threads.create({ title: 'Slow' });
     await orch.send({ threadId: thread.id, text: 'slow' }).done;
     const texts = sentEvents(win.send).flatMap((e) => (e.type === 'text_delta' ? [e.text] : []));
     expect(texts).toHaveLength(20);

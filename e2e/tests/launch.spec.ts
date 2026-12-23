@@ -45,9 +45,10 @@ test('the window title is set', async () => {
   expect(title).toBe(APP_TITLE);
 });
 
-test('the page loads from the app origin and is right-to-left', async () => {
+test('the page loads from the app origin, in English, left to right', async () => {
   expect(page.url()).toBe('app://majarra/index.html');
-  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
 });
 
 test('app.ping round-trips through the preload bridge', async () => {

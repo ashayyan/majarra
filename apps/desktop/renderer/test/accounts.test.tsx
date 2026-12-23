@@ -5,14 +5,10 @@ import type { AccountChatView, BridgeChannel, MajarraBridge } from '../src/bridg
 import { AccountsSection } from '../src/accounts/AccountsSection';
 import { AccountSwitchNotice } from '../src/accounts/AccountSwitchNotice';
 import { listAccounts, readAccount, readAccountChat } from '../src/accounts/api';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { SAMPLE_ACCOUNTS, createMockBridge } from '../src/mockBridge';
-import ar from '../src/i18n/ar.json';
 import en from '../src/i18n/en.json';
 
 // Accounts and handover (owner, 2026-12-17): the Accounts settings and the chat's switch notice.
-
-const WORDS = { ar, en } as const;
 const fill = (template: string, values: Record<string, string>) => template.replace(/\{(\w+)\}/g, (_, k: string) => values[k] ?? '');
 
 function spy(options: Parameters<typeof createMockBridge>[0] = {}) {
@@ -22,13 +18,11 @@ function spy(options: Parameters<typeof createMockBridge>[0] = {}) {
   return { bridge, invoke };
 }
 
-function renderSection(bridge: MajarraBridge, locale: Locale = 'en') {
+function renderSection(bridge: MajarraBridge) {
   render(
-    <I18nProvider locale={locale}>
-      <main>
+    <main>
         <AccountsSection bridge={bridge} />
-      </main>
-    </I18nProvider>,
+      </main>,
   );
   return userEvent.setup();
 }
@@ -47,25 +41,22 @@ describe('accounts readers', () => {
 });
 
 describe('Accounts section', () => {
-  for (const locale of ['en', 'ar'] as const) {
-    it(`shows each account as a card with its plan, meter and limit, in order (${locale})`, async () => {
-      const t = WORDS[locale];
-      const { bridge } = spy();
-      renderSection(bridge, locale);
-      expect(await screen.findByRole('heading', { name: t.accTitle })).toBeInTheDocument();
-      const list = screen.getByRole('list', { name: t.accListLabel });
-      const items = within(list).getAllByRole('listitem');
-      expect(items).toHaveLength(3);
-      expect(within(items[0] as HTMLElement).getByText('Claude Max')).toBeInTheDocument();
-      expect(within(items[0] as HTMLElement).getByText(t.accKindClaudePlan, { exact: false })).toBeInTheDocument();
-      const meter = within(items[0] as HTMLElement).getByRole('meter', { name: fill(t.accMeterLabel, { name: 'Claude Max' }) });
-      expect(meter).toHaveAttribute('aria-valuenow', '62');
-      expect(within(items[2] as HTMLElement).getByText(fill(t.accUsageSpend, { spent: '$20.00', cap: '$50.00', percent: '40' }))).toBeInTheDocument();
-      expect(within(items[0] as HTMLElement).getByRole('slider', { name: fill(t.accSwitchAt, { percent: '90' }) })).toHaveValue('90');
-      expect(screen.getByRole('switch', { name: t.accSameCompany })).not.toBeChecked();
-      expect(screen.getByText(t.accSameCompanyWarning)).toBeInTheDocument();
-    });
-  }
+  it('shows each account as a card with its plan, meter and limit, in order', async () => {
+    const { bridge } = spy();
+    renderSection(bridge);
+    expect(await screen.findByRole('heading', { name: en.accTitle })).toBeInTheDocument();
+    const list = screen.getByRole('list', { name: en.accListLabel });
+    const items = within(list).getAllByRole('listitem');
+    expect(items).toHaveLength(3);
+    expect(within(items[0] as HTMLElement).getByText('Claude Max')).toBeInTheDocument();
+    expect(within(items[0] as HTMLElement).getByText(en.accKindClaudePlan, { exact: false })).toBeInTheDocument();
+    const meter = within(items[0] as HTMLElement).getByRole('meter', { name: fill(en.accMeterLabel, { name: 'Claude Max' }) });
+    expect(meter).toHaveAttribute('aria-valuenow', '62');
+    expect(within(items[2] as HTMLElement).getByText(fill(en.accUsageSpend, { spent: '$20.00', cap: '$50.00', percent: '40' }))).toBeInTheDocument();
+    expect(within(items[0] as HTMLElement).getByRole('slider', { name: fill(en.accSwitchAt, { percent: '90' }) })).toHaveValue('90');
+    expect(screen.getByRole('switch', { name: en.accSameCompany })).not.toBeChecked();
+    expect(screen.getByText(en.accSameCompanyWarning)).toBeInTheDocument();
+  });
 
   it('moves a card with its buttons and saves the order; drag and drop does the same', async () => {
     const { bridge, invoke } = spy();
@@ -133,20 +124,20 @@ describe('Accounts section', () => {
 
   it('adds a model API key by provider, removes an account after a confirm, and flips the two switches', async () => {
     const { bridge, invoke } = spy();
-    const user = renderSection(bridge, 'ar');
-    await screen.findByRole('list', { name: ar.accListLabel });
-    await user.click(screen.getByText(ar.accAdd));
-    await user.selectOptions(screen.getByRole('combobox', { name: ar.accAddKind }), 'api_key');
-    await user.selectOptions(screen.getByRole('combobox', { name: ar.accAddEngine }), 'mistral');
-    await user.click(screen.getByRole('button', { name: ar.accAddButton }));
+    const user = renderSection(bridge);
+    await screen.findByRole('list', { name: en.accListLabel });
+    await user.click(screen.getByText(en.accAdd));
+    await user.selectOptions(screen.getByRole('combobox', { name: en.accAddKind }), 'api_key');
+    await user.selectOptions(screen.getByRole('combobox', { name: en.accAddEngine }), 'mistral');
+    await user.click(screen.getByRole('button', { name: en.accAddButton }));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith('accounts.add', { kind: 'api_key', engine: 'mistral', label: 'Mistral API' }));
-    const first = within(screen.getByRole('list', { name: ar.accListLabel })).getAllByRole('listitem')[0] as HTMLElement;
-    await user.click(within(first).getByRole('button', { name: ar.accRemove }));
-    await user.click(within(first).getByRole('button', { name: fill(ar.accRemoveConfirm, { name: 'Claude Max' }) }));
+    const first = within(screen.getByRole('list', { name: en.accListLabel })).getAllByRole('listitem')[0] as HTMLElement;
+    await user.click(within(first).getByRole('button', { name: en.accRemove }));
+    await user.click(within(first).getByRole('button', { name: fill(en.accRemoveConfirm, { name: 'Claude Max' }) }));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith('accounts.remove', { accountId: SAMPLE_ACCOUNTS[0]?.accountId }));
-    await user.click(screen.getByRole('switch', { name: ar.accSameCompany }));
-    await waitFor(() => expect(screen.getByRole('switch', { name: ar.accSameCompany })).toBeChecked());
-    await user.click(screen.getByRole('switch', { name: ar.accAskBefore }));
+    await user.click(screen.getByRole('switch', { name: en.accSameCompany }));
+    await waitFor(() => expect(screen.getByRole('switch', { name: en.accSameCompany })).toBeChecked());
+    await user.click(screen.getByRole('switch', { name: en.accAskBefore }));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith('accounts.setSettings', { askBeforeSwitch: true }));
   });
 });
@@ -160,36 +151,31 @@ describe('Chat switch notice', () => {
     switches: [{ switchId: 's1', fromLabel: 'Claude Max', toLabel: 'Codex Pro', percent: 90, handover: true, at: '2026-12-17T11:00:00.000Z' }],
   };
 
-  function renderNotice(view: AccountChatView, locale: Locale = 'en', now = NOW) {
+  function renderNotice(view: AccountChatView, now = NOW) {
     const { bridge, invoke } = spy({ accountChats: { [THREAD]: view } });
     render(
-      <I18nProvider locale={locale}>
-        <AccountSwitchNotice bridge={bridge} threadId={THREAD} running={false} now={() => now} />
-      </I18nProvider>,
+      <AccountSwitchNotice bridge={bridge} threadId={THREAD} running={false} now={() => now} />,
     );
     return { invoke, user: userEvent.setup() };
   }
 
-  for (const locale of ['en', 'ar'] as const) {
-    it(`says which account the chat moved to and opens HANDOVER.md (${locale})`, async () => {
-      const t = WORDS[locale];
-      const { invoke, user } = renderNotice(switched, locale);
-      expect(await screen.findByText(fill(t.accSwitched, { from: 'Claude Max', percent: '90', to: 'Codex Pro' }))).toBeInTheDocument();
-      await user.click(screen.getByRole('button', { name: t.accOpenHandover }));
-      expect(invoke).toHaveBeenCalledWith('accounts.openHandover', { threadId: THREAD });
-      await user.click(screen.getByRole('button', { name: t.accGotIt }));
-      expect(screen.queryByText(fill(t.accSwitched, { from: 'Claude Max', percent: '90', to: 'Codex Pro' }))).toBeNull();
-    });
-  }
+  it('says which account the chat moved to and opens HANDOVER.md', async () => {
+    const { invoke, user } = renderNotice(switched);
+    expect(await screen.findByText(fill(en.accSwitched, { from: 'Claude Max', percent: '90', to: 'Codex Pro' }))).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: en.accOpenHandover }));
+    expect(invoke).toHaveBeenCalledWith('accounts.openHandover', { threadId: THREAD });
+    await user.click(screen.getByRole('button', { name: en.accGotIt }));
+    expect(screen.queryByText(fill(en.accSwitched, { from: 'Claude Max', percent: '90', to: 'Codex Pro' }))).toBeNull();
+  });
 
   it('leaves an old switch out', async () => {
-    const { invoke } = renderNotice(switched, 'en', NOW + 24 * 3_600_000);
+    const { invoke } = renderNotice(switched, NOW + 24 * 3_600_000);
     await waitFor(() => expect(invoke).toHaveBeenCalledWith('accounts.chat', { threadId: THREAD }));
     expect(screen.queryByRole('status')).toBeNull();
   });
 
   it('asks before switching: Switch now moves the chat and shows the news', async () => {
-    const { invoke, user } = renderNotice({ account: { label: 'Claude Max', kind: 'claude_plan' }, switches: [], ask: { fromLabel: 'Claude Max', toLabel: 'Codex Pro', percent: 92 } }, 'en', Date.now());
+    const { invoke, user } = renderNotice({ account: { label: 'Claude Max', kind: 'claude_plan' }, switches: [], ask: { fromLabel: 'Claude Max', toLabel: 'Codex Pro', percent: 92 } }, Date.now());
     expect(await screen.findByText(fill(en.accAskSwitch, { from: 'Claude Max', percent: '92', to: 'Codex Pro' }))).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: fill(en.accSwitchNow, { to: 'Codex Pro' }) }));
     expect(invoke).toHaveBeenCalledWith('accounts.answerSwitch', { threadId: THREAD, switchNow: true });
@@ -226,10 +212,10 @@ describe('Subscriptions (owner, 2026-12-19)', () => {
     await waitFor(() => expect(invoke).toHaveBeenCalledWith('accounts.checkSignIn', { accountId: SAMPLE_ACCOUNTS[1]?.accountId }));
   });
 
-  it('reads the Arabic copy from ar.json', async () => {
+  it('introduces the list of subscriptions', async () => {
     const { bridge } = spy();
-    renderSection(bridge, 'ar');
-    expect(await screen.findByRole('heading', { name: ar.subsTitle })).toBeInTheDocument();
-    expect(screen.getByText(ar.subsIntro)).toBeInTheDocument();
+    renderSection(bridge);
+    expect(await screen.findByRole('heading', { name: en.subsTitle })).toBeInTheDocument();
+    expect(screen.getByText(en.subsIntro)).toBeInTheDocument();
   });
 });

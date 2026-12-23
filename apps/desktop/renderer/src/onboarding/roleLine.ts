@@ -1,11 +1,11 @@
 /** Longest role line the team step shows, in characters, ellipsis included. */
 const MAX = 110;
 
-/** A sentence ends at . ? ! (Arabic ؟ too) followed by a space or the end. */
-const SENTENCE = /[^.?!؟]+[.?!؟]*(?=\s|$)/gu;
+/** A sentence ends at . ? ! followed by a space or the end. */
+const SENTENCE = /[^.?!]+[.?!]*(?=\s|$)/gu;
 
-/** "You are General." / «أنت «الباحث».»: the prompt's self-introduction, which says no role. */
-const INTRO = /^(you are|أنت)(?=\s)/iu;
+/** "You are General.": the prompt's self-introduction, which says no role. */
+const INTRO = /^you are(?=\s)/iu;
 
 /**
  * One line that says what a bot does, from its role prompt (P5-F2 team step). Skips the opening

@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { isMostlyArabic, type SummaryJobSource } from '../background/background-queue.js';
+import type { SummaryJobSource } from '../background/background-queue.js';
 import { buildRecoveryPrompt } from '../engines/recovery-prompt.js';
 import type { HistoryTurn } from '../engines/types.js';
 import { renderMemorySplit, type MemoryStore } from '../memory/memory-store.js';
@@ -137,7 +137,7 @@ function cutToTokens(text: string, maxTokens: number): string {
 const cutMiddle = (text: string, max: number): string =>
   text.length <= max ? text : `${text.slice(0, Math.floor(max * 0.66))} … ${text.slice(text.length - Math.floor(max * 0.33))}`;
 
-const SECTION_RE = /(?:^|\n)\s*(?:DECISIONS|القرارات)\s*:/i;
+const SECTION_RE = /(?:^|\n)\s*DECISIONS\s*:/i;
 
 /** Model output → summary prose and decision lines. Text with no sections is all summary. */
 function parseSummary(output: string): { text: string; decisions: string[] } {
@@ -145,11 +145,11 @@ function parseSummary(output: string): { text: string; decisions: string[] } {
   const at = all.search(SECTION_RE);
   const head = at >= 0 ? all.slice(0, at) : all;
   const tail = at >= 0 ? all.slice(at).replace(SECTION_RE, '') : '';
-  const text = head.replace(/^\s*(?:SUMMARY|الملخص)\s*:\s*/i, '').trim();
+  const text = head.replace(/^\s*SUMMARY\s*:\s*/i, '').trim();
   const decisions = tail
     .split(/\r?\n/)
     .map((l) => l.replace(/^\s*(?:[-*•]|\d+[.)])\s*/u, '').trim())
-    .filter((l) => l !== '' && !/^(?:none|nothing|n\/a|لا يوجد|لا شيء)\.?$/iu.test(l))
+    .filter((l) => l !== '' && !/^(?:none|nothing|n\/a)\.?$/i.test(l))
     .map((l) => (l.length > DECISION_MAX_CHARS ? `${l.slice(0, DECISION_MAX_CHARS)}…` : l))
     .slice(0, MAX_DECISIONS);
   return { text, decisions };
@@ -263,10 +263,10 @@ export class ContextBudgeter implements RecoveryContextSource, SummaryJobSource<
 
   /** The one-shot request for the cheapest model: no tools, history quoted as data. */
   summaryRequest(plan: SummaryPlan): { prompt: string; instructions: string } {
-    const language = isMostlyArabic(plan.fold.map((m) => m.text).join('\n')) ? 'Arabic' : 'English';
     const words = Math.max(60, Math.round((this.#cap * SUMMARY_TEXT_RATIO) / 6));
     const instructions =
-      `You condense chat history so another assistant can continue it. Reply in ${language}, in exactly this form:\n` +
+      'You condense chat history so another assistant can continue it. Reply in the language of the messages, with the two ' +
+      'headings in English, in exactly this form:\n' +
       `SUMMARY:\n<at most ${words} words: the goal, constraints, what was done, open questions, next steps>\n` +
       'DECISIONS:\n- <one decision or agreed choice per line; nothing if none>\n' +
       'Keep names, numbers and quoted terms exact. Exact ids, file paths and error lines are indexed separately, ' +

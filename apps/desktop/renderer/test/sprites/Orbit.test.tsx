@@ -80,9 +80,9 @@ describe('Orbit (BRAND.md §5, §6)', () => {
     expect(arm).not.toMatch(/inset:\s*0/);
   });
 
-  it('turns with the reading direction', () => {
-    expect(css).toMatch(/\.sprite-orbit\s*{[^}]*--orbit-dir:\s*-1/);
-    expect(css).toMatch(/\.sprite-orbit:dir\(ltr\)\s*{[^}]*--orbit-dir:\s*1/);
+  it('turns clockwise, and its bodies counter-turn to stay upright', () => {
+    expect(css).toMatch(/@keyframes sprite-orbit\s*{[^@]*to\s*{\s*transform:\s*rotate\(360deg\)/);
+    expect(css).toMatch(/@keyframes sprite-orbit-counter\s*{[^@]*to\s*{\s*transform:\s*rotate\(-360deg\)/);
   });
 
   it('spinning={false} keeps it still (one orbit layer per screen)', () => {

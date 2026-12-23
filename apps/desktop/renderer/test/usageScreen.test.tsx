@@ -1,11 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useState } from 'react';
 import { App } from '../src/App';
 import type { MajarraBridge } from '../src/bridge';
 import type { TodayUsage } from '../src/galaxy/model';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
 import { fetchRecentRuns, readUsageDay, readUsageRun, type UsageRun } from '../src/usage/api';
 import type { UsagePlanView } from '../src/usage/plans';
@@ -23,13 +21,11 @@ function sampleBridge(extra: Parameters<typeof createMockBridge>[0] = {}): MockB
   return createMockBridge({ threads: SAMPLE_THREADS, usage: sampleUsage(IDS, NOW), ...extra });
 }
 
-function renderScreen(bridge: MajarraBridge, locale: Locale = 'en', onClose = vi.fn(), today: TodayUsage = TODAY) {
+function renderScreen(bridge: MajarraBridge, onClose = vi.fn(), today: TodayUsage = TODAY) {
   const utils = render(
-    <I18nProvider locale={locale}>
-      <main>
+    <main>
         <UsageScreen bridge={bridge} today={today} onClose={onClose} />
-      </main>
-    </I18nProvider>,
+      </main>,
   );
   return { ...utils, onClose };
 }
@@ -67,7 +63,7 @@ describe('usage readers', () => {
       'bot-thread': [{ ...run, runId: 'r3', startedAt: '2026-12-11T09:00:00.000Z', botId: null }],
     };
     const bots = [
-      { id: 'b1', name: 'العام' },
+      { id: 'b1', name: 'General' },
       { id: 'b2', name: 'Researcher' },
     ].map((b) => ({ ...b, avatar: 'sky', rolePrompt: '', description: '', engine: 'claude', model: null, approvalLevel: 'ask_risky', budgetDaily: null, tone: null, createdAt: 'a', updatedAt: 'a' }));
     const bridge = {
@@ -82,7 +78,7 @@ describe('usage readers', () => {
     const views = await fetchRecentRuns(bridge);
     expect(views?.map((v) => [v.runId, v.botName, v.costUsd])).toEqual([
       ['r2', 'Researcher', 0.03],
-      ['r1', 'العام', 0.02],
+      ['r1', 'General', 0.02],
       ['r3', 'Researcher', run.costUsd],
     ]);
   });
@@ -101,7 +97,7 @@ describe('UsageScreen', () => {
   });
 
   it('says there is no cap in words when none is set', async () => {
-    renderScreen(sampleBridge(), 'en', vi.fn(), { ...TODAY, capUsd: null });
+    renderScreen(sampleBridge(), vi.fn(), { ...TODAY, capUsd: null });
     const today = await screen.findByRole('group', { name: 'Today' });
     expect(within(today).queryByRole('meter')).toBeNull();
     expect(within(today).getByText('No daily cap yet. Spending is counted, never stopped.')).toBeInTheDocument();
@@ -258,60 +254,38 @@ describe('UsageScreen', () => {
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
-  it('is in Arabic with Latin digits', async () => {
-    renderScreen(sampleBridge(), 'ar');
-    const runs = await screen.findByRole('table', { name: /^تشغيلات الجمعة 11 ديسمبر$/ });
-    expect(within(runs).getAllByText('متطابق').length).toBeGreaterThan(0);
-    expect(runs.textContent).not.toMatch(/[٠-٩]/);
-    expect(screen.getByRole('figure', { name: 'آخر 14 يومًا' })).toBeInTheDocument();
+  // The screenshots cover the pixels. Run times in <time datetime> and React's generated ids
+  // depend on the machine, so they are left out.
+  it('matches the snapshot', async () => {
+    // P3-B12: plans whose lines do not depend on the clock: one out of room, one quiet.
+    const at = NOW.getTime();
+    const plans = (): UsagePlanView[] => [
+      { engine: 'codex', usedPercent: 100, windowMins: 300, resetsAt: at + 3_600_000, reportedAt: at, limitedAt: at, limitedUntil: at + 3_600_000, full: true },
+      { engine: 'claude', usedPercent: null, windowMins: null, resetsAt: null, reportedAt: null, limitedAt: null, limitedUntil: null, full: false },
+    ];
+    const { container } = renderScreen(sampleBridge({ usage: { ...sampleUsage(IDS, NOW), plans } }));
+    await screen.findByRole('table', { name: 'Runs on Fri 11 Dec' });
+    // P12-O4: the spend-by-bot section loads on its own; wait for it so the snapshot is stable.
+    // Both sit in groups not shown at first, so they are found with hidden on.
+    await screen.findByRole('group', { name: 'This week', hidden: true });
+    await screen.findByText(/no limit seen lately/);
+    // P5-F1: so is the trend.
+    await screen.findByRole('figure', { name: 'Cost per day, last 30 days', hidden: true });
+    // Plan value: wait for its figures to finish rolling up.
+    await screen.findByText("At API prices this month's usage would cost ≈$581.60.", undefined, { timeout: 3000 });
+    await screen.findByText('At API prices this month\'s usage would cost ≈$32.50.', undefined, { timeout: 3000 });
+    for (const el of container.querySelectorAll('[datetime]')) el.removeAttribute('datetime');
+    for (const attr of ['id', 'aria-labelledby', 'aria-describedby', 'aria-controls']) {
+      for (const el of container.querySelectorAll(`[${attr}]`)) el.setAttribute(attr, 'x');
+    }
+    expect(container.firstChild).toMatchSnapshot();
   });
-
-  // Snapshot in both themes. The markup is the same in both (the themes differ only in CSS
-  // tokens, checked in usageStyles.test.ts); the screenshots cover the pixels. Run times in
-  // <time datetime> and React's generated ids depend on the machine, so they are left out.
-  for (const theme of ['dark', 'light'] as const) {
-    it(`matches the snapshot (${theme})`, async () => {
-      document.documentElement.setAttribute('data-theme', theme);
-      // P3-B12: plans whose lines do not depend on the clock: one out of room, one quiet.
-      const at = NOW.getTime();
-      const plans = (): UsagePlanView[] => [
-        { engine: 'codex', usedPercent: 100, windowMins: 300, resetsAt: at + 3_600_000, reportedAt: at, limitedAt: at, limitedUntil: at + 3_600_000, full: true },
-        { engine: 'claude', usedPercent: null, windowMins: null, resetsAt: null, reportedAt: null, limitedAt: null, limitedUntil: null, full: false },
-      ];
-      const { container } = renderScreen(sampleBridge({ usage: { ...sampleUsage(IDS, NOW), plans } }));
-      await screen.findByRole('table', { name: 'Runs on Fri 11 Dec' });
-      // P12-O4: the spend-by-bot section loads on its own; wait for it so the snapshot is stable.
-      // Both sit in groups not shown at first, so they are found with hidden on.
-      await screen.findByRole('group', { name: 'This week', hidden: true });
-      await screen.findByText(/no limit seen lately/);
-      // P5-F1: so is the trend.
-      await screen.findByRole('figure', { name: 'Cost per day, last 30 days', hidden: true });
-      // Plan value: wait for its figures to finish rolling up.
-      await screen.findByText("At API prices this month's usage would cost ≈$581.60.", undefined, { timeout: 3000 });
-      await screen.findByText('At API prices this month\'s usage would cost ≈$32.50.', undefined, { timeout: 3000 });
-      for (const el of container.querySelectorAll('[datetime]')) el.removeAttribute('datetime');
-      for (const attr of ['id', 'aria-labelledby', 'aria-describedby', 'aria-controls']) {
-        for (const el of container.querySelectorAll(`[${attr}]`)) el.setAttribute(attr, 'x');
-      }
-      expect(document.documentElement).toHaveAttribute('data-theme', theme);
-      expect(container.firstChild).toMatchSnapshot();
-    });
-  }
 });
-
-function Shell({ bridge }: { bridge: MockBridge | null }) {
-  const [locale, setLocale] = useState<Locale>('en');
-  return (
-    <I18nProvider locale={locale} onLocaleChange={setLocale}>
-      <App bridge={bridge} />
-    </I18nProvider>
-  );
-}
 
 describe('opening the usage screen', () => {
   it('opens from the header Today tile and goes back to the chat', async () => {
     const user = userEvent.setup();
-    render(<Shell bridge={sampleBridge()} />);
+    render(<App bridge={sampleBridge()} />);
     const open = await screen.findByRole('button', { name: 'Open usage' });
     expect(open.closest('[role="group"]')).toHaveAccessibleName('Today');
     await user.click(open);
@@ -326,13 +300,13 @@ describe('opening the usage screen', () => {
     expect(open).not.toHaveAttribute('aria-current');
   });
 
-  it('opens from the command palette, in both languages', async () => {
+  it('opens from the command palette', async () => {
     const user = userEvent.setup();
-    render(<Shell bridge={sampleBridge()} />);
+    render(<App bridge={sampleBridge()} />);
     await screen.findByRole('button', { name: 'Open usage' });
     fireEvent.keyDown(document.body, { key: 'k', code: 'KeyK', ctrlKey: true });
     const combo = within(screen.getByRole('dialog')).getByRole('combobox');
-    await user.type(combo, 'الاستهلاك');
+    await user.type(combo, 'Usage');
     expect(within(screen.getByRole('listbox')).getAllByRole('option')).toHaveLength(1);
     await user.keyboard('{Enter}');
     expect(await screen.findByRole('heading', { name: 'Usage', level: 2 })).toBeInTheDocument();
@@ -341,7 +315,7 @@ describe('opening the usage screen', () => {
   it("a job notice for the chat it covers uncovers that chat and keeps its draft (P11-B2)", async () => {
     const user = userEvent.setup();
     const bridge = sampleBridge({ reply: 'manual' });
-    render(<Shell bridge={bridge} />);
+    render(<App bridge={bridge} />);
     const thread = SAMPLE_THREADS[0];
     if (!thread) throw new Error('no sample thread');
     await user.click(await screen.findByRole('button', { name: new RegExp(thread.title) }));
@@ -373,7 +347,7 @@ describe('opening the usage screen', () => {
   });
 
   it('is not offered without the app bridge', async () => {
-    render(<Shell bridge={null} />);
+    render(<App bridge={null} />);
     expect(screen.getByRole('group', { name: 'Today' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Open usage' })).toBeNull();
   });

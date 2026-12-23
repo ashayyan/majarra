@@ -1,7 +1,7 @@
 // The preload bridge contract the renderer sees (P0-Q2). Shared by the launch smoke against the
 // built main process and the installed-app smoke (P0-Q4), so both hold the shipped app to one list.
 
-export const APP_TITLE = 'مجرة';
+export const APP_TITLE = 'Majarra';
 
 /** Own keys of window.majarra, sorted. */
 export const EXPECTED_BRIDGE_KEYS: readonly string[] = [
@@ -56,8 +56,6 @@ export const EXPECTED_CHANNELS: readonly string[] = [
   'skills.importPick',
   'skills.importApply',
   'skills.installPick',
-  'settings.getLocale',
-  'settings.setLocale',
   'settings.getOnboarding',
   'settings.setOnboarding',
   'settings.getBotToBot',

@@ -3,7 +3,6 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { I18nProvider } from '../src/i18n';
 import { FactItem } from '../src/memory/FactItem';
 import { LineIcon } from '../src/icons/LineIcon';
 import { SAMPLE_MEMORY } from '../src/mockBridge';
@@ -69,8 +68,7 @@ describe('UX-11 list rows', () => {
 
   function renderFact(pinned: boolean, onPin = vi.fn(), onEdit = vi.fn()) {
     render(
-      <I18nProvider locale="en">
-        <ul>
+      <ul>
           <FactItem
             entry={{ fact: { ...fact, pinned }, earlier: [] }}
             mode="view"
@@ -84,8 +82,7 @@ describe('UX-11 list rows', () => {
             onForget={vi.fn()}
             onPin={onPin}
           />
-        </ul>
-      </I18nProvider>,
+        </ul>,
     );
     return { onPin, onEdit };
   }

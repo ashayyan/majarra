@@ -31,7 +31,7 @@ beforeEach(() => {
   queue = new QueuedMessages(db, { now: clock });
   log = new RunEventLog(db, { now: clock });
   pushed = [];
-  threadId = threads.create({ title: 'توجيه' }).id;
+  threadId = threads.create({ title: 'Steering' }).id;
 });
 afterEach(() => db.close());
 

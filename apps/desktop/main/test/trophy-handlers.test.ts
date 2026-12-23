@@ -37,7 +37,7 @@ function finishJob(db: DatabaseSync, goal: string): void {
 describe('trophies.* (2026-12-17)', () => {
   it('lights a trophy from a real record, marks it seen once, and keeps partners empty', async () => {
     const { db, handlers } = setup();
-    finishJob(db, 'رتب البريد');
+    finishJob(db, 'Sort the mail');
     const state = await handlers['trophies.get']({});
     expect(state.trophies.find((t) => t.id === 'caravan_first_job')).toMatchObject({ earnedAt: NOW, seen: false });
     expect(state.partnerRewards).toEqual([]);
@@ -48,7 +48,7 @@ describe('trophies.* (2026-12-17)', () => {
   it('wears only what is owned; anything else is NOT_FOUND', async () => {
     const { db, handlers } = setup();
     await expect(handlers['trophies.equip']({ kind: 'badge', botId: BOT, item: 'badge_comet' })).rejects.toBeInstanceOf(NotFoundError);
-    finishJob(db, 'رتب البريد');
+    finishJob(db, 'Sort the mail');
     await handlers['trophies.get']({});
     expect(await handlers['trophies.equip']({ kind: 'badge', botId: BOT, item: 'badge_comet' })).toEqual({
       equipped: { theme: null, skins: {}, badges: { [BOT]: 'badge_comet' } },

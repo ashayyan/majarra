@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../src/App';
-import { I18nProvider, LocaleRoot } from '../src/i18n';
 import { createMockBridge, MOCK_FACT_CHECK, SAMPLE_BOTS, type MockBridgeOptions } from '../src/mockBridge';
 import { hasFigures } from '../src/askbar/figures';
 import { ASK_BAR_DRAFT_MAX, ASK_BAR_TEXT_MAX, type AskBarItem, type BridgeChannel, type JobView, type MajarraBridge } from '../src/bridge';
@@ -34,7 +33,6 @@ import {
 } from '../src/askbar/answer';
 import type { RunEvent } from '../src/chat/chatState';
 import en from '../src/i18n/en.json';
-import ar from '../src/i18n/ar.json';
 
 function bridgeWith(opts: MockBridgeOptions = {}, fail = false) {
   const mock = createMockBridge(opts);
@@ -79,12 +77,10 @@ describe('ask bar readers', () => {
 });
 
 describe('AskBar', () => {
-  const renderBar = (fail = false, locale: 'en' | 'ar' = 'en', opts: MockBridgeOptions = {}) => {
+  const renderBar = (fail = false, opts: MockBridgeOptions = {}) => {
     const b = bridgeWith(opts, fail);
     render(
-      <I18nProvider locale={locale}>
-        <AskBar bridge={b.bridge} />
-      </I18nProvider>,
+      <AskBar bridge={b.bridge} />,
     );
     return { ...b, user: userEvent.setup() };
   };
@@ -128,21 +124,19 @@ describe('AskBar', () => {
     expect(invoke).toHaveBeenCalledWith('askBar.close', {});
   });
 
-  it('speaks Arabic', () => {
-    renderBar(false, 'ar');
-    expect(screen.getByRole('textbox', { name: ar.askBarLabel })).toHaveAttribute('placeholder', ar.askBarPlaceholder);
+  it('names the box and shows its placeholder', () => {
+    renderBar(false);
+    expect(screen.getByRole('textbox', { name: en.askBarLabel })).toHaveAttribute('placeholder', en.askBarPlaceholder);
   });
 });
 
 const ITEM: AskBarItem = { exe: 'excel.exe', title: 'Budget.xlsx - Excel', kind: 'cell', name: 'B7', text: 'Total 12,400\nsecond line' };
 
 describe('the item the bar read (P12-F1)', () => {
-  const renderBar = (opts: MockBridgeOptions = {}, locale: 'en' | 'ar' = 'en', fail = false) => {
+  const renderBar = (opts: MockBridgeOptions = {}, fail = false) => {
     const b = bridgeWith(opts, fail);
     render(
-      <I18nProvider locale={locale}>
-        <AskBar bridge={b.bridge} />
-      </I18nProvider>,
+      <AskBar bridge={b.bridge} />,
     );
     return { ...b, user: userEvent.setup() };
   };
@@ -193,7 +187,7 @@ describe('the item the bar read (P12-F1)', () => {
   });
 
   it('keeps the chip when the draft did not go', async () => {
-    const { user } = renderBar({ askBarItem: ITEM, askBarPointApps: ['excel.exe'] }, 'en', true);
+    const { user } = renderBar({ askBarItem: ITEM, askBarPointApps: ['excel.exe'] }, true);
     await screen.findByRole('group', { name: en.askBarChipLabel });
     await user.type(screen.getByRole('textbox', { name: en.askBarLabel }), 'Check{Control>}{Enter}{/Control}');
     expect(await screen.findByRole('alert')).toHaveTextContent(en.askBarSendFailed);
@@ -209,11 +203,11 @@ describe('the item the bar read (P12-F1)', () => {
     await waitFor(() => expect(invoke.mock.calls.filter(([c]) => c === 'askBar.item')).toHaveLength(2));
   });
 
-  it('keeps Arabic text in its own direction inside the chip', async () => {
-    renderBar({ askBarItem: { ...ITEM, exe: 'notepad.exe', text: 'المجموع ١٢٤٠٠' }, askBarPointApps: ['notepad.exe'] }, 'ar');
-    const chip = await screen.findByRole('group', { name: ar.askBarChipLabel });
+  it("keeps the item's text in its own direction inside the chip", async () => {
+    renderBar({ askBarItem: { ...ITEM, exe: 'notepad.exe', text: 'المجموع ١٢٤٠٠' }, askBarPointApps: ['notepad.exe'] });
+    const chip = await screen.findByRole('group', { name: en.askBarChipLabel });
     expect(chip.querySelector('.ask-bar-chip-text')).toHaveAttribute('dir', 'auto');
-    expect(screen.getByRole('button', { name: 'أزل notepad من السؤال' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: en.askBarChipRemove.replace('{app}', 'notepad') })).toBeInTheDocument();
   });
 });
 
@@ -228,9 +222,7 @@ describe('answers in the bar (P12-B4)', () => {
     );
     const bridge: MajarraBridge = { ...mock, invoke: invoke as MajarraBridge['invoke'] };
     render(
-      <I18nProvider locale="en">
-        <AskBar bridge={bridge} />
-      </I18nProvider>,
+      <AskBar bridge={bridge} />,
     );
     return { bridge, mock, invoke, user: userEvent.setup() };
   };
@@ -297,25 +289,6 @@ describe('answers in the bar (P12-B4)', () => {
     });
     expect(screen.queryByRole('region', { name: en.askBarAnswerLabel })).not.toBeInTheDocument();
   });
-
-  it('every state line has Arabic copy', () => {
-    for (const key of [
-      'askBarStateThinking',
-      'askBarStateReading',
-      'askBarStateWorking',
-      'askBarStateApproval',
-      'askBarStateWriting',
-      'askBarStateDone',
-      'askBarStateStopped',
-      'askBarStateFailed',
-      'askBarOpenInMajarra',
-      'askBarAnswerLabel',
-      'askBarAskFailed',
-    ] as const) {
-      expect(ar[key]).toBeTruthy();
-      expect(ar[key]).not.toBe(en[key]);
-    }
-  });
 });
 
 describe('attaching files in the bar (P12-O3b)', () => {
@@ -329,9 +302,7 @@ describe('attaching files in the bar (P12-O3b)', () => {
     );
     const bridge: MajarraBridge = { ...mock, invoke: invoke as MajarraBridge['invoke'] };
     render(
-      <I18nProvider locale="en">
-        <AskBar bridge={bridge} />
-      </I18nProvider>,
+      <AskBar bridge={bridge} />,
     );
     return { mock, invoke, user: userEvent.setup() };
   };
@@ -400,9 +371,7 @@ describe('choosing who answers in the bar (P12-B4b)', () => {
     const invoke = vi.fn((channel: BridgeChannel, payload: unknown) => mock.invoke(channel, payload as never));
     const bridge: MajarraBridge = { ...mock, invoke: invoke as MajarraBridge['invoke'] };
     render(
-      <I18nProvider locale="en">
-        <AskBar bridge={bridge} />
-      </I18nProvider>,
+      <AskBar bridge={bridge} />,
     );
     return { mock, invoke, user: userEvent.setup() };
   };
@@ -427,13 +396,6 @@ describe('choosing who answers in the bar (P12-B4b)', () => {
     await screen.findByRole('textbox', { name: en.askBarLabel });
     await waitFor(() => expect(screen.queryByRole('combobox', { name: en.askBarBotLabel })).not.toBeInTheDocument());
   });
-
-  it('every new word has Arabic copy', () => {
-    for (const key of ['askBarBotLabel', 'askBarBotDefault'] as const) {
-      expect(ar[key]).toBeTruthy();
-      expect(ar[key]).not.toBe(en[key]);
-    }
-  });
 });
 
 describe('a job from the bar (P12-B5)', () => {
@@ -442,9 +404,7 @@ describe('a job from the bar (P12-B5)', () => {
     const invoke = vi.fn((channel: BridgeChannel, payload: unknown) => mock.invoke(channel, payload as never));
     const bridge: MajarraBridge = { ...mock, invoke: invoke as MajarraBridge['invoke'] };
     render(
-      <I18nProvider locale="en">
-        <AskBar bridge={bridge} />
-      </I18nProvider>,
+      <AskBar bridge={bridge} />,
     );
     return { mock, invoke, user: userEvent.setup() };
   };
@@ -482,13 +442,6 @@ describe('a job from the bar (P12-B5)', () => {
     const ev = { threadId: 't1', event: { runId: 'r1', seq: 0, type: 'text_delta', text: 'x' } as unknown as RunEvent };
     expect(applyAnswerEvent(a, ev)).toBe(a);
   });
-
-  it('every new word has Arabic copy', () => {
-    for (const key of ['askBarJobLabel', 'askBarStatePlanning', 'askBarStateBlocked'] as const) {
-      expect(ar[key]).toBeTruthy();
-      expect(ar[key]).not.toBe(en[key]);
-    }
-  });
 });
 
 describe('fact-check from the bar (P12-B6)', () => {
@@ -497,9 +450,7 @@ describe('fact-check from the bar (P12-B6)', () => {
     const invoke = vi.fn((channel: BridgeChannel, payload: unknown) => mock.invoke(channel, payload as never));
     const bridge: MajarraBridge = { ...mock, invoke: invoke as MajarraBridge['invoke'] };
     render(
-      <I18nProvider locale="en">
-        <AskBar bridge={bridge} />
-      </I18nProvider>,
+      <AskBar bridge={bridge} />,
     );
     return { mock, invoke, user: userEvent.setup() };
   };
@@ -544,13 +495,6 @@ describe('fact-check from the bar (P12-B6)', () => {
     expect(hasFigures('Rate 3.5')).toBe(true);
     expect(hasFigures('no numbers here')).toBe(false);
   });
-
-  it('every new word has Arabic copy', () => {
-    for (const key of ['askBarFactCheck', 'askBarFactCheckQuestion'] as const) {
-      expect(ar[key]).toBeTruthy();
-      expect(ar[key]).not.toBe(en[key]);
-    }
-  });
 });
 
 describe('approvals in the bar (P12-B5)', () => {
@@ -564,9 +508,7 @@ describe('approvals in the bar (P12-B5)', () => {
     );
     const bridge: MajarraBridge = { ...mock, invoke: invoke as MajarraBridge['invoke'] };
     render(
-      <I18nProvider locale="en">
-        <AskBar bridge={bridge} />
-      </I18nProvider>,
+      <AskBar bridge={bridge} />,
     );
     return { mock, invoke, user: userEvent.setup() };
   };
@@ -579,7 +521,7 @@ describe('approvals in the bar (P12-B5)', () => {
 
   it('shows the card the run stopped at, with Deny in focus and the state line waiting', async () => {
     const { card } = await waiting();
-    expect(within(card).getByText('shell')).toHaveAttribute('dir', 'ltr');
+    expect(within(card).getByText('shell')).toBeInTheDocument();
     expect(within(card).getByRole('region', { name: en.approvalCommand })).toHaveTextContent('dir');
     expect(within(card).getByRole('button', { name: en.approvalDeny })).toHaveFocus();
     expect(screen.getByRole('status')).toHaveTextContent(en.askBarStateApproval);
@@ -591,7 +533,7 @@ describe('approvals in the bar (P12-B5)', () => {
     expect(invoke).toHaveBeenCalledWith('approval.decide', { approvalId: 'ap-shell', decision: 'approve' });
     await waitFor(() => expect(card).toHaveAttribute('data-decision', 'approved'));
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(en.askBarStateDone));
-    expect(screen.getByRole('region', { name: en.askBarAnswerLabel })).toHaveTextContent('تم تنفيذ الأمر.');
+    expect(screen.getByRole('region', { name: en.askBarAnswerLabel })).toHaveTextContent('The command ran.');
     expect(screen.getByRole('textbox', { name: en.askBarLabel })).toHaveFocus();
   });
 
@@ -600,7 +542,7 @@ describe('approvals in the bar (P12-B5)', () => {
     await user.click(within(card).getByRole('button', { name: en.approvalDeny }));
     expect(invoke).toHaveBeenCalledWith('approval.decide', { approvalId: 'ap-shell', decision: 'deny' });
     await waitFor(() => expect(card).toHaveAttribute('data-decision', 'denied'));
-    await waitFor(() => expect(screen.getByRole('region', { name: en.askBarAnswerLabel })).toHaveTextContent('لم يُنفَّذ الأمر.'));
+    await waitFor(() => expect(screen.getByRole('region', { name: en.askBarAnswerLabel })).toHaveTextContent('The command did not run.'));
   });
 
   it('gives the card back when the choice did not go through', async () => {
@@ -711,11 +653,9 @@ describe('the bar’s answer, event by event (P12-B4)', () => {
 
 describe('the draft in Majarra’s window', () => {
   it('shows the chat the bar started when asked to', async () => {
-    const { bridge, mock } = bridgeWith({ onboarding: { done: true, step: 'message' }, locale: 'en', reply: ['Twelve thousand.'] });
+    const { bridge, mock } = bridgeWith({ onboarding: { done: true, step: 'message' }, reply: ['Twelve thousand.'] });
     render(
-      <LocaleRoot initialLocale="en" bridge={bridge}>
-        <App bridge={bridge} />
-      </LocaleRoot>,
+      <App bridge={bridge} />,
     );
     await screen.findByRole('navigation', { name: 'Galaxy' });
     const started = (await mock.invoke('askBar.ask', { text: 'What is the total?' })) as { data: { threadId: string } };
@@ -726,11 +666,9 @@ describe('the draft in Majarra’s window', () => {
   });
 
   it('opens a new chat with the text in the composer and sends nothing', async () => {
-    const { bridge, mock, invoke } = bridgeWith({ onboarding: { done: true, step: 'message' }, locale: 'en' });
+    const { bridge, mock, invoke } = bridgeWith({ onboarding: { done: true, step: 'message' } });
     render(
-      <LocaleRoot initialLocale="en" bridge={bridge}>
-        <App bridge={bridge} />
-      </LocaleRoot>,
+      <App bridge={bridge} />,
     );
     await screen.findByRole('navigation', { name: 'Galaxy' });
     act(() => mock.emitAskBarDraft({ text: 'Summarise my unread mail' }));
@@ -742,12 +680,10 @@ describe('the draft in Majarra’s window', () => {
 });
 
 describe('Ask bar settings', () => {
-  const renderSection = (opts: MockBridgeOptions = {}, locale: 'en' | 'ar' = 'en') => {
+  const renderSection = (opts: MockBridgeOptions = {}) => {
     const b = bridgeWith(opts);
     render(
-      <I18nProvider locale={locale}>
-        <AskBarSection bridge={b.bridge} />
-      </I18nProvider>,
+      <AskBarSection bridge={b.bridge} />,
     );
     return { ...b, user: userEvent.setup() };
   };
@@ -820,20 +756,18 @@ describe('Ask bar settings', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(en.askBarChordInvalid);
   });
 
-  it('speaks Arabic and keeps the keys left to right', async () => {
-    renderSection({}, 'ar');
-    expect(await screen.findByRole('switch', { name: ar.askBarEnabled })).toBeChecked();
+  it('shows the switch and keeps the keys left to right', async () => {
+    renderSection({});
+    expect(await screen.findByRole('switch', { name: en.askBarEnabled })).toBeChecked();
     expect(document.querySelector('bdi[dir="ltr"]')).toHaveTextContent('Ctrl+Alt+Space');
   });
 });
 
 describe('Ask bar pointing settings (P12-F1)', () => {
-  const renderSection = (opts: MockBridgeOptions = {}, locale: 'en' | 'ar' = 'en') => {
+  const renderSection = (opts: MockBridgeOptions = {}) => {
     const b = bridgeWith(opts);
     render(
-      <I18nProvider locale={locale}>
-        <AskBarSection bridge={b.bridge} />
-      </I18nProvider>,
+      <AskBarSection bridge={b.bridge} />,
     );
     return { ...b, user: userEvent.setup() };
   };
@@ -870,14 +804,14 @@ describe('Ask bar pointing settings (P12-F1)', () => {
     expect(await screen.findByRole('status')).toHaveTextContent(en.askBarSaved);
   });
 
-  it('splits apps on lines and commas, Arabic ones too', () => {
-    expect(splitPointApps(' a.exe \n\nb.exe, c.exe،d.exe')).toEqual(['a.exe', 'b.exe', 'c.exe', 'd.exe']);
+  it('splits apps on lines and commas', () => {
+    expect(splitPointApps(' a.exe \n\nb.exe, c.exe,d.exe')).toEqual(['a.exe', 'b.exe', 'c.exe', 'd.exe']);
   });
 
-  it('speaks Arabic', async () => {
-    renderSection({ askBarPointApps: ['notepad.exe'] }, 'ar');
-    expect(await screen.findByRole('switch', { name: ar.askBarPointEnabled })).toBeChecked();
-    expect(screen.getByRole('textbox', { name: ar.askBarPointAppsLabel })).toHaveAttribute('dir', 'ltr');
+  it('shows the pointing switch and the app box', async () => {
+    renderSection({ askBarPointApps: ['notepad.exe'] });
+    expect(await screen.findByRole('switch', { name: en.askBarPointEnabled })).toBeChecked();
+    expect(screen.getByRole('textbox', { name: en.askBarPointAppsLabel })).toHaveValue('notepad.exe');
   });
 });
 
@@ -890,9 +824,7 @@ describe('Ask bar settings without the ask bar', () => {
         channel === 'askBar.get' ? { ok: false, error: { code: 'NOT_IMPLEMENTED', message: 'x' } } : mock.invoke(channel, payload as never)) as MajarraBridge['invoke'],
     };
     const { container } = render(
-      <I18nProvider locale="en">
-        <AskBarSection bridge={bridge} />
-      </I18nProvider>,
+      <AskBarSection bridge={bridge} />,
     );
     await waitFor(() => expect(container).toBeEmptyDOMElement());
   });
@@ -906,9 +838,7 @@ describe('Ask bar settings without the ask bar', () => {
         channel === 'askBar.get' && ++calls === 1 ? { ok: false, error: { code: 'INTERNAL', message: 'x' } } : mock.invoke(channel, payload as never)) as MajarraBridge['invoke'],
     };
     render(
-      <I18nProvider locale="en">
-        <AskBarSection bridge={bridge} />
-      </I18nProvider>,
+      <AskBarSection bridge={bridge} />,
     );
     expect(await screen.findByText(en.askBarSettingsLoadFailed)).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole('button', { name: en.connRetry }));
@@ -919,7 +849,7 @@ describe('Ask bar settings without the ask bar', () => {
 // run-error-messages: a run the bar started that fails says why in the chat's own words (an
 // expired sign-in asks to sign in again), never a bare "failed" or the engine's text.
 describe('a failed answer in the bar says why (run-error-messages)', () => {
-  const renderBar = (locale: 'en' | 'ar') => {
+  const renderBar = () => {
     // The scripted reply is far off: the test sends the run's end itself.
     const mock = createMockBridge({ reply: ['late'], stepMs: 60_000 });
     const runs: string[] = [];
@@ -930,34 +860,29 @@ describe('a failed answer in the bar says why (run-error-messages)', () => {
     });
     const bridge: MajarraBridge = { ...mock, invoke: invoke as MajarraBridge['invoke'] };
     render(
-      <I18nProvider locale={locale}>
-        <AskBar bridge={bridge} />
-      </I18nProvider>,
+      <AskBar bridge={bridge} />,
     );
     return { mock, runs, user: userEvent.setup() };
   };
 
-  for (const locale of ['en', 'ar'] as const) {
-    it(`an expired sign-in shows the "sign in again" message, in ${locale}`, async () => {
-      const s = locale === 'en' ? en : ar;
-      const { mock, runs, user } = renderBar(locale);
-      await user.type(screen.getByRole('textbox', { name: s.askBarLabel }), 'Hello{Enter}');
-      await screen.findByRole('region', { name: s.askBarAnswerLabel });
-      const threadId = mock.askBarAsks()[0]?.threadId ?? '';
-      act(() => {
-        mock.emit({
-          threadId,
-          event: { type: 'error', runId: runs[0] ?? '', seq: 0, code: 'AUTH_REQUIRED', message: 'OAuth token has expired. Please run /login', retryable: false },
-        });
+  it('an expired sign-in shows the "sign in again" message', async () => {
+    const { mock, runs, user } = renderBar();
+    await user.type(screen.getByRole('textbox', { name: en.askBarLabel }), 'Hello{Enter}');
+    await screen.findByRole('region', { name: en.askBarAnswerLabel });
+    const threadId = mock.askBarAsks()[0]?.threadId ?? '';
+    act(() => {
+      mock.emit({
+        threadId,
+        event: { type: 'error', runId: runs[0] ?? '', seq: 0, code: 'AUTH_REQUIRED', message: 'OAuth token has expired. Please run /login', retryable: false },
       });
-      const state = screen.getByRole('status');
-      expect(state).toHaveTextContent(s.runErrAuth);
-      expect(state).not.toHaveTextContent(s.askBarStateFailed);
-      expect(document.body).not.toHaveTextContent('OAuth');
-      // The way to sign in again stays one press away: the chat in Majarra's window.
-      expect(screen.getByRole('button', { name: s.askBarOpenInMajarra })).toBeInTheDocument();
     });
-  }
+    const state = screen.getByRole('status');
+    expect(state).toHaveTextContent(en.runErrAuth);
+    expect(state).not.toHaveTextContent(en.askBarStateFailed);
+    expect(document.body).not.toHaveTextContent('OAuth');
+    // The way to sign in again stays one press away: the chat in Majarra's window.
+    expect(screen.getByRole('button', { name: en.askBarOpenInMajarra })).toBeInTheDocument();
+  });
 
   it('keeps the code of the error in the answer, and the plain failed line for a job', () => {
     const run = startAnswer('t', 'r');

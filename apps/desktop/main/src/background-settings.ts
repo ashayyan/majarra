@@ -6,7 +6,7 @@ import {
   type BackgroundSettingsView,
   type LoginItemKind,
 } from '@majarra/shared';
-import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './locale.js';
+import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './settings-file.js';
 
 export interface BackgroundSettingsStore {
   get(): BackgroundSettingsView;
@@ -18,7 +18,7 @@ const SETTINGS_KEY = 'background';
 
 /**
  * P5-B6: keep working when the window is closed, and start with the computer, in
- * `dataDir/settings.json` next to the UI language. Both off by default (a new profile, or a missing
+ * `dataDir/settings.json`. Both off by default (a new profile, or a missing
  * or broken file). Starting with the computer needs keep working (a hidden window with no tray icon
  * could not be reached) and a platform that can add a startup entry (`loginItem` not 'none').
  */

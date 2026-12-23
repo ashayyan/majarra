@@ -47,7 +47,7 @@ import type {
   SecretListResponse,
   SecretPutResponse,
 } from './secret.js';
-import type { BackgroundSettingsView, BotToBotSetting, LocaleResponse, NotificationSettings, OnboardingState, TokenSavings } from './settings.js';
+import type { BackgroundSettingsView, BotToBotSetting, NotificationSettings, OnboardingState, TokenSavings } from './settings.js';
 import type { AutoReviewSetting, YesRules } from './yes-rules.js';
 import type { AddAskRuleResponse, AllowRulesResponse, AlwaysOfferResponse, RemoveAllowRuleResponse } from './always-allow.js';
 import type { PrivateCheckResponse } from './public-check.js';
@@ -221,8 +221,6 @@ export interface IpcResponses extends ModelTeamResponses, MachineResponses {
   'thread.setModel': ThreadSummary;
   'thread.setMode': ThreadSummary;
   'approval.decide': ApprovalDecideResponse;
-  'settings.getLocale': LocaleResponse;
-  'settings.setLocale': LocaleResponse;
   'settings.getYesRules': YesRules;
   'settings.setYesRules': YesRules;
   'settings.getAutoReview': AutoReviewSetting;

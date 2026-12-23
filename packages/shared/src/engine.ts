@@ -128,7 +128,7 @@ export const resultEventSchema = z
   })
   .refine((e) => e.stop === undefined || e.status === 'cancelled', { message: 'Only a cancelled run is stopped', path: ['stop'] });
 
-/** Terminal: the run failed. `message` is for logs; the UI maps `code` to Arabic copy. */
+/** Terminal: the run failed. `message` is for logs; the UI maps `code` to its own words. */
 export const errorEventSchema = z.strictObject({
   ...envelope,
   type: z.literal('error'),

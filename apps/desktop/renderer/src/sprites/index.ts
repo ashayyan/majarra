@@ -7,7 +7,7 @@ export { Orbit, type OrbitProps } from './Orbit';
 export { PLANET_COLORS, type PlanetColor } from './art';
 export { ReducedMotionProvider, useReducedMotion, motionStyle } from './motion';
 export { Constellation, type ConstellationProps } from './Constellation';
-export { Moon, SunGlyph } from './Glyphs';
+export { Moon } from './Glyphs';
 export { PixelIcon, type IconName } from './Icons';
 export { Dunes } from './Dunes';
 // Trophies and the season pass (2026-12-17).

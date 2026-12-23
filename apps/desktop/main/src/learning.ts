@@ -1,7 +1,7 @@
 import path from 'node:path';
 import type { LearnProposal, LearnReview } from '@majarra/core';
 import { DEFAULT_LEARN_SETTINGS, LEARN_KEEP_PROBLEMS, type LearnKeepResponse, type LearnProposalView, type LearnState } from '@majarra/shared';
-import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './locale.js';
+import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './settings-file.js';
 
 /**
  * P8-B2: the learning loop's switch and its proposals, as the renderer sees them. The review

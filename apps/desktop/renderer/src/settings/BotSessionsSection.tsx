@@ -118,7 +118,7 @@ export function BotSessionsSection({ bridge }: { bridge: MajarraBridge }) {
         <ul id={listId} className="bot-sessions-list" aria-label={t('botSessListLabel')}>
           {sites.map((s) => (
             <li key={s.site} className="bot-sessions-row">
-              <span dir="ltr" className="bot-sessions-site">
+              <span className="bot-sessions-site">
                 {s.site}
               </span>
               <button

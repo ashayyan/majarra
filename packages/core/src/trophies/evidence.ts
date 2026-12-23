@@ -24,13 +24,6 @@ export const CLEAN_MONTH_DAYS = 30;
 /** ...and at least this many on-time runs in it, so a month of silence is not a clean month. */
 export const CLEAN_MONTH_RUNS = 4;
 
-/** Arabic letters' share of all letters, 0 to 1. */
-export function arabicShare(text: string): number {
-  const letters = [...text].filter((c) => /\p{L}/u.test(c));
-  if (letters.length === 0) return 0;
-  return letters.filter((c) => /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/.test(c)).length / letters.length;
-}
-
 /** The tool a skill is loaded with, whatever server prefix the engine gave it. */
 const SKILL_USE = `substr(tool, -11) = 'skills__use'`;
 
@@ -69,14 +62,6 @@ export class Evidence {
       w.from,
       w.to,
     );
-  }
-
-  /** Jobs finished whose goal was written mostly in Arabic. */
-  jobsInArabic(w: Window): number {
-    const rows = this.#db
-      .prepare(`SELECT goal FROM goal_job WHERE status = 'done' AND updated_at >= ? AND updated_at < ?`)
-      .all(w.from, w.to) as Array<{ goal: string }>;
-    return rows.filter((r) => arabicShare(r.goal) >= 0.5).length;
   }
 
   jobStepsDone(w: Window): number {

@@ -32,7 +32,6 @@ export function TodayKpi({ today, onOpen, open = false }: { today: TodayUsage; o
       {/* P3-B11: a total with estimates in it is marked, never shown as the exact bill. */}
       <data
         className="kpi-cost"
-        dir="ltr"
         value={String(today.costUsd)}
         title={today.costEstimated ? t('usageTodayEstimated') : undefined}
         data-cost-estimated={today.costEstimated ? 'true' : undefined}

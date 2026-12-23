@@ -91,9 +91,9 @@ describe('PDF printing in a locked-down hidden window', () => {
     const s = fakeSession();
     const seen = { destroyed: 0, prevented: 0 } as { options?: Record<string, unknown>; html?: string; url?: string; destroyed: number; denied?: boolean; prevented: number };
     const print = createPdfPrinter({ session: s as unknown as PrintSession, newWindow: fakeWindow({}, seen, s), tempDir: temp });
-    const bytes = await print('<!doctype html><p>مرحبا</p>');
+    const bytes = await print('<!doctype html><p>Grüße</p>');
     expect(new TextDecoder().decode(bytes)).toBe('%PDF-1.4 fake');
-    expect(seen.html).toBe('<!doctype html><p>مرحبا</p>');
+    expect(seen.html).toBe('<!doctype html><p>Grüße</p>');
     expect(seen.url?.startsWith('file:')).toBe(true);
     expect(seen.options).toMatchObject({
       show: false,

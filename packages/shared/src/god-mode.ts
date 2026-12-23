@@ -13,8 +13,8 @@ import { z } from 'zod';
  * number, never reading the engines' own token files, and no trades or crypto.
  */
 
-/** The phrase the person types to turn it on, in either language (the screen shows the one for its language). */
-export const GOD_MODE_PHRASES = Object.freeze({ en: 'I take the risk', ar: 'أتحمل المخاطرة' } as const);
+/** The phrase the person types to turn it on; the screen shows it. */
+export const GOD_MODE_PHRASE = 'I take the risk';
 
 /** How long it may stay on, in minutes; the screen offers these. 60 is the default. */
 export const GOD_MODE_WINDOWS = Object.freeze([15, 60, 240] as const);
@@ -33,19 +33,14 @@ export const GOD_MODE_PHRASE_MAX = 100;
 const fold = (s: string): string =>
   s
     .normalize('NFKC')
-    // Arabic: drop tatweel and short vowels, one form of alef, ta marbuta as ha.
-    .replace(/\p{Mn}|\u0640/gu, '')
-    .replace(/[\u0622\u0623\u0625]/g, '\u0627')
-    .replace(/\u0629/g, '\u0647')
     .toLowerCase()
-    .replace(/[\s.!،,]+/g, ' ')
+    .replace(/[\s.!,]+/g, ' ')
     .trim();
 
-/** True when the typed text is the phrase in English or Arabic (case, spaces and end marks aside). */
+/** True when the typed text is the phrase (case, spaces and end marks aside). */
 export function godPhraseMatches(typed: unknown): boolean {
   if (typeof typed !== 'string' || typed.length > GOD_MODE_PHRASE_MAX) return false;
-  const t = fold(typed);
-  return t === fold(GOD_MODE_PHRASES.en) || t === fold(GOD_MODE_PHRASES.ar);
+  return fold(typed) === fold(GOD_MODE_PHRASE);
 }
 
 export const godModeScopeSchema = z.discriminatedUnion('kind', [

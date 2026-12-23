@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { I18nProvider } from '../src/i18n';
 import { readThreadUpdated, type ThreadSummary } from '../src/bridge';
 import { ChatView } from '../src/chat/ChatView';
 import { createMockBridge, SAMPLE_THREADS } from '../src/mockBridge';
@@ -14,7 +13,7 @@ const OTHER = SAMPLE_THREADS[1] as ThreadSummary;
 
 describe('readThreadUpdated', () => {
   it('accepts { threadId, title } and drops anything else', () => {
-    expect(readThreadUpdated({ threadId: THREAD.id, title: 'خطة' })).toEqual({ threadId: THREAD.id, title: 'خطة' });
+    expect(readThreadUpdated({ threadId: THREAD.id, title: 'Plan' })).toEqual({ threadId: THREAD.id, title: 'Plan' });
     expect(readThreadUpdated({ threadId: THREAD.id, title: '' })).toBeNull();
     expect(readThreadUpdated({ threadId: '', title: 'x' })).toBeNull();
     expect(readThreadUpdated({ threadId: THREAD.id })).toBeNull();
@@ -28,11 +27,9 @@ describe('thread titles follow thread.updated', () => {
     const bridge = createMockBridge({ threads: SAMPLE_THREADS });
     const loads: (readonly ThreadSummary[])[] = [];
     render(
-      <I18nProvider locale="ar">
-        <ThreadList bridge={bridge} onLoaded={(threads) => loads.push(threads)} />
-      </I18nProvider>,
+      <ThreadList bridge={bridge} onLoaded={(threads) => loads.push(threads)} />,
     );
-    const list = await screen.findByRole('list', { name: 'المحادثات' });
+    const list = await screen.findByRole('list', { name: 'Conversations' });
     // The list can paint before its listener is in; a push before that is not this test's case.
     await waitFor(() => expect(bridge.titleListenerCount()).toBe(1));
     act(() => bridge.renameThread(OTHER.id, 'Windows CI fix'));
@@ -44,25 +41,21 @@ describe('thread titles follow thread.updated', () => {
   it('ignores a malformed push or one for a thread the rail does not have', async () => {
     const bridge = createMockBridge({ threads: SAMPLE_THREADS });
     render(
-      <I18nProvider locale="ar">
-        <ThreadList bridge={bridge} />
-      </I18nProvider>,
+      <ThreadList bridge={bridge} />,
     );
-    const list = await screen.findByRole('list', { name: 'المحادثات' });
+    const list = await screen.findByRole('list', { name: 'Conversations' });
     act(() => bridge.emitThreadUpdated({ threadId: OTHER.id, title: '' }));
-    act(() => bridge.emitThreadUpdated({ threadId: crypto.randomUUID(), title: 'غريب' }));
+    act(() => bridge.emitThreadUpdated({ threadId: crypto.randomUUID(), title: 'stranger' }));
     expect(within(list).getByText(OTHER.title)).toBeInTheDocument();
-    expect(within(list).queryByText('غريب')).not.toBeInTheDocument();
+    expect(within(list).queryByText('stranger')).not.toBeInTheDocument();
   });
 
   it('stops listening when the rail closes', async () => {
     const bridge = createMockBridge({ threads: SAMPLE_THREADS });
     const { unmount } = render(
-      <I18nProvider locale="ar">
-        <ThreadList bridge={bridge} />
-      </I18nProvider>,
+      <ThreadList bridge={bridge} />,
     );
-    await screen.findByRole('list', { name: 'المحادثات' });
+    await screen.findByRole('list', { name: 'Conversations' });
     expect(bridge.titleListenerCount()).toBe(1);
     unmount();
     expect(bridge.titleListenerCount()).toBe(0);
@@ -72,7 +65,7 @@ describe('thread titles follow thread.updated', () => {
     const bridge = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' });
     render(<ChatView bridge={bridge} threadId={THREAD.id} title={THREAD.title} />);
     const heading = screen.getByRole('heading', { level: 2 });
-    await waitFor(() => expect(screen.getByRole('status')).not.toHaveTextContent('نجيب'));
+    await waitFor(() => expect(screen.getByRole('status')).not.toHaveTextContent('Loading'));
     act(() => bridge.renameThread(OTHER.id, 'Another'));
     expect(heading).toHaveTextContent(THREAD.title);
     act(() => bridge.renameThread(THREAD.id, 'Launch plan v1'));
@@ -83,11 +76,11 @@ describe('thread titles follow thread.updated', () => {
     const bridge = createMockBridge({ threads: [], reply: 'manual' });
     render(<ChatView bridge={bridge} threadId={null} />);
     const user = userEvent.setup();
-    await user.click(screen.getByRole('textbox', { name: 'رسالتك' }));
-    await user.keyboard('خطة الإطلاق؟{Enter}');
+    await user.click(screen.getByRole('textbox', { name: 'Your message' }));
+    await user.keyboard('Launch plan?{Enter}');
     await waitFor(() => expect(bridge.sent).toHaveLength(1));
     const id = bridge.sent[0]?.threadId as string;
-    act(() => bridge.renameThread(id, 'خطة الإطلاق'));
-    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('خطة الإطلاق');
+    act(() => bridge.renameThread(id, 'Launch plan'));
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Launch plan');
   });
 });

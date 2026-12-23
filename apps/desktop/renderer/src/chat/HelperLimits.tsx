@@ -73,7 +73,6 @@ export function HelperLimits({ bridge, threadId, onClose }: { bridge: MajarraBri
           className="chat-helpers-input"
           type="number"
           inputMode="numeric"
-          dir="ltr"
           min={1}
           max={HELPERS_PER_TASK_MAX}
           step={1}
@@ -88,7 +87,6 @@ export function HelperLimits({ bridge, threadId, onClose }: { bridge: MajarraBri
           className="chat-helpers-input"
           type="number"
           inputMode="numeric"
-          dir="ltr"
           min={1}
           max={HELPERS_PARALLEL_MAX}
           step={1}

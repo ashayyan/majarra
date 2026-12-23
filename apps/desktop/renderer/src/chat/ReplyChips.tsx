@@ -1,6 +1,6 @@
 import { engineName } from '../bots/engineNames';
 import { fillTemplate } from '../galaxy/model';
-import { useLocale, useT, type MessageKey } from '../i18n';
+import { useT, type MessageKey } from '../i18n';
 import { formatRunTime } from '../usage/format';
 import { PixelIcon } from '../sprites';
 import type { FallbackReason, ReplyMeta } from './chatState';
@@ -16,23 +16,19 @@ const FALLBACK_TEXT: Readonly<Record<FallbackReason, MessageKey>> = {
   PLAN_FULL: 'replyFallbackLimit',
 };
 
-/** The product name is Latin inside Arabic text: isolated so it keeps its own direction. */
-const isolated = (id: string): string => `\u2068${engineName(id)}\u2069`;
-
 /** P3-B7: says a backup wrote the reply, and why, so a switch never goes unseen. */
 function FallbackNote({ meta }: { meta: ReplyMeta }) {
   const t = useT();
-  const locale = useLocale();
   const by = meta.answeredBy;
   if (!by) return null;
-  const engine = isolated(by.engine);
+  const engine = engineName(by.engine);
   // P3-B12: the bot's own plan was out of room: which plan, and until when if its tool said.
   if (by.reason === 'PLAN_FULL' && by.from !== undefined) {
-    const from = isolated(by.from);
+    const from = engineName(by.from);
     const text =
       by.until === undefined
         ? fillTemplate(t('replyFallbackPlanFull'), { engine, from })
-        : fillTemplate(t('replyFallbackPlanFullUntil'), { engine, from, time: formatRunTime(new Date(by.until).toISOString(), locale) });
+        : fillTemplate(t('replyFallbackPlanFullUntil'), { engine, from, time: formatRunTime(new Date(by.until).toISOString()) });
     return <p className="reply-fallback">{text}</p>;
   }
   return <p className="reply-fallback">{fillTemplate(t(FALLBACK_TEXT[by.reason]), { engine })}</p>;
@@ -41,8 +37,7 @@ function FallbackNote({ meta }: { meta: ReplyMeta }) {
 /** Tokens, cost and reply time under a finished reply (UX-3). Nothing when nothing was measured. */
 export function ReplyChips({ meta }: { meta: ReplyMeta }) {
   const t = useT();
-  const locale = useLocale();
-  const chips = replyChips(meta, locale);
+  const chips = replyChips(meta);
   if (chips.length === 0) return <FallbackNote meta={meta} />;
   return (
     <>

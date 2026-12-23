@@ -302,7 +302,7 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
                             <span className="connection-name">
                               <bdi>{c.name}</bdi>
                             </span>
-                            <span className="connection-url" dir="ltr">
+                            <span className="connection-url">
                               {c.serverUrl}
                             </span>
                           </div>
@@ -384,7 +384,6 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
                       id={ids.url}
                       className="connections-input"
                       type="url"
-                      dir="ltr"
                       inputMode="url"
                       autoComplete="off"
                       spellCheck={false}

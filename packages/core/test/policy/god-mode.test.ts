@@ -40,7 +40,7 @@ describe('turning God mode on', () => {
     expect(() => on({ phrase: 'yes' })).toThrow(GodModePhraseError);
     expect(god.state().sessions).toEqual([]);
     on({ phrase: '  i take the RISK. ' });
-    on({ phrase: 'أتحمل المخاطرة' });
+    on({ phrase: 'I TAKE THE RISK' });
     expect(god.state().sessions).toHaveLength(1);
   });
 

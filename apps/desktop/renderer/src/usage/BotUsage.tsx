@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type SyntheticEvent } from 'react';
 import { onUsageUpdated, type MajarraBridge } from '../bridge';
 import { budgetUse, BUDGET_CELLS, fillTemplate, formatTokens, formatUsd } from '../galaxy/model';
-import { useLocale, useT } from '../i18n';
+import { useT } from '../i18n';
 import { fetchThreadUsage, USAGE_BOT_DAYS, type UsageBotRowView, type UsageThreadView, type UsageWeekView } from './api';
 import { botShares, cacheShareOf, formatCount, formatDayCost, formatDayLong, formatShare, markEstimate, periodWord, weekChange } from './format';
 import { useDayCalendar } from './calendar';
@@ -15,10 +15,9 @@ import { useBotUsage } from './useBotUsage';
  */
 export function BotUsage({ bridge, days = USAGE_BOT_DAYS }: { bridge: MajarraBridge; days?: number }) {
   const t = useT();
-  const locale = useLocale();
   const titleId = useId();
   const { state, reload } = useBotUsage(bridge, days);
-  const period = periodWord(days, locale);
+  const period = periodWord(days);
   return (
     <section className="usage-bots" aria-labelledby={titleId}>
       <h3 id={titleId} className="usage-h3">
@@ -47,7 +46,6 @@ export function BotUsage({ bridge, days = USAGE_BOT_DAYS }: { bridge: MajarraBri
 
 function WeekMeter({ week }: { week: UsageWeekView }) {
   const t = useT();
-  const locale = useLocale();
   const calendar = useDayCalendar();
   const labelId = useId();
   const change = weekChange(week.costUsd, week.previousCostUsd);
@@ -67,14 +65,14 @@ function WeekMeter({ week }: { week: UsageWeekView }) {
         {t('usageWeekTitle')}
       </span>
       <p className="usage-week-range sand small">
-        {fillTemplate(t('usageWeekRange'), { from: formatDayLong(week.from, locale, calendar), to: formatDayLong(week.to, locale, calendar) })}
+        {fillTemplate(t('usageWeekRange'), { from: formatDayLong(week.from, calendar), to: formatDayLong(week.to, calendar) })}
       </p>
       <div className="usage-week-figures">
-        <data className="num-pixel num-pixel--secondary" dir="ltr" value={String(week.costUsd)}>
+        <data className="num-pixel num-pixel--secondary" value={String(week.costUsd)}>
           {markEstimate(formatUsd(week.costUsd), week.costEstimated)}
         </data>
         <span className="sand small">
-          {fillTemplate(t('usageWeekTokens'), { tokens: formatTokens(week.tokens), runs: formatCount(week.runs, locale) })}
+          {fillTemplate(t('usageWeekTokens'), { tokens: formatTokens(week.tokens), runs: formatCount(week.runs) })}
         </span>
       </div>
       <p className="usage-week-compare small">{compared}</p>
@@ -103,7 +101,7 @@ function WeekMeter({ week }: { week: UsageWeekView }) {
       )}
       {week.uncostedRuns > 0 && (
         <p className="sand small" data-uncosted={week.uncostedRuns}>
-          {fillTemplate(t('usageWeekUncosted'), { n: formatCount(week.uncostedRuns, locale) })}
+          {fillTemplate(t('usageWeekUncosted'), { n: formatCount(week.uncostedRuns) })}
         </p>
       )}
     </div>
@@ -112,7 +110,6 @@ function WeekMeter({ week }: { week: UsageWeekView }) {
 
 function BotTable({ bots, period }: { bots: readonly UsageBotRowView[]; period: string }) {
   const t = useT();
-  const locale = useLocale();
   if (bots.length === 0) {
     return <p className="sand small">{fillTemplate(t('usageBotsEmpty'), { period })}</p>;
   }
@@ -146,17 +143,17 @@ function BotTable({ bots, period }: { bots: readonly UsageBotRowView[]; period: 
                 <th scope="row">
                   <bdi>{name}</bdi>
                 </th>
-                <td className="num" dir="ltr">
-                  {formatCount(b.runs, locale)}
+                <td className="num">
+                  {formatCount(b.runs)}
                 </td>
-                <td className="num" dir="ltr">
-                  {formatCount(b.tokens, locale)}
+                <td className="num">
+                  {formatCount(b.tokens)}
                 </td>
-                <td className="num" dir="ltr">
+                <td className="num">
                   {markEstimate(formatDayCost(b.costUsd), b.costEstimated)}
                   {b.uncostedRuns > 0 && (
                     <span className="usage-bots-uncosted sand small">
-                      {fillTemplate(t('usageBotsUncosted'), { n: formatCount(b.uncostedRuns, locale) })}
+                      {fillTemplate(t('usageBotsUncosted'), { n: formatCount(b.uncostedRuns) })}
                     </span>
                   )}
                   {/* Tidy-up: the share sits under the cost, so the table has five columns and fits a narrow window. */}
@@ -186,7 +183,7 @@ function CacheCell({ share }: { share: number | null }) {
           <span className="sr-only">{t('usageNotReported')}</span>
         </>
       ) : (
-        <span dir="ltr">{formatShare(share)}</span>
+        <span>{formatShare(share)}</span>
       )}
     </td>
   );
@@ -200,7 +197,6 @@ type ThreadCacheState = { status: 'idle' } | { status: 'loading' } | { status: '
  */
 function ThreadCache({ bridge, days, period }: { bridge: MajarraBridge; days: number; period: string }) {
   const t = useT();
-  const locale = useLocale();
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<ThreadCacheState>({ status: 'idle' });
   const latest = useRef(0);
@@ -279,11 +275,11 @@ function ThreadCache({ bridge, days, period }: { bridge: MajarraBridge; days: nu
                             <bdi>{row.title}</bdi>
                           </span>
                         </th>
-                        <td className="num" dir="ltr">
-                          {formatCount(row.runs, locale)}
+                        <td className="num">
+                          {formatCount(row.runs)}
                         </td>
-                        <td className="num" dir="ltr">
-                          {formatCount(row.tokens, locale)}
+                        <td className="num">
+                          {formatCount(row.tokens)}
                         </td>
                         <CacheCell share={row.cacheShare} />
                       </tr>

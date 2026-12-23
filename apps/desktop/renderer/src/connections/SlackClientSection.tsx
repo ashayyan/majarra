@@ -142,7 +142,7 @@ export function SlackClientSection({
           <li>{t('slackMcpStepRedirect')}</li>
           <li>
             {t('slackMcpStepScopes')}{' '}
-            <span dir="ltr" data-slack-mcp="scopes">
+            <span data-slack-mcp="scopes">
               {SCOPES_TEXT}
             </span>
           </li>
@@ -154,7 +154,7 @@ export function SlackClientSection({
         <p className="field-label" id={ids.redirect}>
           {t('slackMcpRedirectLabel')}
         </p>
-        <code dir="ltr" aria-labelledby={ids.redirect} data-slack-mcp="redirect">
+        <code aria-labelledby={ids.redirect} data-slack-mcp="redirect">
           {SLACK_REDIRECT_URI}
         </code>
       </div>
@@ -175,7 +175,6 @@ export function SlackClientSection({
           <input
             id={ids.clientId}
             className="connections-input"
-            dir="ltr"
             autoComplete="off"
             spellCheck={false}
             maxLength={SLACK_CLIENT_ID_MAX + 10}

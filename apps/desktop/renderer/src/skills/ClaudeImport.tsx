@@ -129,7 +129,7 @@ export function ClaudeImport({ bridge, botId, onDone }: ClaudeImportProps) {
                     onChange={() => setSkills((prev) => flip(prev, s.name))}
                   />
                   <span>
-                    <strong dir="ltr">{s.name}</strong>
+                    <strong>{s.name}</strong>
                     <span dir="auto" className="muted small">
                       {' '}
                       {s.description}

@@ -43,7 +43,7 @@ export function buildWindowOptions(preloadPath: string): BrowserWindowConstructo
     minWidth: 360,
     minHeight: 480,
     show: false,
-    title: 'مجرة',
+    title: 'Majarra',
     autoHideMenuBar: true,
     webPreferences: lockedWebPreferences(preloadPath),
   };
@@ -69,7 +69,7 @@ export function buildAskBarWindowOptions(preloadPath: string): BrowserWindowCons
     minimizable: false,
     maximizable: false,
     fullscreenable: false,
-    title: 'مجرة',
+    title: 'Majarra',
     autoHideMenuBar: true,
     webPreferences: lockedWebPreferences(preloadPath),
   };

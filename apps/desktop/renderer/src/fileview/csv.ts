@@ -3,6 +3,8 @@
  * the separator, quotes ("" inside) and line breaks. What a file ends with (a final line break,
  * CRLF or LF) is kept, so a file saved without edits comes back byte for byte.
  */
+import { APP_LANG } from '../i18n';
+
 export interface Delimited {
   rows: string[][];
   /** The line break the file uses. */
@@ -91,30 +93,30 @@ export function squared(rows: readonly (readonly string[])[]): string[][] {
   return rows.map((r) => [...r, ...Array<string>(width - r.length).fill('')]);
 }
 
-/** Rows sorted by one column: numbers as numbers, else words in the given language; the header stays first. */
-export function sortRows(rows: readonly string[][], column: number, direction: 'asc' | 'desc', locale: string, header: boolean): string[][] {
+/** Rows sorted by one column: numbers as numbers, else words; the header stays first. */
+export function sortRows(rows: readonly string[][], column: number, direction: 'asc' | 'desc', header: boolean): string[][] {
   const head = header ? rows.slice(0, 1) : [];
   const body = header ? rows.slice(1) : [...rows];
-  const sorted = [...body].sort((a, b) => compareCells(a[column] ?? '', b[column] ?? '', locale, direction));
+  const sorted = [...body].sort((a, b) => compareCells(a[column] ?? '', b[column] ?? '', direction));
   return [...head, ...sorted];
 }
 
 /** Two cells in order: both numbers compare as numbers, else as words; empty cells go last either way. */
-export function compareCells(a: string, b: string, locale: string, direction: 'asc' | 'desc' = 'asc'): number {
+export function compareCells(a: string, b: string, direction: 'asc' | 'desc' = 'asc'): number {
   if (a.trim() === '' || b.trim() === '') return a.trim() === b.trim() ? 0 : a.trim() === '' ? 1 : -1;
-  return (direction === 'asc' ? 1 : -1) * compareFilled(a, b, locale);
+  return (direction === 'asc' ? 1 : -1) * compareFilled(a, b);
 }
 
-function compareFilled(a: string, b: string, locale: string): number {
+function compareFilled(a: string, b: string): number {
   const na = toNumber(a);
   const nb = toNumber(b);
   if (na !== null && nb !== null) return na - nb;
-  return a.localeCompare(b, locale, { numeric: true, sensitivity: 'base' });
+  return a.localeCompare(b, APP_LANG, { numeric: true, sensitivity: 'base' });
 }
 
 /** A cell as a number ("1,200", "4.5%", "-3"), or null. */
 export function toNumber(cell: string): number | null {
-  const clean = cell.trim().replace(/[,\s٬]/g, '').replace(/[%٪]$/, '');
+  const clean = cell.trim().replace(/[,\s]/g, '').replace(/%$/, '');
   if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(clean)) return null;
   const n = Number(clean);
   return Number.isFinite(n) ? n : null;

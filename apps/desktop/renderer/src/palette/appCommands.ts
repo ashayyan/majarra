@@ -1,13 +1,10 @@
 import type { BotSummary, RoomSummary, RoutineSummary, ThreadSummary } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
-import { translate, type Locale, type MessageKey } from '../i18n';
+import { translate, type MessageKey } from '../i18n';
 import { SHORTCUTS, THREAD_KEYS, threadShortcut } from '../keymap/keymap';
-import type { Theme } from '../theme';
 import type { PaletteCommand } from './CommandPalette';
 
 export interface AppCommandInput {
-  locale: Locale;
-  theme: Theme;
   /** Rail threads in rail order. Empty without the app bridge. */
   threads: readonly ThreadSummary[];
   /** The chat view is there: new chat and the composer work. */
@@ -15,8 +12,6 @@ export interface AppCommandInput {
   newChat: () => void;
   focusComposer: () => void;
   openThread: (thread: ThreadSummary) => void;
-  toggleTheme: () => void;
-  setLocale: (locale: Locale) => void;
   stopAll: () => void;
   /** P2-F1: show the galaxy home. Left out without the app bridge (no bots to draw). */
   openGalaxy?: () => void;
@@ -73,17 +68,11 @@ export interface AppCommandInput {
   };
 }
 
-const OTHER: Readonly<Record<Locale, Locale>> = { ar: 'en', en: 'ar' };
-const LANGUAGE_NAME: Readonly<Record<Locale, MessageKey>> = { ar: 'languageArabic', en: 'languageEnglish' };
+/** A row found by its label, and by the words under `alt` where it has some. */
+const named = (label: MessageKey, alt?: MessageKey) => ({ label: translate(label), alt: alt === undefined ? [] : [translate(alt)] });
 
-/**
- * What the palette offers (UX-5). Settings has no screen yet, so it has no command. Each row is
- * findable in both languages: the label in the UI language, the other language as `alt`.
- */
+/** What the palette offers (UX-5). */
 export function appCommands(input: AppCommandInput): PaletteCommand[] {
-  const { locale } = input;
-  const other = OTHER[locale];
-  const both = (key: MessageKey) => ({ label: translate(locale, key), alt: [translate(other, key)] });
   const commands: PaletteCommand[] = [];
 
   if (input.canChat) {
@@ -92,7 +81,7 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
         id: 'new-chat',
         group: 'create',
         icon: 'new',
-        ...both('chatNew'),
+        ...named('chatNew'),
         shortcut: SHORTCUTS.newChat,
         run: input.newChat,
       },
@@ -100,7 +89,7 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
         id: 'composer',
         group: 'go',
         icon: 'composer',
-        ...both('cmdFocusComposer'),
+        ...named('cmdFocusComposer'),
         shortcut: SHORTCUTS.focusComposer,
         run: input.focusComposer,
       },
@@ -112,8 +101,7 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
       id: 'galaxy',
       group: 'go',
       icon: 'planet',
-      label: translate(locale, 'cmdGalaxy'),
-      alt: [translate(other, 'cmdGalaxy'), translate(locale, 'cmdGalaxyAlt'), translate(other, 'cmdGalaxyAlt')],
+      ...named('cmdGalaxy', 'cmdGalaxyAlt'),
       run: input.openGalaxy,
     });
   }
@@ -123,121 +111,100 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
       id: 'memory',
       group: 'go',
       icon: 'memory',
-      label: translate(locale, 'cmdMemory'),
-      alt: [translate(other, 'cmdMemory'), translate(locale, 'cmdMemoryAlt'), translate(other, 'cmdMemoryAlt')],
+      ...named('cmdMemory', 'cmdMemoryAlt'),
       run: input.openMemory,
     });
   }
   if (input.openUsage) {
-    commands.push({ id: 'usage', group: 'go', icon: 'usage', ...both('cmdUsage'), run: input.openUsage });
+    commands.push({ id: 'usage', group: 'go', icon: 'usage', ...named('cmdUsage'), run: input.openUsage });
   }
   if (input.openLogbook) {
-    // Found as "Logbook" / «السجل», and by audit, history or activity in either language.
     commands.push({
       id: 'logbook',
       group: 'go',
       icon: 'logbook',
-      label: translate(locale, 'cmdLogbook'),
-      alt: [translate(other, 'cmdLogbook'), translate(locale, 'cmdLogbookAlt'), translate(other, 'cmdLogbookAlt')],
+      ...named('cmdLogbook', 'cmdLogbookAlt'),
       run: input.openLogbook,
     });
   }
   if (input.openConnections) {
-    // Found as "Connected apps" / «التطبيقات المتصلة», and by connectors, MCP or sign-in in either language.
     commands.push({
       id: 'connections',
       group: 'go',
       icon: 'connections',
-      label: translate(locale, 'cmdConnections'),
-      alt: [translate(other, 'cmdConnections'), translate(locale, 'cmdConnectionsAlt'), translate(other, 'cmdConnectionsAlt')],
+      ...named('cmdConnections', 'cmdConnectionsAlt'),
       run: input.openConnections,
     });
   }
   if (input.openSettings) {
-    // Found as "Settings" / «الإعدادات», and by notifications, preferences or options in either language.
     commands.push({
       id: 'settings',
       group: 'go',
-      icon: 'theme',
-      label: translate(locale, 'cmdSettings'),
-      alt: [translate(other, 'cmdSettings'), translate(locale, 'cmdSettingsAlt'), translate(other, 'cmdSettingsAlt')],
+      icon: 'settings',
+      ...named('cmdSettings', 'cmdSettingsAlt'),
       run: input.openSettings,
     });
   }
   if (input.openPipeline) {
-    // Found as "New pipeline" / «سلسلة بوتات جديدة», and by chain, workflow or review in either language.
     commands.push({
       id: 'new-pipeline',
       group: 'create',
       icon: 'new',
-      label: translate(locale, 'cmdPipeline'),
-      alt: [translate(other, 'cmdPipeline'), translate(locale, 'cmdPipelineAlt'), translate(other, 'cmdPipelineAlt')],
+      ...named('cmdPipeline', 'cmdPipelineAlt'),
       run: input.openPipeline,
     });
   }
   if (input.openTeam) {
-    // Found as "Model team" / «فريق النماذج», and by orchestrator, planner, effort or cost in either language.
     commands.push({
       id: 'model-team',
       group: 'create',
       icon: 'new',
-      label: translate(locale, 'cmdTeam'),
-      alt: [translate(other, 'cmdTeam'), translate(locale, 'cmdTeamAlt'), translate(other, 'cmdTeamAlt')],
+      ...named('cmdTeam', 'cmdTeamAlt'),
       run: input.openTeam,
     });
   }
   if (input.openDocuments) {
-    // Found as "Review documents" / «مراجعة المستندات», and by Word, slides, PDF or edit in either language.
     commands.push({
       id: 'review-documents',
       group: 'go',
       icon: 'logbook',
-      label: translate(locale, 'cmdDocuments'),
-      alt: [translate(other, 'cmdDocuments'), translate(locale, 'cmdDocumentsAlt'), translate(other, 'cmdDocumentsAlt')],
+      ...named('cmdDocuments', 'cmdDocumentsAlt'),
       run: input.openDocuments,
     });
   }
   if (input.openCode) {
-    // Found as "Work in a git copy" / «العمل في نسخة git», and by worktree, diff, branch or code.
     commands.push({
       id: 'git-copy',
       group: 'create',
       icon: 'composer',
-      label: translate(locale, 'cmdCode'),
-      alt: [translate(other, 'cmdCode'), translate(locale, 'cmdCodeAlt'), translate(other, 'cmdCodeAlt')],
+      ...named('cmdCode', 'cmdCodeAlt'),
       run: input.openCode,
     });
   }
   if (input.openSkills) {
-    // Found as "Skills" / «المهارات», and by learned, install or SKILL.md in either language.
     commands.push({
       id: 'skills',
       group: 'go',
       icon: 'memory',
-      label: translate(locale, 'cmdSkills'),
-      alt: [translate(other, 'cmdSkills'), translate(locale, 'cmdSkillsAlt'), translate(other, 'cmdSkillsAlt')],
+      ...named('cmdSkills', 'cmdSkillsAlt'),
       run: input.openSkills,
     });
   }
   if (input.openMeetings) {
-    // Found as "Meetings" / «الاجتماعات», and by notes, decisions or actions in either language.
     commands.push({
       id: 'meetings',
       group: 'go',
       icon: 'logbook',
-      label: translate(locale, 'cmdMeetings'),
-      alt: [translate(other, 'cmdMeetings'), translate(locale, 'cmdMeetingsAlt'), translate(other, 'cmdMeetingsAlt')],
+      ...named('cmdMeetings', 'cmdMeetingsAlt'),
       run: input.openMeetings,
     });
   }
   if (input.openTrophies) {
-    // Found as "Trophies" / «الإنجازات», and by season, challenges or rewards in either language.
     commands.push({
       id: 'trophies',
       group: 'go',
       icon: 'constellation',
-      label: translate(locale, 'cmdTrophies'),
-      alt: [translate(other, 'cmdTrophies'), translate(locale, 'cmdTrophiesAlt'), translate(other, 'cmdTrophiesAlt')],
+      ...named('cmdTrophies', 'cmdTrophiesAlt'),
       run: input.openTrophies,
     });
   }
@@ -247,8 +214,7 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
       id: 'new-bot',
       group: 'create',
       icon: 'new',
-      label: translate(locale, 'cmdNewBot'),
-      alt: [translate(other, 'cmdNewBot'), translate(locale, 'cmdNewBotAlt'), translate(other, 'cmdNewBotAlt')],
+      ...named('cmdNewBot', 'cmdNewBotAlt'),
       run: input.bots.newBot,
     });
   }
@@ -258,8 +224,7 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
       id: 'new-room',
       group: 'create',
       icon: 'new',
-      label: translate(locale, 'cmdNewRoom'),
-      alt: [translate(other, 'cmdNewRoom'), translate(locale, 'cmdNewRoomAlt'), translate(other, 'cmdNewRoomAlt')],
+      ...named('cmdNewRoom', 'cmdNewRoomAlt'),
       run: input.rooms.newRoom,
     });
   }
@@ -269,35 +234,17 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
       id: 'new-routine',
       group: 'create',
       icon: 'new',
-      label: translate(locale, 'cmdNewRoutine'),
-      alt: [translate(other, 'cmdNewRoutine'), translate(locale, 'cmdNewRoutineAlt'), translate(other, 'cmdNewRoutineAlt')],
+      ...named('cmdNewRoutine', 'cmdNewRoutineAlt'),
       run: input.routines.newRoutine,
     });
   }
 
-  const themeKey: MessageKey = input.theme === 'dark' ? 'cmdThemeLight' : 'cmdThemeDark';
-  commands.push({ id: 'theme', group: 'actions', icon: 'theme', ...both(themeKey), run: input.toggleTheme });
-
-  // The target language's name is written in that language in both UIs.
-  const target = translate(other, LANGUAGE_NAME[other]);
-  const languageLabel = (l: Locale) => fillTemplate(translate(l, 'cmdLanguage'), { language: target });
-  commands.push({
-    id: 'language',
-    group: 'actions',
-    icon: 'language',
-    label: languageLabel(locale),
-    alt: [languageLabel(other), translate(locale, LANGUAGE_NAME[other])],
-    run: () => input.setLocale(other),
-  });
-
   if (input.openShortcuts) {
-    // Found as "Keyboard shortcuts" / «اختصارات لوحة المفاتيح», and by keys or hotkeys in either language.
     commands.push({
       id: 'shortcuts',
       group: 'actions',
       icon: 'composer',
-      label: translate(locale, 'cmdShortcuts'),
-      alt: [translate(other, 'cmdShortcuts'), translate(locale, 'cmdShortcutsAlt'), translate(other, 'cmdShortcutsAlt')],
+      ...named('cmdShortcuts', 'cmdShortcutsAlt'),
       shortcut: SHORTCUTS.shortcuts,
       run: input.openShortcuts,
     });
@@ -308,8 +255,7 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
       id: 'welcome',
       group: 'actions',
       icon: 'welcome',
-      label: translate(locale, 'cmdOnboarding'),
-      alt: [translate(other, 'cmdOnboarding'), translate(locale, 'cmdOnboardingAlt'), translate(other, 'cmdOnboardingAlt')],
+      ...named('cmdOnboarding', 'cmdOnboardingAlt'),
       run: input.showWelcome,
     });
   }
@@ -319,18 +265,18 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
     group: 'actions',
     icon: 'stop',
     tone: 'ember',
-    ...both('stopAll'),
+    ...named('stopAll'),
     shortcut: SHORTCUTS.stopAll,
     run: input.stopAll,
   });
 
-  // Each bot: edit it, or start a new chat with it. Found by its name in either language's words.
+  // Each bot: edit it, or start a new chat with it.
   const bots = input.bots;
   for (const bot of bots?.list ?? []) {
     const row = (key: MessageKey) => ({
-      label: fillTemplate(translate(locale, key), { name: bot.name }),
-      alt: [fillTemplate(translate(other, key), { name: bot.name })],
-      bot: { name: bot.name, template: translate(locale, key), avatar: bot.avatar },
+      label: fillTemplate(translate(key), { name: bot.name }),
+      alt: [],
+      bot: { name: bot.name, template: translate(key), avatar: bot.avatar },
     });
     commands.push(
       { id: `bot-edit-${bot.id}`, group: 'bots', icon: 'planet', ...row('cmdEditBot'), run: () => bots?.edit(bot) },
@@ -342,9 +288,9 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
   const rooms = input.rooms;
   for (const room of rooms?.list ?? []) {
     const row = (key: MessageKey) => ({
-      label: fillTemplate(translate(locale, key), { name: room.name }),
-      alt: [fillTemplate(translate(other, key), { name: room.name })],
-      bot: { name: room.name, template: translate(locale, key), avatar: 'room' },
+      label: fillTemplate(translate(key), { name: room.name }),
+      alt: [],
+      bot: { name: room.name, template: translate(key), avatar: 'room' },
     });
     commands.push({ id: `room-edit-${room.id}`, group: 'rooms', icon: 'constellation', ...row('cmdEditRoom'), run: () => rooms?.edit(room) });
     if (room.memberIds.length > 0) {
@@ -352,16 +298,16 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
     }
   }
 
-  // Each routine opens its editor, found by its name (the template's words in either language too).
+  // Each routine opens its editor, found by its name.
   const routines = input.routines;
   for (const routine of routines?.list ?? []) {
     commands.push({
       id: `routine-edit-${routine.id}`,
       group: 'routines',
       icon: 'comet',
-      label: fillTemplate(translate(locale, 'cmdEditRoutine'), { name: routine.name }),
-      alt: [fillTemplate(translate(other, 'cmdEditRoutine'), { name: routine.name })],
-      bot: { name: routine.name, template: translate(locale, 'cmdEditRoutine'), avatar: 'routine' },
+      label: fillTemplate(translate('cmdEditRoutine'), { name: routine.name }),
+      alt: [],
+      bot: { name: routine.name, template: translate('cmdEditRoutine'), avatar: 'routine' },
       run: () => routines?.edit(routine),
     });
   }

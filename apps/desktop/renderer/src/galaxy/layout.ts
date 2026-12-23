@@ -1,8 +1,7 @@
 /**
  * Geometry of the galaxy home (P2-F1): the Sun in the middle, bots on tilted stepped orbits,
- * rooms as dotted lines between their members. Everything is in inline coordinates (x grows
- * toward inline-end), so the same numbers draw Arabic mirrored by CSS, and every point lands on
- * the art-pixel grid (BRAND.md §5: one art pixel is `s` CSS px). Pure: tested without a DOM.
+ * rooms as dotted lines between their members. x grows to the right, and every point lands
+ * on the art-pixel grid (BRAND.md §5: one art pixel is `s` CSS px). Pure: tested without a DOM.
  */
 
 /** Planet frame in art px (Planet sprite: 16x16 body in a 24x24 frame). */
@@ -98,8 +97,8 @@ export function skyGeometry(width: number, height: number, count: number): SkyGe
 export const stepsAt = (ring: Ring, elapsed: number) => Math.floor((elapsed / ring.period) * ORBIT_STEPS);
 
 /**
- * Where a bot is after `elapsed` ms of turning. The near side of each orbit runs from
- * inline-start to inline-end, so the sky turns with the reading direction (UX.md §1.6).
+ * Where a bot is after `elapsed` ms of turning. The near side of each orbit runs from left to right
+ * (UX.md §1.6).
  */
 export function bodyAt(g: SkyGeometry, slot: Slot, elapsed: number): Point {
   const ring = g.rings[slot.ring] ?? g.rings[0] ?? { rx: 0, ry: 0, period: INNER_PERIOD_MS };
@@ -185,7 +184,7 @@ function seeded(seed: number): () => number {
 }
 
 export interface SkyStars {
-  /** The Milky Way's haze: many faint pixels in a band across the sky (majarra, مجرة). */
+  /** The Milky Way's haze: many faint pixels in a band across the sky (majarra). */
   haze: string;
   /** Its brighter grains. */
   dust: string;

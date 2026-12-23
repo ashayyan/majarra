@@ -38,14 +38,14 @@ describe('bot.* without a bot store', () => {
 describe('bot.* (P2-B1)', () => {
   it('create, list, get, update and delete', async () => {
     const handlers = createDefaultHandlers({ appVersion: '0.0.0', threads, bots });
-    const created = await handlers['bot.create']({ name: 'الباحث', avatar: 'oasis', rolePrompt: 'Research.' });
-    expect(created).toMatchObject({ name: 'الباحث', avatar: 'oasis', rolePrompt: 'Research.', engine: 'claude' });
+    const created = await handlers['bot.create']({ name: 'Researcher', avatar: 'oasis', rolePrompt: 'Research.' });
+    expect(created).toMatchObject({ name: 'Researcher', avatar: 'oasis', rolePrompt: 'Research.', engine: 'claude' });
     await expect(handlers['bot.list']({})).resolves.toEqual({ bots: [created] });
     await expect(handlers['bot.get']({ botId: created.id })).resolves.toEqual(created);
     await expect(handlers['bot.get']({ botId: UNKNOWN })).resolves.toBeNull();
 
-    const updated = await handlers['bot.update']({ botId: created.id, tone: 'khaleeji' });
-    expect(updated).toMatchObject({ id: created.id, tone: 'khaleeji' });
+    const updated = await handlers['bot.update']({ botId: created.id, tone: 'brief' });
+    expect(updated).toMatchObject({ id: created.id, tone: 'brief' });
 
     // P3-B7: backups travel both ways, in order.
     const backups = [{ engine: 'codex', model: 'gpt-5-mini' }, { engine: 'openai', model: null }] as const;

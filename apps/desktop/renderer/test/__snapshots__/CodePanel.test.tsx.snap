@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`CodePanel (P7-F1) > matches the dark theme snapshot 1`] = `
+exports[`CodePanel (P7-F1) > matches the snapshot 1`] = `
 <section
   aria-labelledby="ID"
   class="code"
@@ -12,13 +12,13 @@ exports[`CodePanel (P7-F1) > matches the dark theme snapshot 1`] = `
       class="code-title"
       id="ID"
     >
-      نسخة git
+      Git copy
     </h3>
     <button
       class="btn btn-ghost btn-small"
       type="button"
     >
-      أغلق
+      Close
     </button>
   </div>
   <dl
@@ -26,7 +26,7 @@ exports[`CodePanel (P7-F1) > matches the dark theme snapshot 1`] = `
   >
     <div>
       <dt>
-        المشروع
+        Project
       </dt>
       <dd>
         <bdi
@@ -38,7 +38,7 @@ exports[`CodePanel (P7-F1) > matches the dark theme snapshot 1`] = `
     </div>
     <div>
       <dt>
-        الفرع
+        Branch
       </dt>
       <dd>
         <bdi
@@ -52,9 +52,9 @@ exports[`CodePanel (P7-F1) > matches the dark theme snapshot 1`] = `
   <p
     class="code-state"
   >
-    ملفات لم تُودَع بعد: 2
+    Files not committed: 2
      · 
-    إيداعات على هذا الفرع: 0
+    Commits on this branch: 0
   </p>
   <div
     class="code-controls"
@@ -63,7 +63,7 @@ exports[`CodePanel (P7-F1) > matches the dark theme snapshot 1`] = `
       class="code-pick"
     >
       <span>
-        اعرض
+        Show
       </span>
       <select
         class="code-select"
@@ -71,17 +71,17 @@ exports[`CodePanel (P7-F1) > matches the dark theme snapshot 1`] = `
         <option
           value=""
         >
-          كل التغييرات منذ إنشاء النسخة
+          All changes since the copy was made
         </option>
         <option
           value="mock-worktree-run-1"
         >
-          الرد عند 9:05 ص (الملفات: 2)
+          Reply at 09:05 (files: 2)
         </option>
       </select>
     </label>
     <div
-      aria-label="طريقة عرض الفروقات"
+      aria-label="Diff layout"
       class="code-layout"
       role="group"
     >
@@ -90,21 +90,20 @@ exports[`CodePanel (P7-F1) > matches the dark theme snapshot 1`] = `
         class="btn btn-ghost btn-small"
         type="button"
       >
-        موحّد
+        Unified
       </button>
       <button
         aria-pressed="false"
         class="btn btn-ghost btn-small"
         type="button"
       >
-        جنبًا إلى جنب
+        Side by side
       </button>
     </div>
   </div>
   <div
     class="diff"
     data-layout="unified"
-    dir="ltr"
   >
     <details
       class="diff-file"
@@ -123,7 +122,7 @@ exports[`CodePanel (P7-F1) > matches the dark theme snapshot 1`] = `
           class="diff-status"
           dir="auto"
         >
-          معدَّل
+          Changed
         </span>
       </summary>
       <div
@@ -187,7 +186,7 @@ exports[`CodePanel (P7-F1) > matches the dark theme snapshot 1`] = `
                 <span
                   class="sr-only"
                 >
-                  محذوف
+                  removed
                 </span>
               </td>
               <td
@@ -215,13 +214,13 @@ exports[`CodePanel (P7-F1) > matches the dark theme snapshot 1`] = `
                 <span
                   class="sr-only"
                 >
-                  مضاف
+                  added
                 </span>
               </td>
               <td
                 class="diff-text"
               >
-                  return \`مرحبًا \${name}\`;
+                  return \`Welcome, \${name}\`;
               </td>
             </tr>
             <tr
@@ -271,7 +270,7 @@ exports[`CodePanel (P7-F1) > matches the dark theme snapshot 1`] = `
           class="diff-status"
           dir="auto"
         >
-          مضاف
+          Added
         </span>
       </summary>
       <div
@@ -309,7 +308,7 @@ exports[`CodePanel (P7-F1) > matches the dark theme snapshot 1`] = `
                 <span
                   class="sr-only"
                 >
-                  مضاف
+                  added
                 </span>
               </td>
               <td
@@ -337,13 +336,13 @@ exports[`CodePanel (P7-F1) > matches the dark theme snapshot 1`] = `
                 <span
                   class="sr-only"
                 >
-                  مضاف
+                  added
                 </span>
               </td>
               <td
                 class="diff-text"
               >
-                ملاحظات
+                First draft
               </td>
             </tr>
           </tbody>
@@ -358,7 +357,7 @@ exports[`CodePanel (P7-F1) > matches the dark theme snapshot 1`] = `
       class="code-commit-label"
       for="ID"
     >
-      رسالة الإيداع
+      Commit message
     </label>
     <div
       class="code-commit-row"
@@ -376,7 +375,7 @@ exports[`CodePanel (P7-F1) > matches the dark theme snapshot 1`] = `
         class="btn btn-ghost"
         type="submit"
       >
-        أودِع
+        Commit
       </button>
     </div>
   </form>
@@ -388,7 +387,7 @@ exports[`CodePanel (P7-F1) > matches the dark theme snapshot 1`] = `
       class="btn btn-ghost"
       type="button"
     >
-      أضِف إلى main
+      Bring into main
     </button>
   </div>
   <details
@@ -397,12 +396,12 @@ exports[`CodePanel (P7-F1) > matches the dark theme snapshot 1`] = `
     <summary
       class="code-share-title"
     >
-      الإرسال إلى GitHub
+      Send to GitHub
     </summary>
     <p
       class="code-quiet"
     >
-      أرسل فرع هذه المحادثة إلى GitHub، أو افتح منه طلب دمج. كل خطوة تسألك أولًا وتعرض بالضبط إلى أين تذهب. لا تدفع مجرة بالقوة أبدًا، ولا تدفع إلى الفرع الرئيسي للمستودع.
+      Send this chat's branch to GitHub, or open a pull request from it. Each asks you first and shows exactly where it goes. Majarra never force-pushes and never pushes to the repository's main branch.
     </p>
     <div
       class="code-actions"
@@ -412,14 +411,14 @@ exports[`CodePanel (P7-F1) > matches the dark theme snapshot 1`] = `
         class="btn btn-ghost"
         type="button"
       >
-        ادفع الفرع إلى GitHub
+        Push branch to GitHub
       </button>
       <button
         aria-expanded="false"
         class="btn btn-ghost"
         type="button"
       >
-        افتح طلب دمج
+        Open a pull request
       </button>
     </div>
   </details>
@@ -431,448 +430,7 @@ exports[`CodePanel (P7-F1) > matches the dark theme snapshot 1`] = `
       class="btn btn-ghost"
       type="button"
     >
-      احذف النسخة
-    </button>
-  </div>
-  <p
-    class="code-note"
-    role="status"
-  />
-</section>
-`;
-
-exports[`CodePanel (P7-F1) > matches the light theme snapshot 1`] = `
-<section
-  aria-labelledby="ID"
-  class="code"
->
-  <div
-    class="code-head"
-  >
-    <h3
-      class="code-title"
-      id="ID"
-    >
-      نسخة git
-    </h3>
-    <button
-      class="btn btn-ghost btn-small"
-      type="button"
-    >
-      أغلق
-    </button>
-  </div>
-  <dl
-    class="code-facts"
-  >
-    <div>
-      <dt>
-        المشروع
-      </dt>
-      <dd>
-        <bdi
-          dir="auto"
-        >
-          majarra
-        </bdi>
-      </dd>
-    </div>
-    <div>
-      <dt>
-        الفرع
-      </dt>
-      <dd>
-        <bdi
-          dir="ltr"
-        >
-          majarra/3f1c2a8e
-        </bdi>
-      </dd>
-    </div>
-  </dl>
-  <p
-    class="code-state"
-  >
-    ملفات لم تُودَع بعد: 2
-     · 
-    إيداعات على هذا الفرع: 0
-  </p>
-  <div
-    class="code-controls"
-  >
-    <label
-      class="code-pick"
-    >
-      <span>
-        اعرض
-      </span>
-      <select
-        class="code-select"
-      >
-        <option
-          value=""
-        >
-          كل التغييرات منذ إنشاء النسخة
-        </option>
-        <option
-          value="mock-worktree-run-1"
-        >
-          الرد عند 9:05 ص (الملفات: 2)
-        </option>
-      </select>
-    </label>
-    <div
-      aria-label="طريقة عرض الفروقات"
-      class="code-layout"
-      role="group"
-    >
-      <button
-        aria-pressed="true"
-        class="btn btn-ghost btn-small"
-        type="button"
-      >
-        موحّد
-      </button>
-      <button
-        aria-pressed="false"
-        class="btn btn-ghost btn-small"
-        type="button"
-      >
-        جنبًا إلى جنب
-      </button>
-    </div>
-  </div>
-  <div
-    class="diff"
-    data-layout="unified"
-    dir="ltr"
-  >
-    <details
-      class="diff-file"
-      data-status="modified"
-      open=""
-    >
-      <summary
-        class="diff-file-head"
-      >
-        <span
-          class="diff-path"
-        >
-          src/greet.ts
-        </span>
-        <span
-          class="diff-status"
-          dir="auto"
-        >
-          معدَّل
-        </span>
-      </summary>
-      <div
-        class="diff-scroll"
-      >
-        <table
-          class="diff-table"
-        >
-          <tbody>
-            <tr
-              class="diff-hunk"
-            >
-              <td
-                colspan="4"
-              >
-                @@ -1,4 +1,4 @@ export function greet(name: string) {
-              </td>
-            </tr>
-            <tr
-              data-kind="context"
-            >
-              <td
-                class="diff-no"
-              >
-                1
-              </td>
-              <td
-                class="diff-no"
-              >
-                1
-              </td>
-              <td
-                aria-hidden="true"
-                class="diff-mark"
-                data-kind="context"
-              >
-                 
-              </td>
-              <td
-                class="diff-text"
-              >
-                export function greet(name: string) {
-              </td>
-            </tr>
-            <tr
-              data-kind="del"
-            >
-              <td
-                class="diff-no"
-              >
-                2
-              </td>
-              <td
-                class="diff-no"
-              />
-              <td
-                class="diff-mark"
-                data-kind="del"
-              >
-                -
-                <span
-                  class="sr-only"
-                >
-                  محذوف
-                </span>
-              </td>
-              <td
-                class="diff-text"
-              >
-                  return \`Hello \${name}\`;
-              </td>
-            </tr>
-            <tr
-              data-kind="add"
-            >
-              <td
-                class="diff-no"
-              />
-              <td
-                class="diff-no"
-              >
-                2
-              </td>
-              <td
-                class="diff-mark"
-                data-kind="add"
-              >
-                +
-                <span
-                  class="sr-only"
-                >
-                  مضاف
-                </span>
-              </td>
-              <td
-                class="diff-text"
-              >
-                  return \`مرحبًا \${name}\`;
-              </td>
-            </tr>
-            <tr
-              data-kind="context"
-            >
-              <td
-                class="diff-no"
-              >
-                3
-              </td>
-              <td
-                class="diff-no"
-              >
-                3
-              </td>
-              <td
-                aria-hidden="true"
-                class="diff-mark"
-                data-kind="context"
-              >
-                 
-              </td>
-              <td
-                class="diff-text"
-              >
-                }
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </details>
-    <details
-      class="diff-file"
-      data-status="added"
-      open=""
-    >
-      <summary
-        class="diff-file-head"
-      >
-        <span
-          class="diff-path"
-        >
-          docs/notes.md
-        </span>
-        <span
-          class="diff-status"
-          dir="auto"
-        >
-          مضاف
-        </span>
-      </summary>
-      <div
-        class="diff-scroll"
-      >
-        <table
-          class="diff-table"
-        >
-          <tbody>
-            <tr
-              class="diff-hunk"
-            >
-              <td
-                colspan="4"
-              >
-                @@ -0,0 +1,2 @@
-              </td>
-            </tr>
-            <tr
-              data-kind="add"
-            >
-              <td
-                class="diff-no"
-              />
-              <td
-                class="diff-no"
-              >
-                1
-              </td>
-              <td
-                class="diff-mark"
-                data-kind="add"
-              >
-                +
-                <span
-                  class="sr-only"
-                >
-                  مضاف
-                </span>
-              </td>
-              <td
-                class="diff-text"
-              >
-                # Notes
-              </td>
-            </tr>
-            <tr
-              data-kind="add"
-            >
-              <td
-                class="diff-no"
-              />
-              <td
-                class="diff-no"
-              >
-                2
-              </td>
-              <td
-                class="diff-mark"
-                data-kind="add"
-              >
-                +
-                <span
-                  class="sr-only"
-                >
-                  مضاف
-                </span>
-              </td>
-              <td
-                class="diff-text"
-              >
-                ملاحظات
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </details>
-  </div>
-  <form
-    class="code-commit"
-  >
-    <label
-      class="code-commit-label"
-      for="ID"
-    >
-      رسالة الإيداع
-    </label>
-    <div
-      class="code-commit-row"
-    >
-      <input
-        class="code-input"
-        dir="auto"
-        id="ID"
-        maxlength="2000"
-        type="text"
-        value=""
-      />
-      <button
-        aria-disabled="true"
-        class="btn btn-ghost"
-        type="submit"
-      >
-        أودِع
-      </button>
-    </div>
-  </form>
-  <div
-    class="code-actions"
-  >
-    <button
-      aria-disabled="false"
-      class="btn btn-ghost"
-      type="button"
-    >
-      أضِف إلى main
-    </button>
-  </div>
-  <details
-    class="code-share code-share-fold"
-  >
-    <summary
-      class="code-share-title"
-    >
-      الإرسال إلى GitHub
-    </summary>
-    <p
-      class="code-quiet"
-    >
-      أرسل فرع هذه المحادثة إلى GitHub، أو افتح منه طلب دمج. كل خطوة تسألك أولًا وتعرض بالضبط إلى أين تذهب. لا تدفع مجرة بالقوة أبدًا، ولا تدفع إلى الفرع الرئيسي للمستودع.
-    </p>
-    <div
-      class="code-actions"
-    >
-      <button
-        aria-disabled="false"
-        class="btn btn-ghost"
-        type="button"
-      >
-        ادفع الفرع إلى GitHub
-      </button>
-      <button
-        aria-expanded="false"
-        class="btn btn-ghost"
-        type="button"
-      >
-        افتح طلب دمج
-      </button>
-    </div>
-  </details>
-  <div
-    class="code-actions code-end"
-  >
-    <button
-      aria-disabled="false"
-      class="btn btn-ghost"
-      type="button"
-    >
-      احذف النسخة
+      Delete copy
     </button>
   </div>
   <p

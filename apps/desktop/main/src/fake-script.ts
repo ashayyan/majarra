@@ -20,7 +20,7 @@ export const E2E_DEFAULT_ENGINE = 'fake';
 
 /**
  * With MAJARRA_FAKE_SCRIPT naming a script, every run plays that script whatever the prompt,
- * so E2E tests can type real Arabic prompts. Unset or unknown: the prompt picks the script as usual.
+ * so E2E tests can type real prompts. Unset or unknown: the prompt picks the script as usual.
  *
  * P3-Q1: like the shipped build, turns go through an EngineRouter: a plain chat on `fake`, and a
  * bot on the FakeEngine of its own engine id (Claude Code, Codex, a model API…), each keeping its

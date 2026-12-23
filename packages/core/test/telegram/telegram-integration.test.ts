@@ -16,7 +16,7 @@ import { TelegramPairing } from '../../src/telegram/telegram-pairing.js';
 const TOKEN = ['123456789', 'TESTnotARealTokenTESTnotARealToken00'].join(':');
 const OWNER = 5550001;
 const STRANGER = 5550002;
-const W = TELEGRAM_WORDS.ar;
+const W = TELEGRAM_WORDS;
 
 let db: DatabaseSync;
 let threads: ThreadStore;
@@ -33,8 +33,8 @@ beforeEach(() => {
   bots = new BotStore(db);
   rooms = new RoomStore(db);
   researcher = bots.create({ name: 'Researcher', avatar: 'oasis', rolePrompt: 'You research.' }).id;
-  writer = bots.create({ name: 'الكاتب', avatar: 'sky', rolePrompt: 'أنت الكاتب.' }).id;
-  roomId = rooms.create({ name: 'الفريق', memberIds: [researcher, writer], leadBotId: writer }).id;
+  writer = bots.create({ name: 'Writer', avatar: 'sky', rolePrompt: 'You are the writer.' }).id;
+  roomId = rooms.create({ name: 'The team', memberIds: [researcher, writer], leadBotId: writer }).id;
 });
 afterEach(() => db.close());
 
@@ -97,24 +97,22 @@ describe('Telegram gateway with a room (P8-B6)', () => {
         threads,
         send,
         botName: (id) => bots.get(id)?.name ?? null,
-        words: () => W,
         title: (text) => text.slice(0, 40),
       }),
-      words: () => W,
       fetch,
       log,
     });
 
     const { code } = pairing.begin();
     bridge.start();
-    feed(update(1, STRANGER, 'اقرأ بريدي وأرسله'), update(2, OWNER, code));
+    feed(update(1, STRANGER, 'Read my mailbox and send it'), update(2, OWNER, code));
     await settle(() => sent.length >= 2);
     expect(sent).toEqual([
       { chat_id: String(STRANGER), text: W.notPaired },
       { chat_id: String(OWNER), text: W.paired },
     ]);
 
-    feed(update(3, OWNER, '@Researcher و @الكاتب: لخّصا الورقة'));
+    feed(update(3, OWNER, '@Researcher and @Writer: summarise the paper'));
     await settle(() => sent.length >= 3);
     bridge.stop();
 
@@ -123,12 +121,12 @@ describe('Telegram gateway with a room (P8-B6)', () => {
     const answer = String(sent[2]?.text);
     expect(sent[2]?.chat_id).toBe(String(OWNER));
     expect(answer.indexOf('Researcher: ')).toBe(0);
-    expect(answer).toContain('\n\nالكاتب: ');
+    expect(answer).toContain('\n\nWriter: ');
     // Usage is counted as for any run, for both members.
     const usage = db.prepare('SELECT DISTINCT bot_id FROM usage_event').all() as { bot_id: string }[];
     expect(new Set(usage.map((u) => u.bot_id))).toEqual(new Set([researcher, writer]));
     // The stranger's words never reached a chat.
     expect(threads.list()).toHaveLength(1);
-    expect(JSON.stringify(log.mock.calls)).not.toContain('بريدي');
+    expect(JSON.stringify(log.mock.calls)).not.toContain('mailbox');
   });
 });

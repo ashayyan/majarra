@@ -89,9 +89,9 @@ export interface DocumentToolsOptions {
   readonly now?: () => number;
   readonly newId?: () => string;
   /**
-   * Prints an HTML page to PDF (Chromium's print, in the desktop app), so a PDF takes any script,
-   * Arabic included. Without it, or when it fails on Latin text, Majarra's own Latin-only writer is
-   * used. It gets a page with no script and nothing to load.
+   * Prints an HTML page to PDF (Chromium's print, in the desktop app), so a PDF takes any script.
+   * Without it, or when it fails on Latin text, Majarra's own Latin-only writer is used. It gets a
+   * page with no script and nothing to load.
    */
   readonly printPdf?: (html: string, signal?: AbortSignal) => Promise<Uint8Array>;
 }
@@ -158,7 +158,7 @@ async function publishNew(temp: string, full: string): Promise<boolean> {
   }
 }
 
-const LATIN_ONLY = 'The document was not written: a .pdf here takes Latin text only. Write it as .docx instead, which keeps Arabic and other scripts.';
+const LATIN_ONLY = 'The document was not written: a .pdf here takes Latin text only. Write it as .docx instead, which keeps every script.';
 
 /** Words for a spec the schema refused, short enough for the bot to fix it. */
 function refusal(error: { issues: readonly { path: readonly PropertyKey[]; message: string }[] }): string {
@@ -189,8 +189,8 @@ export class DocumentTools {
           'Write a Word document (.docx), slide deck (.pptx) or PDF (.pdf) into the workspace from its words. ' +
           'Give blocks (headings, paragraphs, bullet lists) for .docx and .pdf, or slides (a title and up to 12 bullets each) for .pptx. ' +
           (this.#printPdf
-            ? 'Arabic is set right to left in all three. '
-            : 'Arabic is set right to left in .docx and .pptx; a .pdf takes Latin text only, so write Arabic as .docx. ') +
+            ? 'Right-to-left text is set right to left in all three. '
+            : 'Right-to-left text is set right to left in .docx and .pptx; a .pdf takes Latin text only, so write other scripts as .docx. ') +
           'To prove a job step, use evidence {"kind": "document", "path": the same path}.',
         inputSchema: INPUT_SCHEMA,
       },
@@ -306,7 +306,7 @@ export class DocumentTools {
         );
         if (signal?.aborted) return failed(CANCELLED);
         // Printing failed: Latin text still has the built-in writer; any other script has nothing.
-        if (printed === null && !latinOnly) return failed('The document was not written: the PDF could not be printed. Write it as .docx instead, which keeps Arabic and other scripts.');
+        if (printed === null && !latinOnly) return failed('The document was not written: the PDF could not be printed. Write it as .docx instead, which keeps every script.');
         bytes = printed ?? writeDocument('pdf', words);
       } else bytes = writeDocument(format, words);
       if (bytes.length > DOCUMENT_BYTES_MAX) return failed('The document was not written: it would be too large.');

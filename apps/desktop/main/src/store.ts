@@ -2,7 +2,6 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { BotFiles, BotPcApps, BotStore, RoomStore, ThreadStore, ensureStarterTeam, openDatabase, runMigrations, type Redactor } from '@majarra/core';
-import type { Locale } from '@majarra/shared';
 
 export const DB_FILE_NAME = 'majarra.db';
 
@@ -42,12 +41,12 @@ export function openAppStore(dataDir: string, options: { redactor?: Redactor } =
 
 /**
  * P2-B6: on a fresh database, create the starter team (General, Researcher, Computer operator and
- * one room) named in the UI language. Once per database, never again, even after every bot is
+ * one room). Once per database, never again, even after every bot is
  * deleted. Never throws: the app runs without the team, and the failure is logged by event only.
  */
-export function seedStarterTeam(store: AppStore, locale: Locale, log: (entry: { event: 'starter-team-failed' }) => void): void {
+export function seedStarterTeam(store: AppStore, log: (entry: { event: 'starter-team-failed' }) => void): void {
   try {
-    ensureStarterTeam(store.db, store.bots, { locale });
+    ensureStarterTeam(store.db, store.bots);
   } catch {
     log({ event: 'starter-team-failed' });
   }

@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useState, type CSSProperties, type FormEvent } from 'react';
 import { JOB_ANSWER_MAX, JOB_BUDGET_MAX_USD, JOB_GOAL_MAX, type JobBlock, type JobEvidence, type JobHelperStatus, type JobHelperView, type JobItemView, type JobView } from '../bridge';
-import { useLocale, useT, type Locale, type MessageKey } from '../i18n';
+import { useT, type MessageKey } from '../i18n';
 import { fillTemplate, formatUsd } from '../galaxy/model';
 import { formatCost, formatLatency } from '../chat/replyMeta';
 import { formatRate } from '../chat/speed';
@@ -239,7 +239,7 @@ function ApprovalQuestion({ block, state }: { block: JobBlock & { kind: Approval
         <div className="job-prepared">
           <p className="field-label">{t(copy.shown)}</p>
           {code ? (
-            <pre className="job-prepared-text job-prepared-code" dir="ltr">
+            <pre className="job-prepared-text job-prepared-code">
               {block.prepared}
             </pre>
           ) : (
@@ -343,7 +343,6 @@ function JobQuestion({ job, block, state }: { job: JobView; block: JobBlock; sta
             min="0.01"
             max={JOB_BUDGET_MAX_USD}
             step="0.01"
-            dir="ltr"
             value={budget}
             aria-invalid={error === 'budget'}
             aria-describedby={`${id}-bh`}
@@ -464,7 +463,6 @@ function JobStartForm({ state, draft, onClose }: { state: JobState; draft: strin
           min="0.01"
           max={JOB_BUDGET_MAX_USD}
           step="0.01"
-          dir="ltr"
           value={budget}
           aria-invalid={error === 'budget'}
           aria-describedby={`${id}-bh`}
@@ -619,7 +617,6 @@ export function JobPanel({ state, formOpen, onFormClose, draft, onOpenThread }: 
         </p>
       ) : (
         job.spentUsd > 0 && (
-          // The amount is isolated left to right, so "<$0.001" keeps its sign inside Arabic text.
           <p className="job-spend" data-cost-estimated={job.spentEstimated ? 'true' : undefined} title={job.spentEstimated ? t('costEstimatedHint') : undefined}>
             <Slotted template={t('jobSpentNoBudget')} slot="spent" value={markEstimate(formatCost(job.spentUsd), job.spentEstimated)} ltr />
             {job.spentEstimated && <span className="sr-only"> {t('costEstimatedWord')}</span>}
@@ -659,12 +656,12 @@ export function jobRate(usage: JobView['usage']): number | null {
 }
 
 /** P11-F4: what the job's runs used so far: tokens in and out, time working and output speed. */
-export function jobUsageText(job: JobView, t: (key: MessageKey) => string, locale: Locale): string {
+export function jobUsageText(job: JobView, t: (key: MessageKey) => string): string {
   const { usage } = job;
   const used = fillTemplate(t('jobUsage'), {
-    input: formatCount(usage.inputTokens, locale),
-    output: formatCount(usage.outputTokens, locale),
-    time: formatLatency(usage.workMs, locale),
+    input: formatCount(usage.inputTokens),
+    output: formatCount(usage.outputTokens),
+    time: formatLatency(usage.workMs),
   });
   const rate = jobRate(usage);
   return rate === null ? used : `${used} · ${fillTemplate(t('chipSpeed'), { n: formatRate(rate) })}`;
@@ -672,10 +669,9 @@ export function jobUsageText(job: JobView, t: (key: MessageKey) => string, local
 
 function JobUsageLine({ job }: { job: JobView }) {
   const t = useT();
-  const locale = useLocale();
   return (
     <p className="job-usage muted small">
-      <bdi>{jobUsageText(job, t, locale)}</bdi>
+      <bdi>{jobUsageText(job, t)}</bdi>
     </p>
   );
 }

@@ -117,7 +117,6 @@ export {
 } from './approval.js';
 
 export {
-  LOCALES,
   ONBOARDING_STEPS,
   botToBotSettingSchema,
   DEFAULT_TOKEN_SAVINGS,
@@ -135,12 +134,9 @@ export {
   notificationSettingsSchema,
   type NotificationSettings,
   type NotifyKind,
-  localeSchema,
   onboardingStateSchema,
   onboardingStepSchema,
   type BotToBotSetting,
-  type Locale,
-  type LocaleResponse,
   type OnboardingState,
   type OnboardingStep,
 } from './settings.js';
@@ -309,7 +305,6 @@ export {
   VOICE_DOWNLOAD_ERRORS,
   VOICE_ERROR_CODES,
   VOICE_DOWNLOAD_STATES,
-  VOICE_LANGUAGES,
   VOICE_MAX_SAMPLES,
   VOICE_MAX_SECONDS,
   VOICE_MIN_SAMPLES,
@@ -317,7 +312,6 @@ export {
   VOICE_SAMPLE_RATE,
   VOICE_TEXT_MAX,
   voiceDownloadSchema,
-  voiceLanguageSchema,
   voiceModelIdSchema,
   voiceModelViewSchema,
   voiceRequestSchemas,
@@ -329,7 +323,6 @@ export {
   type VoiceChannel,
   type VoiceDownload,
   type VoiceErrorCode,
-  type VoiceLanguage,
   type VoiceModelId,
   type VoiceModelView,
   type VoiceSetting,
@@ -1314,7 +1307,7 @@ export {
   GOD_MODE_CAP_MAX,
   GOD_MODE_CURRENCIES,
   GOD_MODE_PHRASE_MAX,
-  GOD_MODE_PHRASES,
+  GOD_MODE_PHRASE,
   GOD_MODE_SESSIONS_MAX,
   GOD_MODE_WINDOW_DEFAULT,
   GOD_MODE_WINDOWS,

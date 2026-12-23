@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { MemoryPanel } from '../src/memory/MemoryPanel';
 import { createMockBridge, SAMPLE_BOTS, SAMPLE_MEMORY, type MockBridgeOptions } from '../src/mockBridge';
 import { setRecordedDraft } from '../src/skills/recorded-draft';
@@ -19,25 +18,25 @@ const RESEARCHER = must(SAMPLE_BOTS[1]);
 const GENERAL = must(SAMPLE_BOTS[0]);
 
 /** An opener button, the panel mounted while open: the way App uses it. */
-function Harness({ bridge, locale = 'en' }: { bridge: MajarraBridge; locale?: Locale }) {
+function Harness({ bridge }: { bridge: MajarraBridge; }) {
   const [open, setOpen] = useState(false);
   return (
-    <I18nProvider locale={locale}>
+    <>
       <button type="button" onClick={() => setOpen(true)}>
         opener
       </button>
       {open && <MemoryPanel bridge={bridge} onClose={() => setOpen(false)} />}
-    </I18nProvider>
+    </>
   );
 }
 
-async function openPanel(options: MockBridgeOptions = {}, locale: Locale = 'en') {
+async function openPanel(options: MockBridgeOptions = {}) {
   const mock = createMockBridge(options);
   // The mock is frozen: watch its calls through a wrapper.
   const invoke = vi.fn((channel: BridgeChannel, payload: unknown) => mock.invoke(channel, payload as never));
   const bridge: MajarraBridge = { channels: mock.channels, invoke: invoke as MajarraBridge['invoke'] };
   const user = userEvent.setup();
-  render(<Harness bridge={bridge} locale={locale} />);
+  render(<Harness bridge={bridge} />);
   await user.click(screen.getByRole('button', { name: 'opener' }));
   const dialog = await screen.findByRole('dialog', { name: 'What Majarra remembers' });
   await within(dialog).findByText(must(USER_FACTS[0]).text);
@@ -66,7 +65,7 @@ describe('P2-F3 memory panel: view', () => {
     const tabs = within(within(dialog).getByRole('tablist', { name: 'Show memory for' })).getAllByRole('tab');
     expect(tabs.map((t) => t.textContent)).toEqual(['You', ...SAMPLE_BOTS.map((b) => b.name)]);
     expect(must(tabs[2]).querySelector('.sprite-planet--oasis')).not.toBeNull();
-    // LTR: ArrowRight is next. Roving tabindex: only the selected tab is a tab stop.
+    // ArrowRight is next. Roving tabindex: only the selected tab is a tab stop.
     await user.keyboard('{ArrowRight}{ArrowRight}');
     const researcher = within(dialog).getByRole('tab', { name: RESEARCHER.name });
     expect(researcher).toHaveFocus();
@@ -77,17 +76,6 @@ describe('P2-F3 memory panel: view', () => {
     expect(within(dialog).queryByText(must(USER_FACTS[0]).text)).toBeNull();
     await user.keyboard('{Home}');
     expect(within(dialog).getByRole('tab', { name: 'You' })).toHaveFocus();
-  });
-
-  it('mirrors the arrows in Arabic (RTL): ArrowLeft is next', async () => {
-    const bridge = createMockBridge();
-    const user = userEvent.setup();
-    render(<Harness bridge={bridge} locale="ar" />);
-    await user.click(screen.getByRole('button', { name: 'opener' }));
-    const dialog = await screen.findByRole('dialog', { name: 'ما تتذكره مجرة' });
-    await within(dialog).findByText(must(USER_FACTS[0]).text);
-    await user.keyboard('{ArrowLeft}');
-    expect(within(dialog).getByRole('tab', { name: GENERAL.name })).toHaveFocus();
   });
 
   it('greets an empty scope in Suhail voice and names the bot', async () => {

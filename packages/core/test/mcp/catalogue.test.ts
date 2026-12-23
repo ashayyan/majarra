@@ -102,11 +102,10 @@ describe('the vetted list', () => {
     }
   });
 
-  it('finds small business apps in English and Arabic, and never through a community entry', () => {
+  it('finds small business apps by a set word, and never through a community entry', () => {
     const shop = mergeCatalogue([], 'Small Business').map((e) => e.title);
     expect(shop).toEqual(expect.arrayContaining(['Stripe', 'PayPal', 'Wix', 'Airtable']));
     expect(shop).not.toContain('Sentry');
-    expect(mergeCatalogue([], '\u0623\u0639\u0645\u0627\u0644 \u0635\u063a\u064a\u0631\u0629').length).toBe(shop.length);
     const community: CatalogueEntry = { id: 'io.x/shop', title: 'Shop', description: 'A shop.', url: 'https://shop.example.com/mcp', tier: 'community', category: 'other', websiteUrl: null, ownDomain: true };
     expect(catalogueSearchText(community)).not.toContain('small business');
     expect(mergeCatalogue([community], 'small business').map((e) => e.id)).not.toContain('io.x/shop');

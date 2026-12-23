@@ -8,10 +8,8 @@ import { GALLERY_APPS, GALLERY_CATEGORIES, type GalleryApp } from '../src/connec
 import { filterApps, fold, lettermark, tileState, tileUrl, tintable, statusByUrl } from '../src/connections/gallery/galleryModel';
 import { GALLERY_CHIPS_SHOWN, GallerySection } from '../src/connections/gallery/GallerySection';
 import { GALLERY_LOGOS } from '../src/connections/gallery/logos';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { ReducedMotionProvider } from '../src/sprites/motion';
 import { createMockBridge } from '../src/mockBridge';
-import ar from '../src/i18n/ar.json';
 import en from '../src/i18n/en.json';
 
 // P11-F7: the gallery of main apps on the Connected apps screen.
@@ -44,7 +42,6 @@ function fakeBridge(answers: Partial<Record<BridgeChannel, (payload: unknown) =>
 
 function renderGallery(
   opts: {
-    locale?: Locale;
     connections?: ConnectionView[];
     reduced?: boolean;
     bridge?: MajarraBridge;
@@ -56,8 +53,7 @@ function renderGallery(
   const onOpenOwn = vi.fn();
   const bridge = opts.bridge ?? fakeBridge().bridge;
   const utils = render(
-    <I18nProvider locale={opts.locale ?? 'en'}>
-      <ReducedMotionProvider reduced={opts.reduced ?? false}>
+    <ReducedMotionProvider reduced={opts.reduced ?? false}>
         <GallerySection
           bridge={bridge}
           connections={opts.connections ?? []}
@@ -66,8 +62,7 @@ function renderGallery(
           onConnect={onConnect}
           onOpenOwn={onOpenOwn}
         />
-      </ReducedMotionProvider>
-    </I18nProvider>,
+      </ReducedMotionProvider>,
   );
   return { ...utils, onConnect, onOpenOwn };
 }
@@ -93,10 +88,9 @@ describe('the gallery list is true', () => {
     for (const c of GALLERY_CATEGORIES) expect(GALLERY_APPS.some((a) => a.category === c)).toBe(true);
   });
 
-  it('gives each app a purpose line in Arabic and English', () => {
+  it('gives each app a purpose line', () => {
     for (const app of GALLERY_APPS) {
       expect((en as Record<string, string>)[app.purpose], app.id).toBeTruthy();
-      expect((ar as Record<string, string>)[app.purpose], app.id).toMatch(/[\u0600-\u06ff]/);
     }
   });
 
@@ -140,18 +134,16 @@ describe('the gallery list is true', () => {
 });
 
 describe('the model', () => {
-  it('folds Arabic spelling and case for search', () => {
-    expect(fold('  البَريد  ')).toBe('البريد');
-    expect(fold('أتمتة')).toBe(fold('اتمته'));
+  it('folds case and spaces for search', () => {
+    expect(fold('  Google   Calendar  ')).toBe('google calendar');
     expect(fold('NOTION')).toBe('notion');
   });
 
-  it('matches name, purpose and kind in either language, every word', () => {
+  it('matches name, purpose and kind every word', () => {
     const names = (q: string) => filterApps(GALLERY_APPS, q, 'all').flatMap((g) => g.apps.map((a) => a.id));
     expect(names('notion')).toEqual(['notion']);
     expect(names('invoices')).toEqual(expect.arrayContaining(['stripe', 'paypal']));
-    expect(names('الفواتير')).toEqual(expect.arrayContaining(['stripe', 'paypal']));
-    expect(names('البريد')).toEqual(expect.arrayContaining(['gmail', 'resend']));
+    expect(names('mail')).toEqual(expect.arrayContaining(['gmail', 'resend']));
     expect(names('google calendar')).toEqual(['gcal']);
     expect(names('zzzz-nothing')).toEqual([]);
   });
@@ -184,30 +176,27 @@ describe('the model', () => {
 });
 
 describe('the gallery on screen', () => {
-  for (const locale of ['en', 'ar'] as const) {
-    const words = { ar, en }[locale];
-    it(`${locale}: shows every app in groups, with a search box and category chips`, () => {
-      renderGallery({ locale });
-      expect(screen.getByRole('heading', { name: words.galTitle })).toBeInTheDocument();
-      expect(screen.getByRole('searchbox', { name: words.galSearchLabel })).toBeInTheDocument();
-      const chips = within(screen.getByRole('group', { name: words.galCategoriesLabel })).getAllByRole('button');
-      expect(chips[0]).toHaveTextContent(words.galAll);
-      expect(chips[0]).toHaveAttribute('aria-pressed', 'true');
-      // Dec 17 tidy-up: All, six kinds, then More; More shows every kind and says Fewer.
-      expect(chips.length).toBe(GALLERY_CHIPS_SHOWN + 2);
-      const more = chips.at(-1);
-      expect(more).toHaveTextContent(words.galMoreKinds);
-      expect(more).toHaveAttribute('aria-expanded', 'false');
-      fireEvent.click(more as HTMLElement);
-      const all = within(screen.getByRole('group', { name: words.galCategoriesLabel })).getAllByRole('button');
-      expect(all.length).toBe(GALLERY_CATEGORIES.length + 2);
-      expect(all.at(-1)).toHaveTextContent(words.galFewerKinds);
-      fireEvent.click(all.at(-1) as HTMLElement);
-      expect(tiles().length).toBe(GALLERY_APPS.length);
-      expect(screen.getByRole('list', { name: words.galCatCode })).toBeInTheDocument();
-      expect(within(tile('notion')).getByText(words.galAppNotion)).toBeInTheDocument();
-    });
-  }
+  it('shows every app in groups, with a search box and category chips', () => {
+    renderGallery({});
+    expect(screen.getByRole('heading', { name: en.galTitle })).toBeInTheDocument();
+    expect(screen.getByRole('searchbox', { name: en.galSearchLabel })).toBeInTheDocument();
+    const chips = within(screen.getByRole('group', { name: en.galCategoriesLabel })).getAllByRole('button');
+    expect(chips[0]).toHaveTextContent(en.galAll);
+    expect(chips[0]).toHaveAttribute('aria-pressed', 'true');
+    // Dec 17 tidy-up: All, six kinds, then More; More shows every kind and says Fewer.
+    expect(chips.length).toBe(GALLERY_CHIPS_SHOWN + 2);
+    const more = chips.at(-1);
+    expect(more).toHaveTextContent(en.galMoreKinds);
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(more as HTMLElement);
+    const all = within(screen.getByRole('group', { name: en.galCategoriesLabel })).getAllByRole('button');
+    expect(all.length).toBe(GALLERY_CATEGORIES.length + 2);
+    expect(all.at(-1)).toHaveTextContent(en.galFewerKinds);
+    fireEvent.click(all.at(-1) as HTMLElement);
+    expect(tiles().length).toBe(GALLERY_APPS.length);
+    expect(screen.getByRole('list', { name: en.galCatCode })).toBeInTheDocument();
+    expect(within(tile('notion')).getByText(en.galAppNotion)).toBeInTheDocument();
+  });
 
   it('filters as the person types, says when nothing matches, and Esc clears the words', () => {
     renderGallery();
@@ -381,9 +370,7 @@ describe('gallery styles', () => {
 describe('the gallery on the Connected apps screen', () => {
   it('comes first on Your apps, and Set up opens the own sign-ins', async () => {
     render(
-      <I18nProvider locale="en">
-        <ConnectionsScreen bridge={createMockBridge()} onClose={vi.fn()} />
-      </I18nProvider>,
+      <ConnectionsScreen bridge={createMockBridge()} onClose={vi.fn()} />,
     );
     const panel = must(document.querySelector<HTMLElement>('[data-group="apps"]'), 'apps panel');
     expect(panel.firstElementChild).toHaveClass('gallery');
@@ -394,9 +381,7 @@ describe('the gallery on the Connected apps screen', () => {
 
   it('connects a checked app from its tile and then shows it Connected', async () => {
     render(
-      <I18nProvider locale="en">
-        <ConnectionsScreen bridge={createMockBridge()} onClose={vi.fn()} />
-      </I18nProvider>,
+      <ConnectionsScreen bridge={createMockBridge()} onClose={vi.fn()} />,
     );
     const button = await screen.findByRole('button', { name: 'Connect Linear' });
     await waitFor(() => expect(button).not.toBeDisabled());

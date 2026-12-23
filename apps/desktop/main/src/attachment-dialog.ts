@@ -11,7 +11,6 @@ import {
   type AttachedFile,
   type AttachPickResponse,
   type AttachRefusal,
-  type Locale,
 } from '@majarra/shared';
 import { isImageName, type AttachmentStore, type AttachUrlRead, type FolderEntry } from '@majarra/core';
 
@@ -64,7 +63,6 @@ export interface AttachmentPickerDeps {
   fileSize: (filePath: string) => Promise<number>;
   readFile: (filePath: string) => Promise<Uint8Array>;
   store: Pick<AttachmentStore, 'add' | 'tooLarge' | 'addFolder'>;
-  locale: () => Locale;
   defaultDir: () => string;
   /** Electron's nativeImage in the app. Without it an image has no thumbnail. */
   thumbnail?: MakeThumbnail;
@@ -72,10 +70,7 @@ export interface AttachmentPickerDeps {
   remember?: (attachmentId: string, source: { path: string } | { name: string; bytes: Uint8Array }) => void;
 }
 
-const WORDS: Readonly<Record<Locale, { title: string; folder: string; button: string }>> = Object.freeze({
-  ar: { title: 'إرفاق ملفات', folder: 'إرفاق مجلد', button: 'أرفِق' },
-  en: { title: 'Attach files', folder: 'Attach a folder', button: 'Attach' },
-});
+const WORDS = Object.freeze({ title: 'Attach files', folder: 'Attach a folder', button: 'Attach' });
 
 /**
  * The files under `root`, breadth first, at most FOLDER_WALK_MAX, FOLDER_DEPTH_MAX levels down.
@@ -159,11 +154,10 @@ async function keepFolder(deps: AttachmentPickerDeps, root: string): Promise<{ f
 
 export function createAttachmentPicker(deps: AttachmentPickerDeps): (request?: { folder?: true }) => Promise<AttachPickResponse> {
   return async (request = {}) => {
-    const words = WORDS[deps.locale()] ?? WORDS.en;
     const folder = request.folder === true;
     const answer = await deps.showOpenDialog({
-      title: folder ? words.folder : words.title,
-      buttonLabel: words.button,
+      title: folder ? WORDS.folder : WORDS.title,
+      buttonLabel: WORDS.button,
       defaultPath: deps.defaultDir(),
       properties: folder ? ['openDirectory'] : ['openFile', 'multiSelections'],
     });

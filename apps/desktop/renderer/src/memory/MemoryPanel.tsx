@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { createPortal } from 'react-dom';
 import { listBots, MEMORY_TEXT_MAX, type BotSummary, type MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
-import { LOCALE_DIR, useLocale, useT, type MessageKey } from '../i18n';
+import { useT, type MessageKey } from '../i18n';
 import { SHORTCUTS } from '../keymap/keymap';
 import { Keys } from '../palette/CommandPalette';
 import { Planet, SaduBand, Suhail, useReducedMotion } from '../sprites';
@@ -30,8 +30,7 @@ type ScopeKey = 'user' | (string & {});
 /** max: the scope's always-read cap in characters (P8-B1). */
 type ListState = { state: 'loading' } | { state: 'error' } | { state: 'ready'; entries: FactEntry[]; max: number };
 
-// Latin digits in both languages (BRAND.md §4).
-const COUNT_FORMAT = { ar: new Intl.NumberFormat('ar-u-nu-latn'), en: new Intl.NumberFormat('en-US') } as const;
+const COUNT_FORMAT = new Intl.NumberFormat('en-US');
 
 interface MemoryPanelProps {
   bridge: MajarraBridge;
@@ -66,7 +65,6 @@ const VIEWS: readonly MemoryView[] = ['facts', 'skills'];
 
 export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine, onOpenSkills }: MemoryPanelProps) {
   const t = useT();
-  const locale = useLocale();
   const still = useReducedMotion();
   const titleId = useId();
   const panelId = useId();
@@ -304,11 +302,10 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine, onOpe
 
   const scopes: readonly ScopeKey[] = ['user', ...bots.map((b) => b.id)];
   const onTabKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    const rtl = LOCALE_DIR[locale] === 'rtl';
     const at = scopes.indexOf(scope);
     const to: Record<string, number> = {
-      [rtl ? 'ArrowLeft' : 'ArrowRight']: (at + 1) % scopes.length,
-      [rtl ? 'ArrowRight' : 'ArrowLeft']: (at - 1 + scopes.length) % scopes.length,
+      ArrowRight: (at + 1) % scopes.length,
+      ArrowLeft: (at - 1 + scopes.length) % scopes.length,
       Home: 0,
       End: scopes.length - 1,
     };
@@ -478,7 +475,7 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine, onOpe
                 <p id={addHintId} className="field-hint">
                   {t('memoryAddHint')}
                 </p>
-                <span id={addCountId} className="field-count num-small" dir="ltr">
+                <span id={addCountId} className="field-count num-small">
                   {fillTemplate(t('memoryCount'), { count: String(draft.length), max: String(MEMORY_TEXT_MAX) })}
                 </span>
                 <button type="submit" className="btn btn-primary" aria-disabled={busy || undefined}>
@@ -535,7 +532,7 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine, onOpe
             )}
             {list.state === 'ready' && entries.length > 0 && (
               <p className="memory-pinned num-small">
-                {fillTemplate(t('memoryPinnedUsage'), { used: COUNT_FORMAT[locale].format(pinnedUsed), max: COUNT_FORMAT[locale].format(list.max) })}
+                {fillTemplate(t('memoryPinnedUsage'), { used: COUNT_FORMAT.format(pinnedUsed), max: COUNT_FORMAT.format(list.max) })}
               </p>
             )}
             {list.state === 'ready' && entries.length > 0 && (

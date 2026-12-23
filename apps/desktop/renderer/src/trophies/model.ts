@@ -106,7 +106,6 @@ export const TIER_NAME: Readonly<Record<TrophyView['tier'], MessageKey>> = {
 
 export const CHALLENGE_NAME: Readonly<Record<SeasonChallengeId, MessageKey>> = {
   job_done: 'challengeJobDone',
-  job_arabic: 'challengeJobArabic',
   jobs_done_5: 'challengeJobsDone5',
   job_under_budget: 'challengeJobUnderBudget',
   job_steps_20: 'challengeJobSteps20',

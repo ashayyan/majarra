@@ -55,7 +55,7 @@ export function EngineConnect({ engine, status, onRecheck, onOpenInstall, onCopy
       aria-labelledby={titleId}
     >
       <h3 id={titleId} className="engine-name">
-        <span lang="en" dir="ltr">
+        <span>
           {engine.name}
         </span>
       </h3>
@@ -231,7 +231,7 @@ function CopyCommand({
 
   return (
     <div className="engine-command">
-      <code dir="ltr" lang="en">
+      <code>
         {command}
       </code>
       <button type="button" className="btn btn-ghost" aria-describedby={statusId} onClick={onCopy}>

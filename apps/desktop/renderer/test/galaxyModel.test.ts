@@ -37,7 +37,7 @@ describe('galaxy view-model (UX-1, real data in Phase 2)', () => {
   });
 });
 
-describe('KPI number formats (Latin digits: Jersey 10 has no Arabic-Indic digits)', () => {
+describe('KPI number formats', () => {
   it('shortens tokens above a thousand to one decimal', () => {
     expect(formatTokens(950)).toBe('950');
     expect(formatTokens(12_400)).toBe('12.4K');

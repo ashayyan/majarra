@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { CATALOGUE_QUERY_MAX, type CatalogueEntryView, type CatalogueStatusView, type MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
-import { useLocale, useT, type Locale } from '../i18n';
+import { useT } from '../i18n';
 import { Skeleton } from '../states/Skeleton';
 import { SuhailNote } from '../states/SuhailNote';
 import { isStale, refreshCatalogue, searchCatalogue } from './catalogueApi';
@@ -11,10 +11,7 @@ export const CATALOGUE_STEP = 30;
 /** Wait after the last key before searching, so typing does not search each letter. */
 export const CATALOGUE_DEBOUNCE_MS = 250;
 
-const DATE_FORMAT: Record<Locale, Intl.DateTimeFormat> = {
-  ar: new Intl.DateTimeFormat('ar-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' }),
-  en: new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' }),
-};
+const DATE_FORMAT = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 
 interface CatalogueSectionProps {
   bridge: MajarraBridge;
@@ -51,7 +48,6 @@ function host(url: string): string {
  */
 export function CatalogueSection({ bridge, connected, pending, onConnect, error, now = Date.now }: CatalogueSectionProps) {
   const t = useT();
-  const locale = useLocale();
   const ids = { title: useId(), search: useId(), hint: useId() };
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Results>({ status: 'loading' });
@@ -143,7 +139,7 @@ export function CatalogueSection({ bridge, connected, pending, onConnect, error,
   };
 
   const updated =
-    status?.syncedAt != null ? fillTemplate(t('catUpdated'), { when: DATE_FORMAT[locale].format(new Date(status.syncedAt)) }) : t('catNeverUpdated');
+    status?.syncedAt != null ? fillTemplate(t('catUpdated'), { when: DATE_FORMAT.format(new Date(status.syncedAt)) }) : t('catNeverUpdated');
 
   return (
     <section className="catalogue" aria-labelledby={ids.title}>
@@ -248,7 +244,7 @@ export function CatalogueSection({ bridge, connected, pending, onConnect, error,
                         {entry.description}
                       </span>
                     )}
-                    <span className="connection-url" dir="ltr">
+                    <span className="connection-url">
                       {host(entry.url)}
                     </span>
                   </div>

@@ -43,7 +43,6 @@ function service(fs: FileFs, extra: Partial<ConstructorParameters<typeof FileVie
     showOpenDialog: async () => ({ canceled: true, filePaths: [] }),
     showSaveDialog: async () => ({ canceled: true }),
     defaultDir: () => '/docs',
-    locale: () => 'en',
     fs,
     newId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`,
     ...extra,
@@ -110,14 +109,14 @@ describe('the file viewer', () => {
       },
     });
     const drop = createDropAttacher({ store, remember: (id, source) => view.remember(id, source) });
-    const picked = await drop([{ path: 'نتائج.csv', size: 7, bytes: new TextEncoder().encode('أ,ب\n1,2') }]);
+    const picked = await drop([{ path: 'résumé.csv', size: 7, bytes: new TextEncoder().encode('é,ü\n1,2') }]);
     const id = picked.files[0]?.id ?? '';
-    expect(picked.files[0]?.size).toBe(new TextEncoder().encode('أ,ب\n1,2').byteLength);
+    expect(picked.files[0]?.size).toBe(new TextEncoder().encode('é,ü\n1,2').byteLength);
     const opened = await view.openAttachment(id);
     if (!opened.ok) throw new Error('not opened');
-    expect(opened.file).toMatchObject({ text: 'أ,ب\n1,2', savesAs: true });
+    expect(opened.file).toMatchObject({ text: 'é,ü\n1,2', savesAs: true });
     expect(await view.save(opened.file.token, 'x,y')).toMatchObject({ ok: true });
-    expect(asked).toBe(path.join('/docs', 'نتائج.csv'));
+    expect(asked).toBe(path.join('/docs', 'résumé.csv'));
     expect(fs.files.get(path.resolve('/docs/out.csv'))?.text).toBe('x,y');
   });
 

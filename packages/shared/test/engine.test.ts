@@ -11,7 +11,7 @@ import {
 const base = { runId: 'run-1', seq: 0 };
 
 const valid = {
-  text_delta: { ...base, type: 'text_delta', text: 'مرحبا' },
+  text_delta: { ...base, type: 'text_delta', text: 'Hello' },
   tool_call: { ...base, type: 'tool_call', toolCallId: 't1', name: 'shell', input: { cmd: 'dir' } },
   approval_request: {
     ...base,
@@ -105,7 +105,7 @@ describe('engineInputSchema', () => {
     expect(
       engineInputSchema.safeParse({ type: 'approval_decision', approvalId: 'a1', decision: 'deny' }).success,
     ).toBe(true);
-    expect(engineInputSchema.safeParse({ type: 'user_text', text: 'كمّل' }).success).toBe(true);
+    expect(engineInputSchema.safeParse({ type: 'user_text', text: 'Go on' }).success).toBe(true);
   });
 
   it('rejects unknown decisions, blank text and unknown inputs', () => {

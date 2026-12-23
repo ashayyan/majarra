@@ -22,7 +22,7 @@ const NOTICE_WORDS: Record<Exclude<Notice, null>, MessageKey> = {
   invalid: 'askBarChordInvalid',
 };
 
-/** A message with one {chord} slot, the keys kept left to right inside Arabic text. */
+/** A message with one {chord} slot, the keys as key caps. */
 function WithChord({ template, chord }: { template: string; chord: string }) {
   const at = template.indexOf('{chord}');
   if (at < 0) return <>{template}</>;
@@ -168,7 +168,6 @@ export function AskBarSection({ bridge }: { bridge: MajarraBridge }) {
           <input
             id={ids.chord}
             className="connections-input"
-            dir="ltr"
             autoComplete="off"
             spellCheck={false}
             maxLength={ASK_BAR_ACCELERATOR_MAX}
@@ -239,7 +238,6 @@ export function AskBarSection({ bridge }: { bridge: MajarraBridge }) {
           <textarea
             id={ids.apps}
             className="connections-input ask-bar-apps"
-            dir="ltr"
             rows={3}
             autoComplete="off"
             spellCheck={false}

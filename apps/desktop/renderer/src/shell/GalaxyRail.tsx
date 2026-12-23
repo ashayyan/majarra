@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useId, useState, type ReactNode } from 'react';
-import { useLocale, useT, type Locale, type MessageKey } from '../i18n';
+import { APP_LANG, useT, type MessageKey } from '../i18n';
 import { MAX_BOTS } from '../bridge';
 import { Constellation, Orbit, PixelIcon, Planet, SaduBand, Suhail } from '../sprites';
 import type { Token } from '../sprites/art';
@@ -19,10 +19,7 @@ const STATE_WORD: Record<BotState, MessageKey> = {
   error: 'botStateError',
 };
 
-const LIST_FORMAT: Record<Locale, Intl.ListFormat> = {
-  ar: new Intl.ListFormat('ar', { type: 'conjunction', style: 'long' }),
-  en: new Intl.ListFormat('en', { type: 'conjunction', style: 'long' }),
-};
+const LIST = new Intl.ListFormat(APP_LANG, { type: 'conjunction', style: 'long' });
 
 interface GalaxyRailProps {
   bots: readonly BotView[];
@@ -337,10 +334,10 @@ function BotOrbit({ bots, actions }: { bots: readonly BotView[]; actions?: BotAc
             );
             const text = (
               <span className="orbit-text">
-                {/* dir=auto: a name cut short loses its own end, whatever the UI language. */}
+                {/* dir=auto: a name cut short loses its own end. */}
                 <span className="bot-name" dir="auto">
                   {bot.name}
-                </span>
+                </span>{' '}
                 <span className="bot-state">
                   <span className="state-dot" aria-hidden="true" />
                   {word}
@@ -460,7 +457,6 @@ function RoomList({
   actions?: RoomActions | undefined;
 }) {
   const t = useT();
-  const locale = useLocale();
   const headingId = useId();
   const [folded, toggleFold] = useRailFold('rooms');
   return (
@@ -497,8 +493,8 @@ function RoomList({
                     {room.name}
                   </span>
                   <span className="room-members">
-                    {/* Each name keeps its own direction inside the UI's list words. */}
-                    {LIST_FORMAT[locale]
+                    {/* Each name keeps its own direction inside the list's words. */}
+                    {LIST
                       .formatToParts(members.map((b) => b.name))
                       .map((part, i) => (part.type === 'element' ? <bdi key={i}>{part.value}</bdi> : part.value))}
                   </span>
@@ -570,7 +566,6 @@ function useMinute(): number {
  */
 function RoutineList({ routines, actions }: { routines: readonly RoutineView[]; actions: RoutineActions }) {
   const t = useT();
-  const locale = useLocale();
   const headingId = useId();
   const [folded, toggleFold] = useRailFold('routines');
   const rowId = useId();
@@ -601,7 +596,7 @@ function RoutineList({ routines, actions }: { routines: readonly RoutineView[]; 
             const when = !routine.enabled
               ? t('routinePaused')
               : Number.isFinite(at)
-                ? formatWhen(at, locale, now)
+                ? formatWhen(at, now)
                 : t('routineNoNextRun');
             const mark = routine.lastStatus ? LAST_MARK[routine.lastStatus] : undefined;
             const detailsId = `${rowId}-${i}`;

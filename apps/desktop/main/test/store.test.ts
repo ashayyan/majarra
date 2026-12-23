@@ -58,10 +58,10 @@ describe('openAppStore', () => {
 });
 
 describe('starter team on first run (P2-B6)', () => {
-  const snapshot = (dir: string, locale: 'ar' | 'en' = 'en') => {
+  const snapshot = (dir: string) => {
     const logged: unknown[] = [];
     const store = openAppStore(dir);
-    seedStarterTeam(store, locale, (entry) => logged.push(entry));
+    seedStarterTeam(store, (entry) => logged.push(entry));
     const result = {
       bots: store.bots.list().map((b) => b.name),
       rooms: store.db.prepare('SELECT COUNT(*) AS n FROM room').get(),
@@ -81,7 +81,7 @@ describe('starter team on first run (P2-B6)', () => {
       logged: [],
     });
     first.store.close();
-    const second = snapshot(dir, 'ar');
+    const second = snapshot(dir);
     expect(second.result).toEqual(first.result);
     // Deleting every bot does not bring the team back.
     for (const bot of second.store.bots.list()) second.store.bots.delete(bot.id);
@@ -91,18 +91,12 @@ describe('starter team on first run (P2-B6)', () => {
     third.store.close();
   });
 
-  it('an Arabic first run names the team in Arabic', () => {
-    const { store, result } = snapshot(tempDir(), 'ar');
-    expect(result.bots).toEqual(['المساعد', 'الباحث', 'مشغّل الحاسوب']);
-    store.close();
-  });
-
   it('a failure is logged by event only and the app keeps going', () => {
     const dir = tempDir();
     const store = openAppStore(dir);
     store.db.exec("CREATE TRIGGER no_rooms BEFORE INSERT ON room BEGIN SELECT RAISE(ABORT, 'nope'); END;");
     const logged: unknown[] = [];
-    expect(() => seedStarterTeam(store, 'en', (entry) => logged.push(entry))).not.toThrow();
+    expect(() => seedStarterTeam(store, (entry) => logged.push(entry))).not.toThrow();
     expect(logged).toEqual([{ event: 'starter-team-failed' }]);
     expect(store.bots.list()).toEqual([]);
     store.close();

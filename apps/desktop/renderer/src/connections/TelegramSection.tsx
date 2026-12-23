@@ -237,7 +237,7 @@ export function TelegramSection({ bridge }: { bridge: MajarraBridge }) {
         {view.pairing !== null && (
           <p className="connections-notice" data-telegram="code">
             {t('telegramPairSend')}{' '}
-            <strong dir="ltr">
+            <strong>
               {view.pairing.code}
             </strong>
           </p>

@@ -165,7 +165,7 @@ export function PhoneSection({ bridge }: { bridge: MajarraBridge }) {
           {t('phoneTopicLabel')}
         </label>
         <div className="phone-topic-row">
-          <input id={ids.topic} className="connections-input" dir="ltr" readOnly value={settings.topic} aria-describedby={ids.topicHint} onFocus={(e) => e.target.select()} />
+          <input id={ids.topic} className="connections-input" readOnly value={settings.topic} aria-describedby={ids.topicHint} onFocus={(e) => e.target.select()} />
           <button type="button" className="btn btn-ghost" onClick={copyTopic}>
             {t('phoneCopy')}
           </button>
@@ -226,7 +226,6 @@ export function PhoneSection({ bridge }: { bridge: MajarraBridge }) {
             id={ids.server}
             className="connections-input"
             type="url"
-            dir="ltr"
             autoComplete="off"
             spellCheck={false}
             maxLength={PHONE_SERVER_MAX}

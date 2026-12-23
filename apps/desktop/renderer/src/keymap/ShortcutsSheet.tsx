@@ -8,7 +8,7 @@ import { SLASH_COMMANDS } from '../chat/slash';
 
 /**
  * P7-F3: the keyboard shortcuts sheet (Ctrl+/). A modal dialog that only reads: one list per group,
- * each row the action in the UI language and its key caps in Latin, left to right. It remembers
+ * each row the action and its key caps. It remembers
  * what had focus when it mounted and gives focus back on close. Esc or Ctrl+/ closes it.
  */
 export function ShortcutsSheet({ onClose }: { onClose: () => void }) {
@@ -81,7 +81,7 @@ export function ShortcutsSheet({ onClose }: { onClose: () => void }) {
                 {SLASH_COMMANDS.map((c) => (
                   <li key={c.name} className="shortcuts-row">
                     <span className="shortcuts-label">{t(c.label)}</span>
-                    <code className="shortcuts-slash" dir="ltr">
+                    <code className="shortcuts-slash">
                       /{c.name}
                     </code>
                   </li>

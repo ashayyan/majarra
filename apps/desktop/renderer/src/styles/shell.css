@@ -1,5 +1,5 @@
 /* UX-1 app shell (docs/UX.md §2). Logical properties only: the galaxy rail sits on the
-   inline-start side, the right in Arabic and the left in English. Layout classes come from
+   inline-start side. Layout classes come from
    useShellLayout: shell--wide (>= 1024), shell--compact (< 1024), shell--narrow (< 600). */
 
 .sr-only {
@@ -92,11 +92,6 @@
   white-space: nowrap;
 }
 
-.brand-ar {
-  font: 700 20px/1 var(--f-display);
-  color: var(--canopus);
-}
-
 .wordmark {
   font: 600 16px/1 var(--f-pixel);
   color: var(--gold);
@@ -152,24 +147,6 @@
 /* The title bar's icon buttons stay 40px wide next to the 40px Stop all (STYLE.md §6 base in app.css). */
 .topbar-actions .btn-icon {
   inline-size: 40px;
-}
-
-.lang-switch {
-  display: flex;
-}
-
-.lang-switch .btn {
-  font-size: 14px;
-  padding-inline: var(--s-3);
-}
-
-.lang-switch .btn + .btn {
-  margin-inline-start: -2px;
-}
-
-.lang-switch .btn[aria-pressed='true'] {
-  background: var(--raised);
-  border-color: var(--muted);
 }
 
 .btn-palette {
@@ -598,10 +575,6 @@
   box-shadow: inset 2px 0 0 var(--gold);
 }
 
-.rail-place[aria-current='page']:dir(rtl) {
-  box-shadow: inset -2px 0 0 var(--gold);
-}
-
 .rail-search:focus-visible,
 .rail-new-chat:focus-visible,
 .rail-place:focus-visible,
@@ -629,10 +602,6 @@
 
 .rail-fold[aria-expanded='false'] .rail-fold-mark {
   transform: none;
-}
-
-.rail-fold[aria-expanded='false'] .rail-fold-mark:dir(rtl) {
-  transform: scaleX(-1);
 }
 
 /* Folded (the wide rail and the drawer): the head and its polite line stay, the list goes. */
@@ -793,7 +762,7 @@
   padding-inline: var(--s-3);
 }
 
-.shell--narrow .brand-ar,
+.shell--narrow .wordmark,
 .shell--narrow .kpi-today-label {
   position: absolute;
   inline-size: 1px;
@@ -801,10 +770,6 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-
-.shell--narrow .wordmark {
-  display: none;
 }
 
 .shell--narrow .rail-galaxy {

@@ -5,7 +5,6 @@ import { openInstallVia, useEngineStatus } from '../engines/EngineGate';
 import { ENGINES } from '../engines/detect';
 import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
-import { LanguageSwitch } from '../LanguageSwitch';
 import { Constellation, Dunes, Planet, Starfield, Suhail, useReducedMotion } from '../sprites';
 import { roleLine } from './roleLine';
 
@@ -120,7 +119,6 @@ export function Onboarding(props: OnboardingProps) {
           <h1 id={ids.label} className="onb-hello">
             {t('onbLabel')}
           </h1>
-          <LanguageSwitch />
           <button ref={skipButton} type="button" className="btn btn-ghost onb-skip" aria-expanded={asking} onClick={ask}>
             {t('onbSkip')}
           </button>

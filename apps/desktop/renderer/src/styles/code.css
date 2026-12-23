@@ -1,5 +1,5 @@
 /* P7-F1: a chat's git copy and its diff, between the chat's header and its log. A raised card like
-   the job panel. The diff itself is left to right inside the RTL shell (code reads that way), in a
+   the job panel. The diff is in a
    monospace face; added lines on an oasis tint, removed on an ember tint, each also marked + or −
    and said in words to screen readers. Logical sides only; nothing is wider than the chat, so it
    holds at 360 px: a long line scrolls inside its own file box, never the window. */
@@ -307,7 +307,7 @@
   overflow-wrap: anywhere;
 }
 
-/* P7-B6: the coding chat's terminal. Its text stays left to right in the Arabic window. */
+/* P7-B6: the coding chat's terminal. */
 .terminal {
   display: flex;
   flex-direction: column;
@@ -333,6 +333,5 @@
   min-inline-size: 0;
   padding: var(--s-1);
   overflow: hidden;
-  direction: ltr;
   background: var(--night);
 }

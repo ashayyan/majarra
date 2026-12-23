@@ -5,9 +5,7 @@ import { chatReducer, initialChat, type ChatState, type RunEvent } from '../src/
 import { LIVE_SPEED_TICK_MS, LiveSpeed } from '../src/chat/LiveSpeed';
 import { replyChips } from '../src/chat/replyMeta';
 import { SPEED_MIN_MS, estimateTokens, formatRate, liveTokensPerSecond, tokensPerSecond } from '../src/chat/speed';
-import { I18nProvider } from '../src/i18n';
 import en from '../src/i18n/en.json';
-import ar from '../src/i18n/ar.json';
 
 const RUN = 'run-1';
 const delta = (seq: number, text: string): RunEvent => ({ type: 'text_delta', runId: RUN, seq, text });
@@ -25,7 +23,7 @@ describe('speed helpers', () => {
   it('estimates tokens from text: about four Latin characters, two of another script, per token', () => {
     expect(estimateTokens('')).toBe(0);
     expect(estimateTokens('a'.repeat(40))).toBe(10);
-    expect(estimateTokens('مرحبا')).toBe(3);
+    expect(estimateTokens('привет')).toBe(3);
   });
 
   it('gives no rate for too short a time, no tokens, or a number that is not finite', () => {
@@ -60,10 +58,10 @@ describe('the finished reply carries its writing speed', () => {
     expect(cancelled.messages.at(-1)?.meta?.tokensPerSecond).toBeUndefined();
   });
 
-  it('shows as a chip in both languages', () => {
-    expect(replyChips({ tokensPerSecond: 42.4 }, 'en')).toEqual([{ kind: 'speed', text: '42 tok/s', label: en.chipSpeedLabel }]);
-    expect(replyChips({ tokensPerSecond: 8.04 }, 'ar')[0]?.text).toBe('8.0 توكن/ث');
-    expect(replyChips({ tokensPerSecond: 0 }, 'en')).toEqual([]);
+  it('shows as a chip', () => {
+    expect(replyChips({ tokensPerSecond: 42.4 })).toEqual([{ kind: 'speed', text: '42 tok/s', label: en.chipSpeedLabel }]);
+    expect(replyChips({ tokensPerSecond: 8.04 })[0]?.text).toBe('8.0 tok/s');
+    expect(replyChips({ tokensPerSecond: 0 })).toEqual([]);
   });
 });
 
@@ -75,9 +73,7 @@ describe('<LiveSpeed>', () => {
     const start = performance.now();
     const text = 'a'.repeat(400);
     const view = render(
-      <I18nProvider locale="en">
-        <LiveSpeed text={text} firstTextAt={start} />
-      </I18nProvider>,
+      <LiveSpeed text={text} firstTextAt={start} />,
     );
     expect(view.container).toBeEmptyDOMElement();
     act(() => vi.advanceTimersByTime(LIVE_SPEED_TICK_MS * 4));
@@ -88,17 +84,15 @@ describe('<LiveSpeed>', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('reads in Arabic and stays out of the screen reader', () => {
+  it('is labelled on hover and stays out of the screen reader', () => {
     const start = performance.now();
     const view = render(
-      <I18nProvider locale="ar">
-        <LiveSpeed text={'a'.repeat(400)} firstTextAt={start} />
-      </I18nProvider>,
+      <LiveSpeed text={'a'.repeat(400)} firstTextAt={start} />,
     );
     act(() => vi.advanceTimersByTime(LIVE_SPEED_TICK_MS * 4));
     const meter = view.container.querySelector('.live-speed');
-    expect(meter).toHaveTextContent('≈50 توكن/ث');
+    expect(meter).toHaveTextContent('≈50 tok/s');
     expect(meter).toHaveAttribute('aria-hidden', 'true');
-    expect(meter).toHaveAttribute('title', ar.liveSpeedLabel);
+    expect(meter).toHaveAttribute('title', en.liveSpeedLabel);
   });
 });

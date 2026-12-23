@@ -1,6 +1,6 @@
 import path from 'node:path';
 import type { Routine } from '@majarra/shared';
-import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './locale.js';
+import { SETTINGS_FILE_NAME, readSettingsFile, writeSettingsKey } from './settings-file.js';
 
 export interface RoutinePause {
   /** Some routines are off because of Pause all. */

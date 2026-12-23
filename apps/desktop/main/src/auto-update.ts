@@ -1,4 +1,4 @@
-import { UPDATE_CHECK_INTERVAL_MS, type Locale, type UpdateMode, type UpdateState, type UpdateStatus } from '@majarra/shared';
+import { UPDATE_CHECK_INTERVAL_MS, type UpdateMode, type UpdateState, type UpdateStatus } from '@majarra/shared';
 import type { JobAlert } from './job-alerts.js';
 import { FIRST_CHECK_DELAY_MS, type UpdateLogEvent, type UpdateSettingsFile, type Updates, type UpdateTimers } from './updates.js';
 
@@ -69,16 +69,10 @@ function percentOf(info: unknown): number | null {
   return typeof percent === 'number' && Number.isFinite(percent) ? Math.max(0, Math.min(100, Math.floor(percent))) : null;
 }
 
-const WORDS: Readonly<Record<Locale, { title: string; body: (v: string) => string }>> = {
-  en: {
-    title: 'Majarra update ready',
-    body: (v) => `Version ${v} is downloaded. Restart Majarra to finish; your chats and bots stay as they are.`,
-  },
-  ar: {
-    title: 'تحديث مجرة جاهز',
-    body: (v) => `نُزّلت النسخة ${v}. أعد تشغيل مجرة لإكمال التحديث، وتبقى محادثاتك وبوتاتك كما هي.`,
-  },
-};
+const WORDS = Object.freeze({
+  title: 'Majarra update ready',
+  body: (v: string) => `Version ${v} is downloaded. Restart Majarra to finish; your chats and bots stay as they are.`,
+});
 
 export interface AutoUpdateDeps extends UpdateTimers {
   updater: AutoUpdaterLike;
@@ -87,7 +81,6 @@ export interface AutoUpdateDeps extends UpdateTimers {
   currentVersion: string;
   /** One desktop notification; the caller applies quiet hours. A click brings Majarra forward. */
   notify: (alert: JobAlert) => void;
-  locale: () => Locale;
   log: (event: UpdateLogEvent) => void;
   /** Runs right before quit-and-install, so keep working in the background lets the window close. */
   beforeRestart: () => void;
@@ -252,8 +245,7 @@ export class AutoUpdateService implements Updates {
     // Told once per version, even when electron-updater says downloaded again after a restart.
     if (version !== null && this.deps.settings.check() && this.deps.settings.notified() !== version) {
       this.deps.settings.setNotified(version);
-      const words = WORDS[this.deps.locale()];
-      this.deps.notify({ title: words.title, body: words.body(version) });
+      this.deps.notify({ title: WORDS.title, body: WORDS.body(version) });
     }
     this.changed();
   }

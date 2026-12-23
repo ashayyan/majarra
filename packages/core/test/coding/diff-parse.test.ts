@@ -40,7 +40,7 @@ describe('parseUnifiedDiff (P7-B4)', () => {
     ]);
   });
 
-  it('reads added, deleted, renamed and binary files, and paths with spaces and Arabic', () => {
+  it('reads added, deleted, renamed and binary files, and paths with spaces and accents', () => {
     const text = [
       'diff --git a/new file.txt b/new file.txt',
       'new file mode 100644',
@@ -49,13 +49,13 @@ describe('parseUnifiedDiff (P7-B4)', () => {
       '+++ b/new file.txt',
       '@@ -0,0 +1 @@',
       '+hello',
-      'diff --git a/ملف.md b/ملف.md',
+      'diff --git a/café.md b/café.md',
       'deleted file mode 100644',
       'index 4444444..0000000',
-      '--- a/ملف.md',
+      '--- a/café.md',
       '+++ /dev/null',
       '@@ -1 +0,0 @@',
-      '-مرحبا',
+      '-bonjour',
       'diff --git a/old.ts b/new.ts',
       'similarity index 100%',
       'rename from old.ts',
@@ -69,12 +69,12 @@ describe('parseUnifiedDiff (P7-B4)', () => {
     const { files } = parseUnifiedDiff(text);
     expect(files.map((f) => [f.path, f.oldPath, f.status, f.binary])).toEqual([
       ['new file.txt', null, 'added', false],
-      ['ملف.md', null, 'deleted', false],
+      ['café.md', null, 'deleted', false],
       ['new.ts', 'old.ts', 'renamed', false],
       ['logo.png', null, 'added', true],
     ]);
     expect(files[0]?.hunks[0]?.lines).toEqual([{ kind: 'add', text: 'hello', oldNo: null, newNo: 1 }]);
-    expect(files[1]?.hunks[0]?.lines).toEqual([{ kind: 'del', text: 'مرحبا', oldNo: 1, newNo: null }]);
+    expect(files[1]?.hunks[0]?.lines).toEqual([{ kind: 'del', text: 'bonjour', oldNo: 1, newNo: null }]);
   });
 
   it('unquotes paths git quoted', () => {

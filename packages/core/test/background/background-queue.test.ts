@@ -64,7 +64,7 @@ const titleScript = (text: string, costUsd = 0.001): FakeScript => [
   emit({ type: 'usage', inputTokens: 120, outputTokens: 8, costUsd }),
   emit({ type: 'result', status: 'completed' }),
 ];
-const bgEngine = (script: FakeScript = titleScript('خطة إطلاق النسخة الأولى')) =>
+const bgEngine = (script: FakeScript = titleScript('Launch plan for version one')) =>
   new RecordingEngine(new FakeEngine({ scripts: { plain: script } }));
 
 function makeQueue(engine: EngineAdapter | null, extra: Partial<BackgroundQueueOptions> = {}): BackgroundQueue {
@@ -207,7 +207,7 @@ describe('BackgroundQueue: when jobs run', () => {
     const bg = bgEngine();
     const queue = makeQueue(bg);
     const orch = new Orchestrator({ db, threads, engine: new FakeEngine(), onEvent: () => undefined, background: queue });
-    const threadId = threads.create({ title: 'مرحبا' }).id;
+    const threadId = threads.create({ title: 'Hello' }).id;
     await orch.send({ threadId, text: 'plain' }).done;
     await queue.idle();
     await orch.send({ threadId, text: 'plain' }).done;
@@ -258,32 +258,24 @@ describe('BackgroundQueue: the title job', () => {
   it('asks a separate one-shot session, not the thread, with no history', async () => {
     const bg = bgEngine();
     const queue = makeQueue(bg);
-    const threadId = seedThread('ساعدني في خطة إطلاق النسخة الأولى', 'بالتأكيد، هذه خطة مختصرة.');
+    const threadId = seedThread('Help me plan the launch of version one', 'Sure, here is a short plan.');
     queue.enqueueTitle(threadId);
     await queue.idle();
     const [req] = bg.requests;
     expect(req?.threadId).not.toBe(threadId);
     expect(req?.history ?? []).toEqual([]);
-    expect(req?.prompt).toContain('ساعدني في خطة إطلاق النسخة الأولى');
-    expect(req?.instructions).toMatch(/Arabic/);
-  });
-
-  it('asks for an English title for an English thread', async () => {
-    const bg = bgEngine(titleScript('Launch plan'));
-    const queue = makeQueue(bg);
-    queue.enqueueTitle(seedThread('Help me plan the launch', 'Sure, here is a plan.'));
-    await queue.idle();
-    expect(bg.requests[0]?.instructions).toMatch(/English/);
+    expect(req?.prompt).toContain('Help me plan the launch of version one');
+    expect(req?.instructions).toContain("in the language of the user's message");
   });
 
   it('stores the title on the thread and reports it, keeping the thread order', async () => {
     const queue = makeQueue(bgEngine());
-    const threadId = seedThread('ساعدني في خطة إطلاق النسخة الأولى', 'بالتأكيد.');
+    const threadId = seedThread('Help me plan the launch of version one', 'Sure.');
     const before = db.prepare('SELECT updated_at FROM thread WHERE id = ?').get(threadId);
     queue.enqueueTitle(threadId);
     await queue.idle();
-    expect(titleOf(threadId)).toBe('خطة إطلاق النسخة الأولى');
-    expect(titles).toEqual([{ threadId, title: 'خطة إطلاق النسخة الأولى' }]);
+    expect(titleOf(threadId)).toBe('Launch plan for version one');
+    expect(titles).toEqual([{ threadId, title: 'Launch plan for version one' }]);
     expect(db.prepare('SELECT updated_at FROM thread WHERE id = ?').get(threadId)).toEqual(before);
   });
 

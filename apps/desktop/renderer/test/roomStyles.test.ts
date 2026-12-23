@@ -21,12 +21,11 @@ describe('P2-F2 room styles (BRAND.md §5-§7)', () => {
     );
   });
 
-  it('draws in steps, mirrors in RTL, and holds still under reduced motion', () => {
+  it('draws in steps and holds still under reduced motion', () => {
     const animations = [...css.matchAll(/animation:\s*([^;]+);/g)].map((m) => m[1] ?? '');
     expect(animations.length).toBeGreaterThan(0);
     for (const a of animations) expect(a === 'none' || /steps\(/.test(a), a).toBe(true);
     expect(css).not.toMatch(/transition:/);
-    expect(rule("[dir='rtl'] .room-hero-sky")).toMatch(/animation-name:\s*room-draw-rtl/);
     expect(rule(".room-sheet[data-motion='still'] .room-hero-sky")).toMatch(/animation:\s*none/);
     expect(css).toMatch(/prefers-reduced-motion:\s*reduce[^]*\.room-hero-sky\s*{\s*animation:\s*none/);
   });

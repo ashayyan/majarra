@@ -18,7 +18,6 @@ const COUNTS: Partial<Record<TrophyId, [number, number]>> = {
 };
 const DONE: Partial<Record<SeasonChallengeId, number>> = {
   job_done: 10,
-  job_arabic: 20,
   skill_kept: 20,
   routine_made: 10,
   two_engines: 10,
@@ -27,7 +26,6 @@ const DONE: Partial<Record<SeasonChallengeId, number>> = {
 };
 const POINTS: Record<SeasonChallengeId, number> = {
   job_done: 10,
-  job_arabic: 20,
   jobs_done_5: 30,
   job_under_budget: 20,
   job_steps_20: 20,

@@ -14,7 +14,7 @@ import {
 } from '../src/usage/format';
 import type { UsageDayView, UsageRunView } from '../src/usage/api';
 
-// P1-F3: the usage screen's numbers. Latin digits in both languages (BRAND.md §4), like the header.
+// P1-F3: the usage screen's numbers. like the header (BRAND.md §4).
 
 const day = (d: string, costUsd: number, tokens: number, runs = 1): UsageDayView => ({
   day: d,
@@ -31,12 +31,11 @@ const day = (d: string, costUsd: number, tokens: number, runs = 1): UsageDayView
 });
 
 describe('formatCount', () => {
-  it('writes whole token counts in full with Latin digits in both languages', () => {
-    expect(formatCount(1840, 'en')).toBe('1,840');
-    expect(formatCount(1_234_567, 'en')).toBe('1,234,567');
-    expect(formatCount(1840, 'ar')).toMatch(/^1.840$/);
-    expect(formatCount(0, 'ar')).toBe('0');
-    expect(formatCount(1840, 'ar')).not.toMatch(/[٠-٩]/);
+  it('writes whole token counts in full in full', () => {
+    expect(formatCount(1840)).toBe('1,840');
+    expect(formatCount(1_234_567)).toBe('1,234,567');
+    expect(formatCount(1840)).toMatch(/^1.840$/);
+    expect(formatCount(0)).toBe('0');
   });
 });
 
@@ -58,19 +57,14 @@ describe('dates', () => {
     expect(localDay('not a date')).toBeNull();
   });
 
-  it('writes the run time as 24-hour local time with Latin digits', () => {
+  it('writes the run time as 24-hour local time in full', () => {
     const at = new Date(2026, 11, 9, 7, 5).toISOString();
-    expect(formatRunTime(at, 'en')).toBe('07:05');
-    expect(formatRunTime(at, 'ar')).toBe('07:05');
-    expect(formatRunTime('nope', 'en')).toBe('');
+    expect(formatRunTime(at)).toBe('07:05');
+    expect(formatRunTime('nope')).toBe('');
   });
 
-  it('names a day in the UI language, digits Latin', () => {
-    expect(formatDayLong('2026-12-09', 'en')).toBe('Wed 9 Dec');
-    const ar = formatDayLong('2026-12-09', 'ar');
-    expect(ar).toContain('9');
-    expect(ar).toContain('ديسمبر');
-    expect(ar).not.toMatch(/[٠-٩]/);
+  it('names a day', () => {
+    expect(formatDayLong('2026-12-09')).toBe('Wed 9 Dec');
     expect(formatDayNumber('2026-12-09')).toBe('9');
   });
 });
@@ -101,13 +95,13 @@ describe('takeaway and totals', () => {
   });
 
   it('states the total, the busiest day and today in words', () => {
-    expect(chartTakeaway(days, 'cost', 'en', '2026-12-10')).toBe(
+    expect(chartTakeaway(days, 'cost', '2026-12-10')).toBe(
       'Cost over the last 3 days: $1.03 in total. Most on Wed 9 Dec: $0.52. Today: $0.31.',
     );
-    expect(chartTakeaway(days, 'tokens', 'en', '2026-12-10')).toBe(
+    expect(chartTakeaway(days, 'tokens', '2026-12-10')).toBe(
       'Tokens over the last 3 days: 70.6K in total. Most on Wed 9 Dec: 48.2K. Today: 12.4K.',
     );
-    expect(chartTakeaway([day('2026-12-09', 0, 0, 0), day('2026-12-10', 0, 0, 0)], 'cost', 'en', '2026-12-10')).toBe(
+    expect(chartTakeaway([day('2026-12-09', 0, 0, 0), day('2026-12-10', 0, 0, 0)], 'cost', '2026-12-10')).toBe(
       'Cost over the last 2 days: $0.00 in total. Nothing ran yet.',
     );
   });

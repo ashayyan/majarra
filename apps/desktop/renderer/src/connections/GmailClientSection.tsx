@@ -199,7 +199,6 @@ export function GmailClientSection({ bridge, onChanged, refresh = 0 }: { bridge:
           <input
             id={ids.clientId}
             className="connections-input"
-            dir="ltr"
             autoComplete="off"
             spellCheck={false}
             maxLength={GOOGLE_CLIENT_ID_MAX + 10}

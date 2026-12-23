@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../src/App';
-import { I18nProvider, type Locale } from '../src/i18n';
 import {
   createMockBridge,
   FULL_SKY_BOTS,
@@ -13,26 +12,25 @@ import {
 } from '../src/mockBridge';
 import type { BridgeChannel, MajarraBridge } from '../src/bridge';
 import type { GalaxyView } from '../src/galaxy/model';
+import en from '../src/i18n/en.json';
 
 /** P2-F2: the bot editor wired into the shell: rail, palette, new chat with a bot. */
 
 async function renderShell(
-  opts: { locale?: Locale; mock?: MockBridgeOptions; galaxy?: GalaxyView } = {},
+  opts: { mock?: MockBridgeOptions; galaxy?: GalaxyView } = {},
 ) {
   const mock = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual', ...opts.mock });
   const invoke = vi.fn((channel: BridgeChannel, payload: unknown) => mock.invoke(channel, payload as never));
   const bridge: MajarraBridge = { ...mock, channels: mock.channels, invoke: invoke as MajarraBridge['invoke'] };
   const user = userEvent.setup();
   render(
-    <I18nProvider locale={opts.locale ?? 'en'}>
-      <App bridge={bridge} {...(opts.galaxy ? { galaxy: opts.galaxy } : {})} />
-    </I18nProvider>,
+    <App bridge={bridge} {...(opts.galaxy ? { galaxy: opts.galaxy } : {})} />,
   );
-  const rail = screen.getByRole('navigation', { name: opts.locale === 'ar' ? 'المجرة' : 'Galaxy' });
+  const rail = screen.getByRole('navigation', { name: 'Galaxy' });
   return { user, invoke, rail };
 }
 
-const botsRegion = (rail: HTMLElement) => within(rail).getByRole('region', { name: /^(Bots|البوتات)$/ });
+const botsRegion = (rail: HTMLElement) => within(rail).getByRole('region', { name: /^Bots$/ });
 const ctrlK = () =>
   fireEvent.keyDown(document.activeElement ?? document.body, { key: 'k', code: 'KeyK', ctrlKey: true });
 
@@ -45,7 +43,7 @@ describe('P2-F2 rail shows the bots main has', () => {
     const { rail } = await renderShell({ galaxy, mock: { bots: SAMPLE_BOTS.slice(0, 2) } });
     const region = botsRegion(rail);
     await within(region).findByRole('button', { name: 'General, Idle: edit' });
-    expect(within(region).getByRole('button', { name: 'الباحث, Idle: edit' })).toBeInTheDocument();
+    expect(within(region).getByRole('button', { name: 'Researcher, Idle: edit' })).toBeInTheDocument();
     expect(within(region).queryByText('Fixture planet')).toBeNull();
     expect(within(region).getByLabelText('2 of 8 planets in your sky')).toHaveTextContent('2 of 8');
   });
@@ -53,7 +51,7 @@ describe('P2-F2 rail shows the bots main has', () => {
   it('keeps the dev galaxy’s run states on the bots main lists', async () => {
     const { rail } = await renderShell({ galaxy: SAMPLE_GALAXY });
     const region = botsRegion(rail);
-    expect(await within(region).findByRole('button', { name: 'الباحث, Working: edit' })).toBeInTheDocument();
+    expect(await within(region).findByRole('button', { name: 'Researcher, Working: edit' })).toBeInTheDocument();
   });
 
   it('with no bots, offers to add the first one', async () => {
@@ -88,9 +86,9 @@ describe('P2-F2 create, edit and delete from the rail', () => {
     const dialog = screen.getByRole('dialog', { name: 'Edit General' });
     const name = within(dialog).getByRole('textbox', { name: 'Name' });
     await user.clear(name);
-    await user.type(name, 'العام{Enter}');
-    expect(await within(rail).findByRole('button', { name: 'العام, Idle: edit' })).toBeInTheDocument();
-    expect(within(botsRegion(rail)).getByRole('status')).toHaveTextContent('Saved changes to العام.');
+    await user.type(name, 'Helper{Enter}');
+    expect(await within(rail).findByRole('button', { name: 'Helper, Idle: edit' })).toBeInTheDocument();
+    expect(within(botsRegion(rail)).getByRole('status')).toHaveTextContent('Saved changes to Helper.');
   });
 
   it('deletes a bot with chats: it is archived, its chats stay, and focus lands on New bot', async () => {
@@ -98,13 +96,13 @@ describe('P2-F2 create, edit and delete from the rail', () => {
     if (!researcher) throw new Error('missing bot');
     const threads = [{ ...SAMPLE_THREADS[0], id: 't-bot', title: 'Research notes', botId: researcher.id }] as typeof SAMPLE_THREADS[number][];
     const { rail, user } = await renderShell({ mock: { threads } });
-    await user.click(await within(rail).findByRole('button', { name: 'الباحث, Idle: edit' }));
+    await user.click(await within(rail).findByRole('button', { name: 'Researcher, Idle: edit' }));
     const dialog = screen.getByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: 'Delete bot' }));
     await user.click(within(dialog).getByRole('button', { name: 'Delete it' }));
-    await waitFor(() => expect(within(rail).queryByRole('button', { name: /^الباحث/ })).toBeNull());
+    await waitFor(() => expect(within(rail).queryByRole('button', { name: /^Researcher/ })).toBeNull());
     expect(within(botsRegion(rail)).getByRole('status')).toHaveTextContent(
-      'الباحث is gone from your sky. Its chats stay in your list.',
+      'Researcher is gone from your sky. Its chats stay in your list.',
     );
     expect(within(rail).getByRole('button', { name: /Research notes/ })).toBeInTheDocument();
     expect(within(rail).getByRole('button', { name: 'New bot' })).toHaveFocus();
@@ -138,16 +136,16 @@ describe('P2-F2 new chat with a bot', () => {
     const { rail, user, invoke } = await renderShell();
     const researcher = SAMPLE_BOTS[1];
     if (!researcher) throw new Error('missing bot');
-    await user.click(await within(rail).findByRole('button', { name: 'New chat with الباحث' }));
+    await user.click(await within(rail).findByRole('button', { name: 'New chat with Researcher' }));
     const main = screen.getByRole('main');
     const heading = within(main).getByRole('heading', { level: 2 });
-    expect(heading).toHaveTextContent('New chat with الباحث');
-    expect(heading.querySelector('bdi')).toHaveTextContent('الباحث');
+    expect(heading).toHaveTextContent('New chat with Researcher');
+    expect(heading.querySelector('bdi')).toHaveTextContent(en.teamKindResearcher);
     const box = within(main).getByRole('textbox', { name: 'Your message' });
     await waitFor(() => expect(box).toHaveFocus());
-    await user.type(box, 'ابحث عن أفضل خطة{Enter}');
+    await user.type(box, 'Find the best plan{Enter}');
     await waitFor(() =>
-      expect(invoke).toHaveBeenCalledWith('thread.create', { title: 'ابحث عن أفضل خطة', botId: researcher.id }),
+      expect(invoke).toHaveBeenCalledWith('thread.create', { title: 'Find the best plan', botId: researcher.id }),
     );
   });
 
@@ -185,10 +183,10 @@ describe('P2-F2 palette rows', () => {
   });
 
   it('finds bot rows by the other language’s words', async () => {
-    const { rail, user } = await renderShell({ locale: 'ar' });
-    await within(rail).findByRole('button', { name: 'بوت جديد' });
+    const { rail, user } = await renderShell({});
+    await within(rail).findByRole('button', { name: en.botNew });
     ctrlK();
     await user.type(within(screen.getByRole('dialog')).getByRole('combobox'), 'new bot{Enter}');
-    expect(screen.getByRole('dialog', { name: 'سمِّ كوكبًا جديدًا' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: en.botEditorNew })).toBeInTheDocument();
   });
 });

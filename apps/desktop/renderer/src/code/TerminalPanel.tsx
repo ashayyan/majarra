@@ -10,7 +10,7 @@ import { killTerminal, openTerminal, readTerminal, resizeTerminal, writeTerminal
 
 /**
  * P7-B6: the person's own terminal in a coding chat, in that chat's git copy. Opened only by their
- * press; closing the panel ends the shell. Its text stays left to right in the Arabic window.
+ * press; closing the panel ends the shell.
  */
 
 /** What the panel draws on: xterm in the app, a fake in tests (jsdom has no layout). */
@@ -174,7 +174,7 @@ export function TerminalPanel({ bridge, threadId, onClose, screen = xtermScreen 
         {status.kind === 'ended' &&
           (status.exitCode === null ? t('terminalEnded') : fillTemplate(t('terminalEndedCode'), { code: String(status.exitCode) }))}
       </p>
-      <div ref={hostRef} className="terminal-screen" dir="ltr" lang="en" data-testid="terminal-screen" />
+      <div ref={hostRef} className="terminal-screen" data-testid="terminal-screen" />
     </section>
   );
 }

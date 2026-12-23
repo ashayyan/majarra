@@ -15,7 +15,7 @@ describe('P11-F1 job panel styles', () => {
     expect(read('src/main.tsx')).toContain("import './styles/jobs.css'");
   });
 
-  it('uses logical sides only, so it mirrors in RTL', () => {
+  it('uses logical sides only', () => {
     expect(css).not.toMatch(
       /\b(margin|padding|border)-(left|right)\b|(^|[\s;{])(left|right)\s*:|text-align:\s*(left|right)|float:\s*(left|right)/m,
     );

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import type { AuditEntry, BotSummary, MajarraBridge, RoomSummary, ThreadSummary } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
-import { useLocale, useT, type Locale } from '../i18n';
+import { useT } from '../i18n';
 import { Dunes, PixelIcon, Starfield, Suhail, motionStyle, useReducedMotion } from '../sprites';
 import { Skeleton } from '../states/Skeleton';
 import { SuhailNote } from '../states/SuhailNote';
@@ -278,10 +278,7 @@ function Line({ template, parts }: { template: string; parts: Readonly<Record<st
   );
 }
 
-/**
- * Engine text (a tool's target): left to right inside, but the line sits at the start of the
- * reading direction, so in Arabic it hangs from the right like the words above it.
- */
+/** Engine text (a tool's target): always left to right. */
 function Detail({ text }: { text: string }) {
   return (
     <p className="logbook-detail">
@@ -326,7 +323,6 @@ const ENTRY = '[data-entry]';
 
 function Entries({ entries, fresh, names }: { entries: readonly AuditEntry[]; fresh: ReadonlySet<number>; names: Names }) {
   const t = useT();
-  const locale = useLocale();
   const hintId = useId();
   const still = useReducedMotion();
   const list = useRef<HTMLDivElement>(null);
@@ -363,7 +359,7 @@ function Entries({ entries, fresh, names }: { entries: readonly AuditEntry[]; fr
         {t('logKeysHint')}
       </p>
       {days.map((d) => (
-        <Day key={d.day || 'unknown'} day={d.day} entries={d.entries} fresh={fresh} names={names} locale={locale} focusId={focusId} onFocusEntry={setCurrent} />
+        <Day key={d.day || 'unknown'} day={d.day} entries={d.entries} fresh={fresh} names={names} focusId={focusId} onFocusEntry={setCurrent} />
       ))}
     </div>
   );
@@ -374,7 +370,6 @@ function Day({
   entries,
   fresh,
   names,
-  locale,
   focusId,
   onFocusEntry,
 }: {
@@ -382,7 +377,6 @@ function Day({
   entries: readonly AuditEntry[];
   fresh: ReadonlySet<number>;
   names: Names;
-  locale: Locale;
   focusId: number | null;
   onFocusEntry: (id: number) => void;
 }) {
@@ -392,11 +386,11 @@ function Day({
     <section className="logbook-day" aria-labelledby={headId}>
       <h3 id={headId} className="logbook-day-title">
         <span className="logbook-day-star" aria-hidden="true" />
-        {dayLabel(day, locale)}
+        {dayLabel(day)}
       </h3>
       <ol className="logbook-entries">
         {entries.map((entry) => {
-          const words = describeEntry(entry, locale);
+          const words = describeEntry(entry);
           return (
             <li
               key={entry.id}
@@ -408,7 +402,7 @@ function Day({
               onFocus={() => onFocusEntry(entry.id)}
             >
               <time className="logbook-time" dateTime={entry.at}>
-                {formatRunTime(entry.at, locale)}
+                {formatRunTime(entry.at)}
               </time>
               <span className="logbook-mark" aria-hidden="true">
                 <PixelIcon name={words.icon} scale={2} />

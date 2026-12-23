@@ -35,7 +35,7 @@ const shellWords = (words: string): string[] =>
 
 describe('shQuote', () => {
   it('a POSIX shell reads every quoted argument back exactly', () => {
-    const values = [TRICKY, '', "'", "''", 'a b', '--flag', '{"mcpServers":{}}', 'ä ب 中'];
+    const values = [TRICKY, '', "'", "''", 'a b', '--flag', '{"mcpServers":{}}', 'ä ж 中'];
     expect(shellWords(values.map(shQuote).join(' '))).toEqual(values);
   });
 

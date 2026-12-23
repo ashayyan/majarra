@@ -7,7 +7,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { BridgeRequests, GodModeCurrency, GodModeWindow, MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
-import { useLocale, useT, type MessageKey } from '../i18n';
+import { useT, type MessageKey } from '../i18n';
 import { GOD_MODE_CAP_MAX, GOD_MODE_CURRENCIES, GOD_MODE_WINDOWS, enableGodMode, getGodMode, godPhraseMatches } from './api';
 
 const MAY: readonly MessageKey[] = ['godMay1', 'godMay2', 'godMay3', 'godMay4', 'godMay5', 'godMay6'];
@@ -27,14 +27,13 @@ export interface GodModeScreenProps {
 
 export function GodModeScreen({ bridge, threadId, botId, onClose, onEnabled }: GodModeScreenProps) {
   const t = useT();
-  const locale = useLocale();
   const id = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [scope, setScope] = useState<'chat' | 'bot'>('chat');
   const [minutes, setMinutes] = useState<GodModeWindow>(60);
   const [untilJobEnd, setUntilJobEnd] = useState(true);
   const [cap, setCap] = useState('0');
-  const [currency, setCurrency] = useState<GodModeCurrency>(locale === 'ar' ? 'SAR' : 'USD');
+  const [currency, setCurrency] = useState<GodModeCurrency>('USD');
   const [phrase, setPhrase] = useState('');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -158,7 +157,6 @@ export function GodModeScreen({ bridge, threadId, botId, onClose, onEnabled }: G
                 min={0}
                 max={GOD_MODE_CAP_MAX}
                 step="0.01"
-                dir="ltr"
                 value={cap}
                 aria-describedby={`${id}-cap-hint`}
                 aria-invalid={!capOk}

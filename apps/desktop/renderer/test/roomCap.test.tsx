@@ -2,7 +2,7 @@
  * P2-B7: a room's daily cap in the chat. Refused before the message: the prompt comes back and
  * Suhail says the room (by name) reached today's cap, when it resets and how to raise it. Stopped
  * mid-run: the reply so far stays and Suhail says the same calmly, adding that the other bots of
- * the message won't answer. Same calm note as the bot budget (P2-B5), in the UI language.
+ * the message won't answer. Same calm note as the bot budget (P2-B5).
  */
 import { describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
@@ -11,7 +11,6 @@ import { readRoom, type MajarraBridge, type ThreadSummary } from '../src/bridge'
 import { ChatView } from '../src/chat/ChatView';
 import { readRunEvent, sendPrompt } from '../src/chat/api';
 import { chatReducer, initialChat, type ChatState, type RunEvent } from '../src/chat/chatState';
-import { I18nProvider, type Locale } from '../src/i18n';
 import { createMockBridge, SAMPLE_ROOMS, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
 
 const TID = '3f1c2a8e-6b1d-4c1e-9f3a-1a2b3c4d5e01';
@@ -44,12 +43,12 @@ describe('readRunEvent with a cap stop', () => {
 describe('sendPrompt with ROOM_CAP_REACHED', () => {
   it('passes the code and the figures through', async () => {
     const answer = { ok: false, error: { code: 'ROOM_CAP_REACHED', message: 'x', cap: CAP } };
-    expect(await sendPrompt(bridgeAnswering(answer), TID, 'مرحبا')).toEqual({ ok: false, code: 'ROOM_CAP_REACHED', cap: CAP });
+    expect(await sendPrompt(bridgeAnswering(answer), TID, 'hello')).toEqual({ ok: false, code: 'ROOM_CAP_REACHED', cap: CAP });
   });
 
   it('without valid figures it is a plain failed send', async () => {
     const answer = { ok: false, error: { code: 'ROOM_CAP_REACHED', message: 'x', cap: { ...CAP, capUsd: 'lots' } } };
-    expect(await sendPrompt(bridgeAnswering(answer), TID, 'مرحبا')).toEqual({ ok: false, code: 'ROOM_CAP_REACHED' });
+    expect(await sendPrompt(bridgeAnswering(answer), TID, 'hello')).toEqual({ ok: false, code: 'ROOM_CAP_REACHED' });
   });
 });
 
@@ -64,7 +63,7 @@ describe('readRoom and the cap', () => {
 
 function sending(): ChatState {
   let s = chatReducer(initialChat(null), { type: 'loaded', messages: [] });
-  s = chatReducer(s, { type: 'submit', localId: 'local-1', text: 'مرحبا' });
+  s = chatReducer(s, { type: 'submit', localId: 'local-1', text: 'hello' });
   return s;
 }
 
@@ -76,40 +75,28 @@ describe('chatReducer and the room cap (P2-B7)', () => {
 
   it('a run stopped at the cap keeps its text and says why', () => {
     const events: RunEvent[] = [
-      { type: 'text_delta', runId: 'r', seq: 0, text: 'نص' },
+      { type: 'text_delta', runId: 'r', seq: 0, text: 'text' },
       { type: 'result', runId: 'r', seq: 1, status: 'cancelled', stop: STOP },
     ];
     const s = events.reduce((acc, event) => chatReducer(acc, { type: 'event', event }), sending());
     expect(s.notice).toBe('cap');
     expect(s.budget).toEqual({ when: 'during', capUsd: 0.05, spentUsd: 0.06, cap: { scope: 'room', scopeId: ROOM.id } });
-    expect(s.messages.at(-1)).toMatchObject({ role: 'assistant', text: 'نص' });
+    expect(s.messages.at(-1)).toMatchObject({ role: 'assistant', text: 'text' });
   });
 });
 
-const COPY: Record<Locale, { before: RegExp; during: RegExp; reset: RegExp; raise: RegExp; others: RegExp; status: RegExp }> = {
-  ar: {
-    before: /بلغت الغرفة «فريق البداية» حدها اليومي \(\$0\.05\)/,
-    during: /أوقفنا الرد هنا لأن الغرفة «فريق البداية» بلغت حدها اليومي/,
-    reset: /منتصف الليل/,
-    raise: /ارفع الحد اليومي من إعدادات الغرفة/,
-    others: /بقية البوتات/,
-    status: /توقّف عند الحد اليومي للغرفة/,
-  },
-  en: {
-    before: /The room “فريق البداية” reached today's cap \(\$0\.05\)/,
-    during: /I stopped here: the room “فريق البداية” reached today's cap/,
+const COPY = {
+    before: /The room “Starter team” reached today's cap \(\$0\.05\)/,
+    during: /I stopped here: the room “Starter team” reached today's cap/,
     reset: /resets at midnight/,
     raise: /raise the room's daily cap in its settings/,
     others: /other bots/,
     status: /Stopped at the room's cap for today/,
-  },
-};
+  };
 
-function renderIn(locale: Locale, bridge: MockBridge) {
+function renderIn(bridge: MockBridge) {
   render(
-    <I18nProvider locale={locale}>
-      <ChatView bridge={bridge} threadId={THREAD.id} />
-    </I18nProvider>,
+    <ChatView bridge={bridge} threadId={THREAD.id} />,
   );
 }
 
@@ -120,36 +107,36 @@ async function send(user: ReturnType<typeof userEvent.setup>, text: string) {
   return box;
 }
 
-describe.each(['ar', 'en'] as const)('ChatView room cap notes in %s', (locale) => {
+describe('ChatView room cap notes', () => {
   it('refused before the message: the prompt comes back and Suhail names the room, with no alert', async () => {
     const bridge = createMockBridge({
       threads: [THREAD],
       fail: { 'thread.send': { code: 'ROOM_CAP_REACHED', cap: CAP } },
       reply: 'manual',
     });
-    renderIn(locale, bridge);
+    renderIn(bridge);
     await screen.findByRole('textbox');
     const box = await send(userEvent.setup(), 'hello');
-    const note = await screen.findByText(COPY[locale].before);
-    expect(note).toHaveTextContent(COPY[locale].reset);
-    expect(note).toHaveTextContent(COPY[locale].raise);
+    const note = await screen.findByText(COPY.before);
+    expect(note).toHaveTextContent(COPY.reset);
+    expect(note).toHaveTextContent(COPY.raise);
     expect(box).toHaveValue('hello');
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('stopped mid-run: the reply so far stays and Suhail explains calmly', async () => {
     const bridge = createMockBridge({ threads: [THREAD], reply: 'manual' });
-    renderIn(locale, bridge);
+    renderIn(bridge);
     await screen.findByRole('textbox');
     await send(userEvent.setup(), 'hello');
     act(() => bridge.emit({ threadId: THREAD.id, event: { runId: 'run-1', type: 'text_delta', seq: 0, text: 'part' } }));
     act(() =>
       bridge.emit({ threadId: THREAD.id, event: { runId: 'run-1', type: 'result', seq: 1, status: 'cancelled', stop: STOP } }),
     );
-    const note = await screen.findByText(COPY[locale].during);
-    expect(note).toHaveTextContent(COPY[locale].others);
-    expect(note).toHaveTextContent(COPY[locale].reset);
-    expect(screen.getAllByRole('status').map((el) => el.textContent)).toContainEqual(expect.stringMatching(COPY[locale].status));
+    const note = await screen.findByText(COPY.during);
+    expect(note).toHaveTextContent(COPY.others);
+    expect(note).toHaveTextContent(COPY.reset);
+    expect(screen.getAllByRole('status').map((el) => el.textContent)).toContainEqual(expect.stringMatching(COPY.status));
     expect(screen.getAllByRole('article').at(-1)).toHaveTextContent('part');
     expect(screen.queryByRole('alert')).toBeNull();
   });

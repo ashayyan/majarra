@@ -6,11 +6,9 @@ import type { VoiceModelId } from '@majarra/shared';
  * and each file must match its pinned size and SHA-256 before it is used.
  *
  * Why these three (docs/trials/T12-voice.md has the comparison and sources):
- * - Whisper large-v3-turbo detects the language itself, so speech that mixes Arabic and English
- *   works, and it is far better on Arabic than Whisper small (about 40 against 55 average word
- *   error rate over six Arabic test sets).
- * - Cohere Transcribe has the lowest Arabic error rate of the open models (about 31 on the same
- *   sets) under Apache-2.0, but it is about 2.7 GB and must be told the language.
+ * - Whisper large-v3-turbo detects the language itself and is far more accurate than Whisper small.
+ * - Cohere Transcribe is a stronger model under Apache-2.0, but it is about 2.7 GB and must be told
+ *   the language: Majarra tells it English.
  * - Whisper small is the light choice for slow PCs.
  *
  * The files come from the sherpa-onnx project's Hugging Face mirrors of its exported models.
@@ -41,7 +39,6 @@ export interface VoiceModel {
   readonly kind: VoiceModelKind;
   /** Shown before the download while the exact sizes are not pinned. */
   readonly approxBytes: number;
-  readonly needsLanguage: boolean;
   /** Licence of the weights, for THIRD_PARTY_NOTICES.md. */
   readonly licence: string;
   readonly files: readonly VoiceModelFile[];
@@ -68,7 +65,6 @@ export const VOICE_MODELS: readonly VoiceModel[] = Object.freeze([
     id: 'whisper-turbo',
     kind: 'whisper',
     approxBytes: Math.round(1.0 * GB),
-    needsLanguage: false,
     licence: 'MIT (OpenAI Whisper weights)',
     files: [
       file('encoder', 'csukuangfj/sherpa-onnx-whisper-turbo', 'turbo-encoder.int8.onnx'),
@@ -80,7 +76,6 @@ export const VOICE_MODELS: readonly VoiceModel[] = Object.freeze([
     id: 'cohere-transcribe',
     kind: 'cohere',
     approxBytes: Math.round(2.7 * GB),
-    needsLanguage: true,
     licence: 'Apache-2.0 (Cohere Transcribe weights)',
     files: [
       file('encoder', 'csukuangfj/sherpa-onnx-cohere-transcribe-14-lang-int8-2026-04-01', 'encoder.int8.onnx'),
@@ -93,7 +88,6 @@ export const VOICE_MODELS: readonly VoiceModel[] = Object.freeze([
     id: 'whisper-small',
     kind: 'whisper',
     approxBytes: Math.round(0.5 * GB),
-    needsLanguage: false,
     licence: 'MIT (OpenAI Whisper weights)',
     files: [
       file('encoder', 'csukuangfj/sherpa-onnx-whisper-small', 'small-encoder.int8.onnx'),

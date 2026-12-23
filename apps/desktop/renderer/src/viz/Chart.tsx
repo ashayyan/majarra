@@ -1,5 +1,5 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
-import { useLocale, useT } from '../i18n';
+import { useT } from '../i18n';
 import { fillTemplate } from '../galaxy/model';
 import { DataTable } from './DataTable';
 import { formatValue, niceTicks, type ChartSpec } from './spec';
@@ -44,7 +44,6 @@ interface Hover {
  */
 export function Chart({ spec, compact = false }: { spec: ChartSpec; compact?: boolean }) {
   const t = useT();
-  const locale = useLocale();
   const titleId = useId();
   const H = compact ? 220 : 300;
   const pw = W - M.left - M.right;
@@ -54,7 +53,7 @@ export function Chart({ spec, compact = false }: { spec: ChartSpec; compact?: bo
   const [hover, setHover] = useState<Hover | null>(null);
   const [zoom, setZoom] = useState<[number, number] | null>(null);
   const [brush, setBrush] = useState<{ from: number; to: number } | null>(null);
-  const fmt = (v: number) => formatValue(v, locale);
+  const fmt = formatValue;
 
   const pie = spec.type === 'pie';
   const scatter = spec.type === 'scatter';
@@ -205,7 +204,7 @@ export function Chart({ spec, compact = false }: { spec: ChartSpec; compact?: bo
       const slice = slices[hover.index];
       const total = slices.reduce((sum, s, i) => sum + (hidden.has(i) ? 0 : s.value), 0) || 1;
       if (slice && !hidden.has(hover.index))
-        tip = { at: 0.5, title: slice.name, lines: [{ name: fmt(slice.value), value: `${fmt((slice.value / total) * 100)}${locale === 'ar' ? '٪' : '%'}`, color: colorOf(hover.index) }] };
+        tip = { at: 0.5, title: slice.name, lines: [{ name: fmt(slice.value), value: `${fmt((slice.value / total) * 100)}%`, color: colorOf(hover.index) }] };
     } else if (scatter) {
       const s = spec.series[hover.index];
       const p = s?.points[hover.point ?? 0];
@@ -231,7 +230,6 @@ export function Chart({ spec, compact = false }: { spec: ChartSpec; compact?: bo
       )}
       <div
         className="viz-plot"
-        dir="ltr"
         role="group"
         tabIndex={0}
         aria-label={description}
@@ -323,7 +321,7 @@ export function Chart({ spec, compact = false }: { spec: ChartSpec; compact?: bo
               <p key={k} className="viz-tip-line">
                 <span className="viz-swatch" style={{ background: l.color }} aria-hidden="true" />
                 <bdi dir="auto">{l.name}</bdi>
-                <span className="viz-tip-value" dir="ltr">
+                <span className="viz-tip-value">
                   {l.value}
                 </span>
               </p>
