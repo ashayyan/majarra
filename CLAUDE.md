@@ -6,6 +6,10 @@ pnpm workspace: `packages/shared` (zod IPC schemas), `packages/core` (engines, s
 
 Plan and status: `docs/PLAN.md`, `docs/ROADMAP.md`, `docs/TASKS.md`, decisions in `docs/adr/`.
 
+**Start with `handover.md` (2026-12-24).** It holds the goal, what is done, what is left, and the owner's latest
+decisions: use the superpowers skills, install the best skills from skills.sh for each kind of work, English only,
+dark theme only, and a full redesign. The redesign and feature plans are in `docs/superpowers/`.
+
 ## Checks before a commit
 
 - Node 24. Install with `ELECTRON_SKIP_BINARY_DOWNLOAD=1 pnpm install --frozen-lockfile`.

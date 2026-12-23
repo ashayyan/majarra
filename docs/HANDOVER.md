@@ -1,4 +1,4 @@
-Current handover: [`handover.md`](../handover.md) at the repo root. This file is history.
+> **Superseded on 2026-12-24 by [`handover.md`](../handover.md) at the repo root. Kept as history.**
 
 # Majarra (مجرة): HANDOVER.md
 
