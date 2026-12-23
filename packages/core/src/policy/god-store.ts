@@ -1,0 +1,331 @@
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import type { DatabaseSync } from 'node:sqlite';
+import type { GOD_ANSWERS, GOD_ENDINGS, GodEntry, GodModeCurrency, GodModeScope, GodModeTarget, ParkedKind } from '@majarra/shared';
+import type { Redactor } from '../secrets/redact.js';
+import type { SecretStore } from '../secrets/secret-store.js';
+
+/**
+ * God mode sessions that outlive the app, and the report of each (tables god_session and
+ * god_entry, v59). A session row is sealed with an HMAC over every other column, so a row that
+ * anything but this store changed is dropped instead of carried on. The key is in the vault.
+ *
+ * The seal shows a changed row, not an old one put back: copying an earlier sealed row over a
+ * later one passes. The judge refuses a command that touches Majarra's own data for that reason.
+ *
+ * Text of an entry can come from a bot, a page or a command, so all of it is redacted before it
+ * is written. Entries carry no seal: they describe, and nothing is covered because of one.
+ */
+
+export type GodEnding = (typeof GOD_ENDINGS)[number];
+export type GodAnswer = (typeof GOD_ANSWERS)[number];
+
+export interface GodSession {
+  readonly id: string;
+  readonly scope: GodModeScope;
+  readonly jobId: string | null;
+  readonly target: GodModeTarget;
+  readonly startedAt: string;
+  readonly endsAt: string;
+  /** The time a paused session had left. */
+  readonly leftMs: number | null;
+  readonly untilJobEnd: boolean;
+  readonly cap: number;
+  readonly currency: GodModeCurrency;
+  readonly spent: number;
+  readonly status: 'on' | 'paused' | 'ended';
+  readonly ended: GodEnding | null;
+  readonly endedAt: string | null;
+  /** Written every minute while it is on, so a restart knows how long the app was away. */
+  readonly heartbeatAt: string;
+  readonly bootId: string;
+  readonly appVersion: string;
+}
+
+/** A copy taken before a step: its id, what it holds and where it is kept. */
+export interface GodSnapshotRef {
+  readonly id: string;
+  readonly of: 'folder' | 'file' | 'system';
+  /** The folder or file that was copied. */
+  readonly path: string;
+  /** Where the copy is: a folder on this PC, or a file on the server. */
+  readonly kept: string;
+}
+
+export interface NewGodEntry {
+  readonly sessionId: string;
+  readonly kind: GodEntry['kind'];
+  readonly threadId: string | null;
+  readonly itemPosition?: number;
+  readonly text: string;
+  readonly why?: string;
+  /** Set for a parked entry and for no other. */
+  readonly parked?: ParkedKind;
+  readonly about?: string;
+  readonly pageUrl?: string;
+  /** The parked call, so the person's Allow once lets that exact call through. */
+  readonly fingerprint?: string;
+  readonly snapshot?: GodSnapshotRef;
+}
+
+/** An entry with what stays in main: the page's address, the fingerprint, the answer's words, the copy's place. */
+export interface StoredGodEntry extends GodEntry {
+  readonly sessionId: string;
+  readonly pageUrl: string | null;
+  readonly fingerprint: string | null;
+  readonly answerText: string | null;
+  readonly snapshot: GodSnapshotRef | null;
+}
+
+export interface GodStoreOptions {
+  readonly db: DatabaseSync;
+  /** From godSealKey. */
+  readonly key: Uint8Array;
+  readonly redactor: Redactor;
+  readonly now?: () => Date;
+  /** A session was dropped because its row was changed from outside. */
+  readonly log?: (event: { readonly sessionId: string }) => void;
+}
+
+export const GOD_SEAL_LABEL = 'god-mode-seal';
+
+/** The key that seals the sessions: made once and kept in the vault. Throws when the vault cannot be used. */
+export async function godSealKey(vault: Pick<SecretStore, 'get' | 'put'>): Promise<Buffer> {
+  const saved = vault.get(GOD_SEAL_LABEL);
+  if (saved !== null && /^[0-9a-f]{64}$/.test(saved)) return Buffer.from(saved, 'hex');
+  const key = randomBytes(32);
+  await vault.put(GOD_SEAL_LABEL, key.toString('hex'));
+  return key;
+}
+
+const SESSION_COLUMNS = [
+  'id',
+  'scope_kind',
+  'thread_id',
+  'bot_id',
+  'job_id',
+  'target_kind',
+  'machine_id',
+  'started_at',
+  'ends_at',
+  'left_ms',
+  'until_job_end',
+  'cap',
+  'currency',
+  'spent',
+  'status',
+  'ended',
+  'ended_at',
+  'heartbeat_at',
+  'boot_id',
+  'app_version',
+] as const;
+type SessionRow = Record<(typeof SESSION_COLUMNS)[number], string | number | null>;
+
+const SAVE_SESSION = `INSERT INTO god_session (${SESSION_COLUMNS.join(', ')}, seal)
+  VALUES (${SESSION_COLUMNS.map(() => '?').join(', ')}, ?)
+  ON CONFLICT(id) DO UPDATE SET ${[...SESSION_COLUMNS.slice(1), 'seal'].map((c) => `${c} = excluded.${c}`).join(', ')}`;
+
+function toRow(s: GodSession): SessionRow {
+  return {
+    id: s.id,
+    scope_kind: s.scope.kind,
+    thread_id: s.scope.kind === 'chat' ? s.scope.threadId : null,
+    bot_id: s.scope.kind === 'bot' ? s.scope.botId : null,
+    job_id: s.jobId,
+    target_kind: s.target.kind,
+    machine_id: s.target.kind === 'machine' ? s.target.machineId : null,
+    started_at: s.startedAt,
+    ends_at: s.endsAt,
+    left_ms: s.leftMs,
+    until_job_end: s.untilJobEnd ? 1 : 0,
+    cap: s.cap,
+    currency: s.currency,
+    spent: s.spent,
+    status: s.status,
+    ended: s.ended,
+    ended_at: s.endedAt,
+    heartbeat_at: s.heartbeatAt,
+    boot_id: s.bootId,
+    app_version: s.appVersion,
+  };
+}
+
+function toSession(r: SessionRow): GodSession {
+  return {
+    id: String(r.id),
+    scope: r.scope_kind === 'chat' ? { kind: 'chat', threadId: String(r.thread_id) } : { kind: 'bot', botId: String(r.bot_id) },
+    jobId: r.job_id as string | null,
+    target: r.target_kind === 'machine' ? { kind: 'machine', machineId: String(r.machine_id) } : { kind: 'pc' },
+    startedAt: String(r.started_at),
+    endsAt: String(r.ends_at),
+    leftMs: r.left_ms as number | null,
+    untilJobEnd: r.until_job_end === 1,
+    cap: Number(r.cap),
+    currency: r.currency as GodModeCurrency,
+    spent: Number(r.spent),
+    status: r.status as GodSession['status'],
+    ended: r.ended as GodEnding | null,
+    endedAt: r.ended_at as string | null,
+    heartbeatAt: String(r.heartbeat_at),
+    bootId: String(r.boot_id),
+    appVersion: String(r.app_version),
+  };
+}
+
+interface EntryRow {
+  id: string;
+  session_id: string;
+  at: string;
+  kind: GodEntry['kind'];
+  thread_id: string | null;
+  item_position: number | null;
+  text: string;
+  why: string | null;
+  parked: ParkedKind | null;
+  about: string | null;
+  page_url: string | null;
+  fingerprint: string | null;
+  answer: GodAnswer | null;
+  answer_text: string | null;
+  snapshot_json: string | null;
+}
+
+function toEntry(r: EntryRow): StoredGodEntry {
+  const snapshot = r.snapshot_json === null ? null : (JSON.parse(r.snapshot_json) as GodSnapshotRef);
+  return {
+    id: r.id,
+    sessionId: r.session_id,
+    at: r.at,
+    kind: r.kind,
+    threadId: r.thread_id,
+    itemPosition: r.item_position,
+    text: r.text,
+    why: r.why,
+    parked: r.parked,
+    about: r.about,
+    hasPage: r.page_url !== null,
+    answer: r.answer,
+    snapshotId: snapshot?.id ?? null,
+    pageUrl: r.page_url,
+    fingerprint: r.fingerprint,
+    answerText: r.answer_text,
+    snapshot,
+  };
+}
+
+const TEXT_MAX = 300;
+const ABOUT_MAX = 200;
+const ANSWER_MAX = 2000;
+const PAGE_MAX = 2048;
+/** Of each path in snapshot_json: its JSON stays under the column's 4000 even when every character is written as \u0000. */
+const PATH_MAX = 300;
+
+export class GodStore {
+  readonly #db: DatabaseSync;
+  readonly #key: Uint8Array;
+  readonly #redactor: Redactor;
+  readonly #now: () => Date;
+  readonly #log: (event: { readonly sessionId: string }) => void;
+
+  constructor(options: GodStoreOptions) {
+    this.#db = options.db;
+    this.#key = options.key;
+    this.#redactor = options.redactor;
+    this.#now = options.now ?? (() => new Date());
+    this.#log = options.log ?? (() => undefined);
+  }
+
+  /** Writes the session and seals it again; its entries stay. */
+  save(session: GodSession): void {
+    const row = toRow(session);
+    this.#db.prepare(SAVE_SESSION).run(...SESSION_COLUMNS.map((c) => row[c]), this.#seal(row));
+  }
+
+  /** The sessions that are on or paused, oldest first. One whose seal does not fit is ended for good and logged. */
+  open(): GodSession[] {
+    const rows = this.#db.prepare("SELECT * FROM god_session WHERE status <> 'ended' ORDER BY started_at, rowid").all() as (SessionRow & { seal: string })[];
+    const out: GodSession[] = [];
+    for (const row of rows) {
+      if (timingSafeEqual(Buffer.from(this.#seal(row)), Buffer.from(row.seal.padEnd(64).slice(0, 64)))) {
+        out.push(toSession(row));
+        continue;
+      }
+      this.save({ ...toSession(row), status: 'ended', ended: 'broken_seal', endedAt: this.#now().toISOString() });
+      this.#log({ sessionId: String(row.id) });
+    }
+    return out;
+  }
+
+  /** One session, ended ones too, for its report. */
+  get(id: string): GodSession | undefined {
+    const row = this.#db.prepare('SELECT * FROM god_session WHERE id = ?').get(id) as SessionRow | undefined;
+    return row === undefined ? undefined : toSession(row);
+  }
+
+  /** The latest sessions, newest first. */
+  history(limit: number): GodSession[] {
+    const rows = this.#db.prepare('SELECT * FROM god_session ORDER BY started_at DESC, rowid DESC LIMIT ?').all(limit) as SessionRow[];
+    return rows.map(toSession);
+  }
+
+  add(entry: NewGodEntry): StoredGodEntry {
+    const id = randomUUID();
+    const snapshot = entry.snapshot && { ...entry.snapshot, path: this.#words(entry.snapshot.path, PATH_MAX), kept: this.#words(entry.snapshot.kept, PATH_MAX) };
+    this.#db
+      .prepare(
+        `INSERT INTO god_entry (id, session_id, at, kind, thread_id, item_position, text, why, parked, about, page_url, fingerprint, snapshot_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        id,
+        entry.sessionId,
+        this.#now().toISOString(),
+        entry.kind,
+        entry.threadId,
+        entry.itemPosition ?? null,
+        this.#words(entry.text, TEXT_MAX),
+        this.#words(entry.why, TEXT_MAX),
+        entry.parked ?? null,
+        this.#words(entry.about, ABOUT_MAX),
+        this.#words(entry.pageUrl, PAGE_MAX),
+        entry.fingerprint ?? null,
+        snapshot === undefined ? null : JSON.stringify(snapshot),
+      );
+    return toEntry(this.#db.prepare('SELECT * FROM god_entry WHERE id = ?').get(id) as unknown as EntryRow);
+  }
+
+  /** The latest `limit` entries of a session, in the order they happened. */
+  entries(sessionId: string, limit: number): StoredGodEntry[] {
+    const rows = this.#db.prepare('SELECT * FROM god_entry WHERE session_id = ? ORDER BY at DESC, rowid DESC LIMIT ?').all(sessionId, limit) as unknown as EntryRow[];
+    return rows.reverse().map(toEntry);
+  }
+
+  /** The parked steps that still wait for the person. */
+  pending(sessionId: string): StoredGodEntry[] {
+    const rows = this.#db
+      .prepare('SELECT * FROM god_entry WHERE session_id = ? AND parked IS NOT NULL AND answer IS NULL ORDER BY at, rowid')
+      .all(sessionId) as unknown as EntryRow[];
+    return rows.map(toEntry);
+  }
+
+  /** False when there is no such parked step or it was answered before. */
+  answer(entryId: string, answer: GodAnswer, text?: string): boolean {
+    const done = this.#db
+      .prepare('UPDATE god_entry SET answer = ?, answer_text = ? WHERE id = ? AND parked IS NOT NULL AND answer IS NULL')
+      .run(answer, this.#words(text, ANSWER_MAX), entryId);
+    return Number(done.changes) > 0;
+  }
+
+  /** Masked first and cut after, so a cut never leaves half a secret that no longer looks like one. */
+  #words(text: string, max: number): string;
+  #words(text: string | undefined, max: number): string | null;
+  #words(text: string | undefined, max: number): string | null {
+    return text === undefined ? null : this.#redactor.text(text).slice(0, max);
+  }
+
+  #seal(row: SessionRow): string {
+    return createHmac('sha256', this.#key)
+      .update(JSON.stringify(SESSION_COLUMNS.map((c) => row[c])))
+      .digest('hex');
+  }
+}
