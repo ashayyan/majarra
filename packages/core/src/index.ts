@@ -845,6 +845,17 @@ export {
   type StartedPipeline,
 } from './team/pipeline.js';
 export { ModelTeamError, ModelTeams, TEAM_RUNS_LISTED, spread, type ModelTeamErrorCode, type ModelTeamsOptions } from './team/model-teams.js';
+export { ChatFamily, FAMILY_STEPS_MAX, type FamilyKind, type FamilyMember } from './team/family.js';
+export {
+  TEAM_ENGINE_ID,
+  TeamRows,
+  promptHash,
+  type TeamRoleRow,
+  type TeamRow,
+  type TeamRowDraft,
+  type TeamRunRow,
+  type TeamTurnRow,
+} from './team/team-rows.js';
 export {
   parseSkillFile,
   renderSkillFile,
@@ -868,7 +879,7 @@ export type { ClaudeImportReading, ClaudeImportSkill } from './skills/claude-imp
 export type { SkillToolsOptions } from './skills/skill-tools.js';
 export { BRIDGE_TOOL_PREFIX, dryRunSkill, rememberListedTools, toolsNamedIn } from './skills/skill-replay.js';
 export type { ListedTools, SkillReplayProblem, SkillReplayResult } from './skills/skill-replay.js';
-export { crc32, readZip, writeZip, ZIP_PARTS_MAX } from './documents/zip.js';
+export { crc32, patchZip, readZip, writeZip, ZIP_PARTS_MAX, zipOpenSize } from './documents/zip.js';
 export type { ZipPart } from './documents/zip.js';
 export { isRtl, pdfUnsupported, writeDocument, writeDocx, writePdf, writePptx, xmlText } from './documents/write.js';
 export type { DocumentWords } from './documents/write.js';
