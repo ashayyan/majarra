@@ -128,6 +128,7 @@ import {
   PcTools,
   UNAVAILABLE_PC_DRIVER,
   withPcTools,
+  ChatFamily,
   Delegator,
   DelegateTools,
   Handoff,
@@ -1101,6 +1102,7 @@ if (!app.requestSingleInstanceLock()) {
         machineOf: (threadId) => machineStore.machineOf(threadId),
         log: (entry) => log(entry),
       });
+    const family = new ChatFamily(store.db);
     const orchestrator = new Orchestrator({
       db: store.db,
       threads: store.threads,
@@ -1217,7 +1219,8 @@ if (!app.requestSingleInstanceLock()) {
       context,
       onRunEnded: ({ threadId, runId }) => {
         // God mode: a reply with no goal job behind it is the job; a goal job ends in jobs' onChange.
-        if (!jobsRef?.activeOn(threadId)) godMode.jobEnded(threadId);
+        // A helper's or a team role's reply ends nothing: the chat it works for still needs the session.
+        if (!jobsRef?.activeOn(threadId) && family.isTop(threadId)) godMode.jobEnded(threadId);
         // P7-B4: what this turn changed in the chat's worktree, if it has one.
         void worktrees.turnEnded(threadId, runId);
         usageChanged(runId);

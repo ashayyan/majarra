@@ -27,6 +27,7 @@ import type { PriceBook } from '../ledger/price-book.js';
 import { priceParts } from '../ledger/prices.js';
 import type { BotStore } from '../store/bots.js';
 import type { Pipeline, PipelineResult, PipelineRole, PipelineStepStatus } from './pipeline.js';
+import { TeamRows, type TeamRow } from './team-rows.js';
 
 /**
  * Model teams (2026-12-17, the owner's ask): "the user can make his own orchestrator mode, like the
@@ -44,7 +45,8 @@ import type { Pipeline, PipelineResult, PipelineRole, PipelineStepStatus } from 
  *   (runs 0, figures null) and never makes a number up. A plan account (Claude Code, Codex,
  *   Copilot) is covered by the plan; its figure is what the same tokens cost at API list prices.
  * - After a run each role's real cost, list value, time and turns are stored beside the estimate
- *   shown before it; the runs themselves carry their effort, so later estimates learn from them.
+ *   shown before it, from the runs it made for this team run only; the runs themselves carry their
+ *   effort, so later estimates learn from them.
  * - Packs: a team without its bot or any key, checked for anything shaped like a secret both ways.
  */
 
@@ -118,15 +120,6 @@ export interface ModelTeamsOptions {
   readonly newId?: () => string;
 }
 
-interface TeamRow {
-  id: string;
-  name: string;
-  bot_id: string;
-  roles_json: string;
-  created_at: string;
-  updated_at: string;
-}
-
 export class ModelTeams {
   readonly #db: DatabaseSync;
   readonly #bots: ModelTeamsOptions['bots'];
@@ -134,6 +127,7 @@ export class ModelTeams {
   readonly #book: ModelTeamsOptions['book'];
   readonly #now: () => Date;
   readonly #newId: () => string;
+  readonly #rows: TeamRows;
   #runCost: StatementSync | null = null;
 
   constructor(options: ModelTeamsOptions) {
@@ -143,19 +137,19 @@ export class ModelTeams {
     this.#book = options.book;
     this.#now = options.now ?? (() => new Date());
     this.#newId = options.newId ?? randomUUID;
+    this.#rows = new TeamRows(this.#db, this.#now);
   }
 
   list(): ModelTeam[] {
-    const rows = this.#db.prepare('SELECT * FROM model_team ORDER BY updated_at DESC, id').all() as unknown as TeamRow[];
-    return rows.flatMap((r) => {
+    return this.#rows.teams().flatMap((r) => {
       const team = toTeam(r);
       return team === null ? [] : [team];
     });
   }
 
   get(id: string): ModelTeam | null {
-    const row = this.#db.prepare('SELECT * FROM model_team WHERE id = ?').get(id) as TeamRow | undefined;
-    return row === undefined ? null : toTeam(row);
+    const row = this.#rows.team(id);
+    return row === null ? null : toTeam(row);
   }
 
   /** Makes a team, or with an id changes that one. The bot must be live; every role's engine allowed. */
@@ -163,26 +157,19 @@ export class ModelTeams {
     if (this.#bots.get(input.botId) === null) throw new ModelTeamError('BOT_GONE');
     const roles = input.roles.map((r) => oldTeamRoleSchema.parse(r));
     if (roles.some((r) => checkEngineUse(r.engine, { model: r.model }) !== null)) throw new ModelTeamError('ENGINE_NOT_ALLOWED');
-    const at = this.#now().toISOString();
-    const json = JSON.stringify(roles);
+    const draft = { name: input.name, botId: input.botId, roles };
     if (input.id !== undefined) {
-      const changed = this.#db
-        .prepare('UPDATE model_team SET name = ?, bot_id = ?, roles_json = ?, updated_at = ? WHERE id = ?')
-        .run(input.name, input.botId, json, at, input.id);
-      if (Number(changed.changes) === 0) throw new ModelTeamError('NOT_FOUND');
+      if (!this.#rows.changeTeam(input.id, draft)) throw new ModelTeamError('NOT_FOUND');
       return this.get(input.id) as ModelTeam;
     }
-    const count = (this.#db.prepare('SELECT COUNT(*) AS n FROM model_team').get() as { n: number }).n;
-    if (count >= TEAMS_MAX) throw new ModelTeamError('TEAMS_FULL');
+    if (this.#rows.teams().length >= TEAMS_MAX) throw new ModelTeamError('TEAMS_FULL');
     const id = this.#newId();
-    this.#db
-      .prepare('INSERT INTO model_team (id, name, bot_id, roles_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(id, input.name, input.botId, json, at, at);
+    this.#rows.addTeam(id, draft);
     return this.get(id) as ModelTeam;
   }
 
   delete(id: string): boolean {
-    return Number(this.#db.prepare('DELETE FROM model_team WHERE id = ?').run(id).changes) > 0;
+    return this.#rows.deleteTeam(id);
   }
 
   /** One role's estimate from the person's own finished runs of its engine, model and effort. */
@@ -252,8 +239,9 @@ export class ModelTeams {
    * pipeline ends each role's real cost and time are stored beside it.
    */
   run(teamId: string, goal: string, signal?: AbortSignal): { runId: string; threadIds: readonly string[]; done: Promise<TeamRun> } {
-    const team = this.get(teamId);
-    if (team === null) throw new ModelTeamError('NOT_FOUND');
+    const row = this.#rows.team(teamId);
+    const team = row === null ? null : toTeam(row);
+    if (row === null || team === null) throw new ModelTeamError('NOT_FOUND');
     if (this.#bots.get(team.botId) === null) throw new ModelTeamError('BOT_GONE');
     if (team.roles.some((r) => checkEngineUse(r.engine, { model: r.model }) !== null)) throw new ModelTeamError('ENGINE_NOT_ALLOWED');
     const estimates = team.roles.map((r) => this.estimateRole(r));
@@ -266,19 +254,24 @@ export class ModelTeams {
       ...(r.capUsd !== null && { capUsd: r.capUsd }),
     }));
     const runId = this.#newId();
-    const setRole = this.#db.prepare("UPDATE model_team_role_run SET status = 'running', state = 'working' WHERE team_run_id = ? AND position = ? AND status = 'not_started'");
+    // The first run starts before its role has a row: it waits here until the roles are written.
+    let early: { step: number; run: string }[] | null = [];
     let started: ReturnType<ModelTeamsOptions['pipeline']['start']>;
     // No transaction around this: the pipeline sends its first message (which writes) at once.
-    this.#db.prepare("INSERT INTO model_team_run (id, team_id, status, started_at) VALUES (?, ?, 'running', ?)").run(runId, team.id, this.#now().toISOString());
+    this.#rows.startRun({ id: runId, team: row, prompt: goal });
     try {
       started = this.#pipeline.start({
         title: team.name,
         goal,
         botIds: team.roles.map(() => team.botId),
         roles,
-        onRun: (step) => {
+        onRun: (step, run) => {
+          if (early !== null) {
+            early.push({ step, run });
+            return;
+          }
           try {
-            setRole.run(runId, step);
+            this.#rows.addTurn(runId, step, run);
           } catch {
             // Store gone (app quit): the run's own rows still record it.
           }
@@ -286,48 +279,31 @@ export class ModelTeams {
         ...(signal !== undefined && { signal }),
       });
     } catch (error) {
-      this.#db.prepare('DELETE FROM model_team_run WHERE id = ?').run(runId);
+      this.#rows.dropRun(runId);
       throw error;
     }
-    const insert = this.#db.prepare(
-      "INSERT INTO model_team_role_run (team_run_id, position, stage, role_json, thread_id, estimate_json, status, state) VALUES (?, ?, ?, ?, ?, ?, 'not_started', 'waiting')",
+    this.#rows.addRoles(
+      runId,
+      team.roles.map((role, i) => ({ role, stage: i, threadId: started.threadIds[i] as string, estimate: estimates[i] })),
     );
-    team.roles.forEach((role, i) => {
-      insert.run(runId, i, i, JSON.stringify(role), started.threadIds[i] as string, JSON.stringify(estimates[i]));
-    });
-    // The first run may have started before the rows were written: mark it now.
-    this.#db.prepare("UPDATE model_team_role_run SET status = 'running', state = 'working' WHERE team_run_id = ? AND position = 0").run(runId);
+    for (const { step, run } of early) this.#rows.addTurn(runId, step, run);
+    early = null;
     const done = started.done.then((result) => this.#finish(runId, result));
     return { runId, threadIds: started.threadIds, done };
   }
 
   /** The team's last runs, newest first, each role with its estimate and what it really took. */
   runs(teamId: string): TeamRun[] {
-    const rows = this.#db
-      .prepare(`SELECT * FROM model_team_run WHERE team_id = ? ORDER BY started_at DESC, rowid DESC LIMIT ${String(TEAM_RUNS_LISTED)}`)
-      .all(teamId) as { id: string; team_id: string; status: TeamRun['status']; sent_back: number; started_at: string; ended_at: string | null }[];
-    const roleRows = this.#db.prepare('SELECT * FROM model_team_role_run WHERE team_run_id = ? ORDER BY position');
-    return rows.map((r) => ({
+    return this.#rows.runsOf(teamId, TEAM_RUNS_LISTED).map((r) => ({
       id: r.id,
-      teamId: r.team_id,
+      teamId,
       status: r.status,
-      startedAt: r.started_at,
-      endedAt: r.ended_at,
-      sentBack: r.sent_back,
-      roles: (
-        roleRows.all(r.id) as {
-          role_json: string;
-          thread_id: string;
-          estimate_json: string;
-          status: TeamRoleRun['status'];
-          cost_usd: number | null;
-          list_usd: number | null;
-          seconds: number | null;
-          turns: number;
-        }[]
-      ).flatMap((x): TeamRoleRun[] => {
-        const role = oldTeamRoleSchema.safeParse(JSON.parse(x.role_json));
-        const estimate = teamRoleEstimateSchema.safeParse(JSON.parse(x.estimate_json));
+      startedAt: r.startedAt,
+      endedAt: r.endedAt,
+      sentBack: r.sentBack,
+      roles: this.#rows.roles(r.id).flatMap((x): TeamRoleRun[] => {
+        const role = oldTeamRoleSchema.safeParse(x.role);
+        const estimate = teamRoleEstimateSchema.safeParse(x.estimate);
         if (!role.success || !estimate.success) return [];
         return [
           {
@@ -337,11 +313,11 @@ export class ModelTeams {
             model: role.data.model,
             effort: role.data.effort,
             capUsd: role.data.capUsd,
-            threadId: x.thread_id,
+            threadId: x.threadId,
             status: x.status,
             estimate: estimate.data,
-            costUsd: x.cost_usd,
-            listUsd: x.list_usd,
+            costUsd: x.costUsd,
+            listUsd: x.listUsd,
             seconds: x.seconds,
             turns: x.turns,
           },
@@ -376,53 +352,44 @@ export class ModelTeams {
 
   #finish(runId: string, result: PipelineResult): TeamRun {
     try {
-      const update = this.#db.prepare(
-        'UPDATE model_team_role_run SET status = ?, state = ?, cost_usd = ?, list_usd = ?, seconds = ?, turns = ? WHERE team_run_id = ? AND position = ?',
-      );
       result.steps.forEach((step, i) => {
-        const runs = this.#db
-          .prepare('SELECT id, engine, started_at, ended_at FROM run WHERE thread_id = ? ORDER BY started_at')
-          .all(step.threadId) as { id: string; engine: string; started_at: string; ended_at: string | null }[];
+        const turns = this.#rows.turns(runId, i);
         let cost = 0;
         let priced = false;
         let list = 0;
         let listed = false;
         let seconds = 0;
         let plan = false;
-        for (const run of runs) {
-          plan ||= isPlan(run.engine);
-          if (this.#priced(run.id)) {
+        for (const turn of turns) {
+          plan ||= isPlan(turn.engine);
+          if (this.#priced(turn.runId)) {
             priced = true;
-            cost += this.#cost(run.id);
+            cost += this.#cost(turn.runId);
           }
-          const l = this.#listUsd(run.id);
+          const l = this.#listUsd(turn.runId);
           if (l !== null) {
             listed = true;
             list += l;
           }
-          if (run.ended_at !== null) seconds += Math.max(0, (Date.parse(run.ended_at) - Date.parse(run.started_at)) / 1000);
+          if (turn.endedAt !== null) seconds += Math.max(0, (Date.parse(turn.endedAt) - Date.parse(turn.startedAt)) / 1000);
         }
-        update.run(
-          roleStatus(step.status),
-          ROLE_STATE[step.status],
-          !plan && priced ? cents(cost) : null,
-          listed ? cents(list) : null,
-          runs.length > 0 ? Math.round(seconds) : null,
-          runs.length,
-          runId,
-          i,
-        );
+        this.#rows.finishRole(runId, i, {
+          status: roleStatus(step.status),
+          state: ROLE_STATE[step.status],
+          costUsd: !plan && priced ? cents(cost) : null,
+          listUsd: listed ? cents(list) : null,
+          seconds: turns.length > 0 ? Math.round(seconds) : null,
+          turns: turns.length,
+        });
       });
-      this.#db
-        .prepare('UPDATE model_team_run SET status = ?, sent_back = ?, ended_at = ? WHERE id = ?')
-        .run(result.status, result.sentBack, this.#now().toISOString(), runId);
+      this.#rows.finishRun(runId, result.status, result.sentBack);
     } catch {
       // Store gone (app quit): nothing left to record.
     }
-    const team = this.#db.prepare('SELECT team_id FROM model_team_run WHERE id = ?').get(runId) as { team_id: string | null } | undefined;
-    const found = team === undefined || team.team_id === null ? undefined : this.runs(team.team_id).find((r) => r.id === runId);
+    const teamId = this.#rows.run(runId)?.teamId ?? null;
+    const found = teamId === null ? undefined : this.runs(teamId).find((r) => r.id === runId);
     return (
-      found ?? { id: runId, teamId: team?.team_id ?? runId, status: result.status, startedAt: '', endedAt: null, sentBack: result.sentBack, roles: [] }
+      found ?? { id: runId, teamId: teamId ?? runId, status: result.status, startedAt: '', endedAt: null, sentBack: result.sentBack, roles: [] }
     );
   }
 
@@ -466,21 +433,15 @@ function roleStatus(status: PipelineStepStatus): TeamRoleRun['status'] {
 }
 
 function toTeam(row: TeamRow): ModelTeam | null {
-  let roles: unknown;
-  try {
-    roles = JSON.parse(row.roles_json);
-  } catch {
-    return null;
-  }
-  if (!Array.isArray(roles)) return null;
-  const parsed = roles.map((r) => oldTeamRoleSchema.safeParse(r));
+  if (!Array.isArray(row.roles)) return null;
+  const parsed = row.roles.map((r) => oldTeamRoleSchema.safeParse(r));
   if (parsed.some((p) => !p.success)) return null;
   return {
     id: row.id,
     name: row.name,
-    botId: row.bot_id,
+    botId: row.botId,
     roles: parsed.map((p) => p.data as OldTeamRole),
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
   };
 }

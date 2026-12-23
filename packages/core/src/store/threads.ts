@@ -255,7 +255,9 @@ export class ThreadStore {
   list(): ThreadSummary[] {
     const rows = this.db
       .prepare(
-        `SELECT t.id, t.title, t.bot_id, t.room_id, t.mode, t.model, t.created_at, t.updated_at, d.parent_thread_id
+        `SELECT t.id, t.title, t.bot_id, t.room_id, t.mode, t.model, t.created_at, t.updated_at,
+           COALESCE(d.parent_thread_id, (SELECT r.thread_id FROM model_team_role_run m JOIN model_team_run r ON r.id = m.team_run_id
+             WHERE m.thread_id = t.id AND r.thread_id IS NOT NULL LIMIT 1)) AS parent_thread_id
          FROM thread t LEFT JOIN delegate_task d ON d.child_thread_id = t.id
          ORDER BY t.updated_at DESC, t.rowid DESC`,
       )

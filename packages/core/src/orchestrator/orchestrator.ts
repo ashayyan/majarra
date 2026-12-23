@@ -45,6 +45,7 @@ import type { ThreadBotConfig } from '../store/bots.js';
 import { QueueError, type QueuedMessages } from '../store/queued-messages.js';
 import type { RoomMemberConfig, RoomRouting } from '../store/rooms.js';
 import { ThreadNotFoundError, type ThreadStore } from '../store/threads.js';
+import { ChatFamily } from '../team/family.js';
 
 /**
  * Most recent messages handed to the engine as history. The engine keeps only what fits its
@@ -476,6 +477,7 @@ export class Orchestrator {
   readonly #rooms: RoomConversation;
   readonly #background: BackgroundScheduler | undefined;
   readonly #onRunEnded: OrchestratorOptions['onRunEnded'];
+  readonly #family: ChatFamily;
   readonly #onRunStarted: OrchestratorOptions['onRunStarted'];
   readonly #onLightRoute: OrchestratorOptions['onLightRoute'];
   readonly #plans: PlanRoomSource | undefined;
@@ -506,6 +508,7 @@ export class Orchestrator {
     this.#skillNames = options.skillNames;
     this.#background = options.background;
     this.#onRunEnded = options.onRunEnded;
+    this.#family = new ChatFamily(options.db);
     this.#onRunStarted = options.onRunStarted;
     this.#onLightRoute = options.onLightRoute;
     this.#plans = options.plans;
@@ -1064,12 +1067,23 @@ export class Orchestrator {
    * The thread's approvals still waiting on the person, oldest first (P1-B9), so the chat view
    * can show their cards again after a thread switch or reload. Only live runs count: a run that
    * ended (done, cancelled, crashed) has had its approvals denied. Throws ThreadNotFoundError
-   * for an unknown thread.
+   * for an unknown thread. With `family`, the cards of every chat that works for it come too, each
+   * with the chat it waits in and the name of the team role that chat works for.
    */
-  pendingApprovals(threadId: string): PendingApproval[] {
-    if (this.#db.prepare('SELECT 1 FROM thread WHERE id = ?').get(threadId) === undefined) {
+  pendingApprovals(threadId: string, options: { readonly family?: boolean } = {}): PendingApproval[] {
+    if (this.#db.prepare('SELECT 1 FROM thread WHERE id = ? AND deleted_at IS NULL').get(threadId) === undefined) {
       throw new ThreadNotFoundError();
     }
+    if (options.family !== true) return this.#waitingIn(threadId);
+    return [
+      ...this.#waitingIn(threadId).map((a) => ({ ...a, threadId })),
+      ...this.#family
+        .descendants(threadId)
+        .flatMap((m) => this.#waitingIn(m.threadId).map((a) => ({ ...a, threadId: m.threadId, ...(m.roleLabel !== null && { roleLabel: m.roleLabel }) }))),
+    ];
+  }
+
+  #waitingIn(threadId: string): PendingApproval[] {
     const list: PendingApproval[] = [];
     for (const [runId, run] of this.#live) {
       // A cancelled run still settling has nobody left to answer its cards.

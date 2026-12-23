@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { migrateDown, openDatabase, runMigrations, currentVersion } from '../../src/store/index.js';
 import { SCHEMA_V54 } from '../../src/store/schema-v54.js';
 import { seasonAt, TrophyError, TrophyStore } from '../../src/index.js';
+import { Evidence } from '../../src/trophies/evidence.js';
 
 const T0 = '2026-12-15T09:00:00.000Z';
 let db: DatabaseSync;
@@ -161,6 +162,37 @@ describe('trophies', () => {
     db.prepare(`INSERT INTO model_team_run (id, team_id, status, started_at, ended_at) VALUES ('mr2', 'mt', 'done', ?, ?)`).run(T0, T0);
     expect(trophy('caravan_model_team')?.earnedAt).not.toBeNull();
     expect(challenge('room_two_models')?.doneAt).not.toBeNull();
+  });
+
+  it("does not count a team's own run as one more engine", () => {
+    const w = { from: day(-1), to: day(1) };
+    const evidence = new Evidence(db);
+    const b = bot();
+    run(thread(), { engine: 'claude' });
+    run(thread(), { engine: 'team' });
+    expect(evidence.enginesUsed(w)).toBe(1);
+    job({ engines: ['claude', 'team'], items: ['done'] });
+    expect(evidence.jobsAcrossAccounts(w)).toBe(0);
+    const [from, to] = [thread(), thread()];
+    run(from, { engine: 'team' });
+    run(to, { engine: 'claude' });
+    db.prepare("INSERT INTO bot_handoff (id, from_thread_id, to_thread_id, to_bot_id, title, created_at) VALUES ('h', ?, ?, ?, 'Task', ?)").run(from, to, b, T0);
+    expect(evidence.modelTeams(w)).toBe(0);
+  });
+
+  it("counts what a team's roles cost against the job's budget", () => {
+    const w = { from: day(-1), to: day(1) };
+    const evidence = new Evidence(db);
+    const id = job({ engines: ['team'], budget: 1 });
+    expect(evidence.jobsUnderBudget(w)).toBe(1);
+    const own = (db.prepare('SELECT run_id AS id FROM goal_run WHERE job_id = ?').get(id) as { id: string }).id;
+    const role = thread();
+    const turn = run(role, { engine: 'claude' });
+    db.prepare("INSERT INTO usage_event (id, run_id, engine, source, cost_usd, created_at) VALUES ('role', ?, 'claude', 'result', 5, ?)").run(turn, T0);
+    db.prepare("INSERT INTO model_team_run (id, run_id, status, started_at) VALUES ('x', ?, 'done', ?)").run(own, T0);
+    db.prepare("INSERT INTO model_team_role_run (team_run_id, position, role_json, thread_id, estimate_json, status, state) VALUES ('x', 0, '{}', ?, '{}', 'done', 'done')").run(role);
+    db.prepare("INSERT INTO model_team_turn (run_id, team_run_id, position) VALUES (?, 'x', 0)").run(turn);
+    expect(evidence.jobsUnderBudget(w)).toBe(0);
   });
 
   it('sees a model team in a room where two models answered', () => {

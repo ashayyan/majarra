@@ -91,4 +91,49 @@ describe('job usage (P11-F4)', () => {
     addUsage(b, 'result', 10, 5, 0.02);
     expect(store.get(job.id)).toMatchObject({ spentUsd: 0.05, spentEstimated: false });
   });
+
+  it("a team's step counts each role's run and its helpers once, not the chat's own run beside them", () => {
+    const job = store.create({ threadId, goal: 'Plan a trip' });
+    const step = addRun(job.id, '2026-12-11T09:00:00.000Z', '2026-12-11T09:00:20.000Z');
+    const insertRun = (thread: string, seconds: number, cost: number): string => {
+      const id = `run-${String(++ids)}`;
+      db.prepare("INSERT INTO run (id, thread_id, engine, status, started_at, ended_at) VALUES (?, ?, 'fake', 'done', ?, ?)").run(
+        id,
+        thread,
+        '2026-12-11T09:00:00.000Z',
+        `2026-12-11T09:00:0${String(seconds)}.000Z`,
+      );
+      addUsage(id, 'result', 100, 10, cost);
+      return id;
+    };
+    const chats = new ThreadStore(db);
+    const [planner, builder, part, deeper] = ['Planner', 'Builder', 'Part', 'Deeper'].map((title) => chats.create({ title }).id) as [string, string, string, string];
+    const at = clock.toISOString();
+    db.prepare("INSERT INTO model_team_run (id, thread_id, run_id, status, started_at) VALUES ('x', ?, ?, 'done', ?)").run(threadId, step, at);
+    const role = db.prepare(
+      "INSERT INTO model_team_role_run (team_run_id, position, role_json, thread_id, estimate_json, status, state) VALUES ('x', ?, '{}', ?, '{}', 'done', 'done')",
+    );
+    role.run(0, planner);
+    role.run(1, builder);
+    const turn = db.prepare("INSERT INTO model_team_turn (run_id, team_run_id, position) VALUES (?, 'x', ?)");
+    turn.run(insertRun(planner, 1, 0.1), 0);
+    const building = insertRun(builder, 2, 0.2);
+    turn.run(building, 1);
+    turn.run(insertRun(builder, 3, 0.4), 1);
+    // Something the person said in the role's chat later is not the job's.
+    insertRun(builder, 9, 5);
+    const delegate = db.prepare(
+      "INSERT INTO delegate_task (id, parent_thread_id, child_thread_id, run_id, parent_run_id, title, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'done', ?, ?)",
+    );
+    delegate.run('d1', builder, part, insertRun(part, 4, 0.8), building, 'Part', at, at);
+    delegate.run('d2', part, deeper, insertRun(deeper, 5, 1.6), null, 'Deeper', at, at);
+
+    const got = store.get(job.id);
+    expect(got?.spentUsd).toBe(3.1);
+    expect(got?.usage).toEqual({ inputTokens: 500, outputTokens: 50, workMs: 15_000, runs: 5 });
+    expect(got?.helpers.map((h) => [h.title, h.depth, h.costUsd])).toEqual([
+      ['Part', 1, 0.8],
+      ['Deeper', 2, 1.6],
+    ]);
+  });
 });

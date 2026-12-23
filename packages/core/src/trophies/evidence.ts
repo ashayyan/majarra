@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { TEAM_ENGINE_ID } from '../team/team-rows.js';
 
 /**
  * Trophies and the season pass (2026-12-17): the facts each trophy and challenge is earned by,
@@ -27,6 +28,9 @@ export const CLEAN_MONTH_RUNS = 4;
 /** The tool a skill is loaded with, whatever server prefix the engine gave it. */
 const SKILL_USE = `substr(tool, -11) = 'skills__use'`;
 
+/** A chat with a team on has a run of its own that only waits for the roles: it is no engine. */
+const notTeam = (run: string): string => `${run}.engine <> '${TEAM_ENGINE_ID}'`;
+
 export class Evidence {
   readonly #db: DatabaseSync;
   readonly #tables = new Map<string, boolean>();
@@ -53,12 +57,15 @@ export class Evidence {
     return this.#count(`SELECT COUNT(*) AS n FROM goal_job WHERE status = 'done' AND updated_at >= ? AND updated_at < ?`, w.from, w.to);
   }
 
-  /** Jobs finished at or under the budget the person set: what the job's runs cost, summed. */
+  /** Jobs finished at or under the budget the person set: what the job's runs cost, a team's roles included, summed. */
   jobsUnderBudget(w: Window): number {
     return this.#count(
       `SELECT COUNT(*) AS n FROM goal_job j
        WHERE j.status = 'done' AND j.budget_usd IS NOT NULL AND j.updated_at >= ? AND j.updated_at < ?
-         AND (SELECT COALESCE(SUM(u.cost_usd), 0) FROM goal_run g JOIN usage_event u ON u.run_id = g.run_id WHERE g.job_id = j.id) <= j.budget_usd`,
+         AND (SELECT COALESCE(SUM(u.cost_usd), 0) FROM usage_event u WHERE u.run_id IN (
+                SELECT g.run_id FROM goal_run g WHERE g.job_id = j.id
+                UNION SELECT t.run_id FROM goal_run g JOIN model_team_run m ON m.run_id = g.run_id
+                  JOIN model_team_turn t ON t.team_run_id = m.id WHERE g.job_id = j.id)) <= j.budget_usd`,
       w.from,
       w.to,
     );
@@ -79,7 +86,7 @@ export class Evidence {
        WHERE j.status = 'done' AND j.updated_at >= ? AND j.updated_at < ?
          AND EXISTS (SELECT 1 FROM goal_item i WHERE i.job_id = j.id)
          AND NOT EXISTS (SELECT 1 FROM goal_item i WHERE i.job_id = j.id AND i.status <> 'done')
-         AND ((SELECT COUNT(DISTINCT r.engine) FROM goal_run g JOIN run r ON r.id = g.run_id WHERE g.job_id = j.id) >= 2 ${switched})`,
+         AND ((SELECT COUNT(DISTINCT r.engine) FROM goal_run g JOIN run r ON r.id = g.run_id WHERE g.job_id = j.id AND ${notTeam('r')}) >= 2 ${switched})`,
       w.from,
       w.to,
     );
@@ -102,7 +109,7 @@ export class Evidence {
     const handoffs = this.#count(
       `SELECT COUNT(*) AS n FROM bot_handoff h WHERE h.created_at >= ? AND h.created_at < ? AND EXISTS (
          SELECT 1 FROM run a JOIN run b ON b.thread_id = h.to_thread_id
-         WHERE a.thread_id = h.from_thread_id AND a.status = 'done' AND b.status = 'done' AND ${pair('a')} <> ${pair('b')})`,
+         WHERE a.thread_id = h.from_thread_id AND a.status = 'done' AND b.status = 'done' AND ${notTeam('a')} AND ${notTeam('b')} AND ${pair('a')} <> ${pair('b')})`,
       w.from,
       w.to,
     );
@@ -228,7 +235,7 @@ export class Evidence {
   }
 
   enginesUsed(w: Window): number {
-    return this.#count(`SELECT COUNT(DISTINCT engine) AS n FROM run WHERE status = 'done' AND started_at >= ? AND started_at < ?`, w.from, w.to);
+    return this.#count(`SELECT COUNT(DISTINCT r.engine) AS n FROM run r WHERE r.status = 'done' AND ${notTeam('r')} AND r.started_at >= ? AND r.started_at < ?`, w.from, w.to);
   }
 
   botsTalkedTo(w: Window): number {
