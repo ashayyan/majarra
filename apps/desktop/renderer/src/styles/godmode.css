@@ -195,7 +195,6 @@
 .pc-app-list {
   display: flex;
   flex-direction: column;
-  gap: var(--s-1);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -205,11 +204,18 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--s-2);
+  gap: var(--s-3);
+  min-block-size: 40px;
+}
+
+.pc-app + .pc-app {
+  border-block-start: 1px solid var(--line);
 }
 
 .pc-app-name {
-  font-family: var(--mono);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  font: 400 var(--t-small)/18px var(--mono);
 }
 
 .pc-add {
@@ -224,8 +230,8 @@
   align-items: center;
 }
 
-.pc-none,
-.pc-not-ready {
+/* Also the files a bot keeps, in the same editor. */
+.pc-none {
   margin: 0;
 }
 
