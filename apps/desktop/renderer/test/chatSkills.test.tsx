@@ -8,8 +8,6 @@ import { createMockBridge } from '../src/mockBridge';
 import { appCommands, type AppCommandInput } from '../src/palette/appCommands';
 import en from '../src/i18n/en.json';
 
-const fill = (s: string, v: Record<string, string>) => Object.entries(v).reduce((out, [k, x]) => out.replace(`{${k}}`, x), s);
-
 describe('skills slash helpers', () => {
   it('puts /name at the start of the draft, replacing a skill already named there', () => {
     expect(withSkillRef('', 'greet')).toBe('/greet ');
