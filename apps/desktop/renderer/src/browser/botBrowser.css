@@ -1,3 +1,58 @@
+/* Majarra's own browser (P11-B9): main draws the page over .browser-frame. */
+.browser-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-inline-size: 0;
+  padding-block: var(--s-3);
+  padding-inline: var(--s-4);
+  background: var(--raise);
+  border-radius: var(--r-card);
+}
+
+.browser-panel[data-control='person'] {
+  outline: 2px solid var(--sun);
+}
+
+.browser-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  min-inline-size: 0;
+}
+
+.browser-title {
+  margin: 0;
+  font: 560 var(--t-ui)/20px var(--font);
+  color: var(--ink);
+}
+
+.browser-url,
+.browser-status,
+.browser-error {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.browser-url {
+  font: 400 var(--t-small)/18px var(--font);
+  color: var(--mute);
+}
+
+.browser-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.browser-frame {
+  block-size: min(60vh, 520px);
+  min-block-size: 240px;
+  border: 1px solid var(--line);
+  background: var(--raise);
+  border-radius: var(--r-row);
+}
+
 /* A bot's own browser: who drives, its tabs, and the person's bar while they hold control. */
 
 .bb-head {

@@ -1,157 +1,327 @@
-/* P11-F1 goal mode: the job panel between the chat's header and its log. A raised card like the others; Every state is also said in words. Logical sides only; nothing is wider than the chat, so it holds at 360 px; bot text (goal, titles, paths, URLs) wraps anywhere. */
+/* Goal mode in the work panel: the goal, the one question, the steps, and what it used. The panel is
+   the frame, so nothing here has one: steps are plain rows, and only the question that needs the
+   person has a surface. Every state is also said in words. Logical sides only; bot text wraps
+   anywhere; the layout follows the panel's own width (320px and up), not the window's. */
 
 .job {
   display: flex;
   flex-direction: column;
-  gap: var(--s-3);
+  gap: var(--s-5);
   min-inline-size: 0;
-  padding-block: var(--s-3);
-  padding-inline: var(--s-4);
-  background: var(--raise);
-  border-radius: var(--r-card);
+  max-inline-size: 45rem;
+  container-type: inline-size;
 }
 
 .job-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-2) var(--s-3);
+  align-items: flex-start;
+  gap: var(--s-2) 14px;
 }
 
-.job-title {
-  margin: 0;
-  font: 560 var(--t-ui)/20px var(--font);
-  color: var(--ink);
+.job .job-orbit {
+  inline-size: 36px;
+  block-size: 36px;
+  margin-block: 4px;
+  margin-inline: 4px 2px;
+}
+
+.job-headline {
+  display: flex;
+  flex: 1 1 8rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-inline-size: 0;
 }
 
 .job-goal,
-.job-ask-question {
+.job-start .job-title {
   margin: 0;
   color: var(--ink);
+  font: 600 var(--t-lead)/22px var(--font);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+/* A goal of several sentences reads as text, not as a title. */
+.job-goal[data-long] {
+  font: 500 var(--t-ui)/21px var(--font);
+}
+
+.job-goal[data-folded] {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.job-goal-more {
+  margin-inline-start: -11px;
 }
 
 .job-status {
   margin: 0;
-  font-weight: 560;
-  color: var(--ink);
-}
-
-.job[data-status='done'] .job-status {
   color: var(--ink-2);
+  font: 400 var(--t-ui)/20px var(--font);
 }
 
 .job[data-status='failed'] .job-status {
   color: var(--bad);
 }
 
-.job[data-status='cancelled'] .job-status,
-.job-spend {
-  color: var(--ink-2);
-}
+/* ---------- The steps ---------- */
 
-.job-spend {
-  margin: 0;
-  font-size: var(--t-ui);
-}
-
-/* P11-F4: tokens, time and speed of the job's runs. */
-.job-usage {
-  margin: 0;
-}
-
-/* ---------- The checklist ---------- */
-
-.job-items {
+.job-items,
+.job-helpers ul {
   display: flex;
   flex-direction: column;
+  gap: 2px;
   margin: 0;
   padding: 0;
   list-style: none;
-  counter-reset: job-step;
 }
 
 .job-item {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  gap: var(--s-3);
-  padding-block: var(--s-2);
-  border-block-start: 1px solid var(--line);
-  counter-increment: job-step;
-}
-
-/* Its colour repeats the state the words give. */
-.job-item-mark {
-  display: grid;
-  place-items: center;
-  inline-size: 24px;
-  block-size: 24px;
-  font: 560 var(--t-ui)/1 var(--font);
-  font-variant-numeric: tabular-nums;
-  color: var(--on-ink);
-  background: var(--mute);
-}
-
-.job-item-mark::before {
-  content: counter(job-step);
-}
-
-.job-item[data-status='done'] .job-item-mark {
-  background: var(--ink-2);
-}
-
-.job-item[data-state='jobItemCurrent'] .job-item-mark,
-.job-item[data-state='jobItemRetrying'] .job-item-mark {
-  background: var(--ink-2);
-}
-
-.job-item[data-state='jobItemWaiting'] .job-item-mark {
-  background: var(--sun);
-}
-
-.job-item[data-status='failed'] .job-item-mark {
-  background: var(--bad);
-}
-
-.job-item-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
+  grid-template-columns: minmax(0, 1fr);
   min-inline-size: 0;
 }
 
+.job-item-head {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto 14px;
+  align-items: start;
+  gap: 0 var(--s-3);
+  margin-inline: calc(-1 * var(--s-2));
+  padding-block: 7px;
+  padding-inline: var(--s-2);
+  border-radius: var(--r-row);
+  list-style: none;
+}
+
+summary.job-item-head {
+  cursor: pointer;
+}
+
+summary.job-item-head::-webkit-details-marker {
+  display: none;
+}
+
+summary.job-item-head:hover {
+  background: var(--raise);
+}
+
+.job-item-mark,
+.job-helper-mark {
+  margin-block: 1px;
+}
+
+.step-mark {
+  flex: none;
+  fill: none;
+  stroke: var(--mute);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+/* Not started: a ring still made of dots. */
+.step-mark[data-state='open'] {
+  stroke-width: 2;
+  stroke-dasharray: 0.1 5.4;
+}
+
+.step-mark[data-state='failed'] {
+  stroke: var(--bad);
+}
+
 .job-item-title {
-  margin: 0;
+  display: flex;
+  grid-column: 2;
+  gap: 6px;
+  min-inline-size: 0;
   color: var(--ink);
+  font: 500 var(--t-ui)/20px var(--font);
   overflow-wrap: anywhere;
 }
 
-.job-item-state,
-.job-item-evidence,
-.job-item-waiting,
-.job-item-proof,
-.job-item-failure,
-.job-item-attempts {
-  margin: 0;
-  font-size: var(--t-ui);
+.job-item-title > bdi {
+  min-inline-size: 0;
+}
+
+/* The number the status line and the bot's questions use. */
+.job-item-number {
+  flex: none;
+  color: var(--mute);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Done steps step back, so the eye lands on the one being worked. */
+.job-item[data-status='done'] > :is(.job-item-fold, .job-item-head) .job-item-title {
   color: var(--ink-2);
-  overflow-wrap: anywhere;
+  font-weight: 400;
 }
 
 .job-item-state {
-  font-weight: 560;
+  grid-column: 3;
+  color: var(--mute);
+  font: 400 var(--t-small)/20px var(--font);
 }
 
-.job-item[data-status='done'] .job-item-state {
+.job-item[data-state='jobItemNeedsYou'] .job-item-state {
+  color: var(--sun);
+}
+
+.job-item[data-status='failed'] > :is(.job-item-fold, .job-item-head) .job-item-state {
+  color: var(--bad);
+}
+
+.job-item-chevron {
+  grid-column: 4;
+  margin-block: 3px;
+  color: var(--control);
+}
+
+summary:hover > .job-item-chevron {
   color: var(--ink-2);
 }
 
-.job-item-failure,
-.job-item[data-status='failed'] .job-item-state {
+.job-item-fold[open] > summary .job-item-chevron {
+  transform: rotate(90deg);
+}
+
+/* Under the title, in line with it. */
+.job-item-body,
+.job-item-more {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+  margin-inline-start: 30px;
+}
+
+.job-item-more {
+  padding-block-end: var(--s-1);
+}
+
+.job-item-body:not(:empty) {
+  padding-block-end: var(--s-2);
+}
+
+.job-item-body p,
+.job-item-more p {
+  margin: 0;
+  color: var(--mute);
+  font: 400 var(--t-small)/18px var(--font);
+  overflow-wrap: anywhere;
+}
+
+.job-item-body .job-item-failure {
   color: var(--bad);
+}
+
+/* A sub-step sits one step in: its mark is under its task's title. */
+.job-subitems {
+  margin-block-start: var(--s-1);
+}
+
+.job-subitems .job-item-head {
+  padding-block: 5px;
+}
+
+/* ---------- Helpers: whom a part was handed to ---------- */
+
+.job-helpers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.job-helpers-title {
+  margin: 0;
+  color: var(--mute);
+  font: 500 var(--t-small)/18px var(--font);
+}
+
+.job-item .job-helpers {
+  margin-block-start: var(--s-1);
+}
+
+.job-helper {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s-3);
+  min-inline-size: 0;
+  padding-block-end: var(--s-1);
+}
+
+/* A helper's own helper. */
+.job-helper[data-depth='2'] {
+  padding-inline-start: 30px;
+}
+
+.job-helper-name {
+  flex: 1 1 5rem;
+  min-inline-size: 0;
+  color: var(--ink);
+  font: 400 var(--t-ui)/20px var(--font);
+  overflow-wrap: anywhere;
+}
+
+.job-helper[data-status='done'] .job-helper-name {
+  color: var(--ink-2);
+}
+
+/* Its state and cost under its name, in line with it. */
+.job-helper-meta {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  order: 2;
+  gap: 0 var(--s-3);
+  padding-inline-start: 30px;
+}
+
+.job-helper-state,
+.job-helper-cost {
+  color: var(--mute);
+  font: 400 var(--t-small)/18px var(--font);
+}
+
+.job-helper[data-status='error'] .job-helper-state,
+.job-helper[data-status='budget'] .job-helper-state {
+  color: var(--bad);
+}
+
+.job-helper-open {
+  order: 1;
+  margin-inline-end: -11px;
+}
+
+/* ---------- What it used ---------- */
+
+.job-foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.job-foot:empty {
+  display: none;
+}
+
+.job-foot p {
+  max-inline-size: 60ch;
+  margin: 0;
+  color: var(--mute);
+  font: 400 var(--t-small)/18px var(--font);
+  text-wrap: pretty;
+}
+
+.job-foot .job-spend {
+  color: var(--ink-2);
 }
 
 /* ---------- The one question ---------- */
@@ -159,45 +329,62 @@
 .job-ask {
   display: flex;
   flex-direction: column;
-  gap: var(--s-2);
-  padding: var(--s-3);
+  gap: var(--s-3);
+  padding: 14px var(--s-4) var(--s-4);
   background: var(--sun-wash);
   border-radius: var(--r-card);
 }
 
-.job-ask-title {
-  margin: 0;
-  font: 560 var(--t-ui)/20px var(--font);
-  color: var(--sun);
+.job-ask-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--s-3);
 }
 
-/* A purchase and a payment: one look, so money always reads the same. */
-.job-pay-tag {
-  align-self: flex-start;
+.job-ask-title {
   margin: 0;
-  padding: 0 var(--s-2);
-  border: 1px solid var(--ink-2);
-  font-size: var(--t-small);
-  font-weight: 560;
-  color: var(--ink-2);
-  border-radius: var(--r-row);
+  color: var(--sun);
+  font: 500 var(--t-small)/18px var(--font);
+}
+
+.job-ask-question {
+  margin: 0;
+  margin-block-start: calc(-1 * var(--s-2));
+  color: var(--ink);
+  font: 600 var(--t-read)/22px var(--font);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 .job-ask-line {
   margin: 0;
-  font-size: var(--t-ui);
   color: var(--ink-2);
+  font: 400 var(--t-ui)/20px var(--font);
+  text-wrap: pretty;
 }
 
-/* P12-B11: the bot's questions before it plans, numbered, answered in one reply. */
-.job-clarify {
+/* A purchase and a payment say so beside the title, in the same words every time. */
+.job-pay-tag {
   margin: 0;
-  padding-inline-start: var(--s-4);
+  color: var(--ink-2);
+  font: 500 var(--t-small)/18px var(--font);
+}
+
+.job-clarify {
   display: flex;
   flex-direction: column;
   gap: var(--s-1);
+  margin: 0;
+  padding-inline-start: 1.4em;
   color: var(--ink);
+  font: 400 var(--t-ui)/20px var(--font);
   overflow-wrap: anywhere;
+}
+
+.job-clarify li::marker {
+  color: var(--mute);
 }
 
 .job-prepared {
@@ -206,208 +393,167 @@
   gap: var(--s-1);
 }
 
-.job-prepared-text {
+.job-prepared .field-label {
   margin: 0;
+  color: var(--ink-2);
+  font: 500 var(--t-small)/18px var(--font);
+}
+
+.job-prepared-text {
   max-block-size: 240px;
+  margin: 0;
   overflow-y: auto;
-  padding-block: var(--s-2);
-  padding-inline: var(--s-3);
   color: var(--ink);
-  background: var(--raise);
-  border-inline-start: 1px solid var(--line);
+  font: 400 var(--t-ui)/21px var(--font);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-/* A workspace script the person is asked to allow: shown exactly, left to right. */
+/* A script the person is asked to allow: shown exactly, in the font its letters tell apart in. */
 .job-prepared-code {
-  font-family: var(--mono);
+  padding: 10px var(--s-3);
+  font: 400 var(--t-small)/20px var(--mono);
   text-align: start;
-}
-
-/* ---------- Fields and actions (start form and answer) ---------- */
-
-.job-field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
-}
-
-.job-input {
-  inline-size: 100%;
-  padding-block: var(--s-2);
-  padding-inline: var(--s-3);
-  font: 400 var(--t-ui)/22px var(--font);
-  color: var(--ink);
-  background: var(--raise);
-  border: 1px solid var(--control);
+  background: var(--side);
   border-radius: var(--r-row);
 }
 
-textarea.job-input {
-  resize: vertical;
+/* ---------- The start form, and the fields of an answer ---------- */
+
+.job-start {
+  gap: var(--s-4);
+}
+
+.job-start > .field-hint {
+  margin-block-start: calc(-1 * var(--s-3));
 }
 
 .job-input--money {
-  max-inline-size: 12rem;
+  max-inline-size: 10rem;
 }
 
 .job-input:focus-visible {
   outline: var(--focus-width) solid var(--ink);
-  outline-offset: 2px;
+  outline-offset: -1px;
 }
 
-.job-input[aria-invalid='true'] {
-  border-color: var(--bad);
+.job-site-warnings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .job-actions {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
   gap: var(--s-2);
 }
 
 .job-problem {
   margin: 0;
-  font-size: var(--t-ui);
   color: var(--bad);
+  font: 400 var(--t-ui)/20px var(--font);
 }
 
-/* A phone-wide window: tighter edges, buttons share the row. */
-@media (max-width: 420px) {
-  .job {
-    padding-inline: var(--s-3);
-  }
-
+@container (max-width: 380px) {
   .job-actions .btn {
     flex: 1 1 8rem;
   }
 }
 
-/* Majarra's own browser (P11-B9): main draws the page over .browser-frame. */
-.browser-panel {
+/* ---------- Connect the apps a job needs, from its question ---------- */
+
+.job-connect,
+.job-connect-list,
+.job-connect-choices {
   display: flex;
   flex-direction: column;
   gap: var(--s-3);
-  min-inline-size: 0;
-  padding-block: var(--s-3);
-  padding-inline: var(--s-4);
-  background: var(--raise);
-  border-radius: var(--r-card);
-}
-
-.browser-panel[data-control='person'] {
-  outline: 2px solid var(--sun);
-}
-
-.browser-head {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
-  min-inline-size: 0;
-}
-
-.browser-title {
-  margin: 0;
-  font: 560 var(--t-ui)/20px var(--font);
-  color: var(--ink);
-}
-
-.browser-url,
-.browser-status,
-.browser-error {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.browser-url {
-  font: 400 var(--t-small)/18px var(--font);
-  color: var(--mute);
-}
-
-.browser-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-}
-
-.browser-frame {
-  block-size: min(60vh, 520px);
-  min-block-size: 240px;
-  border: 1px solid var(--line);
-  background: var(--raise);
-  border-radius: var(--r-row);
-}
-
-/* P11-B11: the job's helpers, one line each: title, state, cost. */
-.job-helpers-title {
-  margin: 0;
-  font: 500 var(--t-small)/18px var(--font);
-}
-
-.job-helpers ul {
   margin: 0;
   padding: 0;
   list-style: none;
-  display: grid;
-  gap: var(--s-1);
-}
-
-.job-helper {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--s-1) var(--s-2);
-  min-inline-size: 0;
-}
-
-.job-helper-name {
-  flex: 1 1 12ch;
-  min-inline-size: 0;
-  overflow-wrap: anywhere;
-}
-
-.job-helper-state,
-.job-helper-cost {
-  color: var(--ink-2);
-  font-size: var(--t-small);
-}
-
-.job-helper[data-status='done'] .job-helper-state {
-  color: var(--ink-2);
-}
-
-.job-helper[data-status='error'] .job-helper-state,
-.job-helper[data-status='budget'] .job-helper-state {
-  color: var(--bad);
-}
-
-/* P12-K4: connect the apps a job needs from its question. */
-.job-connect-list,
-.job-connect-choices {
-  list-style: none;
-  margin: 0;
-  padding: 0;
 }
 
 .job-connect-app {
-  margin-block-end: var(--s-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
 }
 
 .job-connect-name {
-  margin: 0 0 var(--s-1);
-  font-weight: 560;
+  margin: 0;
+  color: var(--ink);
+  font: 560 var(--t-ui)/20px var(--font);
+}
+
+.job-connect-choices {
+  gap: var(--s-1);
 }
 
 .job-connect-choice {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--s-2);
-  margin-block-end: var(--s-1);
+  gap: var(--s-1) var(--s-3);
 }
 
 .job-connect-choice .connection-words {
-  flex: 1 1 12rem;
+  flex: 1 1 9rem;
+  min-inline-size: 0;
+}
+
+/* ---------- In the composer and its menu: goal mode, and the helper limits ---------- */
+
+.chat-goal-toggle {
+  flex: none;
+  white-space: nowrap;
+}
+
+.chat-helpers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  max-inline-size: 35rem;
+  padding: var(--s-4);
+  background: var(--raise);
+  border-radius: var(--r-card);
+}
+
+.chat-helpers-title {
+  margin: 0;
+  color: var(--ink);
+  font: 600 var(--t-read)/22px var(--font);
+}
+
+.chat-helpers > .field-hint {
+  margin-block-start: calc(-1 * var(--s-2));
+}
+
+/* Each limit on a line: its words, then a short field for its number. */
+.chat-helpers-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5.5rem;
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
+}
+
+.chat-helpers-fields .field-label {
+  font-weight: 400;
+}
+
+.chat-helpers-input {
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-helpers-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.chat-helpers-actions > [type='submit'] {
+  margin-inline-start: auto;
 }
