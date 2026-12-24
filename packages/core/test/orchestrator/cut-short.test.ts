@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { endCutShortRuns } from '../../src/orchestrator/cut-short.js';
-import { ThreadStore } from '../../src/threads/thread-store.js';
+import { ThreadStore } from '../../src/store/threads.js';
 import { openDatabase, runMigrations } from '../../src/store/index.js';
 
 const AT = (minute: number) => `2026-12-24T10:${String(minute).padStart(2, '0')}:00.000Z`;
@@ -52,8 +52,8 @@ describe('runs the app left running when it stopped (2026-12-24)', () => {
     const ran = run(child, 'running', 1);
     const add = db.prepare("INSERT INTO delegate_task (id, parent_thread_id, child_thread_id, run_id, title, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'Read it', ?, ?, ?)");
     add.run('d1', chat, child, ran, 'running', AT(1), AT(1));
-    add.run('d2', chat, child, null, 'running', AT(1), AT(1));
-    add.run('d3', chat, child, null, 'done', AT(1), AT(1));
+    add.run('d2', chat, threads.create({ title: 'Second' }).id, null, 'running', AT(1), AT(1));
+    add.run('d3', chat, threads.create({ title: 'Third' }).id, null, 'done', AT(1), AT(1));
     endCutShortRuns(db);
     expect(db.prepare('SELECT id, status FROM delegate_task ORDER BY id').all().map((r) => ({ ...r }))).toEqual([
       { id: 'd1', status: 'cancelled' },
