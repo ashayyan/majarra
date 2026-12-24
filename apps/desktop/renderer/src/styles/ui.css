@@ -375,7 +375,6 @@ input[role='switch']:disabled {
   justify-content: space-between;
   gap: var(--s-4);
   min-block-size: 40px;
-  max-inline-size: 640px;
 }
 
 .settings-screen :is(.phone-check, .memory-check) > input[role='switch'] {
@@ -764,9 +763,9 @@ input[role='switch']:disabled {
   }
 }
 
-/* Close to its limit: the person should look. */
+/* Close to its limit, or full. Red, as the sidebar says it: nothing here waits for an answer. */
 .bar[data-near]::before {
-  background: var(--sun);
+  background: var(--bad);
 }
 
 /* ---------- Notes: something the app says, beside the work ---------- */

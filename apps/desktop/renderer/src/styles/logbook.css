@@ -130,7 +130,8 @@
 
 .logbook-entry {
   display: grid;
-  grid-template-columns: 42px 18px minmax(0, 1fr) minmax(0, max-content);
+  /* As wide as "10:30 PM", so either way of writing a time stays on one line. */
+  grid-template-columns: 58px 18px minmax(0, 1fr) minmax(0, max-content);
   align-items: start;
   column-gap: var(--s-3);
   padding: var(--s-2) 10px;
@@ -164,6 +165,7 @@
 .logbook-time {
   color: var(--mute);
   line-height: 20px;
+  white-space: nowrap;
 }
 
 .logbook-mark {

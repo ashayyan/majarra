@@ -57,6 +57,12 @@
   white-space: nowrap;
 }
 
+/* The zone a time belongs to is at the end of the line, so the line is never cut. */
+.routine-row .row-text > * {
+  overflow: visible;
+  white-space: normal;
+}
+
 .routine-row .routine-mark {
   inline-size: 42px;
 }
