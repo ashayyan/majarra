@@ -199,7 +199,7 @@
 .brief-card {
   inline-size: 100%;
   max-inline-size: 720px;
-  margin-inline: auto;
+  margin-inline: 0;
   margin-block-end: var(--s-3);
   background: var(--raise);
   border-radius: var(--r-card);
