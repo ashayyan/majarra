@@ -77,7 +77,7 @@ export interface ThreadChoice {
   readonly model?: string;
   readonly engine?: string;
   readonly effort?: TeamEffort;
-  /** Backups in place of the bot's, in order; absent keeps the bot's. */
+  /** Backups in place of the bot's, in order; empty means none, absent keeps the bot's. */
   readonly fallbacks?: readonly BotFallback[];
 }
 
@@ -225,7 +225,7 @@ export class ThreadStore {
   }
 
   /** A chat's summary, or null when it is unknown or deleted. */
-  private summary(id: string): ThreadSummary | null {
+  summary(id: string): ThreadSummary | null {
     const row = this.db.prepare(`SELECT ${SUMMARY_COLUMNS.join(', ')} FROM thread WHERE id = ? AND deleted_at IS NULL`).get(id) as ThreadRow | undefined;
     return row === undefined ? null : toSummary(row);
   }
@@ -300,13 +300,12 @@ export class ThreadStore {
       | (Pick<ThreadRow, 'mode' | 'model'> & { engine: string | null; effort: TeamEffort | null; fallbacks_json: string | null })
       | undefined;
     if (!row) return undefined;
-    const fallbacks = readFallbacks(row.fallbacks_json);
     return {
       ...(row.mode !== null && { mode: row.mode }),
       ...(row.model !== null && { model: row.model }),
       ...(row.engine !== null && { engine: row.engine }),
       ...(row.effort !== null && { effort: row.effort }),
-      ...(fallbacks.length > 0 && { fallbacks }),
+      ...(row.fallbacks_json !== null && { fallbacks: readFallbacks(row.fallbacks_json) }),
     };
   }
 
@@ -364,6 +363,21 @@ export class ThreadStore {
       .prepare('UPDATE thread SET model = ?, engine = ?, effort = ?, fallbacks_json = ? WHERE id = ?')
       .run(choice.model, own, engineEffort(engine, effort) === null ? null : effort, fallbacks, id);
     return this.summary(id);
+  }
+
+  /**
+   * What a team's role works with for its next message, set by the team's runner alone. Everything
+   * is the role's: with no backups it has none, and its bot's never take over. False, with nothing
+   * written, for a chat that is no role's or is gone. Throws ThreadChoiceError.
+   */
+  setRoleChoice(id: string, choice: { mode: ChatMode | null; engine: string; model: string | null; effort: TeamEffort | null; fallbacks: readonly BotFallback[] }): boolean {
+    if (!this.isLive(id) || !new ChatFamily(this.db).isRole(id)) return false;
+    const refused = checkEngineUse(choice.engine, { model: choice.model });
+    if (refused !== null) throw new ThreadChoiceError(refused);
+    this.db
+      .prepare('UPDATE thread SET mode = ?, engine = ?, model = ?, effort = ?, fallbacks_json = ? WHERE id = ?')
+      .run(choice.mode, choice.engine, choice.model, engineEffort(choice.engine, choice.effort) === null ? null : choice.effort, storedFallbacks(choice.fallbacks) ?? '[]', id);
+    return true;
   }
 
   /**

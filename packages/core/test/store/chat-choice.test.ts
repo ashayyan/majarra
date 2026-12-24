@@ -24,6 +24,27 @@ const code = (f: () => unknown): string => {
   return 'none';
 };
 
+describe('ThreadStore.setRoleChoice', () => {
+  const pick = { mode: 'ask_always', engine: 'codex', model: null, effort: 'max', fallbacks: [] } as const;
+
+  it("sets a role's chat whole, without its bot's backups", () => {
+    const bot = bots.create({ name: 'Lead', avatar: 'sky', engine: 'codex', fallbacks: [{ engine: 'claude', model: null }] });
+    const id = threads.create({ title: 't', botId: bot.id }).id;
+    expect(threads.setRoleChoice(id, pick)).toBe(false);
+    expect(threads.choice(id)).toEqual({});
+    db.prepare("INSERT INTO model_team_run (id, status, started_at) VALUES ('x', 'running', '2026-01-01')").run();
+    db.prepare(
+      "INSERT INTO model_team_role_run (team_run_id, position, stage, role_json, thread_id, estimate_json, status, state) VALUES ('x', 0, 0, '{}', ?, '{}', 'not_started', 'waiting')",
+    ).run(id);
+    expect(threads.setRoleChoice(id, pick)).toBe(true);
+    expect(threads.choice(id)).toEqual({ mode: 'ask_always', engine: 'codex', effort: 'max', fallbacks: [] });
+    // An effort the engine does not have is left out, and a model its terms refuse is refused.
+    threads.setRoleChoice(id, { ...pick, engine: 'copilot' });
+    expect(threads.choice(id)).not.toHaveProperty('effort');
+    expect(code(() => threads.setRoleChoice(id, { ...pick, engine: 'antigravity', model: 'claude-opus' }))).toBe('ENGINE_MODEL_NOT_ALLOWED');
+  });
+});
+
 describe('ThreadStore.setChoice', () => {
   it("keeps the chat's own backups until they are taken away, and refuses one the terms refuse", () => {
     const id = threads.create({ title: 't', engine: 'codex', fallbacks: [{ engine: 'claude', model: null }] }).id;

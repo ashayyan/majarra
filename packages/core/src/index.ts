@@ -883,6 +883,16 @@ export {
 export { ModelTeamError, ModelTeams, TEAM_RUNS_LISTED, type ModelTeamErrorCode, type ModelTeamsOptions } from './team/model-teams.js';
 export { allowedPick, checkTeam, pickProblem, type RolePick, type RoleProblemCode, type TeamUse } from './team/team-check.js';
 export { TeamFigures, spread, type RoleTaken, type TeamFiguresOptions } from './team/team-figures.js';
+export {
+  TeamRunner,
+  TeamRunnerError,
+  type PreparedRun,
+  type TeamClock,
+  type TeamOutcome,
+  type TeamRunStatus,
+  type TeamRunnerOptions,
+} from './team/team-runner.js';
+export { readAsk, readSendBack, type TeamTurn } from './team/role-brief.js';
 export { ChatFamily, FAMILY_STEPS_MAX, type FamilyKind, type FamilyMember } from './team/family.js';
 export {
   TEAM_ENGINE_ID,

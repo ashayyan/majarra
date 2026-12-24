@@ -204,7 +204,7 @@ function fail(runId: string, seq: number, code: 'UNKNOWN' | 'ENGINE_CRASHED', me
  * key, was rate limited, or crashed. Anything else (an invalid request, a cut-off reply) would
  * fail the same way on a backup, or is the person's to see.
  */
-const FALLBACK_CODES: ReadonlySet<EngineErrorCode> = new Set(['AUTH_REQUIRED', 'RATE_LIMITED', 'NETWORK', 'ENGINE_CRASHED']);
+export const FALLBACK_CODES: ReadonlySet<EngineErrorCode> = new Set(['AUTH_REQUIRED', 'RATE_LIMITED', 'NETWORK', 'ENGINE_CRASHED']);
 /** Events that show an answer: once one is out, a failure is the turn's, never a backup's. */
 const ANSWER_EVENTS: ReadonlySet<EngineEvent['type']> = new Set(['text_delta', 'tool_call', 'approval_request', 'result']);
 

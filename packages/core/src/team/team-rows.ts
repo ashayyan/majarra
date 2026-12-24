@@ -47,6 +47,8 @@ export interface TeamRunRow {
   /** The team as it ran. */
   readonly team: unknown;
   readonly promptHash: string | null;
+  /** How often its roles asked the sidekick. */
+  readonly asksUsed: number;
   readonly resumedFrom: string | null;
   readonly status: TeamRun['status'];
   readonly sentBack: number;
@@ -71,17 +73,24 @@ export interface TeamRoleRow {
 export interface TeamTurnRow {
   readonly runId: string;
   readonly engine: string;
+  readonly model: string | null;
   readonly startedAt: string;
   readonly endedAt: string | null;
 }
 
 const RUN_COLUMNS = `id, team_id AS teamId, thread_id AS threadId, run_id AS runId, team_json AS team, prompt_hash AS promptHash,
-  resumed_from AS resumedFrom, status, sent_back AS sentBack, started_at AS startedAt, ended_at AS endedAt`;
+  asks_used AS asksUsed, resumed_from AS resumedFrom, status, sent_back AS sentBack, started_at AS startedAt, ended_at AS endedAt`;
 const NEWEST_ON_SQL = `SELECT ${RUN_COLUMNS} FROM model_team_run WHERE thread_id = ? ORDER BY started_at DESC LIMIT 1`;
 const ROLES_SQL = `SELECT position, stage, role_json AS role, thread_id AS threadId, estimate_json AS estimate, status, state,
   cost_usd AS costUsd, list_usd AS listUsd, seconds, turns FROM model_team_role_run WHERE team_run_id = ? ORDER BY position`;
-const TURNS_SQL = `SELECT r.id AS runId, r.engine, r.started_at AS startedAt, r.ended_at AS endedAt
+const TURNS_SQL = `SELECT r.id AS runId, r.engine, r.model, r.started_at AS startedAt, r.ended_at AS endedAt
   FROM model_team_turn t JOIN run r ON r.id = t.run_id WHERE t.team_run_id = ? AND t.position = ? ORDER BY r.started_at, r.rowid`;
+
+/** The runs a role made in a team run, with those of the helpers they started. */
+const RUNS_MADE_SQL = `WITH RECURSIVE made(id) AS (
+  SELECT run_id FROM model_team_turn WHERE team_run_id = ? AND position = ?
+  UNION SELECT d.run_id FROM made m JOIN delegate_task d ON d.parent_run_id = m.id WHERE d.run_id IS NOT NULL
+) SELECT id FROM made`;
 
 /** The queries a working team is read with, for the index test. */
 export const TEAM_LIVE_SQL: readonly string[] = [NEWEST_ON_SQL, ROLES_SQL, TURNS_SQL];
@@ -148,23 +157,52 @@ export class TeamRows {
   }
 
   /** A team run that starts now, with the team as it is and the words it was given (as a hash). */
-  startRun(input: { id: string; team: TeamRow; prompt: string; threadId?: string; runId?: string; resumedFrom?: string }): void {
+  startRun(input: { id: string; team: TeamRow; prompt?: string; threadId?: string; resumedFrom?: string }): void {
     const { id: teamId, name, botId, style, quick, asks, roles } = input.team;
     this.#db
       .prepare(
-        `INSERT INTO model_team_run (id, team_id, thread_id, run_id, team_json, prompt_hash, resumed_from, status, started_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'running', ?)`,
+        `INSERT INTO model_team_run (id, team_id, thread_id, team_json, prompt_hash, resumed_from, status, started_at)
+         VALUES (?, ?, ?, ?, ?, ?, 'running', ?)`,
       )
       .run(
         input.id,
         teamId,
         input.threadId ?? null,
-        input.runId ?? null,
         JSON.stringify({ name, botId, style, quick, asks, roles }),
-        promptHash(input.prompt),
+        input.prompt === undefined ? null : promptHash(input.prompt),
         input.resumedFrom ?? null,
         this.#now().toISOString(),
       );
+  }
+
+  /** The chat's run a team run answers, the words it was given and the run it goes on from. */
+  setPrompt(id: string, given: { runId: string; prompt: string; resumedFrom: string | null }): void {
+    this.#db.prepare('UPDATE model_team_run SET run_id = ?, prompt_hash = ?, resumed_from = ? WHERE id = ?').run(given.runId, promptHash(given.prompt), given.resumedFrom, id);
+  }
+
+  addAsk(id: string): void {
+    this.#db.prepare('UPDATE model_team_run SET asks_used = asks_used + 1 WHERE id = ?').run(id);
+  }
+
+  setState(teamRunId: string, position: number, state: TeamLiveState): void {
+    this.#db.prepare('UPDATE model_team_role_run SET state = ? WHERE team_run_id = ? AND position = ?').run(state, teamRunId, position);
+  }
+
+  /** A review sent the work back: these roles are to do again, and it says which of them sent it. */
+  sendBack(teamRunId: string, again: readonly number[], reviewers: readonly number[]): void {
+    const redo = this.#db.prepare("UPDATE model_team_role_run SET status = 'not_started', state = ? WHERE team_run_id = ? AND position = ?");
+    inSavepoint(this.#db, () => {
+      for (const position of again) redo.run(reviewers.includes(position) ? 'sent_back' : 'waiting', teamRunId, position);
+      this.#db.prepare('UPDATE model_team_run SET sent_back = sent_back + ? WHERE id = ?').run(reviewers.length, teamRunId);
+    });
+  }
+
+  /** Every team run the app left working when it stopped, and its roles at work, end as interrupted. Gives how many runs. */
+  interrupt(): number {
+    return inSavepoint(this.#db, () => {
+      this.#db.prepare("UPDATE model_team_role_run SET status = 'interrupted', state = 'stopped' WHERE status = 'running'").run();
+      return Number(this.#db.prepare("UPDATE model_team_run SET status = 'interrupted', ended_at = ? WHERE status = 'running'").run(this.#now().toISOString()).changes);
+    });
   }
 
   /** Takes back a run that never got its roles. */
@@ -200,10 +238,10 @@ export class TeamRows {
       .run(end.status, end.state, end.costUsd, end.listUsd, end.seconds, end.turns, teamRunId, position);
   }
 
-  finishRun(id: string, status: TeamRun['status'], sentBack: number): void {
+  finishRun(id: string, status: TeamRun['status'], sentBack?: number): void {
     this.#db
-      .prepare('UPDATE model_team_run SET status = ?, sent_back = ?, ended_at = ? WHERE id = ?')
-      .run(status, sentBack, this.#now().toISOString(), id);
+      .prepare('UPDATE model_team_run SET status = ?, sent_back = COALESCE(?, sent_back), ended_at = ? WHERE id = ?')
+      .run(status, sentBack ?? null, this.#now().toISOString(), id);
   }
 
   run(id: string): TeamRunRow | null {
@@ -228,6 +266,11 @@ export class TeamRows {
   /** The runs a role made in this team run only, oldest first. */
   turns(teamRunId: string, position: number): TeamTurnRow[] {
     return this.#db.prepare(TURNS_SQL).all(teamRunId, position) as unknown as TeamTurnRow[];
+  }
+
+  /** Ids of the runs a role made in this team run and of its helpers' runs. */
+  runsMade(teamRunId: string, position: number): string[] {
+    return (this.#db.prepare(RUNS_MADE_SQL).all(teamRunId, position) as { id: string }[]).map((r) => r.id);
   }
 
   #run(sql: string, id: string): TeamRunRow | null {
