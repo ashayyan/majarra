@@ -255,7 +255,7 @@ describe('P2-F2 bot editor: create', () => {
     const just = within(dialog).getByRole('radio', { name: /Just do it/ });
     await user.click(just);
     expect(just).toHaveAccessibleDescription(
-      "It won't wait for you on most steps. Pick this only for a bot you trust with your files and apps. Stop all bots still halts it.",
+      "It won't wait for you on most steps. Pick this only for a bot you trust with your files and apps. Stop all still halts it.",
     );
     expect(within(dialog).getByText(/Commands, passwords and keys, anything outside its folder/)).toBeInTheDocument();
   });

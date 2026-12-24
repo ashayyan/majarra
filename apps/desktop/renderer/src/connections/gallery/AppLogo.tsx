@@ -9,9 +9,8 @@ export function AppLogo({ id, name }: { id: string | null; name: string }) {
   const logo = id === null ? undefined : GALLERY_LOGOS[id];
   if (!logo) {
     return (
-      <span className="gallery-logo gallery-letter" aria-hidden="true">
-        {lettermark(name)}
-      </span>
+      // Drawn from an attribute: it is a mark, and not part of the words that name a row.
+      <span className="gallery-logo gallery-letter" aria-hidden="true" data-letters={lettermark(name)} />
     );
   }
   const tint = tintable(logo.hex);

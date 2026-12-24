@@ -116,7 +116,7 @@ test('keyboard only: create, name taken, edit, delete', async ({ page }) => {
   await stubPreload(page);
   await page.goto('/');
   const region = botsRegion(page, 'Bots');
-  await expect(region.getByLabel('3 of 8 planets in your sky')).toBeVisible();
+  await expect(region.getByLabel('3 of 8 bots')).toBeVisible();
 
   // Create from the palette.
   await palette(page, 'New bot');

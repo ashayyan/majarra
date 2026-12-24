@@ -320,7 +320,7 @@ describe('the gallery on screen', () => {
   it('uses a lettermark where no logo is bundled', () => {
     renderGallery();
     const slack = tile('slack');
-    expect(slack.querySelector('.gallery-letter')).toHaveTextContent('S');
+    expect(slack.querySelector('.gallery-letter')).toHaveAttribute('data-letters', 'S');
     expect(tile('notion').querySelector('svg path')).toBeInTheDocument();
   });
 });

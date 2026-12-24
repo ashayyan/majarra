@@ -237,7 +237,7 @@ test('a sentence echoes, More options sets the thread mode; a fired notice expla
   );
   const notices = page.getByRole('region', { name: 'Routine notices' });
   await expect(notices).toContainText("Server check didn't run.");
-  await expect(notices).toContainText('Its bot reached its daily budget.');
+  await expect(notices).toContainText('Its bot reached its daily cap.');
   await notices.getByRole('button', { name: 'Dismiss Server check' }).click();
   await expect(notices).toHaveCount(0);
 });

@@ -206,7 +206,7 @@ export function GallerySection({ bridge, query, noteId, connections, pending, on
                         <span className="gallery-words">
                           <span className="gallery-name" id={wordsId}>
                             <bdi>{app.name}</bdi>{' '}
-                            {checked && <span className="gallery-checked">{t('galChecked')}</span>}
+                            {checked && <span className="gallery-checked">{t('galChecked')}</span>}{' '}
                           </span>
                           <span className="gallery-purpose" id={`${wordsId}-for`}>
                             {t(app.purpose)}

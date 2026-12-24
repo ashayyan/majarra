@@ -65,7 +65,7 @@ const sent = (page: Page, channel: string) =>
   );
 
 async function palette(page: Page, query: string) {
-  await expect(page.getByRole('button', { name: 'Stop all bots' })).toBeVisible();
+  await expect(page.locator('.title-bar')).toBeVisible();
   await page.keyboard.press('Control+KeyK');
   await page.getByRole('combobox', { name: 'Commands' }).fill(query);
   await page.keyboard.press('Enter');

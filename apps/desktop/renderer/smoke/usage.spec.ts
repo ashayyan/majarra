@@ -225,6 +225,8 @@ test('usage: leads with the limits, then money, then the days and their runs', a
 test('360 px: nothing widens the page, and a limit reads under its name, over its bar', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto('/');
+  // The sidebar is a drawer here.
+  await page.locator('.title-bar [data-menu]').click();
   await planLine(page).click();
   await expect(page.locator('.usage-table--runs tbody tr')).toHaveCount(3);
   expect(await overflow(page)).toBeLessThanOrEqual(0);

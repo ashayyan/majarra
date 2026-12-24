@@ -118,6 +118,10 @@ button.gallery-row:disabled {
   color: var(--ink-2);
 }
 
+.gallery-letter::before {
+  content: attr(data-letters);
+}
+
 .gallery-words {
   display: flex;
   flex-direction: column;

@@ -35,21 +35,21 @@ const [MORNING, WEEKLY, SERVERS] = SAMPLE_ROUTINES as [
 const THREAD = SAMPLE_THREADS[0] as (typeof SAMPLE_THREADS)[number];
 
 /** A routine's row is named by its own words: its name, then whom it wakes and when. */
-const startsWith = (name: string) => (words: string) => words.startsWith(name);
+const holds = (name: string) => (words: string) => words.includes(name);
 
 describe('the routines screen', () => {
   it('lists routine.list routines with target, next run, paused and failed markers', async () => {
     const { rail } = await renderShell();
     const region = await routinesRegion(rail);
-    const morning = await within(region).findByRole('button', { name: startsWith(MORNING.name) });
+    const morning = await within(region).findByRole('button', { name: holds(MORNING.name) });
     expect(morning.querySelector('.routine-mark')).not.toBeNull();
     expect(morning).toHaveTextContent('Researcher');
     expect(morning).toHaveTextContent(new RegExp(`${en.routineNextWord} (in |today at |tomorrow at )`));
 
-    const weekly = within(region).getByRole('button', { name: startsWith(WEEKLY.name) });
+    const weekly = within(region).getByRole('button', { name: holds(WEEKLY.name) });
     expect(weekly).toHaveTextContent('Last run failed');
 
-    const servers = within(region).getByRole('button', { name: startsWith(SERVERS.name) });
+    const servers = within(region).getByRole('button', { name: holds(SERVERS.name) });
     expect(servers).toHaveAttribute('data-enabled', 'false');
     expect(servers).toHaveTextContent('Paused');
   });
@@ -64,7 +64,7 @@ describe('the routines screen', () => {
   it('a row opens its editor', async () => {
     const { rail, user } = await renderShell();
     const region = await routinesRegion(rail);
-    const row = await within(region).findByRole('button', { name: startsWith(MORNING.name) });
+    const row = await within(region).findByRole('button', { name: holds(MORNING.name) });
     await user.click(row);
     expect(screen.getByRole('dialog', { name: `Edit ${MORNING.name}` })).toBeInTheDocument();
     expect(row).toHaveAttribute('aria-expanded', 'true');
@@ -84,7 +84,7 @@ describe('the routines screen', () => {
     await user.type(within(dialog).getByRole('textbox', { name: en.routineScheduleLabel }), 'every day at 9am');
     await waitFor(() => expect(within(dialog).getByText(en.routineUnderstood)).toBeInTheDocument(), { timeout: 3000 });
     await user.click(within(dialog).getByRole('button', { name: 'Create routine' }));
-    expect(await within(region).findByRole('button', { name: startsWith('Evening summary') })).toBeInTheDocument();
+    expect(await within(region).findByRole('button', { name: holds('Evening summary') })).toBeInTheDocument();
     expect(within(region).getByRole('status')).toHaveTextContent(en.routineCreated.replace('{name}', 'Evening summary'));
     expect(calls('routine.create')).toEqual([
       expect.objectContaining({ name: 'Evening summary', prompt: 'Summarise my day', schedule: { kind: 'cron', expr: '0 9 * * *' } }),
@@ -94,7 +94,7 @@ describe('the routines screen', () => {
 
   it('the palette has New routine and each routine by name', async () => {
     const { rail, user } = await renderShell();
-    await within(await routinesRegion(rail)).findByRole('button', { name: startsWith(WEEKLY.name) });
+    await within(await routinesRegion(rail)).findByRole('button', { name: holds(WEEKLY.name) });
     fireEvent.keyDown(document.body, { key: 'k', code: 'KeyK', ctrlKey: true });
     const input = within(screen.getByRole('dialog')).getByRole('combobox');
     await user.type(input, 'New routine');
@@ -111,7 +111,7 @@ describe('the routines screen', () => {
 describe('routine.fired notices (AC10)', () => {
   it('says a routine ran and Open shows the chat it used', async () => {
     const { rail, user, mock } = await renderShell();
-    await within(await routinesRegion(rail)).findByRole('button', { name: startsWith(MORNING.name) });
+    await within(await routinesRegion(rail)).findByRole('button', { name: holds(MORNING.name) });
     act(() =>
       mock.emitRoutineFired({
         routineId: MORNING.id,

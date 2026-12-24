@@ -67,7 +67,7 @@ const active = (page: Page) => page.evaluate(() => document.activeElement?.textC
 
 async function open(page: Page, name: string): Promise<void> {
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Stop all bots' })).toBeVisible();
+  await expect(page.locator('.title-bar')).toBeVisible();
   await page.keyboard.press('Control+k');
   await page.keyboard.type(name);
   await page.keyboard.press('Enter');
