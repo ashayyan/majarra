@@ -45,17 +45,17 @@ async function setDailyBudget(page: Page, name: string): Promise<void> {
   await expect(bots.getByRole('status')).toHaveText(say('botSaved', { name }));
 }
 
-const composerOf = (page: Page, role: 'textbox' | 'combobox') =>
-  chat(page).getByRole(role, { name: say('chatPromptLabel'), exact: true });
+const composerOf = (page: Page) =>
+  chat(page).getByRole('textbox', { name: say('chatPromptLabel'), exact: true });
 const notice = (page: Page) => chat(page).locator('.suhail-note[data-tone="notice"]');
 
 async function newBotChat(page: Page, name: string): Promise<void> {
   await pressInRow(page, 'botsNav', name, say('botChatWith', { name }));
-  await expect(composerOf(page, 'textbox')).toBeFocused();
+  await expect(composerOf(page)).toBeFocused();
 }
 
 async function send(page: Page, text: string): Promise<void> {
-  await composerOf(page, 'textbox').fill(text);
+  await composerOf(page).fill(text);
   await page.keyboard.press('Enter');
 }
 
@@ -81,7 +81,7 @@ test('AC16: a bot at its daily budget is stopped, then refused; another bot stil
   // Turn 3 is refused before it runs; the words stay in the box.
   await send(page, 'three');
   await expect(notice(page)).toHaveText(say('budgetReachedBefore', { cap: CAP_SHOWN }));
-  await expect(composerOf(page, 'textbox')).toHaveValue('three');
+  await expect(composerOf(page)).toHaveValue('three');
 
   // Another bot has no cap and still answers.
   await newBotChat(page, STARTER.researcher);
@@ -104,7 +104,7 @@ test('AC16 in a room: the member over its budget stops, the others still answer,
   const { page } = launched;
   await setDailyBudget(page, STARTER.general);
   await pressInRow(page, 'roomsNav', STARTER.room, say('roomChatIn', { name: STARTER.room }));
-  const box = composerOf(page, 'combobox');
+  const box = composerOf(page);
   await expect(box).toBeFocused();
 
   const both = async (task: string) => {
