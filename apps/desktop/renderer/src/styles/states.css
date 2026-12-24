@@ -85,3 +85,75 @@
 .skeleton[data-motion='still'] .skeleton-bar {
   animation: none;
 }
+
+/* ---------- The top of a screen (states/ViewHead.tsx) ----------
+   The way back stands on its own line at the start, at every width; its arrow lines up with the title. */
+
+.view-top {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-2);
+}
+
+.view-top > .view-head {
+  inline-size: 100%;
+}
+
+/* The words take the room there is; the actions go under them only when there is none left. */
+.view-top > .view-head > :first-child {
+  flex: 1 1 280px;
+  min-inline-size: 0;
+}
+
+.view-back {
+  max-inline-size: 100%;
+  margin-inline-start: calc(-1 * var(--s-3) - 3px);
+}
+
+.view-back bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.view-title,
+.view-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+
+.view-actions {
+  gap: var(--s-2);
+}
+
+/* ---------- Closing a dialog (states/CloseButton.tsx) ---------- */
+
+.close-button {
+  margin-inline-start: auto;
+}
+
+/* ---------- Nothing here yet (states/Blocks.tsx) ---------- */
+
+.empty-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-4);
+  color: var(--ink-2);
+}
+
+.empty-note-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-3);
+  max-inline-size: 56ch;
+}
+
+.empty-note-body > p {
+  margin: 0;
+  padding-block-start: 1px;
+  text-wrap: pretty;
+}
