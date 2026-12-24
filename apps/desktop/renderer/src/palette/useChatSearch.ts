@@ -14,10 +14,10 @@ export interface ChatSearch {
 }
 
 /**
- * The words of every chat, searched once the person rests a moment. An answer to words that are no
+ * The words of every chat, the archived ones too, searched once the person rests a moment. An answer to words that are no
  * longer in the box is dropped; the hits of the words before stay up until the new ones are here.
  */
-export function useChatSearch(bridge: MajarraBridge | null, query: string, archived = false): ChatSearch {
+export function useChatSearch(bridge: MajarraBridge | null, query: string): ChatSearch {
   const words = query.trim().slice(0, 200);
   const asks = bridge !== null && words.length >= SEARCH_MIN;
   const [answer, setAnswer] = useState<{ words: string; hits: readonly ChatHit[]; ok: boolean } | null>(null);
@@ -25,7 +25,7 @@ export function useChatSearch(bridge: MajarraBridge | null, query: string, archi
     if (!bridge || !asks) return;
     let live = true;
     const timer = setTimeout(() => {
-      void searchChats(bridge, words, { archived, limit: LIMIT }).then((r) => {
+      void searchChats(bridge, words, LIMIT).then((r) => {
         if (live) setAnswer({ words, hits: r.ok ? r.data : NONE, ok: r.ok });
       });
     }, WAIT_MS);
@@ -33,7 +33,7 @@ export function useChatSearch(bridge: MajarraBridge | null, query: string, archi
       live = false;
       clearTimeout(timer);
     };
-  }, [bridge, asks, words, archived]);
+  }, [bridge, asks, words]);
   if (!asks) return { hits: NONE, state: 'idle' };
   if (answer?.words !== words) return { hits: answer?.hits ?? NONE, state: 'looking' };
   return { hits: answer.hits, state: answer.ok ? 'ready' : 'failed' };

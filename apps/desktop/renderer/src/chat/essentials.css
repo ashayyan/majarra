@@ -202,16 +202,21 @@
   border-block-start: 1px solid var(--line);
 }
 
-.chat-archived-row > .row-text {
-  flex: 1 1 auto;
-  min-inline-size: 0;
+.chat-archived {
+  max-block-size: 22rem;
+  overflow-y: auto;
 }
 
-.chat-archived-words {
+.chat-archived-name {
+  flex: 1 1 auto;
+  min-inline-size: 0;
   overflow: hidden;
-  color: var(--ink-2);
-  font-size: var(--t-small);
-  line-height: 18px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.chat-archived-when {
+  flex: none;
+  color: var(--mute);
+  font-size: var(--t-small);
 }

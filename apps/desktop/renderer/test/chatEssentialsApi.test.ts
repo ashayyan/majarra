@@ -23,8 +23,8 @@ describe('chat essentials: what main answers is read before it is used', () => {
 
   it('drops a search answer with a hit it cannot read', async () => {
     const hit = { threadId: 't', title: 'Prices', messageId: null, role: null, snippet: 'Prices', at: '2026-12-24T09:00:00.000Z', archived: false };
-    expect(await searchChats(says({ hits: [hit] }), 'pr', { archived: true, limit: 8 })).toEqual({ ok: true, data: [hit] });
-    expect(await searchChats(says({ hits: [hit, {}] }), 'pr', { archived: true, limit: 8 })).toEqual({ ok: false, code: 'BAD_RESPONSE' });
+    expect(await searchChats(says({ hits: [hit] }), 'pr', 8)).toEqual({ ok: true, data: [hit] });
+    expect(await searchChats(says({ hits: [hit, {}] }), 'pr', 8)).toEqual({ ok: false, code: 'BAD_RESPONSE' });
   });
 
   it('knows each refusal, and fails on one it does not know', async () => {

@@ -74,8 +74,9 @@ function readHit(v: unknown): ChatHit | null {
   const role = v.role === 'user' || v.role === 'assistant' ? v.role : null;
   return { threadId: v.threadId, title: v.title, messageId: orNull(v.messageId), role, snippet: v.snippet, at: v.at, archived: v.archived === true };
 }
-export const searchChats = (bridge: MajarraBridge, query: string, { archived, limit }: { archived: boolean; limit: number }) =>
-  ask(() => bridge.invoke('thread.search', { query, archived, limit }), (d) => {
+/** Every chat, the archived ones too. */
+export const searchChats = (bridge: MajarraBridge, query: string, limit: number) =>
+  ask(() => bridge.invoke('thread.search', { query, archived: true, limit }), (d) => {
     if (!isFields(d) || !Array.isArray(d.hits)) return null;
     const hits = d.hits.map(readHit);
     return hits.every((h) => h !== null) ? hits : null;

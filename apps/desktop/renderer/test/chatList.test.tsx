@@ -286,16 +286,35 @@ describe('search in all chats', () => {
 });
 
 describe('Settings: archived chats', () => {
-  it('finds only archived chats and brings one back', async () => {
+  const away = (i: number): ThreadSummary => ({ ...first, id: `22222222-0000-4000-8000-${String(i).padStart(12, '0')}`, title: `Old ${i}`, archivedAt: `2026-12-${10 + i}T09:00:00.000Z` });
+
+  it('lists the archived chats, the last one put away on top, and brings one back', async () => {
     const user = userEvent.setup();
-    const bridge = createMockBridge({ threads: [{ ...first, title: 'Old prices', archivedAt: '2026-12-20T09:00:00.000Z' }, { ...second, title: 'New prices' }] });
+    render(<ArchivedChats bridge={createMockBridge({ threads: [away(1), away(2), second] })} />);
+    const names = () => screen.queryAllByRole('listitem').map((e) => e.querySelector('bdi')?.textContent);
+    await waitFor(() => expect(names()).toEqual(['Old 2', 'Old 1']));
+    await user.click(screen.getByRole('button', { name: fillTemplate(en.chatArchivedBackOne, { name: 'Old 2' }) }));
+    await waitFor(() => expect(names()).toEqual(['Old 1']));
+    expect(screen.getByRole('status')).toHaveTextContent('Old 2');
+    expect(screen.getByRole('button', { name: fillTemplate(en.chatArchivedBackOne, { name: 'Old 1' }) })).toHaveFocus();
+  });
+
+  it('finds one by its name where there are many', async () => {
+    const user = userEvent.setup();
+    render(<ArchivedChats bridge={createMockBridge({ threads: Array.from({ length: 9 }, (_, i) => away(i + 1)) })} />);
+    const find = await screen.findByRole('searchbox', { name: en.chatArchivedSearch });
+    await user.type(find, 'old 7');
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    await user.type(find, 'zz');
+    expect(screen.getByRole('status')).toHaveTextContent('old 7zz');
+  });
+
+  it('says there are none, and says when they could not be read', async () => {
+    const { unmount } = render(<ArchivedChats bridge={createMockBridge({ threads: [second] })} />);
+    expect(await screen.findByText(en.chatArchivedEmpty)).toBeInTheDocument();
+    unmount();
+    const bridge = { ...createMockBridge(), invoke: () => Promise.resolve({ ok: false, error: { code: 'INTERNAL' } }) } as unknown as ReturnType<typeof createMockBridge>;
     render(<ArchivedChats bridge={bridge} />);
-    await user.type(screen.getByRole('searchbox', { name: en.chatArchivedSearch }), 'prices');
-    const back = await screen.findByRole('button', { name: fillTemplate(en.chatArchivedBackOne, { name: 'Old prices' }) });
-    expect(screen.queryByText('New prices')).not.toBeInTheDocument();
-    await user.click(back);
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Old prices'));
-    expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
-    expect(screen.getByRole('searchbox')).toHaveFocus();
+    expect(await screen.findByRole('alert')).toHaveTextContent(en.chatArchivedFailed);
   });
 });
