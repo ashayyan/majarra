@@ -320,6 +320,28 @@ export {
   type GodRefusal,
 } from './policy/god-mode.js';
 export {
+  judgeCommand,
+  judgeFileChange,
+  type FileChange,
+  type JudgeFloor,
+  type Judgement,
+  type Keep,
+  type Verdict,
+} from './policy/command-judge.js';
+export type { Shell } from './policy/command-parse.js';
+export type { JudgePlace, ScriptReader } from './policy/command-paths.js';
+export {
+  GOD_SEAL_LABEL,
+  GodStore,
+  godSealKey,
+  type GodAnswer,
+  type GodEnding,
+  type GodSession,
+  type GodSnapshotRef,
+  type NewGodEntry,
+  type StoredGodEntry,
+} from './policy/god-store.js';
+export {
   AUTO_REVIEW_TIMEOUT_MS,
   buildAutoReviewRequest,
   parseAutoReview,
@@ -967,6 +989,7 @@ export {
 } from './coding/github-remote.js';
 export { TURN_SNAPSHOT_WAIT_MS, withWorktreeTurns, type TurnSnapshots } from './coding/worktree-turns.js';
 export { parseUnifiedDiff, unquoteGitPath, type ParseLimits, type ParsedDiff } from './coding/diff-parse.js';
+export { FolderSnapshots, type FolderSnapshotsOptions, type RestoreProblem, type SnapshotInfo, type SnapshotProblem, type SnapshotRestored, type SnapshotTaken } from './coding/folder-snapshots.js';
 export { GitUnavailableError, runGit, type GitResult, type GitRunOptions } from './coding/git.js';
 export {
   buildRepoMap,
@@ -1081,6 +1104,8 @@ export {
 } from './machines/machine-command.js';
 export { MACHINE_CHECK_MS, checkMachine, listWslDistros, localClis, runCommand, type CommandOutput as MachineCommandOutput, type MachineCheckDeps } from './machines/machine-probe.js';
 export { MachineEngines, launcherFor, type EngineLauncher, type MachineEnginesOptions } from './machines/machine-engines.js';
+export { MachineExec, type MachineExecDeps, type MachineRunOptions, type MachineRunResult } from './machines/machine-exec.js';
+export { MachineCopies, exportRegistryKeys, type CopyProblem, type MachineCopiesOptions, type MachineCopy, type MachineRestored } from './machines/system-record.js';
 // Feature packages (2026-12-24): each one exports from its own index.
 export * from './boards/index.js';
 export * from './sheets/index.js';
