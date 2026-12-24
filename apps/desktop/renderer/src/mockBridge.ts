@@ -3191,7 +3191,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           roles: team.roles.map((r, i) => {
             const e = estimate.roles[i];
             const plan = e?.plan ?? false;
-            return { ...r, threadId: threadIds[i] ?? '', status: 'done', estimate: e, costUsd: plan ? null : (e?.highUsd ?? 0.02), listUsd: plan ? (e?.listHighUsd ?? 0.3) : null, seconds: e?.seconds ?? 60, turns: 1 };
+            return { roleId: r.id, kind: r.kind, label: r.label, engine: r.engine, model: r.model, effort: r.effort, stage: r.stage, capUsd: r.capUsd, threadId: threadIds[i] ?? '', status: 'done', estimate: e, costUsd: plan ? null : (e?.highUsd ?? 0.02), listUsd: plan ? (e?.listHighUsd ?? 0.3) : null, seconds: e?.seconds ?? 60, turns: 1 };
           }),
         };
         modelTeamRuns = [run, ...modelTeamRuns];
