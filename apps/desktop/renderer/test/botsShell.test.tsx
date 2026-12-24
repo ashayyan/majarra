@@ -164,7 +164,7 @@ describe('P2-F2 palette rows', () => {
     ctrlK();
     const bots = within(screen.getByRole('group', { name: 'Bots' })).getAllByRole('option');
     expect(bots.map((o) => o.textContent)).toEqual(
-      SAMPLE_BOTS.flatMap((b) => [`Edit ${b.name}`, `New chat with ${b.name}`]),
+      SAMPLE_BOTS.flatMap((b) => [`New chat with ${b.name}`, `Edit ${b.name}`]),
     );
     await user.type(within(screen.getByRole('dialog')).getByRole('combobox'), 'new bot{Enter}');
     expect(screen.getByRole('dialog', { name: en.botEditorNew })).toBeInTheDocument();
