@@ -59,7 +59,8 @@ class Player implements EngineAdapter {
         push({ type: 'approval_request', approvalId: id, toolCallId: id, tool, summary: tool, risk: 'high' } as EngineEventBody);
       });
     };
-    void Promise.resolve(this.play({ prompt: request.prompt, step: stepOf(request.prompt), threadId: request.threadId, runId, ask })).then((said) => {
+    // A turn of the kit, too, takes a moment before the bot does anything.
+    void Promise.resolve().then(() => this.play({ prompt: request.prompt, step: stepOf(request.prompt), threadId: request.threadId, runId, ask })).then((said) => {
       if (typeof said !== 'string') return push({ type: 'error', code: 'RATE_LIMITED' satisfies EngineErrorCode, message: 'The plan is used up', retryable: true });
       push({ type: 'text_delta', text: said });
       push({ type: 'result', status: 'completed' });

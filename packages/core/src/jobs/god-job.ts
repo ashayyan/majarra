@@ -22,6 +22,18 @@ export interface JobGodMode {
 /** The report of a session; GodStore is one. */
 export type JobGodReport = Pick<GodStore, 'add' | 'answer'>;
 
+/** Something a tool of Majarra found only the person can do. */
+export interface ParkAsk {
+  readonly kind: ParkedKind;
+  readonly text: string;
+  readonly why?: string;
+  readonly about?: string;
+  /** The page to open for it, without its sign-in parts (browser/page-resume.ts resumableUrl). */
+  readonly pageUrl?: string;
+}
+/** Writes it in the report of the session that covers the chat. False when God mode does not cover it. */
+export type ParkForPerson = (threadId: string, ask: ParkAsk) => boolean;
+
 /** A parked step in the report that the person has not answered. */
 export interface WaitingEntry extends ParkedStep {
   readonly id: string;
@@ -54,6 +66,8 @@ const LAST_SESSION = `SELECT status, ended, ended_at FROM god_session
   WHERE job_id = ?3 OR (scope_kind = 'chat' AND thread_id IN (SELECT value FROM json_each(?1))) OR (scope_kind = 'bot' AND bot_id IN (SELECT value FROM json_each(?2)))
   ORDER BY started_at DESC, rowid DESC LIMIT 1`;
 const RAN_SINCE = 'SELECT 1 FROM goal_run g JOIN run r ON r.id = g.run_id WHERE g.job_id = ? AND r.started_at > ? LIMIT 1';
+const RUNS_AT = "SELECT g.position FROM goal_run g JOIN run r ON r.id = g.run_id WHERE r.thread_id = ? AND r.status = 'running' ORDER BY r.rowid DESC LIMIT 1";
+const SAME_WAITS = 'SELECT 1 FROM god_entry WHERE session_id = ? AND thread_id = ? AND parked = ? AND text = ? AND item_position IS ? AND answer IS NULL LIMIT 1';
 const LAST_RUN = 'SELECT r.id, r.engine, r.started_at FROM goal_run g JOIN run r ON r.id = g.run_id WHERE g.job_id = ? AND g.position = ? ORDER BY r.rowid DESC LIMIT 1';
 
 const OVER = 'God mode is over and this goal is not done. Turn it on again to go on without questions, or let me go on and ask you step by step?';
@@ -98,6 +112,32 @@ export class JobGod {
     if (last.ended_at < job.createdAt || this.#db.prepare(RAN_SINCE).get(job.id, last.ended_at) !== undefined) return null;
     return { kind: 'god_over', question: OVER };
   }
+
+  /** The same thing at the same step waits once, however often a bot asks for it. */
+  readonly ask: ParkForPerson = (threadId, { kind, text, why, about, pageUrl }) => {
+    const session = this.session(threadId);
+    if (session === null || this.#report === undefined) return false;
+    let position: number | null = null;
+    for (const id of this.#above(threadId).chats) {
+      const at = this.#db.prepare(RUNS_AT).get(id) as { position: number | null } | undefined;
+      if (at === undefined) continue;
+      position = at.position;
+      break;
+    }
+    if (this.#db.prepare(SAME_WAITS).get(session.id, threadId, kind, text, position) !== undefined) return true;
+    this.#report.add({
+      sessionId: session.id,
+      kind: 'parked',
+      parked: kind,
+      threadId,
+      text,
+      ...(position !== null && { itemPosition: position }),
+      ...(why !== undefined && { why }),
+      ...(about !== undefined && { about }),
+      ...(pageUrl !== undefined && { pageUrl }),
+    });
+    return true;
+  };
 
   purchase(threadId: string, total: { readonly amount: number; readonly currency: string } | undefined): GodPurchase | 'no_total' {
     return total === undefined ? 'no_total' : (this.#godMode?.purchase(threadId, null, total) ?? 'off');
@@ -185,4 +225,9 @@ export class JobGod {
     const chats = [threadId, ...this.#family.parentsOf(threadId)];
     return { chats, bots: chats.flatMap((id) => this.#botOf(id) ?? []) };
   }
+}
+
+/** For Majarra's own tools (the browser, the .env writer): what only the person can do waits in God mode's report. */
+export function createParkForPerson(options: { readonly db: DatabaseSync; readonly godMode: JobGodMode; readonly report: JobGodReport }): ParkForPerson {
+  return new JobGod(options).ask;
 }

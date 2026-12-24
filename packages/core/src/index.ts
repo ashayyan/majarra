@@ -568,6 +568,7 @@ export {
   type RedactOptions,
   type Redactor,
 } from './secrets/redact.js';
+export { SECRET_TOOL_PREFIX, SecretEnvTools, withSecretTools, type SecretEnvToolsOptions } from './secrets/env-writer.js';
 export { findPastedSecrets, type PastedSecret } from './secrets/paste-guard.js';
 export { AuditLog, type AuditListFilter, type AuditLogOptions, type AuditPage, type AuditRecord } from './audit/audit-log.js';
 export {
@@ -672,7 +673,8 @@ export {
 export { endCutShortRuns } from './orchestrator/cut-short.js';
 export { itemPrompt, planPrompt, readSignal, type BotSignal } from './jobs/job-protocol.js';
 export { JobBusyError, JobStore, type Job, type JobItem, type JobItemStatus, type JobStatus, type JobUsage, type JobHelper } from './jobs/job-store.js';
-export { JobGoalError, JobRunner, type JobRunnerOptions } from './jobs/job-runner.js';
+export { JOB_TRIES_MAX, JobGoalError, JobRunner, JobTriesError, type JobRunnerOptions } from './jobs/job-runner.js';
+export { createParkForPerson, type JobGodMode, type JobGodReport, type ParkAsk, type ParkForPerson } from './jobs/god-job.js';
 export { botMayType, guardedField, type ButtonInfo, type FieldInfo, type GuardedField } from './browser/field-guard.js';
 export { SCREEN_IDLE_MS, SCREEN_WAIT_MS, ScreenQueue, type ScreenQueueOptions, type ScreenTurn } from './browser/screen-queue.js';
 export {

@@ -1,6 +1,7 @@
 /** Goal mode in God mode: what must wait is parked, the work goes round it, and the end is honest. */
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { createParkForPerson } from '../../src/jobs/god-job.js';
 import { nextItem } from '../../src/jobs/job-order.js';
 import { readChoices } from '../../src/jobs/job-protocol.js';
 import { JobTriesError } from '../../src/jobs/job-runner.js';
@@ -270,6 +271,19 @@ describe('what the judge kept for the person', () => {
     expect(kit.turns(0)).toHaveLength(2);
     expect(kit.job(id).status).toBe('done');
     expect(kit.cards).toBe(0);
+  });
+
+  it('what a tool wrote down for the person is not written down again when the bot says so', async () => {
+    const kit: JobKit = kitOf([step('a'), step('b')], () => ({
+      0: (turn) => {
+        const ask = createParkForPerson({ db: kit.god.db, godMode: kit.god.god, report: kit.god.store });
+        for (let n = 0; n < 2; n++) ask(turn.threadId, { kind: 'captcha', text: 'Pass the check', pageUrl: 'https://host.example/join' });
+        return blocked('captcha', 'There is a human check on the page');
+      },
+    }));
+    const { id, session } = await kit.carry('x');
+    expect(kit.step(id, 0).parked).toEqual({ kind: 'captcha', text: 'Pass the check' });
+    expect(kit.god.store.pending(session)).toMatchObject([{ itemPosition: 0, pageUrl: 'https://host.example/join' }]);
   });
 
   it('a step that passes is done, though something in it still waits', async () => {

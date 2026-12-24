@@ -1,8 +1,10 @@
+import type { ParkedKind } from '@majarra/shared';
+import type { ParkForPerson } from '../jobs/god-job.js';
 import type { McpToolHints } from '../mcp/client/mcp-client.js';
 import type { BridgeCallContext, BridgeToolResult } from '../mcp/mcp-bridge.js';
 import { BLANK, BROWSER_TABS_MAX, BrowserRefusedError, type BotBrowser } from './bot-browser.js';
 import type { ButtonInfo } from './field-guard.js';
-import type { PageResume } from './page-resume.js';
+import { resumableUrl, type PageResume } from './page-resume.js';
 import type { ScreenQueue } from './screen-queue.js';
 
 /**
@@ -44,7 +46,16 @@ export interface BrowserToolsOptions {
    * step waits its turn. Absent: every step runs at once (tests, a single-chat host).
    */
   readonly screen?: ScreenQueue;
+  /**
+   * God mode (2026-12-24): nobody is there to take control, so what the bot asks the person waits
+   * in the report with the page to open, and the bot keeps the browser. Absent: control is handed over.
+   */
+  readonly park?: ParkForPerson;
 }
+
+const HUMAN_CHECK = /captcha|human|robot/i;
+const PAYING = /\b(?:pay|pays|payment|card|checkout|purchase|buy|order)\b/i;
+const waitsAs = (step: string): ParkedKind => (HUMAN_CHECK.test(step) ? 'captcha' : PAYING.test(step) ? 'payment' : 'login');
 
 /** A step from outside any chat shares one place in the line. */
 const NO_CHAT = 'no-chat';
@@ -152,12 +163,14 @@ export class BrowserTools {
   readonly #lastPage: ((botId: string | null) => PageResume | null) | undefined;
   readonly #botOf: ((threadId: string) => string | null) | undefined;
   readonly #screen: ScreenQueue | undefined;
+  readonly #park: ParkForPerson | undefined;
 
   constructor(options: BrowserToolsOptions) {
     this.#browser = options.browser;
     this.#lastPage = options.lastPage;
     this.#botOf = options.botOf;
     this.#screen = options.screen;
+    this.#park = options.park;
   }
 
   /** Whose browser a call reaches: the chat's bot, or the shared one. */
@@ -203,8 +216,8 @@ export class BrowserTools {
     const tool = name.slice(BROWSER_TOOL_PREFIX.length);
     const owner = this.#owner(context);
     try {
-      if (this.#screen === undefined) return await this.#told(owner, tool, args);
-      const done = await this.#screen.run(context?.threadId ?? NO_CHAT, () => this.#told(owner, tool, args), signal);
+      if (this.#screen === undefined) return await this.#told(owner, tool, args, context?.threadId);
+      const done = await this.#screen.run(context?.threadId ?? NO_CHAT, () => this.#told(owner, tool, args, context?.threadId), signal);
       if (done.ok) return done.value;
       if (signal?.aborted) return failed('The call was cancelled.');
       const line = done.ahead === 0 ? '' : done.ahead === 1 ? ' 1 more chat waits ahead of this one.' : ` ${done.ahead} more chats wait ahead of this one.`;
@@ -218,11 +231,11 @@ export class BrowserTools {
   }
 
   /** Run the step; the first step after the person hands back also says what they changed. */
-  async #told(owner: string | null, tool: string, args: Readonly<Record<string, unknown>>): Promise<Result> {
+  async #told(owner: string | null, tool: string, args: Readonly<Record<string, unknown>>, threadId: string | undefined): Promise<Result> {
     const browser = this.#browser(owner);
     const note = browser.control === 'bot' ? browser.takeHandBackNote() : null;
     try {
-      const result = await this.#run(browser, owner, tool, args);
+      const result = await this.#run(browser, owner, tool, args, threadId);
       return note === null ? result : { ...result, text: `${note}\n\n${result.text}` };
     } catch (error) {
       if (note !== null && error instanceof BrowserRefusedError) return failed(`${note}\n\n${error.message}`);
@@ -230,7 +243,7 @@ export class BrowserTools {
     }
   }
 
-  async #run(browser: BotBrowser, owner: string | null, tool: string, args: Readonly<Record<string, unknown>>): Promise<Result> {
+  async #run(browser: BotBrowser, owner: string | null, tool: string, args: Readonly<Record<string, unknown>>, threadId: string | undefined): Promise<Result> {
     switch (tool) {
       case 'open': {
         const url = stringArg(args, 'url', 2048);
@@ -300,6 +313,10 @@ export class BrowserTools {
       case 'ask_person': {
         const step = stringArg(args, 'step', BROWSER_ASK_MAX);
         if (step === null) return failed('Say in a few words what the person should do, as step.');
+        const page = browser.url === BLANK ? {} : { pageUrl: resumableUrl(browser.url) };
+        if (threadId !== undefined && this.#park?.(threadId, { kind: waitsAs(step), text: step, ...page }) === true) {
+          return ok('Written down for the person: this step waits for them, and nobody is here to do it now. You keep the browser. Do everything else you can without it, then end this step.');
+        }
         browser.takeControl(step);
         return ok('The person was asked and has control now. Call where until they hand back.');
       }

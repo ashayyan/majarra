@@ -14,13 +14,14 @@ import {
   type ServedTools,
 } from '../../src/browser/browser-tools.js';
 import type { FieldInfo } from '../../src/browser/field-guard.js';
+import type { ParkAsk } from '../../src/jobs/god-job.js';
 import { classifyConnectorTool, connectorTool } from '../../src/policy/connector-policy.js';
 import * as core from '../../src/index.js';
 
 const text: FieldInfo = { tag: 'input', type: 'text', name: 'q' };
 const password: FieldInfo = { tag: 'input', type: 'password', name: 'pw' };
 
-function setup(redirects: Record<string, string> = {}) {
+function setup(redirects: Record<string, string> = {}, park?: (threadId: string, ask: ParkAsk) => boolean) {
   const calls: string[] = [];
   let here = BLANK;
   const fields: Record<string, FieldInfo> = { '#q': text, '#pw': password };
@@ -58,6 +59,7 @@ function setup(redirects: Record<string, string> = {}) {
       }
       return current;
     },
+    ...(park && { park }),
   });
   const signal = new AbortController().signal;
   const call = (name: string, args: Record<string, unknown> = {}) => tools.call(`${BROWSER_TOOL_PREFIX}${name}`, args, signal);
@@ -170,6 +172,28 @@ describe('BrowserTools', () => {
     // The first step after the hand-back says what the person left, once.
     expect(after.text).toMatch(/^The person handed control back on the same page\. The page open now is https:\/\/shop\.example\/\./);
     expect((await call('where')).text).toBe('The page open now is https://shop.example/. You have control.');
+  });
+
+  it('in God mode the step waits for the person and the browser stays with the bot', async () => {
+    const asked: [string, ParkAsk][] = [];
+    let covered = true;
+    const { tools, call, browser } = setup({}, (threadId, ask) => covered && asked.push([threadId, ask]) > 0);
+    const ask = (step: string) => tools.call(`${BROWSER_TOOL_PREFIX}ask_person`, { step }, new AbortController().signal, { threadId: 'chat' });
+    expect((await ask('Sign in')).isError).toBe(false);
+    await call('open', { url: 'https://shop.example/join?plan=free&session=abc#top' });
+    const said = await ask('Pass the human check');
+    expect(said).toEqual({ text: 'Written down for the person: this step waits for them, and nobody is here to do it now. You keep the browser. Do everything else you can without it, then end this step.', isError: false });
+    await ask('Enter the card number');
+    expect(asked).toEqual([
+      ['chat', { kind: 'login', text: 'Sign in' }],
+      ['chat', { kind: 'captcha', text: 'Pass the human check', pageUrl: 'https://shop.example/join?plan=free' }],
+      ['chat', { kind: 'payment', text: 'Enter the card number', pageUrl: 'https://shop.example/join?plan=free' }],
+    ]);
+    expect(browser()?.control).toBe('bot');
+    expect((await call('click', { target: '#go' })).isError).toBe(false);
+    covered = false;
+    expect((await ask('Sign in')).text).toContain('has control now');
+    expect(browser()?.control).toBe('person');
   });
 
   it('opens a fresh browser after a stop', async () => {
