@@ -14,6 +14,7 @@ import {
   type Evidence,
   type GodModeSessionView,
   type JobPlan,
+  type ParkedKind,
 } from '@majarra/shared';
 import { z } from 'zod';
 import { SCRIPT_CHECKS } from './script-checks.js';
@@ -249,14 +250,14 @@ const CLARIFY_HELP = `Before you plan, check whether the goal leaves out somethi
  * human check stay the person's, and an answer to a payment is never the bot's yes to pay: only
  * approving a `purchase` in the app is.
  */
-const ANSWER_NOTE: Partial<Record<BlockKind, string>> = {
+const ANSWER_NOTE: Partial<Record<BlockKind | ParkedKind, string>> = {
   login: 'You asked the person to sign in. The person signs in themselves; never type a password or one-time code. If you are still signed out, say what you see in a decision block instead of asking for the sign-in again.',
   captcha: 'You asked the person to pass a human check. Human checks are theirs: never solve one yourself, skip it, or get around it with a tool or service.',
   payment: 'This answer is not a yes to pay: never pay, book or order anything yourself on it. If the person says they paid, check that it went through and go on.',
 };
 
 /** P11-B2: the person's answer to a block as the next turn gets it, with that kind's note. */
-export function blockAnswer(kind: BlockKind | undefined, text: string): string {
+export function blockAnswer(kind: BlockKind | ParkedKind | undefined, text: string): string {
   const note = kind === undefined ? undefined : ANSWER_NOTE[kind];
   return note === undefined ? text : `${text}\n(${note})`;
 }
@@ -323,7 +324,7 @@ export function planPrompt(
         ]
       : []),
     ...(options.repeated
-      ? ['', `Your last reply asked again: ${options.repeated}. Plan with it now.`]
+      ? ['', `Your last reply asked ${options.god === undefined ? 'again' : 'something'}: ${options.repeated}. Plan with it now.`]
       : options.retry
         ? ['', 'Your last reply had no plan in that exact format. Send it again.']
         : []),

@@ -379,6 +379,11 @@ export class JobStore {
     this.#openWith(id, position);
   }
 
+  /** The person's words for the step's next turn. */
+  keepItemAnswer(id: string, position: number, answer: string): void {
+    this.#db.prepare('UPDATE goal_item SET answer = ? WHERE job_id = ? AND position = ?').run(answer.slice(0, ITEM_ANSWER_MAX), id, position);
+  }
+
   /** The answer was given to a turn on the step; it is not repeated on the next one. */
   clearItemAnswer(id: string, position: number): void {
     this.#db.prepare('UPDATE goal_item SET answer = NULL WHERE job_id = ? AND position = ?').run(id, position);
@@ -452,6 +457,11 @@ export class JobStore {
   /** The answer was given to a turn; it is not repeated on the next one. */
   clearAnswer(id: string): void {
     this.#db.prepare('UPDATE goal_job SET answer = NULL WHERE id = ?').run(id);
+  }
+
+  /** The turn that was given the answer did not happen. */
+  keepAnswer(id: string, answer: string): void {
+    this.#db.prepare('UPDATE goal_job SET answer = ? WHERE id = ?').run(answer, id);
   }
 
   finish(id: string, status: 'done' | 'failed' | 'cancelled'): void {
