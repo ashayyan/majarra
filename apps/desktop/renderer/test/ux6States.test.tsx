@@ -17,7 +17,7 @@ const COPY = {
   starters: 'Or start from one of these',
   box: 'Your message',
   loading: 'Loading messages…',
-  loadError: "I couldn't open this conversation.",
+  loadError: "I couldn't open this chat.",
   retry: 'Try again',
   runFailed: 'The bot stopped: the connection dropped.',
   kept: 'What the bot wrote before it stopped is kept above.',

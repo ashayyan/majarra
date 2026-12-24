@@ -275,9 +275,4 @@
   .routine-row .row-text {
     flex: 1 1 0;
   }
-
-  /* Who and when wrap here: cut short, the time in the other zone would be lost. */
-  .routine-row .row-text > span:last-child {
-    white-space: normal;
-  }
 }
