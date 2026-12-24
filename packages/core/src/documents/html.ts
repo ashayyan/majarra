@@ -90,19 +90,28 @@ function blocksHtml({ title, blocks = [] }: DocumentWords, pictures: Pictures): 
   return body;
 }
 
-/** A whole HTML page for the words of a document, or of a deck. */
-export function documentHtml(words: DocumentWords, pictures: Pictures = new Map()): string {
-  const color = LOOK_COLORS[words.look ?? 'plain'];
-  const style = [...STYLE, ...(words.slides ? SLIDE_STYLE : []), ...(color === null ? [] : [`h1, h2, h3, th { color: #${color}; }`, `th { border-bottom-color: #${color}; }`])];
+/** A page to print: `body` is HTML already, with every word in it escaped (htmlText). */
+export function htmlPage(page: { readonly title: string; readonly style?: readonly string[]; readonly body: readonly string[]; readonly pictures?: boolean }): string {
   return [
     '<!doctype html>',
     '<html><head><meta charset="utf-8">',
     // Nothing on this page may load or run: the styles and the pictures are in it, and there is nothing else.
-    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'${pictures.size > 0 ? '; img-src data:' : ''}">`,
-    `<title>${htmlText(words.title)}</title>`,
-    `<style>${style.join('\n')}</style>`,
+    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'${page.pictures === true ? '; img-src data:' : ''}">`,
+    `<title>${htmlText(page.title)}</title>`,
+    `<style>${[...STYLE, ...(page.style ?? [])].join('\n')}</style>`,
     '</head><body>',
-    ...(words.slides ? slidesHtml(words, pictures) : blocksHtml(words, pictures)),
+    ...page.body,
     '</body></html>',
   ].join('\n');
+}
+
+/** A whole HTML page for the words of a document, or of a deck. */
+export function documentHtml(words: DocumentWords, pictures: Pictures = new Map()): string {
+  const color = LOOK_COLORS[words.look ?? 'plain'];
+  return htmlPage({
+    title: words.title,
+    style: [...(words.slides ? SLIDE_STYLE : []), ...(color === null ? [] : [`h1, h2, h3, th { color: #${color}; }`, `th { border-bottom-color: #${color}; }`])],
+    body: words.slides ? slidesHtml(words, pictures) : blocksHtml(words, pictures),
+    pictures: pictures.size > 0,
+  });
 }

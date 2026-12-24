@@ -863,6 +863,11 @@ export class Orchestrator {
     return this.#queue?.list(threadId) ?? [];
   }
 
+  /** The person's new words for a waiting message, which keeps its place. False when it already went out. */
+  editQueued(threadId: string, id: string, text: string): boolean {
+    return this.#queue?.edit(threadId, id, text) ?? false;
+  }
+
   /** Takes one waiting message out without sending it. */
   removeQueued(threadId: string, id: string): boolean {
     return this.#queue?.remove(threadId, id) ?? false;

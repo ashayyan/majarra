@@ -180,6 +180,11 @@ export class AttachmentStore {
     return this.#keep(name, text, kind);
   }
 
+  /** Keep words that came as text, not from a file: a long paste, or another chat. */
+  addText(rawName: string, text: string): { file: AttachedFile } {
+    return this.#keep(attachmentName(rawName), text, 'file', Buffer.byteLength(text));
+  }
+
   /** Keep a page or a repository main read from an address, already as text. */
   addPage(rawName: string, text: string, kind: 'page' | 'repo'): { file: AttachedFile } | { refused: AttachRefusal } {
     // An address keeps its slashes: only control characters go.

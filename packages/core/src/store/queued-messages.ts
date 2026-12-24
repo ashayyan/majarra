@@ -54,6 +54,12 @@ export class QueuedMessages {
     return row;
   }
 
+  /** The person's new words for a waiting message. False when it was sent or removed. Throws QUEUE_INVALID. */
+  edit(threadId: string, id: string, text: string): boolean {
+    if (text.trim() === '' || text.length > QUEUE_TEXT_MAX) throw new QueueError('QUEUE_INVALID');
+    return this.#db.prepare('UPDATE queued_message SET text = ? WHERE thread_id = ? AND id = ?').run(text, threadId, id).changes > 0;
+  }
+
   /** The oldest waiting message, or null. */
   oldest(threadId: string): QueuedMessageView | null {
     return this.list(threadId)[0] ?? null;

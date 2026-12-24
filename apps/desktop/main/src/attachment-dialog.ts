@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { readdir, readFile as readFileAsync, stat } from 'node:fs/promises';
 import path from 'node:path';
 import {
@@ -11,8 +12,18 @@ import {
   type AttachedFile,
   type AttachPickResponse,
   type AttachRefusal,
+  type ChatEssentialsResponses,
 } from '@majarra/shared';
-import { isImageName, type AttachmentStore, type AttachUrlRead, type FolderEntry } from '@majarra/core';
+import {
+  AttachmentNotFoundError,
+  createPathGuard,
+  createWorkspaceGuard,
+  isImageName,
+  OTHER_CHATS,
+  type AttachmentStore,
+  type AttachUrlRead,
+  type FolderEntry,
+} from '@majarra/core';
 
 /**
  * P12-O3: main's own open dialog for files to attach to a message. The renderer never names a
@@ -74,9 +85,10 @@ const WORDS = Object.freeze({ title: 'Attach files', folder: 'Attach a folder', 
 
 /**
  * The files under `root`, breadth first, at most FOLDER_WALK_MAX, FOLDER_DEPTH_MAX levels down.
- * Links are not followed. `.git` is listed as one entry (its mark) and never walked.
+ * Links are not followed. `.git` is listed as one entry (its mark) and never walked. Folders in
+ * `root` itself named in `without` are left out.
  */
-export async function walkFolder(root: string, max: number = FOLDER_WALK_MAX): Promise<WalkedEntry[]> {
+export async function walkFolder(root: string, max: number = FOLDER_WALK_MAX, without?: ReadonlySet<string>): Promise<WalkedEntry[]> {
   const out: WalkedEntry[] = [];
   const queue: { dir: string; rel: string; depth: number }[] = [{ dir: root, rel: '', depth: 0 }];
   for (let next = queue.shift(); next && out.length < max; next = queue.shift()) {
@@ -95,6 +107,7 @@ export async function walkFolder(root: string, max: number = FOLDER_WALK_MAX): P
       if (item.name === '.git') {
         out.push({ rel: itemRel, abs, size: 0 });
       } else if (item.isDirectory()) {
+        if (depth === 0 && without?.has(item.name.toLowerCase())) continue;
         if (!SKIPPED_DIRS.has(item.name) && depth + 1 < FOLDER_DEPTH_MAX) queue.push({ dir: abs, rel: itemRel, depth: depth + 1 });
       } else if (item.isFile()) {
         try {
@@ -230,6 +243,90 @@ export function createDropAttacher(deps: {
       else result.refused.push(kept.refused);
     }
     return result;
+  };
+}
+
+/** Files looked through for one search. */
+const FIND_WALK_MAX = 5_000;
+/** Files one search answers. */
+const FIND_SHOWN_MAX = 30;
+/** Files whose id is remembered; the oldest goes first. */
+const FIND_KEEP_MAX = 1_000;
+
+export interface FileFinderDeps {
+  readonly store: Pick<AttachmentStore, 'add' | 'tooLarge'>;
+  /** Where a chat works on this PC: a folder of its `own` (its git copy), or the one it shares with other chats. Null: not on this PC. */
+  readonly folderFor: (threadId: string) => { readonly dir: string; readonly own: boolean } | null;
+  readonly thumbnail?: MakeThumbnail;
+  readonly remember?: AttachmentPickerDeps['remember'];
+}
+
+/**
+ * `@` in the message box: files of the folder the chat works in, by name. The window gets an id and
+ * the name from the folder; where the file is stays here. What an id leads to is looked up again
+ * when it is attached, so a file replaced by a link to somewhere else is refused.
+ */
+export function createFileFinder(deps: FileFinderDeps) {
+  const found = new Map<string, { readonly threadId: string; readonly dir: string; readonly rel: string }>();
+  const ids = new Map<string, string>();
+
+  const idOf = (threadId: string, dir: string, rel: string): string => {
+    const key = [threadId, dir, rel].join('\0');
+    const known = ids.get(key);
+    if (known !== undefined) return known;
+    for (const [oldest, id] of ids) {
+      if (ids.size < FIND_KEEP_MAX) break;
+      ids.delete(oldest);
+      found.delete(id);
+    }
+    const id = randomUUID();
+    ids.set(key, id);
+    found.set(id, { threadId, dir, rel });
+    return id;
+  };
+
+  return {
+    async find({ threadId, query }: { threadId: string; query: string }): Promise<ChatEssentialsResponses['attach.find']> {
+      const folder = deps.folderFor(threadId);
+      if (!folder) return { files: [] };
+      const words = query.toLowerCase().split(/\s+/).filter((w) => w !== '');
+      const rank = (rel: string): number => {
+        const name = path.posix.basename(rel).toLowerCase();
+        if (words.some((w) => !name.includes(w))) return 2;
+        return name.startsWith(words[0] ?? '') ? 0 : 1;
+      };
+      const files = (await walkFolder(folder.dir, FIND_WALK_MAX, folder.own ? undefined : OTHER_CHATS))
+        .map((e) => e.rel)
+        .filter((rel) => path.posix.basename(rel) !== '.git' && words.every((w) => rel.toLowerCase().includes(w)))
+        .sort((a, b) => rank(a) - rank(b))
+        .slice(0, FIND_SHOWN_MAX);
+      return { files: files.map((rel) => ({ ref: idOf(threadId, folder.dir, rel), name: rel })) };
+    },
+
+    /** Throws AttachmentNotFoundError for an id this chat was not given. */
+    async attach({ threadId, ref }: { threadId: string; ref: string }): Promise<AttachPickResponse> {
+      const file = found.get(ref);
+      if (file?.threadId !== threadId) throw new AttachmentNotFoundError();
+      const name = path.posix.basename(file.rel);
+      const refused = { files: [], refused: [{ name: cleanName(name), reason: 'unreadable' as const }] };
+      const folder = deps.folderFor(threadId);
+      if (folder?.dir !== file.dir) return refused;
+      const guard = folder.own ? createPathGuard(folder.dir) : createWorkspaceGuard(folder.dir);
+      try {
+        const place = await guard.place(file.rel);
+        if (!place.ok || !place.path.inside || !place.path.exists) return refused;
+        const { real } = place.path;
+        if ((await stat(real)).size > ATTACH_FILE_BYTES_MAX) return { files: [], refused: [deps.store.tooLarge(name).refused] };
+        const bytes = await readFileAsync(real);
+        if (!(await guard.still(place.path))) return refused;
+        const kept = keepOne(deps.store, name, bytes, deps.thumbnail);
+        if (!('file' in kept)) return { files: [], refused: [kept.refused] };
+        if (kept.file.kind !== 'image') deps.remember?.(kept.file.id, { path: real });
+        return { files: [kept.file], refused: [] };
+      } catch {
+        return refused;
+      }
+    },
   };
 }
 

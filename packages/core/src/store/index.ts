@@ -21,7 +21,9 @@ export {
   type ThreadStoreOptions,
 } from './threads.js';
 export { PlanError, PlanStore, type PlanStoreOptions } from './plans.js';
+export { SavedPromptError, SavedPrompts } from './saved-prompts.js';
 export { ThreadContextStore, type ThreadContext } from './thread-context.js';
+export { exportHtml, exportMarkdown, type ExportOptions } from './thread-export.js';
 export { RunEventLog, type RunEvent, type RunEventKind, type RunEventLogOptions, type ThreadReplay } from './run-events.js';
 export {
   BotStore,

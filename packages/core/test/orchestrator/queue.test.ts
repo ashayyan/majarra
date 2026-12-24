@@ -208,3 +208,25 @@ describe('message queue (P7-B1)', () => {
     expect((db.prepare('SELECT COUNT(*) AS n FROM queued_message').get() as { n: number }).n).toBe(0);
   });
 });
+
+describe('a waiting message changed', () => {
+  it('goes out as it reads now, in its place; once sent, removed or empty it is not changed', async () => {
+    const orch = make();
+    const threadId = threads.create({ title: 'q' }).id;
+    orch.send({ threadId, text: 'one' });
+    await tick(() => engine.waiting === 1);
+    orch.queueMessage(threadId, 'two');
+    const [two] = orch.queueMessage(threadId, 'three').queued;
+    if (!two) throw new Error('Nothing waits');
+    expect(orch.editQueued(threads.create({ title: 'other' }).id, two.id, 'mine')).toBe(false);
+    expect(() => orch.editQueued(threadId, two.id, '  ')).toThrow(QueueError);
+    expect(orch.editQueued(threadId, two.id, 'two, better')).toBe(true);
+    expect(texts(orch, threadId)).toEqual(['two, better', 'three']);
+    engine.end();
+    await tick(() => engine.prompts.length === 2);
+    expect(engine.prompts[1]).toBe('two, better');
+    expect(orch.editQueued(threadId, two.id, 'too late')).toBe(false);
+    expect(userTexts(threadId)).toEqual(['one', 'two, better']);
+    orch.cancelThread(threadId);
+  });
+});
