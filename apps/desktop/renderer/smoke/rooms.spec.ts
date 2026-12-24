@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import en from '../src/i18n/en.json' with { type: 'json' };
 
 // P2-F2: rooms against the real renderer build, the preload stubbed at the window.majarra boundary
 // (as bots.spec.ts does). The stub keeps main's room rules (P2-B2) in a simple form: room.create
@@ -136,17 +137,17 @@ test('create a room, mention a member through autocomplete, the routed reply is 
   const region = roomsRegion(page, 'Rooms');
   await region.getByRole('button', { name: 'New room' }).click();
 
-  // The editor: name, two members picked from the bots' planets, the second crowned as lead.
-  const dialog = page.getByRole('dialog', { name: 'Draw a new constellation' });
+  // The editor: name, two members picked from the bots' planets, the first of them leads.
+  const dialog = page.getByRole('dialog', { name: en.roomEditorNew });
   await expect(dialog.getByRole('textbox', { name: 'Name' })).toBeFocused();
   await page.keyboard.type('Launch room');
   await dialog.getByRole('checkbox', { name: 'General' }).check();
   await dialog.getByRole('checkbox', { name: 'Researcher' }).check();
   await expect(dialog.getByText('2 of your bots; General leads.')).toBeVisible();
-  await expect(dialog.locator('.room-hero .room-sky-star')).toHaveCount(2);
+  await expect(dialog.getByRole('group', { name: en.roomLeadLabel }).getByRole('radio')).toHaveCount(2);
   await dialog.getByRole('button', { name: 'Create room' }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(region.getByRole('status')).toHaveText("Created Launch room. It's a constellation in your sky now.");
+  await expect(region.getByRole('status')).toHaveText(en.roomCreated.replace('{name}', 'Launch room'));
   expect((await stub(page)).rooms).toMatchObject([{ name: 'Launch room', memberIds: [BOTS[0]?.id, BOTS[1]?.id], leadBotId: BOTS[0]?.id }]);
 
   // New chat in the room; the hint names the lead.
@@ -190,7 +191,7 @@ test('an untagged message goes to the lead, two mentions answer in turn', async 
   await roomsRegion(page, 'Rooms').getByRole('button', { name: 'New room' }).waitFor();
   const region = roomsRegion(page, 'Rooms');
   await region.getByRole('button', { name: 'New room' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Draw a new constellation' });
+  const dialog = page.getByRole('dialog', { name: en.roomEditorNew });
   await page.keyboard.type('Crew');
   await dialog.getByRole('checkbox', { name: 'General' }).check();
   await dialog.getByRole('checkbox', { name: 'Computer operator' }).check();
@@ -220,7 +221,7 @@ test('360px: the room editor fits and the page never scrolls sideways', async ({
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto('/');
   await roomsRegion(page, 'Rooms').getByRole('button', { name: 'New room' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Draw a new constellation' });
+  const dialog = page.getByRole('dialog', { name: en.roomEditorNew });
   // The sheet slides in, so its box is measured by layout; then it rests against the edge.
   expect(await dialog.evaluate((el) => (el as HTMLElement).offsetWidth)).toBe(360);
   await expect.poll(async () => (await dialog.boundingBox())?.x).toBe(0);

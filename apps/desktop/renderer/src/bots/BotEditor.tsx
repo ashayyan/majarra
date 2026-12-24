@@ -34,6 +34,7 @@ import { SuhailNote } from '../states/SuhailNote';
 import { createBot, deleteBot, draftBotFromWords, exportBotPack, updateBot } from './api';
 import { BotPackImport, packErrorKey } from './BotPackImport';
 import { BotTitle } from './BotTitle';
+import { CapField, describe, EditorConfirm, KeptCap, NameField } from './editorFields';
 import { Choice, ChoiceRow, EditorPart, EditorSheet, FieldCount, useSheetFocus } from './EditorSheet';
 import { PlanRoom, usePlans } from './PlanRoom';
 import { useHiddenBots } from '../shell/hiddenBots';
@@ -188,10 +189,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
   const { hide: hideBot } = useHiddenBots();
   const ids = {
     title: useId(),
-    name: useId(),
     nameHint: useId(),
-    nameCount: useId(),
-    nameError: useId(),
     avatar: useId(),
     role: useId(),
     roleHint: useId(),
@@ -204,9 +202,6 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
     fallbackHint: useId(),
     fallbackError: useId(),
     planSpreadHint: useId(),
-    budget: useId(),
-    budgetHint: useId(),
-    budgetError: useId(),
     groupStart: useId(),
     groupWhat: useId(),
     groupRuns: useId(),
@@ -214,7 +209,6 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
     groupBot: useId(),
     warning: useId(),
     full: useId(),
-    confirm: useId(),
     describe: useId(),
     about: useId(),
     aboutHint: useId(),
@@ -431,60 +425,25 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
     focusOn(`planet:${next}`);
   };
 
-  const describe = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(' ') || undefined;
   const count = (used: number, max: number) => fillTemplate(t('fieldCount'), { count: String(used), max: String(max) });
   const money = spendsMoney(draft.engine);
 
   /** The daily cap: only a bot on a key has one, right where the key is picked (P2-B5). */
   const cap = (
-    <fieldset className="field-group">
-      <legend className="field-label">{t('botBudgetLabel')}</legend>
-      <p className="field-hint">{t('botSpendingHint')}</p>
-      <div className="choices">
-        <Choice name={`${ids.title}-budget`} checked={draft.noCap} onChange={() => set('noCap', true)}>
-          {t('botBudgetNoCap')}
-        </Choice>
-        <Choice
-          name={`${ids.title}-budget`}
-          checked={!draft.noCap}
-          onChange={() => {
-            set('noCap', false);
-            focusOn('budget');
-          }}
-        >
-          {t('botBudgetCap')}
-        </Choice>
-      </div>
-      {!draft.noCap && (
-        <div className="field-group">
-          <label htmlFor={ids.budget} className="field-label">
-            {t('botBudgetAmount')}
-          </label>
-          <div className="editor-money">
-            <span aria-hidden="true">$</span>
-            <input
-              id={ids.budget}
-              className="field num-small"
-              inputMode="decimal"
-              autoComplete="off"
-              value={draft.budget}
-              data-focus="budget"
-              aria-invalid={budgetError !== null || undefined}
-              aria-describedby={describe(budgetError !== null && ids.budgetError, ids.budgetHint)}
-              onChange={(e) => set('budget', e.target.value)}
-            />
-            <p id={ids.budgetHint} className="field-hint">
-              {t('botBudgetHint')}
-            </p>
-          </div>
-          {budgetError !== null && (
-            <p id={ids.budgetError} className="field-error">
-              {budgetError}
-            </p>
-          )}
-        </div>
-      )}
-    </fieldset>
+    <CapField
+      legend={t('botBudgetLabel')}
+      hint={t('botSpendingHint')}
+      amountHint={t('botBudgetHint')}
+      noCap={draft.noCap}
+      amount={draft.budget}
+      error={budgetError}
+      onNoCap={() => set('noCap', true)}
+      onCap={() => {
+        set('noCap', false);
+        focusOn('budget');
+      }}
+      onAmount={(amount) => set('budget', amount)}
+    />
   );
 
   return (
@@ -507,20 +466,15 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
       }}
       foot={
         confirming && bot ? (
-          <div className="confirm" role="group" aria-labelledby={ids.confirm}>
-            <p id={ids.confirm} className="fact-forget-title">
-              <BotTitle template={t('botDeleteTitle')} name={bot.name} />
-            </p>
-            <p className="fact-forget-body">{t('botDeleteBody')}</p>
-            <div className="editor-actions">
-              <button type="button" className="btn btn-small" data-focus="keep" onClick={keepIt}>
-                {t('botDeleteKeep')}
-              </button>
-              <button type="button" className="btn btn-bad-fill btn-small" aria-disabled={busy || undefined} onClick={() => void remove()}>
-                {t('botDeleteConfirm')}
-              </button>
-            </div>
-          </div>
+          <EditorConfirm
+            title={<BotTitle template={t('botDeleteTitle')} name={bot.name} />}
+            body={t('botDeleteBody')}
+            keep={t('botDeleteKeep')}
+            confirm={t('botDeleteConfirm')}
+            busy={busy}
+            onKeep={keepIt}
+            onConfirm={() => void remove()}
+          />
         ) : (
           <>
             {note && (
@@ -543,34 +497,17 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
       {/* The bot itself: its planet, alive, beside the name it goes by. */}
       <div className="bot-hero">
         <span key={draft.avatar} className="bot-hero-planet" data-motion={still ? 'still' : 'ease'} aria-hidden="true">
-          <Planet color={draft.avatar} size={168} id={bot?.id} />
+          <Planet color={draft.avatar} size={168} />
         </span>
         <div className="bot-hero-fields">
-          <div className="field-group">
-            <label htmlFor={ids.name} className="field-hint">
-              {t('botNameLabel')}
-            </label>
-            <input
-              id={ids.name}
-              className="editor-name"
-              placeholder={t('botNamePlaceholder')}
-              dir="auto"
-              autoComplete="off"
-              spellCheck={false}
-              maxLength={BOT_NAME_MAX}
-              value={draft.name}
-              data-focus="name"
-              aria-invalid={nameError !== null || undefined}
-              aria-describedby={describe(nameError !== null && ids.nameError, ids.nameCount)}
-              onChange={(e) => set('name', e.target.value)}
-            />
-            {nameError !== null && (
-              <p id={ids.nameError} className="field-error">
-                {nameError}
-              </p>
-            )}
-            <FieldCount id={ids.nameCount} text={count(draft.name.length, BOT_NAME_MAX)} used={draft.name.length} max={BOT_NAME_MAX} />
-          </div>
+          <NameField
+            label={t('botNameLabel')}
+            placeholder={t('botNamePlaceholder')}
+            value={draft.name}
+            max={BOT_NAME_MAX}
+            error={nameError}
+            onChange={(name) => set('name', name)}
+          />
           <div className="planet-pick">
             <div role="radiogroup" aria-label={t('botAvatarLabel')} className="planet-picker" onKeyDown={onPlanetKey}>
               {BOT_AVATARS.map((avatar) => {
@@ -819,20 +756,14 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
         {money && cap}
         {/* A cap from before still holds on a plan, so it is said, and can go. */}
         {!botSpendsMoney(draft) && !draft.noCap && (
-          <div className="bot-kept-cap">
-            <p>{fillTemplate(t('botCapKept'), { amount: draft.budget.trim() })}</p>
-            <button
-              type="button"
-              className="btn btn-small"
-              onClick={() => {
-                setDraft((d) => ({ ...d, noCap: true, budget: '' }));
-                setNote(null);
-                focusOn('more');
-              }}
-            >
-              {t('botCapRemove')}
-            </button>
-          </div>
+          <KeptCap
+            text={fillTemplate(t('botCapKept'), { amount: draft.budget.trim() })}
+            onRemove={() => {
+              setDraft((d) => ({ ...d, noCap: true, budget: '' }));
+              setNote(null);
+              focusOn('more');
+            }}
+          />
         )}
       </EditorPart>
 

@@ -1,24 +1,19 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { createPortal } from 'react-dom';
+import { useId, useState } from 'react';
 import { ROOM_CAP_MAX_USD, ROOM_NAME_MAX, type BotSummary, type MajarraBridge, type RoomSummary } from '../bridge';
+import { BotTitle } from '../bots/BotTitle';
+import { botSpendsMoney, parseBudget } from '../bots/draft';
+import { CapField, describe, EditorConfirm, KeptCap, NameField } from '../bots/editorFields';
+import { EditorPart, EditorSheet, useSheetFocus } from '../bots/EditorSheet';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
-import { SHORTCUTS } from '../keymap/keymap';
-import { Keys } from '../palette/CommandPalette';
 import { LineIcon } from '../icons/LineIcon';
 import { Planet } from '../planets/Planet';
-import { useReducedMotion } from '../motion/reducedMotion';
 import { SuhailNote } from '../states/SuhailNote';
-import { BotTitle } from '../bots/BotTitle';
-import { parseBudget } from '../bots/draft';
 import { createRoom, deleteRoom, updateRoom } from './api';
-import { RoomSky, SkyLink } from './RoomSky';
 
 /** C0/C1 controls and bidi embedding, override and isolate marks, as main refuses them (room.ts). */
 // eslint-disable-next-line no-control-regex
 const UNSAFE_NAME_CHARS = /[\u0000-\u001f\u007f-\u009f‪-‮⁦-⁩]/;
-
-const TABBABLE = 'button:not([disabled]), textarea:not([disabled]), input:not([disabled]), [tabindex]';
 
 export interface RoomDraft {
   name: string;
@@ -58,6 +53,9 @@ export function roomDraftFor(room: RoomSummary | null, live: ReadonlySet<string>
     cap: room.capDaily === null ? '' : String(room.capDaily),
   };
 }
+
+/** A half-typed cap is dropped where no money is spent: nothing on the page could fix it. */
+export const settleRoomCap = (d: RoomDraft, money: boolean): RoomDraft => (!money && capOf(d) === undefined ? { ...d, noCap: true, cap: '' } : d);
 
 /** What stops a save, by field; checked before any call so main never sees a broken room. */
 export function roomProblems(draft: RoomDraft): { name?: RoomProblem; members?: RoomProblem; cap?: RoomProblem } {
@@ -104,43 +102,24 @@ interface RoomEditorProps {
   bridge: MajarraBridge;
   /** null: a new room. */
   room: RoomSummary | null;
-  /** Live bots: the planets a room can gather. */
+  /** Live bots: the ones a room can hold. */
   bots: readonly BotSummary[];
   onDone: (done: RoomEditorDone) => void;
   onClose: () => void;
-  /** Edit mode: start a new chat in this room (the sheet closes first). */
+  /** Edit mode: start a new chat in this room (the page closes first). */
   onNewChat?: (room: RoomSummary) => void;
 }
 
 /**
- * Room editor (P2-F2): draw a constellation from your planets. The bot editor's sheet (memory
- * panel's modal from the inline-start side) with the room's constellation on top: the picked
- * planets joined by dotted lines, the lead under a gold crown. Name, members (multi-select),
- * lead (one of the members), delete (a room with chats is archived: they keep working).
+ * Room editor (P2-F2), on the page the bot editor uses. Its members stand in a row at the top, in
+ * the order they were picked, the lead under a crown: pressing one there makes it the lead. Below:
+ * the name, who is in the room, and a daily cap when a member runs on a key. Deleting a room with
+ * chats archives it: they keep working.
  */
 export function RoomEditor({ bridge, room, bots, onDone, onClose, onNewChat }: RoomEditorProps) {
   const t = useT();
-  const still = useReducedMotion();
-  const ids = {
-    title: useId(),
-    name: useId(),
-    nameHint: useId(),
-    nameCount: useId(),
-    nameError: useId(),
-    members: useId(),
-    membersHint: useId(),
-    membersError: useId(),
-    lead: useId(),
-    leadHint: useId(),
-    cap: useId(),
-    capHint: useId(),
-    capError: useId(),
-    confirm: useId(),
-    sky: useId(),
-  };
-  const sheet = useRef<HTMLDivElement>(null);
-  const opener = useRef<HTMLElement | null>(null);
-  const focusNext = useRef<string | null>(null);
+  const id = useId();
+  const { sheet, opener, focusOn, giveBack } = useSheetFocus('name', '[data-room-add]');
 
   const live = new Set(bots.map((b) => b.id));
   const [draft, setDraft] = useState<RoomDraft>(() => roomDraftFor(room, live));
@@ -150,62 +129,44 @@ export function RoomEditor({ bridge, room, bots, onDone, onClose, onNewChat }: R
   const [confirming, setConfirming] = useState(false);
 
   const creating = room === null;
-  const problems = roomProblems(draft);
-  const nameError = tried && problems.name ? t(PROBLEM_TEXT[problems.name]) : null;
-  const membersError = tried && problems.members ? t(PROBLEM_TEXT[problems.members]) : null;
-  const capError = tried && problems.cap ? t(PROBLEM_TEXT[problems.cap]) : null;
-  const members = draft.memberIds.flatMap((id) => bots.filter((b) => b.id === id));
+  const members = draft.memberIds.flatMap((m) => bots.filter((b) => b.id === m));
   const lead = members.find((m) => m.id === draft.leadId) ?? null;
-
-  useLayoutEffect(() => {
-    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    focusNext.current = 'name';
-  }, []);
-
-  useEffect(() => {
-    const key = focusNext.current;
-    if (!key) return;
-    const target = sheet.current?.querySelector<HTMLElement>(`[data-focus="${CSS.escape(key)}"]`);
-    if (!target) return;
-    focusNext.current = null;
-    target.focus();
-  });
+  const money = members.some(botSpendsMoney);
+  const problems = roomProblems(settleRoomCap(draft, money));
+  const say = (problem: RoomProblem | undefined) => (tried && problem ? t(PROBLEM_TEXT[problem]) : null);
+  const membersError = say(problems.members);
 
   const change = (next: (d: RoomDraft) => RoomDraft) => {
     setDraft(next);
     setNote(null);
   };
-
   const close = (openerGone = false) => {
-    const back =
-      !openerGone && opener.current?.isConnected ? opener.current : document.querySelector<HTMLElement>('[data-room-add]');
-    back?.focus();
+    giveBack(openerGone);
     onClose();
   };
   const finish = (done: RoomEditorDone) => {
+    // A deleted room's row leaves the list with it.
     const gone = done.kind === 'deleted' || done.kind === 'gone';
-    close(gone && opener.current?.closest('.room') !== null);
+    close(gone && opener.current?.closest('.room, .side-item') != null);
     onDone(done);
   };
-
   const failed = (code: string) => {
     if (code === 'NOT_FOUND') return finish({ kind: 'gone' });
     setNote(code === 'ROOM_LEAD_NOT_MEMBER' ? 'roomLeadNotMember' : 'roomSaveError');
   };
 
   const save = async () => {
-    if (busy) return;
+    if (busy || bots.length === 0) return;
     setTried(true);
     setNote(null);
     if (problems.name || problems.members || problems.cap) {
-      focusNext.current = problems.name ? 'name' : problems.members ? `member:${bots[0]?.id ?? ''}` : 'cap';
-      setDraft((d) => ({ ...d }));
+      focusOn(problems.name ? 'name' : problems.members ? `member:${bots[0]?.id ?? ''}` : 'budget');
       return;
     }
-    const leadBotId = draft.leadId ?? undefined;
-    const capDaily = capOf(draft) ?? null;
+    const ready = settleRoomCap(draft, money);
+    const capDaily = capOf(ready) ?? null;
     if (room) {
-      const patch = roomPatch(room, draft);
+      const patch = roomPatch(room, ready);
       if (!patch) return close();
       setBusy(true);
       const result = await updateRoom(bridge, { roomId: room.id, ...patch });
@@ -216,7 +177,7 @@ export function RoomEditor({ bridge, room, bots, onDone, onClose, onNewChat }: R
     const result = await createRoom(bridge, {
       name: draft.name.trim(),
       memberIds: [...draft.memberIds],
-      ...(leadBotId !== undefined && { leadBotId }),
+      ...(draft.leadId !== null && { leadBotId: draft.leadId }),
       ...(capDaily !== null && { capDaily }),
     });
     setBusy(false);
@@ -232,327 +193,212 @@ export function RoomEditor({ bridge, room, bots, onDone, onClose, onNewChat }: R
     if (result.code === 'NOT_FOUND') return finish({ kind: 'gone' });
     setConfirming(false);
     setNote('roomDeleteError');
-    focusNext.current = 'delete';
+    focusOn('delete');
+  };
+  const keepIt = () => {
+    setConfirming(false);
+    focusOn('delete');
   };
 
-  const onSheetKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.nativeEvent.isComposing) return;
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation();
-      if (confirming) {
-        setConfirming(false);
-        focusNext.current = 'delete';
-      } else close();
-    } else if (e.key === 'Tab') {
-      const stops = Array.from(sheet.current?.querySelectorAll<HTMLElement>(TABBABLE) ?? []).filter((el) => el.tabIndex >= 0);
-      const first = stops[0];
-      const last = stops.at(-1);
-      if (!first || !last) return;
-      if (e.shiftKey && (document.activeElement === first || !sheet.current?.contains(document.activeElement))) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    }
-  };
-
-  const shownName = draft.name.trim();
-  const describe = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(' ') || undefined;
-  const skyWords =
-    members.length === 0
-      ? t('roomSkyEmpty')
-      : fillTemplate(t('roomSkyLabel'), { count: String(members.length), lead: lead?.name ?? '' });
-
-  return createPortal(
-    <div className="memory-layer bot-layer room-layer">
-      <div className="memory-backdrop" data-testid="room-backdrop" onClick={() => close()} />
-      <div
-        ref={sheet}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={ids.title}
-        className="memory-sheet bot-sheet room-sheet"
-        data-motion={still ? 'still' : 'step'}
-        onKeyDown={onSheetKey}
-      >
-        <header className="memory-head">
-          <h2 id={ids.title} className="memory-title">
-            {creating ? t('roomEditorNew') : <BotTitle template={t('roomEditorEdit')} name={room.name} />}
-          </h2>
-          <button
-            type="button"
-            className="btn btn-small memory-close"
-            aria-keyshortcuts={SHORTCUTS.cancelRun.aria}
-            onClick={() => close()}
-          >
-            {t('memoryClose')}
-            <span aria-hidden="true">
-              <Keys keys={SHORTCUTS.cancelRun.keys} />
-            </span>
-          </button>
-        </header>
-
-        <form
-          className="bot-form"
-          noValidate
-          onSubmit={(e) => {
-            e.preventDefault();
-            void save();
-          }}
-        >
-          <div className="bot-body">
-            {/* The constellation being drawn: the one picture that changes as you pick. */}
-            <div className="room-hero" data-empty={members.length === 0 || undefined}>
-              {members.length === 0 ? (
-                <span className="room-hero-empty" aria-hidden="true">
-                  <span className="room-hero-dot" />
-                  <SkyLink rise="flat" />
-                  <span className="room-hero-dot" />
-                </span>
-              ) : (
-                <RoomSky members={members} leadId={draft.leadId} size="hero" className="room-hero-sky" />
-              )}
-              <span className="room-hero-name" dir="auto" aria-hidden="true" data-empty={shownName === '' || undefined}>
-                {shownName === '' ? t('roomPreviewUnnamed') : shownName}
-              </span>
-            </div>
-            <p id={ids.sky} className="bot-count">
-              {skyWords}
-            </p>
-
-            {bots.length === 0 && (
-              <SuhailNote tone="notice">
-                <p className="suhail-note-text">{t('roomNeedsBots')}</p>
-              </SuhailNote>
-            )}
-
-            <div className="bot-field">
-              <label htmlFor={ids.name} className="field-label">
-                {t('roomNameLabel')}
-              </label>
-              <input
-                id={ids.name}
-                className="bot-input bot-input--name"
-                dir="auto"
-                autoComplete="off"
-                spellCheck={false}
-                maxLength={ROOM_NAME_MAX}
-                value={draft.name}
-                data-focus="name"
-                aria-invalid={nameError !== null || undefined}
-                aria-describedby={describe(nameError !== null && ids.nameError, ids.nameHint, ids.nameCount)}
-                onChange={(e) => change((d) => ({ ...d, name: e.target.value }))}
-              />
-              {nameError !== null && (
-                <p id={ids.nameError} className="field-error">
-                  {nameError}
-                </p>
-              )}
-              <div className="bot-field-row">
-                <p id={ids.nameHint} className="field-hint">
-                  {t('roomNameHint')}
-                </p>
-                <span id={ids.nameCount} className="field-count num-small">
-                  {fillTemplate(t('fieldCount'), { count: String(draft.name.length), max: String(ROOM_NAME_MAX) })}
-                </span>
-              </div>
-            </div>
-
-            <fieldset
-              className="bot-field bot-choices"
-              aria-describedby={describe(membersError !== null && ids.membersError, ids.membersHint)}
-            >
-              <legend className="field-label">{t('roomMembersLabel')}</legend>
-              <p id={ids.membersHint} className="field-hint">
-                {t('roomMembersHint')}
-              </p>
-              <div className="member-picker">
-                {bots.map((bot) => {
-                  const picked = draft.memberIds.includes(bot.id);
-                  return (
-                    <label key={bot.id} className="member-choice" data-picked={picked || undefined}>
-                      <input
-                        type="checkbox"
-                        checked={picked}
-                        data-focus={`member:${bot.id}`}
-                        aria-invalid={membersError !== null || undefined}
-                        onChange={() => change((d) => toggleMember(d, bot.id))}
-                      />
-                      <Planet color={bot.avatar} size={44} reducedMotion />
-                      <span className="member-choice-name" dir="auto">
-                        {bot.name}
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-              {membersError !== null && (
-                <p id={ids.membersError} className="field-error">
-                  {membersError}
-                </p>
-              )}
-            </fieldset>
-
-            <fieldset className="bot-field bot-choices" aria-describedby={ids.leadHint}>
-              <legend className="field-label">{t('roomLeadLabel')}</legend>
-              <p id={ids.leadHint} className="field-hint">
-                {members.length === 0 ? t('roomLeadNeedsMembers') : t('roomLeadHint')}
-              </p>
-              {members.length > 0 && (
-                <div className="chip-row">
-                  {members.map((m) => (
-                    <label key={m.id} className="chip lead-choice">
-                      <input
-                        type="radio"
-                        name={`${ids.title}-lead`}
-                        checked={draft.leadId === m.id}
-                        onChange={() => change((d) => ({ ...d, leadId: m.id }))}
-                      />
-                      <span className="lead-choice-crown" aria-hidden="true">
-                        <LineIcon name="crown" />
-                      </span>
-                      <span dir="auto">{m.name}</span>
-                    </label>
-                  ))}
-                </div>
-              )}
-            </fieldset>
-
-            {/* P2-B7: the room's own daily cap, the same control as a bot's daily budget. */}
-            <fieldset className="bot-field bot-choices">
-              <legend className="field-label">{t('roomCapLabel')}</legend>
-              <div className="chip-row">
-                <label className="chip">
-                  <input
-                    type="radio"
-                    name={`${ids.title}-cap`}
-                    checked={draft.noCap}
-                    onChange={() => change((d) => ({ ...d, noCap: true }))}
-                  />
-                  <span>{t('botBudgetNoCap')}</span>
-                </label>
-                <label className="chip">
-                  <input
-                    type="radio"
-                    name={`${ids.title}-cap`}
-                    checked={!draft.noCap}
-                    onChange={() => {
-                      change((d) => ({ ...d, noCap: false }));
-                      focusNext.current = 'cap';
-                    }}
-                  />
-                  <span>{t('botBudgetCap')}</span>
-                </label>
-              </div>
-              {!draft.noCap && (
-                <div className="bot-subfield bot-budget">
-                  <label htmlFor={ids.cap} className="field-label">
-                    {t('botBudgetAmount')}
-                  </label>
-                  <div className="bot-budget-row">
-                    <span className="bot-budget-unit" aria-hidden="true">
-                      $
-                    </span>
-                    <input
-                      id={ids.cap}
-                      className="bot-input bot-input--money num-small"
-                      inputMode="decimal"
-                      autoComplete="off"
-                      value={draft.cap}
-                      data-focus="cap"
-                      aria-invalid={capError !== null || undefined}
-                      aria-describedby={describe(capError !== null && ids.capError, ids.capHint)}
-                      onChange={(e) => change((d) => ({ ...d, cap: e.target.value }))}
-                    />
-                  </div>
-                  <p id={ids.capHint} className="field-hint">
-                    {t('roomCapHint')}
-                  </p>
-                  {capError !== null && (
-                    <p id={ids.capError} className="field-error">
-                      {capError}
-                    </p>
-                  )}
-                </div>
-              )}
-            </fieldset>
-
+  return (
+    <EditorSheet
+      sheet={sheet}
+      titleId={`${id}-title`}
+      title={creating ? t('roomEditorNew') : <BotTitle template={t('roomEditorEdit')} name={room.name} />}
+      veilId="room-backdrop"
+      color={lead?.avatar ?? null}
+      onSave={() => void save()}
+      onClose={() => close()}
+      onBack={() => {
+        if (!confirming) return false;
+        keepIt();
+        return true;
+      }}
+      foot={
+        confirming && room ? (
+          <EditorConfirm
+            title={<BotTitle template={t('roomDeleteTitle')} name={room.name} />}
+            body={t('roomDeleteBody')}
+            keep={t('roomDeleteKeep')}
+            confirm={t('roomDeleteConfirm')}
+            busy={busy}
+            onKeep={keepIt}
+            onConfirm={() => void remove()}
+          />
+        ) : (
+          <>
             {note && (
               <SuhailNote>
                 <p className="suhail-note-text">{t(note)}</p>
               </SuhailNote>
             )}
+            <div className="editor-actions">
+              <button type="submit" className="btn btn-primary" aria-disabled={busy || bots.length === 0 || undefined}>
+                {creating ? t('roomCreate') : t('botSave')}
+              </button>
+              <button type="button" className="btn btn-quiet" onClick={() => close()}>
+                {t('botCancel')}
+              </button>
+            </div>
+          </>
+        )
+      }
+    >
+      <div className="room-top">
+        {members.length === 0 ? (
+          <div className="room-line" aria-hidden="true">
+            <span className="room-seat" />
+            <span className="room-seat" />
+            <span className="room-seat" />
           </div>
-
-          <footer className="memory-foot bot-foot">
-            {confirming && room ? (
-              <div className="fact-forget bot-confirm" role="group" aria-labelledby={ids.confirm}>
-                <p id={ids.confirm} className="fact-forget-title">
-                  <BotTitle template={t('roomDeleteTitle')} name={room.name} />
-                </p>
-                <p className="fact-forget-body">{t('roomDeleteBody')}</p>
-                <div className="fact-actions">
-                  <button
-                    type="button"
-                    className="btn btn-small"
-                    data-focus="keep"
-                    onClick={() => {
-                      setConfirming(false);
-                      focusNext.current = 'delete';
-                    }}
-                  >
-                    {t('roomDeleteKeep')}
-                  </button>
-                  <button type="button" className="btn btn-bad-fill btn-small" aria-disabled={busy || undefined} onClick={() => void remove()}>
-                    {t('roomDeleteConfirm')}
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="bot-actions">
-                <button type="submit" className="btn btn-primary" aria-disabled={busy || bots.length === 0 || undefined}>
-                  {creating ? t('roomCreate') : t('botSave')}
-                </button>
-                <button type="button" className="btn" onClick={() => close()}>
-                  {t('botCancel')}
-                </button>
-                {room && (
-                  <span className="bot-actions-more">
-                    {onNewChat && room.memberIds.length > 0 && (
-                      <button
-                        type="button"
-                        className="btn btn-small"
-                        onClick={() => {
-                          onClose();
-                          onNewChat(room);
-                        }}
-                      >
-                        <BotTitle template={t('roomChatIn')} name={room.name} />
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="btn btn-small bot-delete"
-                      data-focus="delete"
-                      onClick={() => {
-                        setNote(null);
-                        setConfirming(true);
-                        focusNext.current = 'keep';
-                      }}
-                    >
-                      {t('roomDelete')}
-                    </button>
-                  </span>
-                )}
-              </div>
-            )}
-          </footer>
-        </form>
+        ) : (
+          <fieldset className="room-line" aria-describedby={`${id}-lead`}>
+            <legend className="sr-only">{t('roomLeadLabel')}</legend>
+            {members.map((m) => (
+              <label key={m.id} className="room-member">
+                <input type="radio" name={id} checked={draft.leadId === m.id} onChange={() => change((d) => ({ ...d, leadId: m.id }))} />
+                <span className="room-member-crown" aria-hidden="true">
+                  <LineIcon name="crown" />
+                </span>
+                <Planet color={m.avatar} size={104} />
+                <span className="room-member-name" dir="auto">
+                  {m.name}
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+        <p className="room-says">
+          {members.length === 0 ? t('roomSkyEmpty') : fillTemplate(t('roomSkyLabel'), { count: String(members.length), lead: lead?.name ?? '' })}
+        </p>
+        {members.length > 0 && (
+          <p id={`${id}-lead`} className="field-hint">
+            {t('roomLeadHint')}
+          </p>
+        )}
       </div>
-    </div>,
-    document.body,
+
+      <NameField
+        label={t('roomNameLabel')}
+        placeholder={t('roomNamePlaceholder')}
+        value={draft.name}
+        max={ROOM_NAME_MAX}
+        error={say(problems.name)}
+        onChange={(name) => change((d) => ({ ...d, name }))}
+      />
+
+      <EditorPart id={`${id}-members`} title={t('roomMembersLabel')}>
+        {bots.length === 0 ? (
+          <SuhailNote tone="notice">
+            <p className="suhail-note-text">{t('roomNeedsBots')}</p>
+          </SuhailNote>
+        ) : (
+          <div
+            role="group"
+            aria-labelledby={`${id}-members`}
+            aria-describedby={describe(membersError !== null && `${id}-members-error`, `${id}-members-hint`)}
+            className="field-group"
+          >
+            <p id={`${id}-members-hint`} className="field-hint">
+              {t('roomMembersHint')}
+            </p>
+            {membersError !== null && (
+              <p id={`${id}-members-error`} className="field-error">
+                {membersError}
+              </p>
+            )}
+            <div className="choice-rows">
+              {bots.map((bot) => (
+                <label key={bot.id} className="choice-row room-bot">
+                  <input
+                    type="checkbox"
+                    checked={draft.memberIds.includes(bot.id)}
+                    data-focus={`member:${bot.id}`}
+                    aria-labelledby={`${id}-${bot.id}`}
+                    aria-describedby={bot.description ? `${id}-${bot.id}-about` : undefined}
+                    aria-invalid={membersError !== null || undefined}
+                    onChange={() => change((d) => toggleMember(d, bot.id))}
+                  />
+                  <Planet color={bot.avatar} size={36} />
+                  <span className="choice-row-text">
+                    <span id={`${id}-${bot.id}`} className="choice-row-label" dir="auto">
+                      {bot.name}
+                    </span>
+                    {bot.description && (
+                      <span id={`${id}-${bot.id}-about`} className="choice-row-hint" dir="auto">
+                        {bot.description}
+                      </span>
+                    )}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
+      </EditorPart>
+
+      {/* P2-B7: the room's own daily cap. A room whose bots all run on plans has none to set. */}
+      {(money || !draft.noCap) && (
+        <EditorPart id={`${id}-money`} title={t('botBudgetLabel')}>
+          {money ? (
+            <CapField
+              legend={t('roomCapLabel')}
+              hint={t('roomCapHint')}
+              amountHint={t('botBudgetHint')}
+              noCap={draft.noCap}
+              amount={draft.cap}
+              error={say(problems.cap)}
+              onNoCap={() => change((d) => ({ ...d, noCap: true }))}
+              onCap={() => {
+                change((d) => ({ ...d, noCap: false }));
+                focusOn('budget');
+              }}
+              onAmount={(cap) => change((d) => ({ ...d, cap }))}
+            />
+          ) : (
+            <KeptCap
+              text={fillTemplate(t('roomCapKept'), { amount: draft.cap.trim() })}
+              onRemove={() => {
+                change((d) => ({ ...d, noCap: true, cap: '' }));
+                focusOn('name');
+              }}
+            />
+          )}
+        </EditorPart>
+      )}
+
+      {room && (
+        <EditorPart id={`${id}-this`} title={t('roomGroupThis')}>
+          <div className="editor-actions">
+            {onNewChat && room.memberIds.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-small"
+                onClick={() => {
+                  onClose();
+                  onNewChat(room);
+                }}
+              >
+                <span>
+                  <BotTitle template={t('roomChatIn')} name={room.name} />
+                </span>
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn btn-bad btn-small"
+              data-focus="delete"
+              onClick={() => {
+                setNote(null);
+                setConfirming(true);
+                focusOn('keep');
+              }}
+            >
+              {t('roomDelete')}
+            </button>
+          </div>
+        </EditorPart>
+      )}
+    </EditorSheet>
   );
 }

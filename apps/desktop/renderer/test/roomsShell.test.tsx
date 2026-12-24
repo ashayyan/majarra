@@ -39,7 +39,7 @@ describe('rooms in the rail', () => {
     const { rail, user, calls } = await renderShell({});
     const region = await roomsRegion(rail);
     await user.click(await within(region).findByRole('button', { name: 'New room' }));
-    const dialog = screen.getByRole('dialog', { name: 'Draw a new constellation' });
+    const dialog = screen.getByRole('dialog', { name: en.roomEditorNew });
     await user.keyboard('Small team');
     await user.click(await within(dialog).findByRole('checkbox', { name: 'General' }));
     await user.click(within(dialog).getByRole('button', { name: 'Create room' }));
