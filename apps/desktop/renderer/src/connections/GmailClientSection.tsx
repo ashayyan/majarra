@@ -1,6 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { GOOGLE_APPS, GOOGLE_CLIENT_ID_MAX, GOOGLE_CLIENT_ID_PATTERN, type GmailClientView, type GoogleApp, type MajarraBridge } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
+import { SetupFold } from './SetupFold';
+import { AppLogo } from './gallery/AppLogo';
+import { ownAppName } from './gallery/galleryModel';
 import { Skeleton } from '../states/Skeleton';
 import { connectErrorKey } from './api';
 import {
@@ -60,6 +63,9 @@ const APP_WORDS: Record<GoogleApp, { status: Record<Status, MessageKey>; connect
     revoked: 'googleDriveRevoked',
   },
 };
+
+/** The gallery's logo for each Google app. */
+const LOGO_ID: Readonly<Record<GoogleApp, string>> = { gmail: 'gmail', calendar: 'gcal', drive: 'gdrive' };
 
 /** An app's sign-in in the view (Gmail's is `status`, kept from P6-B5). */
 const statusOf = (view: GmailClientView, app: GoogleApp): Status => (app === 'gmail' ? view.status : view[app]);
@@ -170,18 +176,16 @@ export function GmailClientSection({ bridge, onChanged, refresh = 0 }: { bridge:
         <h3 id={ids.title} className="catalogue-title">
           {t('gmailTitle')}
         </h3>
-        <p className="sand small">{t('gmailIntro')}</p>
+        <p className="app-part-intro">{t('gmailIntro')}</p>
       </div>
 
-      <details className="setup-steps" open={view.clientId === '' || !view.secretSaved}>
-        <summary>{t('setupSteps')}</summary>
+      <SetupFold done={ready}>
         <ol className="phone-steps">
           <li>{t('gmailStepProject')}</li>
           <li>{t('gmailStepConsent')}</li>
           <li>{t('gmailStepClient')}</li>
           <li>{t('gmailStepCopy')}</li>
         </ol>
-      </details>
 
       <form
         className="connections-field"
@@ -228,32 +232,45 @@ export function GmailClientSection({ bridge, onChanged, refresh = 0 }: { bridge:
         </p>
       </div>
 
-      <ul className="catalogue-list" aria-label={t('googleAppsLabel')}>
+      {!signedIn && (view.clientId !== '' || view.secretSaved) && (
+        <button type="button" className="btn btn-small btn-quiet app-forget" data-gmail="forget" disabled={busy !== null} onClick={() => void run('other', () => forgetGmailClient(bridge), 'gmailForgot')}>
+          {t('gmailForget')}
+        </button>
+      )}
+      </SetupFold>
+
+      <ul className="app-rows" aria-label={t('googleAppsLabel')}>
         {GOOGLE_APPS.map((app) => {
           const status = statusOf(view, app);
           const words = APP_WORDS[app];
           const gmail = app === 'gmail';
+          const waiting = busy === app;
           return (
-            <li key={app} className="catalogue-sync" data-google-app={app} data-status={status}>
-              <p className="sand small" {...(gmail && { 'data-gmail': 'status' })}>
-                {t(words.status[status])}
-              </p>
-              <span className="phone-topic-row">
+            <li key={app} className="app-row" data-google-app={app} data-status={status}>
+              <AppLogo id={LOGO_ID[app]} name={ownAppName(app)} />
+              <div className="app-words">
+                <span className="connection-name">{ownAppName(app)}</span>
+                <span className="app-state" {...(gmail && { 'data-gmail': 'status' })}>
+                  {t(words.status[status])}
+                </span>
+              </div>
+              <div className="app-end">
                 {status !== 'connected' && (
                   <button
                     type="button"
-                    className="btn"
+                    className="btn btn-small"
                     {...(gmail && { 'data-gmail': 'connect' })}
+                    aria-label={waiting ? undefined : t(words.connect)}
                     disabled={busy !== null || !ready}
                     onClick={() => void run(app, () => connectGoogleApp(bridge, app), words.connected, true)}
                   >
-                    {t(busy === app ? 'gmailConnecting' : words.connect)}
+                    {t(waiting ? 'gmailConnecting' : 'connConnect')}
                   </button>
                 )}
                 {status !== 'none' && (
                   <button
                     type="button"
-                    className="btn"
+                    className="btn btn-small btn-quiet"
                     {...(gmail && { 'data-gmail': 'revoke' })}
                     aria-label={t(words.revoke)}
                     disabled={busy !== null}
@@ -262,19 +279,11 @@ export function GmailClientSection({ bridge, onChanged, refresh = 0 }: { bridge:
                     {t('gmailRevoke')}
                   </button>
                 )}
-              </span>
+              </div>
             </li>
           );
         })}
       </ul>
-
-      {!signedIn && (view.clientId !== '' || view.secretSaved) && (
-        <div className="catalogue-sync">
-          <button type="button" className="btn" data-gmail="forget" disabled={busy !== null} onClick={() => void run('other', () => forgetGmailClient(bridge), 'gmailForgot')}>
-            {t('gmailForget')}
-          </button>
-        </div>
-      )}
 
       {notice !== null && (
         <p className={notice.problem ? 'connections-error' : 'connections-notice'} role={notice.problem ? 'alert' : 'status'} aria-live="polite">

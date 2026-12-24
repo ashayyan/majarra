@@ -1,6 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { SLACK_CLIENT_ID_MAX, SLACK_CLIENT_ID_PATTERN, SLACK_REDIRECT_URI, type MajarraBridge, type SlackClientView } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
+import { SetupFold } from './SetupFold';
+import { AppLogo } from './gallery/AppLogo';
+import { ownAppName } from './gallery/galleryModel';
 import { Skeleton } from '../states/Skeleton';
 import { connectErrorKey } from './api';
 import { connectSlackClient, getSlackClient, normalizeSlackClientId, revokeSlackClient, setSlackClientId, type SlackClientResult } from './slackClientApi';
@@ -133,10 +136,10 @@ export function SlackClientSection({
         <h3 id={ids.title} className="catalogue-title">
           {t('slackMcpTitle')}
         </h3>
-        <p className="sand small">{t('slackMcpIntro')}</p>
+        <p className="app-part-intro">{t('slackMcpIntro')}</p>
       </div>
 
-      {view.clientId === '' && (
+      <SetupFold done={view.clientId !== ''}>
         <ol className="phone-steps">
           <li>{t('slackMcpStepApp')}</li>
           <li>{t('slackMcpStepRedirect')}</li>
@@ -148,7 +151,6 @@ export function SlackClientSection({
           </li>
           <li>{t('slackMcpStepCopy')}</li>
         </ol>
-      )}
 
       <div className="connections-field">
         <p className="field-label" id={ids.redirect}>
@@ -191,34 +193,41 @@ export function SlackClientSection({
           {t(typedValid ? 'slackMcpClientIdHint' : 'slackMcpClientIdInvalid')}
         </p>
       </form>
+      </SetupFold>
 
-      <p className="sand small" data-slack-mcp="status" role={busy === 'connect' ? 'status' : undefined} aria-live="polite">
-        {t(busy === 'connect' ? 'slackMcpConnecting' : STATUS_WORDS[view.status])}
-      </p>
-
-      <div className="catalogue-sync">
-        {view.status !== 'connected' && (
-          <button
-            type="button"
-            className="btn"
-            data-slack-mcp="connect"
-            disabled={busy !== null || view.clientId === ''}
-            onClick={() => void run('connect', () => connectSlackClient(bridge), 'slackMcpConnected', true)}
-          >
-            {t('slackMcpConnect')}
-          </button>
-        )}
-        {signedIn && (
-          <button
-            type="button"
-            className="btn"
-            data-slack-mcp="revoke"
-            disabled={busy !== null}
-            onClick={() => void run('revoke', () => revokeSlackClient(bridge), 'slackMcpRevoked', true)}
-          >
-            {t('slackMcpRevoke')}
-          </button>
-        )}
+      <div className="app-row" data-status={view.status}>
+        <AppLogo id="slack" name={ownAppName('slack')} />
+        <div className="app-words">
+          <span className="connection-name">{ownAppName('slack')}</span>
+          <span className="app-state" data-slack-mcp="status" role={busy === 'connect' ? 'status' : undefined} aria-live="polite">
+            {t(busy === 'connect' ? 'slackMcpConnecting' : STATUS_WORDS[view.status])}
+          </span>
+        </div>
+        <div className="app-end">
+          {view.status !== 'connected' && (
+            <button
+              type="button"
+              className="btn btn-small"
+              data-slack-mcp="connect"
+              aria-label={t('slackMcpConnect')}
+              disabled={busy !== null || view.clientId === ''}
+              onClick={() => void run('connect', () => connectSlackClient(bridge), 'slackMcpConnected', true)}
+            >
+              {t('connConnect')}
+            </button>
+          )}
+          {signedIn && (
+            <button
+              type="button"
+              className="btn btn-small btn-quiet"
+              data-slack-mcp="revoke"
+              disabled={busy !== null}
+              onClick={() => void run('revoke', () => revokeSlackClient(bridge), 'slackMcpRevoked', true)}
+            >
+              {t('slackMcpRevoke')}
+            </button>
+          )}
+        </div>
       </div>
 
       {notice !== null && (

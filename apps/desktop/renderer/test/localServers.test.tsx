@@ -97,10 +97,15 @@ describe('local servers section', () => {
     // With every value in, it starts.
     expect(await screen.findByText('Running (3 tools)')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Turn off' }));
+    // Running well, the row asks for nothing: the rest is in its menu.
+    await user.click(screen.getByRole('button', { name: 'More for Files' }));
+    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Check', 'Turn off', 'Remove']);
+    await user.click(screen.getByRole('menuitem', { name: 'Turn off' }));
     expect(await screen.findByText('Off')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Turn on' })).toBeEnabled();
 
-    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    await user.click(screen.getByRole('button', { name: 'More for Files' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Remove' }));
     await user.click(screen.getByRole('button', { name: 'Remove Files and its values' }));
     expect(await screen.findByText('No local servers yet.')).toBeInTheDocument();
     expect(bridge.localMcpView()).toEqual([]);
