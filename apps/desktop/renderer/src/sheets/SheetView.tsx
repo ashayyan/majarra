@@ -9,6 +9,7 @@ import { useHue } from '../planets/useHue';
 import { LoadError } from '../states/Blocks';
 import { CloseButton } from '../states/CloseButton';
 import { RowMenu, type RowMenuItem } from '../states/RowMenu';
+import { SuhailNote } from '../states/SuhailNote';
 import { filterSheet, type SheetBook, type SheetClash, type SheetFilter, type SheetNote, type SheetOp, type SheetRefused } from './api';
 import { readArea } from './cells';
 import { ClashBar } from './ClashBar';
@@ -235,7 +236,7 @@ export function SheetView({ bridge, book: opened, request, titleId, onBook, onCl
             <LineIcon name="redo" />
           </button>
           <button type="button" className={question || asking || offered ? 'btn btn-small' : 'btn btn-primary btn-small'} aria-keyshortcuts="Control+S" disabled={saving || offered || (!book.dirty && !book.savesAs)} onClick={() => save()}>
-            {t(copies ? 'fileViewSaveAs' : 'fileViewSave')}
+            {t(book.savesAs ? 'sheetSaveTo' : copies ? 'fileViewSaveAs' : 'fileViewSave')}
           </button>
           {onFullView && (
             <button type="button" className="btn btn-icon" aria-label={t('sheetFullView')} title={t('sheetFullView')} onClick={() => onFullView(book)}>
@@ -343,7 +344,13 @@ export function SheetView({ bridge, book: opened, request, titleId, onBook, onCl
           <SheetGrid key={tab.name} grid={grid} label={fillTemplate(t('sheetGridLabel'), { sheet: tab.name, name: book.name })} filters={new Set(filtered?.list.map((f) => f.col))} onFilter={(col, at) => setFilterAt({ col, at })} />
           {grid.store.problem !== null && (
             <div className="sv-lost">
-              <LoadError onRetry={grid.store.retry}>{problemWords(t, { problem: grid.store.problem })}</LoadError>
+              {grid.store.problem === 'gone' ? (
+                <SuhailNote>
+                  <p className="suhail-note-text">{problemWords(t, { problem: 'gone' })}</p>
+                </SuhailNote>
+              ) : (
+                <LoadError onRetry={grid.store.retry}>{problemWords(t, { problem: grid.store.problem })}</LoadError>
+              )}
             </div>
           )}
         </div>

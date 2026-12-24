@@ -629,9 +629,7 @@
   inset-block-end: var(--s-3);
   inset-inline: var(--s-3);
   z-index: 6;
-  padding: var(--s-3);
-  background: var(--pop);
-  border-radius: var(--r-row);
+  border-radius: var(--r-card);
   box-shadow: var(--shadow-pop);
 }
 

@@ -3759,6 +3759,7 @@
   "sheetMoreRows": "{n} more rows are in the file.",
   "sheetNewFile": "New spreadsheet",
   "sheetNewFailed": "We couldn't make a new spreadsheet. Try again.",
+  "sheetSaveTo": "Save…",
   "folderUnreadable": "We couldn't read {name}.",
   "folderInUse": "{name} is open in a program. Close it there first.",
   "folderBadName": "That name can't be used. Leave out \\ / : * ? \" < > |",

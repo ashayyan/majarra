@@ -141,7 +141,7 @@ describe('the library', () => {
     expect(await screen.findByRole('grid')).toBeInTheDocument();
     expect(sent('sheets.create')).toEqual([{ threadId: null, name: en.sheetNewFile }]);
     expect(screen.getByText(`${en.sheetKindXlsx}, ${en.sheetNoFile}`)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: en.fileViewSaveAs })).toBeEnabled();
+    expect(screen.getByRole('button', { name: en.sheetSaveTo })).toBeEnabled();
   });
 
   it('shows the file a chat gave the whole surface to, and closes back to that chat', async () => {
