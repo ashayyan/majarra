@@ -34,6 +34,7 @@ const SWITCH_ROUNDS = 6;
 const UI = {
   promptLabel: say('chatPromptLabel'),
   newChat: say('chatNew'),
+  home: say('galaxyHomeTitle'),
   settings: say('settingsTitle'),
   connections: say('connTitle'),
 } as const;
@@ -275,6 +276,8 @@ test('perf (P7-Q1): start, thread switch, three streams, typing and screens stay
   const composer = page.getByRole('textbox', { name: UI.promptLabel, exact: true });
   for (let i = 1; i <= 3; i += 1) {
     await page.getByRole('button', { name: UI.newChat, exact: true }).first().click();
+    // `fill` presses no key, so it could still write in the chat that is fading out.
+    await expect(page.getByRole('heading', { name: UI.home, exact: true })).toBeVisible();
     await composer.fill(`Write a long reply, number ${i}`);
     await composer.press('Enter');
     await expect(page.locator('.chat-log .msg--assistant[aria-busy="true"]')).toHaveCount(1);

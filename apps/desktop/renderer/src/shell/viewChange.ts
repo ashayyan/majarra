@@ -4,11 +4,21 @@ import { readMotionStill } from '../motion/motionSetting';
 /** A change this soon after a press came from it. */
 const PRESS_MS = 600;
 let pressedAt = Number.NEGATIVE_INFINITY;
+/** A change the browser has not run yet: it takes its picture of the old view first. */
+let waiting: (() => void) | null = null;
 
 if (typeof window !== 'undefined') {
   window.addEventListener('pointerdown', () => (pressedAt = performance.now()), { capture: true, passive: true });
-  // The keyboard is faster than any animation: what it opens is there at once.
-  window.addEventListener('keydown', () => (pressedAt = Number.NEGATIVE_INFINITY), { capture: true, passive: true });
+  // The keyboard is faster than any animation: what it opens is there at once, and a key pressed right
+  // after a press of the pointer goes to the new view, never to the one before it.
+  window.addEventListener(
+    'keydown',
+    () => {
+      pressedAt = Number.NEGATIVE_INFINITY;
+      waiting?.();
+    },
+    { capture: true, passive: true },
+  );
 }
 
 const still = () => readMotionStill() || (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -19,11 +29,19 @@ const still = () => readMotionStill() || (typeof window.matchMedia === 'function
  * drawer either: its own slide is the change.
  */
 export function changeView(update: () => void): void {
+  // One at a time, in the order they were asked for.
+  waiting?.();
   if (typeof document.startViewTransition !== 'function' || performance.now() - pressedAt > PRESS_MS || document.querySelector('.side-veil') || still()) {
     update();
     return;
   }
-  const change = document.startViewTransition(() => flushSync(update));
+  const now = () => {
+    if (waiting !== now) return;
+    waiting = null;
+    flushSync(update);
+  };
+  waiting = now;
+  const change = document.startViewTransition(now);
   // A second change cuts the first one short; the view is right either way.
   change.ready.catch(() => undefined);
   change.finished.catch(() => undefined);
