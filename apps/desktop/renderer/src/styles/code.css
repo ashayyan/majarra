@@ -304,9 +304,15 @@ details[open] > summary > .code-chevron {
   white-space: pre;
 }
 
-/* Side by side, a side with nothing on it still takes its half: the change reads as one of two. */
+/* Side by side, a side with nothing on it still takes its half: the change reads as one of two. A
+   long line wraps in its half, so the new side is never out of sight. */
 [data-layout='split'] td:is(.diff-text, [data-kind='empty']) {
   inline-size: 50%;
+}
+
+[data-layout='split'] .diff-text {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 /* The sign, the colour of the line and a light wash all say the same thing. */

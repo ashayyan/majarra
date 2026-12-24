@@ -33,6 +33,9 @@ describe('the file viewer', () => {
     await user.clear(cell);
     await user.type(cell, 'Riyadh');
     await user.click(screen.getByRole('button', { name: en.fileViewAddRow }));
+    // Which row and column the tools work on is said as it changes, not only shown.
+    expect(screen.getByText(fill(en.fileViewAtRow, { row: '3' }))).toHaveAttribute('aria-live', 'polite');
+    expect(screen.getByText(fill(en.fileViewAtColumn, { column: '1' }))).toHaveAttribute('aria-live', 'polite');
     await user.click(screen.getByRole('button', { name: en.fileViewSave }));
     expect(calls.some((c) => c.channel === 'fileView.save')).toBe(false);
     expect(screen.getByRole('alertdialog')).toHaveTextContent(fill(en.fileViewConfirmSave, { name: 'cities.csv' }));

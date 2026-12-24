@@ -252,11 +252,23 @@ circle.viz-mark {
   flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 0 var(--s-4);
+  gap: 0 var(--s-3);
 }
 
 .viz-foot > .viz-help {
-  padding-block: 5px;
+  flex: 1 1 100%;
+  padding-block: 2px 5px;
+}
+
+.viz-zoom {
+  display: flex;
+  margin-inline: auto -7px;
+  align-items: center;
+}
+
+.viz-zoom > .btn-icon {
+  inline-size: 28px;
+  min-block-size: 28px;
 }
 
 .viz-data {
@@ -353,10 +365,17 @@ circle.viz-mark {
   text-align: inherit;
 }
 
+/* The header cell is the button: all of it takes the press. */
+.viz-table th {
+  padding-block: 3px;
+}
+
 .viz-sort {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 4px;
+  inline-size: 100%;
+  min-block-size: 28px;
   padding: 0;
   color: var(--mute);
   font: 500 var(--t-small)/20px var(--font);
@@ -394,6 +413,10 @@ circle.viz-mark {
 /* A column of numbers has its arrow before the name, so the name stays over the numbers. */
 [data-align='end'] > .viz-sort {
   flex-direction: row-reverse;
+}
+
+[data-align='center'] > .viz-sort {
+  justify-content: center;
 }
 
 /* ---------- Dashboards: the numbers first, then the charts ---------- */

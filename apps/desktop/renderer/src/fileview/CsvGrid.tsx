@@ -65,7 +65,7 @@ export function CsvGrid({ rows, header, onHeader, onChange, label }: CsvGridProp
     <div className="fv-grid">
       <div className="fv-toolbar" role="group" aria-label={t('fileViewGridTools')}>
         <div className="fv-tools">
-          <span className="fv-at">{fillTemplate(t('fileViewAtRow'), { row: String(at.r + 1) })}</span>
+          <span className="fv-at" aria-live="polite">{fillTemplate(t('fileViewAtRow'), { row: String(at.r + 1) })}</span>
           <button type="button" className="btn btn-icon" aria-label={t('fileViewAddRow')} title={t('fileViewAddRow')} onClick={addRow}>
             <LineIcon name="plus" size={16} />
           </button>
@@ -81,7 +81,7 @@ export function CsvGrid({ rows, header, onHeader, onChange, label }: CsvGridProp
           </button>
         </div>
         <div className="fv-tools">
-          <span className="fv-at">{fillTemplate(t('fileViewAtColumn'), { column: String(at.c + 1) })}</span>
+          <span className="fv-at" aria-live="polite">{fillTemplate(t('fileViewAtColumn'), { column: String(at.c + 1) })}</span>
           <button type="button" className="btn btn-icon" aria-label={t('fileViewAddColumn')} title={t('fileViewAddColumn')} onClick={addColumn}>
             <LineIcon name="plus" size={16} />
           </button>

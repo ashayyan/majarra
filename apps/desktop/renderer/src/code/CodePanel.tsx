@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import type { MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { ApprovalCard } from '../approval/ApprovalCard';
@@ -24,6 +24,27 @@ import {
   type Worktree,
   type WorktreeDiff,
 } from './api';
+
+/** Two halves of a line are readable from here up; in less, one column reads better than half a change. */
+const SPLIT_MIN = 600;
+
+/** Whether an element has room for the two halves; true until it can be measured. */
+function useSplitRoom() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState(true);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      if (el.clientWidth > 0) setRoom(el.clientWidth >= SPLIT_MIN);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, room] as const;
+}
 
 /**
  * P7-F1 (ROADMAP R2, the T3 Code idea): a chat's own git copy and what changed in it.
@@ -230,6 +251,7 @@ function WorktreeBody({ bridge, threadId, worktree, busy, confirming, setConfirm
   const id = useId();
   const [runId, setRunId] = useState<string | null>(null);
   const [layout, setLayout] = useState<'unified' | 'split'>('unified');
+  const [controls, splitRoom] = useSplitRoom();
   const [read, setRead] = useState<{ key: string; diff: WorktreeDiff | 'error' } | null>(null);
   const [message, setMessage] = useState('');
   const target = worktree.targetBranch ?? worktree.baseBranch ?? '';
@@ -303,7 +325,7 @@ function WorktreeBody({ bridge, threadId, worktree, busy, confirming, setConfirm
         <p className="code-state">{fillTemplate(t('codeState'), { files: String(worktree.uncommitted), commits: String(worktree.commits) })}</p>
       </div>
 
-      <div className="code-controls">
+      <div ref={controls} className="code-controls">
         <label className="code-pick">
           <span>{t('codeShow')}</span>
           <select className="field code-select" value={runId ?? ''} onChange={(e) => setRunId(e.target.value === '' ? null : e.target.value)}>
@@ -315,16 +337,18 @@ function WorktreeBody({ bridge, threadId, worktree, busy, confirming, setConfirm
             ))}
           </select>
         </label>
-        <div className="code-layout" role="group" aria-label={t('codeViewLabel')}>
-          {(['unified', 'split'] as const).map((l) => (
-            <button key={l} type="button" className="btn btn-small btn-quiet" aria-pressed={layout === l} onClick={() => setLayout(l)}>
-              {t(l === 'unified' ? 'codeUnified' : 'codeSplit')}
-            </button>
-          ))}
-        </div>
+        {splitRoom && (
+          <div className="code-layout" role="group" aria-label={t('codeViewLabel')}>
+            {(['unified', 'split'] as const).map((l) => (
+              <button key={l} type="button" className="btn btn-small btn-quiet" aria-pressed={layout === l} onClick={() => setLayout(l)}>
+                {t(l === 'unified' ? 'codeUnified' : 'codeSplit')}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
-      <DiffView diff={diff} layout={layout} />
+      <DiffView diff={diff} layout={splitRoom ? layout : 'unified'} />
 
       <form className="code-commit" onSubmit={commit}>
         <label htmlFor={`${id}-msg`} className="field-label">

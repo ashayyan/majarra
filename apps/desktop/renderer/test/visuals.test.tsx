@@ -68,6 +68,33 @@ describe('charts and dashboards in a reply', () => {
     expect(screen.getByRole('status')).toHaveTextContent('4');
   });
 
+  it('zooms by its two buttons as well as by a drag, around the value read last', async () => {
+    const labels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun', 'Next'];
+    const user = show(fence('majarra-chart', { type: 'line', title: 'Visits', labels, series: [{ name: 'Web', data: [1, 2, 3, 4, 5, 6, 7, 8] }] }));
+    const into = screen.getByRole('button', { name: en.vizZoomIn });
+    const out = screen.getByRole('button', { name: en.vizZoomOut });
+    const shows = (from: string, to: string) => expect(screen.getByText(en.vizZoomRange.replace('{from}', from).replace('{to}', to))).toBeInTheDocument();
+    expect(screen.getByText(en.vizZoomHint)).toBeInTheDocument();
+    expect(out).toHaveAttribute('aria-disabled', 'true');
+    screen.getByRole('group', { name: /Visits/ }).focus();
+    await user.keyboard('{End}');
+    await user.click(into);
+    shows('Fri', 'Next');
+    await user.click(into);
+    shows('Sun', 'Next');
+    expect(into).toHaveAttribute('aria-disabled', 'true');
+    await user.click(out);
+    shows('Fri', 'Next');
+    await user.click(screen.getByRole('button', { name: en.vizZoomReset }));
+    expect(screen.getByText(en.vizZoomHint)).toBeInTheDocument();
+    // The button that went with the zoom hands its focus to the chart, where Escape also zooms out.
+    expect(screen.getByRole('group', { name: /Visits/ })).toHaveFocus();
+    await user.click(into);
+    screen.getByRole('group', { name: /Visits/ }).focus();
+    await user.keyboard('{Escape}');
+    expect(screen.getByText(en.vizZoomHint)).toBeInTheDocument();
+  });
+
   it('a spec that does not read shows a plain line and its text, and the reply goes on', () => {
     show(`Here:\n\n${fence('majarra-chart', '{"type": "line", oops')}\n\nDone.`);
     expect(screen.getByRole('note')).toHaveTextContent(en.vizCouldNotDraw);
