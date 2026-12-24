@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { MajarraBridge } from '../src/bridge';
+import type { EngineErrorCode } from '../src/chat/chatState';
+import { RUN_ERROR_COPY } from '../src/chat/runErrorCopy';
+import en from '../src/i18n/en.json';
 import { createThread, forkThread, getThread, getToolDetail, readRunEvent, sendPrompt } from '../src/chat/api';
 
 const TID = '3f1c2a8e-6b1d-4c1e-9f3a-1a2b3c4d5e01';
@@ -105,6 +108,10 @@ describe('thread calls', () => {
       thread: { id: TID, title: 't', messages: [], hasMore: false, runError: { code: 'AUTH_REQUIRED', kept: false } },
     });
     expect(await read({ code: 'NETWORK', kept: true })).toMatchObject({ thread: { runError: { code: 'NETWORK', kept: true } } });
+    for (const code of ['TEAM_LIMIT', 'TEAM_REFUSED', ...Object.keys(RUN_ERROR_COPY)] as EngineErrorCode[]) {
+      expect(await read({ code, kept: false }), code).toMatchObject({ thread: { runError: { code } } });
+      expect(en[RUN_ERROR_COPY[code]], code).toBeTruthy();
+    }
     // Off-shape: no note rather than a wrong one; the chat still opens.
     for (const odd of [{ code: 'OAuth token has expired' }, { code: 'NETWORK' }, 'AUTH_REQUIRED', null]) {
       const r = await read(odd);

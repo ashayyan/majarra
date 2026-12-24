@@ -149,7 +149,6 @@ type NoTurn = { readonly blocked: JobBlock; readonly refused?: string };
  *    it asks how to go on (kind `god_over`). A choice is the bot's, and goes in the report.
  */
 export class JobRunner {
-  readonly #db: DatabaseSync;
   readonly #orchestrator: JobRunnerOptions['orchestrator'];
   readonly #checker: EvidenceChecker;
   readonly #store: JobStore;
@@ -211,7 +210,6 @@ export class JobRunner {
   #suspended = false;
 
   constructor(options: JobRunnerOptions) {
-    this.#db = options.db;
     this.#orchestrator = options.orchestrator;
     this.#checker = options.checker;
     this.#store = options.store ?? new JobStore(options.db);
@@ -1035,8 +1033,7 @@ export class JobRunner {
       const reply = this.#store.replyOf(started.runId);
       const team = this.#store.teamEnd(started.runId);
       if (team === 'budget' || team === 'cap' || team === 'refused') return teamStopped(team, reply);
-      const { engine, error_code: code } = this.#db.prepare('SELECT engine, error_code FROM run WHERE id = ?').get(started.runId) as { engine: string; error_code: string | null };
-      return { outcome, reply, runId: started.runId, limited: outcome === 'error' && code === 'RATE_LIMITED' ? engine : null };
+      return { outcome, reply, runId: started.runId, limited: outcome === 'error' ? this.#store.limitedEngine(started.runId) : null };
     }
   }
 

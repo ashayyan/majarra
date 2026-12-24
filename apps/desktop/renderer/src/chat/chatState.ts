@@ -16,6 +16,8 @@ export type EngineErrorCode =
   | 'NETWORK'
   | 'ENGINE_CRASHED'
   | 'INVALID_OUTPUT'
+  | 'TEAM_LIMIT'
+  | 'TEAM_REFUSED'
   | 'UNKNOWN';
 
 /** A room's (or routine's) spending cap and today's spend, as main sends it (P2-B7). */

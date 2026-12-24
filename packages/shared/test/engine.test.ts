@@ -79,6 +79,7 @@ describe('result fallback (P3-B7)', () => {
     const result = { ...base, type: 'result', status: 'completed' };
     expect(engineEventSchema.safeParse({ ...result, fallback: { engine: 'codex', reason: 'AUTH_REQUIRED' } }).success).toBe(true);
     expect(engineEventSchema.safeParse({ ...result, fallback: { engine: 'codex', reason: 'INVALID_OUTPUT' } }).success).toBe(false);
+    expect(engineEventSchema.safeParse({ ...result, fallback: { engine: 'codex', reason: 'TEAM_LIMIT' } }).success).toBe(false);
     expect(engineEventSchema.safeParse({ ...result, fallback: { engine: '', reason: 'NETWORK' } }).success).toBe(false);
     expect(engineEventSchema.safeParse({ ...result, fallback: { engine: 'codex', reason: 'NETWORK', key: 'x' } }).success).toBe(false);
   });

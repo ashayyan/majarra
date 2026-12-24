@@ -34,6 +34,8 @@ const WHY_COPY: Record<EngineErrorCode, MessageKey> = {
   NETWORK: 'runWhyNetwork',
   ENGINE_CRASHED: 'runWhyCrashed',
   INVALID_OUTPUT: 'runWhyInvalidOutput',
+  TEAM_LIMIT: 'runWhyTeamLimit',
+  TEAM_REFUSED: 'runWhyTeamRefused',
   UNKNOWN: 'runWhyUnknown',
 };
 

@@ -14,7 +14,7 @@ const STOP_WAIT_MS = CANCEL_DEADLINE_MS / 2;
 
 const STOPPED: TeamOutcome = { status: 'cancelled', reply: '', stoppedAt: null };
 /** Ends that did not finish the work: the chat's run ends in an error, with the reason as its reply. */
-const NOT_FINISHED: ReadonlySet<TeamOutcome['status']> = new Set(['error', 'budget', 'cap', 'refused']);
+const NOT_FINISHED: Readonly<Partial<Record<TeamOutcome['status'], EngineErrorCode>>> = { error: 'UNKNOWN', budget: 'TEAM_LIMIT', cap: 'TEAM_LIMIT', refused: 'TEAM_REFUSED' };
 
 export interface TeamEngineDeps {
   readonly db: DatabaseSync;
@@ -86,7 +86,8 @@ export function withTeams(engine: EngineAdapter, deps: TeamEngineDeps): EngineAd
       await Promise.resolve();
       const { status, reply, code } = signal.aborted ? STOPPED : await stoppedInTime(answer(request, signal), signal);
       for (let i = 0; i < reply.length; i += TEXT_MAX) yield event({ type: 'text_delta', text: reply.slice(i, i + TEXT_MAX) });
-      if (NOT_FINISHED.has(status)) yield event({ type: 'error', code: code ?? ('UNKNOWN' satisfies EngineErrorCode), message: 'The team could not finish', retryable: true });
+      const failed = NOT_FINISHED[status];
+      if (failed !== undefined) yield event({ type: 'error', code: code ?? failed, message: 'The team could not finish', retryable: true });
       else yield event({ type: 'result', status: status === 'cancelled' ? 'cancelled' : 'completed' });
     } finally {
       live.delete(runId);

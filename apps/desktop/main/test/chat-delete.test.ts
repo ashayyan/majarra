@@ -209,7 +209,7 @@ it('a run that does not stop in time keeps the chat hidden, and its files alone,
   await undoTimeOver();
   await vi.advanceTimersByTimeAsync(STOP_WAIT_MS);
   expect(threads.isLive(id)).toBe(false);
-  expect(calls).toEqual(['engine chat']);
+  expect(calls).toEqual(['engine chat', 'team chat']);
   expect(rowsOf('thread')).toBe(2);
   ended();
   await undoTimeOver();

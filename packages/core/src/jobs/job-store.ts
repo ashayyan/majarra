@@ -334,6 +334,22 @@ export class JobStore {
     return (this.#db.prepare('SELECT status FROM model_team_run WHERE run_id = ? LIMIT 1').get(runId) as Pick<TeamRunRow, 'status'> | undefined)?.status ?? null;
   }
 
+  /**
+   * The engine whose plan had no room when a run ended with RATE_LIMITED: the run's own, or that of
+   * the last role that a limit stopped when a team got the turn.
+   */
+  limitedEngine(runId: string): string | null {
+    const role = this.#db
+      .prepare(
+        `SELECT r.engine FROM model_team_run m JOIN model_team_role_run p ON p.team_run_id = m.id AND p.status = 'error'
+           JOIN model_team_turn t ON t.team_run_id = p.team_run_id AND t.position = p.position JOIN run r ON r.id = t.run_id
+         WHERE m.run_id = ? AND r.error_code = 'RATE_LIMITED' ORDER BY r.rowid DESC LIMIT 1`,
+      )
+      .get(runId) as { engine: string } | undefined;
+    const own = this.#db.prepare("SELECT engine FROM run WHERE id = ? AND error_code = 'RATE_LIMITED'").get(runId) as { engine: string } | undefined;
+    return own === undefined ? null : (role ?? own).engine;
+  }
+
   /** What a run said, as one text. */
   replyOf(runId: string): string {
     const rows = this.#db.prepare("SELECT text FROM message WHERE run_id = ? AND role = 'assistant' ORDER BY created_at, rowid").all(runId) as { text: string }[];

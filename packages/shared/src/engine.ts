@@ -30,12 +30,18 @@ export const ENGINE_EVENT_TYPES = [
   'error',
 ] as const;
 
+/**
+ * Why a run ended in an error. TEAM_LIMIT and TEAM_REFUSED are a team's own ends: a limit the
+ * person set stopped a role, or an engine's terms did not let a role work. No backup takes those over.
+ */
 export const ENGINE_ERROR_CODES = [
   'AUTH_REQUIRED',
   'RATE_LIMITED',
   'NETWORK',
   'ENGINE_CRASHED',
   'INVALID_OUTPUT',
+  'TEAM_LIMIT',
+  'TEAM_REFUSED',
   'UNKNOWN',
 ] as const;
 

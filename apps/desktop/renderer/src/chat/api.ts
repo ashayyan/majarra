@@ -10,6 +10,8 @@ const ENGINE_ERROR_CODES: readonly EngineErrorCode[] = [
   'NETWORK',
   'ENGINE_CRASHED',
   'INVALID_OUTPUT',
+  'TEAM_LIMIT',
+  'TEAM_REFUSED',
   'UNKNOWN',
 ];
 

@@ -377,6 +377,28 @@ describe('a team that a limit or the terms of an engine stopped', () => {
     expect(who()).toEqual(['Planner', 'Builder']);
   });
 
+  it('a goal that goes on by itself waits for the engine that hit its limit, not for one a backup stood in for', async () => {
+    let limited = true;
+    ship();
+    teamOn([planner(), role({ kind: 'builder', stage: 1, engine: 'codex', model: null, effort: null, backups: [{ engine: 'openai', model: 'gpt-x' }] }), role({ kind: 'executor', stage: 1, engine: 'gemini', model: 'gemini-x', effort: null })]);
+    answer = (turn) => (turn.engine === 'codex' || (limited && turn.engine === 'gemini') ? fails('RATE_LIMITED') : play(turn));
+    const asked: string[] = [];
+    jobs = new JobRunner({
+      db,
+      orchestrator: orch,
+      checker: new EvidenceChecker({ workspaceDirs: [work], fetch: () => Promise.resolve({ status: 200 }) }),
+      sleep: () => new Promise((r) => setTimeout(r, 1)),
+      limitReset: (engine) => {
+        asked.push(engine);
+        limited = false;
+        return null;
+      },
+    });
+    const job = jobs.start({ threadId: chat, goal: 'Change the title of the page', persist: true });
+    await until(() => jobStatus(job.id) === 'done');
+    expect(asked).toEqual(['gemini']);
+  });
+
   it('while planning, the goal asks about the limit and not what done looks like', async () => {
     const paid = broke();
     teamOn([{ ...planner(), engine: 'openai', model: 'gpt-x', botId: paid }, role({ kind: 'builder' })]);
@@ -420,6 +442,7 @@ describe('a team that a limit or the terms of an engine stopped', () => {
     jobs.start({ threadId: chat, goal: 'Change the title of the page' });
     await until(() => jobOf()?.status !== 'running' && jobOf()?.status !== 'planning');
     expect(newest().status).toBe('refused');
+    expect(chatRuns().at(-1)).toMatchObject({ status: 'error', code: 'TEAM_REFUSED' });
     expect(jobOf()).toMatchObject({ status: 'blocked', block: { kind: 'decision', position: 0 } });
     expect(jobOf()?.block?.question).toBe(
       'Executor cannot work in this team now: its engine may only work while you are here, and none of its backups can take over. Change the team, then tell me to go on.',
@@ -436,6 +459,8 @@ describe('a team that a limit or the terms of an engine stopped', () => {
     await until(() => orch.busyThreadCount === 0);
     // A routine writes down this same end.
     expect(ended).toEqual(['error']);
+    expect(chatRuns()[0]).toMatchObject({ status: 'error', code: 'TEAM_LIMIT' });
+    expect(threads.get(chat)?.lastRunError).toEqual({ code: 'TEAM_LIMIT', kept: true });
     expect(replies()).toEqual(['A spending limit stopped Builder.']);
     expect(orch.queuedMessages(chat).map((q) => q.text)).toEqual(['Two', 'Three']);
     expect(newest().status).toBe('budget');
