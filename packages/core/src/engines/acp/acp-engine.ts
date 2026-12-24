@@ -10,6 +10,7 @@ import {
 } from '@majarra/shared';
 import { killTree, waitForExit } from '../process-tree.js';
 import { pictureBase64, withoutPictures } from '../pictures.js';
+import { modelAllowed } from '../engine-policy.js';
 import { buildRecoveryPrompt } from '../recovery-prompt.js';
 import {
   CANCEL_DEADLINE_MS,
@@ -84,6 +85,8 @@ export interface AcpEngineOptions {
    * cumulative per session (turned into deltas). Default `per_turn`.
    */
   readonly promptUsage?: 'per_turn' | 'cumulative';
+  /** Model ids (`*` wildcard) the agent's terms let Majarra use; a session on another is not prompted. Default: any. */
+  readonly allowedModels?: readonly string[] | null;
   /** Default: in memory, for this engine's lifetime (survives agent restarts, not app restarts). */
   readonly sessionStore?: AcpSessionStore;
   readonly log?: (entry: AcpLogEntry) => void;
@@ -105,6 +108,7 @@ const CANCEL_WAIT_MS = 400;
 /** Part of CANCEL_DEADLINE_MS spent waiting for a killed tree to exit. */
 const KILL_WAIT_MS = CANCEL_DEADLINE_MS - CANCEL_WAIT_MS - 150;
 const MAX_VERSION = 64;
+const MAX_MODEL = 200;
 const AUTH_REQUIRED = -32000;
 const REQUEST_CANCELLED = -32800;
 const INVALID_PARAMS = -32602;
@@ -164,6 +168,14 @@ interface Turn {
   waiting: Waiting | null;
 }
 
+/** The models a session offers, and the one it is on. */
+interface ModelChoice {
+  /** The config option that holds the model; null for an agent with the older model list. */
+  readonly configId: string | null;
+  readonly offered: ReadonlySet<string>;
+  readonly current: string;
+}
+
 /** One ACP session on one agent process, serving one Majarra thread. */
 interface Session {
   readonly sessionId: string;
@@ -179,6 +191,10 @@ interface Session {
   costUsd: number | null;
   /** Last PromptResponse.usage, for cumulative token mode. */
   lastTokens: AcpTokens | null;
+  /** Null: the agent says nothing about its models. */
+  models: ModelChoice | null;
+  /** The model the session opened on: what a turn that names none runs on. */
+  defaultModel: string | null;
 }
 
 /** The one warm agent process this engine keeps. */
@@ -234,6 +250,33 @@ function parseInit(result: unknown): InitInfo | 'protocol' {
   };
 }
 
+const idsIn = (list: unknown, key: string): string[] =>
+  Array.isArray(list) ? list.flatMap((o) => (isRecord(o) && typeof o[key] === 'string' ? [o[key]] : [])) : [];
+
+/**
+ * What an answer says about the session's model: the config option of the `model` category
+ * (session/set_config_option), or the model list of agents from before it (session/set_model).
+ * Null when it names neither.
+ */
+function parseModels(result: unknown): ModelChoice | null {
+  if (!isRecord(result)) return null;
+  const options = Array.isArray(result['configOptions']) ? result['configOptions'].filter(isRecord) : [];
+  const option = options.find((o) => o['category'] === 'model') ?? options.find((o) => o['id'] === 'model');
+  if (option && typeof option['id'] === 'string' && typeof option['currentValue'] === 'string') {
+    const groups = Array.isArray(option['options']) ? option['options'].filter(isRecord).map((g) => g['options']) : [];
+    const offered = [...idsIn(option['options'], 'value'), ...groups.flatMap((g) => idsIn(g, 'value'))];
+    return { configId: option['id'], offered: new Set(offered), current: option['currentValue'] };
+  }
+  const list = result['models'];
+  if (isRecord(list) && typeof list['currentModelId'] === 'string') {
+    return { configId: null, offered: new Set(idsIn(list['availableModels'], 'modelId')), current: list['currentModelId'] };
+  }
+  return null;
+}
+
+const notThatModel = (message: string): SetupError => new SetupError({ type: 'error', code: 'UNKNOWN', message, retryable: false });
+const NO_MODEL_CHOICE = 'This agent does not let Majarra pick the model. Choose its default.';
+
 /** Wait for `p`, or for the signal; `aborted` if the signal fired first. */
 function raceAbort<T>(p: Promise<T>, signal: AbortSignal): Promise<{ aborted: true } | { aborted: false; value: T }> {
   if (signal.aborted) return Promise.resolve({ aborted: true });
@@ -274,6 +317,8 @@ class SetupError extends Error {
  * - `session/request_permission` → approval_request, judged by the orchestrator's PolicyEngine
  *   with the bot's approval level; approve = `allow_once`, never a standing grant.
  * - `fs/*` (only when `fs` handlers are given) → tool_call + approval_request, then the handler.
+ * - The turn's model is set before its prompt, the way the agent offers it; an agent that offers
+ *   no choice, or another model than the terms allow, ends the turn with an error instead.
  * - Cancel = `session/cancel` (a pending permission answered `cancelled`); if the turn does not
  *   end within CANCEL_WAIT_MS the process tree is killed (every turn on it ends).
  * - A process that dies fails its running turns with ENGINE_CRASHED; the next turn starts a new one.
@@ -542,6 +587,7 @@ export class AcpEngine implements EngineAdapter {
       const cost = parseCostUsd(update);
       if (cost !== undefined) session.costUsd = cost;
     }
+    if (update['sessionUpdate'] === 'config_option_update') session.models = parseModels(update) ?? session.models;
     session.turn?.inbox.push({ kind: 'update', update });
   }
 
@@ -584,7 +630,7 @@ export class AcpEngine implements EngineAdapter {
       mcpServers: [...(this.#options.mcpServers ?? [])],
       ...(useSystemPrompt && { systemPrompt: { mode: 'append', content: [{ type: 'text', text: instructions }] } }),
     };
-    const make = (sessionId: string, fresh: boolean): Session => ({
+    const make = (sessionId: string, fresh: boolean, opened?: unknown): Session => ({
       sessionId,
       threadId,
       fingerprint,
@@ -594,6 +640,8 @@ export class AcpEngine implements EngineAdapter {
       turn: null,
       costUsd: fresh ? 0 : null,
       lastTokens: null,
+      models: parseModels(opened),
+      defaultModel: parseModels(opened)?.current ?? null,
     });
 
     const stored = stale ? undefined : this.#store.get(threadId);
@@ -603,7 +651,9 @@ export class AcpEngine implements EngineAdapter {
       const session = make(stored.sessionId, false);
       proc.sessions.set(stored.sessionId, session);
       try {
-        await proc.peer.request('session/load', { sessionId: stored.sessionId, ...common });
+        const loaded = await proc.peer.request('session/load', { sessionId: stored.sessionId, ...common });
+        session.models = parseModels(loaded) ?? session.models;
+        session.defaultModel = session.models?.current ?? null;
         this.#threads.set(threadId, session);
         return session;
       } catch (error) {
@@ -617,11 +667,37 @@ export class AcpEngine implements EngineAdapter {
     if (!sessionId) {
       throw new SetupError({ type: 'error', code: 'INVALID_OUTPUT', message: 'ACP agent returned no session id', retryable: false });
     }
-    const session = make(sessionId, true);
+    const session = make(sessionId, true, result);
     proc.sessions.set(sessionId, session);
     this.#threads.set(threadId, session);
     this.#store.set(threadId, { sessionId, fingerprint });
     return session;
+  }
+
+  /**
+   * Put the session on the turn's model, or on the one it opened on when the turn names none.
+   * Nothing is prompted on another model than the one asked for, or on one the terms leave out.
+   */
+  async #chooseModel(s: Session, wanted: string | undefined): Promise<void> {
+    const model = wanted ?? s.defaultModel;
+    if (model !== null && model !== s.models?.current) {
+      if (!s.models?.offered.has(model)) throw notThatModel(NO_MODEL_CHOICE);
+      const { configId } = s.models;
+      try {
+        const answer = await (configId === null
+          ? s.proc.peer.request('session/set_model', { sessionId: s.sessionId, modelId: model })
+          : s.proc.peer.request('session/set_config_option', { sessionId: s.sessionId, configId, value: model }));
+        s.models = parseModels(answer) ?? { ...s.models, current: model };
+      } catch (error) {
+        if (error instanceof JsonRpcError && error.code !== AUTH_REQUIRED) throw notThatModel(NO_MODEL_CHOICE);
+        throw error;
+      }
+      if (s.models.current !== model) throw notThatModel(NO_MODEL_CHOICE);
+    }
+    const current = s.models?.current;
+    if (current !== undefined && !modelAllowed(this.#options.allowedModels ?? null, current)) {
+      throw notThatModel(`This agent is set to ${current.slice(0, 200)}, which its terms do not let Majarra use. Pick another model for it.`);
+    }
   }
 
   async *#run(request: EngineRunRequest, signal: AbortSignal): AsyncGenerator<EngineEvent> {
@@ -687,6 +763,11 @@ export class AcpEngine implements EngineAdapter {
           return;
         }
         session = got.value;
+        const chosen = await raceAbort(this.#chooseModel(session, request.model), signal);
+        if (chosen.aborted) {
+          yield stamp({ type: 'result', status: 'cancelled' });
+          return;
+        }
       } catch (error) {
         yield stamp(this.#setupError(error, proc));
         return;
@@ -745,10 +826,13 @@ export class AcpEngine implements EngineAdapter {
         // Cost only when the agent reported its session total during this turn: never $0 by default.
         const costUsd =
           costReported && s.costUsd !== null && costAtStart !== null ? Math.max(0, s.costUsd - costAtStart) : undefined;
-        if (!tokens && costUsd === undefined) return null;
+        const model = s.models?.current.slice(0, MAX_MODEL);
+        // With no model asked for, the row also says which one answered.
+        if (!tokens && costUsd === undefined && (model === undefined || request.model !== undefined)) return null;
         return {
           type: 'usage',
-          // Tokens the agent did not report stay 0 on a cost-only row (the schema needs a number).
+          ...(model !== undefined && { model }),
+          // Tokens the agent did not report stay 0 (the schema needs a number).
           inputTokens: tokens?.inputTokens ?? 0,
           outputTokens: tokens?.outputTokens ?? 0,
           ...(tokens?.cacheReadTokens !== undefined && { cacheReadTokens: tokens.cacheReadTokens }),

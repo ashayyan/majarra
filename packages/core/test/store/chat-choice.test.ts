@@ -25,6 +25,18 @@ const code = (f: () => unknown): string => {
 };
 
 describe('ThreadStore.setChoice', () => {
+  it("keeps the chat's own backups until they are taken away, and refuses one the terms refuse", () => {
+    const id = threads.create({ title: 't', engine: 'codex', fallbacks: [{ engine: 'claude', model: null }] }).id;
+    expect(threads.choice(id)?.fallbacks).toEqual([{ engine: 'claude', model: null }]);
+    threads.setChoice(id, { model: null, fallbacks: [{ engine: 'openai', model: 'gpt-5.5' }] });
+    threads.setChoice(id, { model: 'gpt-5-codex' });
+    expect(threads.choice(id)).toEqual({ engine: 'codex', model: 'gpt-5-codex', fallbacks: [{ engine: 'openai', model: 'gpt-5.5' }] });
+    expect(code(() => threads.setChoice(id, { model: null, fallbacks: [{ engine: 'antigravity', model: 'claude-opus' }] }))).toBe('ENGINE_MODEL_NOT_ALLOWED');
+    expect(code(() => threads.create({ title: 't', fallbacks: [{ engine: 'antigravity', model: 'claude-opus' }] }))).toBe('ENGINE_MODEL_NOT_ALLOWED');
+    threads.setChoice(id, { model: null, engine: null, fallbacks: null });
+    expect(threads.choice(id)).toEqual({});
+  });
+
   it("a bot's chat may have its own pick; a key left out stays, and null goes back to the bot's", () => {
     const id = threads.create({ title: 't', botId: bots.create({ name: 'Noor', avatar: 'sky', model: 'sonnet' }).id }).id;
     expect(threads.setChoice(id, { model: 'opus', engine: 'claude', effort: 'high' })).toMatchObject({ model: 'opus', engine: 'claude', effort: 'high' });

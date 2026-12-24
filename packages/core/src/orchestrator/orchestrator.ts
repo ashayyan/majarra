@@ -4,11 +4,11 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import {
   FALLBACK_REASONS,
+  fallbackRepeatsMain,
   parseEngineEvent,
   type AllowScope,
   type PrivateDataKind,
   type BotFallback,
-  type ChatMode,
   type TeamEffort,
   type EngineErrorCode,
   type EngineEvent,
@@ -16,6 +16,7 @@ import {
   type FallbackReason,
   type PendingApproval,
   type PolicyLevel,
+  type ReplyWhy,
   type RunEventPayload,
   type RunFallback,
   type RunStop,
@@ -44,7 +45,7 @@ import { RoomConversation, buildRoomCatchUp, roomMemberInstructions, unseenTurns
 import type { ThreadBotConfig } from '../store/bots.js';
 import { QueueError, type QueuedMessages } from '../store/queued-messages.js';
 import type { RoomMemberConfig, RoomRouting } from '../store/rooms.js';
-import { ThreadNotFoundError, type ThreadStore } from '../store/threads.js';
+import { ThreadNotFoundError, type ThreadChoice, type ThreadStore } from '../store/threads.js';
 import { ChatFamily } from '../team/family.js';
 
 /**
@@ -163,7 +164,7 @@ export interface OrchestratorOptions {
    * the bot's level, the model over the bot's model. Room threads have none. Asked like
    * threadConfigFor: the model once per thread, the mode at every run start, uncached.
    */
-  threadChoiceFor?: (threadId: string) => { readonly mode?: ChatMode; readonly model?: string; readonly engine?: string; readonly effort?: TeamEffort } | undefined;
+  threadChoiceFor?: (threadId: string) => ThreadChoice | undefined;
   /**
    * Small-model jobs off the critical path (P1.5-B6). Told when each reply starts and ends, so
    * jobs wait while one is in flight, and of each run that ended with `result: completed`.
@@ -309,7 +310,7 @@ interface ThreadRunConfig {
   readonly lightModel?: string;
   /** True when the person picked this chat's model: the router keeps it. */
   readonly pinned?: boolean;
-  /** P3-B12: when the bot's plan is known to be out of room, a backup with room takes the turn at once. */
+  /** P3-B12: when the plan is known to be out of room, a backup with room takes the turn at once. */
   readonly skipFullPlan?: true;
   /** P3-B12: set on a run's own config when a backup took the turn before it started, and why. */
   readonly planSkip?: RunFallback;
@@ -868,11 +869,17 @@ export class Orchestrator {
     else chain.signal.addEventListener('abort', onChainAbort, { once: true });
     const runId = this.#newId();
     const startedAt = this.#monotonicNow();
+    const why: ReplyWhy | null =
+      config.planSkip !== undefined
+        ? { code: 'plan_full', detail: config.planSkip.from ?? '' }
+        : route.light === 'short'
+          ? { code: 'short_message', detail: config.runModel ?? '' }
+          : null;
     this.#db
       .prepare(
-        "INSERT INTO run (id, thread_id, bot_id, engine, model, effort, status, started_at, account_id) VALUES (?, ?, ?, ?, ?, ?, 'running', ?, ?)",
+        "INSERT INTO run (id, thread_id, bot_id, engine, model, effort, status, started_at, account_id, why_json) VALUES (?, ?, ?, ?, ?, ?, 'running', ?, ?, ?)",
       )
-      .run(runId, threadId, config.botId, this.#engineIdOf(config), config.runModel, config.effort ?? null, this.#stamp(), pick?.accountId ?? null);
+      .run(runId, threadId, config.botId, this.#engineIdOf(config), config.runModel, config.effort ?? null, this.#stamp(), pick?.accountId ?? null, why === null ? null : JSON.stringify(why));
     try {
       this.#onRunStarted?.({ threadId, runId, botId: config.botId });
     } catch {
@@ -1357,7 +1364,7 @@ export class Orchestrator {
     if (cached) return cached;
     const bot = this.#threadConfigFor?.(threadId);
     const instructions = withVisualsNote(bot?.instructions ?? this.#instructionsFor?.(threadId), this.#instructionsNote);
-    let choice: { readonly model?: string; readonly engine?: string; readonly effort?: TeamEffort } | undefined;
+    let choice: ReturnType<NonNullable<OrchestratorOptions['threadChoiceFor']>>;
     try {
       choice = this.#threadChoiceFor?.(threadId);
     } catch {
@@ -1365,11 +1372,15 @@ export class Orchestrator {
     }
     const chosenModel = choice?.model;
     // Model teams: a role's chat may run on another engine than its bot. The bot's backups and
-    // light model belong to the bot's own engine, so such a chat keeps neither; its access is the
-    // bot's (same bot id, so the same level and tools).
+    // light model belong to the bot's own engine, so such a chat keeps neither, only backups of its
+    // own; its access is the bot's (same bot id, so the same level and tools).
     const ownEngine = choice?.engine !== undefined && choice.engine !== bot?.engine ? choice.engine : undefined;
     const model = chosenModel ?? (ownEngine === undefined ? bot?.model : undefined);
     const engineId = ownEngine ?? bot?.engine;
+    const pinned = chosenModel !== undefined || ownEngine !== undefined;
+    // The chat's own engine and model may have changed since: they are no backup for themselves.
+    const main = { engine: engineId ?? this.#engine.id, model: model ?? null };
+    const backups = choice?.fallbacks?.filter((f) => !fallbackRepeatsMain(main, [f]));
     const config: ThreadRunConfig = {
       threadId,
       engineThreadId: threadId,
@@ -1378,10 +1389,10 @@ export class Orchestrator {
       ...(model !== undefined && { model }),
       runModel: model ?? this.#model,
       ...(engineId !== undefined && { engine: engineId }),
-      ...(ownEngine === undefined && usableFallbacks(bot?.fallbacks)),
+      ...usableFallbacks(backups ?? (ownEngine === undefined ? bot?.fallbacks : undefined)),
       ...(ownEngine === undefined && usableLightModel(bot?.engine, bot?.lightModel)),
-      ...(bot?.skipFullPlan === true && ownEngine === undefined && { skipFullPlan: true as const }),
-      ...((chosenModel !== undefined || ownEngine !== undefined) && { pinned: true }),
+      ...((backups !== undefined || (bot?.skipFullPlan === true && !pinned)) && { skipFullPlan: true as const }),
+      ...(pinned && { pinned: true }),
       ...(choice?.effort !== undefined && { effort: choice.effort }),
     };
     this.#configs.set(threadId, config);
@@ -1437,11 +1448,12 @@ export class Orchestrator {
    * on its first backup that has room, with the backups after it; null to run as configured. Every
    * fallback rule still holds: only the bot's own backups, in order, only those the engine policy
    * allows for this run (an unattended run never gets one that may not run unattended), never for
-   * a chat whose model the person picked, and only before the run starts.
+   * a chat whose model the person picked (unless it has backups of its own), and only before the
+   * run starts.
    */
   #spreadPlans(input: { unattended?: boolean }, config: ThreadRunConfig): ThreadRunConfig | null {
     const plans = this.#plans;
-    if (config.skipFullPlan !== true || config.pinned === true || plans === undefined || !config.fallbacks?.length) return null;
+    if (config.skipFullPlan !== true || plans === undefined || !config.fallbacks?.length) return null;
     const outOfRoom = (engine: string): { until: number | null } | null => {
       try {
         return plans.outOfRoom(engine);
@@ -1685,15 +1697,21 @@ export class Orchestrator {
       // P3-B12: a backup took the turn before it started because the bot's plan was out of room.
       ...(config.planSkip !== undefined && { fallback: config.planSkip }),
     };
+    let why: ReplyWhy | null = null;
     const onEngineSwitch = (switchedEngine: string, switchedModel: string | undefined, reason: EngineErrorCode): void => {
       // P3-B12: the engine that gave up the turn hit its plan's limit.
       if (reason === 'RATE_LIMITED') this.#planNote(ran.engine, 'limit');
+      const gaveUp = ran.engine;
       ran.engine = switchedEngine;
       ran.model = switchedModel ?? null;
       // P3-B7: the chat says which backup answered and why; a code outside the list reads as "not available".
       ran.fallback = { engine: switchedEngine, reason: (FALLBACK_REASONS as readonly string[]).includes(reason) ? (reason as FallbackReason) : 'UNKNOWN' };
+      // The first reason stands: a full plan, or the engine that gave the turn up first and its code.
+      if (config.planSkip === undefined) why ??= { code: 'backup', detail: `${gaveUp} ${reason}` };
       try {
-        this.#db.prepare('UPDATE run SET engine = ?, model = ? WHERE id = ?').run(ran.engine, ran.model, runId);
+        this.#db
+          .prepare('UPDATE run SET engine = ?, model = ?, why_json = COALESCE(?, why_json) WHERE id = ?')
+          .run(ran.engine, ran.model, why === null ? null : JSON.stringify(why), runId);
       } catch {
         // Store gone (app quit): the usage rows below still carry the engine that answered.
       }
@@ -1750,6 +1768,11 @@ export class Orchestrator {
         flush();
         switch (event.type) {
           case 'usage':
+            // Nobody asked for a model: the run names the one the engine says it used.
+            if (ran.model === null && event.model !== undefined) {
+              ran.model = event.model;
+              this.#db.prepare('UPDATE run SET model = ? WHERE id = ?').run(ran.model, runId);
+            }
             this.#db
               .prepare(
                 `INSERT INTO usage_event (id, run_id, bot_id, engine, model, source, input_tokens, output_tokens,
@@ -1761,8 +1784,7 @@ export class Orchestrator {
                 runId,
                 config.botId,
                 ran.engine,
-                // P5-B5: the model the run asked for; with none, the one the engine says it used.
-                ran.model ?? event.model ?? null,
+                ran.model,
                 event.inputTokens,
                 event.outputTokens,
                 event.cacheReadTokens ?? 0,

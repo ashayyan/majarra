@@ -2,12 +2,16 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import {
   ENGINE_ERROR_CODES,
+  botFallbacksSchema,
   engineEffort,
+  replyWhySchema,
   toolInputText,
   toolTarget,
+  type BotFallback,
   type ChatMode,
   type EngineErrorCode,
   type MessageRole,
+  type ReplyWhy,
   type TeamEffort,
   type ThreadDetail,
   type ThreadMessage,
@@ -20,7 +24,7 @@ import { checkEngineUse, type EngineUseRefusal } from '../engines/engine-policy.
 import { threadTaintedIn } from '../policy/policy-engine.js';
 import { patternRedactor, type Redactor } from '../secrets/redact.js';
 import { ChatFamily } from '../team/family.js';
-import { BotStoreError, inSavepoint } from './bots.js';
+import { BotStoreError, inSavepoint, readFallbacks } from './bots.js';
 import { eraseChat } from './chat-erase.js';
 import { RoomStoreError } from './rooms.js';
 
@@ -32,7 +36,7 @@ export class ThreadNotFoundError extends Error {
 }
 
 /**
- * A chat's own engine, model or thinking level was refused, and nothing was written.
+ * A chat's own engine, model, thinking level or backup was refused, and nothing was written.
  * CHAT_NOT_ALLOWED: a room's members, a team's roles and helpers keep what they were given. The
  * others say what the engine's terms do not allow.
  */
@@ -67,12 +71,14 @@ export interface ThreadStoreOptions {
   redactor?: Redactor;
 }
 
-/** A chat's own picks (P11-F6 mode, P8-F2 model, a model team role's engine and effort). */
+/** A chat's own picks (P11-F6 mode, P8-F2 model, a model team role's engine, effort and backups). */
 export interface ThreadChoice {
   readonly mode?: ChatMode;
   readonly model?: string;
   readonly engine?: string;
   readonly effort?: TeamEffort;
+  /** Backups in place of the bot's, in order; absent keeps the bot's. */
+  readonly fallbacks?: readonly BotFallback[];
 }
 
 export interface ThreadRow {
@@ -138,6 +144,25 @@ export interface ThreadDeleteInfo {
   readonly facts: number;
   /** The routine that writes in this chat; it starts a new one next time. */
   readonly routine: string | null;
+}
+
+/** A chat's backups as its row holds them; null with none. Throws when an engine's terms refuse one. */
+function storedFallbacks(list: readonly BotFallback[] | null | undefined): string | null {
+  for (const f of list ?? []) {
+    const refused = checkEngineUse(f.engine, { model: f.model });
+    if (refused !== null) throw new ThreadChoiceError(refused);
+  }
+  return list?.length ? JSON.stringify(botFallbacksSchema.parse(list)) : null;
+}
+
+/** Why a run's reply was not simply its chat's own model; undefined when it was. */
+function readWhy(raw: string | null): ReplyWhy | undefined {
+  if (raw === null) return undefined;
+  try {
+    return replyWhySchema.safeParse(JSON.parse(raw)).data;
+  } catch {
+    return undefined;
+  }
 }
 
 /** The stored input as the engine sent it; text that is not JSON is shown as is. */
@@ -226,18 +251,21 @@ export class ThreadStore {
     /** Model teams: a role's own engine and effort for this chat; absent keeps the bot's engine. */
     engine?: string | undefined;
     effort?: TeamEffort | undefined;
+    /** The role's backups; one its engine's terms refuse throws ThreadChoiceError. */
+    fallbacks?: readonly BotFallback[] | undefined;
   }): ThreadSummary {
     const botId = input.botId ?? null;
     const roomId = input.roomId ?? null;
     if (botId !== null && roomId !== null) throw new RoomStoreError('ROOM_INVALID');
     // A room's members keep their own levels and models; a chat's own pick is for a chat.
-    if (roomId !== null && (input.mode !== undefined || input.model !== undefined || input.engine !== undefined || input.effort !== undefined)) throw new RoomStoreError('ROOM_INVALID');
+    if (roomId !== null && (input.mode !== undefined || input.model !== undefined || input.engine !== undefined || input.effort !== undefined || input.fallbacks !== undefined)) throw new RoomStoreError('ROOM_INVALID');
     if (botId !== null && this.db.prepare('SELECT 1 FROM bot WHERE id = ? AND archived_at IS NULL').get(botId) === undefined) {
       throw new BotStoreError('BOT_NOT_FOUND');
     }
     if (roomId !== null && this.db.prepare('SELECT 1 FROM room WHERE id = ? AND archived_at IS NULL').get(roomId) === undefined) {
       throw new RoomStoreError('ROOM_NOT_FOUND');
     }
+    const fallbacks = storedFallbacks(input.fallbacks);
     const at = this.now().toISOString();
     const row: ThreadRow = {
       id: this.newId(),
@@ -252,8 +280,8 @@ export class ThreadStore {
       effort: input.effort ?? null,
     };
     this.db
-      .prepare('INSERT INTO thread (id, title, bot_id, room_id, mode, model, engine, effort, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(row.id, row.title, row.bot_id, row.room_id, row.mode, row.model, input.engine ?? null, input.effort ?? null, row.created_at, row.updated_at);
+      .prepare('INSERT INTO thread (id, title, bot_id, room_id, mode, model, engine, effort, fallbacks_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(row.id, row.title, row.bot_id, row.room_id, row.mode, row.model, input.engine ?? null, input.effort ?? null, fallbacks, row.created_at, row.updated_at);
     return toSummary(row);
   }
 
@@ -266,17 +294,19 @@ export class ThreadStore {
     return row !== undefined && row.bot_id === null && row.room_id === null;
   }
 
-  /** The chat's own mode, model, engine and effort, picked when it started; absent ones keep the bot's or the default. */
+  /** The chat's own mode, model, engine, effort and backups, picked when it started; absent ones keep the bot's or the default. */
   choice(id: string): ThreadChoice | undefined {
-    const row = this.db.prepare('SELECT mode, model, engine, effort FROM thread WHERE id = ? AND deleted_at IS NULL').get(id) as
-      | (Pick<ThreadRow, 'mode' | 'model'> & { engine: string | null; effort: TeamEffort | null })
+    const row = this.db.prepare('SELECT mode, model, engine, effort, fallbacks_json FROM thread WHERE id = ? AND deleted_at IS NULL').get(id) as
+      | (Pick<ThreadRow, 'mode' | 'model'> & { engine: string | null; effort: TeamEffort | null; fallbacks_json: string | null })
       | undefined;
     if (!row) return undefined;
+    const fallbacks = readFallbacks(row.fallbacks_json);
     return {
       ...(row.mode !== null && { mode: row.mode }),
       ...(row.model !== null && { model: row.model }),
       ...(row.engine !== null && { engine: row.engine }),
       ...(row.effort !== null && { effort: row.effort }),
+      ...(fallbacks.length > 0 && { fallbacks }),
     };
   }
 
@@ -307,17 +337,20 @@ export class ThreadStore {
   }
 
   /**
-   * A chat's own engine, model and thinking level for its next messages: the one writer of all
-   * three. An engine or level left out stays as it is; null goes back to the bot's. A level the
-   * engine does not have is not kept. Throws ThreadChoiceError; an unknown thread is null.
+   * A chat's own engine, model, thinking level and backups for its next messages: the one writer
+   * of them all. What is left out stays as it is; null goes back to the bot's. A level the engine
+   * does not have is not kept. Throws ThreadChoiceError; an unknown thread is null.
    */
-  setChoice(id: string, choice: { model: string | null; engine?: string | null; effort?: TeamEffort | null }): ThreadSummary | null {
+  setChoice(
+    id: string,
+    choice: { model: string | null; engine?: string | null; effort?: TeamEffort | null; fallbacks?: readonly BotFallback[] | null },
+  ): ThreadSummary | null {
     const row = this.db
       .prepare(
-        `SELECT t.room_id, t.engine, t.effort, b.engine AS bot_engine FROM thread t LEFT JOIN bot b ON b.id = t.bot_id
+        `SELECT t.room_id, t.engine, t.effort, t.fallbacks_json, b.engine AS bot_engine FROM thread t LEFT JOIN bot b ON b.id = t.bot_id
          WHERE t.id = ? AND t.deleted_at IS NULL`,
       )
-      .get(id) as { room_id: string | null; engine: string | null; effort: TeamEffort | null; bot_engine: string | null } | undefined;
+      .get(id) as { room_id: string | null; engine: string | null; effort: TeamEffort | null; fallbacks_json: string | null; bot_engine: string | null } | undefined;
     if (!row) return null;
     const family = new ChatFamily(this.db);
     if (row.room_id !== null || !family.isTop(id) || family.isRole(id)) throw new ThreadChoiceError('CHAT_NOT_ALLOWED');
@@ -326,9 +359,10 @@ export class ThreadStore {
     const refused = checkEngineUse(engine, { model: choice.model });
     if (refused !== null) throw new ThreadChoiceError(refused);
     const effort = choice.effort === undefined ? row.effort : choice.effort;
+    const fallbacks = choice.fallbacks === undefined ? row.fallbacks_json : storedFallbacks(choice.fallbacks);
     this.db
-      .prepare('UPDATE thread SET model = ?, engine = ?, effort = ? WHERE id = ?')
-      .run(choice.model, own, engineEffort(engine, effort) === null ? null : effort, id);
+      .prepare('UPDATE thread SET model = ?, engine = ?, effort = ?, fallbacks_json = ? WHERE id = ?')
+      .run(choice.model, own, engineEffort(engine, effort) === null ? null : effort, fallbacks, id);
     return this.summary(id);
   }
 
@@ -572,6 +606,7 @@ export class ThreadStore {
       if (r.role === 'assistant' && r.run_id) lastReply.set(r.run_id, i);
     });
     const tools = new Map<string, ToolSummary[]>();
+    const whys = new Map<string, ReplyWhy>();
     const runIds = [...lastReply.keys()];
     // Bounded by the page size; chunked to stay under SQLite's parameter limit for whole threads.
     for (let i = 0; i < runIds.length; i += 500) {
@@ -587,11 +622,19 @@ export class ThreadStore {
         list.push({ id: t.id, name: t.tool, target: toolTarget(this.redactedInput(t.input_json)), status: t.status });
         tools.set(t.run_id, list);
       }
+      for (const r of this.db
+        .prepare(`SELECT id, why_json FROM run WHERE id IN (${chunk.map(() => '?').join(', ')}) AND why_json IS NOT NULL`)
+        .all(...chunk) as unknown as { id: string; why_json: string }[]) {
+        const why = readWhy(r.why_json);
+        if (why) whys.set(r.id, why);
+      }
     }
     return rows.map((r, i) => {
       const message = toMessage(r);
-      const list = r.run_id && lastReply.get(r.run_id) === i ? tools.get(r.run_id) : undefined;
-      return list ? { ...message, tools: list } : message;
+      if (!r.run_id || lastReply.get(r.run_id) !== i) return message;
+      const list = tools.get(r.run_id);
+      const why = whys.get(r.run_id);
+      return { ...message, ...(list && { tools: list }), ...(why && { why }) };
     });
   }
 
