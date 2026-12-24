@@ -321,6 +321,10 @@ describe('UX-4 run panel: responsive', () => {
     expect(close).toHaveFocus();
     expect(within(dialog).getByRole('complementary', { name: 'Run activity' })).toBeInTheDocument();
 
+    // Something under the drawer that takes the focus (an approval that just arrived) does not keep it.
+    act(() => document.querySelector<HTMLElement>('textarea')?.focus());
+    expect(close).toHaveFocus();
+
     // Tab cycles inside the drawer: close → stop → the logbook link (P4-F1) → close.
     await user.tab();
     expect(within(dialog).getByRole('button', { name: 'Stop this run' })).toHaveFocus();

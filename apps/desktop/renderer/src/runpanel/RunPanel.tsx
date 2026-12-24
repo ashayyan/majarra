@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
 import { useT } from '../i18n';
 import type { ActivityView } from '../chat/activity';
 import type { ShellLayout } from '../shell/useShellLayout';
@@ -200,6 +200,18 @@ function RunDrawer({ snap, onStop, onOpenLogbook }: ModeProps) {
   const shown = view !== null && openFor === view.key;
   useLayoutEffect(() => {
     if (shown) closer.current?.focus();
+  }, [shown]);
+  // An approval that arrives while the drawer is open takes the focus to its card, under the drawer.
+  // The drawer is modal, so it takes it back; only a dialog opened over it may keep it.
+  useEffect(() => {
+    if (!shown) return;
+    const onFocusIn = (e: FocusEvent) => {
+      const to = e.target as HTMLElement;
+      if (to === opener.current || dialog.current?.contains(to)) return;
+      if (!to.closest('[role="dialog"], [role="alertdialog"], dialog')) closer.current?.focus();
+    };
+    document.addEventListener('focusin', onFocusIn);
+    return () => document.removeEventListener('focusin', onFocusIn);
   }, [shown]);
 
   if (!view) return null;
