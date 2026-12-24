@@ -305,7 +305,7 @@ export {
 } from './policy/approval-policy.js';
 export { classifyConnectorCall, classifyConnectorTool, connectorTool, invitesOthers, toolWords, type ConnectorKind } from './policy/connector-policy.js';
 export { EARLIER_YES_MS } from './policy/earlier-yes.js';
-export { allowScopeFor, ANY as ANY_TOOL_OR_BOT, askRuleMatches, sameScope, MemoryAllowRules, type AllowRuleStore } from './policy/always-allow.js';
+export { allowScopeFor, ANY as ANY_TOOL_OR_BOT, sameScope, MemoryAllowRules, type AllowRuleStore } from './policy/always-allow.js';
 export { ownDataTool } from './policy/own-tools.js';
 export { findPrivateData, isPublicPost, publicPostFindings } from './policy/public-check.js';
 export {
@@ -567,6 +567,7 @@ export {
   type RedactOptions,
   type Redactor,
 } from './secrets/redact.js';
+export { findPastedSecrets, type PastedSecret } from './secrets/paste-guard.js';
 export { AuditLog, type AuditListFilter, type AuditLogOptions, type AuditPage, type AuditRecord } from './audit/audit-log.js';
 export {
   SecretStore,

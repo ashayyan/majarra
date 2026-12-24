@@ -14,7 +14,8 @@ import {
   type IpcChannel,
 } from '@majarra/shared';
 import { createDefaultHandlers, type HandlerContext } from '../src/handlers.js';
-import { ChatRuleError, GodRuleError, NotImplementedError, SecretInTextError, createIpcDispatcher } from '../src/ipc-router.js';
+import { ChatRuleError, GodRuleError, NotImplementedError, createIpcDispatcher } from '../src/ipc-router.js';
+import { SecretInTextError } from '../src/paste-gate.js';
 import {
   createBoardChangedSender,
   createFilesChangedSender,

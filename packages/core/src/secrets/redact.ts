@@ -7,7 +7,7 @@
  * 1. Known values: every value held in the SecretStore, matched exactly, and in its URL-encoded,
  *    base64, base64url and JSON-escaped forms. Values shorter than KNOWN_VALUE_MIN_CHARS are
  *    skipped: masking them would shred ordinary text.
- * 2. Token shapes: provider keys (Anthropic, OpenAI, GitHub, AWS, Slack, Google), JWTs, PEM
+ * 2. Token shapes: provider keys (Anthropic, OpenAI, GitHub, AWS, Slack, Google and more), JWTs, PEM
  *    private key blocks, Authorization / Bearer headers, passwords in connection strings, and
  *    `password=` / `token:` / `--api-key …` style assignments (env, YAML, JSON and CLI forms).
  *
@@ -69,7 +69,7 @@ const NOT_A_VALUE = new Set([
   '[redacted]',
 ]);
 
-function isPlaceholder(value: string): boolean {
+export function isPlaceholder(value: string): boolean {
   const v = value.trim();
   if (v === '' || v.startsWith(MARKER_START)) return true;
   if (NOT_A_VALUE.has(v.toLowerCase())) return true;
@@ -128,44 +128,69 @@ export function isSecretKey(key: string): boolean {
 type Rule = readonly [kind: string, re: RegExp];
 
 /** Whole-match token shapes, most specific first. */
-const TOKEN_RULES: readonly Rule[] = [
+export const TOKEN_RULES: readonly Rule[] = [
   ['private-key', /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|$)/g],
   ['anthropic-key', /(?<![A-Za-z0-9_-])sk-ant-[A-Za-z0-9_-]{16,}/g],
   ['openai-key', /(?<![A-Za-z0-9_-])sk-(?:proj-|svcacct-|admin-)?(?=[A-Za-z0-9_-]*[0-9])(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{20,}/g],
   ['github-token', /(?<![A-Za-z0-9_])(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})/g],
   ['aws-access-key', /(?<![A-Za-z0-9])(?:AKIA|ASIA|AGPA|AIDA|AROA|ANPA|ANVA|AIPA)[A-Z0-9]{16}(?![A-Za-z0-9])/g],
   ['slack-token', /(?<![A-Za-z0-9])xox[abposr]-[A-Za-z0-9-]{10,}/g],
+  ['stripe-key', /(?<![A-Za-z0-9_])[sr]k_(?:live|test)_[A-Za-z0-9]{16,}/g],
+  ['groq-key', /(?<![A-Za-z0-9_])gsk_[A-Za-z0-9]{30,}/g],
+  ['xai-key', /(?<![A-Za-z0-9_-])xai-[A-Za-z0-9]{30,}/g],
+  ['gitlab-token', /(?<![A-Za-z0-9_-])glpat-[A-Za-z0-9_-]{20,}/g],
+  ['hugging-face-token', /(?<![A-Za-z0-9_])hf_[A-Za-z0-9]{30,}/g],
+  ['npm-token', /(?<![A-Za-z0-9_])npm_[A-Za-z0-9]{36}(?![A-Za-z0-9])/g],
+  ['telegram-token', /(?<![A-Za-z0-9_:-])[0-9]{8,10}:AA[A-Za-z0-9_-]{33}(?![A-Za-z0-9_-])/g],
   ['google-api-key', /(?<![A-Za-z0-9_-])AIza[0-9A-Za-z_-]{35}(?![A-Za-z0-9_-])/g],
   ['jwt', /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g],
 ];
 
+/** A Bearer token, and the password in `scheme://user:password@host`. */
+export const BEARER = /\b(bearer\s+)([A-Za-z0-9._~+/-]{16,}=*)/gi;
+export const CONNECTION = /\b([a-z][a-z0-9+.-]{1,30}:\/\/[^\s:@/"'<>‹]*:)([^\s@/"'<>‹]+)@/gi;
+
 const AUTH_SCHEMES = /^(bearer|basic|token|bot|digest|negotiate)$/i;
 
-/** A value after an assignment: "double", 'single' or bare. */
-const VALUE = String.raw`(?:"((?:[^"\\\n]|\\.)*)"|'([^'\n]*)'|([^\s"',;&|)}\]<>‹]+))`;
-const ASSIGNMENT = new RegExp(
-  String.raw`(?<![A-Za-z0-9_.‹-])(--?)?(["']?)([A-Za-z_][A-Za-z0-9_.-]*)\2([ \t]*[:=][ \t]*)` + VALUE,
-  'g',
-);
-const FLAG_VALUE = new RegExp(String.raw`(?<![A-Za-z0-9_.‹-])(--?)()([A-Za-z_][A-Za-z0-9_.-]*)([ \t]+)` + VALUE, 'g');
+/** What names a value: `KEY=`, `key: `, `"key": `, `--key=`, or a flag before a space. */
+const ASSIGNED = /(?<![A-Za-z0-9_.‹-])(?:--?)?(["']?)([A-Za-z_][A-Za-z0-9_.-]*)\1[ \t]*[:=][ \t]*/g;
+const FLAG = /(?<![A-Za-z0-9_.‹-])--?()([A-Za-z_][A-Za-z0-9_.-]*)[ \t]+/g;
+/** The value after it: "double", 'single' or bare. */
+const VALUE = /"((?:[^"\\\n]|\\.)*)"|'([^'\n]*)'|([^\s"',;&|)}\]<>‹]+)/y;
 
-function maskAssignment(
-  m: string,
-  dash: string | undefined,
-  quote: string,
-  key: string,
-  sep: string,
-  dq: string | undefined,
-  sq: string | undefined,
-  bare: string | undefined,
-): string {
-  const kind = secretKeyKind(key);
-  if (kind === null) return m;
-  const value = dq ?? sq ?? bare ?? '';
-  if (isPlaceholder(value)) return m;
-  const marker = secretMarker(kind);
-  const masked = dq !== undefined ? `"${marker}"` : sq !== undefined ? `'${marker}'` : marker;
-  return `${dash ?? ''}${quote}${key}${quote}${sep}${masked}`;
+export interface FoundValue {
+  readonly kind: string;
+  readonly start: number;
+  readonly end: number;
+}
+
+/** The values that a name says are secret, in order, and none inside another. */
+export function* namedSecrets(text: string): Generator<FoundValue> {
+  for (const heads of [ASSIGNED, FLAG]) {
+    let from = 0;
+    for (const head of text.matchAll(heads)) {
+      const kind = secretKeyKind(head[2] ?? '');
+      VALUE.lastIndex = head.index + head[0].length;
+      const found = kind !== null && head.index >= from ? VALUE.exec(text) : null;
+      if (kind === null || found === null) continue;
+      const value = found[1] ?? found[2] ?? found[3] ?? '';
+      const start = found.index + (found[3] === undefined ? 1 : 0);
+      from = found.index + found[0].length;
+      if (!isPlaceholder(value)) yield { kind, start, end: start + value.length };
+    }
+  }
+}
+
+function maskNamed(text: string): string {
+  const found = [...namedSecrets(text)].toSorted((a, b) => a.start - b.start);
+  let out = '';
+  let at = 0;
+  for (const { kind, start, end } of found) {
+    if (start < at) continue;
+    out += text.slice(at, start) + secretMarker(kind);
+    at = end;
+  }
+  return out + text.slice(at);
 }
 
 function redactPatterns(text: string): string {
@@ -181,20 +206,12 @@ function redactPatterns(text: string): string {
     },
   );
   // A Bearer token anywhere else (custom headers, fetch options).
-  out = out.replace(/\b(bearer\s+)([A-Za-z0-9._~+/-]{16,}=*)/gi, (m: string, head: string, value: string) =>
+  out = out.replace(BEARER, (m: string, head: string, value: string) =>
     isPlaceholder(value) ? m : `${head}${secretMarker('bearer-token')}`,
   );
   // scheme://user:password@host
-  out = out.replace(
-    /\b([a-z][a-z0-9+.-]{1,30}:\/\/)([^\s:@/"'<>‹]*):([^\s@/"'<>‹]+)@/gi,
-    (m: string, scheme: string, user: string, password: string) =>
-      isPlaceholder(password) ? m : `${scheme}${user}:${secretMarker('password')}@`,
-  );
-  // KEY=value, key: value, "key": "value", --key=value
-  out = out.replace(ASSIGNMENT, maskAssignment);
-  // --key value
-  out = out.replace(FLAG_VALUE, maskAssignment);
-  return out;
+  out = out.replace(CONNECTION, (m: string, head: string, password: string) => (isPlaceholder(password) ? m : `${head}${secretMarker('password')}@`));
+  return maskNamed(out);
 }
 
 /** Every form a known value may take in text, longest first. */

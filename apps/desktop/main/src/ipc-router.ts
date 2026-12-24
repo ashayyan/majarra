@@ -35,6 +35,7 @@ import {
   type ChatErrorCode,
   type PastedSecretKind,
 } from '@majarra/shared';
+import { guardRequest, SecretInTextError } from './paste-gate.js';
 
 export type IpcHandlers = {
   [C in IpcChannel]: (payload: IpcRequest<C>) => Promise<IpcResponseData<C>>;
@@ -440,14 +441,6 @@ const CHAT_RULE_MESSAGES: Record<ChatErrorCode, string> = {
   PLAN_MODE_ON: 'Plan mode is on in this chat',
 };
 
-/** Thrown when the person's words hold something shaped like a secret. Carries the kinds, never the words. */
-export class SecretInTextError extends Error {
-  constructor(readonly secrets: readonly PastedSecretKind[]) {
-    super(SECRET_IN_TEXT);
-    this.name = 'SecretInTextError';
-  }
-}
-
 /** Thrown by stub handlers whose feature has not landed yet. */
 export class NotImplementedError extends Error {
   constructor(channel: string) {
@@ -477,6 +470,7 @@ export function createIpcDispatcher(handlers: IpcHandlers, options: DispatcherOp
 
     const handler = handlers[parsed.channel] as (p: unknown) => Promise<unknown>;
     try {
+      guardRequest(parsed.channel, parsed.payload);
       return { ok: true, data: await handler(parsed.payload) };
     } catch (error) {
       if (error instanceof NotImplementedError) {
