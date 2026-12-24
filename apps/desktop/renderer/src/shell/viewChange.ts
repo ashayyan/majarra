@@ -8,7 +8,15 @@ let pressedAt = Number.NEGATIVE_INFINITY;
 let waiting: (() => void) | null = null;
 
 if (typeof window !== 'undefined') {
-  window.addEventListener('pointerdown', () => (pressedAt = performance.now()), { capture: true, passive: true });
+  // A second press, too, is for the new view.
+  window.addEventListener(
+    'pointerdown',
+    () => {
+      waiting?.();
+      pressedAt = performance.now();
+    },
+    { capture: true, passive: true },
+  );
   // The keyboard is faster than any animation: what it opens is there at once, and a key pressed right
   // after a press of the pointer goes to the new view, never to the one before it.
   window.addEventListener(
@@ -16,6 +24,15 @@ if (typeof window !== 'undefined') {
     () => {
       pressedAt = Number.NEGATIVE_INFINITY;
       waiting?.();
+    },
+    { capture: true, passive: true },
+  );
+  // Pasted, spoken or composed words come without a key: a box of the old view that takes the focus
+  // brings the new view, and the words go to its box instead.
+  window.addEventListener(
+    'focusin',
+    (event) => {
+      if (event.target instanceof HTMLElement && event.target.matches('input, textarea, [contenteditable]')) waiting?.();
     },
     { capture: true, passive: true },
   );

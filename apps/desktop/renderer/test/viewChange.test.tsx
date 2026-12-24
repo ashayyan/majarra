@@ -9,6 +9,8 @@ import en from '../src/i18n/en.json';
 let settle: (() => void) | null = null;
 
 beforeEach(() => {
+  // A key ends what the test before pressed: its press must not animate this test's first change.
+  fireEvent.keyDown(window, { key: 'Shift' });
   settle = null;
   Object.assign(document, {
     startViewTransition: (update: () => void) => {
@@ -47,5 +49,25 @@ describe('a view that changes under the pointer', () => {
     const now = await box();
     act(() => settle?.());
     expect(now).toBeInTheDocument();
+  });
+
+  it.each([
+    ['the box of the old view takes the focus, for words that come without a key', (old: HTMLElement) => old.focus()],
+    ['the pointer is pressed again', (old: HTMLElement) => fireEvent.pointerDown(old)],
+  ])('is there once %s', async (_, reach) => {
+    render(<App bridge={createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' })} />);
+    const recent = await screen.findByRole('list', { name: en.threadsNav });
+    fireEvent.click(await within(recent).findByRole('button', { name: new RegExp(SAMPLE_THREADS[0]?.title ?? '') }));
+    const old = await box();
+    old.blur();
+    const add = screen.getByRole('button', { name: new RegExp(`^${en.chatNew}( Ctrl N)?$`) });
+    fireEvent.pointerDown(add);
+    fireEvent.click(add);
+    expect(old).toBeInTheDocument();
+
+    act(() => reach(old));
+    expect(old).not.toBeInTheDocument();
+    // Pasted or spoken words go where the focus is: the new view's box.
+    expect(await box()).toHaveFocus();
   });
 });

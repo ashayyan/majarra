@@ -3253,7 +3253,7 @@
   "composerNoMatch": "Nothing matches.",
   "composerMessage": "Message {name}",
   "composerPlain": "Write a message",
-  "composerJob": "Describe what you want done, or type @ to pick a bot",
+  "composerJob": "Write a message, or type @ to pick a bot",
   "vizChartLabel": "{type}: {title}. Use the arrow keys to read each value.",
   "vizChartUntitled": "Chart",
   "vizTypeLine": "Line chart",
