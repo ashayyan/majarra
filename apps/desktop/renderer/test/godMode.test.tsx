@@ -64,6 +64,48 @@ describe('GodModeScreen', () => {
     expect(screen.getByRole('checkbox', { name: en.godUntilJob })).toBeChecked();
   });
 
+  it('says in one sentence exactly what the choices turn on, and keeps it true as they change', async () => {
+    const { user } = renderScreen();
+    const on = screen.getByRole('button', { name: en.godOn });
+    const says = () => (document.getElementById(on.getAttribute('aria-describedby') ?? '')?.textContent ?? '').replace(/\d{1,2}:\d{2}.[AP]M/, '{time}');
+    expect(says()).toBe(`${en.godSumChatJob} ${en.godSumNoMoney}`);
+    await user.click(screen.getByRole('radio', { name: en.godScopeBot }));
+    await user.click(screen.getByRole('checkbox', { name: en.godUntilJob }));
+    const cap = screen.getByRole('spinbutton', { name: en.godCap });
+    await user.clear(cap);
+    await user.type(cap, '250');
+    expect(says()).toBe(`${en.godSumBot} ${en.godSumMoney.replace('{amount}', '$250')}`);
+  });
+
+  it('a cap it cannot keep is refused beside the field, and the button stays off', async () => {
+    const { user } = renderScreen();
+    const cap = screen.getByRole('spinbutton', { name: en.godCap });
+    await user.clear(cap);
+    await user.type(screen.getByRole('textbox'), en.godPhrase);
+    expect(cap).toBeInvalid();
+    expect(cap).toHaveAccessibleDescription(new RegExp(en.godCapBad.split('{max}')[0] ?? ''));
+    expect(screen.getByRole('button', { name: en.godOn })).toBeDisabled();
+  });
+
+  it('covers the window from the document itself, and Tab stays inside', async () => {
+    const { user } = renderScreen();
+    const dialog = screen.getByRole('dialog', { name: en.godTitle });
+    expect(dialog.parentElement).toBe(document.body);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(screen.getByRole('button', { name: en.godKeepOff })).toHaveFocus();
+    await user.tab();
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(screen.getByRole('radio', { name: en.godScopeChat })).toHaveFocus();
+  });
+
+  it('says so when it did not turn on, and stays open', async () => {
+    const { user, onClose } = renderScreen(BOT, { fail: { 'godMode.enable': 'INTERNAL' } });
+    await user.type(screen.getByRole('textbox'), `${en.godPhrase}{Enter}`);
+    expect(await screen.findByRole('alert')).toHaveTextContent(en.godFailed);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('cannot be turned on without the phrase', async () => {
     const { user, invoke } = renderScreen();
     const on = screen.getByRole('button', { name: en.godOn });

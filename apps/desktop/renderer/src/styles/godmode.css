@@ -1,144 +1,163 @@
-/* God mode (2026-12-17): the full-screen warning, calm and serious, and the red bar while it is on.
-   Motion lives in motion.css (a calm rise in; the bar's dot pulses), resting under reduced motion. */
+/* God mode: the warning over the whole window, and the bars that show while something acts on the
+   PC. Red is only on the button that turns it on and on the bar that says it is on; the words
+   carry the rest. Motion is in motion.css. */
 
 .god-screen {
   position: fixed;
   inset: 0;
   z-index: 200;
   overflow: auto;
-  background: var(--side);
+  overscroll-behavior: contain;
   color: var(--ink);
+  background: var(--bg);
 }
 
+/* What it means on the start side, the decision on the end side: both in one look. */
 .god-screen-body {
-  max-inline-size: 960px;
-  margin-inline: auto;
-  padding: var(--s-7) var(--s-6);
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-5);
+  display: grid;
+  grid-template-columns: minmax(0, 560px) minmax(0, 360px);
+  gap: clamp(var(--s-6), 7vw, 104px);
+  justify-content: center;
+  align-items: start;
+  padding-block: clamp(var(--s-6), 9vh, 88px) var(--s-7);
+  padding-inline: var(--s-6);
 }
 
 .god-title {
   margin: 0;
-  font-size: var(--t-head);
-  font-weight: 500;
-  color: var(--bad);
-}
-
-.god-title:focus {
-  outline: none;
+  font: 620 var(--t-view)/38px var(--font);
+  font-stretch: var(--wide);
+  text-wrap: balance;
 }
 
 .god-lead {
-  margin: 0;
-  max-inline-size: 60ch;
+  margin: var(--s-4) 0 0;
   color: var(--ink-2);
-  line-height: 1.6;
+  font-size: var(--t-lead);
+  line-height: 27px;
+  text-wrap: pretty;
 }
 
-.god-columns {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: var(--s-4);
+.god-facts {
+  margin-block-start: var(--s-6);
 }
 
-.god-section {
-  padding: var(--s-4);
-  border-radius: var(--r-card);
-  background: var(--raise);
-}
-
-.god-section h2 {
+.god-facts h2 {
   margin: 0 0 var(--s-2);
-  font-size: var(--t-ui);
-  font-weight: 500;
+  font: 620 var(--t-lead)/24px var(--font);
+  font-stretch: var(--wide);
 }
 
-.god-section ul {
+.god-facts ul {
   margin: 0;
-  padding-inline-start: var(--s-4);
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-  line-height: 1.5;
+  padding: 0;
+  list-style: none;
 }
 
+.god-facts li {
+  padding-block: 9px;
+  color: var(--ink-2);
+  line-height: 21px;
+  text-wrap: pretty;
+  border-block-end: 1px solid var(--line);
+}
+
+.god-facts li:last-child {
+  border-block-end: 0;
+}
+
+/* The decision stays in view while the person reads. */
 .god-form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-4);
+  position: sticky;
+  inset-block-start: var(--s-6);
+  display: grid;
+  gap: var(--s-5);
+  margin-block-start: 6px;
 }
 
 .god-field {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-2) var(--s-4);
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
   margin: 0;
   padding: 0;
   border: 0;
 }
 
-.god-field legend,
-.god-field > label > span {
-  font-size: var(--t-small);
-  font-weight: 500;
-  color: var(--ink-2);
-}
-
 .god-field legend {
-  margin-block-end: var(--s-2);
+  margin-block-end: var(--s-1);
+  padding: 0;
+  font: 560 var(--t-ui)/20px var(--font);
 }
 
-.god-field label {
-  display: inline-flex;
+.god-choice {
+  display: flex;
   align-items: center;
-  gap: var(--s-2);
+  gap: 10px;
+  min-block-size: 32px;
+  color: var(--ink-2);
+  cursor: pointer;
 }
 
-.god-money label,
-.god-phrase {
-  flex-direction: column;
-  align-items: flex-start;
-}
-
-.god-field input[type='number'],
-.god-field input[type='text'],
-.god-field select {
-  block-size: var(--control-h);
-  padding-inline: var(--s-2);
-  border: 1px solid var(--control);
-  border-radius: var(--r-row);
-  background: var(--bg);
+.god-choice:is(:hover, :has(input:checked)) {
   color: var(--ink);
 }
 
-.god-phrase input {
-  inline-size: min(100%, 360px);
+.god-until {
+  margin-block-start: var(--s-2);
 }
 
-.god-check {
-  flex-basis: 100%;
+.god-money {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 104px;
+  gap: var(--s-2);
+  margin-block-end: var(--s-1);
 }
 
-.god-hint,
-.god-note {
-  flex-basis: 100%;
+/* Exactly what the choices above turn on. */
+.god-sum {
   margin: 0;
-  font-size: var(--t-small);
-  color: var(--mute);
-}
-
-.god-failed {
-  margin: 0;
-  color: var(--bad);
+  padding-block-start: var(--s-4);
+  color: var(--ink);
+  font-size: var(--t-read);
+  line-height: 24px;
+  text-wrap: pretty;
+  border-block-start: 1px solid var(--line);
 }
 
 .god-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s-3);
+  gap: var(--s-2);
+}
+
+@media (max-width: 859.98px) {
+  .god-screen-body {
+    grid-template-columns: minmax(0, 560px);
+    gap: var(--s-6);
+    padding-block-start: var(--s-6);
+    padding-inline: 20px;
+  }
+
+  .god-title {
+    font-size: var(--t-head);
+    line-height: 28px;
+  }
+
+  .god-lead {
+    font-size: var(--t-read);
+    line-height: 24px;
+  }
+
+  .god-form {
+    position: static;
+    padding-block-start: var(--s-5);
+    border-block-start: 1px solid var(--line);
+  }
+
+  .god-choice {
+    min-block-size: 40px;
+  }
 }
 
 .god-bar {

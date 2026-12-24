@@ -9,6 +9,7 @@ import { useT, type MessageKey } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
 import { Planet } from '../planets/Planet';
 import { useReducedMotion } from '../motion/reducedMotion';
+import { keepTab } from '../states/keepTab';
 import { OnboardingSky } from './OnboardingSky';
 import { roleLine } from './roleLine';
 
@@ -32,7 +33,6 @@ export interface OnboardingProps {
 }
 
 const TOTAL = ONBOARDING_STEPS.length;
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), textarea, select, [tabindex]:not([tabindex="-1"])';
 
 const isReady = (status: ConnectStatus) => status.kind === 'detected' && status.result.state === 'ready';
 
@@ -131,19 +131,7 @@ export function Onboarding(props: OnboardingProps) {
       else ask();
       return;
     }
-    if (e.key !== 'Tab' || !root.current) return;
-    const items = [...root.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => !el.closest('[hidden]'));
-    const first = items[0];
-    const last = items[items.length - 1];
-    if (!first || !last) return;
-    const active = document.activeElement;
-    if (e.shiftKey && (active === first || active === heading.current)) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && active === last) {
-      e.preventDefault();
-      first.focus();
-    }
+    keepTab(e, root.current);
   };
 
   const progress = fillTemplate(t('onbProgress'), { n: String(index + 1), total: String(TOTAL) });
@@ -159,6 +147,7 @@ export function Onboarding(props: OnboardingProps) {
         role="dialog"
         aria-modal="true"
         aria-labelledby={ids.label}
+        tabIndex={-1}
         data-step={step}
         data-motion={still ? 'still' : 'step'}
         onKeyDown={onKeyDown}
