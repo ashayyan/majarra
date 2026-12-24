@@ -100,12 +100,6 @@
   inline-size: 100%;
 }
 
-/* The words take the room there is; the actions go under them only when there is none left. */
-.view-top > .view-head > :first-child {
-  flex: 1 1 280px;
-  min-inline-size: 0;
-}
-
 .view-back {
   max-inline-size: 100%;
   margin-inline-start: calc(-1 * var(--s-3) - 3px);

@@ -930,8 +930,9 @@ kbd {
   text-wrap: pretty;
 }
 
+/* The words take the room there is; the actions go under them only when there is none left. */
 .view-head > :first-child {
-  flex: 1 1 320px;
+  flex: 1 1 280px;
   min-inline-size: 0;
 }
 
@@ -1066,6 +1067,7 @@ kbd {
 @media (max-width: 760px) {
   .view-head {
     flex-direction: column;
+    gap: var(--s-3);
   }
 
   .view-head > :first-child {

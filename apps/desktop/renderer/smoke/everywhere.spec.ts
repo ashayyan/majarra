@@ -64,6 +64,15 @@ async function expectOpen(page: Page, place: Omit<Place, 'row'>, from: string): 
       { message: `${from}: the title is covered` },
     )
     .toBe(true);
+  // The head is as tall as its words: no hole between it and the screen.
+  if (!place.over) {
+    const hole = await box.locator('.view-head > :first-child').evaluate((el) => {
+      const words = document.createRange();
+      words.selectNodeContents(el);
+      return el.getBoundingClientRect().height - words.getBoundingClientRect().height;
+    });
+    expect(hole, `${from}: the head`).toBeLessThan(24);
+  }
   // Words and controls past the title and the way back.
   const inside = await box.evaluate((el) => ({ words: (el as HTMLElement).innerText.trim().length, tall: el.scrollHeight }));
   expect(inside.words, from).toBeGreaterThan(60);
