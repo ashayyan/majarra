@@ -69,7 +69,14 @@ export function CsvGrid({ rows, header, onHeader, onChange, label }: CsvGridProp
           <button type="button" className="btn btn-icon" aria-label={t('fileViewAddRow')} title={t('fileViewAddRow')} onClick={addRow}>
             <LineIcon name="plus" size={16} />
           </button>
-          <button type="button" className="btn btn-icon" aria-label={t('fileViewDeleteRow')} title={t('fileViewDeleteRow')} disabled={rows.length <= 1} onClick={deleteRow}>
+          <button
+            type="button"
+            className="btn btn-icon"
+            aria-label={t('fileViewDeleteRow')}
+            title={t('fileViewDeleteRow')}
+            disabled={rows.length <= 1}
+            onClick={deleteRow}
+          >
             <LineIcon name="trash" size={16} />
           </button>
         </div>
@@ -78,13 +85,26 @@ export function CsvGrid({ rows, header, onHeader, onChange, label }: CsvGridProp
           <button type="button" className="btn btn-icon" aria-label={t('fileViewAddColumn')} title={t('fileViewAddColumn')} onClick={addColumn}>
             <LineIcon name="plus" size={16} />
           </button>
-          <button type="button" className="btn btn-icon" aria-label={t('fileViewDeleteColumn')} title={t('fileViewDeleteColumn')} disabled={width <= 1} onClick={deleteColumn}>
+          <button
+            type="button"
+            className="btn btn-icon"
+            aria-label={t('fileViewDeleteColumn')}
+            title={t('fileViewDeleteColumn')}
+            disabled={width <= 1}
+            onClick={deleteColumn}
+          >
             <LineIcon name="trash" size={16} />
           </button>
           <button type="button" className="btn btn-quiet btn-small" aria-label={t('fileViewSortAsc')} title={t('fileViewSortAsc')} onClick={() => sort('asc')}>
             {t('fileViewAtoZ')}
           </button>
-          <button type="button" className="btn btn-quiet btn-small" aria-label={t('fileViewSortDesc')} title={t('fileViewSortDesc')} onClick={() => sort('desc')}>
+          <button
+            type="button"
+            className="btn btn-quiet btn-small"
+            aria-label={t('fileViewSortDesc')}
+            title={t('fileViewSortDesc')}
+            onClick={() => sort('desc')}
+          >
             {t('fileViewZtoA')}
           </button>
         </div>
@@ -128,7 +148,9 @@ export function CsvGrid({ rows, header, onHeader, onChange, label }: CsvGridProp
         <input type="checkbox" checked={header} onChange={(e) => onHeader(e.target.checked)} />
         {t('fileViewHeaderRow')}
       </label>
-      {rows.length > GRID_ROWS_SHOWN && <p className="fv-note">{fillTemplate(t('fileViewRowsHidden'), { shown: String(GRID_ROWS_SHOWN), count: String(rows.length) })}</p>}
+      {rows.length > GRID_ROWS_SHOWN && (
+        <p className="fv-note">{fillTemplate(t('fileViewRowsHidden'), { shown: String(GRID_ROWS_SHOWN), count: String(rows.length) })}</p>
+      )}
     </div>
   );
 }

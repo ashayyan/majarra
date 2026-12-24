@@ -348,6 +348,11 @@ circle.viz-mark {
   text-align: center;
 }
 
+/* A reply's own line of text follows its column. */
+.viz-table .msg-line {
+  text-align: inherit;
+}
+
 .viz-sort {
   display: inline-flex;
   align-items: center;

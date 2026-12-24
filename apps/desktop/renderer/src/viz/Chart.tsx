@@ -71,7 +71,8 @@ export function Chart({ spec, compact = false }: { spec: ChartSpec; compact?: bo
   const slices = useMemo(() => {
     if (!pie) return [];
     const first = spec.series[0];
-    if (spec.series.length === 1 && first && first.values.length > 1) return first.values.map((v, i) => ({ name: spec.labels[i] ?? String(i + 1), value: Math.max(0, v ?? 0) }));
+    if (spec.series.length === 1 && first && first.values.length > 1)
+      return first.values.map((v, i) => ({ name: spec.labels[i] ?? String(i + 1), value: Math.max(0, v ?? 0) }));
     return spec.series.map((s) => ({ name: s.name, value: Math.max(0, s.values[0] ?? 0) }));
   }, [pie, spec]);
   const legend = pie ? slices.map((s) => s.name) : spec.series.map((s) => s.name);
@@ -226,12 +227,24 @@ export function Chart({ spec, compact = false }: { spec: ChartSpec; compact?: bo
     } else if (scatter) {
       const s = spec.series[hover.index];
       const p = s?.points[hover.point ?? 0];
-      if (s && p) tip = { at: xOfValue(p[0]) / W, title: s.name, lines: [{ name: spec.xLabel || 'x', value: fmt(p[0]), color: colorOf(hover.index) }, { name: spec.yLabel || 'y', value: fmt(p[1]), color: colorOf(hover.index) }] };
+      if (s && p)
+        tip = {
+          at: xOfValue(p[0]) / W,
+          title: s.name,
+          lines: [
+            { name: spec.xLabel || 'x', value: fmt(p[0]), color: colorOf(hover.index) },
+            { name: spec.yLabel || 'y', value: fmt(p[1]), color: colorOf(hover.index) },
+          ],
+        };
     } else {
       tip = {
         at: xOf(hover.index) / W,
         title: spec.labels[hover.index] ?? '',
-        lines: shownSeries.map(({ s, i }) => ({ name: s.name, value: s.values[hover.index] == null ? '–' : fmt(s.values[hover.index] as number), color: colorOf(i) })),
+        lines: shownSeries.map(({ s, i }) => ({
+          name: s.name,
+          value: s.values[hover.index] == null ? '–' : fmt(s.values[hover.index] as number),
+          color: colorOf(i),
+        })),
       };
     }
   }
@@ -259,127 +272,157 @@ export function Chart({ spec, compact = false }: { spec: ChartSpec; compact?: bo
         </p>
       )}
       <div className="viz-body">
-      <div
-        ref={plotRef}
-        className="viz-plot"
-        role="group"
-        tabIndex={0}
-        aria-label={description}
-        aria-describedby={zoomable && !zoom ? `${titleId}-help` : undefined}
-        onKeyDown={onKey}
-        onBlur={() => setHover((h) => (h?.keys ? null : h))}
-      >
-        <svg
-          ref={svgRef}
-          viewBox={`0 0 ${W} ${H}`}
-          className="viz-svg"
-          aria-hidden="true"
-          onPointerMove={onMove}
-          onPointerDown={onDown}
-          onPointerUp={onUp}
-          onPointerLeave={() => {
-            if (!brush) setHover((h) => (h?.keys ? h : null));
-          }}
-          data-zoomable={zoomable || undefined}
+        <div
+          ref={plotRef}
+          className="viz-plot"
+          role="group"
+          tabIndex={0}
+          aria-label={description}
+          aria-describedby={zoomable && !zoom ? `${titleId}-help` : undefined}
+          onKeyDown={onKey}
+          onBlur={() => setHover((h) => (h?.keys ? null : h))}
         >
-          {pie ? (
-            <Pie slices={slices} hidden={hidden} active={hover?.index ?? null} width={W} height={H} onHover={(i) => setHover(i === null ? null : { index: i, keys: false })} />
-          ) : (
-            <>
-              {yTicks.map((v) => (
-                <g key={`y${v}`}>
-                  <line className="viz-grid" x1={M.left} x2={M.left + pw} y1={yOf(v)} y2={yOf(v)} />
-                  <text className="viz-tick" x={M.left - 8} y={yOf(v)} textAnchor="end" dominantBaseline="middle">
-                    {fmt(v)}
-                  </text>
-                </g>
-              ))}
-              {scatter
-                ? xTicks.map((v) => (
-                    <text key={`x${v}`} className="viz-tick" x={xOfValue(v)} y={M.top + ph + 19} textAnchor={anchorAt(xOfValue(v), fmt(v))}>
+          <svg
+            ref={svgRef}
+            viewBox={`0 0 ${W} ${H}`}
+            className="viz-svg"
+            aria-hidden="true"
+            onPointerMove={onMove}
+            onPointerDown={onDown}
+            onPointerUp={onUp}
+            onPointerLeave={() => {
+              if (!brush) setHover((h) => (h?.keys ? h : null));
+            }}
+            data-zoomable={zoomable || undefined}
+          >
+            {pie ? (
+              <Pie
+                slices={slices}
+                hidden={hidden}
+                active={hover?.index ?? null}
+                width={W}
+                height={H}
+                onHover={(i) => setHover(i === null ? null : { index: i, keys: false })}
+              />
+            ) : (
+              <>
+                {yTicks.map((v) => (
+                  <g key={`y${v}`}>
+                    <line className="viz-grid" x1={M.left} x2={M.left + pw} y1={yOf(v)} y2={yOf(v)} />
+                    <text className="viz-tick" x={M.left - 8} y={yOf(v)} textAnchor="end" dominantBaseline="middle">
                       {fmt(v)}
                     </text>
-                  ))
-                : spec.labels.slice(z0, z1 + 1).map((label, k) =>
-                    k % labelStep === 0 ? (
-                      <text key={`x${k}`} className="viz-tick" x={anchorAt(xOf(z0 + k), shorten(label)) === 'end' ? W : xOf(z0 + k)} y={M.top + ph + 19} textAnchor={anchorAt(xOf(z0 + k), shorten(label))}>
-                        {shorten(label)}
+                  </g>
+                ))}
+                {scatter
+                  ? xTicks.map((v) => (
+                      <text key={`x${v}`} className="viz-tick" x={xOfValue(v)} y={M.top + ph + 19} textAnchor={anchorAt(xOfValue(v), fmt(v))}>
+                        {fmt(v)}
                       </text>
-                    ) : null,
-                  )}
-              <line className="viz-axis" x1={M.left} x2={M.left + pw} y1={yOf(Math.max(yLo, Math.min(0, yHi)))} y2={yOf(Math.max(yLo, Math.min(0, yHi)))} />
-              {spec.type === 'bar' && <Bars spec={spec} shown={shownSeries.map((x) => x.i)} z0={z0} z1={z1} band={band} left={M.left} yOf={yOf} active={hover?.index ?? null} />}
-              {(spec.type === 'line' || spec.type === 'area') && (
-                <Lines spec={spec} shown={shownSeries.map((x) => x.i)} z0={z0} z1={z1} xOf={xOf} yOf={yOf} base={yOf(Math.max(yLo, Math.min(0, yHi)))} active={hover?.index ?? null} />
-              )}
-              {scatter &&
-                shownSeries.map(({ s, i }) =>
-                  s.points.map((p, j) => (
-                    <circle
-                      key={`${i}-${j}`}
-                      cx={xOfValue(p[0])}
-                      cy={yOf(p[1])}
-                      className="viz-mark"
-                      r={hover?.index === i && hover.point === j ? 6 : 4}
-                      fill={colorOf(i)}
-                    />
-                  )),
+                    ))
+                  : spec.labels.slice(z0, z1 + 1).map((label, k) =>
+                      k % labelStep === 0 ? (
+                        <text
+                          key={`x${k}`}
+                          className="viz-tick"
+                          x={anchorAt(xOf(z0 + k), shorten(label)) === 'end' ? W : xOf(z0 + k)}
+                          y={M.top + ph + 19}
+                          textAnchor={anchorAt(xOf(z0 + k), shorten(label))}
+                        >
+                          {shorten(label)}
+                        </text>
+                      ) : null,
+                    )}
+                <line className="viz-axis" x1={M.left} x2={M.left + pw} y1={yOf(Math.max(yLo, Math.min(0, yHi)))} y2={yOf(Math.max(yLo, Math.min(0, yHi)))} />
+                {spec.type === 'bar' && (
+                  <Bars spec={spec} shown={shownSeries.map((x) => x.i)} z0={z0} z1={z1} band={band} left={M.left} yOf={yOf} active={hover?.index ?? null} />
                 )}
-              {hover && zoomLike && <line className="viz-cursor" x1={xOf(hover.index)} x2={xOf(hover.index)} y1={M.top} y2={M.top + ph} />}
-              {brush && <rect className="viz-brush" x={Math.min(brush.from, brush.to)} y={M.top} width={Math.abs(brush.to - brush.from)} height={ph} />}
-            </>
-          )}
-        </svg>
-        {tip && (
-          <div
-            className="viz-tip"
-            role={hover?.keys ? 'status' : undefined}
-            // Beside what it is about, on the side with more room; a pie's stands clear of its ring.
-            style={pie ? { insetInlineStart: 0 } : tip.at < 0.5 ? { insetInlineStart: `calc(${(tip.at * 100).toFixed(2)}% + 12px)` } : { insetInlineEnd: `calc(${((1 - tip.at) * 100).toFixed(2)}% + 12px)` }}
-          >
-            <p className="viz-tip-title" dir="auto">
-              {tip.title}
-            </p>
-            {tip.lines.map((l, k) => (
-              <p key={k} className="viz-tip-line">
-                <span className="viz-key" style={{ background: l.color }} aria-hidden="true" />
-                <strong className="viz-tip-value">{l.value}</strong> <bdi dir="auto">{l.name}</bdi>
+                {(spec.type === 'line' || spec.type === 'area') && (
+                  <Lines
+                    spec={spec}
+                    shown={shownSeries.map((x) => x.i)}
+                    z0={z0}
+                    z1={z1}
+                    xOf={xOf}
+                    yOf={yOf}
+                    base={yOf(Math.max(yLo, Math.min(0, yHi)))}
+                    active={hover?.index ?? null}
+                  />
+                )}
+                {scatter &&
+                  shownSeries.map(({ s, i }) =>
+                    s.points.map((p, j) => (
+                      <circle
+                        key={`${i}-${j}`}
+                        cx={xOfValue(p[0])}
+                        cy={yOf(p[1])}
+                        className="viz-mark"
+                        r={hover?.index === i && hover.point === j ? 6 : 4}
+                        fill={colorOf(i)}
+                      />
+                    )),
+                  )}
+                {hover && zoomLike && <line className="viz-cursor" x1={xOf(hover.index)} x2={xOf(hover.index)} y1={M.top} y2={M.top + ph} />}
+                {brush && <rect className="viz-brush" x={Math.min(brush.from, brush.to)} y={M.top} width={Math.abs(brush.to - brush.from)} height={ph} />}
+              </>
+            )}
+          </svg>
+          {tip && (
+            <div
+              className="viz-tip"
+              role={hover?.keys ? 'status' : undefined}
+              // Beside what it is about, on the side with more room; a pie's stands clear of its ring.
+              style={
+                pie
+                  ? { insetInlineStart: 0 }
+                  : tip.at < 0.5
+                    ? { insetInlineStart: `calc(${(tip.at * 100).toFixed(2)}% + 12px)` }
+                    : { insetInlineEnd: `calc(${((1 - tip.at) * 100).toFixed(2)}% + 12px)` }
+              }
+            >
+              <p className="viz-tip-title" dir="auto">
+                {tip.title}
               </p>
+              {tip.lines.map((l, k) => (
+                <p key={k} className="viz-tip-line">
+                  <span className="viz-key" style={{ background: l.color }} aria-hidden="true" />
+                  <strong className="viz-tip-value">{l.value}</strong> <bdi dir="auto">{l.name}</bdi>
+                </p>
+              ))}
+            </div>
+          )}
+        </div>
+        {!pie && spec.xLabel && (
+          <p className="viz-axis-label viz-axis-label--x" dir="auto">
+            {spec.xLabel}
+          </p>
+        )}
+        {/* One series is named by the title; more are named here, and each can be hidden. */}
+        {legend.length > 1 && (
+          <div className="viz-legend" role="group" aria-label={t('vizLegend')}>
+            {legend.map((name, i) => (
+              <button key={i} type="button" className="viz-legend-item" aria-pressed={!hidden.has(i)} onClick={() => toggle(i)}>
+                <span className="viz-swatch" style={{ background: colorOf(i) }} aria-hidden="true" />
+                <bdi dir="auto">{name}</bdi>
+                {pie && !hidden.has(i) && (
+                  <>
+                    {' '}
+                    <span className="viz-share">{fmt(((slices[i]?.value ?? 0) / pieTotal) * 100)}%</span>
+                  </>
+                )}
+              </button>
             ))}
           </div>
         )}
       </div>
-      {!pie && spec.xLabel && (
-        <p className="viz-axis-label viz-axis-label--x" dir="auto">
-          {spec.xLabel}
-        </p>
-      )}
-      {/* One series is named by the title; more are named here, and each can be hidden. */}
-      {legend.length > 1 && (
-        <div className="viz-legend" role="group" aria-label={t('vizLegend')}>
-          {legend.map((name, i) => (
-            <button key={i} type="button" className="viz-legend-item" aria-pressed={!hidden.has(i)} onClick={() => toggle(i)}>
-              <span className="viz-swatch" style={{ background: colorOf(i) }} aria-hidden="true" />
-              <bdi dir="auto">{name}</bdi>
-              {pie && !hidden.has(i) && (
-                <>
-                  {' '}
-                  <span className="viz-share">{fmt(((slices[i]?.value ?? 0) / pieTotal) * 100)}%</span>
-                </>
-              )}
-            </button>
-          ))}
-        </div>
-      )}
-      </div>
       <div className="viz-foot">
-      <details className="viz-data">
-        <summary>
-          <LineIcon name="chevron" size={14} />
-          {t('vizShowData')}
-        </summary>
-        <DataTable {...chartTable(spec, slices)} />
-      </details>
+        <details className="viz-data">
+          <summary>
+            <LineIcon name="chevron" size={14} />
+            {t('vizShowData')}
+          </summary>
+          <DataTable {...chartTable(spec, slices)} />
+        </details>
         {zoomable && !zoom && (
           <p id={`${titleId}-help`} className={compact ? 'sr-only' : 'viz-help'}>
             {t('vizZoomHint')}
@@ -405,9 +448,13 @@ const TYPE_KEYS = {
 
 /** The chart's data as table columns and rows. */
 export function chartTable(spec: ChartSpec, slices: readonly { name: string; value: number }[] = []): { columns: string[]; rows: string[][] } {
-  if (spec.type === 'pie' && slices.length > 0) return { columns: ['', spec.yLabel || spec.series[0]?.name || ''], rows: slices.map((s) => [s.name, String(s.value)]) };
+  if (spec.type === 'pie' && slices.length > 0)
+    return { columns: ['', spec.yLabel || spec.series[0]?.name || ''], rows: slices.map((s) => [s.name, String(s.value)]) };
   if (spec.type === 'scatter')
-    return { columns: ['', spec.xLabel || 'x', spec.yLabel || 'y'], rows: spec.series.flatMap((s) => s.points.map((p) => [s.name, String(p[0]), String(p[1])])) };
+    return {
+      columns: ['', spec.xLabel || 'x', spec.yLabel || 'y'],
+      rows: spec.series.flatMap((s) => s.points.map((p) => [s.name, String(p[0]), String(p[1])])),
+    };
   return {
     columns: [spec.xLabel, ...spec.series.map((s) => s.name)],
     rows: spec.labels.map((label, i) => [label, ...spec.series.map((s) => (s.values[i] == null ? '' : String(s.values[i])))]),
@@ -519,7 +566,10 @@ function Lines({
           if (area)
             fill +=
               run.map((p, k) => `${k === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join('') +
-              [...run].reverse().map((p) => `L${p.x.toFixed(1)},${(spec.stacked ? yOf(p.low) : base).toFixed(1)}`).join('') +
+              [...run]
+                .reverse()
+                .map((p) => `L${p.x.toFixed(1)},${(spec.stacked ? yOf(p.low) : base).toFixed(1)}`)
+                .join('') +
               'Z';
           run = [];
         };
@@ -590,7 +640,18 @@ function Pie({
           sweep >= Math.PI * 2 - 1e-6
             ? `M${pt(0, outer)}A${outer},${outer} 0 1 1 ${pt(Math.PI, outer)}A${outer},${outer} 0 1 1 ${pt(0, outer)}M${pt(0, inner)}A${inner},${inner} 0 1 0 ${pt(Math.PI, inner)}A${inner},${inner} 0 1 0 ${pt(0, inner)}Z`
             : `M${pt(a0, outer)}A${outer},${outer} 0 ${large} 1 ${pt(a1, outer)}L${pt(a1, inner)}A${inner},${inner} 0 ${large} 0 ${pt(a0, inner)}Z`;
-        return <path key={i} className="viz-mark" d={d} fill={colorOf(i)} fillOpacity={active === null || active === i ? 1 : 0.45} fillRule="evenodd" onPointerEnter={() => onHover(i)} onPointerLeave={() => onHover(null)} />;
+        return (
+          <path
+            key={i}
+            className="viz-mark"
+            d={d}
+            fill={colorOf(i)}
+            fillOpacity={active === null || active === i ? 1 : 0.45}
+            fillRule="evenodd"
+            onPointerEnter={() => onHover(i)}
+            onPointerLeave={() => onHover(null)}
+          />
+        );
       })}
     </g>
   );

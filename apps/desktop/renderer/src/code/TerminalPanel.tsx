@@ -213,12 +213,11 @@ export function TerminalPanel({ bridge, threadId, onClose, screen = xtermScreen 
       </div>
       <p className="code-intro">{t('terminalNote')}</p>
       <div className="terminal-state">
-      <p className="terminal-status" role="status" data-tone={status.kind === 'problem' ? 'problem' : undefined}>
-        {status.kind === 'opening' && t('terminalStarting')}
-        {status.kind === 'problem' && t(PROBLEM_KEYS[status.problem])}
-        {status.kind === 'ended' &&
-          (status.exitCode === null ? t('terminalEnded') : fillTemplate(t('terminalEndedCode'), { code: String(status.exitCode) }))}
-      </p>
+        <p className="terminal-status" role="status" data-tone={status.kind === 'problem' ? 'problem' : undefined}>
+          {status.kind === 'opening' && t('terminalStarting')}
+          {status.kind === 'problem' && t(PROBLEM_KEYS[status.problem])}
+          {status.kind === 'ended' && (status.exitCode === null ? t('terminalEnded') : fillTemplate(t('terminalEndedCode'), { code: String(status.exitCode) }))}
+        </p>
         {status.kind === 'ended' && (
           <button type="button" className="btn btn-small" onClick={() => setRound((n) => n + 1)}>
             <LineIcon name="refresh" size={14} />

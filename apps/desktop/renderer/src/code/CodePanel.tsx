@@ -105,9 +105,12 @@ export function useWorktree(bridge: MajarraBridge | null, threadId: string | nul
       live = false;
     };
   }, [bridge, threadId, running]);
-  const setWorktree = useCallback((worktree: Worktree | null) => {
-    if (threadId) setHeld({ threadId, worktree });
-  }, [threadId]);
+  const setWorktree = useCallback(
+    (worktree: Worktree | null) => {
+      if (threadId) setHeld({ threadId, worktree });
+    },
+    [threadId],
+  );
   return { worktree: held !== null && held.threadId === threadId ? held.worktree : null, setWorktree };
 }
 
@@ -138,8 +141,7 @@ export function CodePanel({ bridge, threadId, worktree, onWorktree, onClose, onO
     if (confirming !== null) rootRef.current?.querySelector<HTMLElement>('[data-confirm]')?.focus();
   }, [confirming]);
 
-  const tell = (key: MessageKey, tone: 'ok' | 'problem', values: Record<string, string> = {}) =>
-    setNote({ text: fillTemplate(t(key), values), tone });
+  const tell = (key: MessageKey, tone: 'ok' | 'problem', values: Record<string, string> = {}) => setNote({ text: fillTemplate(t(key), values), tone });
 
   const act = async (work: () => Promise<void>) => {
     if (busy) return;
@@ -298,9 +300,7 @@ function WorktreeBody({ bridge, threadId, worktree, busy, confirming, setConfirm
             </dd>
           </div>
         </dl>
-        <p className="code-state">
-          {fillTemplate(t('codeState'), { files: String(worktree.uncommitted), commits: String(worktree.commits) })}
-        </p>
+        <p className="code-state">{fillTemplate(t('codeState'), { files: String(worktree.uncommitted), commits: String(worktree.commits) })}</p>
       </div>
 
       <div className="code-controls">
@@ -512,24 +512,32 @@ function ShareSection({ bridge, threadId, busy, act, tell, onWorktree, onNeedsCo
       {prForm && (
         <form className="code-commit" onSubmit={submitPr}>
           <div className="field-group">
-          <label htmlFor={`${id}-title`} className="field-label">
-            {t('codePrTitle')}
-          </label>
-          <input
-            id={`${id}-title`}
-            className="field code-input"
-            type="text"
-            dir="auto"
-            maxLength={256}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-          />
+            <label htmlFor={`${id}-title`} className="field-label">
+              {t('codePrTitle')}
+            </label>
+            <input
+              id={`${id}-title`}
+              className="field code-input"
+              type="text"
+              dir="auto"
+              maxLength={256}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+            />
           </div>
           <div className="field-group">
-          <label htmlFor={`${id}-body`} className="field-label">
-            {t('codePrBody')}
-          </label>
-          <textarea id={`${id}-body`} className="field code-input code-textarea" dir="auto" rows={3} maxLength={10000} value={body} onChange={(e) => setBody(e.target.value)} />
+            <label htmlFor={`${id}-body`} className="field-label">
+              {t('codePrBody')}
+            </label>
+            <textarea
+              id={`${id}-body`}
+              className="field code-input code-textarea"
+              dir="auto"
+              rows={3}
+              maxLength={10000}
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+            />
           </div>
           <div className="code-actions">
             <button type="submit" className="btn" aria-disabled={busy || title.trim() === ''}>
