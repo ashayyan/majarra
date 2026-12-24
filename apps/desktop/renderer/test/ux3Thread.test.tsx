@@ -161,14 +161,14 @@ describe('tool rows and run state line in the thread', () => {
       risk: 'high',
     });
     expect(screen.getByRole('status')).toHaveTextContent('The bot is waiting for your approval');
-    expect(within(steps).getByRole('button', { name: /Running a command/ })).toHaveTextContent(en.toolWaiting);
+    expect(within(steps).getByRole('button', { name: /Wants to run this command/ })).toHaveTextContent(en.toolWaiting);
 
     emit(bridge, { type: 'text_delta', seq: 2, text: 'Done.' });
     await nextFrame();
     expect(screen.getByRole('status')).toHaveTextContent('The bot is writing');
     emit(bridge, { type: 'result', seq: 3, status: 'completed' });
     const stored = screen.getByRole('list', { name: 'Steps the bot took' });
-    expect(within(stored).getByRole('button', { name: /Ran a command/ })).toHaveTextContent('Done');
+    expect(within(stored).getByRole('button', { name: /^A command/ })).toHaveTextContent(en.stepExpired);
     expect(screen.getByRole('status')).toHaveTextContent('Reply received');
   });
 

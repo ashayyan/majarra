@@ -13,6 +13,8 @@ export interface AppCommandInput {
   focusComposer: () => void;
   openThread: (thread: ThreadSummary) => void;
   stopAll: () => void;
+  /** Stops the open chat's own run. Left out while nothing works there. */
+  stopRun?: () => void;
   /** P2-F1: show the galaxy home. Left out without the app bridge (no bots to draw). */
   openGalaxy?: () => void;
   /** P2-F3: open the memory panel. Without it (no app bridge) the palette has no memory row. */
@@ -265,6 +267,9 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
     });
   }
 
+  if (input.stopRun) {
+    commands.push({ id: 'stop-run', group: 'actions', icon: 'stop', ...named('runPanelStop'), run: input.stopRun });
+  }
   commands.push({
     id: 'stop-all',
     group: 'actions',

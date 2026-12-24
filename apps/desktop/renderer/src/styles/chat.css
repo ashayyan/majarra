@@ -378,6 +378,16 @@
   white-space: nowrap;
 }
 
+.tool-status[data-status='waiting'] {
+  color: var(--sun);
+}
+
+.tool-status[data-status='allowed'],
+.tool-status[data-status='expired'] {
+  color: var(--mute);
+  font-weight: 400;
+}
+
 .tool-status[data-status='denied'],
 .tool-status[data-status='stopped'] {
   color: var(--bad);

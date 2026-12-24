@@ -110,14 +110,47 @@ describe('chatReducer', () => {
       expect(chatReducer(ended, { type: 'adopted', runId: 'run-9', messages: stored })).toBe(ended);
     });
 
-    it('seen part way through still brings its question, and goes on from there', () => {
-      let s = feed(open(), delta(4, 'half a word', 'run-9'));
-      expect(s.run).toBeNull();
-      s = feed(s, asks(5));
+    it('seen part way through is followed from there: its words say they go on, and its question comes', () => {
+      let s = feed(open(), delta(4, ' half a word', 'run-9'), delta(5, 's', 'run-9'));
+      expect(s.run).toMatchObject({ runId: 'run-9', text: '… half a words', partial: true });
+      expect(s.activity).toMatchObject({ runId: 'run-9', outcome: null });
+      s = feed(s, asks(6));
+      expect(runPhase(s)).toEqual({ kind: 'waiting' });
+      // The rest was read by main only, so the chat is read again when it ends.
+      expect(feed(s, done(7, 'completed', 'run-9'))).toMatchObject({ run: null, missed: s.missed + 1 });
+    });
+
+    it('that asks as its first event here goes on from there', () => {
+      let s = feed(open(), asks(5));
       expect(runPhase(s)).toEqual({ kind: 'waiting' });
       s = feed(s, delta(6, 'Done.', 'run-9'));
       expect(s.approvals).toMatchObject([{ status: 'expired' }]);
       expect(s.run?.text).toBe('Done.');
+    });
+
+    it('is on screen before it says anything, from what the sidebar knows of it', () => {
+      const tool = { toolCallId: 'c7', name: 'Bash', input: { command: 'pnpm build' } };
+      const s = chatReducer(open(), { type: 'follow', runId: 'run-9', botId: null, doing: 'tool', tool, at: 500 });
+      expect(runPhase(s)).toEqual({ kind: 'tool', name: 'Bash' });
+      expect(s.activity).toMatchObject({ runId: 'run-9', startedAt: 500, steps: [{ kind: 'tool', open: true }] });
+      // The next event is taken whatever its number, and nothing is shown twice.
+      const next = feed(s, { type: 'tool_call', runId: 'run-9', seq: 12, ...tool }, delta(13, 'Built.', 'run-9'));
+      expect(next.run).toMatchObject({ text: 'Built.', tools: [{ toolCallId: 'c7', state: 'done' }] });
+      // Read again from main once it is over, and never woken by what the sidebar still says.
+      const over = feed(next, done(14, 'completed', 'run-9'));
+      expect(over).toMatchObject({ run: null, missed: s.missed + 1 });
+      expect(chatReducer(over, { type: 'follow', runId: 'run-9', botId: null, doing: 'writing', at: 500 })).toBe(over);
+      const unseen = feed(open(), done(3, 'completed', 'run-9'));
+      expect(chatReducer(unseen, { type: 'follow', runId: 'run-9', botId: null, doing: 'writing', at: 500 })).toBe(unseen);
+    });
+
+    it('that the sidebar no longer has is over here too, and the chat is read again', () => {
+      const s = chatReducer(open(), { type: 'follow', runId: 'run-9', botId: null, doing: 'thinking', at: 500 });
+      expect(chatReducer(s, { type: 'lost', runId: 'run-9' })).toMatchObject({ run: null, activity: null, missed: s.missed + 1 });
+      expect(chatReducer(s, { type: 'lost', runId: 'run-1' })).toBe(s);
+      // One of this chat's own ends with its own events.
+      const own = sending();
+      expect(chatReducer(own, { type: 'lost', runId: RUN })).toBe(own);
     });
 
     it('asks for the chat again when a run it never saw ends, or one ends before the chat was read', () => {

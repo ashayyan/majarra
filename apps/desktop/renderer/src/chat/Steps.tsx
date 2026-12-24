@@ -8,13 +8,13 @@ import { formatLatency } from './replyMeta';
 import type { ToolDetails } from './toolDetails';
 import { ToolLine, ToolRow, type ToolStatus } from './ToolRow';
 
-/** A step in words: its approval, when it has one, says more than the run does. */
+/** A step in words: the answer to its question, when it asked one, says more than the run does. */
 export function toolStatus(tool: ToolEntry, approvals: readonly ApprovalEntry[]): ToolStatus {
   if (tool.denied) return 'denied';
   const gate = approvals.find((a) => a.toolCallId === tool.toolCallId);
-  if (gate?.status === 'denied') return 'denied';
+  if (gate?.status === 'denied' || gate?.status === 'expired') return gate.status;
   if (tool.state === 'running' && (gate?.status === 'pending' || gate?.status === 'sending')) return 'waiting';
-  return tool.state;
+  return tool.state === 'done' && gate?.status === 'approved' ? 'allowed' : tool.state;
 }
 
 interface StepsProps {
@@ -60,6 +60,7 @@ export function Steps({ tools, approvals, details, ms }: StepsProps) {
   const now = tools.at(-1) as ToolEntry;
   const status = toolStatus(now, approvals);
   const under = status === 'running' || status === 'waiting';
+  const unrun = tools.filter((x) => ['denied', 'expired'].includes(toolStatus(x, approvals))).length;
   const count = String(tools.length);
   const said = ms !== undefined ? fillTemplate(t('stepsWorked'), { time: formatLatency(ms), n: count }) : fillTemplate(t('stepsCount'), { n: count });
   const toggle = () => {
@@ -70,7 +71,11 @@ export function Steps({ tools, approvals, details, ms }: StepsProps) {
     <div className="steps" data-open={open || undefined}>
       <button type="button" className="steps-head" aria-expanded={open} aria-controls={id} onClick={toggle}>
         {under && <ToolLine name={now.name} input={now.input} status={status} target={now.target} still={still} />}
-        <span className="steps-count">{said}</span>
+        <span className="steps-count">
+          {said}
+          {/* A no is not hidden in the list. */}
+          {unrun > 0 && `, ${fillTemplate(t('stepsUnrun'), { n: String(unrun) })}`}
+        </span>
         <LineIcon name="chevron" size={14} className="steps-chevron" />
       </button>
       <div id={id} className="steps-body" inert={!open}>

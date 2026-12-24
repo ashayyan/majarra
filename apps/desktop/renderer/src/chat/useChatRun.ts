@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { onThreadUpdated, readRoom, type ChatMode, type MajarraBridge } from '../bridge';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { onAuditAppended, onThreadUpdated, readRoom, type AuditEntry, type ChatMode, type MajarraBridge } from '../bridge';
 import { getThread, getToolDetail, listPendingApprovals, readRunEvent, reportPaint } from './api';
 import { chatReducer, initialChat, QUEUED_ID, type ChatAction, type ChatState, type RunEvent } from './chatState';
 import { afterNextPaint, createFrameBatch } from './frameBatch';
+import type { LiveRun } from '../shell/liveRuns';
 import { listWaiting } from './queue';
 import { createToolDetails, type ToolDetails } from './toolDetails';
 
@@ -58,8 +59,11 @@ export interface ChatRun {
   details: ToolDetails | undefined;
 }
 
-/** One chat, live: what main stored, the events of its runs, its queue and its older pages. */
-export function useChatRun(bridge: MajarraBridge | null, threadId: string | null, { room }: { room: boolean }): ChatRun {
+/**
+ * One chat, live: what main stored, the events of its runs, its queue and its older pages.
+ * `known`: what runs in this chat now, as the sidebar has it.
+ */
+export function useChatRun(bridge: MajarraBridge | null, threadId: string | null, { room, known = null }: { room: boolean; known?: LiveRun | null }): ChatRun {
   const [state, dispatch] = useReducer(chatReducer, threadId, initialChat);
   const [kept, setKept] = useState<(ChatInfo & { threadId: string }) | null>(null);
   const [title, setTitle] = useState<string | null>(null);
@@ -104,6 +108,38 @@ export function useChatRun(bridge: MajarraBridge | null, threadId: string | null
       batch.dispose();
     };
   }, [bridge]);
+
+  // Answered on the phone, in the ask bar, or not in time: main's log says so at once, the run only
+  // when its step is over. The card here goes then too.
+  const onAnswer = useEffectEvent((entry: AuditEntry) => {
+    const { runId, summary } = entry;
+    const id = state.threadId;
+    const open = state.approvals.filter((a) => a.runId === runId && a.status === 'pending');
+    if (!bridge || !id || entry.kind !== 'approval_decision' || open.length === 0) return;
+    const outcome = summary.includes(': approved by ') ? 'approved' : summary.endsWith(' by user') ? 'denied' : 'expired';
+    void listPendingApprovals(bridge, id).then((left) => {
+      if (threadRef.current !== id) return;
+      for (const a of open) if (!left.some((l) => l.approvalId === a.approvalId)) dispatch({ type: 'decided', approvalId: a.approvalId, outcome });
+    });
+  });
+  useEffect(() => (bridge ? onAuditAppended(bridge, onAnswer) : undefined), [bridge]);
+
+  // The chat was opened, or came back to, while a run works in it: its next event may be minutes away.
+  const followId = known?.threadId === chatId && known?.doing !== 'waiting' && state.run === null && state.load === 'ready' ? (known?.runId ?? null) : null;
+  const follow = useEffectEvent(() => {
+    if (!known || known.doing === 'waiting') return;
+    const { runId, botId, doing, tool, since } = known;
+    dispatch({ type: 'follow', runId, botId: room ? botId : null, doing, ...(tool && { tool }), at: performance.now() - (Date.now() - since) });
+  });
+  useEffect(() => {
+    if (followId !== null) follow();
+  }, [followId]);
+  // Its end was missed (it came just before the chat could hear it): the sidebar's word is enough.
+  const knownId = known?.runId ?? null;
+  useEffect(() => {
+    if (knownId === null) return undefined;
+    return () => dispatch({ type: 'lost', runId: knownId });
+  }, [knownId]);
 
   // A generated title for this thread (thread.updated) replaces the header at once.
   useEffect(() => {

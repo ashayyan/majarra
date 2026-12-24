@@ -151,6 +151,8 @@ interface ChatViewProps {
   onBotLimit?: ((botId: string) => void) | undefined;
   /** What runs in this chat now, as the sidebar says it: it may have begun before the chat was opened. */
   liveRun?: LiveRun | null;
+  /** Stops this chat's run and nothing else. */
+  onStop?: ((threadId: string) => void) | undefined;
 }
 
 /**
@@ -182,10 +184,11 @@ export function ChatView({
   onOpenThread,
   onBotLimit,
   liveRun = null,
+  onStop,
 }: ChatViewProps) {
   const t = useT();
   const headingId = useId();
-  const chat = useChatRun(bridge, threadId, { room: room !== undefined });
+  const chat = useChatRun(bridge, threadId, { room: room !== undefined, known: liveRun });
   const { state, dispatch, info } = chat;
   const [draft, setDraft] = useState(initialDraft ?? '');
   const [viewing, setViewing] = useState<FileViewRequest | null>(() => keptFile(threadId));
@@ -367,8 +370,15 @@ export function ChatView({
   const queueing = running && !room && state.threadId !== null;
   const canQueue = live && queueing && state.load === 'ready' && draft.trim() !== '' && attach.files.length === 0;
   const queue = useQueue({ bridge, chat, draft, setDraft, canQueue, boxRef, toEnd: logToEnd });
+  // The run a stop was asked for: its button says so until the run ends.
+  const [stopFor, setStopFor] = useState<string | null>(null);
+  const runKey = panelView?.live ? panelView.key : null;
+  const stopping = running && runKey !== null && stopFor === runKey;
   const goalEnd = useGoalEnd(plan, state.messages, state.load === 'ready' && !running);
-  const rows = logRows(state, settings.notes, goalEnd);
+  /** The approval whose Always allow could not be saved: its record says so. */
+  const [notSaved, setNotSaved] = useState<string | null>(null);
+
+  const rows = logRows(state, settings.notes, goalEnd, notSaved);
 
   /**
    * P7-B1: edit from here. The chat on screen keeps the words before the edited prompt and sends the
@@ -577,9 +587,6 @@ export function ChatView({
     },
     [bridge, dispatch],
   );
-
-  /** The approval whose Always allow could not be saved: its record says so. */
-  const [notSaved, setNotSaved] = useState<string | null>(null);
 
   const allowAlways = async (approvalId: string) => {
     if ((await decide(approvalId, 'approve', true)) === false) setNotSaved(approvalId);
@@ -899,8 +906,8 @@ export function ChatView({
         onJump={() => boxRef.current?.focus()}
       />
 
-      {/* A question docked below or the step in the reply says it better; this line is then only for a screen reader. */}
-      <div className={question || phase?.kind === 'tool' ? 'sr-only' : 'run-line'} data-phase={phase?.kind ?? state.notice ?? undefined}>
+      {/* A question docked below, the step in the reply or the reply itself says it better; this line is then only for a screen reader. */}
+      <div className={question || phase?.kind === 'tool' || (!phase && state.notice === 'done' && state.load !== 'loading') ? 'sr-only' : 'run-line'} data-phase={phase?.kind ?? state.notice ?? undefined}>
         {(phase || state.load === 'loading') && (
           <WorkMark state={phase?.kind === 'waiting' ? 'waiting' : 'working'} className="run-line-mark" />
         )}
@@ -947,13 +954,31 @@ export function ChatView({
           },
         }}
         beside={
-          queueing &&
-          !state.approvals.some((a) => a.status === 'pending') && (
-            // P7-B1: beside Queue while a bot works. Hidden while a card waits: a note can't reach the run then.
-            <button type="button" className="chip" aria-disabled={!canQueue} title={t('chatSteerHelp')} onClick={() => void queue.steer()}>
-              {t('chatSteer')}
-            </button>
-          )
+          <>
+            {queueing && !state.approvals.some((a) => a.status === 'pending') && (
+              // P7-B1: beside Queue while a bot works. Hidden while a card waits: a note can't reach the run then.
+              <button type="button" className="chip" aria-disabled={!canQueue} title={t('chatSteerHelp')} onClick={() => void queue.steer()}>
+                {t('chatSteer')}
+              </button>
+            )}
+            {onStop && running && state.threadId !== null && (
+              <button
+                type="button"
+                className="btn btn-icon chat-stop"
+                aria-label={t(stopping ? 'runPanelStopping' : 'runPanelStop')}
+                title={t(stopping ? 'runPanelStopping' : 'runPanelStop')}
+                aria-disabled={stopping}
+                onClick={() => {
+                  boxRef.current?.focus();
+                  if (stopping || state.threadId === null) return;
+                  setStopFor(runKey);
+                  onStop(state.threadId);
+                }}
+              >
+                <LineIcon name="stop" />
+              </button>
+            )}
+          </>
         }
         hint={
           room &&

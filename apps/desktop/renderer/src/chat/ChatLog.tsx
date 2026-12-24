@@ -91,18 +91,34 @@ function ReplyCards({ tools, approvals, details, clarify, onAnswer }: ReplyCards
 const waitsForPerson = (a: ApprovalEntry) => a.status === 'pending' || a.status === 'sending';
 
 /**
- * An approval that still waits is docked to the message box, not here; a settled one stays as a
- * record. Each sits right after the reply of the run that asked; the reply id is its runId. A run that
+ * Whether the reply shows the step a question was about: the step then says how it was answered, and
+ * has its command in its details. A stored step has main's own id, so it goes by the name.
+ */
+function stepShown(state: ChatState, a: ApprovalEntry): boolean {
+  const has = (tools: readonly ToolEntry[] | undefined) =>
+    tools?.some((x) => x.toolCallId === a.toolCallId || (x.storedId !== undefined && x.name === a.tool)) ?? false;
+  if (state.run?.runId === a.runId) return has(state.run.tools);
+  const reply = state.messages.find((m) => m.role === 'assistant' && m.id === a.runId);
+  if (reply) return has(reply.tools);
+  const from = state.messages.findIndex((m) => m.id === a.promptId) + 1;
+  const next = state.messages.findIndex((m, i) => i >= from && m.role === 'user' && !m.steering);
+  return from > 0 && state.messages.slice(from, next < 0 ? undefined : next).some((m) => has(m.tools));
+}
+
+/**
+ * An approval that still waits is docked to the message box, not here; a settled one is said by its
+ * step, and stays as a record of its own only when no step does, or when it has more to say
+ * (`recordOf`: its Always allow was not saved). Each sits right after the reply of the run that asked; the reply id is its runId. A run that
  * left no reply (yet) puts it right after the prompt that started it (#35 MINOR), so it never drops
  * below later turns. One flat list of rows, so a card moving from the live reply to the stored one
  * keeps its state. Plain data: only the rows in the window become elements.
  */
-export function logRows(state: ChatState, notes: readonly ChatNote[], goalEnd: GoalEnd | null = null): LogRow[] {
+export function logRows(state: ChatState, notes: readonly ChatNote[], goalEnd: GoalEnd | null = null, recordOf: string | null = null): LogRow[] {
   const shown = new Set<string>();
   const rows: LogRow[] = [];
   const replied = new Set(state.messages.filter((m) => m.role === 'assistant').map((m) => m.id));
   const streamingRun = state.run && (state.run.text || state.run.tools.length > 0) ? state.run.runId : null;
-  const approvals = state.approvals.filter((a) => !waitsForPerson(a));
+  const approvals = state.approvals.filter((a) => !waitsForPerson(a) && (a.approvalId === recordOf || !stepShown(state, a)));
   const approvalsByRun = new Map<string, ApprovalEntry[]>();
   for (const a of approvals) approvalsByRun.set(a.runId, [...(approvalsByRun.get(a.runId) ?? []), a]);
   const byPrompt = new Map<string, ApprovalEntry[]>();

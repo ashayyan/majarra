@@ -227,7 +227,7 @@ function stepStatus(step: ActivityStep, approvals: readonly ApprovalEntry[]): St
   }
   if (step.kind === 'tool') {
     const gate = approvals.find((a) => a.toolCallId === step.tool?.toolCallId);
-    if (gate?.status === 'denied') return 'denied';
+    if (gate?.status === 'denied' || gate?.status === 'expired') return gate.status;
     if (step.open) return gate && OPEN_GATE.has(gate.status) ? 'waiting' : 'running';
     return step.cut ? 'stopped' : 'done';
   }

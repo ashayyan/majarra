@@ -184,6 +184,15 @@ describe('the question at the message box', () => {
     expect(bridge.decisions).toEqual([{ approvalId: 'ap-shell', decision: 'deny' }]);
   });
 
+  it('answered on the phone, the question here goes at once, and says so', async () => {
+    const { bridge } = await waitingOnApproval();
+    // Main took the answer from elsewhere: only its log says so until the step is over.
+    await act(async () => void (await bridge.invoke('approval.decide', { approvalId: 'ap-shell', decision: 'approve' })));
+    await waitFor(() => expect(screen.queryByRole('region', CARD)).toBeNull());
+    expect(await record('approved')).toBeInTheDocument();
+    expect(screen.getByRole('status')).not.toHaveTextContent(en.runWaiting);
+  });
+
   it('a run this chat did not start still asks here, and the title says it needs you', async () => {
     const bridge = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' });
     render(<ChatView bridge={bridge} threadId={THREAD.id} />);
@@ -192,6 +201,54 @@ describe('the question at the message box', () => {
     emit(bridge, { seq: 0, ...ask });
     expect(await screen.findByRole('region', CARD)).toBeInTheDocument();
     expect(document.querySelector('.chat-head-state')).toHaveTextContent(en.botStateWaiting);
+  });
+});
+
+describe('one decision, said once', () => {
+  const steps = () => screen.getByRole('list', { name: en.toolsLabel });
+  async function asked() {
+    const bridge = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' });
+    render(<ChatView bridge={bridge} threadId={THREAD.id} />);
+    const user = userEvent.setup();
+    const box = await screen.findByRole('textbox', { name: en.chatPromptLabel });
+    await waitFor(() => expect(screen.getByRole('status')).not.toHaveTextContent(en.chatLoading));
+    await user.type(box, 'go{Enter}');
+    await waitFor(() => expect(bridge.sent).toHaveLength(1));
+    emit(bridge, { type: 'tool_call', seq: 0, toolCallId: 'tc-shell', name: 'shell', input: { command: 'dir' } });
+    emit(bridge, { type: 'approval_request', seq: 1, approvalId: 'ap-shell', toolCallId: 'tc-shell', tool: 'shell', summary: 'dir', risk: 'high' });
+    return { bridge, user };
+  }
+
+  it('while it waits, the step says what the bot wants, not that it runs', async () => {
+    await asked();
+    expect(within(steps()).getByRole('button')).toHaveTextContent(`Wants to run this command dir ${en.toolWaiting}`);
+  });
+
+  it.each([
+    ['approvalDeny', 'denied', 'A command', en.toolDenied, 'approvalDenied'],
+    ['yes', 'approved', 'Ran a command', en.stepApproved, 'approvalApproved'],
+  ] as const)('%s: the step keeps the decision and the command, with no second record', async (press, _outcome, words, status, record) => {
+    const { bridge, user } = await asked();
+    await user.click(screen.getByRole('button', press === 'yes' ? YES : { name: en.approvalDeny }));
+    await waitFor(() => expect(screen.queryByRole('region', CARD)).toBeNull());
+    emit(bridge, { type: 'text_delta', seq: 2, text: 'Well then.' });
+    emit(bridge, { type: 'result', seq: 3, status: 'completed' });
+    const step = within(steps()).getByRole('button');
+    expect(step).toHaveTextContent(`${words} dir ${status}`);
+    expect(screen.queryByRole('region', { name: recordOf('shell', record) })).toBeNull();
+    await user.click(step);
+    expect(steps()).toHaveTextContent('"command": "dir"');
+    // The end of the reply is said to a screen reader only.
+    expect(screen.getByRole('status')).toHaveTextContent(en.chatReplyDone);
+    expect(screen.getByRole('status').parentElement).toHaveClass('sr-only');
+  });
+
+  it('a question nobody answered says so on its step', async () => {
+    const { bridge } = await asked();
+    emit(bridge, { type: 'text_delta', seq: 2, text: 'Moving on.' });
+    await nextFrame();
+    expect(within(steps()).getByRole('button')).toHaveTextContent(`A command dir ${en.stepExpired}`);
+    expect(screen.queryByRole('region', { name: RECORD.expired })).toBeNull();
   });
 });
 

@@ -14,6 +14,8 @@ export interface LiveRun {
   doing: 'thinking' | 'writing' | 'tool' | 'waiting';
   /** With `tool`: the verb in front of the line. Without one the line is already the whole step in words. */
   act?: ToolAct;
+  /** With `tool`: the call itself, for a chat that is opened while it runs. */
+  tool?: { toolCallId: string; name: string; input: unknown };
   /** What a tool works on, or what is asked of the person. Bot text: shown as is. */
   line: string | null;
   /** When it was first seen, as Date.now(). */
@@ -21,7 +23,7 @@ export interface LiveRun {
   /** While it waits: when it asked. */
   asked?: number;
   /** While it waits: the step it was on, which an allow lets go ahead. */
-  held?: Pick<LiveRun, 'act' | 'line'>;
+  held?: Pick<LiveRun, 'act' | 'line' | 'tool'>;
 }
 
 export interface LiveRuns {
@@ -41,14 +43,15 @@ export type RunsAction =
   | { type: 'pending'; items: readonly { runId: string; threadId: string; botId: string | null; line: string; at: number }[] };
 
 /** What an event says the run does now; null when it says nothing about that. */
-function doingOf(event: RunEvent): Pick<LiveRun, 'doing' | 'act' | 'line'> | null {
+function doingOf(event: RunEvent): Pick<LiveRun, 'doing' | 'act' | 'line' | 'tool'> | null {
   switch (event.type) {
     case 'text_delta':
       return { doing: 'writing', line: null };
     case 'tool_call': {
       const target = toolTarget(event.input)?.replace(/^https?:\/\/(www\.)?/, '');
       const act = target === undefined ? null : toolAct(event.name);
-      return act ? { doing: 'tool', act, line: target ?? '' } : { doing: 'tool', line: toolWords(event.name, 'doing') };
+      const tool = { toolCallId: event.toolCallId, name: event.name, input: event.input };
+      return act ? { doing: 'tool', act, line: target ?? '', tool } : { doing: 'tool', line: toolWords(event.name, 'doing'), tool };
     }
     case 'approval_request':
       return { doing: 'waiting', line: event.summary };
@@ -76,7 +79,7 @@ export function runsReducer(state: LiveRuns, action: RunsAction): LiveRuns {
   const known = state.runs.get(event.runId);
   const next = doingOf(event);
   // A usage line and the like say nothing new about a run already here.
-  if (known && (next === null || (known.doing === next.doing && known.act === next.act && known.line === next.line))) return state;
+  if (known && (next === null || (known.doing === next.doing && known.act === next.act && known.line === next.line && known.tool?.toolCallId === next.tool?.toolCallId))) return state;
   const run: LiveRun = {
     runId: event.runId,
     threadId,
@@ -90,7 +93,7 @@ export function runsReducer(state: LiveRuns, action: RunsAction): LiveRuns {
 }
 
 const heldStep = (run: LiveRun): Pick<LiveRun, 'held'> => {
-  if (run.doing === 'tool') return { held: { line: run.line, ...(run.act && { act: run.act }) } };
+  if (run.doing === 'tool') return { held: { line: run.line, ...(run.act && { act: run.act }), ...(run.tool && { tool: run.tool }) } };
   return run.held ? { held: run.held } : {};
 };
 
@@ -99,7 +102,8 @@ function onAnswered(state: LiveRuns, { runId, approved, left, at }: Extract<Runs
   const run = state.runs.get(runId);
   // A question asked since is still open.
   if (run?.doing !== 'waiting' || (run.asked ?? 0) > at) return state;
-  const { asked, held, ...rest } = run;
+  const { held, ...rest } = run;
+  delete rest.asked;
   const next: LiveRun =
     left[0] !== undefined ? { ...run, line: left[0] }
     : approved && held ? { ...rest, ...held, doing: 'tool' }

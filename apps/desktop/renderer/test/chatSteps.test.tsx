@@ -17,20 +17,25 @@ const show = (tools: ToolEntry[], ms?: number, details = createToolDetails(() =>
 describe('the steps of a reply', () => {
   it('fold into one line with how many there were and how long it took', () => {
     show([tool(1), tool(2), tool(3)], 664_000);
-    expect(screen.getByRole('button', { name: 'Worked for 11 min 4 s, 3 steps' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: 'Worked for 11 min 4 s, 3 actions' })).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByText('src/1.ts')).toBeNull();
   });
 
   it('say only how many when nobody measured the time', () => {
     show([tool(1), tool(2)]);
-    expect(screen.getByRole('button', { name: '2 steps' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '2 actions' })).toBeInTheDocument();
+  });
+
+  it('say on the folded line that some were not run', () => {
+    show([tool(1, { denied: true }), tool(2)]);
+    expect(screen.getByRole('button', { name: '2 actions, 1 not run' })).toBeInTheDocument();
   });
 
   it('open and close from the keyboard, each step in words', async () => {
     const user = userEvent.setup();
     show([tool(1), tool(2, { name: 'Bash', input: { command: 'pnpm build' } })]);
     await user.tab();
-    const head = screen.getByRole('button', { name: '2 steps' });
+    const head = screen.getByRole('button', { name: '2 actions' });
     expect(head).toHaveFocus();
     await user.keyboard('{Enter}');
     expect(head).toHaveAttribute('aria-expanded', 'true');
@@ -48,21 +53,21 @@ describe('the steps of a reply', () => {
     show([tool(1), tool(2, { name: 'Bash', input: { command: 'pnpm build' }, state: 'running' })]);
     const head = screen.getByRole('button');
     expect(head).toHaveTextContent(/Running a command\s+pnpm build/);
-    expect(head).toHaveTextContent('2 steps');
+    expect(head).toHaveTextContent('2 actions');
   });
 
   it('one step needs no folding', () => {
     show([tool(1)]);
     expect(screen.getByRole('button', { name: /^Read a file/ })).toHaveTextContent('src/1.ts');
-    expect(screen.queryByText(/steps/)).toBeNull();
+    expect(screen.queryByText(/actions/)).toBeNull();
   });
 
   it('stay open when the log takes them off the page and brings them back', async () => {
     const { unmount, details } = show([tool(1), tool(2)]);
-    await userEvent.setup().click(screen.getByRole('button', { name: '2 steps' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: '2 actions' }));
     unmount();
     show([tool(1), tool(2)], undefined, details);
-    expect(screen.getByRole('button', { name: '2 steps' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: '2 actions' })).toHaveAttribute('aria-expanded', 'true');
   });
 });
 

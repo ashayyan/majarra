@@ -5,7 +5,7 @@ import { formatCost, formatLatency } from '../chat/replyMeta';
 import { markEstimate, planUnitsText } from '../usage/format';
 import type { ActivityView, StepStatus, StepView } from '../chat/activity';
 import type { EngineErrorCode } from '../chat/chatState';
-import { toolWords } from '../chat/toolWords';
+import { toolUnrun, toolWants, toolWords } from '../chat/toolWords';
 import { LineIcon } from '../icons/LineIcon';
 import { PlanetDot } from '../planets/PlanetDot';
 import type { Speaker } from '../rooms/RoomSky';
@@ -39,8 +39,12 @@ const WHY_COPY: Record<EngineErrorCode, MessageKey> = {
 
 type T = (key: MessageKey) => string;
 
-/** A step that has not run to its end is never said to have. */
-const UNDER_WAY: ReadonlySet<StepStatus> = new Set<StepStatus>(['active', 'running', 'waiting', 'denied', 'expired', 'stopped']);
+/** A step that has not run to its end is never said to have, nor one that waits or was refused to run. */
+function toolTitle(name: string, status: StepStatus): string {
+  if (status === 'waiting') return toolWants(name);
+  if (status === 'denied' || status === 'expired') return toolUnrun(name);
+  return toolWords(name, status === 'active' || status === 'running' || status === 'stopped' ? 'doing' : 'did');
+}
 
 /** The step in plain words: what a tool call did, or does while it runs. */
 export function stepTitle(step: StepView, t: T): string {
@@ -52,7 +56,7 @@ export function stepTitle(step: StepView, t: T): string {
     case 'approval':
       return t('stepApproval');
     case 'tool':
-      return step.tool ? toolWords(step.tool.name, UNDER_WAY.has(step.status) ? 'doing' : 'did') : '';
+      return step.tool ? toolTitle(step.tool.name, step.status) : '';
     case 'end':
       return t(STATUS_COPY[step.status]);
   }

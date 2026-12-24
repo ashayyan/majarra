@@ -3,17 +3,19 @@ import { useT, type MessageKey } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
 import { useReducedMotion } from '../motion/reducedMotion';
 import { toolInputText, toolKind, toolTarget } from './tools';
-import { toolWords } from './toolWords';
+import { toolUnrun, toolWants, toolWords } from './toolWords';
 import type { ToolDetails } from './toolDetails';
 
-/** What a tool row says about its step. waiting/denied come from the step's approval card. */
-export type ToolStatus = 'running' | 'done' | 'waiting' | 'denied' | 'stopped';
+/** What a tool row says about its step. All but running, done and stopped are the answer to its question. */
+export type ToolStatus = 'running' | 'done' | 'waiting' | 'allowed' | 'denied' | 'expired' | 'stopped';
 
 const STATUS_COPY: Record<ToolStatus, MessageKey> = {
   running: 'toolRunning',
   done: 'toolDone',
   waiting: 'toolWaiting',
+  allowed: 'stepApproved',
   denied: 'toolDenied',
+  expired: 'stepExpired',
   stopped: 'toolStopped',
 };
 
@@ -31,12 +33,11 @@ interface ToolRowProps {
   detailKey?: string | undefined;
 }
 
-/** The step in plain words, for how it stands: "Running a command", "Ran a command", "A command". */
+/** The step in plain words, for how it stands: "Wants to run this command", "Running a command", "Ran a command", "A command". */
 function stepWords(name: string, status: ToolStatus): string {
-  if (status === 'done') return toolWords(name, 'did');
-  if (status !== 'denied') return toolWords(name, 'doing');
-  const thing = toolWords(name, 'thing');
-  return thing.charAt(0).toUpperCase() + thing.slice(1);
+  if (status === 'waiting') return toolWants(name);
+  if (status === 'done' || status === 'allowed') return toolWords(name, 'did');
+  return status === 'denied' || status === 'expired' ? toolUnrun(name) : toolWords(name, 'doing');
 }
 
 /** A step on one line: what it does, to what, and how it stands when that is not simply done. */

@@ -181,6 +181,15 @@ export function toolWords(tool: string, tense: ToolTense): string {
   return fillTemplate(translate(`${PREFIX[tense]}${act}` as MessageKey), { name });
 }
 
+/** A step the bot has asked for and not been given: "Wants to run this command". */
+export const toolWants = (tool: string): string => fillTemplate(translate('toolWants'), { act: toolWords(tool, 'do') });
+
+/** A step that never ran, by its name alone: "A command". */
+export function toolUnrun(tool: string): string {
+  const thing = toolWords(tool, 'thing');
+  return thing.charAt(0).toUpperCase() + thing.slice(1);
+}
+
 /** What the step does inside an app or a tool group: "create refund". Null when its words already say it. */
 export const toolStep = (tool: string): string | null => read(tool).step || null;
 

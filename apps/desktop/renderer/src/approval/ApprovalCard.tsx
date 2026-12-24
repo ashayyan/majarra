@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { toolKnown, toolStep, toolThing, toolWords } from '../chat/toolWords';
 import { useT, type MessageKey } from '../i18n';
 import { fillTemplate } from '../galaxy/model';
@@ -126,11 +126,17 @@ const sentence = (words: string) => words.charAt(0).toUpperCase() + words.slice(
 /** Whole lines a long command shows before the rest is folded. A short window shows fewer (approval.css). */
 const LINES_SHOWN = 8;
 
+interface Fold {
+  more: number;
+  open: boolean;
+  toggle: () => void;
+}
+
 /**
  * How many lines of a command are out of sight while it is folded. 0: it all shows. Measured, since a
  * line of the box is not a line of the text; without a layout to measure nothing is folded.
  */
-function useFolded(text: string) {
+function useFolded(text: string): [RefObject<HTMLPreElement | null>, Fold] {
   const ref = useRef<HTMLPreElement>(null);
   const [more, setMore] = useState(0);
   const [open, setOpen] = useState(false);
@@ -152,22 +158,22 @@ function useFolded(text: string) {
     watch.observe(box);
     return () => watch.disconnect();
   }, [text]);
-  return { ref, more, open, toggle: () => setOpen((o) => !o) };
+  return [ref, { more, open, toggle: () => setOpen((o) => !o) }];
 }
 
-function Command({ id, text, fold }: { id: string; text: string; fold: ReturnType<typeof useFolded> }) {
+function Command({ id, text, box, fold }: { id: string; text: string; box: RefObject<HTMLPreElement | null>; fold: Fold }) {
   const t = useT();
   if (text === '') return null;
   return (
     // Focusable so a long command can be scrolled from the keyboard.
-    <pre id={id} ref={fold.ref} className="approval-command" role="region" aria-label={t('approvalCommand')} tabIndex={0} data-fold={fold.more === 0 ? undefined : fold.open ? 'open' : 'shut'}>
+    <pre id={id} ref={box} className="approval-command" role="region" aria-label={t('approvalCommand')} tabIndex={0} data-fold={fold.more === 0 ? undefined : fold.open ? 'open' : 'shut'}>
       <code>{text}</code>
     </pre>
   );
 }
 
 /** Says how much of the command is out of sight, and shows it. */
-function MoreLines({ id, fold }: { id: string; fold: ReturnType<typeof useFolded> }) {
+function MoreLines({ id, fold }: { id: string; fold: Fold }) {
   const t = useT();
   if (fold.more === 0) return null;
   return (
@@ -182,14 +188,14 @@ function MoreLines({ id, fold }: { id: string; fold: ReturnType<typeof useFolded
 export function ApprovalRecord({ tool, command, decision, notSaved = false }: { tool: string; command: string; decision: ApprovalCardDecision; notSaved?: boolean }) {
   const t = useT();
   const id = useId();
-  const fold = useFolded(command);
+  const [commandRef, fold] = useFolded(command);
   return (
     <section className="approval-card" aria-labelledby={id} data-decision={decision}>
       <p id={id} className="approval-outcome">
         <LineIcon name={OUTCOME_ICON[decision]} />
         <span>{fillTemplate(t(OUTCOME_COPY[decision]), { what: toolWords(tool, 'thing') })}</span>
       </p>
-      <Command id={`${id}-command`} text={command} fold={fold} />
+      <Command id={`${id}-command`} text={command} box={commandRef} fold={fold} />
       <MoreLines id={`${id}-command`} fold={fold} />
       {notSaved && decision === 'approved' && (
         <p className="approval-line" role="status">
@@ -235,7 +241,7 @@ export function ApprovalCard({
   const privateId = useId();
   const warned = privateData.length > 0;
   const offered = alwaysScope !== null && onAlwaysAllow !== undefined;
-  const fold = useFolded(command);
+  const [commandRef, fold] = useFolded(command);
   const step = toolStep(tool);
   const cardRef = useRef<HTMLElement>(null);
   const denyRef = useRef<HTMLButtonElement>(null);
@@ -354,7 +360,7 @@ export function ApprovalCard({
             ))}
         </p>
         {step && <p className="approval-line">{fillTemplate(t('approvalStep'), { step })}</p>}
-        <Command id={`${titleId}-command`} text={command} fold={fold} />
+        <Command id={`${titleId}-command`} text={command} box={commandRef} fold={fold} />
         {details.length > 0 && (
           <dl className="approval-meta">
             {details.map((d) => (

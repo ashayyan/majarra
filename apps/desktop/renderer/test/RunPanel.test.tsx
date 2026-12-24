@@ -75,7 +75,7 @@ describe('UX-4 run panel: timeline from the run events', () => {
     expect(live).toHaveLength(4);
     expect(live[0]).toHaveTextContent(/Thinking.*Done/);
     expect(live[1]).toHaveTextContent(/Writing the reply.*Done/);
-    expect(live[2]).toHaveTextContent(/Running a command.*dir.*Needs you/);
+    expect(live[2]).toHaveTextContent(/Wants to run this command.*dir.*Needs you/);
     expect(live[3]).toHaveTextContent(/Your approval.*dir.*Needs you/);
     // Suhail stands on the active step: the gate.
     expect(live[3]).toHaveAttribute('aria-current', 'step');

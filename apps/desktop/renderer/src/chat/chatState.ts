@@ -7,7 +7,7 @@
  */
 import type { PendingApproval } from '../bridge';
 import { tokensPerSecond } from './speed';
-import { endActivity, resumedActivity, startActivity, stepActivity, type RunActivity } from './activity';
+import { endActivity, resumedActivity, startActivity, stepActivity, type ActivityStep, type RunActivity } from './activity';
 import type { WaitingMessage } from './queue';
 
 export type EngineErrorCode =
@@ -235,8 +235,12 @@ export interface RunState {
    * when it ends they go into the thread after the reply.
    */
   notes: readonly ChatMessage[];
-  /** Started elsewhere (a routine, the ask bar, the phone) and followed from its first event; its prompt is read from main. */
+  /** Started elsewhere (a routine, the ask bar, the phone) or before this view opened; its prompt is read from main. */
   adopted?: true;
+  /** What it did before was never seen here: the chat is read again when it ends. */
+  partial?: true;
+  /** Followed in the middle of its words: the first ones here say that they go on from others. */
+  midText?: true;
 }
 
 export type Notice = 'writing' | 'done' | 'cancelled' | 'budget' | 'cap' | null;
@@ -275,6 +279,8 @@ export interface ChatState {
   waiting: readonly WaitingMessage[];
   /** Counts the runs that ended without their reply on screen: the view reads the chat again for each. */
   missed: number;
+  /** The last run that ended without ever being followed here. */
+  missedRunId: string | null;
 }
 
 /**
@@ -341,6 +347,13 @@ export type ChatAction =
     }
   /** The next room member's run never started (main skipped it): stop waiting for it. */
   | { type: 'handoffLapsed' }
+  /**
+   * The app knows of a run in this chat that this view never saw begin (it was opened, or came back
+   * to, part way through): follow it now, not from its next event. `at`: when it began, on performance.now().
+   */
+  | { type: 'follow'; runId: string; botId: string | null; doing: 'thinking' | 'writing' | 'tool'; tool?: Pick<ToolEntry, 'toolCallId' | 'name' | 'input'>; at: number }
+  /** A run followed that way is over for the app, and nothing here said so. */
+  | { type: 'lost'; runId: string }
   /** A run this view did not start is on: the chat as main has it, for the prompt that started it. */
   | { type: 'adopted'; runId: string; messages: readonly ChatMessage[] }
   | { type: 'event'; event: RunEvent; at?: number }
@@ -350,7 +363,8 @@ export type ChatAction =
    */
   | { type: 'events'; events: readonly RunEvent[]; at?: number }
   | { type: 'deciding'; approvalId: string }
-  | { type: 'decided'; approvalId: string; outcome: 'approved' | 'denied' }
+  /** The person's answer, given here or elsewhere (the phone, the ask bar); or the time for one was over. */
+  | { type: 'decided'; approvalId: string; outcome: 'approved' | 'denied' | 'expired' }
   | { type: 'decideFailed'; approvalId: string; code: string }
   /** P7-B1: main's list of waiting messages (thread.queue.*). */
   | { type: 'waiting'; waiting: readonly WaitingMessage[] }
@@ -380,6 +394,7 @@ export function initialChat(threadId: string | null): ChatState {
     chain: false,
     waiting: [],
     missed: 0,
+    missedRunId: null,
   };
 }
 
@@ -464,7 +479,8 @@ function finish(
   // P7-B1: the notes it read during the reply follow it.
   const messages = [...state.messages, ...(kept ? [reply] : []), ...run.notes];
   // The chat is still being read, and what comes may be from before this reply: read it once more.
-  if (state.load === 'loading') state = { ...state, missed: state.missed + 1 };
+  // So is a run whose beginning only main has.
+  if (state.load === 'loading' || run.partial) state = { ...state, missed: state.missed + 1 };
   const settled = passGates(approvals, end.runId);
   const textRunId = run.text ? id : state.textRunId;
   const ended = endActivity(activity, end, at);
@@ -563,12 +579,18 @@ function adoptMember(state: ChatState, run: RunState, event: RunEvent): ChatStat
 
 /** The run ended in this view already. */
 const wasHere = (state: ChatState, runId: string) =>
-  state.run === null && (state.activity?.runId === runId || state.messages.some((m) => m.id === runId));
+  state.run === null && (state.activity?.runId === runId || state.missedRunId === runId || state.messages.some((m) => m.id === runId));
+
+/** The run, joined part way through: whatever its next event is numbered, it goes on from there. */
+function joined(state: ChatState, runId: string, botId: string | null, activity: RunActivity): ChatState {
+  const promptId = state.messages.findLast((m) => m.role === 'user')?.id ?? null;
+  const run: RunState = { ...freshRun(promptId, botId, activity.startedAt, null), runId, resumed: true, adopted: true, partial: true };
+  return { ...state, run, notice: 'writing', activity: { ...activity, runId }, runError: null, runErrorKept: false, budget: null };
+}
 
 /**
- * An event while this view follows no run. One that starts a run is followed from there; a question
- * is shown whenever it comes, because the run stands still until the person answers; and a run that
- * ends unseen left its reply in main.
+ * An event while this view follows no run. The run is followed from there, its beginning or not; a
+ * question brings its card back; and a run that ends unseen left its reply in main.
  */
 function unexpected(state: ChatState, event: RunEvent, at: number | undefined): ChatState {
   if (state.threadId === null || wasHere(state, event.runId)) return state;
@@ -582,7 +604,10 @@ function unexpected(state: ChatState, event: RunEvent, at: number | undefined): 
     const activity = startActivity(event.runId, at, turnOf(event.botId ?? null, []));
     return applyEvent({ ...state, run, notice: 'writing', activity, runError: null, runErrorKept: false, budget: null }, event, at);
   }
-  return event.type === 'result' || event.type === 'error' ? { ...state, missed: state.missed + 1 } : state;
+  if (event.type === 'result' || event.type === 'error') return { ...state, missed: state.missed + 1, missedRunId: event.runId };
+  const at0 = startActivity(event.runId, at, turnOf(event.botId ?? null, []));
+  const next = joined(state, event.runId, event.botId ?? null, at0);
+  return applyEvent(event.type === 'text_delta' ? { ...next, run: { ...(next.run as RunState), midText: true } } : next, event, at);
 }
 
 /** The run now has its prompt: `promptId` starts it, and the cards it already raised sit after it. */
@@ -643,10 +668,12 @@ function applyEvent(state: ChatState, event: RunEvent, at?: number): ChatState {
         },
       ];
     }
+    const { midText, ...on } = next;
     next = {
-      ...next,
+      ...on,
+      ...(midText && e.type === 'usage' && { midText }),
       nextSeq: next.nextSeq + 1,
-      text: e.type === 'text_delta' ? next.text + e.text : next.text,
+      text: e.type !== 'text_delta' ? next.text : midText ? `… ${e.text.trimStart()}` : next.text + e.text,
       tools: stepTools(next.tools, e),
       usage: addUsage(next.usage, e),
       outputTokens: e.type === 'usage' ? next.outputTokens + e.outputTokens : next.outputTokens,
@@ -698,6 +725,7 @@ function restore(state: ChatState, pending: readonly Question[]): ChatState {
     startedAt: null,
     promptId,
     resumed: true,
+    partial: true,
     botId: last.botId ?? null,
     handoff: null,
     notes: [],
@@ -811,12 +839,30 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       if (!run || run.runId !== null || !run.handoff) return state;
       return { ...state, run: null, queue: [], notice: 'done', activity: run.handoff };
     }
+    case 'follow': {
+      const { runId, botId, doing, tool, at } = action;
+      if (state.run !== null || state.load !== 'ready' || state.threadId === null || wasHere(state, runId)) return state;
+      const next = joined(state, runId, botId, startActivity(runId, at, turnOf(botId, [])));
+      const run = next.run as RunState;
+      const activity = next.activity as RunActivity;
+      const [first] = activity.steps;
+      if (doing === 'writing') {
+        const steps = [{ ...(first as ActivityStep), id: 'reply-joined', kind: 'reply' as const }];
+        return { ...next, run: { ...run, midText: true }, activity: { ...activity, steps } };
+      }
+      if (!tool) return next;
+      const steps = [{ ...(first as ActivityStep), id: tool.toolCallId, kind: 'tool' as const, tool }];
+      return { ...next, run: { ...run, tools: [{ ...tool, state: 'running' }] }, activity: { ...activity, steps } };
+    }
+    case 'lost':
+      if (state.run?.runId !== action.runId || !state.run.partial) return state;
+      return { ...state, run: null, notice: null, activity: null, missed: state.missed + 1, missedRunId: action.runId };
     case 'events':
       return action.events.reduce((s, e) => applyEvent(s, e, action.at), state);
     case 'deciding':
       return settle(state, action.approvalId, (a) => (a.status === 'pending' ? { ...a, status: 'sending' } : a));
     case 'decided':
-      return settle(state, action.approvalId, (a) => ({ ...a, status: action.outcome }));
+      return settle(state, action.approvalId, (a) => (a.status === 'pending' || a.status === 'sending' ? { ...a, status: action.outcome } : a));
     case 'decideFailed':
       return settle(state, action.approvalId, (a) => {
         if (a.status !== 'sending') return a;
