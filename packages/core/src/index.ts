@@ -310,16 +310,20 @@ export {
   GodMode,
   GodModePhraseError,
   godFloorFor,
-  judgeGodCall,
-  spendAmount,
+  type GodCallContext,
   type GodFloor,
+  type GodHold,
   type GodJudgement,
   type GodModeAuditEntry,
   type GodModeEnableInput,
+  type GodModeEnabled,
   type GodModeEnd,
   type GodModeOptions,
-  type GodRefusal,
 } from './policy/god-mode.js';
+export { GOD_AWAY_MAX_MS } from './policy/god-restart.js';
+export { createGodMode, type GodModeDeps } from './policy/god-wiring.js';
+export { surelyReads, type KnownHints } from './policy/plan-mode.js';
+export { withPlanGate, type PlanGateOptions } from './mcp/plan-gate.js';
 export {
   judgeCommand,
   judgeFileChange,

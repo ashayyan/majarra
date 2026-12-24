@@ -8,6 +8,7 @@ import path from 'node:path';
 import { CHAT_MODES } from '@majarra/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { classifyClaudeTool, decideApproval, GodMode, type PreparedCall } from '../../src/index.js';
+import { readerHere } from '../../src/policy/god-places.js';
 import { workspaceOn } from '../api/workspace.js';
 
 const THREAD = '11111111-1111-4111-8111-111111111111';
@@ -52,9 +53,11 @@ describe.skipIf(process.platform === 'win32')('a step is judged as the same step
         expect(decideApproval(context, ours), `${level}, tainted ${String(tainted)}`).toEqual(decideApproval(context, claude));
       }
     }
-    const god = new GodMode();
+    const place = { kind: 'server', shell: 'posix', home: path.join(base, 'home'), folder, temp: [], ownApp: [] } as const;
+    const god = new GodMode({ places: { of: () => Promise.resolve({ place, reader: readerHere }), copy: () => Promise.resolve([]) } });
     god.enable({ scope: { kind: 'chat', threadId: THREAD }, minutes: 60, untilJobEnd: true, cap: 0, currency: 'USD', phrase: 'I take the risk' });
-    expect(await god.judge(THREAD, null, ours)).toEqual(await god.judge(THREAD, null, claude));
+    const run = { threadId: THREAD, botId: null, runId: 'r', engine: 'claude', unattended: false, startedAt: Date.now(), signal: new AbortController().signal };
+    expect(await god.judge({ ...run, toolCallId: 'a' }, ours)).toEqual(await god.judge({ ...run, toolCallId: 'b' }, claude));
   });
 
   it('only a read inside the folder that no floor guards runs without a word to the policy', async () => {

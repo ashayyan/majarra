@@ -261,4 +261,41 @@ describe('entries', () => {
     expect(store.answer(login.id, 'text', 'Use the second account')).toBe(true);
     expect(store.entries(S1, 10)[1]).toMatchObject({ answer: 'text', answerText: 'Use the second account' });
   });
+
+  it('says how the latest of the same call was answered', () => {
+    expect(store.parkedBefore(S1, CALL)).toBeUndefined();
+    const step = store.add(entry({ kind: 'parked', parked: 'step', text: 'Force push', fingerprint: CALL }));
+    expect(store.parkedBefore(S1, CALL)).toBeNull();
+    expect(store.parkedBefore(S1, OTHER_CALL)).toBeUndefined();
+    store.answer(step.id, 'skip');
+    expect(store.parkedBefore(S1, CALL)).toBe('skip');
+  });
+
+  it('isAllowed looks, and takeAllowed uses it up', () => {
+    const step = store.add(entry({ kind: 'parked', parked: 'step', text: 'Force push', fingerprint: CALL }));
+    store.answer(step.id, 'allow');
+    expect([store.isAllowed(S1, CALL), store.isAllowed(S1, CALL), store.takeAllowed(S1, CALL)]).toEqual([true, true, true]);
+    expect([store.isAllowed(S1, CALL), store.takeAllowed(S1, CALL)]).toEqual([false, false]);
+  });
+});
+
+describe('a purchase under way', () => {
+  beforeEach(() => store.save(session()));
+  const buy = (fingerprint: string) => store.add(entry({ kind: 'bought', text: 'Buy a domain', fingerprint }));
+
+  it('is known by its own call until it is known how it ended', () => {
+    const one = buy(CALL);
+    expect([store.isBuying(S1, CALL), store.isBuying(S1, OTHER_CALL)]).toEqual([true, false]);
+    store.bought(one.id);
+    expect(store.isBuying(S1, CALL)).toBe(false);
+    expect(store.loseSight(S1)).toEqual([]);
+  });
+
+  it('nobody can tell how it ended: said once, and still not made again', () => {
+    const [one, two] = [buy(CALL), buy(OTHER_CALL)];
+    expect(store.loseSight(S1, one.id).map((e) => e.id)).toEqual([one.id]);
+    expect(store.loseSight(S1)).toMatchObject([{ id: two.id, why: 'It is not known whether this went through.' }]);
+    expect(store.loseSight(S1)).toEqual([]);
+    expect(store.isBuying(S1, CALL)).toBe(true);
+  });
 });

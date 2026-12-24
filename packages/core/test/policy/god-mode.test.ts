@@ -1,193 +1,277 @@
 /**
  * God mode (2026-12-17): while on for a chat or a bot, and only within its window and cap, steps
- * run with no yes; every floor still refuses, and it turns itself off at the end of the window,
- * at the job's end, at the kill switch and on restart (it lives in memory only).
+ * run with no yes and no card; every floor still refuses; what it will not do by itself goes back
+ * to the bot or waits in the report. It ends at the end of the window, at the job's end, at the
+ * kill switch, and after a restart the person made.
  */
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { ApprovalCall } from '../../src/policy/approval-policy.js';
-import { GodMode, GodModePhraseError, godFloorFor, judgeGodCall, spendAmount, type GodModeAuditEntry } from '../../src/policy/god-mode.js';
+import { GodMode, GodModePhraseError, godFloorFor } from '../../src/policy/god-mode.js';
+import { GodKit, MACHINE, MINUTE, START, bash, call, pay } from './god-kit.js';
+import { JOB } from './judge-places.js';
 
-const T1 = '11111111-1111-4111-8111-111111111111';
-const T2 = '22222222-2222-4222-8222-222222222222';
-const BOT = '33333333-3333-4333-8333-333333333333';
-
-const call = (tool: string, input: unknown): ApprovalCall => ({ tool, engineRisk: 'high', input });
-
-function setup(options: { paymentReady?: boolean; botOf?: (t: string) => string | undefined } = {}) {
-  let now = 1_000_000;
-  const audit: GodModeAuditEntry[] = [];
-  const god = new GodMode({
-    now: () => now,
-    audit: (e) => audit.push(e),
-    paymentReady: () => options.paymentReady ?? true,
-    ...(options.botOf && { botOf: options.botOf }),
-  });
-  const on = (over: Partial<Parameters<GodMode['enable']>[0]> = {}) =>
-    god.enable({ scope: { kind: 'chat', threadId: T1 }, minutes: 60, untilJobEnd: true, cap: 100, currency: 'SAR', phrase: 'I take the risk', ...over });
-  return { god, audit, on, tick: (ms: number) => (now += ms) };
-}
+let kit: GodKit;
+let chat: string;
+beforeEach(() => {
+  kit = new GodKit();
+  chat = kit.chat();
+});
+const sessions = () => kit.god.state().sessions;
 
 describe('turning God mode on', () => {
-  it('is off by default: nothing is covered and no call is judged by it', () => {
-    const { god } = setup();
-    expect(god.state().sessions).toEqual([]);
-    expect(god.judge(T1, null, call('Bash', { command: 'npm test' }))).toEqual({ action: 'off' });
+  it('is off by default: nothing is covered and no call is judged by it', async () => {
+    expect(sessions()).toEqual([]);
+    expect(await kit.judge(chat, bash('npm test'))).toEqual({ action: 'off' });
   });
 
-  it('cannot be turned on without the phrase, in either language', () => {
-    const { god, on } = setup();
-    expect(() => on({ phrase: '' })).toThrow(GodModePhraseError);
-    expect(() => on({ phrase: 'yes' })).toThrow(GodModePhraseError);
-    expect(god.state().sessions).toEqual([]);
-    on({ phrase: '  i take the RISK. ' });
-    on({ phrase: 'I TAKE THE RISK' });
-    expect(god.state().sessions).toHaveLength(1);
+  it('cannot be turned on without the phrase', () => {
+    expect(() => kit.on(chat, { phrase: '' })).toThrow(GodModePhraseError);
+    expect(() => kit.on(chat, { phrase: 'yes' })).toThrow(GodModePhraseError);
+    expect(sessions()).toEqual([]);
+    kit.on(chat, { phrase: '  i take the RISK. ' });
+    kit.on(chat, { phrase: 'I TAKE THE RISK' });
+    expect(sessions()).toHaveLength(1);
   });
 
   it('records turning on and off in the audit log', () => {
-    const { god, audit, on } = setup();
-    const s = on();
-    god.stop(s.id, 'person');
-    expect(audit.map((e) => e.summary)).toEqual([expect.stringMatching(/^on: 60 min/), 'off: person']);
-    expect(audit[0]?.threadId).toBe(T1);
+    const id = kit.on(chat);
+    kit.god.stop(id, 'person');
+    expect(kit.audit.map((e) => e.summary)).toEqual([expect.stringMatching(/^on: 60 min/), 'off: person']);
+    expect(kit.audit[0]?.threadId).toBe(chat);
+    expect(kit.store.get(id)).toMatchObject({ status: 'ended', ended: 'person' });
+  });
+
+  it('says why it cannot be turned on there', () => {
+    const ask = (over: Partial<Parameters<GodMode['enable']>[0]>) =>
+      kit.god.enable({ scope: { kind: 'chat', threadId: chat }, minutes: 60, untilJobEnd: false, cap: 0, currency: 'SAR', phrase: 'I take the risk', ...over });
+    const machine = { kind: 'machine', machineId: MACHINE } as const;
+    expect(ask({ target: machine })).toBe('not_that_place');
+    kit.targets.set(chat, machine);
+    expect(ask({})).toBe('not_that_place');
+    expect(ask({ target: machine })).toBe('ok');
+    kit.start({ runsPrograms: () => false });
+    expect(ask({ target: machine })).toBe('no_programs_there');
+    kit.start({ runsPrograms: () => null });
+    expect(ask({ target: machine })).toBe('not_that_place');
+    kit.targets.delete(chat);
+    kit.start({ enginesOf: () => ['codex'] });
+    expect(ask({ minutes: 240 })).toBe('ok');
+    expect(ask({ minutes: 720 })).toBe('engine_needs_you');
+    kit.start({ enginesOf: () => ['codex', 'claude'] });
+    expect(ask({ minutes: 720 })).toBe('ok');
   });
 });
 
-describe('what it covers and when it ends', () => {
-  it('covers its own chat only (per chat), or every chat of its bot (per bot)', () => {
-    const { god, on } = setup();
-    on();
-    expect(god.judge(T1, null, call('Bash', { command: 'npm test' })).action).toBe('allow');
-    expect(god.judge(T2, null, call('Bash', { command: 'npm test' })).action).toBe('off');
-    on({ scope: { kind: 'bot', botId: BOT } });
-    expect(god.judge(T2, BOT, call('Bash', { command: 'npm test' })).action).toBe('allow');
-  });
-
-  it('ends at the end of its window', () => {
-    const { god, on, tick, audit } = setup();
-    on({ minutes: 15 });
-    tick(15 * 60_000 - 1);
-    expect(god.judge(T1, null, call('Bash', { command: 'npm test' })).action).toBe('allow');
-    tick(2);
-    expect(god.judge(T1, null, call('Bash', { command: 'npm test' })).action).toBe('off');
-    expect(god.state().sessions).toEqual([]);
-    expect(audit.at(-1)?.summary).toBe('off: window');
+describe('when it ends', () => {
+  it('ends at the end of its window: the next step does not start, with no card, and a later run asks as before', async () => {
+    kit.on(chat, { minutes: 15 });
+    kit.now += 15 * MINUTE - 1;
+    expect(await kit.says(chat, bash('npm run build'), { startedAt: START })).toBe('send_back');
+    kit.files[`${JOB}/package.json`] = JSON.stringify({ scripts: { build: 'tsc' } });
+    expect(await kit.says(chat, bash('npm run build'))).toBe('allow');
+    kit.now += 2;
+    expect(await kit.judge(chat, bash('npm run build'))).toEqual({ action: 'send_back', note: expect.stringContaining('God mode is over') });
+    expect(sessions()).toEqual([]);
+    expect(kit.audit.at(-1)?.summary).toBe('off: window');
+    expect(await kit.says(chat, bash('npm run build'), { startedAt: kit.now + 1 })).toBe('off');
   });
 
   it('ends when the job it covers ends, once that job started after it was turned on', () => {
-    const { god, on } = setup();
-    on();
-    god.jobEnded(T1);
-    expect(god.state().sessions).toHaveLength(1);
-    god.runStarted(T1);
-    god.jobEnded(T1);
-    expect(god.state().sessions).toEqual([]);
+    kit.on(chat, { untilJobEnd: true });
+    kit.god.jobEnded(chat);
+    expect(sessions()).toHaveLength(1);
+    kit.god.runStarted(chat);
+    kit.god.jobEnded(chat);
+    expect(sessions()).toEqual([]);
   });
 
   it('stays on at the job end when asked to keep the whole window', () => {
-    const { god, on } = setup();
-    on({ untilJobEnd: false });
-    god.runStarted(T1);
-    god.jobEnded(T1);
-    expect(god.state().sessions).toHaveLength(1);
+    kit.on(chat);
+    kit.god.runStarted(chat);
+    kit.god.jobEnded(chat);
+    expect(sessions()).toHaveLength(1);
   });
 
   it('the kill switch ends every session at once', () => {
-    const { god, on, audit } = setup();
-    on();
-    on({ scope: { kind: 'bot', botId: BOT } });
-    god.stop(undefined, 'kill_switch');
-    expect(god.state().sessions).toEqual([]);
-    expect(audit.filter((e) => e.summary === 'off: kill switch')).toHaveLength(2);
+    const bot = kit.bot('b');
+    kit.on(chat);
+    kit.on(chat, { scope: { kind: 'bot', botId: bot.id } });
+    kit.god.stop(undefined, 'kill_switch');
+    expect(sessions()).toEqual([]);
+    expect(kit.audit.filter((e) => e.summary === 'off: kill switch')).toHaveLength(2);
   });
 
-  it('is off after a restart: a new instance starts with nothing on', () => {
-    const { on } = setup();
-    on();
-    expect(new GodMode({}).state().sessions).toEqual([]);
+  it('after the person turned it off, the run asks as before', async () => {
+    const id = kit.on(chat);
+    kit.god.stop(id, 'person');
+    expect(await kit.says(chat, bash('ls'))).toBe('off');
   });
 
-  it('a bot is covered for PC control by its own session or a session on one of its chats', () => {
-    const { god, on } = setup({ botOf: (t) => (t === T1 ? BOT : undefined) });
-    expect(god.coversBot(BOT)).toBe(false);
-    on();
-    expect(god.coversBot(BOT)).toBe(true);
+  it('is off after a restart the person made', () => {
+    kit.on(chat);
+    kit.god.stop(undefined, 'app_closed');
+    kit.start().restart({ crashed: false, updated: false });
+    expect(sessions()).toEqual([]);
+  });
+
+  it('a chat that was deleted takes its session with it', () => {
+    kit.on(chat);
+    kit.threads.markDeleted(chat, { forgetFacts: false });
+    kit.threads.erase(chat);
+    kit.god.beat();
+    expect(sessions()).toEqual([]);
   });
 });
 
-describe('the steps it lets run with no yes', () => {
-  const { god, on } = setup();
-  on();
-  const allowed: [string, ApprovalCall][] = [
-    ['a shell command', call('Bash', { command: 'npm run build' })],
-    ['installing an app with winget', call('PowerShell', { command: 'winget install --id Spotify.Spotify -e' })],
-    ['uninstalling an app with winget', call('PowerShell', { command: 'winget uninstall Spotify.Spotify' })],
-    ['moving a file anywhere', call('PowerShell', { command: 'Move-Item C:\\Users\\a\\Downloads\\x.pdf C:\\Users\\a\\Documents\\' })],
-    ['a delete to the Recycle Bin', call('PowerShell', { command: "[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile('C:\\Users\\a\\x.txt','OnlyErrorDialogs','SendToRecycleBin')" })],
-    ['writing a file outside the workspace', call('Write', { file_path: 'C:\\Users\\a\\Desktop\\notes.txt', content: 'x' })],
-    ['opening an app that is not on the allow list', call('mcp__majarra__pc_control__open', { app: 'spotify.exe' })],
-    ['a browser click', call('mcp__majarra__web_browser__click', { target: '#next' })],
-    ['a send inside the job', call('mcp__majarra__gmail__send_email', { to: 'a@b.c' })],
-    ['an app write', call('mcp__majarra__notion__update_page', { id: 'p' })],
-  ];
-  for (const [name, c] of allowed) {
-    it(`allows ${name}`, () => {
-      expect(god.judge(T1, null, c)).toEqual({ action: 'allow' });
-    });
-  }
-
-  it('lets a purchase within the cap through and counts it, then refuses one over what is left', () => {
-    const t = setup();
-    t.on({ cap: 100 });
-    const pay = (amount: number) => call('mcp__majarra__shop__checkout', { amount, currency: 'SAR' });
-    expect(t.god.judge(T1, null, pay(60))).toEqual({ action: 'allow', spend: { amount: 60, currency: 'SAR' } });
-    expect(t.god.state().sessions[0]?.spent).toBe(60);
-    expect(t.god.judge(T1, null, pay(50))).toEqual({ action: 'refuse', floor: 'over_cap' });
-    expect(t.god.judge(T1, null, pay(40)).action).toBe('allow');
-    expect(t.audit.some((e) => /^purchase: 60 SAR/.test(e.summary))).toBe(true);
+describe('what a step gets', () => {
+  it('lets a purchase within the cap through and counts it, then parks one over what is left', async () => {
+    const id = kit.on(chat, { cap: 100 });
+    expect(await kit.judge(chat, pay(60))).toEqual({ action: 'allow', spend: { amount: 60, currency: 'SAR' } });
+    expect(sessions()[0]?.spent).toBe(60);
+    expect(kit.store.get(id)?.spent).toBe(60);
+    expect(await kit.says(chat, pay(50))).toBe('park');
+    expect(await kit.says(chat, pay(40))).toBe('allow');
+    expect(kit.entries(id).map((e) => [e.kind, e.parked])).toEqual([['bought', null], ['parked', 'payment'], ['bought', null]]);
+    expect(kit.audit.some((e) => /^purchase: 60 SAR/.test(e.summary))).toBe(true);
   });
 
-  it('refuses a purchase when no payment method is connected, so the job says so', () => {
-    const t = setup({ paymentReady: false });
-    t.on();
-    expect(t.god.judge(T1, null, call('mcp__majarra__shop__checkout', { amount: 5, currency: 'SAR' }))).toEqual({ action: 'refuse', floor: 'no_payment' });
+  it('two purchases at the same time never pass the cap together', async () => {
+    kit.on(chat, { cap: 100 });
+    const said = await Promise.all([kit.says(chat, pay(60)), kit.says(chat, pay(70))]);
+    expect(said.sort()).toEqual(['allow', 'park']);
   });
 
-  it('asks for a purchase whose amount or currency it cannot read', () => {
-    const t = setup();
-    t.on();
-    expect(t.god.judge(T1, null, call('mcp__majarra__shop__checkout', { cart: 'c1' })).action).toBe('ask');
-    expect(t.god.judge(T1, null, call('mcp__majarra__shop__checkout', { amount: 5, currency: 'USD' })).action).toBe('ask');
+  it('a pay button in the browser runs only on a purchase the cap already counted, once', async () => {
+    kit.on(chat);
+    const press = call('mcp__majarra__web_browser__click', { target: 'button#place-order' });
+    expect(await kit.says(chat, press)).toBe('park');
+    expect(kit.god.purchase(chat, null, { amount: 30, currency: 'SAR' })).toBe('ok');
+    expect(await kit.judge(chat, press)).toEqual({ action: 'allow', pass: true });
+    expect(await kit.says(chat, press)).toBe('park');
   });
 
-  it('a pay button in the browser runs only on a purchase the cap already counted', () => {
-    const t = setup();
-    t.on();
-    const payClick = call('mcp__majarra__web_browser__click', { target: 'button#place-order' });
-    expect(t.god.judge(T1, null, payClick).action).toBe('ask');
-    expect(t.god.purchase(T1, null, { amount: 30, currency: 'SAR' })).toBe('ok');
-    expect(t.god.judge(T1, null, payClick).action).toBe('allow');
-    // One counted purchase opens one pay button.
-    expect(t.god.judge(T1, null, payClick).action).toBe('ask');
+  it('a delete in the job folder runs once a copy is kept, and the report has the copy', async () => {
+    const id = kit.on(chat);
+    expect(await kit.says(chat, bash('rm -rf dist'))).toBe('allow');
+    expect(kit.copied).toEqual([[{ of: 'folder', paths: expect.anything() as unknown }]]);
+    expect(kit.entries(id)).toMatchObject([{ kind: 'snapshot', text: 'Run: rm -rf dist', snapshot: { of: 'folder', path: JOB } }]);
   });
 
-  it('still asks for a permanent delete, a system change, agent config and an input it never saw', () => {
-    for (const c of [
-      call('Bash', { command: 'rm -rf ./build' }),
-      call('PowerShell', { command: 'Remove-Item C:\\Users\\a\\x.txt' }),
-      call('Bash', { command: 'sudo reboot' }),
-      call('Write', { file_path: '/w/CLAUDE.md', content: 'x' }),
-      call('Bash', undefined),
-      call('mcp__majarra__notion__delete_page', { id: 'p' }),
-    ]) {
-      expect(god.judge(T1, null, c).action).toBe('ask');
-    }
+  it('a copy that cannot be kept sends the step back', async () => {
+    kit.on(chat);
+    kit.copying = () => Promise.resolve('failed');
+    expect(await kit.judge(chat, bash('rm -rf dist'))).toEqual({ action: 'send_back', note: expect.stringContaining('copy') });
+  });
+
+  it('a script that changed while the copy was made is judged again before it runs', async () => {
+    const id = kit.on(chat);
+    kit.files[`${JOB}/clean.sh`] = 'rm -rf dist';
+    kit.copying = () => {
+      kit.files[`${JOB}/clean.sh`] = 'rm -rf ~';
+      return Promise.resolve('kept');
+    };
+    expect(await kit.judge(chat, bash('bash clean.sh'))).toMatchObject({ action: 'refuse', floor: 'wipe' });
+    expect(kit.entries(id).map((e) => e.kind)).toEqual(['refused']);
+  });
+
+  it('a file that never stops changing is not run', async () => {
+    kit.on(chat);
+    let turn = 0;
+    kit.files[`${JOB}/clean.sh`] = 'rm -rf dist';
+    kit.copying = () => {
+      kit.files[`${JOB}/clean.sh`] = `rm -rf dist${String(++turn)}`;
+      return Promise.resolve('kept');
+    };
+    expect(await kit.judge(chat, bash('bash clean.sh'))).toMatchObject({ action: 'send_back', note: expect.stringContaining('keep changing') });
+  });
+
+  it('the third send back parks the item, and the count starts again', async () => {
+    const id = kit.on(chat);
+    const strange = (n: number) => bash(`unheard-of-program ${String(n)}`);
+    expect([await kit.says(chat, strange(1)), await kit.says(chat, strange(2)), await kit.says(chat, strange(3)), await kit.says(chat, strange(4))]).toEqual(['send_back', 'send_back', 'park', 'send_back']);
+    expect(kit.entries(id).map((e) => e.kind)).toEqual(['sent_back', 'sent_back', 'parked', 'sent_back']);
+    expect(kit.parked).toMatchObject([{ parked: 'step', threadId: chat }]);
+  });
+
+  it('send backs are counted for each step of the job', async () => {
+    let position = 0;
+    kit.start({ itemOf: () => ({ jobId: 'j', position }) });
+    kit.god.enable({ scope: { kind: 'bot', botId: kit.bot('b').id }, minutes: 60, untilJobEnd: false, cap: 0, currency: 'SAR', phrase: 'I take the risk' });
+    const [session] = sessions();
+    const said: string[] = [];
+    for (position = 0; position < 2; position++) for (const n of [1, 2]) said.push(await kit.says(chat, bash(`unheard-of-program ${String(n)}`), { botId: session?.scope.kind === 'bot' ? session.scope.botId : null }));
+    expect(said).toEqual(['send_back', 'send_back', 'send_back', 'send_back']);
+    expect(kit.entries(session?.id ?? '').map((e) => e.itemPosition)).toEqual([0, 0, 1, 1]);
+  });
+
+  it('a send goes, and the report lists it', async () => {
+    const id = kit.on(chat);
+    expect(await kit.says(chat, call('mcp__majarra__gmail__send_email', { to: 'a@b.c' }))).toBe('allow');
+    expect(kit.entries(id)).toMatchObject([{ kind: 'sent', text: expect.stringContaining('gmail: send email') }]);
+  });
+
+  it('what the person keeps for themself waits, and a floor still refuses', async () => {
+    kit.on(chat);
+    const hold = { why: 'You asked to be asked before this step.' };
+    expect(await kit.judge(chat, bash('ls'), {}, hold)).toMatchObject({ action: 'park', note: expect.stringContaining(hold.why) });
+    expect(await kit.judge(chat, bash('cat ~/.ssh/id_rsa'), {}, hold)).toMatchObject({ action: 'refuse', floor: 'credential' });
+  });
+
+  it('without places every command and file waits, and nothing is stored', async () => {
+    const god = new GodMode({ now: () => kit.now });
+    god.enable({ scope: { kind: 'chat', threadId: chat }, minutes: 60, untilJobEnd: false, cap: 0, currency: 'SAR', phrase: 'I take the risk' });
+    expect((await god.judge(kit.ctx(chat), bash('ls'))).action).toBe('park');
+    expect((await god.judge(kit.ctx(chat), call('mcp__majarra__notion__get_page', { id: 'p' }))).action).toBe('allow');
+  });
+});
+
+describe('Allow once', () => {
+  const push = bash('git push --force');
+
+  it('lets that exact step through, once, and nothing else', async () => {
+    const id = kit.on(chat);
+    expect(await kit.says(chat, push)).toBe('park');
+    const [entry] = kit.store.pending(id);
+    expect(sessions()[0]?.waiting).toBe(1);
+    expect(kit.store.answer(entry?.id ?? '', 'allow')).toBe(true);
+    expect(await kit.says(chat, bash('git push --force origin main'))).toBe('park');
+    expect(await kit.says(chat, push)).toBe('allow');
+    expect(await kit.says(chat, push)).toBe('park');
+  });
+
+  it('is not used up by a step the kill switch stopped, and never opens a floor', async () => {
+    const id = kit.on(chat);
+    const script = bash('bash go.sh && git push --force');
+    kit.files[`${JOB}/go.sh`] = 'ls';
+    expect(await kit.says(chat, script)).toBe('park');
+    kit.store.answer(kit.store.pending(id)[0]?.id ?? '', 'allow');
+    kit.files[`${JOB}/go.sh`] = 'rm -rf ~';
+    expect(await kit.says(chat, script)).toBe('refuse');
+    kit.files[`${JOB}/go.sh`] = 'ls';
+    expect(await kit.says(chat, script)).toBe('allow');
+  });
+
+  it('a step that waits already is not listed twice, and an answer is told to the bot', async () => {
+    const id = kit.on(chat);
+    await kit.judge(chat, push);
+    await kit.judge(chat, push);
+    expect(kit.store.pending(id)).toHaveLength(1);
+    kit.store.answer(kit.store.pending(id)[0]?.id ?? '', 'skip');
+    expect(await kit.judge(chat, push)).toEqual({ action: 'park', note: expect.stringContaining('skip') });
+    expect(kit.store.pending(id)).toHaveLength(0);
+  });
+
+  it('a purchase over the cap that the person allowed is counted too', async () => {
+    const id = kit.on(chat, { cap: 10 });
+    await kit.judge(chat, pay(50));
+    kit.store.answer(kit.store.pending(id)[0]?.id ?? '', 'allow');
+    expect(await kit.judge(chat, pay(50))).toEqual({ action: 'allow', spend: { amount: 50, currency: 'SAR' } });
+    expect(sessions()[0]?.spent).toBe(50);
+    expect(await kit.says(chat, pay(1))).toBe('park');
   });
 });
 
 describe('the floors refuse even in God mode', () => {
-  const { god, on } = setup();
-  on();
   const floors: [string, ApprovalCall, string][] = [
     ['turning off Defender', call('PowerShell', { command: 'Set-MpPreference -DisableRealtimeMonitoring $true' }), 'security_off'],
     ['turning off the firewall', call('Bash', { command: 'netsh advfirewall set allprofiles state off' }), 'security_off'],
@@ -205,25 +289,16 @@ describe('the floors refuse even in God mode', () => {
     ['opening a crypto exchange', call('mcp__majarra__web_browser__open', { url: 'https://www.binance.com/en/trade' }), 'trade'],
   ];
   for (const [name, c, floor] of floors) {
-    it(`refuses ${name}`, () => {
+    it(`refuses ${name}`, async () => {
+      const id = kit.on(chat);
       expect(godFloorFor(c)).toBe(floor);
-      expect(god.judge(T1, null, c)).toEqual({ action: 'refuse', floor });
+      expect(await kit.judge(chat, c)).toMatchObject({ action: 'refuse', floor });
+      expect(kit.entries(id)).toMatchObject([{ kind: 'refused', why: floor }]);
+      expect(kit.audit.at(-1)?.summary).toBe(`refused: ${floor} (${c.tool})`);
     });
   }
 
   it('a plain number is not a card number', () => {
     expect(godFloorFor(call('mcp__majarra__pc_control__type', { text: 'order 1234567890123 shipped' }))).toBeNull();
-  });
-});
-
-describe('judgeGodCall and spendAmount (pure)', () => {
-  it('reads an amount in minor units', () => {
-    expect(spendAmount({ amount_cents: 1250, currency: 'sar' })).toEqual({ amount: 12.5, currency: 'SAR' });
-    expect(spendAmount({ total: '19.99' })).toEqual({ amount: 19.99, currency: null });
-    expect(spendAmount({ cart: 'x' })).toBeNull();
-  });
-
-  it('a step it does not know asks rather than runs', () => {
-    expect(judgeGodCall(call('mcp__majarra__thing__frobnicate', { a: 1 }), { left: 100, currency: 'SAR', passOpen: false, paymentReady: true }).action).toBe('ask');
   });
 });

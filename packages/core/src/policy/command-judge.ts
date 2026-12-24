@@ -64,8 +64,10 @@ export interface Judgement {
   readonly hashes: ReadonlyMap<string, string>;
 }
 
-/** A change to a file by a tool that is not a shell. */
+/** What a tool that is not a shell does with a file. */
 export type FileChange =
+  /** `deep`: everything under the folder is read, not only listed. */
+  | { readonly do: 'read'; readonly path: string; readonly deep: boolean }
   | { readonly do: 'write'; readonly path: string; /** Null when the new text is not known. */ readonly text: string | null }
   /** `bin`: it can be put back from the Recycle Bin. */
   | { readonly do: 'delete'; readonly path: string; readonly bin: boolean };
@@ -214,7 +216,8 @@ class Judge {
   async file(change: FileChange, cwd: string): Promise<Judgement> {
     return this.#run(async () => {
       const start: Start = { scope: scopeOf(this.#place.shell), at: { now: [cwd], else: [], chain: 0 }, step: null, args: [], name: '' };
-      if (change.do === 'delete') await this.#delete({ act: 'delete', paths: [arg(change.path)], bin: change.bin }, start);
+      if (change.do === 'read') await this.#look(arg(change.path), change.deep, start);
+      else if (change.do === 'delete') await this.#delete({ act: 'delete', paths: [arg(change.path)], bin: change.bin }, start);
       else await this.#write(arg(change.path), undefined, change.text, start);
     });
   }

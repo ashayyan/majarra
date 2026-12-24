@@ -15,7 +15,8 @@ import type { SecretStore } from '../secrets/secret-store.js';
  * Text of an entry can come from a bot, a page or a command, so all of it is redacted before it
  * is written. One thing only follows from an entry: a parked step that the person allowed lets that
  * exact call through, once. So the `fingerprint` column holds an HMAC of the call's fingerprint with
- * the entry and its session, made anew when the person allows it.
+ * the entry and its session, made anew when the person allows it. A purchase that was let through
+ * keeps the same there until it is known how it ended.
  */
 
 export type GodEnding = (typeof GOD_ENDINGS)[number];
@@ -64,7 +65,7 @@ export interface NewGodEntry {
   readonly parked?: ParkedKind;
   readonly about?: string;
   readonly pageUrl?: string;
-  /** The parked call, so the person's Allow once lets that exact call through. */
+  /** The parked call, so the person's Allow once lets that exact call through; or a purchase that is under way. */
   readonly fingerprint?: string;
   readonly snapshot?: GodSnapshotRef;
 }
@@ -213,6 +214,7 @@ function toEntry(r: EntryRow): StoredGodEntry {
   };
 }
 
+const NOT_KNOWN = 'It is not known whether this went through.';
 const TEXT_MAX = 300;
 const ABOUT_MAX = 200;
 const ANSWER_MAX = 2000;
@@ -318,15 +320,59 @@ export class GodStore {
     return Number(done.changes) > 0;
   }
 
-  /** True when the person allowed this call in this session and it did not run since; it is used up by asking. */
+  /** True when the person allowed this call in this session and it did not run since. */
+  isAllowed(sessionId: string, fingerprint: string): boolean {
+    return this.#allowed(sessionId, fingerprint) !== undefined;
+  }
+
+  /** As isAllowed, and uses it up. */
   takeAllowed(sessionId: string, fingerprint: string): boolean {
+    const id = this.#allowed(sessionId, fingerprint);
+    if (id === undefined) return false;
+    this.#db.prepare('UPDATE god_entry SET fingerprint = NULL WHERE id = ?').run(id);
+    return true;
+  }
+
+  /** The answer of the latest entry that parked this very call, and null while it still waits; undefined when none did. */
+  parkedBefore(sessionId: string, fingerprint: string): GodAnswer | null | undefined {
+    const rows = this.#db
+      .prepare('SELECT id, fingerprint, answer FROM god_entry WHERE session_id = ? AND parked IS NOT NULL AND fingerprint IS NOT NULL ORDER BY at DESC, rowid DESC')
+      .all(sessionId) as Pick<EntryRow, 'id' | 'fingerprint' | 'answer'>[];
+    return rows.find((r) => r.fingerprint === this.#mac([r.id, sessionId, fingerprint]))?.answer;
+  }
+
+  /** True while it is not known how this very purchase ended. */
+  isBuying(sessionId: string, fingerprint: string): boolean {
+    const rows = this.#db
+      .prepare("SELECT id, fingerprint FROM god_entry WHERE session_id = ? AND kind = 'bought' AND fingerprint IS NOT NULL")
+      .all(sessionId) as Pick<EntryRow, 'id' | 'fingerprint'>[];
+    return rows.some((r) => r.fingerprint === this.#mac([r.id, sessionId, fingerprint]));
+  }
+
+  /** The purchase went through. */
+  bought(entryId: string): void {
+    this.#db.prepare("UPDATE god_entry SET fingerprint = NULL WHERE id = ? AND kind = 'bought'").run(entryId);
+  }
+
+  /**
+   * Nobody can tell any more how these purchases ended: the ones under way, or the one named. Each
+   * is returned once, and stays marked so that it is not made again.
+   */
+  loseSight(sessionId: string, entryId?: string): StoredGodEntry[] {
+    const rows = this.#db
+      .prepare(
+        `UPDATE god_entry SET why = ? WHERE session_id = ? AND kind = 'bought' AND fingerprint IS NOT NULL AND why IS NULL AND (? IS NULL OR id = ?)
+         RETURNING *`,
+      )
+      .all(NOT_KNOWN, sessionId, entryId ?? null, entryId ?? null) as unknown as EntryRow[];
+    return rows.map(toEntry);
+  }
+
+  #allowed(sessionId: string, fingerprint: string): string | undefined {
     const rows = this.#db
       .prepare("SELECT id, fingerprint FROM god_entry WHERE session_id = ? AND answer = 'allow' AND fingerprint IS NOT NULL")
       .all(sessionId) as Pick<EntryRow, 'id' | 'fingerprint'>[];
-    const row = rows.find((r) => r.fingerprint === this.#mac(['allow', this.#mac([r.id, sessionId, fingerprint])]));
-    if (row === undefined) return false;
-    this.#db.prepare('UPDATE god_entry SET fingerprint = NULL WHERE id = ?').run(row.id);
-    return true;
+    return rows.find((r) => r.fingerprint === this.#mac(['allow', this.#mac([r.id, sessionId, fingerprint])]))?.id;
   }
 
   /** Masked first and cut after, so a cut never leaves half a secret that no longer looks like one. */
