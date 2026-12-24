@@ -23,11 +23,15 @@ back to the version you had.
 | `majarra.before-update.v58.2.db` | A second copy with the same number, made because your data had changed since the first |
 | `majarra.newer-<date>.db` | Data from a newer Majarra that was moved aside when you opened a copy. Majarra never deletes it. |
 
-Majarra keeps the three newest copies. It makes a copy only before an update that changes the file, so
-these are not daily backups.
+Majarra keeps the three newest copies, and removes none while an update has stopped part-way. It makes a
+copy only before an update that changes the file, so these are not daily backups.
 
 A copy holds your chats as they are, so anyone who can read the file can read them. Your keys and
 sign-ins in it are locked to this computer.
+
+**A chat you delete in Majarra stays in the copies made before that**, and in a `majarra.newer-<date>.db`,
+until the file is gone. A copy goes when three newer ones were made, which can take many versions. To
+remove the chat for good now, close Majarra and delete those files. After that you cannot go back with them.
 
 ## When Majarra asks
 
@@ -37,8 +41,8 @@ cannot go back to the older version with your data.
 
 **"Your data was last used by a newer Majarra."** You opened an older Majarra. Choose **Open the copy**
 to use your data as it was before the update, or **Quit** and install the newer Majarra. When you open the
-copy, all routines and goals in it are paused, so nothing runs twice. Turn on again what you need. What
-you did in the newer Majarra stays in `majarra.newer-<date>.db`.
+copy, all routines and goals in it are paused, so nothing runs twice. Turn on again what you need.
+Messages that waited to be sent stay in their chat until you send them. What you did in the newer Majarra stays in `majarra.newer-<date>.db`.
 
 ## Going back by hand
 
@@ -46,10 +50,14 @@ Versions from before this copy existed only say: "Majarra could not open its loc
 run right now." If you see that after you installed an older version, do these steps. They rename files
 and delete nothing.
 
-**First, know this.** An older Majarra does not know that it opens a copy. Routines that were on are on
+**First, know this.** A Majarra that makes these copies also knows when it opens one, and pauses the
+routines and goals in it. A version from before that does not. In it, routines that were on are on
 again, and goals that were at work go on, so something can be done twice. To stop that, turn off the
 internet before the last step, open Majarra, turn off the routines and stop the goals you do not want, and
-then turn the internet on again.
+then turn the internet on again. On your own server, use the command in that section instead.
+
+When you later update from such a version, Majarra pauses the routines and goals once, because the data
+came from a copy. Turn on again what you need.
 
 If you see more than one copy, take the one with the newest date. If the older Majarra cannot open it
 either, take the next one.
@@ -122,7 +130,15 @@ sudo sh -c 'cd /var/lib/majarra && mv -n majarra.db majarra.newer.db
 mv -n majarra.before-update.v58.db majarra.db'
 ```
 
-Then run the installer again with `--version` and the older release's tag.
+Then turn off the routines in the copy. A version from before these copies does not do that itself and
+would start them at once:
+
+```sh
+sudo runuser -u majarra -- /opt/majarra/node/bin/node -e "new (require('node:sqlite').DatabaseSync)('/var/lib/majarra/majarra.db').exec('UPDATE routine SET enabled = 0')"
+```
+
+Now run the installer again with `--version` and the older release's tag. To let a routine go on, remove it
+from the server in Majarra on your PC, under **Your own server**, and copy it there again.
 
 When the server has no room for the copy it stops, and its log (`journalctl -u majarra-server`) says how
 much space it needs. Free some space and run `sudo systemctl restart majarra-server`.
