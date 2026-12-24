@@ -1,0 +1,28 @@
+/* On a visual in a reply: Keep, what came of it, and the menu that copies and saves. */
+
+.keep {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.keep-said {
+  min-inline-size: 0;
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.keep-said:not(:empty) {
+  margin-inline-end: var(--s-2);
+}
+
+.keep-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}

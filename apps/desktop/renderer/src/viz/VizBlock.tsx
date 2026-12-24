@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useT, type MessageKey } from '../i18n';
-import { Chart } from './Chart';
+import { ChangeableChart } from './DataView';
 import { Dashboard } from './Dashboard';
 import { HtmlVisual } from './HtmlVisual';
 import { parseChart, parseDashboard, type SpecProblem } from './spec';
@@ -29,7 +29,7 @@ export function VizBlock({ lang, code }: { lang: string; code: string }) {
   const parsed = useMemo(() => (kind === 'majarra-chart' ? parseChart(code) : kind === 'majarra-dashboard' ? parseDashboard(code) : null), [kind, code]);
   if (kind === 'html') return <HtmlVisual code={code} />;
   if (!parsed) return null;
-  if (parsed.ok) return 'charts' in parsed.spec ? <Dashboard spec={parsed.spec} /> : <Chart spec={parsed.spec} />;
+  if (parsed.ok) return 'charts' in parsed.spec ? <Dashboard spec={parsed.spec} /> : <ChangeableChart spec={parsed.spec} />;
   return (
     <div className="viz-fallback">
       <p className="viz-help" role="note">

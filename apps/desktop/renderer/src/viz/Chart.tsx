@@ -17,6 +17,7 @@ export const colorOf = (i: number): string => SERIES_COLORS[i % SERIES_COLORS.le
 
 /** The width drawn before the chart knows its own (and where nothing has a size, as in a test). */
 const START_WIDTH = 640;
+const START_HEIGHT = 260;
 /** About how wide a figure of the axis type is, to give the numbers their room. */
 const CHAR = 7;
 const LABEL_CHARS = 14;
@@ -34,30 +35,42 @@ interface Hover {
   keys: boolean;
 }
 
+interface ChartProps {
+  spec: ChartSpec;
+  /** Smaller, among others. */
+  compact?: boolean;
+  /** What it stands in has the title and the surface. */
+  bare?: boolean;
+  /** As tall as what it stands in, with only the plot, its names and the zoom. */
+  fill?: boolean;
+}
+
 /**
  * An interactive chart from a bot's ```majarra-chart block, drawn as SVG with no library: a
  * tooltip follows the pointer or the arrow keys, each legend entry shows or hides its series,
  * and a line or area chart zooms to a range dragged across it or by its two buttons. The data is also offered as a
  * sortable table, so nothing is only in the picture.
  */
-export function Chart({ spec, compact = false }: { spec: ChartSpec; compact?: boolean }) {
+export function Chart({ spec, compact = false, bare = false, fill = false }: ChartProps) {
   const t = useT();
   const titleId = useId();
   // Drawn at the width it really has, so its text keeps the size of all other text in any column.
   const [W, setW] = useState(START_WIDTH);
+  const [room, setRoom] = useState(START_HEIGHT);
   const plotRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = plotRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const measure = () => {
       if (el.clientWidth > 0) setW(Math.max(200, el.clientWidth));
+      if (el.clientHeight > 0) setRoom(Math.max(80, el.clientHeight));
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  const H = compact ? 200 : 260;
+  const H = fill ? room : compact ? 200 : START_HEIGHT;
   const svgRef = useRef<SVGSVGElement>(null);
   const [hidden, setHidden] = useState<ReadonlySet<number>>(() => new Set());
   const [hover, setHover] = useState<Hover | null>(null);
@@ -121,7 +134,7 @@ export function Chart({ spec, compact = false }: { spec: ChartSpec; compact?: bo
     return { min, max: max === min ? min + 1 : max, xmin: 0, xmax: 1 };
   }, [scatter, shownSeries, spec.stacked, z0, z1]);
 
-  const yTicks = niceTicks(domain.min, domain.max, compact ? 4 : 5);
+  const yTicks = niceTicks(domain.min, domain.max, H < 160 ? 3 : H <= 200 ? 4 : 5);
   const M = { top: 10, right: 12, bottom: 26, left: Math.max(...yTicks.map((v) => fmt(v).length)) * CHAR + 12 };
   const pw = W - M.left - M.right;
   const ph = H - M.top - M.bottom;
@@ -274,9 +287,11 @@ export function Chart({ spec, compact = false }: { spec: ChartSpec; compact?: bo
   const pieTotal = slices.reduce((sum, s, i) => sum + (hidden.has(i) ? 0 : s.value), 0) || 1;
   const description = fillTemplate(t('vizChartLabel'), { title: spec.title || t('vizChartUntitled'), type: t(TYPE_KEYS[spec.type]) });
 
+  const Frame = bare ? 'div' : 'figure';
+
   return (
-    <figure className="viz-chart" data-compact={compact || undefined} data-type={spec.type}>
-      {spec.title && (
+    <Frame className="viz-chart" data-compact={compact || undefined} data-bare={bare || undefined} data-fill={fill || undefined} data-type={spec.type}>
+      {spec.title && !bare && (
         <figcaption id={titleId} className="viz-title" dir="auto">
           {spec.title}
         </figcaption>
@@ -432,13 +447,15 @@ export function Chart({ spec, compact = false }: { spec: ChartSpec; compact?: bo
         )}
       </div>
       <div className="viz-foot">
-        <details className="viz-data">
-          <summary>
-            <LineIcon name="chevron" size={14} />
-            {t('vizShowData')}
-          </summary>
-          <DataTable {...chartTable(spec, slices)} />
-        </details>
+        {!fill && (
+          <details className="viz-data">
+            <summary>
+              <LineIcon name="chevron" size={14} />
+              {t('vizShowData')}
+            </summary>
+            <DataTable {...chartTable(spec, slices)} inside />
+          </details>
+        )}
         {zoomable && (
           <div className="viz-zoom">
             <button type="button" className="btn btn-icon" aria-label={t('vizZoomIn')} title={t('vizZoomIn')} aria-disabled={span <= 2} onClick={() => span > 2 && zoomBy(0.5)}>
@@ -463,12 +480,12 @@ export function Chart({ spec, compact = false }: { spec: ChartSpec; compact?: bo
           </div>
         )}
         {zoomable && (
-          <p id={`${titleId}-help`} aria-live="polite" className={compact ? 'sr-only' : 'viz-help'}>
+          <p id={`${titleId}-help`} aria-live="polite" className={compact || fill ? 'sr-only' : 'viz-help'}>
             {zoom ? fillTemplate(t('vizZoomRange'), { from: spec.labels[z0] ?? '', to: spec.labels[z1] ?? '' }) : t('vizZoomHint')}
           </p>
         )}
       </div>
-    </figure>
+    </Frame>
   );
 }
 

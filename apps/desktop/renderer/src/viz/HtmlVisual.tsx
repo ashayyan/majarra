@@ -1,4 +1,5 @@
-import { useId, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
+import { tilesFrom } from '../boards/fromVisual';
 import { useT } from '../i18n';
 import { useMessageTools } from '../messages/messageTools';
 import './viz.css';
@@ -14,7 +15,8 @@ export const VIZ_FRAME_SANDBOX = 'allow-scripts';
  */
 export function HtmlVisual({ code }: { code: string }) {
   const t = useT();
-  const { frame } = useMessageTools();
+  const { frame, keep } = useMessageTools();
+  const tiles = useMemo(() => (keep ? tilesFrom('html', code) : []), [keep, code]);
   const codeId = useId();
   const [state, setState] = useState<{ kind: 'code' } | { kind: 'busy' } | { kind: 'shown'; url: string } | { kind: 'failed' }>({ kind: 'code' });
   const [showCode, setShowCode] = useState(false);
@@ -28,6 +30,7 @@ export function HtmlVisual({ code }: { code: string }) {
     <div className="viz-html">
       <div className="viz-html-bar">
         <span className="viz-title">{t('vizHtmlTitle')}</span>
+        <div className="viz-actions">
         {frame && state.kind !== 'shown' && (
           <button type="button" className="btn btn-small" disabled={state.kind === 'busy'} onClick={() => void show()}>
             {t('vizHtmlShow')}
@@ -38,6 +41,8 @@ export function HtmlVisual({ code }: { code: string }) {
             {showCode ? t('vizHtmlHideCode') : t('vizHtmlCode')}
           </button>
         )}
+        {tiles.length > 0 && keep?.(tiles)}
+        </div>
       </div>
       {state.kind === 'failed' && (
         <p className="viz-help" role="status">

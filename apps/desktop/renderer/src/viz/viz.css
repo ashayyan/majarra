@@ -3,6 +3,7 @@
    colours; a colour only marks its series. */
 
 .viz-chart,
+.viz-view,
 .viz-dash,
 .viz-html {
   display: flex;
@@ -16,11 +17,150 @@
   container-type: inline-size;
 }
 
-.viz-dash .viz-chart {
+:is(.viz-dash :is(.viz-chart, .viz-view), .viz-chart[data-bare]) {
   gap: var(--s-2);
   padding: 0;
   background: none;
   border-radius: 0;
+}
+
+/* The title, with what can be done with the visual at its end. */
+.viz-head,
+.viz-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--s-2);
+  min-inline-size: 0;
+}
+
+.viz-head > :is(.viz-title, .viz-dash-title) {
+  flex: 1 1 8rem;
+  min-inline-size: 0;
+}
+
+.viz-actions {
+  gap: 2px;
+  justify-content: flex-end;
+  margin-inline-start: auto;
+}
+
+.viz-head .btn-small {
+  padding-inline: 8px;
+}
+
+.viz-none {
+  display: grid;
+  gap: var(--s-2);
+  place-content: center;
+  place-items: center;
+  min-block-size: 120px;
+  color: var(--ink-2);
+}
+
+.viz-none > p {
+  margin: 0;
+}
+
+/* ---------- Change: how rows are shown ---------- */
+
+.viz-controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-inline-size: 0;
+}
+
+:is(.viz-view, .viz-dash) .viz-controls {
+  padding-block: var(--s-2) var(--s-3);
+  border-block: 1px solid var(--line);
+}
+
+.viz-part {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  align-items: start;
+  gap: 0 var(--s-3);
+}
+
+.viz-part-name {
+  color: var(--mute);
+  font: 400 var(--t-small)/32px var(--font);
+}
+
+.viz-part-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-1);
+  min-inline-size: 0;
+}
+
+.viz-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-inline: -2px;
+}
+
+.viz-chip {
+  max-inline-size: 100%;
+  padding-inline: 9px;
+}
+
+.viz-chip > bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The mark itself is drawn by the chip, except for the ticks of several at once. */
+.viz-chip > input[type='radio'] {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.viz-chip:has(> input[type='radio']:checked) {
+  color: var(--ink);
+  background: var(--press);
+}
+
+.viz-chip:has(> input:focus-visible) {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: 1px;
+}
+
+.viz-chip > input[type='checkbox'] {
+  inline-size: 16px;
+  block-size: 16px;
+  outline-color: transparent;
+}
+
+.viz-select {
+  inline-size: auto;
+  max-inline-size: 100%;
+  min-block-size: 32px;
+  padding-block: 3px;
+}
+
+.viz-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1);
+  max-inline-size: 100%;
+}
+
+.viz-filter-value {
+  flex: 1 1 5rem;
+  inline-size: 7rem;
+  min-block-size: 32px;
+  padding-block: 3px;
+}
+
+.viz-add {
+  margin-inline-start: -8px;
 }
 
 .viz-title,
@@ -243,6 +383,58 @@ circle.viz-mark {
     flex-direction: column;
     align-items: flex-start;
   }
+}
+
+/* ---------- As tall as what it stands in ---------- */
+
+.viz-chart[data-fill] {
+  position: relative;
+  flex: 1 1 auto;
+  min-block-size: 0;
+}
+
+[data-fill] > .viz-body {
+  flex: 1 1 auto;
+  min-block-size: 0;
+}
+
+[data-fill] .viz-plot {
+  flex: 1 1 auto;
+  min-block-size: 0;
+}
+
+/* The plot gives the drawing its size, never the other way round. */
+[data-fill] .viz-svg {
+  position: absolute;
+  inset: 0;
+  block-size: 100%;
+}
+
+[data-fill] .viz-legend {
+  flex: none;
+  max-block-size: 58px;
+  overflow-y: auto;
+}
+
+[data-fill] > .viz-foot {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+}
+
+[data-fill] .viz-zoom {
+  margin: 0;
+  background: var(--raise);
+  border-radius: var(--r-row);
+}
+
+[data-fill] .viz-zoom:not(:has(.viz-unzoom)) {
+  opacity: 0;
+  transition: opacity var(--dur-hover);
+}
+
+.viz-chart[data-fill]:is(:hover, :focus-within) .viz-zoom {
+  opacity: 1;
 }
 
 /* ---------- Under the chart ---------- */
