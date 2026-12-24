@@ -181,23 +181,13 @@
   }
 }
 
-/* ---------- The morning brief (P12-G4): first on Home, in the page flow (UX-10) ---------- */
-
-.brief-card {
-  inline-size: 100%;
-  max-inline-size: 720px;
-  margin-inline: 0;
-  margin-block-end: var(--s-3);
-  background: var(--raise);
-  border-radius: var(--r-card);
-}
+/* ---------- The morning brief (P12-G4): on Home under what needs the person, flat on the page ---------- */
 
 .brief-head,
 .brief-card-folded {
   display: flex;
   align-items: center;
   gap: var(--s-1);
-  padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4);
 }
 
 .brief-title {
@@ -205,26 +195,19 @@
   min-inline-size: 0;
   margin: 0;
   color: var(--ink);
-  font: 620 var(--t-ui)/20px var(--font);
-  font-stretch: var(--wide);
+  font: 560 var(--t-ui)/20px var(--font);
 }
 
 /* Never cut: long lists end on a whole line with Show all, and Home itself scrolls. */
 .brief-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-3);
-  padding: 0 var(--s-4) var(--s-4);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: var(--s-4) var(--s-5);
+  padding-block-start: var(--s-2);
 }
 
 .brief-body p {
   margin: 0;
-}
-
-.brief-part {
-  display: grid;
-  grid-template-columns: 208px minmax(0, 1fr);
-  gap: 0 var(--s-4);
 }
 
 .brief-label,
@@ -232,8 +215,16 @@
   color: var(--mute);
 }
 
+.brief-label {
+  font-size: var(--t-small);
+}
+
 .brief-all {
-  align-self: flex-start;
+  justify-self: start;
+}
+
+.brief-body > :is(.brief-all, .brief-waiting, .brief-none) {
+  grid-column: 1 / -1;
 }
 
 .brief-waiting {
@@ -262,11 +253,4 @@
 .brief-time {
   margin-inline-end: 6px;
   color: var(--ink-2);
-}
-
-@media (max-width: 640px) {
-  .brief-part {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
-  }
 }

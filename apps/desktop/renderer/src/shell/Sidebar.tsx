@@ -265,7 +265,7 @@ function NeedsYouList({
                 onClick={() => onOpenNeed?.(need)}
               >
                 <span className="side-mark" aria-hidden="true">
-                  {bot ? <Planet color={bot.color} id={bot.id} state="waiting" label={t('botStateWaiting')} /> : <WorkMark state="waiting" />}
+                  {bot ? <Planet color={bot.color} id={bot.id} state="waiting" label={t('botStateWaiting')} moons={bot.helpers ?? 0} /> : <WorkMark state="waiting" />}
                 </span>
                 <span className="row-text">
                   <span className="side-name">
@@ -438,7 +438,7 @@ function BotRow({ bot, chats, run, actions, now, selectedId, onOpenThread }: Bot
     <>
       {/* The row says the name and state in words; the planet repeats it in pictures. */}
       <span className="side-mark" aria-hidden="true">
-        <Planet color={bot.color} id={bot.id} state={botPlanetState(bot.state)} label={word} />
+        <Planet color={bot.color} id={bot.id} state={botPlanetState(bot.state)} label={word} moons={bot.helpers ?? 0} />
       </span>
       <span className="row-text">
         <span className="side-name">

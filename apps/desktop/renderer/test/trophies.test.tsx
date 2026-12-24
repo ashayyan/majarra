@@ -200,6 +200,7 @@ describe('rewards on Home', () => {
           rooms={[]}
           threads={[]}
           handoffs={[]}
+          onOpenBot={vi.fn()}
           onOpenThread={vi.fn()}
           onChatBot={vi.fn()}
           onEditBot={vi.fn()}

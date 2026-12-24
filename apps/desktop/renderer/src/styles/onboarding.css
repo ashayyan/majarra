@@ -404,7 +404,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-motion='still']) .onb-planet {
-    transition: transform 900ms linear;
+    transition: transform 420ms linear;
   }
 
   :root:not([data-motion='still']) .onb-sun {

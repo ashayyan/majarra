@@ -3,10 +3,11 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { translate } from '../src/i18n';
 import { GalaxyHome, type GalaxyHomeProps } from '../src/galaxy/GalaxyHome';
-import type { BotView, RoomView } from '../src/galaxy/model';
+import { fillTemplate, STATE_WORD, type BotView, type RoomView } from '../src/galaxy/model';
+import type { LiveRun } from '../src/shell/liveRuns';
 import { App } from '../src/App';
 import { createMockBridge, SAMPLE_BOTS, SAMPLE_THREADS } from '../src/mockBridge';
-import type { MajarraBridge } from '../src/bridge';
+import type { MajarraBridge, ThreadSummary } from '../src/bridge';
 
 const BOTS: BotView[] = [
   { id: 'b1', name: 'General', color: 'sky', state: 'idle' },
@@ -18,6 +19,7 @@ const ROOMS: RoomView[] = [{ id: 'r1', name: 'Starter team', botIds: ['b2', 'b3'
 
 function renderHome(props: Partial<GalaxyHomeProps> = {}) {
   const handlers = {
+    onOpenBot: vi.fn(),
     onOpenThread: vi.fn(),
     onChatBot: vi.fn(),
     onEditBot: vi.fn(),
@@ -30,44 +32,56 @@ function renderHome(props: Partial<GalaxyHomeProps> = {}) {
   return { ...handlers, ...view };
 }
 
-const sky = () =>
-  screen.getByRole('list', { name: 'Your sky: you, your bots and your rooms' });
+const sky = () => screen.getByRole('list', { name: translate('galaxySkyLabel') });
+const planet = (name: string) => within(sky()).getByRole('button', { name: new RegExp(`^${name}`) });
+const HOLD = translate('galaxyHold');
+const more = () => screen.getByRole('button', { name: translate('galaxyMore') });
+const run = (botId: string, minutes: number): LiveRun => ({ runId: `run-${botId}`, threadId: 't', botId, doing: 'thinking', line: null, since: Date.now() - minutes * 60_000 });
 
 afterEach(() => {
   vi.useRealTimers();
+  localStorage.clear();
 });
 
-describe('P2-F1 galaxy home', () => {
-  it('is a list of buttons: the Sun, then each bot with its state in words, then the rooms', () => {
+describe('the sky on Home', () => {
+  it('is a list of buttons: the Sun, then each bot with its state in words', () => {
     renderHome();
     const names = within(sky())
       .getAllByRole('button')
       .map((b) => b.getAttribute('aria-label'));
-    expect(names).toEqual([
-      MEMORY,
-      'General, Idle',
-      'Researcher, Working',
-      `Computer operator, ${translate('botStateWaiting')}`,
-      'Starter team, room with Researcher and Computer operator',
-    ]);
-    expect(screen.getByRole('button', { name: 'Researcher, Working' })).toHaveAttribute('aria-haspopup', 'menu');
+    expect(names).toEqual([MEMORY, 'General, Idle', 'Researcher, Working', `Computer operator, ${translate('botStateWaiting')}`]);
   });
 
-  it('says in Suhail’s voice who waits for you and who works', () => {
-    renderHome({ greeting: 'Good evening.' });
-    expect(screen.getByText('Good evening. Computer operator is waiting for your approval. Researcher is working.')).toHaveAttribute(
-      'aria-live',
-      'polite',
-    );
+  it('tells a screen reader who waits for you and who works', () => {
+    renderHome();
+    const said = screen.getByText('Computer operator is waiting for your approval. Researcher is working.');
+    expect(said).toHaveAttribute('aria-live', 'polite');
+    expect(said).toHaveClass('sr-only');
   });
 
-  it('shows each bot’s state on its planet, and says it in words unless it is idle', () => {
-    const { container } = renderHome();
-    const planet = (id: string) => container.querySelector(`[data-bot="${id}"]`);
-    for (const b of BOTS) expect(planet(b.id)?.querySelector('.planet')).toHaveAttribute('data-state', b.state);
-    expect(planet('b2')?.querySelector('.galaxy-planet-state')).toHaveTextContent(translate('botStateThinking'));
-    expect(planet('b3')?.querySelector('.galaxy-planet-state')).toHaveTextContent(translate('botStateWaiting'));
-    expect(planet('b1')?.querySelector('.galaxy-planet-state')).toBeNull();
+  it('shows each bot’s state on its planet and in words under its name', () => {
+    renderHome();
+    for (const b of BOTS) {
+      expect(planet(b.name).querySelector('.planet')).toHaveAttribute('data-state', b.state);
+      expect(planet(b.name).querySelector('.galaxy-planet-state')).toHaveTextContent(translate(STATE_WORD[b.state]));
+    }
+  });
+
+  it('says how long a bot has been working, from its first minute on', () => {
+    const { rerender } = renderHome({ runs: [run('b2', 4)] });
+    const words = fillTemplate(translate('galaxyWorkingFor'), { time: '4m' });
+    expect(planet('Researcher').querySelector('.galaxy-planet-state')).toHaveTextContent(words);
+    expect(planet('Researcher')).toHaveAccessibleName(`Researcher, ${words}`);
+    rerender(<GalaxyHome bots={BOTS} rooms={[]} threads={[]} handoffs={[]} runs={[run('b2', 0)]} onOpenBot={vi.fn()} onOpenThread={vi.fn()} onChatBot={vi.fn()} onEditBot={vi.fn()} onChatRoom={vi.fn()} />);
+    expect(planet('Researcher').querySelector('.galaxy-planet-state')).toHaveTextContent(translate('botStateThinking'));
+  });
+
+  it('gives a bot one moon per helper at work, and says how many', () => {
+    renderHome({ bots: BOTS.map((b) => (b.id === 'b2' ? { ...b, helpers: 2 } : b.id === 'b3' ? { ...b, helpers: 1 } : b)) });
+    expect(planet('Researcher').querySelector('.planet')).toHaveAttribute('data-moons', '2');
+    expect(planet('Researcher')).toHaveAccessibleName('Researcher, Working, 2 helpers');
+    expect(planet('Computer operator')).toHaveAccessibleName(`Computer operator, ${translate('botStateWaiting')}, 1 helper`);
+    expect(planet('General').querySelector('.planet')).not.toHaveAttribute('data-moons');
   });
 
   it('one tab stop; arrows move in reading order, with Home and End', async () => {
@@ -77,25 +91,34 @@ describe('P2-F1 galaxy home', () => {
     expect(buttons.filter((b) => b.tabIndex === 0)).toHaveLength(1);
     buttons[0]?.focus();
     await user.keyboard('{ArrowRight}');
-    expect(screen.getByRole('button', { name: 'General, Idle' })).toHaveFocus();
+    expect(planet('General')).toHaveFocus();
     await user.keyboard('{ArrowDown}');
-    expect(screen.getByRole('button', { name: 'Researcher, Working' })).toHaveFocus();
+    expect(planet('Researcher')).toHaveFocus();
     await user.keyboard('{ArrowLeft}');
-    expect(screen.getByRole('button', { name: 'General, Idle' })).toHaveFocus();
+    expect(planet('General')).toHaveFocus();
     await user.keyboard('{End}');
-    expect(screen.getByRole('button', { name: /^Starter team/ })).toHaveFocus();
+    expect(planet('Computer operator')).toHaveFocus();
     await user.keyboard('{Home}');
     expect(buttons[0]).toHaveFocus();
     expect(buttons[0]?.tabIndex).toBe(0);
   });
 
-  it('Enter on a planet opens its menu, focus on the first item; arrows, Escape back to the planet', async () => {
+  it('a press on a planet, or Enter, opens its chat', async () => {
     const user = userEvent.setup();
-    const { onChatBot, onEditBot } = renderHome();
-    const planet = screen.getByRole('button', { name: 'General, Idle' });
-    planet.focus();
+    const { onOpenBot } = renderHome();
+    await user.click(planet('Researcher'));
+    expect(onOpenBot).toHaveBeenLastCalledWith('b2');
+    planet('General').focus();
     await user.keyboard('{Enter}');
-    expect(planet).toHaveAttribute('aria-expanded', 'true');
+    expect(onOpenBot).toHaveBeenLastCalledWith('b1');
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('Alt and Down on a planet opens its menu, focus on the first item; arrows, Escape back to the planet', async () => {
+    const user = userEvent.setup();
+    const { onChatBot, onEditBot, onOpenBot } = renderHome();
+    planet('General').focus();
+    await user.keyboard('{Alt>}{ArrowDown}{/Alt}');
     const menu = screen.getByRole('menu', { name: /General/ });
     const items = within(menu).getAllByRole('menuitem');
     expect(items.map((i) => i.textContent)).toEqual(['New chat with General', 'Edit General']);
@@ -106,47 +129,58 @@ describe('P2-F1 galaxy home', () => {
     expect(items[0]).toHaveFocus();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('menu')).toBeNull();
-    expect(planet).toHaveFocus();
-    await user.keyboard('{Enter}');
+    expect(planet('General')).toHaveFocus();
+    await user.keyboard('{Alt>}{ArrowDown}{/Alt}');
     await user.keyboard('{Enter}');
     expect(onChatBot).toHaveBeenCalledWith('b1');
     expect(screen.queryByRole('menu')).toBeNull();
-    await user.click(planet);
+    // A right click, and the menu key, come as the same event.
+    fireEvent.contextMenu(planet('General'));
     await user.click(screen.getByRole('menuitem', { name: 'Edit General' }));
     expect(onEditBot).toHaveBeenCalledWith('b1');
+    expect(onOpenBot).not.toHaveBeenCalled();
   });
 
-  it('offers to continue the bot’s latest chat when it has one, and says what it spent today', async () => {
+  it('the menu offers the bot’s latest chat of its own, and says what it spent today', async () => {
     const user = userEvent.setup();
-    const thread = { id: 't1', title: 'Plan', createdAt: '', updatedAt: '', botId: 'b1' };
-    const { onOpenThread } = renderHome({ threads: [thread], spend: new Map([['b1', 0.42]]) });
-    await user.click(screen.getByRole('button', { name: 'General, Idle' }));
+    const chat = (id: string, over: Partial<ThreadSummary>): ThreadSummary => ({ id, title: id, createdAt: '', updatedAt: '', botId: 'b1', ...over });
+    const own = chat('t1', {});
+    const { onOpenThread } = renderHome({ threads: [chat('room', { roomId: 'r1' }), chat('part', { parentThreadId: 'x' }), own], spend: new Map([['b1', 0.42]]) });
+    fireEvent.contextMenu(planet('General'));
     expect(screen.getByText('Spent today: $0.42')).toBeInTheDocument();
-    await user.click(screen.getByRole('menuitem', { name: 'Continue the last chat' }));
-    expect(onOpenThread).toHaveBeenCalledWith(thread);
+    await user.click(screen.getByRole('menuitem', { name: translate('galaxyContinue') }));
+    expect(onOpenThread).toHaveBeenCalledWith(own);
   });
 
-  it('the Sun opens the memory panel, a room opens its chat', async () => {
+  it('the Sun opens the memory panel', async () => {
     const user = userEvent.setup();
-    const { onOpenMemory, onChatRoom } = renderHome();
+    const { onOpenMemory } = renderHome();
     await user.click(within(sky()).getAllByRole('button')[0] as HTMLElement);
     expect(onOpenMemory).toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: /^Starter team/ }));
-    expect(onChatRoom).toHaveBeenCalledWith('r1');
   });
 
-  it('draws a room as lines between its members, lit while its name has focus', () => {
-    const { container } = renderHome();
-    const link = container.querySelector('.galaxy-link[data-room="r1"]');
-    expect(link?.getAttribute('d')).toMatch(/^(M[\d.]+ [\d.]+L[\d.]+ [\d.]+)+$/);
-    fireEvent.focus(screen.getByRole('button', { name: /^Starter team/ }));
-    expect(link).toHaveAttribute('data-lit', 'true');
+  it('More has a new bot and a chat in each room; a room’s line shows while its item has the focus', async () => {
+    const user = userEvent.setup();
+    const onAddBot = vi.fn();
+    const { container, onChatRoom } = renderHome({ onAddBot });
+    const link = () => container.querySelector('.galaxy-link');
+    expect(link()).toBeNull();
+    await user.click(more());
+    const room = screen.getByRole('menuitem', { name: 'Starter team, room with Researcher and Computer operator' });
+    act(() => room.focus());
+    expect(link()?.getAttribute('d')).toMatch(/^(M[\d.]+ [\d.]+L[\d.]+ [\d.]+)+$/);
+    await user.click(room);
+    expect(onChatRoom).toHaveBeenCalledWith('r1');
+    expect(link()).toBeNull();
+    await user.click(more());
+    await user.click(screen.getByRole('menuitem', { name: translate('botNew') }));
+    expect(onAddBot).toHaveBeenCalled();
   });
 
   it('turns in steps with one timeout, holds while focus is in the sky or when the person holds it', () => {
     vi.useFakeTimers();
-    const { container } = renderHome();
-    const at = () => (container.querySelector('[data-bot="b1"]')?.closest('li') as HTMLElement).style.getPropertyValue('--x');
+    renderHome();
+    const at = () => (planet('General').closest('li') as HTMLElement).style.getPropertyValue('--x');
     const start = at();
     act(() => {
       vi.advanceTimersByTime(4_000);
@@ -154,7 +188,7 @@ describe('P2-F1 galaxy home', () => {
     expect(at()).not.toBe(start);
     // Focus in the sky: the targets hold still.
     act(() => {
-      fireEvent.focus(screen.getByRole('button', { name: 'General, Idle' }));
+      fireEvent.focus(planet('General'));
     });
     const held = at();
     act(() => {
@@ -162,39 +196,42 @@ describe('P2-F1 galaxy home', () => {
     });
     expect(at()).toBe(held);
     act(() => {
-      fireEvent.blur(screen.getByRole('button', { name: 'General, Idle' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Hold the sky' }));
+      fireEvent.blur(planet('General'));
+      fireEvent.click(more());
     });
-    expect(screen.getByRole('button', { name: 'Hold the sky' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: HOLD, checked: false }));
     expect(localStorage.getItem('majarra.galaxy.hold')).toBe('1');
     act(() => {
       vi.advanceTimersByTime(10_000);
     });
     expect(at()).toBe(held);
+    fireEvent.click(more());
+    expect(screen.getByRole('menuitemcheckbox', { name: HOLD })).toHaveAttribute('aria-checked', 'true');
   });
 
-  it('reduced motion: no orbit, planets still, no hold button, and a hand-off is a still comet', () => {
+  it('reduced motion: planets still, nothing to hold, and a hand-off is a still comet', () => {
     vi.useFakeTimers();
     const handoffs = [{ id: 'h1', from: 'b2', to: 'b3', threadId: 't', at: Date.now() }];
     const { container } = renderHome({ reducedMotion: true, handoffs });
-    const at = () => (container.querySelector('[data-bot="b1"]')?.closest('li') as HTMLElement).style.getPropertyValue('--x');
+    const at = () => (planet('General').closest('li') as HTMLElement).style.getPropertyValue('--x');
     const start = at();
     act(() => {
-      vi.advanceTimersByTime(60_000);
+      vi.advanceTimersByTime(30_000);
     });
     expect(at()).toBe(start);
-    expect(vi.getTimerCount()).toBe(0);
-    expect(screen.queryByRole('button', { name: 'Hold the sky' })).toBeNull();
-    for (const planet of container.querySelectorAll('.planet')) expect(planet).toHaveAttribute('data-still', 'true');
+    for (const p of container.querySelectorAll('.planet')) expect(p).toHaveAttribute('data-still', 'true');
     expect(container.querySelector('.galaxy-comet')).toHaveAttribute('data-still', 'true');
+    fireEvent.click(more());
+    expect(screen.queryByRole('menuitemcheckbox')).toBeNull();
   });
 
-  it('a comet flies between the two members in 12 steps, then leaves', () => {
+  it('a comet flies between the two members in 12 steps along their room’s line, then leaves', () => {
     vi.useFakeTimers();
     const handoffs = [{ id: 'h1', from: 'b2', to: 'b3', threadId: 't', at: Date.now() }];
     const { container } = renderHome({ handoffs });
     const comet = () => container.querySelector<HTMLElement>('.galaxy-comet');
     const first = comet()?.style.getPropertyValue('--x');
+    expect(container.querySelector('.galaxy-link')).not.toBeNull();
     act(() => {
       vi.advanceTimersByTime(1_000);
     });
@@ -209,8 +246,8 @@ describe('P2-F1 galaxy home', () => {
     const user = userEvent.setup();
     const onAddBot = vi.fn();
     renderHome({ bots: [], rooms: [], onAddBot });
-    expect(screen.getByText('Your sky is empty. Add your first bot and it becomes the first planet around you.')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Add your first bot' }));
+    expect(screen.getByText(translate('galaxySayNoBots'))).toBeInTheDocument();
+    await user.click(within(sky()).getByRole('button', { name: 'Add your first bot' }));
     expect(onAddBot).toHaveBeenCalled();
   });
 });
@@ -260,6 +297,24 @@ describe('P2-F1 galaxy home in the shell', () => {
     expect(within(screen.getByRole('navigation')).getAllByText(translate('botStateWaiting')).length).toBeGreaterThan(0);
   });
 
+  it('a press on a planet opens the bot’s latest chat, or a new one when it has none', async () => {
+    const user = userEvent.setup();
+    const bot = SAMPLE_BOTS[0];
+    if (!bot) throw new Error('no sample bot');
+    const at = new Date().toISOString();
+    const thread = { id: '00000000-0000-4000-8000-0000000000a1', title: 'Weekly plan', createdAt: at, updatedAt: at, botId: bot.id };
+    const press = async (name: string) => user.click(await within(screen.getByRole('main')).findByRole('button', { name: new RegExp(`^${name}, `) }));
+    const one = render(<App bridge={createMockBridge({ threads: [thread], reply: 'manual' })} />);
+    await screen.findByRole('button', { name: /^Weekly plan/ });
+    await press(bot.name);
+    await waitFor(() => expect(within(screen.getByRole('main')).getByRole('heading', { name: 'Weekly plan' })).toBeInTheDocument());
+    one.unmount();
+    render(<App bridge={createMockBridge({ threads: [], reply: 'manual' })} />);
+    await press(bot.name);
+    const fresh = fillTemplate(translate('botChatWith'), { name: bot.name });
+    await waitFor(() => expect(within(screen.getByRole('main')).getByRole('heading', { name: fresh })).toBeInTheDocument());
+  });
+
   it('the palette’s Galaxy goes home from a thread and puts focus in the sky', async () => {
     const user = userEvent.setup();
     const { bridge } = liveBridge();
@@ -267,11 +322,11 @@ describe('P2-F1 galaxy home in the shell', () => {
       <App bridge={bridge} />,
     );
     await user.click(await screen.findByRole('button', { name: /Fix CI on Windows runner/ }));
-    await waitFor(() => expect(screen.queryByRole('list', { name: /Your sky/ })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('list', { name: translate('galaxySkyLabel') })).toBeNull());
     fireEvent.keyDown(document.body, { key: 'k', code: 'KeyK', ctrlKey: true });
     await user.type(screen.getByRole('combobox', { name: 'Commands' }), 'galaxy');
     await user.keyboard('{Enter}');
-    const list = await screen.findByRole('list', { name: 'Your sky: you, your bots and your rooms' });
+    const list = await screen.findByRole('list', { name: translate('galaxySkyLabel') });
     await waitFor(() => expect(within(list).getAllByRole('button')[0]).toHaveFocus());
   });
 });

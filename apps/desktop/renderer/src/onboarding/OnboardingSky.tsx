@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import type { BotSummary, OnboardingStep } from '../bridge';
-import { bodyAt, nextStepIn, skyGeometry, skyStars, sunFrom, type SkyGeometry } from '../galaxy/layout';
+import { bodyAt, nextStepIn, ORBIT_LEAN, skyGeometry, skyStars, sunFrom } from '../galaxy/layout';
 import { useT } from '../i18n';
 import { Planet } from '../planets/Planet';
 import { Sun } from '../planets/Sun';
@@ -40,7 +40,7 @@ function thinned(stars: string, width: number): string {
 }
 
 /** How long the orbits have turned, in whole steps; the style glides between two of them. */
-function useTurning(g: SkyGeometry, still: boolean): number {
+function useTurning(still: boolean): number {
   const [elapsed, setElapsed] = useState(0);
   const turned = useRef(0);
   useEffect(() => {
@@ -54,12 +54,12 @@ function useTurning(g: SkyGeometry, still: boolean): number {
           setElapsed(turned.current);
           next();
         },
-        Math.max(16, Math.ceil(nextStepIn(g, performance.now() - from)) + 1),
+        Math.max(16, Math.ceil(nextStepIn(performance.now() - from)) + 1),
       );
     };
     next();
     return () => clearTimeout(timer);
-  }, [g, still]);
+  }, [still]);
   return still ? 0 : elapsed;
 }
 
@@ -81,7 +81,7 @@ export function OnboardingSky({ step, bots, still }: { step: OnboardingStep; /**
     const all = skyStars(skyGeometry(windowSize.width, windowSize.height, 0));
     return { haze: thinned(all.haze, windowSize.width), dust: thinned(all.dust, windowSize.width), bright: thinned(all.bright, windowSize.width) };
   }, [windowSize]);
-  const elapsed = useTurning(g, still);
+  const elapsed = useTurning(still);
 
   return (
     <div ref={sky} className="onb-sky" data-step={step} aria-hidden="true">
@@ -92,9 +92,11 @@ export function OnboardingSky({ step, bots, still }: { step: OnboardingStep; /**
       </svg>
       <div ref={system} className="onb-system" data-small={g.planet <= 60 || undefined}>
         <svg className="onb-orbits" width={g.width} height={g.height}>
-          {g.rings.map((ring, i) => (
-            <ellipse key={i} className="galaxy-orbit" cx={g.cx} cy={g.cy} rx={ring.rx} ry={ring.ry} />
-          ))}
+          <g transform={`rotate(${(ORBIT_LEAN * 180) / Math.PI} ${g.cx} ${g.cy})`}>
+            {g.rings.map((ring, i) => (
+              <ellipse key={i} className="galaxy-orbit" cx={g.cx} cy={g.cy} rx={ring.rx} ry={ring.ry} />
+            ))}
+          </g>
         </svg>
         <div className="onb-at" style={at(g.cx, g.cy)}>
           <span className="onb-sun">
@@ -110,7 +112,7 @@ export function OnboardingSky({ step, bots, still }: { step: OnboardingStep; /**
             <div key={bot.id} className="onb-at onb-planet" style={at(p.x, p.y)}>
               <span className="onb-planet-in" style={{ '--i': i } as CSSProperties}>
                 {/* A turn of its own: the sky under the welcome may show the same bot waiting. */}
-                <Planet color={bot.avatar} id={`welcome:${bot.id}`} size={g.planet} sun={sunFrom(g, p)} reducedMotion={still} />
+                <Planet color={bot.avatar} id={`welcome:${bot.id}`} size={slot.size} sun={sunFrom(g, p)} reducedMotion={still} />
                 <span className="onb-name">{bot.name}</span>
               </span>
             </div>

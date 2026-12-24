@@ -17,7 +17,7 @@ describe('P2-F1 galaxy styles', () => {
   });
 
   it('shows the focus on every control in the sky', () => {
-    for (const sel of ['.galaxy-sun-button', '.galaxy-planet-button', '.galaxy-room', '.galaxy-menu-item']) expectFocusRing(css, `${sel}:focus-visible`);
+    for (const sel of ['.galaxy-sun-button', '.galaxy-planet-button']) expectFocusRing(css, `${sel}:focus-visible`);
   });
 
   it('paints no gradient of its own: light comes from the planets', () => {

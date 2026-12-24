@@ -1,23 +1,47 @@
-/* Geometry comes from src/galaxy/layout.ts in inline coordinates. */
+/* Home: the sky from edge to edge, then what to say and what is next in one narrower column.
+   Geometry comes from src/galaxy/layout.ts in inline coordinates. */
 
-.galaxy {
-  display: flex;
-  flex-direction: column;
+.chat-layer > .chat:has(> .galaxy) {
+  flex: none;
   gap: var(--s-3);
-  min-inline-size: 0;
+  min-block-size: 0;
 }
 
-.galaxy-say {
-  margin: 0;
-  max-inline-size: 46rem;
-  color: var(--ink-2);
-  text-wrap: pretty;
+/* The question comes first for a screen reader, and under the sky for the eye. */
+.chat:has(> .galaxy) > .galaxy {
+  order: -1;
+}
+
+.chat:has(> .galaxy) > :not(.galaxy) {
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: 744px;
+  margin-inline: auto;
+}
+
+.chat:has(> .galaxy) > .chat-home-title {
+  margin-block: 0 var(--s-1);
+  font-size: var(--t-view);
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.shell--narrow .chat:has(> .galaxy) > .chat-home-title {
+  font-size: var(--t-head);
+}
+
+/* Out to the edges of the main surface, over the body's own padding. */
+.galaxy {
+  min-inline-size: 0;
+  margin-inline: calc(-1 * var(--s-5));
+}
+
+.shell--narrow .galaxy {
+  margin-inline: calc(-1 * var(--s-4));
 }
 
 .galaxy-sky {
   position: relative;
-  flex: 1 1 auto;
-  min-block-size: 210px;
   /* Above the composer, so a planet's menu hanging past the sky stays on top. */
   z-index: 1;
 }
@@ -58,19 +82,13 @@
   stroke: var(--line);
 }
 
-/* A room: dots between its members. */
+/* A room: dots between its members, while it is pointed at or hands a turn over. */
 .galaxy-link {
   fill: none;
-  stroke: var(--ink-2);
+  stroke: var(--ink);
   stroke-width: 2;
   stroke-linecap: round;
   stroke-dasharray: 0 9;
-  opacity: 0.3;
-}
-
-.galaxy-link[data-lit] {
-  stroke: var(--ink);
-  opacity: 1;
 }
 
 /* Anything placed on the sky: centred on (--x, --y), measured from the inline-start corner. */
@@ -99,8 +117,11 @@
   position: relative;
   display: grid;
   place-items: center;
+  min-inline-size: 24px;
+  min-block-size: 24px;
   padding: 0;
   border: 0;
+  border-radius: var(--r-card);
   background: none;
   color: inherit;
   font: inherit;
@@ -112,9 +133,7 @@
 }
 
 .galaxy-sun-button:focus-visible,
-.galaxy-planet-button:focus-visible,
-.galaxy-room:focus-visible,
-.galaxy-menu-item:focus-visible {
+.galaxy-planet-button:focus-visible {
   outline: var(--focus-width) solid var(--ink);
   outline-offset: 2px;
 }
@@ -124,62 +143,55 @@
   block-size: var(--planet);
 }
 
-/* Names hang under the body without moving its centre off the orbit. */
-.galaxy-sun-name,
-.galaxy-planet-name,
-.galaxy-planet-state {
+.galaxy-sun-name {
   position: absolute;
+  inset-block-start: calc(100% + 6px);
   inset-inline-start: 50%;
   translate: -50% 0;
   white-space: nowrap;
-  pointer-events: none;
-  text-shadow: 0 1px 6px var(--bg);
-}
-
-.galaxy-sun-name {
-  inset-block-start: calc(100% + var(--s-3));
   font: 560 var(--t-ui)/20px var(--font);
   color: var(--ink);
 }
 
-.galaxy-planet-name {
-  inset-block-start: 88%;
-  max-inline-size: 11em;
+/* Name and state hang under the body without moving its centre off the orbit. layout.ts keeps a box
+   of this place and size clear of everything else, and moves it in (--dx) at the sky's edges. */
+.galaxy-words {
+  position: absolute;
+  inset-block-start: 87%;
+  inset-inline-start: 50%;
+  transform: translate(calc(-50% + var(--dx, 0px)));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  inline-size: var(--words);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.galaxy-words > * {
+  max-inline-size: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
+  pointer-events: auto;
+}
+
+.galaxy-planet-name {
   font: 560 var(--t-ui)/20px var(--font);
   color: var(--ink);
 }
 
 .galaxy-planet-state {
-  inset-block-start: calc(88% + 19px);
   font: 400 var(--t-small)/18px var(--font);
-  color: var(--ink-2);
-}
-
-.galaxy-planet[data-state='thinking'] .galaxy-planet-state {
   color: var(--ink-2);
 }
 
 .galaxy-planet[data-state='waiting'] .galaxy-planet-state {
   color: var(--sun);
-  font-weight: 600;
+  font-weight: 560;
 }
 
 .galaxy-planet:is([data-state='limit'], [data-state='error']) .galaxy-planet-state {
   color: var(--bad);
-}
-
-/* Near the sky's edge a name hangs inward instead of centred, so it is never cut. */
-.galaxy-planet[data-edge='start'] :is(.galaxy-planet-name, .galaxy-planet-state) {
-  inset-inline-start: 0;
-  translate: none;
-}
-
-.galaxy-planet[data-edge='end'] :is(.galaxy-planet-name, .galaxy-planet-state) {
-  inset-inline-start: auto;
-  inset-inline-end: 0;
-  translate: none;
 }
 
 /* Planets on the far side of the Sun sit a little in its shadow. */
@@ -187,56 +199,17 @@
   filter: brightness(0.82);
 }
 
+.galaxy-planet-button:hover .galaxy-planet-art {
+  transform: scale(1.06);
+}
+
 .galaxy-add {
   white-space: nowrap;
-}
-
-.galaxy-add .btn {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-2);
-}
-
-/* Rooms: the constellations' names, a quiet list in the upper inline-end corner. */
-.galaxy-rooms {
-  position: absolute;
-  inset-block-start: var(--s-3);
-  inset-inline-end: var(--s-3);
-  z-index: 20000;
-}
-
-.galaxy-rooms-list {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: var(--s-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.galaxy-room {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-2);
-  min-block-size: 32px;
-  padding-inline: var(--s-2);
-  background: transparent;
-  color: var(--ink-2);
-  font: 400 var(--t-ui)/20px var(--font);
-  cursor: pointer;
-  border-radius: var(--r-row);
-}
-
-.galaxy-room:hover {
-  color: var(--ink);
-  background: var(--raise);
 }
 
 .galaxy-comets {
   position: absolute;
   inset: 0;
-  z-index: 15000;
   pointer-events: none;
 }
 
@@ -251,42 +224,17 @@
   opacity: 0.8;
 }
 
-.galaxy-hold {
-  position: absolute;
-  min-block-size: 32px;
-  font-size: var(--t-small);
-  inset-block-end: var(--s-2);
-  inset-inline-end: var(--s-2);
-  z-index: 20000;
-  background: transparent;
-  color: var(--ink-2);
-}
-
-.galaxy-hold[aria-pressed='true'] {
-  color: var(--ink);
-  background: var(--hover);
-}
-
-/* A planet's menu: a small card under the planet (above it in the lower half of the sky). */
+/* A planet's menu, under its words. */
 .galaxy-menu {
-  min-inline-size: 15rem;
-  max-inline-size: 18rem;
-  padding: var(--s-3);
-  background: var(--pop);
-  border: 0;
-  box-shadow: var(--shadow-pop);
-  transform: translate(calc(var(--x) - 50%), calc(var(--y) - 100%));
-  border-radius: var(--r-card);
-}
-
-.galaxy-menu[data-below] {
+  inline-size: 16rem;
   transform: translate(calc(var(--x) - 50%), var(--y));
 }
 
 .galaxy-menu-head {
   display: flex;
   flex-direction: column;
-  margin: 0 0 var(--s-2);
+  margin: 0;
+  padding: var(--s-1) var(--s-2) var(--s-2);
 }
 
 .galaxy-menu-name {
@@ -300,60 +248,93 @@
   color: var(--ink-2);
 }
 
-.galaxy-menu-items {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
-}
-
-.galaxy-menu-item {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  min-block-size: 34px;
-  padding-inline: var(--s-2);
-  border: 0;
-  background: none;
-  color: var(--ink);
-  font: 400 var(--t-ui)/20px var(--font);
-  text-align: start;
-  cursor: pointer;
-  border-radius: var(--r-row);
-}
-
-.galaxy-menu-item:hover,
-.galaxy-menu-item:focus-visible {
-  background: var(--pop-hover);
-}
-
-.galaxy-menu-item:first-child {
-  color: var(--ink);
-}
-
-/* The sky takes the room between the greeting and the composer. */
-.chat-layer > .chat > .galaxy {
-  flex: 1 1 auto;
-}
-
-.shell--narrow .galaxy-planet-name {
-  max-inline-size: 7em;
-}
-
-.shell--narrow .galaxy-rooms {
-  inset-block-start: var(--s-2);
-  inset-inline-end: var(--s-2);
-}
-
-/* ---------- Kept with this screen ---------- */
-
-.galaxy-planet-button {
+/* What else Home can do, under its button in the title bar. */
+.galaxy-more {
   position: relative;
 }
 
+.galaxy-more-menu {
+  position: absolute;
+  inset-block-start: calc(100% + var(--s-1));
+  inset-inline-end: 0;
+  inline-size: max-content;
+  max-inline-size: min(22rem, 100vw - 2 * var(--s-4));
+}
+
+.galaxy-menu-own {
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Under the composer: what needs the person, what comes up, today's brief ---------- */
+
+.home-foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+  padding-block: var(--s-2) var(--s-5);
+}
+
+.home-lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: var(--s-5);
+}
+
+.home-part {
+  min-inline-size: 0;
+}
+
+.home-heading {
+  margin: 0 0 var(--s-1);
+  font: 560 var(--t-ui)/20px var(--font);
+  color: var(--ink);
+}
+
+/* A row's words stand under the heading; its hover reaches a little past both. */
+.home-part .rows {
+  margin-inline: calc(-1 * var(--s-2));
+}
+
+.home-row {
+  min-block-size: 50px;
+}
+
+.home-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 36px;
+}
+
+.home-row .row-text > :first-child {
+  font-weight: 400;
+}
+
+.home-go {
+  color: var(--mute);
+}
+
+.home-row:hover .home-go {
+  color: var(--ink);
+}
+
+.home-none {
+  margin: 0;
+  padding-block: var(--s-2);
+  color: var(--mute);
+}
+
+.home-more {
+  margin-inline-start: calc(-1 * var(--s-2));
+}
+
+/* ---------- Season rewards ---------- */
+
+/* Beside the body, which is two thirds of its square. */
 .galaxy-badge {
   position: absolute;
-  inset-block-start: 0;
-  inset-inline-end: 0;
+  inset-block-start: 6%;
+  inset-inline-end: 6%;
   color: var(--ink);
   pointer-events: none;
 }

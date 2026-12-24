@@ -5,6 +5,7 @@ import { useHue } from './planets/useHue';
 import type { BotSummary, MajarraBridge, RoutineFired, ThreadSummary } from './bridge';
 import { EMPTY_GALAXY, type BotView, type GalaxyView, type RoomView } from './galaxy/model';
 import { GalaxyHome } from './galaxy/GalaxyHome';
+import { HomeLists } from './galaxy/HomeLists';
 import { useBotSpend } from './galaxy/useBotSpend';
 import { useSkyLive } from './galaxy/useSkyLive';
 import { BriefCard } from './brief/BriefCard';
@@ -107,7 +108,7 @@ export function App({
 
   // P2-F1: who is working or waiting, live from run.event; the galaxy prop still lends the dev page's demo states.
   const sky = useSkyLive(bridge, threads);
-  const { needs, planRunning } = useNeedsYou(bridge, threads, sky.runs);
+  const { needs, planRunning, helpers } = useNeedsYou(bridge, threads, sky.runs);
   const bots: readonly BotView[] = useMemo(
     () =>
       liveBots
@@ -117,9 +118,10 @@ export function App({
             color: b.avatar,
             // A plan that waits for the person has no run of its own.
             state: needs.some((n) => n.botId === b.id) ? 'waiting' : (sky.states.get(b.id) ?? galaxy.bots.find((g) => g.id === b.id)?.state ?? 'idle'),
+            helpers: helpers.get(b.id) ?? 0,
           }))
         : galaxy.bots,
-    [liveBots, needs, sky.states, galaxy.bots],
+    [liveBots, needs, helpers, sky.states, galaxy.bots],
   );
   const rooms: readonly RoomView[] = useMemo(
     () => (liveRooms ? liveRooms.map((r) => ({ id: r.id, name: r.name, botIds: r.memberIds })) : galaxy.rooms),
@@ -195,7 +197,6 @@ export function App({
   // P2-F1: the galaxy is home: a plain new chat with nothing sent shows it above the composer.
   const atHome = bridge !== null && view === 'chat' && !chat.threadId && !chat.bot && !chat.roomId;
   const spend = useBotSpend(atHome ? bridge : null, threads);
-  const [greeting] = useState<MessageKey>(() => (new Date().getHours() < 12 ? 'galaxyHomeMorning' : 'galaxyHomeEvening'));
 
   /** AC10: Open on a routine's notice shows the thread that firing used. */
   const openFired = (fired: RoutineFired) => {
@@ -274,6 +275,14 @@ export function App({
   const editBot = withId(liveBots, (bot: BotSummary) => team.editBot(bot));
   const chatBot = withId(liveBots, team.chatWithBot);
   const chatRoom = withId(liveRooms, team.chatInRoom);
+  /** A press on a planet: what waits for the person, else what it works on, else its latest chat, else a new one. */
+  const openBot = (id: string) => {
+    const need = needs.find((n) => n.botId === id);
+    if (need) return openNeed(need);
+    const at = sky.runs.find((r) => r.botId === id)?.threadId ?? threads.find((x) => x.botId === id && !x.roomId && !x.parentThreadId)?.id;
+    if (at) openThreadId(at);
+    else chatBot(id);
+  };
 
   return (
     <WorkPanelContext value={place}>
@@ -401,25 +410,41 @@ export function App({
                         ? {
                             title: t('galaxyHomeTitle'),
                             body: (
-                              <>
-                                <BriefCard bridge={bridge} onPlan={nav.startDraft} reveal={nav.briefReveal} onRevealed={nav.briefShown} />
-                                <GalaxyHome
-                                  greeting={t(greeting)}
+                              <GalaxyHome
+                                bots={bots}
+                                rooms={rooms}
+                                threads={threads}
+                                handoffs={sky.handoffs}
+                                runs={sky.runs}
+                                {...(trophies.state ? { look: trophies.state.equipped } : {})}
+                                spend={spend}
+                                onOpenMemory={openMemory}
+                                memoryOpen={memoryOpen}
+                                onOpenBot={openBot}
+                                onOpenThread={nav.openThread}
+                                onChatBot={chatBot}
+                                onEditBot={editBot}
+                                onChatRoom={chatRoom}
+                                onAddBot={liveBots ? () => team.editBot(null) : undefined}
+                              />
+                            ),
+                            below: (
+                              <div className="home-foot">
+                                <HomeLists
                                   bots={bots}
                                   rooms={rooms}
                                   threads={threads}
-                                  handoffs={sky.handoffs}
-                                  {...(trophies.state ? { look: trophies.state.equipped } : {})}
-                                  spend={spend}
-                                  onOpenMemory={openMemory}
-                                  memoryOpen={memoryOpen}
-                                  onOpenThread={nav.openThread}
-                                  onChatBot={chatBot}
-                                  onEditBot={editBot}
-                                  onChatRoom={chatRoom}
-                                  onAddBot={liveBots ? () => team.editBot(null) : undefined}
+                                  needs={needs}
+                                  routines={liveRoutines}
+                                  routinesFailed={team.routinesFailed}
+                                  onOpenNeed={openNeed}
+                                  onOpenRoutine={team.editRoutine}
+                                  onNewRoutine={() => team.editRoutine(null)}
+                                  onAllRoutines={() => nav.show('routines')}
+                                  onRetryRoutines={team.reloadRoutines}
                                 />
-                              </>
+                                <BriefCard bridge={bridge} onPlan={nav.startDraft} reveal={nav.briefReveal} onRevealed={nav.briefShown} />
+                              </div>
                             ),
                           }
                         : undefined

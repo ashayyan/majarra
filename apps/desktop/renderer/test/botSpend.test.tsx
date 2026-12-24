@@ -25,6 +25,7 @@ const run = (over: Partial<UsageRun>): UsageRun => ({
   ...template,
   runId: `run-${++n}`,
   startedAt: today,
+  engine: 'anthropic',
   costStatus: over.costUsd === null ? 'unknown' : 'reported',
   ...over,
 });
@@ -82,5 +83,15 @@ describe('useBotSpend', () => {
     });
     await waitFor(() => expect(result.current.size).toBe(1));
     expect([...result.current]).toEqual([['b2', 0.125]]);
+  });
+
+  it('counts only runs billed to the person’s own key: a plan’s run shows no money', async () => {
+    const threads = [thread(BOT_THREAD, { botId: 'b1' }), thread(ROOM_THREAD, { roomId: 'r1' })];
+    const { result } = spendOf(threads, {
+      [BOT_THREAD]: [run({ costUsd: 0.2 }), run({ engine: 'claude', costUsd: 0.7 })],
+      [ROOM_THREAD]: [run({ botId: 'b2', engine: 'codex', costUsd: 0.3 })],
+    });
+    await waitFor(() => expect(result.current.size).toBe(1));
+    expect([...result.current]).toEqual([['b1', 0.2]]);
   });
 });

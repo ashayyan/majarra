@@ -24,7 +24,7 @@
   }
 
   /* ---------- Screens and cards rise in, a little staggered ---------- */
-  :root:not([data-motion='still']) :is(.connections, .approval-card, .offer-notice, .job, .brief-card, .engine-connect) {
+  :root:not([data-motion='still']) :is(.connections, .approval-card, .offer-notice, .job, .engine-connect) {
     animation: motion-rise var(--dur-enter) var(--ease-out) both;
   }
 
@@ -73,7 +73,15 @@
 
   /* ---------- The galaxy turns: planets glide between orbit steps ---------- */
   :root:not([data-motion='still']) .galaxy[data-turning] .galaxy-at.galaxy-planet {
-    transition: transform 900ms linear;
+    transition: transform 420ms linear;
+  }
+
+  :root:not([data-motion='still']) .galaxy[data-turning] .galaxy-words {
+    transition: transform 420ms linear;
+  }
+
+  :root:not([data-motion='still']) .galaxy-planet-art {
+    transition: transform var(--dur-hover) var(--ease-out);
   }
 
   /* ---------- Streaming: a living caret ---------- */

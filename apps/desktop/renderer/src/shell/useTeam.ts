@@ -31,7 +31,7 @@ export function useTeam(bridge: MajarraBridge | null, nav: Navigation, refreshLi
   const t = useT();
   const botsState = useBots(bridge);
   const { rooms: roomList, reload: reloadRooms } = useRooms(bridge);
-  const { routines: routineList, reload: reloadRoutines } = useRoutines(bridge);
+  const { routines: routineList, failed: routinesFailed, reload: reloadRoutines } = useRoutines(bridge);
   const bots = bridge ? botsState.bots : null;
   const rooms = bridge ? roomList : null;
   const routinesShown = bridge !== null && bots !== null && rooms !== null;
@@ -107,6 +107,8 @@ export function useTeam(bridge: MajarraBridge | null, nav: Navigation, refreshLi
     botsFailed: botsState.failed,
     rooms,
     routines,
+    /** They could not be read, so the empty list says nothing. */
+    routinesFailed: routinesFailed && routineList === null,
     status,
     reloadRoutines,
     botEditor,

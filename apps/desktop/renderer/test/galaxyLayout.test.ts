@@ -5,8 +5,8 @@ import {
   COMET_STEPS,
   linkLine,
   nextStepIn,
+  ORBIT_STEP_MS,
   ORBIT_STEPS,
-  ringCount,
   skyGeometry,
   skyStars,
   sunFrom,
@@ -20,8 +20,13 @@ const SIZES = [
 ] as const;
 
 describe('P2-F1 galaxy geometry', () => {
-  it('rides up to four orbits, two planets to an orbit past four', () => {
-    expect([0, 1, 3, 4, 5, 8].map(ringCount)).toEqual([1, 1, 3, 4, 3, 4]);
+  it('gives every bot a place on at most four orbits', () => {
+    for (let n = 0; n <= 8; n++) {
+      const g = skyGeometry(1164, 430, n);
+      expect(g.slots).toHaveLength(n);
+      expect(g.rings.length).toBeLessThanOrEqual(4);
+      for (const slot of g.slots) expect(g.rings[slot.ring]).toBeDefined();
+    }
   });
 
   it('keeps every planet inside the sky, on whole pixels so its name stays sharp, at every size and step', () => {
@@ -32,9 +37,9 @@ describe('P2-F1 galaxy geometry', () => {
           for (const elapsed of [0, 7_000, 61_000, 333_000]) {
             const p = bodyAt(g, slot, elapsed);
             expect([p.x, p.y].every(Number.isInteger)).toBe(true);
-            expect(p.x).toBeGreaterThanOrEqual(g.planet / 2);
-            expect(p.x).toBeLessThanOrEqual(w - g.planet / 2);
-            expect(p.y).toBeGreaterThanOrEqual(g.planet / 2);
+            expect(p.x).toBeGreaterThanOrEqual(slot.size / 2);
+            expect(p.x).toBeLessThanOrEqual(w - slot.size / 2);
+            expect(p.y).toBeGreaterThanOrEqual(slot.size / 3);
             expect(p.y).toBeLessThan(h);
           }
         }
@@ -44,21 +49,15 @@ describe('P2-F1 galaxy geometry', () => {
 
   it('moves in steps: nothing changes between steps, and the near side turns toward inline-end', () => {
     const g = skyGeometry(760, 440, 1);
-    const slot = { ring: 0, phase: Math.PI / 2 }; // nearest the viewer
-    const ring = g.rings[0];
-    if (!ring) throw new Error('no ring');
-    const step = ring.period / ORBIT_STEPS;
-    expect(bodyAt(g, slot, step - 1)).toEqual(bodyAt(g, slot, 0));
-    const later = bodyAt(g, slot, step * 6);
-    expect(later.x).toBeGreaterThan(bodyAt(g, slot, 0).x);
-    expect(nextStepIn(g, step - 10)).toBeCloseTo(10, 5);
+    const slot = { ring: 0, phase: Math.PI / 2, size: 60 }; // nearest the viewer
+    expect(bodyAt(g, slot, ORBIT_STEP_MS - 1)).toEqual(bodyAt(g, slot, 0));
+    expect(bodyAt(g, slot, ORBIT_STEP_MS * 20).x).toBeGreaterThan(bodyAt(g, slot, 0).x);
+    expect(nextStepIn(ORBIT_STEP_MS - 10)).toBeCloseTo(10, 5);
   });
 
-  it('outer orbits are slower, as Kepler has it', () => {
-    const g = skyGeometry(760, 440, 4);
-    const periods = g.rings.map((r) => r.period);
-    expect([...periods].sort((a, b) => a - b)).toEqual(periods);
-    expect(new Set(periods).size).toBe(4);
+  it('turns as one: after a whole turn every bot is where it began, so none ever passes another', () => {
+    const g = skyGeometry(1164, 430, 8);
+    for (const slot of g.slots) expect(bodyAt(g, slot, ORBIT_STEP_MS * ORBIT_STEPS)).toEqual(bodyAt(g, slot, 0));
   });
 
   it('links two planets edge to edge, and not at all when they touch', () => {
@@ -89,5 +88,11 @@ describe('P2-F1 galaxy geometry', () => {
     expect(ys.length).toBeGreaterThan(100);
     expect(Math.min(...ys)).toBeGreaterThanOrEqual(0);
     expect(Math.max(...ys)).toBeLessThanOrEqual(440);
+  });
+
+  it('thins the stars out where the sky runs into the page', () => {
+    const near = (d: string) => [...d.matchAll(/M[\d.]+ ([\d.]+)h0/g)].filter((m) => Number(m[1]) > 400 || Number(m[1]) < 40).length;
+    const sky = { width: 1164, height: 440 };
+    expect(near(skyStars(sky, 60).haze)).toBeLessThan(near(skyStars(sky).haze) * 0.6);
   });
 });

@@ -80,6 +80,7 @@ export function Planet({ color, size = 34, id, moons = 0, skin = null, sun = SUN
       data-still={still || undefined}
       data-arriving={(live && shown === 'arriving') || undefined}
       data-skin={skin ?? undefined}
+      data-moons={moons || undefined}
       style={style}
       {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
     >

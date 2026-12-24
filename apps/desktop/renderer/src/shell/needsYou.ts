@@ -48,16 +48,20 @@ function withJob(was: ReadonlyMap<string, JobView>, job: JobView): ReadonlyMap<s
   return next;
 }
 
-/** What waits for the person anywhere in the app, and whether a plan is being worked on. */
+/** What waits for the person anywhere in the app, whether a plan is being worked on, and how many helpers each bot has at work. */
 export function useNeedsYou(bridge: MajarraBridge | null, threads: readonly ThreadSummary[], runs: readonly LiveRun[]) {
   const jobs = useOpenJobs(bridge, threads);
   return useMemo(() => {
     const botOf = new Map(threads.map((t) => [t.id, t.botId ?? null]));
     const list = new Map<string, NeedsYou>();
+    const helpers = new Map<string, number>();
     for (const job of jobs.values()) {
+      const botId = botOf.get(job.threadId);
+      const atWork = job.helpers.filter((h) => h.status === 'running').length;
+      if (botId && atWork > 0) helpers.set(botId, (helpers.get(botId) ?? 0) + atWork);
       if (job.status === 'blocked') list.set(job.threadId, { threadId: job.threadId, botId: botOf.get(job.threadId) ?? null, line: job.block?.question ?? job.goal, kind: 'plan', since: Date.parse(job.updatedAt) });
     }
     for (const run of runs) if (run.doing === 'waiting') list.set(run.threadId, { threadId: run.threadId, botId: run.botId, line: run.line ?? '', kind: 'approval', since: run.asked ?? run.since });
-    return { needs: [...list.values()], planRunning: [...jobs.values()].some((j) => j.status !== 'blocked') };
+    return { needs: [...list.values()], planRunning: [...jobs.values()].some((j) => j.status !== 'blocked'), helpers };
   }, [jobs, runs, threads]);
 }

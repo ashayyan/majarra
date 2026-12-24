@@ -29,6 +29,8 @@ export interface BotView {
   /** Fixed per bot, so filters never repaint it (BRAND.md §3). */
   color: PlanetColor;
   state: BotState;
+  /** Helpers at work on parts it handed them: its planet shows one moon for each. */
+  helpers?: number;
 }
 
 export interface RoomView {
