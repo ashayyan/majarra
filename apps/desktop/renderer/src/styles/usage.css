@@ -161,8 +161,7 @@
 .usage-bots,
 .usage-money-bots,
 .usage-savings,
-.plan-tokens,
-.plan-value {
+.plan-tokens {
   display: flex;
   flex-direction: column;
   gap: var(--s-3);
@@ -628,114 +627,4 @@
   margin-inline-start: var(--s-2);
   color: var(--ink-2);
   font-weight: 400;
-}
-
-/* Figures roll up in tabular digits so nothing reflows; all at rest under reduced motion. */
-.plan-value-honest,
-.plan-value-source,
-.plan-value-line,
-.plan-value-model {
-  overflow-wrap: anywhere;
-}
-
-.plan-value-refresh,
-.plan-value-progress,
-.plan-value-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-2) var(--s-3);
-}
-
-.plan-value-refresh > :is(.plan-value-changes, .field-error) {
-  flex-basis: 100%;
-}
-
-.plan-value-progress-track {
-  position: relative;
-  display: block;
-  inline-size: 120px;
-  block-size: 4px;
-  overflow: hidden;
-  background: var(--hover);
-  border-radius: 2px;
-}
-
-.plan-value-progress-bar {
-  position: absolute;
-  inset-block: 0;
-  inset-inline-start: 0;
-  inline-size: 40%;
-  background: var(--ink);
-  border-radius: inherit;
-  animation: plan-value-slide 1.2s var(--ease-in-out) infinite;
-}
-
-@keyframes plan-value-slide {
-  from {
-    transform: translateX(-100%);
-  }
-  to {
-    transform: translateX(250%);
-  }
-}
-
-.plan-value[data-motion='still'] .plan-value-progress-bar {
-  animation: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .plan-value-progress-bar {
-    animation: none;
-  }
-}
-
-.plan-value-change-list {
-  margin: 0;
-  padding-inline-start: var(--s-4);
-}
-
-.plan-value-account {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--s-2);
-  min-inline-size: 0;
-  padding-block-start: 20px;
-  border-block-start: 1px solid var(--line);
-}
-
-.plan-value-account > .usage-table-wrap {
-  align-self: stretch;
-}
-
-.plan-value-engine {
-  margin: 0;
-  color: var(--ink);
-  font: 600 var(--t-ui)/20px var(--font);
-}
-
-.plan-value-tokens {
-  display: block;
-  font-size: var(--t-small);
-  line-height: 18px;
-}
-
-.plan-value-form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--s-3);
-}
-
-.plan-value-field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-inline-size: 0;
-}
-
-.plan-value-field input {
-  inline-size: 14rem;
-  max-inline-size: 100%;
 }

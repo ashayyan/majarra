@@ -126,16 +126,6 @@
   }
 }
 
-@keyframes motion-breathe {
-  0%,
-  100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(1.05);
-  }
-}
-
 @keyframes motion-spin {
   from {
     transform: rotate(0turn);
@@ -154,17 +144,5 @@
   50% {
     opacity: 0.35;
     transform: scaleY(0.7);
-  }
-}
-
-@keyframes motion-trail {
-  0%,
-  100% {
-    opacity: 0.25;
-    transform: translateX(0);
-  }
-  50% {
-    opacity: 1;
-    transform: translateX(4px);
   }
 }

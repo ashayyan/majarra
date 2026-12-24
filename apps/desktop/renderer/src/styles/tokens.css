@@ -73,7 +73,6 @@
   --r-composer: 18px;
   --control-h: 34px;
   --focus-width: 2px;
-  --border-card: 1px;
 
   /* ---------- Motion: always the answer to an action or to real work ---------- */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);

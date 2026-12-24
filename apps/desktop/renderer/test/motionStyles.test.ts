@@ -27,7 +27,7 @@ describe('living motion styles', () => {
 
   it('animates opacity and transform only', () => {
     const frames = [...css.matchAll(/@keyframes\s+([\w-]+)/g)];
-    expect(frames.length).toBeGreaterThan(5);
+    expect(frames.length).toBeGreaterThan(3);
     for (const f of frames) {
       const body = blockAt(css, f.index ?? 0);
       for (const prop of body.matchAll(/([\w-]+)\s*:/g)) expect(['opacity', 'transform'], `${f[1]}: ${prop[1]}`).toContain(prop[1]);
