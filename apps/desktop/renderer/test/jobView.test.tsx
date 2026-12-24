@@ -112,7 +112,7 @@ describe('job helpers (P11-B11)', () => {
     const list = await within(card).findByRole('list', { name: en.jobHelpersLabel });
     const rows = within(list).getAllByRole('listitem');
     expect(rows).toHaveLength(3);
-    expect(rows[0]).toHaveTextContent(`Compare registrars${en.jobHelperDone}$0.02`);
+    await waitFor(() => expect(rows[0]).toHaveTextContent(`Compare registrars${en.jobHelperDone}$0.02`));
     expect(rows[1]).toHaveTextContent(`Draft the copy${en.jobHelperRunning}`);
     expect(rows[1]?.querySelector('.job-helper-cost')).toBeNull();
     expect(rows[2]).toHaveTextContent(en.jobHelperBudget);
@@ -512,6 +512,7 @@ describe('job panel shape', () => {
     const goal = within(card).getByRole('heading', { name: 'Build and deploy a one-page site' });
     const ask = within(card).getByRole('form', { name: en.jobQuestionHeading });
     const list = within(card).getByRole('list', { name: en.jobStepsLabel });
+    await waitFor(() => expect(card.querySelector('.job-spend')).not.toBeNull());
     const spend = card.querySelector('.job-spend') as HTMLElement;
     for (const [a, b] of [[goal, ask], [ask, list], [list, spend]] as const) {
       expect(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -789,8 +790,9 @@ describe('job usage (P11-F4)', () => {
   it('says less than a cent in words, never with more decimals than money has', async () => {
     open(mock([view({ budgetUsd: null, spentUsd: 0.0006 })]));
     const card = await panel();
+    // Money waits until the chat knows that a key pays.
+    await waitFor(() => expect(card.querySelector('.job-spend')).toHaveTextContent(fillTemplate(en.jobSpentNoBudget, { spent: en.costUnderCent })));
     const line = card.querySelector('.job-spend');
-    expect(line).toHaveTextContent(fillTemplate(en.jobSpentNoBudget, { spent: en.costUnderCent }));
     const amount = line?.querySelector('bdi');
     expect(amount).toHaveAttribute('dir', 'ltr');
     expect(amount).toHaveTextContent(en.costUnderCent);
