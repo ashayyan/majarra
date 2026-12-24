@@ -12,6 +12,7 @@ import {
   type WorktreeDiscardResponse,
   type WorktreeView,
 } from '@majarra/shared';
+import { ChatFamily } from '../team/family.js';
 import { parseUnifiedDiff } from './diff-parse.js';
 import { GitUnavailableError, runGit, type GitResult, type GitRunOptions } from './git.js';
 import { classifyRemoteFailure, githubGitEnv, githubPushUrl, parseGithubRemote, type GithubRemoteProblem, type GithubRepoRef } from './github-remote.js';
@@ -74,6 +75,7 @@ const DIFF_BYTES_MAX = 8 * 1024 * 1024;
 
 export class WorktreeManager {
   readonly #db: DatabaseSync;
+  readonly #family: ChatFamily;
   readonly #root: string;
   readonly #git: string;
   readonly #env: Readonly<Record<string, string>>;
@@ -86,6 +88,7 @@ export class WorktreeManager {
 
   constructor(options: WorktreeManagerOptions) {
     this.#db = options.db;
+    this.#family = new ChatFamily(options.db);
     this.#root = path.resolve(options.rootDir);
     this.#git = options.gitCommand ?? 'git';
     this.#env = options.env ?? {};
@@ -93,9 +96,9 @@ export class WorktreeManager {
     this.#runGit = options.run ?? runGit;
   }
 
-  /** The chat's copy, for its engine's working folder; undefined with none (or its folder gone). */
+  /** The copy a chat works in, its own or that of the chat it works for; undefined with none (or its folder gone). */
   cwdFor(threadId: string): string | undefined {
-    const row = this.#row(threadId);
+    const row = this.#copyFor(threadId);
     return row && existsSync(row.dir) ? row.dir : undefined;
   }
 
@@ -147,7 +150,7 @@ export class WorktreeManager {
 
   /** runId null: the copy now against where it started; else what that reply's turn changed. */
   async diff(threadId: string, runId: string | null): Promise<WorktreeDiffResponse> {
-    const row = this.#row(threadId);
+    const row = this.#copyFor(threadId);
     if (!row || !existsSync(row.dir)) return NO_COPY;
     try {
       let from: string;
@@ -160,7 +163,7 @@ export class WorktreeManager {
       } else {
         const turn = this.#db
           .prepare('SELECT before_tree, after_tree FROM worktree_turn WHERE thread_id = ? AND run_id = ?')
-          .get(threadId, runId) as { before_tree: string; after_tree: string } | undefined;
+          .get(row.thread_id, runId) as { before_tree: string; after_tree: string } | undefined;
         if (!turn) return NO_COPY;
         for (const tree of [turn.before_tree, turn.after_tree]) {
           const there = await this.#run(row.dir, ['cat-file', '-e', `${tree}^{tree}`]);
@@ -187,21 +190,21 @@ export class WorktreeManager {
    * the engine starts). Never rejects.
    */
   async turnStarted(threadId: string, runId: string): Promise<void> {
-    const row = this.#row(threadId);
+    const row = this.#copyFor(threadId);
     if (!row || !existsSync(row.dir)) return;
     const taken = this.#snapshot(row.dir).catch(() => null);
     this.#started.set(runId, taken);
     await taken;
   }
 
-  /** The run ended: keep its before and after trees when it changed files. */
+  /** The run ended: keep its before and after trees, with the copy, when it changed files. */
   async turnEnded(threadId: string, runId: string): Promise<void> {
     const started = this.#started.get(runId);
     this.#started.delete(runId);
-    const row = this.#row(threadId);
+    const row = this.#copyFor(threadId);
     if (!row || !existsSync(row.dir)) return;
     try {
-      const before = (await started) ?? this.#lastTree(threadId) ?? `${row.base_commit}^{tree}`;
+      const before = (await started) ?? this.#lastTree(row.thread_id) ?? `${row.base_commit}^{tree}`;
       const after = await this.#snapshot(row.dir);
       if (after === null) return;
       const names = await this.#run(row.dir, ['diff', '--name-only', '-z', before, after]);
@@ -212,7 +215,7 @@ export class WorktreeManager {
         .prepare(
           'INSERT OR REPLACE INTO worktree_turn (run_id, thread_id, before_tree, after_tree, files, created_at) SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM run WHERE id = ?)',
         )
-        .run(runId, threadId, before, after, files, this.#now().toISOString(), runId);
+        .run(runId, row.thread_id, before, after, files, this.#now().toISOString(), runId);
     } catch {
       // A turn's diff is a convenience: a git failure never touches the run.
     }
@@ -418,6 +421,11 @@ export class WorktreeManager {
     return this.#db.prepare('SELECT * FROM thread_worktree WHERE thread_id = ?').get(threadId) as Row | undefined;
   }
 
+  /** A helper or a team's role works in the copy of the chat the person opened. */
+  #copyFor(threadId: string): Row | undefined {
+    return this.#row(threadId) ?? this.#row(this.#family.topChat(threadId));
+  }
+
   #lastTree(threadId: string): string | null {
     const row = this.#db
       .prepare('SELECT after_tree FROM worktree_turn WHERE thread_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1')
@@ -440,9 +448,13 @@ export class WorktreeManager {
     };
   }
 
+  /** `turns` are the chat's own replies: what a role or helper changed is part of one of them. */
   #offlineView(row: Row): WorktreeView {
     const turns = this.#db
-      .prepare('SELECT run_id, files, created_at FROM worktree_turn WHERE thread_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?')
+      .prepare(
+        `SELECT t.run_id, t.files, t.created_at FROM worktree_turn t JOIN run r ON r.id = t.run_id AND r.thread_id = t.thread_id
+         WHERE t.thread_id = ? ORDER BY t.created_at DESC, t.rowid DESC LIMIT ?`,
+      )
       .all(row.thread_id, WORKTREE_TURNS_MAX) as { run_id: string; files: number; created_at: string }[];
     return {
       repoName: path.basename(row.repo_dir) || row.repo_dir,
