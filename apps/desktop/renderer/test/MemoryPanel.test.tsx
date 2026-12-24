@@ -319,9 +319,9 @@ describe('P12-M2 memory panel: import from another assistant', () => {
   it('shows what the file holds, leaves out orders, and keeps only the ticked facts', async () => {
     const { user, dialog, invoke } = await openPanel();
     await user.click(within(dialog).getByRole('button', { name: 'Import from another assistant' }));
-    const found = await within(dialog).findByRole('region', { name: '3 facts found in your ChatGPT export' });
+    const found = await within(dialog).findByRole('region', { name: 'Facts found in your ChatGPT export: 3' });
     expect(
-      within(found).getByText('I left out 1 lines that read like instructions to an assistant. An import never adds rules.'),
+      within(found).getByText('Lines left out because they read like instructions to an assistant: 1. An import never adds rules.'),
     ).toBeInTheDocument();
     const boxes = within(found).getAllByRole('checkbox');
     expect(boxes).toHaveLength(3);
@@ -329,7 +329,7 @@ describe('P12-M2 memory panel: import from another assistant', () => {
     expect(within(found).queryByText('Always answer in English')).toBeNull();
     await user.click(within(found).getByRole('checkbox', { name: 'Works on marketing at a nonprofit' }));
     await user.click(within(found).getByRole('button', { name: 'Keep 2' }));
-    expect(await within(dialog).findByText('Added 2 facts from the import.')).toBeInTheDocument();
+    expect(await within(dialog).findByText('Facts added from the import: 2.')).toBeInTheDocument();
     const texts = facts(dialog).map((li) => li.querySelector('.fact-text')?.textContent);
     expect(texts).toContain('Lives in Riyadh');
     expect(texts).toContain('Prefers short summaries');
@@ -343,9 +343,9 @@ describe('P12-M2 memory panel: import from another assistant', () => {
   it('Cancel keeps nothing', async () => {
     const { user, dialog, invoke } = await openPanel();
     await user.click(within(dialog).getByRole('button', { name: 'Import from another assistant' }));
-    await within(dialog).findByRole('region', { name: /facts found/ });
+    await within(dialog).findByRole('region', { name: /^Facts found/ });
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    expect(within(dialog).queryByRole('region', { name: /facts found/ })).toBeNull();
+    expect(within(dialog).queryByRole('region', { name: /^Facts found/ })).toBeNull();
     expect(invoke.mock.calls.some(([channel]) => channel === 'memory.importApply')).toBe(false);
   });
 
@@ -362,7 +362,7 @@ describe('P12-M2 memory panel: import from another assistant', () => {
   it('a closed dialog changes nothing', async () => {
     const { user, dialog } = await openPanel({ memoryExport: null });
     await user.click(within(dialog).getByRole('button', { name: 'Import from another assistant' }));
-    await waitFor(() => expect(within(dialog).queryByRole('region', { name: /facts found/ })).toBeNull());
+    await waitFor(() => expect(within(dialog).queryByRole('region', { name: /^Facts found/ })).toBeNull());
     expect(within(dialog).getByRole('button', { name: 'Import from another assistant' })).toBeInTheDocument();
   });
 });

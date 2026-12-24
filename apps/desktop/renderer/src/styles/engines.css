@@ -1,85 +1,63 @@
-/* Engine connect screen (P1-F4a). */
+/* An engine's way in (P1-F4a): on the main screen a strip above the chat, in the welcome plain on
+   the page. */
 
 .engine-connect {
   display: flex;
   flex-direction: column;
-  gap: var(--s-3);
+  gap: var(--s-2);
   min-inline-size: 0;
   max-inline-size: 100%;
   color: var(--ink);
 }
 
-/* The state is said in words; the edge colour only repeats it. */
+.engine-connect[data-slim] {
+  gap: 0;
+  padding: var(--s-2) var(--s-3);
+  background: var(--raise);
+  border-radius: var(--r-row);
+}
+
+.engine-top {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  gap: var(--s-2) var(--s-3);
+  align-items: center;
+}
+
+.engine-words {
+  min-inline-size: 0;
+}
 
 .engine-name {
   margin: 0;
-  font: 620 var(--t-lead)/24px var(--font);
-  font-stretch: var(--wide);
+  font: 600 var(--t-ui)/20px var(--font);
 }
 
 .engine-state {
   margin: 0;
-  font-weight: 560;
-}
-
-.engine-steps {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-3);
-  margin: 0;
-  padding-inline-start: var(--s-5);
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  line-height: 18px;
 }
 
 .engine-version {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s-2);
+  gap: 0 var(--s-1);
   margin: 0;
-}
-
-.engine-version dt {
-  color: var(--ink-2);
+  color: var(--mute);
+  font-size: var(--t-small);
+  line-height: 18px;
 }
 
 .engine-version dd {
   margin: 0;
 }
 
-.engine-command {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-2);
-  margin-block-start: var(--s-2);
-}
-
-/* The command gets its own full line and the copy button drops to the next one.
-   It wraps between words; a single word splits only if it alone is wider than the card. */
-.engine-command code {
-  flex: 1 1 100%;
-  min-inline-size: 0;
-  padding: var(--s-2) var(--s-3);
-  color: var(--ink);
-  background: var(--raise);
-  font: 400 var(--t-small)/1.5 var(--mono);
-  text-align: start;
-  overflow-wrap: break-word;
-  user-select: all;
-  border-radius: var(--r-row);
-}
-
-.engine-copy-status {
-  flex-basis: 100%;
-}
-
-.engine-copy-status:empty {
-  display: none;
-}
-
 .engine-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s-3);
+  gap: var(--s-2);
 }
 
 .engine-link {
@@ -88,7 +66,79 @@
   text-decoration: none;
 }
 
-/* P1-F4b: the card sits above the chat in the main area; empty once the engine is ready. */
+.engine-link:focus-visible {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* What this state needs next, under the name. */
+.engine-more {
+  min-inline-size: 0;
+  max-inline-size: 60ch;
+  margin: 0;
+  padding-inline-start: calc(32px + var(--s-3));
+  color: var(--ink-2);
+}
+
+.engine-connect[data-slim] .engine-more:not(.engine-how) {
+  padding-block: var(--s-1);
+}
+
+.engine-more p {
+  margin: 0;
+}
+
+.engine-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  margin: 0 0 var(--s-3);
+  padding-inline-start: var(--s-5);
+}
+
+/* ---------- A command to copy ---------- */
+
+.engine-command {
+  margin-block-start: var(--s-2);
+}
+
+/* The button stands beside the command, and drops under it when the command needs the width.
+   The command wraps between words; a single word splits only if it alone is wider than the box. */
+.engine-command-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-2);
+  padding: 5px 5px 5px var(--s-3);
+  background: var(--raise);
+  border-radius: var(--r-row);
+}
+
+.engine-connect[data-slim] .engine-command-line {
+  background: var(--side);
+}
+
+.engine-command code {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  color: var(--ink);
+  font: 400 var(--t-small)/1.5 var(--mono);
+  text-align: start;
+  overflow-wrap: break-word;
+  user-select: all;
+}
+
+.engine-copy-status {
+  display: block;
+  margin-block-start: var(--s-1);
+}
+
+.engine-copy-status:empty {
+  display: none;
+}
+
+/* ---------- The strip on the main screen ---------- */
+
 .engine-gate {
   min-inline-size: 0;
 }
@@ -97,57 +147,25 @@
   margin-block-end: var(--s-4);
 }
 
-.engine-open-failed {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-  min-inline-size: 0;
-}
-
-.engine-open-failed p {
-  margin: 0;
-}
-
-.engine-link:focus-visible {
-  outline: var(--focus-width) solid var(--ink);
-  outline-offset: 2px;
-}
-
-/* Dec 17 tidy-up: "installed, not signed in" on the main screen is a slim banner: name, the state and Check again on one line; It stays one or two lines tall, so a waiting approval card below it stays in view at 800px. */
-.engine-connect[data-slim] {
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-1) var(--s-3);
-  padding-block: var(--s-2);
-  padding-inline: var(--s-3);
-  background: var(--raise);
-  border-radius: var(--r-row);
-}
-
-.engine-connect[data-slim] .engine-name {
-  font: 560 var(--t-ui)/20px var(--font);
-}
-
-.engine-connect[data-slim] .engine-state {
-  flex: 1 1 12rem;
-  font-weight: 400;
-  color: var(--ink-2);
-}
-
-.engine-connect[data-slim] .btn {
-  min-block-size: 28px;
-}
-
-.engine-how {
-  flex-basis: 100%;
-}
-
 .engine-how > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
   inline-size: fit-content;
+  min-block-size: 24px;
   color: var(--mute);
   font-size: var(--t-small);
+  list-style: none;
+  border-radius: var(--r-small);
   cursor: pointer;
+}
+
+.engine-how > summary::-webkit-details-marker {
+  display: none;
+}
+
+.engine-how > summary:hover {
+  color: var(--ink);
 }
 
 .engine-how > summary:focus-visible {
@@ -155,6 +173,28 @@
   outline-offset: 2px;
 }
 
+.engine-how[open] {
+  padding-block-end: var(--s-2);
+}
+
 .engine-how[open] > summary {
   margin-block-end: var(--s-2);
+}
+
+@media (max-width: 599.98px) {
+  .engine-connect[data-state='not_installed'] .engine-actions {
+    grid-column: 2 / -1;
+  }
+
+  .engine-more {
+    padding-inline-start: 0;
+  }
+
+  .engine-more:is(p, .engine-how) {
+    padding-inline-start: calc(32px + var(--s-3));
+  }
+
+  .engine-how[open] {
+    padding-inline-start: 0;
+  }
 }

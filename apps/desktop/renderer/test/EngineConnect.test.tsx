@@ -200,11 +200,17 @@ describe('EngineConnect layout at 360px', () => {
   it('wraps a long command instead of pushing the card wider', () => {
     const code = rule('.engine-command code');
     expect(code).toMatch(/min-inline-size:\s*0/);
-    expect(rule('.engine-command')).toMatch(/flex-wrap:\s*wrap/);
+    expect(rule('.engine-command-line')).toMatch(/flex-wrap:\s*wrap/);
   });
 
-  it('gives the command its own full line so the copy button sits on the next one', () => {
-    expect(rule('.engine-command code')).toMatch(/flex:\s*1 1 100%/);
+  it('keeps the copy button beside a short command and lets a long one push it to the next line', () => {
+    // Its basis is its own length, so the button wraps before the command is squeezed.
+    expect(rule('.engine-command code')).toMatch(/flex:\s*1 1 auto/);
+  });
+
+  it('is a raised strip on the main screen and lies plain on the page in the welcome', () => {
+    expect(rule('.engine-connect')).not.toMatch(/background|border|box-shadow/);
+    expect(rule('.engine-connect[data-slim]')).toMatch(/background:\s*var\(--raise\)/);
   });
 
   it('breaks the command between words, splitting a word only when it alone is wider than the card', () => {
