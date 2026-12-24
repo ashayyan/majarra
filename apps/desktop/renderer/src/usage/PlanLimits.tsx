@@ -13,6 +13,8 @@ import { fetchPlans } from './plans';
 const BOTS_SHOWN = 3;
 
 export interface LimitsView {
+  /** When this was read, in ms: every "resets" and "full until" is said from here. */
+  at: number;
   limits: readonly PlanLimitView[];
   /** Accounts that run on an API key: their caps are money, so the money section shows them. */
   keys: readonly AccountView[];
@@ -33,8 +35,10 @@ export async function readLimits(bridge: MajarraBridge): Promise<LimitsView | nu
     if (names) names.push(bot.name);
     else byEngine.set(bot.engine, [bot.name]);
   }
+  const at = Date.now();
   return {
-    limits: planLimits(list, plans ?? [], Date.now()),
+    at,
+    limits: planLimits(list, plans ?? [], at),
     keys: list.filter((a) => a.kind === 'api_key'),
     accountCount: list.length,
     settings: accounts.ok ? accounts.value.settings : null,
@@ -98,7 +102,7 @@ export function PlanLimits({ view, units }: { view: LimitsView; units: readonly 
   const t = useT();
   const titleId = useId();
   const calendar = useDayCalendar();
-  const now = Date.now();
+  const now = view.at;
   // Units an engine counted today for a plan nothing else describes: said by its tool's name.
   const apart = [...new Set(units.map((u) => u.engine))].filter((e) => !view.limits.some((l) => l.engine === e));
   if (view.limits.length === 0 && apart.length === 0) return null;

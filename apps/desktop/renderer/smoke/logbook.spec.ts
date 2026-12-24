@@ -132,7 +132,7 @@ async function shot(page: Page, name: string, info: { outputPath: (n: string) =>
   await page.screenshot({ path: dir ? `${dir}/${name}` : info.outputPath(name), fullPage: true });
 }
 
-/** A live line and a run on the road, as main would push them while the screen is open. */
+/** A live line and a run in progress, as main would push them while the screen is open. */
 async function goLive(page: Page) {
   await page.evaluate(() => {
     const stub = (window as unknown as { logStub: { append: (k: string, s: string, b: string | null) => void; emitRun: (p: unknown) => void; operator: string } }).logStub;
@@ -148,7 +148,7 @@ test.beforeEach(async ({ page }) => {
   await stubPreload(page);
 });
 
-test('logbook 1280: palette, days, live line and road, filter, save', async ({ page }, info) => {
+test('logbook 1280: palette, days, live line and the run in progress, filter, save', async ({ page }, info) => {
   await page.setViewportSize({ width: 1280, height: 860 });
   await page.goto('/');
   await expect(page.getByRole('navigation').getByRole('button', { name: /^General/ })).toBeVisible();
@@ -161,18 +161,23 @@ test('logbook 1280: palette, days, live line and road, filter, save', async ({ p
   await goLive(page);
   await expect(entries(page)).toHaveCount(13);
   await expect(entries(page).first()).toHaveAttribute('data-fresh', 'true');
-  await expect(page.getByRole('region', { name: 'On the road now' })).toContainText(
+  await expect(page.getByRole('region', { name: 'Happening now' })).toContainText(
     'Waiting for your approval: Bash',
   );
   expect(await overflow(page)).toBeLessThanOrEqual(0);
   await shot(page, 'log-1280.png', info);
 
-  await page.getByRole('button', { name: 'Tools' }).click();
+  // Filters and the copy stand on one line.
+  const middles = await page.locator('.logbook-filters > :is(select, button)').evaluateAll((els) =>
+    els.map((e) => e.getBoundingClientRect()).map((r) => Math.round((r.top + r.bottom) / 2)),
+  );
+  expect(Math.max(...middles) - Math.min(...middles)).toBeLessThanOrEqual(1);
+  await page.getByRole('combobox', { name: 'What to show' }).selectOption('Tools');
   await expect(entries(page)).toHaveCount(4);
-  await page.locator('.logbook-filters').getByRole('button', { name: 'Computer operator' }).click();
+  await page.getByRole('combobox', { name: 'Which bot' }).selectOption('Computer operator');
   await expect(entries(page)).toHaveCount(2);
   await page.getByRole('button', { name: 'Save a copy' }).click();
-  await expect(page.getByText('Copy saved: 2 entries.')).toBeVisible();
+  await expect(page.getByText(/^Copy saved: 2 entries\./)).toBeVisible();
 });
 
 test('logbook 360 reduced motion: fits, lamp holds still', async ({ page }, info) => {
@@ -202,20 +207,16 @@ test('keyboard only: palette by "history", a filter, arrows through entries, Esc
   const title = page.getByRole('heading', { level: 2, name: 'Logbook' });
   await expect(title).toBeFocused();
   await expect(entries(page)).toHaveCount(12);
-  // Title → back → the kind chips: Everything, then Tools.
+  // Title, back, then what to show: a letter picks Tools.
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Back to the chat' })).toBeFocused();
   await page.keyboard.press('Tab');
-  await page.keyboard.press('Tab');
-  const tools = page.getByRole('button', { name: 'Tools' });
-  await expect(tools).toBeFocused();
-  expect(await tools.evaluate((el) => getComputedStyle(el).outlineWidth)).toBe('2px');
-  await page.keyboard.press('Enter');
-  await expect(tools).toHaveAttribute('aria-pressed', 'true');
+  const kinds = page.getByRole('combobox', { name: 'What to show' });
+  await expect(kinds).toBeFocused();
+  expect(await kinds.evaluate((el) => getComputedStyle(el).outlineWidth)).toBe('2px');
+  await page.keyboard.press('t');
   await expect(entries(page)).toHaveCount(3);
-  // Shift+Tab back to Everything, then on to the list: one stop for the whole list.
-  await page.keyboard.press('Shift+Tab');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Home');
   await expect(entries(page)).toHaveCount(12);
   const first = entries(page).first();
   for (let i = 0; i < 20 && !(await first.evaluate((el) => el === document.activeElement)); i += 1) await page.keyboard.press('Tab');

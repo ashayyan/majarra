@@ -58,7 +58,7 @@ export function UsageScreen({ bridge, today, onClose }: UsageScreenProps) {
   };
 
   const view = limits.state.status === 'ready' ? limits.state.value : null;
-  const lead = view ? limitLead(view.limits, Date.now(), calendar) : null;
+  const lead = view ? limitLead(view.limits, view.at, calendar) : null;
   const days = recent.state.status === 'ready' ? recent.state.value : null;
   const quiet = days !== null && days.every((d) => d.runs === 0 && d.tokens === 0);
 

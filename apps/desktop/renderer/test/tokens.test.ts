@@ -139,7 +139,7 @@ describe('sun yellow means "this needs you"', () => {
     'styles/galaxy.css': /^\.galaxy-planet\[data-state='waiting'\]/,
     'styles/gallery.css': /^\.gallery-item\[data-state='needs_sign_in'\] \.gallery-end$/, // a sign-in that ended
     'styles/jobs.css': /^(?:\.job-item\[data-state='jobItemNeedsYou'\] \.job-item-state|\.job-ask|\.job-ask-title)$/, // the step and the question that wait for you
-    'styles/logbook.css': /^\.logbook-road-step\[data-kind='approval'\]/,
+    'styles/logbook.css': /^\.logbook-now-step\[data-kind='approval'\]/,
     'styles/notices.css': /^\.update-notice-edge$/, // an update waits for your yes
     'styles/runpanel.css': /^\.run-step-status\[data-status='waiting'\]$/,
     'styles/shell.css': /^\[data-state='waiting'\]/,
