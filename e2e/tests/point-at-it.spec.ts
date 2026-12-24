@@ -66,9 +66,15 @@ async function openBar(app: ElectronApplication): Promise<Page> {
   return bar;
 }
 
+interface AppWindow {
+  isDestroyed(): boolean;
+  isVisible(): boolean;
+  readonly webContents: { getURL(): string };
+}
+
 async function barVisible(app: ElectronApplication): Promise<boolean> {
   return app.evaluate(({ BrowserWindow }) =>
-    BrowserWindow.getAllWindows().some((w) => !w.isDestroyed() && w.webContents.getURL().includes('#ask-bar') && w.isVisible()),
+    BrowserWindow.getAllWindows().some((w: AppWindow) => !w.isDestroyed() && w.webContents.getURL().includes('#ask-bar') && w.isVisible()),
   );
 }
 
