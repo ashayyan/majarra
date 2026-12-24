@@ -1,68 +1,12 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import en from '../src/i18n/en.json' with { type: 'json' };
 import { expectNoAxeViolations } from './axe';
+import { teamsApp } from './teamsApp';
 
-// Model teams and pipelines against the real renderer build, the preload stubbed at the
-// window.majarra boundary (as routines.spec.ts does). team.estimate knows a plan role and a role
-// on a key; a run answers one chat per role.
+// Model teams with a real pointer, a real keyboard and real layout, on the renderer build with the
+// mock bridge behind it; and pipelines, the older page beside them.
 
-async function stubPreload(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    const at = '2026-12-10T08:00:00.000Z';
-    const bot = (id: string, name: string, avatar: string) => ({
-      id,
-      name,
-      avatar,
-      rolePrompt: `You are ${name}.`,
-      description: '',
-      engine: 'claude',
-      model: null,
-      fallbacks: [],
-      lightModel: null,
-      skipFullPlan: false,
-      approvalLevel: 'ask_risky',
-      budgetDaily: null,
-      tone: null,
-      createdAt: at,
-      updatedAt: at,
-    });
-    const bots = [bot('7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a01', 'General', 'sky'), bot('7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a02', 'Researcher', 'oasis')];
-    const calls: { channel: string; payload: unknown }[] = [];
-    const teams: Record<string, unknown>[] = [];
-    const none = { runs: 0, plan: true, lowUsd: null, highUsd: null, listLowUsd: null, listHighUsd: null, seconds: null };
-    const api = {
-      channels: ['team.list', 'team.save', 'team.estimate', 'team.run', 'team.runs'],
-      invoke: async (channel: string, payload: { roles?: { engine: string }[] }) => {
-        calls.push({ channel, payload });
-        const ok = (data: unknown) => ({ ok: true, data });
-        if (channel === 'bot.list') return ok({ bots });
-        if (channel === 'thread.list') return ok([]);
-        if (channel === 'team.list') return ok({ teams });
-        if (channel === 'team.save') {
-          const team = { id: '9a0c1d2e-3f40-4a51-8b62-7c8d9e0f1b01', createdAt: at, updatedAt: at, ...payload };
-          teams.splice(0, 1, team);
-          return ok(team);
-        }
-        if (channel === 'team.estimate') {
-          const roles = (payload.roles ?? []).map((r) => (r.engine === 'openai' ? { ...none, runs: 3, plan: false, lowUsd: 0.4, highUsd: 0.9, seconds: 360 } : none));
-          const paid = roles.some((r) => !r.plan);
-          return ok({ roles, lowUsd: paid ? 0.4 : 0, highUsd: paid ? 0.9 : 0, listLowUsd: 0, listHighUsd: 0, seconds: paid ? 360 : 0, unknownRoles: roles.filter((r) => r.runs === 0).length });
-        }
-        if (channel === 'team.runs') return ok({ runs: [] });
-        if (channel === 'team.run') return ok({ runId: '9a0c1d2e-3f40-4a51-8b62-7c8d9e0f1c01', threadIds: [] });
-        return { ok: false, error: { code: 'NOT_IMPLEMENTED' } };
-      },
-      onRunEvent: () => () => undefined,
-    };
-    Object.assign(window, { majarra: Object.freeze(api), teamStub: { calls } });
-  });
-}
-
-const sent = (page: Page, channel: string) =>
-  page.evaluate(
-    (c) => (window as unknown as { teamStub: { calls: { channel: string; payload: unknown }[] } }).teamStub.calls.filter((x) => x.channel === c).map((x) => x.payload),
-    channel,
-  );
+const say = (key: keyof typeof en, values: Record<string, string>) => Object.entries(values).reduce((s, [k, v]) => s.replace(`{${k}}`, v), en[key]);
 
 async function palette(page: Page, query: string) {
   await expect(page.locator('.title-bar')).toBeVisible();
@@ -71,60 +15,127 @@ async function palette(page: Page, query: string) {
   await page.keyboard.press('Enter');
 }
 
-/** Tab (keyboard only) until the target has focus; fails after 40 presses. */
+/** Tab (keyboard only) until the target has focus; fails after 60 presses. */
 async function tabTo(page: Page, target: Locator) {
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 60; i++) {
     await page.keyboard.press('Tab');
-    if (await target.evaluate((el) => el === document.activeElement)) return;
+    if ((await target.count()) > 0 && (await target.evaluate((el) => el === document.activeElement))) return;
   }
   throw new Error('Tab never reached the target');
 }
 
-const role = (page: Page, n: number) => page.getByRole('button', { name: new RegExp(`^${en.teamRoleN.replace('{n}', String(n))} `) });
+const tile = (page: Page, name: string) => page.locator('.team-tile', { has: page.locator('.team-tile-name', { hasText: new RegExp(`^${name}$`) }) });
+const steps = (page: Page) => page.locator('[data-step]').evaluateAll((all) => all.map((step) => [...step.querySelectorAll('.team-tile-name')].map((n) => n.textContent)));
+const box = async (of: Locator) => {
+  const at = await of.boundingBox();
+  if (!at) throw new Error('It is not on screen');
+  return at;
+};
+async function openPreset(page: Page) {
+  await page.goto('/');
+  await palette(page, en.cmdTeam);
+  await page.getByRole('button', { name: en.teamPresetBuild }).click();
+}
 
-test('keyboard only: put a role on a key, see its cost before the run, then run', async ({ page }) => {
-  await stubPreload(page);
+test('keyboard only: a role on a key shows its cost before the run, then the team starts', async ({ page }) => {
+  const { sent } = await teamsApp(page);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
   await palette(page, en.cmdTeam);
   await expect(page.getByRole('heading', { name: en.teamTitle })).toBeFocused();
   // Only one page is open: the chat waits underneath, out of sight.
   await expect(page.locator('.content > .chat')).toBeHidden();
-
-  await tabTo(page, page.getByRole('textbox', { name: en.teamName }));
-  await page.keyboard.type('Release notes');
-  await tabTo(page, role(page, 3));
+  await tabTo(page, page.getByRole('button', { name: en.teamPresetBuild }));
   await page.keyboard.press('Enter');
-  const panel = page.getByRole('group', { name: en.teamRoleN.replace('{n}', '3') });
-  await expect(panel.getByRole('textbox', { name: en.teamCap })).toHaveCount(0);
-  await tabTo(page, panel.getByRole('combobox', { name: en.teamEngine }));
-  await page.keyboard.type('OpenAI');
-  await expect(panel.getByRole('textbox', { name: en.teamCap })).toBeVisible();
-  await expect(page.locator('.team-total-figure')).toContainText('$0.40 to $0.90, about 6 minutes');
+  await tabTo(page, page.getByRole('button', { name: new RegExp(`^${say('teamPickFor', { role: 'Reviewer' })}`) }));
+  await page.keyboard.press('Enter');
+  const engines = page.getByRole('dialog', { name: say('teamPickFor', { role: 'Reviewer' }) });
+  await tabTo(page, engines.getByRole('radio', { checked: true }).first());
+  while (!(await engines.getByRole('radio', { name: 'OpenAI API' }).isChecked())) await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.team-total-figure')).toContainText('$0.05 to $0.18, about 8 minutes');
   await tabTo(page, page.getByRole('textbox', { name: en.teamGoal }));
   await page.keyboard.type('Write the release notes.');
-  await tabTo(page, page.getByRole('button', { name: en.teamRun }));
+  await tabTo(page, page.getByRole('button', { name: en.teamRun, exact: true }));
   await page.keyboard.press('Enter');
-  await expect.poll(() => sent(page, 'team.run')).toHaveLength(1);
-  expect(await sent(page, 'team.save')).toMatchObject([{ name: 'Release notes', roles: [{ engine: 'claude' }, { engine: 'claude' }, { engine: 'openai', capUsd: null }] }]);
+  await expect.poll(() => sent('team.run')).toHaveLength(1);
+  expect(sent('team.save')).toMatchObject([{ name: en.teamPresetBuild, roles: [{ kind: 'planner' }, { kind: 'builder' }, { kind: 'reviewer', engine: 'openai', capUsd: null }] }]);
 });
 
-for (const [name, title] of [
-  [en.cmdTeam, en.teamTitle],
-  [en.cmdPipeline, en.pipeTitle],
-] as const) {
-  test(`${title}: 360px, reduced motion, nothing cut off, no accessibility violations`, async ({ page }) => {
-    await stubPreload(page);
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.setViewportSize({ width: 360, height: 800 });
-    await page.goto('/');
-    await palette(page, name);
-    await expect(page.getByRole('heading', { name: title })).toBeVisible();
-    if (name === en.cmdTeam) {
-      await role(page, 1).click();
-      expect(await page.locator('.team-panel').evaluate((el) => getComputedStyle(el).animationName)).toBe('none');
-    }
+test('a role is dragged between two steps, onto a step, and back with Escape', async ({ page }) => {
+  await teamsApp(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openPreset(page);
+  const reviewer = tile(page, 'Reviewer').locator('.team-tile-open');
+  const from = await box(reviewer);
+  const builder = await box(page.locator('[data-step="2"]'));
+  await page.mouse.move(from.x + 40, from.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 40, builder.y + builder.height / 2, { steps: 8 });
+  await expect(page.locator('[data-step="2"]')).toHaveAttribute('data-drop', 'beside');
+  await expect(tile(page, 'Reviewer')).toHaveAttribute('data-held', '');
+  await page.mouse.up();
+  expect(await steps(page)).toEqual([['Planner'], ['Builder', 'Reviewer']]);
+  // Letting go is not a press: the role's own page stays closed.
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  const planner = await box(page.locator('[data-step="1"]'));
+  const again = await box(reviewer);
+  await page.mouse.move(again.x + 40, again.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(planner.x + 60, planner.y + 4, { steps: 8 });
+  await expect(page.locator('[data-step="1"]')).toHaveAttribute('data-drop', 'before');
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  expect(await steps(page)).toEqual([['Planner'], ['Builder', 'Reviewer']]);
+  // Escape ended the drag, not the page.
+  await expect(page.getByRole('textbox', { name: en.teamName })).toBeVisible();
+
+  await page.mouse.move(again.x + 40, again.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(planner.x + 60, planner.y + 4, { steps: 8 });
+  await page.mouse.up();
+  expect(await steps(page)).toEqual([['Reviewer'], ['Planner'], ['Builder']]);
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  expect(await steps(page)).toEqual([['Planner'], ['Builder'], ['Reviewer']]);
+  // A press still opens it.
+  await reviewer.click();
+  await expect(page.getByRole('dialog', { name: 'Reviewer' })).toBeVisible();
+});
+
+test('360px: every page of a team fits, a finger scrolls by the words, and nothing breaks an accessibility rule', async ({ page }) => {
+  await teamsApp(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('/');
+  await palette(page, en.cmdTeam);
+  const fits = async (title: string) => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    expect(await page.locator('.view').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
     await expectNoAxeViolations(page, title);
-  });
-}
+  };
+  await expect(page.getByRole('button', { name: 'Build and check', exact: true })).toBeVisible();
+  await fits('the list');
+  await page.getByRole('button', { name: 'Build and check', exact: true }).click();
+  await fits('a team');
+  // The words leave the finger to the page; the planet is what it drags by.
+  expect(await tile(page, 'Planner').locator('.team-tile-open').evaluate((el) => getComputedStyle(el).touchAction)).toBe('auto');
+  expect(await tile(page, 'Planner').locator('.team-tile-planet').evaluate((el) => getComputedStyle(el).touchAction)).toBe('none');
+  await page.getByRole('button', { name: new RegExp(`^${say('teamPickFor', { role: 'Planner' })}`) }).click();
+  await fits('what a role runs on');
+  await page.keyboard.press('Escape');
+  await tile(page, 'Reviewer').locator('.team-tile-open').click();
+  await fits('a role');
+});
+
+test(`${en.pipeTitle}: 360px, reduced motion, nothing cut off, no accessibility violations`, async ({ page }) => {
+  await teamsApp(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('/');
+  await palette(page, en.cmdPipeline);
+  await expect(page.getByRole('heading', { name: en.pipeTitle })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await expectNoAxeViolations(page, en.pipeTitle);
+});

@@ -22,7 +22,7 @@ describe('screens in the shell', () => {
     const drawnBy = (what: RegExp) => screens.filter((f) => what.test(readFileSync(join(src, f), 'utf8'))).map((f) => f.replaceAll('\\', '/'));
     expect(drawnBy(/t\('connBack'\)/)).toEqual(['states/ViewHead.tsx']);
     expect(drawnBy(/className="view-(head|top|back)/)).toEqual(['states/ViewHead.tsx']);
-    expect(drawnBy(/t\('memoryClose'\)/).filter((f) => f !== 'teams/TeamScreen.tsx')).toEqual(['states/CloseButton.tsx']);
+    expect(drawnBy(/t\('memoryClose'\)/)).toEqual(['states/CloseButton.tsx']);
     expect(drawnBy(/t\('retry'\)/)).toEqual(['states/Blocks.tsx']);
     expect(drawnBy(/className="empty-mark"/)).toEqual(['states/Blocks.tsx']);
     const copy = readFileSync(join(src, 'i18n/en.json'), 'utf8');

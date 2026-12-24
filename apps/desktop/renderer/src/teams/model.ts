@@ -25,17 +25,17 @@ export const KIND_TEXT: Readonly<Record<TeamRoleKind, MessageKey>> = {
 export const TEAM_EFFORTS = Object.freeze(['low', 'medium', 'high', 'max'] as const);
 export type TeamEffort = (typeof TEAM_EFFORTS)[number];
 
-/** The editor makes a line of roles, as long as a pipeline can run; main takes up to 12 of any order. */
-export const TEAM_LINE_MIN = 2;
-export const TEAM_LINE_MAX = 5;
 /** Same limits as @majarra/shared model-team.ts. */
 export const TEAM_NAME_MAX = 60;
 export const TEAM_ROLE_LABEL_MAX = 40;
+export const TEAM_PART_MAX = 500;
+export const TEAM_MINUTES_MAX = 240;
+export const TEAM_ASKS_MAX = 30;
 export const TEAM_CAP_MAX_USD = 100;
 export const TEAM_GOAL_MAX = 4_000;
 export const TEAM_PACK_TEXT_MAX = 40_000;
 export const TEAM_ASKS_DEFAULT = 10;
-const SEND_BACKS_DEFAULT = 2;
+export const REVIEW_DEFAULT = Object.freeze({ sendBacks: 2 });
 const MODEL_MAX = 100;
 
 /** The levels each engine's own effort setting offers (ENGINE_EFFORT in shared); none: hidden. */
@@ -85,7 +85,8 @@ export interface TeamEstimateView {
   unknownRoles: number;
 }
 
-export type TeamRunStatus = 'running' | 'done' | 'error' | 'cancelled' | 'budget' | 'cap' | 'sent_back_limit' | 'interrupted' | 'refused';
+export const TEAM_RUN_STATUSES = ['running', 'done', 'error', 'cancelled', 'budget', 'cap', 'sent_back_limit', 'interrupted', 'refused'] as const;
+export type TeamRunStatus = (typeof TEAM_RUN_STATUSES)[number];
 export type TeamRoleRunStatus = 'not_started' | 'running' | 'done' | 'error' | 'cancelled' | 'budget' | 'cap' | 'interrupted';
 
 export interface TeamRoleRunView extends Pick<TeamRoleView, 'kind' | 'label' | 'engine' | 'model' | 'effort' | 'capUsd'> {
@@ -126,14 +127,6 @@ export function newRole(roles: readonly TeamRoleDraft[], kind: TeamRoleKind, eng
   return withKind(role, kind);
 }
 
-/** Plan, build, review on the bot's own engine: a starting point the person changes. */
-export function starterDraft(botId: string, engine: BotEngineChoice): TeamDraft {
-  const effort = (e: TeamEffort): TeamEffort | null => (effortLevels(engine).includes(e) ? e : null);
-  const roles: TeamRoleDraft[] = [];
-  for (const [kind, level] of [['planner', 'high'], ['builder', 'medium'], ['reviewer', 'high']] as const) roles.push(newRole(roles, kind, engine, effort(level)));
-  return { id: null, name: '', botId, style: 'work', quick: false, asks: TEAM_ASKS_DEFAULT, roles };
-}
-
 export function draftOf(team: ModelTeamView): TeamDraft {
   const { id, name, botId, style, quick, asks } = team;
   return { id, name, botId, style, quick, asks, roles: team.roles.map(({ model, capUsd, ...r }) => ({ ...r, model: model ?? '', cap: capUsd === null ? '' : String(capUsd) })) };
@@ -141,7 +134,7 @@ export function draftOf(team: ModelTeamView): TeamDraft {
 
 /** Another kind names the role again, and only a reviewer sends work back. */
 export function withKind(role: TeamRoleDraft, kind: TeamRoleKind): TeamRoleDraft {
-  return { ...role, kind, label: '', reviews: kind === 'reviewer' ? (role.reviews ?? { sendBacks: SEND_BACKS_DEFAULT }) : null };
+  return { ...role, kind, label: '', reviews: kind === 'reviewer' ? (role.reviews ?? { ...REVIEW_DEFAULT }) : null };
 }
 
 /** The roles with their steps closed up: 0, 1, 2 with no gap, and a step of its own for one that has none. */
@@ -154,9 +147,9 @@ export function settled(roles: readonly TeamRoleDraft[]): TeamRoleDraft[] {
   });
 }
 
-/** A new engine keeps the effort only where that engine has it, and the cap only where a run can cost money. */
+/** A new engine starts on its own default model, and keeps the effort only where it has it and the cap only where a run can cost money. */
 export function withEngine(role: TeamRoleDraft, engine: BotEngineChoice): TeamRoleDraft {
-  return { ...role, engine, cap: capsRole(engine) ? role.cap : '', effort: role.effort !== null && effortLevels(engine).includes(role.effort) ? role.effort : null };
+  return { ...role, engine, model: engine === role.engine ? role.model : '', cap: capsRole(engine) ? role.cap : '', effort: role.effort !== null && effortLevels(engine).includes(role.effort) ? role.effort : null };
 }
 
 export function parseCap(text: string): number | null | 'bad' {
@@ -171,6 +164,12 @@ export function parseCap(text: string): number | null | 'bad' {
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/;
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:\-[\]/]*$/;
 
+/** Whether main would take what is typed as a model name; blank is the engine's default. */
+export function isModelName(typed: string): boolean {
+  const model = typed.trim();
+  return model === '' || (model.length <= MODEL_MAX && MODEL_ID.test(model));
+}
+
 export type TeamProblem = 'nameBlank' | 'botMissing' | 'labelBlank' | 'modelInvalid' | 'capInvalid';
 
 export type TeamRoleProblem = Extract<TeamProblem, 'labelBlank' | 'modelInvalid' | 'capInvalid'>;
@@ -178,8 +177,7 @@ export type TeamRoleProblem = Extract<TeamProblem, 'labelBlank' | 'modelInvalid'
 export function roleProblems(r: TeamRoleDraft): TeamRoleProblem[] {
   const out: TeamRoleProblem[] = [];
   if (r.kind === 'custom' && (r.label.trim() === '' || CONTROL.test(r.label))) out.push('labelBlank');
-  const model = r.model.trim();
-  if (model !== '' && (model.length > MODEL_MAX || !MODEL_ID.test(model))) out.push('modelInvalid');
+  if (!isModelName(r.model)) out.push('modelInvalid');
   if (parseCap(r.cap) === 'bad') out.push('capInvalid');
   return out;
 }
@@ -219,9 +217,10 @@ export function rolesOf(draft: TeamDraft): TeamRoleView[] | null {
     const label = roleLabel(r);
     if (label === null) return null;
     const model = typed.trim() === '' ? null : typed.trim();
-    if (model !== null && !MODEL_ID.test(model)) return null;
+    if (!isModelName(typed)) return null;
     roles.push({
       ...r,
+      part: r.part?.trim() || null,
       label: freeLabel(label, taken),
       model,
       effort: r.effort !== null && effortLevels(r.engine).includes(r.effort) ? r.effort : null,
@@ -328,14 +327,13 @@ export function readEstimate(v: unknown): TeamEstimateView | null {
   return { roles: roles as RoleEstimateView[], lowUsd: lowUsd ?? 0, highUsd: highUsd ?? 0, listLowUsd: listLowUsd ?? 0, listHighUsd: listHighUsd ?? 0, seconds: seconds ?? 0, unknownRoles: unknownRoles ?? 0 };
 }
 
-const RUN_STATUSES = ['running', 'done', 'error', 'cancelled', 'budget', 'cap', 'sent_back_limit', 'interrupted', 'refused'] as const;
 const ROLE_RUN_STATUSES = ['not_started', 'running', 'done', 'error', 'cancelled', 'budget', 'cap', 'interrupted'] as const;
 
 export function readRun(v: unknown): TeamRunView | null {
   if (!isRecord(v) || !Array.isArray(v.roles)) return null;
   const id = str(v.id);
   const startedAt = str(v.startedAt);
-  const status = oneOf(RUN_STATUSES, v.status);
+  const status = oneOf(TEAM_RUN_STATUSES, v.status);
   const sentBack = num(v.sentBack);
   if (id === null || startedAt === null || status === null || sentBack === null) return null;
   const roles: TeamRoleRunView[] = [];
