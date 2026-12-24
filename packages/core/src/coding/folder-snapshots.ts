@@ -275,7 +275,9 @@ export class FolderSnapshots {
 
   async #walk(folder: string, started: number): Promise<Listing> {
     const out: Listing = { entries: [], skipped: [], missed: [] };
-    const own = await realpath(this.#o.root).catch(() => path.resolve(this.#o.root));
+    // One folder can be written in several ways (a link, a short Windows name), so both sides are the real path.
+    const own = await realOf(this.#o.root);
+    const top = await realOf(folder);
     let files = 0;
     let bytes = 0;
     const folders: (Found & { readonly git: boolean })[] = [{ path: '', at: folder, git: false }];
@@ -301,7 +303,7 @@ export class FolderSnapshots {
           if (entry === 'unreadable') out.missed.push(f.path);
           else if (entry.kind === 'folder') {
             const rebuilt = !git && (REBUILT.has(f.name) || (REBUILT_WITH[f.name] ?? []).some((mark) => has(path.join(f.at, mark))));
-            if (rebuilt || f.at === own) out.skipped.push(f.path);
+            if (rebuilt || path.join(top, f.path) === own) out.skipped.push(f.path);
             else {
               out.entries.push(entry);
               folders.push({ path: f.path, at: f.at, git: git || f.name === '.git' });
