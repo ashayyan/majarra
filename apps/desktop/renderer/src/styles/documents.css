@@ -1,43 +1,222 @@
-/* Documents and meetings. */
+/* Documents (P12-O3b) and meetings (P12-J3/J4): rows to open, then the page itself. Logical properties only. */
 
-/* P12-O3b: documents a bot delivered, reviewed and edited before keeping. */
-.documents-list,
-.documents-parts,
-.documents-problems {
-  display: grid;
+.shell:is([data-view='documents'], [data-view='meetings']) .run-slot,
+.content:is([data-view='documents'], [data-view='meetings']) > :not(.documents-screen, .trophy-unlock) {
+  display: none;
+}
+
+.documents-screen {
+  container: documents / inline-size;
+  gap: var(--s-5);
+}
+
+:where(.documents-screen) p {
+  margin-block: 0;
+}
+
+.documents-head {
+  flex-wrap: nowrap;
+}
+
+.documents-head > div {
+  min-inline-size: 0;
+}
+
+.documents-head h2 {
+  overflow-wrap: anywhere;
+}
+
+.documents-back {
+  flex: none;
+  margin-block-start: 2px;
+}
+
+.documents-back bdi {
+  max-inline-size: 30ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The chevron points back: toward the inline start. */
+.documents-back-mark {
+  flex: none;
+  transform: scaleX(-1);
+}
+
+:is(.documents-quiet, .documents-how, .documents-note) {
+  color: var(--ink-2);
+}
+
+.documents-note:empty {
+  display: none;
+}
+
+.documents-none {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  max-inline-size: 60ch;
+  color: var(--ink-2);
+}
+
+.documents-failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+  color: var(--ink);
+}
+
+/* ---------- Rows ---------- */
+
+/* The words of a row start where the heading does. */
+.documents-list {
+  margin-inline: calc(-1 * var(--s-2));
+}
+
+.documents-list .row {
+  min-block-size: 52px;
+}
+
+.documents-list .row > svg {
+  flex: none;
+}
+
+.documents-go {
+  color: var(--mute);
+}
+
+/* ---------- One document: the page, every part editable where it stands ---------- */
+
+.documents-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.documents-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-5) var(--s-5) var(--s-6);
+  background: var(--raise);
+  border-radius: var(--r-card);
+}
+
+.documents-parts {
+  display: flex;
+  flex-direction: column;
   gap: var(--s-2);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.documents-item {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-2);
-}
-
-.documents-item-words {
-  display: grid;
-  gap: var(--s-1);
+.documents-words {
+  display: block;
+  box-sizing: border-box;
+  inline-size: 100%;
   min-inline-size: 0;
+  margin: 0;
+  padding-block: 6px;
+  padding-inline: var(--s-3);
+  color: var(--ink);
+  font: 400 var(--t-read)/24px var(--font);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--r-row);
+  resize: none;
+  field-sizing: content;
 }
 
-.documents-item-name {
-  overflow-wrap: anywhere;
+.documents-words::placeholder {
+  color: var(--mute);
+  opacity: 1;
 }
 
-.documents-form {
-  display: grid;
+.documents-words:hover {
+  border-color: var(--control);
+}
+
+/* A part with nothing in it has no words to show where it is, so it shows its edge. */
+.documents-words:placeholder-shown {
+  border-color: var(--control);
+}
+
+.documents-words[aria-invalid='true'] {
+  border-color: var(--bad);
+}
+
+.documents-words:focus-visible {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: -1px;
+}
+
+.documents-page-title {
+  font: 620 var(--t-head)/28px var(--font);
+  font-stretch: var(--wide);
+}
+
+.documents-page-heading {
+  font: 620 var(--t-lead)/24px var(--font);
+}
+
+.documents-parts > li + [data-kind='heading'] {
+  margin-block-start: var(--s-3);
+}
+
+/* A list: a line beside its points, which no box can mark one by one. */
+.documents-parts > [data-kind='bullets'] {
+  margin-inline-start: var(--s-3);
+  border-inline-start: 2px solid var(--control);
+}
+
+.documents-slides {
   gap: var(--s-4);
-  max-inline-size: 40rem;
 }
 
-.documents-part {
+.documents-slides > li {
   display: grid;
-  gap: var(--s-1);
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: baseline;
+}
+
+.documents-slides > li + li {
+  padding-block-start: var(--s-4);
+  border-block-start: 1px solid var(--line);
+}
+
+.documents-slides textarea {
+  grid-column: 2;
+}
+
+.documents-slide-number {
+  color: var(--mute);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The caret comes into view above the buttons that stay at the foot, in the window or in the page. */
+:is(:root, .content):has(.documents-foot) {
+  scroll-padding-block-end: 96px;
+}
+
+/* Keep and Discard stay in reach under a long page. */
+.documents-foot {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding-block: var(--s-3);
+  background: var(--bg);
+}
+
+.documents-problems {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .documents-actions {
@@ -46,14 +225,69 @@
   gap: var(--s-2);
 }
 
-.documents-note:empty {
-  display: none;
+/* ---------- Meetings ---------- */
+
+.meetings-facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-/* P12-J3/J4: a meeting's summary keeps the bot's line breaks. */
+.meetings-facts > li {
+  display: flex;
+  flex-direction: column;
+  max-inline-size: 60ch;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.meetings-facts small {
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  line-height: 18px;
+}
+
+/* Who, when due and when it was set: apart by space alone. */
+.meetings-when {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s-4);
+}
+
+/* A summary keeps the bot's line breaks. */
 .meetings-summary {
-  max-inline-size: 40rem;
-  margin: 0;
+  max-inline-size: 65ch;
+  color: var(--ink);
+  font-size: var(--t-read);
+  line-height: 24px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* The words of a quiet button start where the page does. */
+.meetings-forget > .btn-quiet {
+  margin-inline-start: -14px;
+}
+
+@container documents (inline-size < 560px) {
+  .documents-head {
+    flex-direction: column;
+  }
+
+  .documents-back {
+    order: -1;
+    margin-inline-start: calc(-1 * var(--s-3));
+  }
+
+  .documents-page {
+    padding: var(--s-3) var(--s-1) var(--s-4);
+  }
+
+  .documents-list .row-text > * {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }

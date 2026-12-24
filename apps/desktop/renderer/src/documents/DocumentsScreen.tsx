@@ -3,6 +3,7 @@ import { DOCUMENT_TEXT_MAX, DOCUMENT_TITLE_MAX, type DeliveredDocumentView, type
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
+import { formatDay } from './day';
 import {
   discardDocument,
   editProblems,
@@ -19,6 +20,7 @@ import {
 
 /**
  * P12-O3b: what the bots delivered (Word files, slide decks, PDFs), to read and edit before keeping.
+ * The list is one row a file; an open file reads as the page it is, every part editable in place.
  * Keep writes the person's words over the file; Discard deletes it. Edits change the file only: no
  * message goes to the bot, so nothing typed here can steer it.
  */
@@ -31,10 +33,11 @@ type Open = { document: DeliveredDocumentView; edit: DocumentEdit };
 
 export function DocumentsScreen({ bridge, onClose }: { bridge: MajarraBridge; onClose: () => void }) {
   const t = useT();
-  const ids = { title: useId(), note: useId(), docTitle: useId(), problems: useId() };
+  const ids = { title: useId(), note: useId(), problems: useId() };
   const heading = useRef<HTMLHeadingElement>(null);
   const alive = useRef(true);
-  const [list, setList] = useState<DeliveredDocumentView[] | null>(null);
+  // null until the first answer; 'failed' when it could not be read.
+  const [list, setList] = useState<DeliveredDocumentView[] | 'failed' | null>(null);
   const [open, setOpen] = useState<Open | null>(null);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -44,8 +47,7 @@ export function DocumentsScreen({ bridge, onClose }: { bridge: MajarraBridge; on
   const reload = async () => {
     const r = await listDocuments(bridge);
     if (!alive.current) return;
-    setList(r.ok ? r.documents : []);
-    if (!r.ok) setNote(t('docLoadFailed'));
+    setList(r.ok ? r.documents : 'failed');
   };
 
   useEffect(() => {
@@ -53,26 +55,31 @@ export function DocumentsScreen({ bridge, onClose }: { bridge: MajarraBridge; on
     heading.current?.focus();
     void listDocuments(bridge).then((r) => {
       if (!alive.current) return;
-      setList(r.ok ? r.documents : []);
-      if (!r.ok) setNote(t('docLoadFailed'));
+      setList(r.ok ? r.documents : 'failed');
     });
     return () => {
       alive.current = false;
     };
-  }, [bridge, t]);
+  }, [bridge]);
 
   const openId = open?.document.id ?? null;
   useEffect(() => {
     heading.current?.focus();
   }, [openId]);
 
+  const back = () => {
+    if (!open) {
+      onClose();
+      return;
+    }
+    setOpen(null);
+    setNote(null);
+  };
+
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key !== 'Escape' || e.defaultPrevented) return;
     e.preventDefault();
-    if (open) {
-      setOpen(null);
-      setNote(null);
-    } else onClose();
+    back();
   };
 
   const review = async (doc: DeliveredDocumentView) => {
@@ -141,31 +148,34 @@ export function DocumentsScreen({ bridge, onClose }: { bridge: MajarraBridge; on
     setNote(t('docDiscardFailed'));
   };
 
+  const state = (doc: DeliveredDocumentView) => `${t(FORMAT_KEY[doc.format])}, ${t(doc.kept ? 'docStateKept' : 'docStateNew')}`;
+
   const head = (
-    <header className="connections-head">
-      <div className="connections-head-words">
-        <h2 id={ids.title} className="connections-title" ref={heading} tabIndex={-1}>
-          {t('docTitle')}
+    <header className="view-head documents-head">
+      <div>
+        <h2 id={ids.title} ref={heading} tabIndex={-1}>
+          {open ? <bdi>{open.document.name}</bdi> : t('docTitle')}
         </h2>
-        <p className="sand small">{t('docIntro')}</p>
+        <p>{open ? state(open.document) : t('docIntro')}</p>
       </div>
-      <button type="button" className="btn connections-back" onClick={onClose} aria-keyshortcuts="Escape">
-        <LineIcon name="chevron" className="connections-back-mark" />
-        {t('connBack')}
+      <button type="button" className="btn btn-quiet documents-back" onClick={back} aria-keyshortcuts="Escape">
+        <LineIcon name="chevron" className="documents-back-mark" />
+        {t(open ? 'docBackToList' : 'connBack')}
       </button>
     </header>
   );
 
   const status = (
-    <p id={ids.note} role="status" className="documents-note">
+    <p role="status" className="documents-note">
       {note}
     </p>
   );
 
   if (open) {
     const { document: doc, edit } = open;
+    const lists = edit.slides !== undefined || edit.blocks?.some((b) => b.kind === 'bullets');
     return (
-      <section className="connections documents-screen" aria-labelledby={ids.title} onKeyDown={onKeyDown}>
+      <section className="view documents-screen" aria-labelledby={ids.title} onKeyDown={onKeyDown}>
         {head}
         <form
           className="documents-form"
@@ -176,160 +186,182 @@ export function DocumentsScreen({ bridge, onClose }: { bridge: MajarraBridge; on
             void keep();
           }}
         >
-          <p className="sand small">
-            <bdi>{doc.name}</bdi> · {t(FORMAT_KEY[doc.format])}
+          <p id={ids.note} className="documents-how">
+            {t('docEditsStay')} {lists && t('docOnePerLine')}
           </p>
-          <div className="bot-field">
-            <label htmlFor={ids.docTitle} className="field-label">
-              {t('docDocTitle')}
-            </label>
+          <div className="documents-page">
             <input
-              id={ids.docTitle}
-              className="bot-input"
+              className="documents-words documents-page-title"
+              aria-label={t('docDocTitle')}
+              placeholder={t('docDocTitle')}
               dir="auto"
               maxLength={DOCUMENT_TITLE_MAX}
               value={edit.title}
               aria-invalid={shown.includes('titleBlank') || undefined}
+              aria-describedby={shown.includes('titleBlank') ? ids.problems : undefined}
               onChange={(e) => {
                 const title = e.target.value;
                 change((x) => ({ ...x, title }));
               }}
             />
-          </div>
-          {edit.blocks && (
-            <ol className="documents-parts" aria-label={t('docParts')}>
-              {edit.blocks.map((block, index) => {
-                const label = `${t(KIND_KEY[block.kind])} ${String(index + 1)}`;
-                return (
-                  <li key={index} className="bot-field">
-                    {block.kind === 'heading' ? (
-                      <label className="documents-part">
-                        <span className="field-label">{label}</span>
+            {edit.blocks && (
+              <ol className="documents-parts" aria-label={t('docParts')}>
+                {edit.blocks.map((block, index) => {
+                  const kind = t(KIND_KEY[block.kind]);
+                  const value = block.kind === 'bullets' ? block.lines : block.text;
+                  const blank = tried && value.trim() === '';
+                  const field = {
+                    'aria-label': `${kind} ${String(index + 1)}`,
+                    placeholder: kind,
+                    dir: 'auto',
+                    value,
+                    'aria-invalid': blank || undefined,
+                    'aria-describedby': blank ? ids.problems : block.kind === 'bullets' ? ids.note : undefined,
+                  } as const;
+                  return (
+                    <li key={index} data-kind={block.kind}>
+                      {block.kind === 'heading' ? (
                         <input
-                          className="bot-input"
-                          dir="auto"
+                          {...field}
+                          className="documents-words documents-page-heading"
                           maxLength={DOCUMENT_TITLE_MAX}
-                          value={block.text}
                           onChange={(e) => {
                             setBlock(index, { ...block, text: e.target.value });
                           }}
                         />
-                      </label>
-                    ) : (
-                      <label className="documents-part">
-                        <span className="field-label">{label}</span>
+                      ) : (
                         <textarea
-                          className="bot-input bot-role"
-                          dir="auto"
-                          rows={block.kind === 'bullets' ? Math.min(8, block.lines.split('\n').length + 1) : 4}
+                          {...field}
+                          className="documents-words"
+                          rows={block.kind === 'bullets' ? rowsOf(block.lines) : 3}
                           maxLength={block.kind === 'bullets' ? undefined : DOCUMENT_TEXT_MAX}
-                          value={block.kind === 'bullets' ? block.lines : block.text}
                           onChange={(e) => {
-                            const value = e.target.value;
-                            const next: EditBlock = block.kind === 'bullets' ? { kind: 'bullets', lines: value } : { kind: 'paragraph', text: value };
-                            setBlock(index, next);
+                            const text = e.target.value;
+                            setBlock(index, block.kind === 'bullets' ? { kind: 'bullets', lines: text } : { kind: 'paragraph', text });
                           }}
                         />
-                      </label>
-                    )}
-                    {block.kind === 'bullets' && <span className="field-hint">{t('docOnePerLine')}</span>}
-                  </li>
-                );
-              })}
-            </ol>
-          )}
-          {edit.slides && (
-            <ol className="documents-parts" aria-label={t('docSlides')}>
-              {edit.slides.map((slide, index) => {
-                const n = String(index + 1);
-                return (
-                  <li key={index} className="bot-field">
-                    <label className="documents-part">
-                      <span className="field-label">{fillTemplate(t('docSlideTitle'), { n })}</span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+            {edit.slides && (
+              <ol className="documents-parts documents-slides" aria-label={t('docSlides')}>
+                {edit.slides.map((slide, index) => {
+                  const n = String(index + 1);
+                  const blank = tried && slide.title.trim() === '';
+                  return (
+                    <li key={index}>
+                      <span className="documents-slide-number" aria-hidden="true">
+                        {n}
+                      </span>
                       <input
-                        className="bot-input"
+                        className="documents-words documents-page-heading"
+                        aria-label={fillTemplate(t('docSlideTitle'), { n })}
+                        placeholder={t('docDocTitle')}
                         dir="auto"
                         maxLength={DOCUMENT_TITLE_MAX}
                         value={slide.title}
+                        aria-invalid={blank || undefined}
+                        aria-describedby={blank ? ids.problems : undefined}
                         onChange={(e) => {
                           setSlide(index, { ...slide, title: e.target.value });
                         }}
                       />
-                    </label>
-                    <label className="documents-part">
-                      <span className="field-label">{fillTemplate(t('docSlideBullets'), { n })}</span>
                       <textarea
-                        className="bot-input"
+                        className="documents-words"
+                        aria-label={fillTemplate(t('docSlideBullets'), { n })}
+                        placeholder={t('docPoints')}
+                        aria-describedby={ids.note}
                         dir="auto"
-                        rows={Math.min(8, slide.lines.split('\n').length + 1)}
+                        rows={rowsOf(slide.lines)}
                         value={slide.lines}
                         onChange={(e) => {
                           setSlide(index, { ...slide, lines: e.target.value });
                         }}
                       />
-                    </label>
-                    <span className="field-hint">{t('docOnePerLine')}</span>
-                  </li>
-                );
-              })}
-            </ol>
-          )}
-          <p className="field-hint">{t('docEditsStay')}</p>
-          {shown.length > 0 && (
-            <ul id={ids.problems} className="documents-problems">
-              {shown.map((p) => (
-                <li key={p} className="field-error">
-                  {t(PROBLEM_KEY[p])}
-                </li>
-              ))}
-            </ul>
-          )}
-          <div className="documents-actions">
-            <button type="submit" className="btn btn-primary" disabled={busy} aria-describedby={shown.length > 0 ? ids.problems : undefined}>
-              {busy ? t('docKeeping') : t('docKeep')}
-            </button>
-            <button type="button" className="btn btn-bad-fill" disabled={busy} onClick={() => void discard()}>
-              {confirmDiscard ? fillTemplate(t('docDiscardConfirm'), { name: doc.name }) : t('docDiscard')}
-            </button>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                setOpen(null);
-                setNote(null);
-              }}
-            >
-              {t('docBackToList')}
-            </button>
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
           </div>
-          {status}
+          <div className="documents-foot">
+            {shown.length > 0 && (
+              <ul id={ids.problems} className="documents-problems" role="alert">
+                {shown.map((p) => (
+                  <li key={p} className="field-error">
+                    {t(PROBLEM_KEY[p])}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {status}
+            <div className="documents-actions">
+              <button type="submit" className="btn btn-primary" aria-disabled={busy} aria-describedby={shown.length > 0 ? ids.problems : undefined}>
+                {busy ? t('docKeeping') : t('docKeep')}
+              </button>
+              <button
+                type="button"
+                className={confirmDiscard ? 'btn btn-bad-fill' : 'btn btn-quiet btn-bad'}
+                aria-disabled={busy}
+                onClick={() => void discard()}
+              >
+                {confirmDiscard ? fillTemplate(t('docDiscardConfirm'), { name: doc.name }) : t('docDiscard')}
+              </button>
+            </div>
+          </div>
         </form>
       </section>
     );
   }
 
   return (
-    <section className="connections documents-screen" aria-labelledby={ids.title} onKeyDown={onKeyDown}>
+    <section className="view documents-screen" aria-labelledby={ids.title} onKeyDown={onKeyDown}>
       {head}
-      {list !== null && list.length === 0 && <p className="sand">{t('docNone')}</p>}
-      {list !== null && list.length > 0 && (
-        <ul className="documents-list" aria-label={t('docListLabel')}>
+      {status}
+      {list === null && (
+        <p role="status" className="documents-quiet">
+          {t('docLoading')}
+        </p>
+      )}
+      {list === 'failed' && (
+        <div className="documents-failed" role="alert">
+          <p>{t('docLoadFailed')}</p>
+          <button type="button" className="btn" onClick={() => void reload()}>
+            {t('docTryAgain')}
+          </button>
+        </div>
+      )}
+      {Array.isArray(list) && list.length === 0 && (
+        <div className="documents-none">
+          <LineIcon name="file" size={24} className="empty-mark" />
+          <p>{t('docNone')}</p>
+        </div>
+      )}
+      {Array.isArray(list) && list.length > 0 && (
+        <ul className="rows documents-list" aria-label={t('docListLabel')}>
           {list.map((doc) => (
-            <li key={doc.id} className="documents-item">
-              <span className="documents-item-words">
-                <bdi className="documents-item-name">{doc.name}</bdi>
-                <span className="sand small">
-                  {t(FORMAT_KEY[doc.format])} · {t(doc.kept ? 'docStateKept' : 'docStateNew')}
-                </span>
-              </span>
-              <button type="button" className="btn" aria-label={fillTemplate(t('docReviewOne'), { name: doc.name })} onClick={() => void review(doc)}>
-                {t('docReview')}
+            <li key={doc.id}>
+              <button type="button" className="row" onClick={() => void review(doc)}>
+                <LineIcon name="file" />
+                <span className="row-text">
+                  <bdi>{doc.name}</bdi>{' '}
+                  <small>{state(doc)}</small>
+                </span>{' '}
+                <time className="row-end" dateTime={doc.at}>
+                  {formatDay(doc.at)}
+                </time>
+                <LineIcon name="chevron" size={16} className="documents-go" />
               </button>
             </li>
           ))}
         </ul>
       )}
-      {status}
     </section>
   );
 }
+
+/** Lines a list's box starts with, where the browser cannot size it to its words. */
+const rowsOf = (lines: string): number => Math.min(8, lines.split('\n').length + 1);

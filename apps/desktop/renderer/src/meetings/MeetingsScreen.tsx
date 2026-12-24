@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import type { MajarraBridge, MeetingSeriesView, MeetingSummaryView, MeetingsView } from '../bridge';
+import { formatDay } from '../documents/day';
 import { fillTemplate } from '../galaxy/model';
-import { useT } from '../i18n';
+import { useT, type MessageKey } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
 import { forgetMeeting, forgetMeetingSeries, getMeetingSeries, getMeetingSummary, listMeetingSeries } from './api';
 
@@ -16,10 +17,11 @@ type Level = { at: 'list' } | { at: 'series'; view: MeetingsView } | { at: 'meet
 
 export function MeetingsScreen({ bridge, onClose }: { bridge: MajarraBridge; onClose: () => void }) {
   const t = useT();
-  const ids = { title: useId(), note: useId() };
+  const ids = { title: useId(), actions: useId(), decisions: useId(), meetings: useId() };
   const heading = useRef<HTMLHeadingElement>(null);
   const alive = useRef(true);
-  const [series, setSeries] = useState<MeetingSeriesView[] | null>(null);
+  // null until the first answer; 'failed' when it could not be read.
+  const [series, setSeries] = useState<MeetingSeriesView[] | 'failed' | null>(null);
   const [level, setLevel] = useState<Level>({ at: 'list' });
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -28,8 +30,7 @@ export function MeetingsScreen({ bridge, onClose }: { bridge: MajarraBridge; onC
   const loadList = async () => {
     const r = await listMeetingSeries(bridge);
     if (!alive.current) return;
-    setSeries(r.ok ? r.series : []);
-    if (!r.ok) setNote(t('meetLoadFailed'));
+    setSeries(r.ok ? r.series : 'failed');
   };
 
   useEffect(() => {
@@ -37,13 +38,12 @@ export function MeetingsScreen({ bridge, onClose }: { bridge: MajarraBridge; onC
     heading.current?.focus();
     void listMeetingSeries(bridge).then((r) => {
       if (!alive.current) return;
-      setSeries(r.ok ? r.series : []);
-      if (!r.ok) setNote(t('meetLoadFailed'));
+      setSeries(r.ok ? r.series : 'failed');
     });
     return () => {
       alive.current = false;
     };
-  }, [bridge, t]);
+  }, [bridge]);
 
   const where = level.at === 'list' ? 'list' : level.at === 'series' ? `s:${level.view.series}` : `m:${level.meeting.id}`;
   useEffect(() => {
@@ -128,48 +128,50 @@ export function MeetingsScreen({ bridge, onClose }: { bridge: MajarraBridge; onC
 
   const title = level.at === 'list' ? t('meetTitle') : level.at === 'series' ? level.view.series : level.meeting.title;
 
+  /** "1 meeting", "2 meetings": how many of a thing. */
+  const count = (n: number, one: MessageKey, many: MessageKey) => fillTemplate(t(n === 1 ? one : many), { n: String(n) });
+
+  const intro =
+    level.at === 'list' ? t('meetIntro') : level.at === 'series' ? t('meetFromNotes') : `${level.meeting.series}, ${formatDay(level.meeting.heldOn)}`;
+
   const head = (
-    <header className="connections-head">
-      <div className="connections-head-words">
-        <h2 id={ids.title} className="connections-title" ref={heading} tabIndex={-1} dir="auto">
+    <header className="view-head documents-head">
+      <div>
+        <h2 id={ids.title} ref={heading} tabIndex={-1} dir="auto">
           {title}
         </h2>
-        <p className="sand small">{level.at === 'list' ? t('meetIntro') : t('meetFromNotes')}</p>
+        <p>{intro}</p>
       </div>
-      <button type="button" className="btn connections-back" onClick={back} aria-keyshortcuts="Escape">
-        <LineIcon name="chevron" className="connections-back-mark" />
-        {level.at === 'list' ? t('connBack') : t('meetBack')}
+      <button type="button" className="btn btn-quiet documents-back" onClick={back} aria-keyshortcuts="Escape">
+        <LineIcon name="chevron" className="documents-back-mark" />
+        {level.at === 'list' ? t('connBack') : level.at === 'series' ? t('meetBackToList') : <bdi>{level.view.series}</bdi>}
       </button>
     </header>
   );
 
   const status = (
-    <p id={ids.note} role="status" className="documents-note">
+    <p role="status" className="documents-note">
       {note}
     </p>
   );
 
   const forgetButton = (label: string, confirmLabel: string) => (
-    <div className="documents-actions">
-      <button type="button" className="btn btn-bad-fill" disabled={busy} onClick={() => void forget()}>
+    <div className="documents-actions meetings-forget">
+      <button type="button" className={confirm ? 'btn btn-bad-fill' : 'btn btn-quiet btn-bad'} aria-disabled={busy} onClick={() => void forget()}>
         {confirm ? confirmLabel : label}
       </button>
     </div>
   );
 
   if (level.at === 'meeting') {
-    const { meeting } = level;
     return (
-      <section className="connections documents-screen" aria-labelledby={ids.title} onKeyDown={onKeyDown}>
+      <section className="view documents-screen" aria-labelledby={ids.title} onKeyDown={onKeyDown}>
         {head}
-        <p className="sand small">
-          <bdi>{meeting.series}</bdi> · {meeting.heldOn}
-        </p>
+        {status}
         <p className="meetings-summary" dir="auto">
-          {meeting.summary}
+          {level.meeting.summary}
         </p>
         {forgetButton(t('meetForget'), t('meetConfirmForget'))}
-        {status}
       </section>
     );
   }
@@ -177,102 +179,111 @@ export function MeetingsScreen({ bridge, onClose }: { bridge: MajarraBridge; onC
   if (level.at === 'series') {
     const { view } = level;
     return (
-      <section className="connections documents-screen" aria-labelledby={ids.title} onKeyDown={onKeyDown}>
+      <section className="view documents-screen" aria-labelledby={ids.title} onKeyDown={onKeyDown}>
         {head}
-        <h3 className="field-label">{t('meetDecisions')}</h3>
-        {view.decisions.length === 0 ? (
-          <p className="sand small">{t('meetNoDecisions')}</p>
-        ) : (
-          <ul className="documents-list" aria-label={t('meetDecisions')}>
-            {view.decisions.map((d) => (
-              <li key={d.id} className="documents-item-words">
-                <bdi className="documents-item-name">{d.text}</bdi>
-                <span className="sand small">
-                  {fillTemplate(t('meetDecidedOn'), { day: d.decidedOn })}
-                  {d.replaced !== undefined && (
-                    <>
-                      {' · '}
-                      {fillTemplate(t('meetReplaced'), { text: d.replaced })}
-                    </>
-                  )}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-        <h3 className="field-label">{t('meetActions')}</h3>
-        {view.openActions.length === 0 ? (
-          <p className="sand small">{t('meetNoActions')}</p>
-        ) : (
-          <ul className="documents-list" aria-label={t('meetActions')}>
-            {view.openActions.map((a) => (
-              <li key={a.id} className="documents-item-words">
-                <bdi className="documents-item-name">{a.text}</bdi>
-                <span className="sand small">
-                  {[
-                    a.owner !== undefined ? fillTemplate(t('meetOwner'), { owner: a.owner }) : null,
-                    a.due !== undefined ? fillTemplate(t('meetDue'), { day: a.due }) : null,
-                    fillTemplate(t('meetSetOn'), { day: a.setOn }),
-                  ]
-                    .filter((x) => x !== null)
-                    .join(' · ')}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-        <h3 className="field-label">{t('meetMeetings')}</h3>
-        <ul className="documents-list" aria-label={t('meetMeetings')}>
-          {view.meetings.map((m) => (
-            <li key={m.id} className="documents-item">
-              <span className="documents-item-words">
-                <bdi className="documents-item-name">{m.title}</bdi>
-                <span className="sand small">
-                  {fillTemplate(t('meetMeetingLine'), { day: m.heldOn, decisions: String(m.decisions), actions: String(m.actions) })}
-                </span>
-              </span>
-              <button
-                type="button"
-                className="btn"
-                aria-label={fillTemplate(t('meetReadOne'), { title: m.title })}
-                onClick={() => void openMeeting(view, m.id)}
-              >
-                {t('meetRead')}
-              </button>
-            </li>
-          ))}
-        </ul>
-        {forgetButton(t('meetForgetSeries'), t('meetConfirmForgetSeries'))}
         {status}
+        <section className="view-part" aria-labelledby={ids.actions}>
+          <h3 id={ids.actions}>{t('meetActions')}</h3>
+          {view.openActions.length === 0 ? (
+            <p className="documents-quiet">{t('meetNoActions')}</p>
+          ) : (
+            <ul className="meetings-facts" aria-labelledby={ids.actions}>
+              {view.openActions.map((a) => (
+                <li key={a.id}>
+                  <bdi>{a.text}</bdi>
+                  <small className="meetings-when">
+                    {a.owner !== undefined && <bdi>{fillTemplate(t('meetOwner'), { owner: a.owner })}</bdi>}
+                    {a.due !== undefined && <span>{fillTemplate(t('meetDue'), { day: formatDay(a.due) })}</span>}
+                    <span>{fillTemplate(t('meetSetOn'), { day: formatDay(a.setOn) })}</span>
+                  </small>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <section className="view-part" aria-labelledby={ids.decisions}>
+          <h3 id={ids.decisions}>{t('meetDecisions')}</h3>
+          {view.decisions.length === 0 ? (
+            <p className="documents-quiet">{t('meetNoDecisions')}</p>
+          ) : (
+            <ul className="meetings-facts" aria-labelledby={ids.decisions}>
+              {view.decisions.map((d) => (
+                <li key={d.id}>
+                  <bdi>{d.text}</bdi>
+                  <small>{fillTemplate(t('meetDecidedOn'), { day: formatDay(d.decidedOn) })}</small>
+                  {d.replaced !== undefined && <small dir="auto">{fillTemplate(t('meetReplaced'), { text: d.replaced })}</small>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <section className="view-part" aria-labelledby={ids.meetings}>
+          <h3 id={ids.meetings}>{t('meetMeetings')}</h3>
+          <ul className="rows documents-list" aria-labelledby={ids.meetings}>
+            {view.meetings.map((m) => (
+              <li key={m.id}>
+                <button type="button" className="row" onClick={() => void openMeeting(view, m.id)}>
+                  <LineIcon name="calendar" />
+                  <span className="row-text">
+                    <bdi>{m.title}</bdi>{' '}
+                    <small>
+                      {count(m.decisions, 'meetDecisionOne', 'meetDecisionMany')}, {count(m.actions, 'meetActionOne', 'meetActionMany')}
+                    </small>
+                  </span>{' '}
+                  <time className="row-end" dateTime={m.heldOn}>
+                    {formatDay(m.heldOn)}
+                  </time>
+                  <LineIcon name="chevron" size={16} className="documents-go" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+        {forgetButton(t('meetForgetSeries'), t('meetConfirmForgetSeries'))}
       </section>
     );
   }
 
   return (
-    <section className="connections documents-screen" aria-labelledby={ids.title} onKeyDown={onKeyDown}>
+    <section className="view documents-screen" aria-labelledby={ids.title} onKeyDown={onKeyDown}>
       {head}
-      {series !== null && series.length === 0 && <p className="sand">{t('meetNone')}</p>}
-      {series !== null && series.length > 0 && (
-        <ul className="documents-list" aria-label={t('meetSeriesLabel')}>
+      {status}
+      {series === null && (
+        <p role="status" className="documents-quiet">
+          {t('meetLoading')}
+        </p>
+      )}
+      {series === 'failed' && (
+        <div className="documents-failed" role="alert">
+          <p>{t('meetLoadFailed')}</p>
+          <button type="button" className="btn" onClick={() => void loadList()}>
+            {t('docTryAgain')}
+          </button>
+        </div>
+      )}
+      {Array.isArray(series) && series.length === 0 && (
+        <div className="documents-none">
+          <LineIcon name="calendar" size={24} className="empty-mark" />
+          <p>{t('meetNone')}</p>
+        </div>
+      )}
+      {Array.isArray(series) && series.length > 0 && (
+        <ul className="rows documents-list" aria-label={t('meetSeriesLabel')}>
           {series.map((s) => (
-            <li key={s.series} className="documents-item">
-              <span className="documents-item-words">
-                <bdi className="documents-item-name">{s.series}</bdi>
-                <span className="sand small">{fillTemplate(t('meetSeriesLine'), { n: String(s.meetings), day: s.lastHeld })}</span>
-              </span>
-              <button
-                type="button"
-                className="btn"
-                aria-label={fillTemplate(t('meetOpenOne'), { series: s.series })}
-                onClick={() => void openSeries(s.series)}
-              >
-                {t('meetOpen')}
+            <li key={s.series}>
+              <button type="button" className="row" onClick={() => void openSeries(s.series)}>
+                <LineIcon name="calendar" />
+                <span className="row-text">
+                  <bdi>{s.series}</bdi>{' '}
+                  <small>{count(s.meetings, 'meetSeriesLineOne', 'meetSeriesLine')}</small>
+                </span>{' '}
+                <span className="row-end">{fillTemplate(t('meetLast'), { day: formatDay(s.lastHeld) })}</span>
+                <LineIcon name="chevron" size={16} className="documents-go" />
               </button>
             </li>
           ))}
         </ul>
       )}
-      {status}
     </section>
   );
 }
