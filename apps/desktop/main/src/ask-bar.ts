@@ -77,19 +77,29 @@ export function openAskBarSettings(dataDir: string): AskBarSettings {
   };
 }
 
-/** The bar's window as AskBar uses it, so tests can stand in for a BrowserWindow. */
 /** What a question from the bar started: one run to follow, or (P12-B5) a job. */
 export type AskBarStarted = { threadId: string; runId: string } | { threadId: string; jobId: string };
 
+/** What the bar has to show besides the words, so its window is as tall as it needs and no taller. */
+export interface AskBarRoom {
+  /** What the person pointed at, one line on top. */
+  readonly item?: boolean;
+  /** Files to send with the question. */
+  readonly files?: boolean;
+  /** P12-B4: an answer under the box. */
+  readonly answer?: boolean;
+}
+
+/** The bar's window as AskBar uses it, so tests can stand in for a BrowserWindow. */
 export interface AskBarWindowLike {
   isDestroyed(): boolean;
   isVisible(): boolean;
-  /** Move to the screen the pointer is on and show with focus, ready to type. */
-  present(): void;
+  /** Move to the screen the pointer is on, with this much room, and show with focus, ready to type. */
+  present(room: AskBarRoom): void;
   hide(): void;
   destroy(): void;
-  /** P12-B4: make room for an answer (tall), or go back to the bar alone. */
-  setTall?(tall: boolean): void;
+  /** Grow or shrink where it stands. */
+  setRoom?(room: AskBarRoom): void;
 }
 
 export interface Rect {
@@ -100,15 +110,26 @@ export interface Rect {
 }
 
 export const ASK_BAR_WIDTH = 640;
-// Room for the chip (P12-F1), two lines of text and the hint.
+// Two lines of words, the tools and the keys; measured in the page (styles/askbar.css).
 export const ASK_BAR_HEIGHT = 168;
+// The same with the item on top (P12-F1), and what one row of attached files adds (P12-O3b).
+const WITH_ITEM_HEIGHT = 200;
+const FILES_HEIGHT = 80;
+const ITEM_AND_FILES_HEIGHT = 292;
 // P12-B4: with an answer under the text box.
-export const ASK_BAR_TALL_HEIGHT = 420;
+const ANSWER_HEIGHT = 420;
+
+function heightFor({ item = false, files = false, answer = false }: AskBarRoom): number {
+  if (answer) return ANSWER_HEIGHT;
+  if (item && files) return ITEM_AND_FILES_HEIGHT;
+  if (files) return ASK_BAR_HEIGHT + FILES_HEIGHT;
+  return item ? WITH_ITEM_HEIGHT : ASK_BAR_HEIGHT;
+}
 
 /** Where the bar sits on a screen's work area: centred, a quarter of the way down, inside the edges. */
-export function askBarBounds(workArea: Rect, tall = false): Rect {
+export function askBarBounds(workArea: Rect, room: AskBarRoom = {}): Rect {
   const width = Math.max(320, Math.min(ASK_BAR_WIDTH, workArea.width - 32));
-  const height = Math.min(tall ? ASK_BAR_TALL_HEIGHT : ASK_BAR_HEIGHT, workArea.height);
+  const height = Math.min(heightFor(room), workArea.height);
   return {
     x: Math.round(workArea.x + (workArea.width - width) / 2),
     y: Math.round(workArea.y + Math.min(workArea.height * 0.25, workArea.height - height)),
@@ -210,6 +231,10 @@ export class AskBar {
   #asked: string[] = [];
   /** P12-O3b: true while main's file dialog shows over the bar, so its focus going there keeps the bar. */
   #picking = false;
+  /** P12-O3b: files were picked and not sent yet. The page keeps them while the bar hides. */
+  #files = false;
+  /** An answer shows, over or not, until the bar hides. */
+  #answered = false;
 
   constructor(options: AskBarOptions) {
     this.#options = options;
@@ -317,12 +342,23 @@ export class AskBar {
   #show(): void {
     try {
       if (!this.#window || this.#window.isDestroyed()) this.#window = this.#options.createWindow();
-      // P12-B5: a run the bar started is still going (it may wait on an approval), so the bar
-      // comes back tall, with its answer.
-      if (this.#running !== null) this.#window.setTall?.(true);
-      this.#window.present();
+      this.#window.present(this.#room());
     } catch {
       this.#options.log({ event: 'ask-bar-open-failed' });
+    }
+  }
+
+  /** P12-B5: a run the bar started that is still going (it may wait on an approval) keeps the room for its answer. */
+  #room(): AskBarRoom {
+    return { item: this.#item !== null, files: this.#files, answer: this.#answered || this.#running !== null };
+  }
+
+  #giveRoom(room: AskBarRoom): void {
+    try {
+      const win = this.#window;
+      if (win && !win.isDestroyed()) win.setRoom?.(room);
+    } catch {
+      // It still works; it just scrolls in the room it has.
     }
   }
 
@@ -347,6 +383,10 @@ export class AskBar {
     try {
       const picked = await pick();
       this.#options.log({ event: 'ask-bar-attach', files: picked.files.length, refused: picked.refused.length });
+      if (picked.files.length > 0) {
+        this.#files = true;
+        this.#giveRoom(this.#room());
+      }
       return picked;
     } finally {
       this.#picking = false;
@@ -356,11 +396,11 @@ export class AskBar {
   /** Hide the bar (Esc, a click elsewhere, after sending, the kill switch). Never throws. */
   close(): void {
     this.#item = null;
+    this.#answered = false;
     const win = this.#window;
     if (!win || win.isDestroyed()) return;
     try {
       if (win.isVisible()) win.hide();
-      win.setTall?.(false);
     } catch {
       // Closing anyway.
     }
@@ -406,12 +446,9 @@ export class AskBar {
     // A job's runs come and go; the bar only follows a single answer (P12-B5).
     this.#running = 'runId' in started ? started.runId : null;
     this.#item = null;
-    try {
-      const win = this.#window;
-      if (win && !win.isDestroyed()) win.setTall?.(true);
-    } catch {
-      // The answer still streams; it just has less room.
-    }
+    if (files !== null) this.#files = false;
+    this.#answered = true;
+    this.#giveRoom(this.#room());
     return started;
   }
 

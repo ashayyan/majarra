@@ -91,6 +91,11 @@
   white-space: nowrap;
 }
 
+/* Files to send stand under the words, from the same edge. */
+.ask-bar .chat-attached {
+  padding-inline: 6px;
+}
+
 /* ---------- The tools under the words ---------- */
 
 .ask-bar-tools {
@@ -191,7 +196,7 @@
   }
 }
 
-@media (max-height: 200px) {
+@media (max-height: 199px) {
   .ask-bar:has(.ask-bar-chip) .ask-bar-hint:not(.ask-bar-failed) {
     display: none;
   }

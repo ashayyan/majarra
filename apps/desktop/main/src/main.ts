@@ -1626,18 +1626,18 @@ if (!app.requestSingleInstanceLock()) {
         return {
           isDestroyed: () => bar.isDestroyed(),
           isVisible: () => bar.isVisible(),
-          present: () => {
-            bar.setBounds(askBarBounds(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea));
+          present: (room) => {
+            bar.setBounds(askBarBounds(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea, room));
             bar.show();
             bar.focus();
           },
           hide: () => bar.hide(),
           destroy: () => bar.destroy(),
-          // P12-B4: the bar grows downwards to show an answer, keeping its place on the screen.
-          setTall: (tall) => {
+          // P12-B4: the bar grows downwards for files or an answer, keeping its place on the screen.
+          setRoom: (room) => {
             const { x, y } = bar.getBounds();
             const area = screen.getDisplayMatching(bar.getBounds()).workArea;
-            const size = askBarBounds(area, tall);
+            const size = askBarBounds(area, room);
             bar.setBounds({ x, y, width: size.width, height: Math.min(size.height, area.y + area.height - y) });
           },
         };
