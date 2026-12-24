@@ -5,6 +5,7 @@ import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
 import { forgetMeeting, forgetMeetingSeries, getMeetingSeries, getMeetingSummary, listMeetingSeries } from './api';
+import { BackButton } from '../states/BackButton';
 
 /**
  * P12-J3/J4: what the bots recorded from meeting notes the person gave them. Per series: the
@@ -135,17 +136,14 @@ export function MeetingsScreen({ bridge, onClose }: { bridge: MajarraBridge; onC
     level.at === 'list' ? t('meetIntro') : level.at === 'series' ? t('meetFromNotes') : `${level.meeting.series}, ${formatDay(level.meeting.heldOn)}`;
 
   const head = (
-    <header className="view-head documents-head">
+    <header className="view-head">
       <div>
         <h2 id={ids.title} ref={heading} tabIndex={-1} dir="auto">
           {title}
         </h2>
         <p>{intro}</p>
       </div>
-      <button type="button" className="btn btn-quiet documents-back" onClick={back} aria-keyshortcuts="Escape">
-        <LineIcon name="chevron" className="documents-back-mark" />
-        {level.at === 'list' ? t('connBack') : level.at === 'series' ? t('meetBackToList') : <bdi>{level.view.series}</bdi>}
-      </button>
+      <BackButton onClick={back}>{level.at === 'list' ? undefined : level.at === 'series' ? t('meetBackToList') : <bdi>{level.view.series}</bdi>}</BackButton>
     </header>
   );
 

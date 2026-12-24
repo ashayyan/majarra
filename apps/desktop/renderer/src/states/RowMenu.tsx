@@ -5,8 +5,6 @@ export interface RowMenuItem {
   id: string;
   label: string;
   icon?: LineIconName;
-  /** Stands the icon on its head: up is down, turned over. */
-  flip?: boolean;
   /** It deletes something: its words are red, and the row asks once more before it happens. */
   bad?: boolean;
   disabled?: boolean;
@@ -147,7 +145,7 @@ export function RowMenu({ label, items, mark }: RowMenuProps) {
                 item.run();
               }}
             >
-              {item.icon && <LineIcon name={item.icon} className={item.flip ? 'row-menu-flip' : undefined} />}
+              {item.icon && <LineIcon name={item.icon} />}
               {item.label}
             </button>
           ))}

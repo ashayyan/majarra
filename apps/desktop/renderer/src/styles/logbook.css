@@ -9,26 +9,12 @@
   margin-block: 0;
 }
 
-.logbook-head {
-  flex-wrap: nowrap;
-}
-
 .logbook-title-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0 var(--s-4);
   margin-block-end: 6px;
-}
-
-.logbook-back {
-  flex: none;
-  margin-block-start: 2px;
-}
-
-/* The chevron points back: toward the inline start. */
-.logbook-back-mark {
-  transform: scaleX(-1);
 }
 
 /* ---------- Live marker ---------- */
@@ -271,15 +257,6 @@
 /* ---------- A narrow main column ---------- */
 
 @container logbook (max-width: 560px) {
-  .logbook-head {
-    flex-direction: column;
-  }
-
-  .logbook-back {
-    order: -1;
-    margin-inline-start: calc(-1 * var(--s-3));
-  }
-
   /* The bot goes under what it did. */
   .logbook-entry > .logbook-who {
     grid-column: 3;

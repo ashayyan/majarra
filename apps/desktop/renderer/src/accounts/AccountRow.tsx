@@ -192,7 +192,7 @@ export function AccountRow({ bridge, account, index, count, dragging, onMove, on
           label={fillTemplate(t('moreFor'), { name: account.label })}
           mark={account.accountId}
           items={[
-            { id: 'up', label: t('accMoveUp'), icon: 'down', flip: true, disabled: index === 0, run: () => onMove(index - 1) },
+            { id: 'up', label: t('accMoveUp'), icon: 'up', disabled: index === 0, run: () => onMove(index - 1) },
             { id: 'down', label: t('accMoveDown'), icon: 'down', disabled: index === count - 1, run: () => onMove(index + 1) },
             ...(account.needsSignIn ? [{ id: 'limits', label: t('accLimits'), icon: 'edit' as const, run: () => setShowing('limits') }] : []),
             ...(SIGN_IN_KINDS.includes(account.kind) && !account.needsSignIn

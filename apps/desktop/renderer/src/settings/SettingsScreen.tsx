@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import type { BridgeChannel, MajarraBridge } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
-import { LineIcon } from '../icons/LineIcon';
 import { GroupTabs } from '../states/GroupTabs';
 import { useCalendarSetting } from '../usage/calendar';
 import { setMotionStill, useMotionStill } from '../motion/motionSetting';
@@ -22,6 +21,7 @@ import { MachinesSection } from './MachinesSection';
 import { UpdatesSection } from './UpdatesSection';
 import { LearnedSection } from './LearnedSection';
 import { AccountsSection } from '../accounts/AccountsSection';
+import { BackButton } from '../states/BackButton';
 
 export const SETTINGS_GROUPS = ['general', 'notify', 'ask', 'bots', 'learn', 'accounts', 'reach', 'machines'] as const;
 export type SettingsGroup = (typeof SETTINGS_GROUPS)[number];
@@ -168,17 +168,14 @@ export function SettingsScreen({
 
   return (
     <section ref={screen} className="connections settings-screen" aria-labelledby={titleId} onKeyDown={onKeyDown}>
-      <header className="connections-head">
-        <div className="connections-head-words">
-          <h2 id={titleId} className="connections-title" ref={heading} tabIndex={-1}>
+      <header className="view-head">
+        <div>
+          <h2 id={titleId} ref={heading} tabIndex={-1}>
             {t('settingsTitle')}
           </h2>
-          <p className="sand small">{t('settingsIntro')}</p>
+          <p>{t('settingsIntro')}</p>
         </div>
-        <button type="button" className="btn connections-back" onClick={onClose} aria-keyshortcuts="Escape">
-          <LineIcon name="chevron" className="connections-back-mark" />
-          {t('connBack')}
-        </button>
+        <BackButton onClick={onClose} />
       </header>
 
       <GroupTabs

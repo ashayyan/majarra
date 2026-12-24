@@ -160,7 +160,7 @@ function openPlace(page: Page, name: string): Promise<number> {
     place.click();
     await new Promise<void>((resolve, reject) => {
       const tick = () => {
-        if ([...document.querySelectorAll('.connections-title')].some((h) => h.textContent?.trim() === name)) resolve();
+        if ([...document.querySelectorAll('.connections h2')].some((h) => h.textContent?.trim() === name)) resolve();
         else if (performance.now() - start > 10_000) reject(new Error(`${name} did not open`));
         else requestAnimationFrame(tick);
       };

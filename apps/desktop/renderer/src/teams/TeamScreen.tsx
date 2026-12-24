@@ -44,6 +44,7 @@ import {
   type TeamRunStatus,
   type TeamRunView,
 } from './model';
+import { BackButton } from '../states/BackButton';
 
 /**
  * Model teams (owner, 2026-12-17): the person's own orchestrator mode, on one page. The roles stand
@@ -390,12 +391,8 @@ export function TeamScreen({
           </h2>
           <p>{t('teamIntro')}</p>
         </div>
-        <div className="editor-actions">
-          <button type="button" className="btn btn-quiet" onClick={onClose} aria-keyshortcuts="Escape">
-            {t('connBack')}
-          </button>
-          {actions}
-        </div>
+        <BackButton onClick={onClose} />
+        {actions && <div className="editor-actions">{actions}</div>}
       </header>
       {body}
     </section>

@@ -6,6 +6,7 @@ import { LineIcon } from '../icons/LineIcon';
 import { RoutineMark, type RoutineTarget } from './RoutineMark';
 import { EVENT_SOURCE_TEXT, formatDay, formatTime, formatWhen } from './schedule';
 import { useMinute } from '../shell/useMinute';
+import { BackButton } from '../states/BackButton';
 
 /** Last outcomes a row marks: a failed run, a missed time, a limit that held it back. */
 const LAST_MARK: Partial<Record<RoutineRunStatus, { key: MessageKey; bad?: true }>> = {
@@ -155,11 +156,8 @@ export function RoutinesScreen({ routines, bots, rooms, onEdit, open, status, on
           </h2>
           <p>{t('routinesIntro')}</p>
         </div>
-        <div className="routines-actions">
-          <button type="button" className="btn btn-quiet" onClick={onClose} aria-keyshortcuts="Escape">
-            {t('connBack')}
-          </button>
-          <button
+        <BackButton onClick={onClose} />
+        <button
             type="button"
             className="btn btn-primary"
             data-routine-add=""
@@ -170,7 +168,6 @@ export function RoutinesScreen({ routines, bots, rooms, onEdit, open, status, on
             <LineIcon name="plus" size={16} />
             {t('routineNew')}
           </button>
-        </div>
       </header>
       <div className="view-body">
         <p role="status" className="routines-status">

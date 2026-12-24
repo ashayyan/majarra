@@ -453,7 +453,7 @@ export function App({
                   bots: { list: liveBots, newBot: () => team.editBot(null), edit: team.editBot, chat: team.chatWithBot },
                 }),
                 ...(liveRooms && liveBots && { rooms: { list: liveRooms, newRoom: () => team.editRoom(null), edit: team.editRoom, chat: team.chatInRoom } }),
-                ...(liveRoutines && { routines: { list: liveRoutines, newRoutine: () => team.editRoutine(null), edit: team.editRoutine } }),
+                ...(liveRoutines && { routines: { list: liveRoutines, open: () => nav.show('routines'), newRoutine: () => team.editRoutine(null), edit: team.editRoutine } }),
               })}
             />
           )}

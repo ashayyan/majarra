@@ -15,6 +15,7 @@ import {
   type PipelineDraft,
   type PipelineProblem,
 } from './api';
+import { BackButton } from '../states/BackButton';
 
 /**
  * P12-H4: a pipeline of bots in order, such as pull, draft and review. The person names it,
@@ -100,9 +101,7 @@ export function PipelineScreen({
         </h2>
         <p>{t('pipeIntro')}</p>
       </div>
-      <button type="button" className="btn btn-quiet" onClick={onClose} aria-keyshortcuts="Escape">
-        {t('connBack')}
-      </button>
+      <BackButton onClick={onClose} />
     </header>
   );
 

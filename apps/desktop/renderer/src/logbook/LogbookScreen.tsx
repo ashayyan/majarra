@@ -22,6 +22,7 @@ import {
   type LogFilter,
 } from './model';
 import { useLogbook } from './useLogbook';
+import { BackButton } from '../states/BackButton';
 
 interface LogbookScreenProps {
   bridge: MajarraBridge;
@@ -64,7 +65,7 @@ export function LogbookScreen({ bridge, bots, rooms, threads, onClose, initialFi
 
   return (
     <section className="view logbook" aria-labelledby={titleId} onKeyDown={onKeyDown}>
-      <header className="view-head logbook-head">
+      <header className="view-head">
         <div>
           <div className="logbook-title-row">
             <h2 id={titleId} ref={heading} tabIndex={-1}>
@@ -74,10 +75,7 @@ export function LogbookScreen({ bridge, bots, rooms, threads, onClose, initialFi
           </div>
           <p>{t('logIntro')}</p>
         </div>
-        <button type="button" className="btn btn-quiet logbook-back" onClick={onClose} aria-keyshortcuts="Escape">
-          <LineIcon name="chevron" className="logbook-back-mark" />
-          {t('logBack')}
-        </button>
+        <BackButton onClick={onClose} />
       </header>
 
       {log.live.length > 0 && <HappeningNow steps={log.live} names={names} />}

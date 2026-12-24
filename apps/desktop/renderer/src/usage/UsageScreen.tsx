@@ -2,7 +2,6 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode 
 import type { MajarraBridge } from '../bridge';
 import type { TodayUsage } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
-import { LineIcon } from '../icons/LineIcon';
 import { GroupTabs } from '../states/GroupTabs';
 import { Skeleton } from '../states/Skeleton';
 import { ActivityBlock } from './ActivityBlock';
@@ -16,6 +15,7 @@ import { PlanLimits, readLimits } from './PlanLimits';
 import { PlanValueBlock } from './PlanValueBlock';
 import { TokenSavingsBlock } from './TokenSavingsBlock';
 import { useLedger } from './useLedger';
+import { BackButton } from '../states/BackButton';
 
 interface UsageScreenProps {
   bridge: MajarraBridge;
@@ -79,7 +79,7 @@ export function UsageScreen({ bridge, today, onClose }: UsageScreenProps) {
         <h2 id={titleId} className="sr-only" ref={heading} tabIndex={-1}>
           {t('usageTitle')}
         </h2>
-        <header className="view-head usage-head">
+        <header className="view-head">
           <div className="usage-lead" aria-live="polite">
             <p className="usage-lead-title">
               {lead?.title ?? t(limits.state.status === 'error' ? 'usagePlansError' : 'usageLeadLoading')}
@@ -91,10 +91,7 @@ export function UsageScreen({ bridge, today, onClose }: UsageScreenProps) {
               </button>
             )}
           </div>
-          <button type="button" className="btn btn-quiet usage-back" onClick={onClose} aria-keyshortcuts="Escape">
-            <LineIcon name="chevron" className="usage-back-mark" />
-            {t('usageBack')}
-          </button>
+          <BackButton onClick={onClose} />
         </header>
 
         {limits.state.status === 'loading' && <Skeleton variant="list" />}

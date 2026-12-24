@@ -391,6 +391,8 @@ describe('P6-F1 connections styles', () => {
 
   it('does not move, and shows the focus on what it folds away', () => {
     expect(css).not.toMatch(/animation:|transition:/);
-    expect(css).toMatch(/\.connections-add-fold > summary:focus-visible\s*\{\s*outline:\s*var\(--focus-width\) solid var\(--ink\)/);
+    // Every fold of a set-up is the shared one, whose summary shows the ring.
+    expect(read('src/connections/ConnectionsScreen.tsx')).toContain('className="setup-fold connections-add-fold"');
+    expect(read('src/styles/ui.css')).toMatch(/\.setup-fold > summary:focus-visible\s*\{\s*outline:\s*var\(--focus-width\) solid var\(--ink\)/);
   });
 });

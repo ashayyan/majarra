@@ -14,7 +14,7 @@ exports[`UsageScreen > matches the snapshot 1`] = `
       Usage
     </h2>
     <header
-      class="view-head usage-head"
+      class="view-head"
     >
       <div
         aria-live="polite"
@@ -31,25 +31,25 @@ exports[`UsageScreen > matches the snapshot 1`] = `
       </div>
       <button
         aria-keyshortcuts="Escape"
-        class="btn btn-quiet usage-back"
+        class="btn btn-quiet view-back"
         type="button"
       >
         <svg
           aria-hidden="true"
-          class="line-icon usage-back-mark"
-          data-icon="chevron"
+          class="line-icon"
+          data-icon="back"
           fill="none"
           focusable="false"
-          height="18"
+          height="16"
           stroke="currentColor"
           stroke-linecap="round"
           stroke-linejoin="round"
           stroke-width="1.6"
           viewBox="0 0 18 18"
-          width="18"
+          width="16"
         >
           <path
-            d="M7 4.5 11.5 9 7 13.5"
+            d="M11 4.5 6.5 9l4.5 4.5"
           />
         </svg>
         Back to the chat
@@ -4266,8 +4266,8 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                 >
                   <svg
                     aria-hidden="true"
-                    class="line-icon usage-back-mark"
-                    data-icon="chevron"
+                    class="line-icon"
+                    data-icon="back"
                     fill="none"
                     focusable="false"
                     height="18"
@@ -4279,7 +4279,7 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                     width="18"
                   >
                     <path
-                      d="M7 4.5 11.5 9 7 13.5"
+                      d="M11 4.5 6.5 9l4.5 4.5"
                     />
                   </svg>
                 </button>

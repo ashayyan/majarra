@@ -1,10 +1,5 @@
 /* Trophies and the season (2026-12-17; planets and moons since 2026-12-24). Logical properties only. */
 
-.shell[data-view='trophies'] .run-slot,
-.content[data-view='trophies'] > :not(.trophies-screen, .trophy-unlock) {
-  display: none;
-}
-
 .trophies-screen {
   container: trophies / inline-size;
   gap: var(--s-5);
@@ -18,16 +13,6 @@
   max-inline-size: 60ch;
   margin-block-start: 6px;
   color: var(--ink-2);
-}
-
-.trophies-back {
-  flex: none;
-  margin-block-start: 2px;
-}
-
-/* The chevron points back: toward the inline start. */
-.trophies-back-mark {
-  transform: scaleX(-1);
 }
 
 :is(.trophies-loading, .trophies-private) {
@@ -360,15 +345,6 @@
 /* ---------- Narrow: the end of a row goes under its words ---------- */
 
 @container trophies (inline-size < 560px) {
-  .trophies-screen .view-head {
-    flex-direction: column;
-  }
-
-  .trophies-back {
-    order: -1;
-    margin-inline-start: calc(-1 * var(--s-3));
-  }
-
   .trophy-planets {
     gap: 0;
   }

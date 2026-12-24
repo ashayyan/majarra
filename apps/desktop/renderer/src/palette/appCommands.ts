@@ -63,6 +63,8 @@ export interface AppCommandInput {
   /** P5-F4: routines and their editor. Without them (no app bridge) the palette has no routine rows. */
   routines?: {
     list: readonly RoutineSummary[];
+    /** Shows the next runs. */
+    open: () => void;
     newRoutine: () => void;
     edit: (routine: RoutineSummary) => void;
   };
@@ -114,6 +116,9 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
       ...named('cmdMemory', 'cmdMemoryAlt'),
       run: input.openMemory,
     });
+  }
+  if (input.routines) {
+    commands.push({ id: 'routines', group: 'go', icon: 'routine', ...named('cmdRoutines', 'cmdRoutinesAlt'), run: input.routines.open });
   }
   if (input.openUsage) {
     commands.push({ id: 'usage', group: 'go', icon: 'usage', ...named('cmdUsage'), run: input.openUsage });

@@ -16,13 +16,6 @@
 /* ---------- The next runs, day by day ----------
    The day on the start side, its runs beside it, each with its time first. */
 
-.routines-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-2);
-}
-
 .routines-status {
   margin: 0;
   color: var(--ink-2);

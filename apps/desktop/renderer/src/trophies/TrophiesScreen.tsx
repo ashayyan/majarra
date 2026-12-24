@@ -2,7 +2,6 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { TROPHY_SETS, type TrophySet, type TrophyStateView, type TrophyView } from '../bridge';
 import { fillTemplate, type BotView } from '../galaxy/model';
 import { useT } from '../i18n';
-import { LineIcon } from '../icons/LineIcon';
 import { GroupTabs } from '../states/GroupTabs';
 import { formatCount } from '../usage/format';
 import { formatDay, moonsOf, planetOf, SET_LINE, SET_NAME, TIER_NAME, TROPHY_HOW, TROPHY_NAME, unseenLit } from './model';
@@ -10,6 +9,7 @@ import { Moon, PlanetMoons } from './PlanetMoons';
 import { SeasonPanel } from './SeasonPanel';
 import { TrophyProgress } from './TrophyProgress';
 import type { Trophies } from './useTrophies';
+import { BackButton } from '../states/BackButton';
 
 type TrophyTab = 'trophies' | 'season';
 const TABS: readonly TrophyTab[] = ['trophies', 'season'];
@@ -49,10 +49,7 @@ export function TrophiesScreen({ trophies, bots, onClose }: { trophies: Trophies
           </h2>
           <p>{t('trophiesIntro')}</p>
         </div>
-        <button type="button" className="btn btn-quiet trophies-back" onClick={onClose} aria-keyshortcuts="Escape">
-          <LineIcon name="chevron" className="trophies-back-mark" />
-          {t('connBack')}
-        </button>
+        <BackButton onClick={onClose} />
       </header>
       {state === null && failed ? (
         <div className="trophies-failed" role="alert">

@@ -11,10 +11,6 @@
 
 /* ---------- The one sentence ---------- */
 
-.usage-head {
-  flex-wrap: nowrap;
-}
-
 .usage-lead {
   display: flex;
   flex-direction: column;
@@ -38,19 +34,6 @@
   letter-spacing: -0.012em;
   overflow-wrap: break-word;
   text-wrap: balance;
-}
-
-.usage-back {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  margin-block-start: 2px;
-}
-
-/* The chevron points back: toward the inline start. */
-.usage-back-mark {
-  transform: scaleX(-1);
 }
 
 /* ---------- Limits: a name, then a line per window ---------- */
@@ -125,15 +108,6 @@
 
 /* A narrow main column: the name on its own line, and the numbers under the bar rather than over it. */
 @container usage (max-width: 620px) {
-  .usage-head {
-    flex-direction: column;
-  }
-
-  .usage-back {
-    order: -1;
-    margin-inline-start: calc(-1 * var(--s-3));
-  }
-
   .limit {
     grid-template-columns: minmax(0, 1fr);
   }

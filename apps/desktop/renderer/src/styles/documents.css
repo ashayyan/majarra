@@ -1,10 +1,5 @@
 /* Documents (P12-O3b) and meetings (P12-J3/J4): rows to open, then the page itself. Logical properties only. */
 
-.shell:is([data-view='documents'], [data-view='meetings']) .run-slot,
-.content:is([data-view='documents'], [data-view='meetings']) > :not(.documents-screen, .trophy-unlock) {
-  display: none;
-}
-
 .documents-screen {
   container: documents / inline-size;
   gap: var(--s-5);
@@ -14,34 +9,8 @@
   margin-block: 0;
 }
 
-.documents-head {
-  flex-wrap: nowrap;
-}
-
-.documents-head > div {
-  min-inline-size: 0;
-}
-
-.documents-head h2 {
+.documents-screen .view-head h2 {
   overflow-wrap: anywhere;
-}
-
-.documents-back {
-  flex: none;
-  margin-block-start: 2px;
-}
-
-.documents-back bdi {
-  max-inline-size: 30ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* The chevron points back: toward the inline start. */
-.documents-back-mark {
-  flex: none;
-  transform: scaleX(-1);
 }
 
 :is(.documents-quiet, .documents-how, .documents-note) {
@@ -273,15 +242,6 @@
 }
 
 @container documents (inline-size < 560px) {
-  .documents-head {
-    flex-direction: column;
-  }
-
-  .documents-back {
-    order: -1;
-    margin-inline-start: calc(-1 * var(--s-3));
-  }
-
   .documents-page {
     padding: var(--s-3) var(--s-1) var(--s-4);
   }

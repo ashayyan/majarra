@@ -94,7 +94,7 @@ export function ConnectApps({ apps, tools, busy, onAllConnected }: ConnectAppsPr
                 <ul className="job-connect-choices">
                   {state.entries.map((entry) => (
                     <li key={entry.id} className="job-connect-choice" data-tier={entry.tier}>
-                      <span className="connection-words">
+                      <span className="app-words">
                         <span className="connection-name">
                           <bdi>{entry.title}</bdi>
                         </span>

@@ -1,5 +1,5 @@
 /* Accounts and handover (owner, 2026-12-17): the subscriptions, then the accounts in the order they
-   are used, as rows (.app-row, in connections.css). Rows gliding into a new order is in motion.css. */
+   are used, as rows (.app-row, in ui.css). Rows gliding into a new order is in motion.css. */
 
 .accounts {
   display: flex;

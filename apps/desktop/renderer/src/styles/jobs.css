@@ -500,7 +500,7 @@ summary:hover > .job-item-chevron {
   gap: var(--s-1) var(--s-3);
 }
 
-.job-connect-choice .connection-words {
+.job-connect-choice .app-words {
   flex: 1 1 9rem;
   min-inline-size: 0;
 }

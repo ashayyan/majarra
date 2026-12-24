@@ -201,7 +201,7 @@ describe('UsageScreen', () => {
     expect(screen.getByRole('heading', { name: 'Usage', level: 2 })).toHaveFocus();
     await user.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalledTimes(1);
-    await user.click(screen.getByRole('button', { name: en.usageBack }));
+    await user.click(screen.getByRole('button', { name: en.connBack }));
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
@@ -248,7 +248,7 @@ describe('opening the usage screen', () => {
     expect(document.querySelector('.shell')).toHaveAttribute('data-view', 'usage');
     // Esc here leaves the screen; it never cancels a run.
     expect(screen.getByRole('main')).not.toHaveAttribute('data-keymap-scope');
-    await user.click(screen.getByRole('button', { name: en.usageBack }));
+    await user.click(screen.getByRole('button', { name: en.connBack }));
     expect(screen.queryByRole('heading', { name: 'Usage', level: 2 })).toBeNull();
     expect(screen.getByRole('main')).toHaveAttribute('data-keymap-scope', 'thread');
     expect(open).not.toHaveAttribute('aria-current');

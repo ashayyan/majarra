@@ -2,16 +2,6 @@
    work; the open one has its settings under the row. Parts, answers and the name are the editor
    page's (bots.css). Logical sides only. */
 
-/* Nothing else on the page while one of these is open: the chat waits underneath. */
-.shell:is([data-view='team'], [data-view='pipeline']) .run-slot,
-.content:is([data-view='team'], [data-view='pipeline']) > :not(.team-screen, .pipeline-screen, .trophy-unlock) {
-  display: none;
-}
-
-.team-screen .view-head > :first-child {
-  flex: 1 1 280px;
-}
-
 .team-saved ul {
   margin: 0;
   padding: 0;

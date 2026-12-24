@@ -243,7 +243,7 @@ function DayRuns({ day, runs, failed, onRetry, onStep, first, last }: DayRunsPro
         <h4 id={titleId}>{fillTemplate(t('usageRunsTitle'), { day: name })}</h4>
         <span className="usage-runs-step">
           <button type="button" className="btn btn-quiet btn-icon" aria-label={t('usageDayBefore')} title={t('usageDayBefore')} disabled={first} onClick={() => onStep(-1)}>
-            <LineIcon name="chevron" className="usage-back-mark" />
+            <LineIcon name="back" />
           </button>
           <button type="button" className="btn btn-quiet btn-icon" aria-label={t('usageDayAfter')} title={t('usageDayAfter')} disabled={last} onClick={() => onStep(1)}>
             <LineIcon name="chevron" />

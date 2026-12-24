@@ -17,6 +17,7 @@ import {
   type EditSlide,
   type EditProblem,
 } from './api';
+import { BackButton } from '../states/BackButton';
 
 /**
  * P12-O3b: what the bots delivered (Word files, slide decks, PDFs), to read and edit before keeping.
@@ -151,17 +152,14 @@ export function DocumentsScreen({ bridge, onClose }: { bridge: MajarraBridge; on
   const state = (doc: DeliveredDocumentView) => `${t(FORMAT_KEY[doc.format])}, ${t(doc.kept ? 'docStateKept' : 'docStateNew')}`;
 
   const head = (
-    <header className="view-head documents-head">
+    <header className="view-head">
       <div>
         <h2 id={ids.title} ref={heading} tabIndex={-1}>
           {open ? <bdi>{open.document.name}</bdi> : t('docTitle')}
         </h2>
         <p>{open ? state(open.document) : t('docIntro')}</p>
       </div>
-      <button type="button" className="btn btn-quiet documents-back" onClick={back} aria-keyshortcuts="Escape">
-        <LineIcon name="chevron" className="documents-back-mark" />
-        {t(open ? 'docBackToList' : 'connBack')}
-      </button>
+      <BackButton onClick={back}>{open ? t('docBackToList') : undefined}</BackButton>
     </header>
   );
 

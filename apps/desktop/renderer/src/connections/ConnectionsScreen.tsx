@@ -16,6 +16,7 @@ import { LocalServersSection } from './LocalServersSection';
 import { GmailClientSection } from './GmailClientSection';
 import { GithubClientSection } from './GithubClientSection';
 import { SlackClientSection } from './SlackClientSection';
+import { BackButton } from '../states/BackButton';
 
 interface ConnectionsScreenProps {
   bridge: MajarraBridge;
@@ -243,17 +244,14 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
 
   return (
     <section className="connections" aria-labelledby={ids.title} onKeyDown={onKeyDown} ref={section}>
-      <header className="connections-head">
-        <div className="connections-head-words">
-          <h2 id={ids.title} className="connections-title" ref={heading} tabIndex={-1}>
+      <header className="view-head">
+        <div>
+          <h2 id={ids.title} ref={heading} tabIndex={-1}>
             {t('connTitle')}
           </h2>
-          <p className="connections-intro">{t('connIntro')}</p>
+          <p>{t('connIntro')}</p>
         </div>
-        <button type="button" className="btn connections-back" onClick={onClose} aria-keyshortcuts="Escape">
-          <LineIcon name="back" size={16} />
-          {t('connBack')}
-        </button>
+        <BackButton onClick={onClose} />
       </header>
 
       <p className="connections-notice" role="status" aria-live="polite">
@@ -321,7 +319,7 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
 
               {/* UX-12 (DESIGN F9): the app list and search come first; adding by a server address is
                   the last row, folded until asked for. */}
-              <details className="connections-add-fold" open={addOpen} onToggle={(e) => setAddOpen(e.currentTarget.open)}>
+              <details className="setup-fold connections-add-fold" open={addOpen} onToggle={(e) => setAddOpen(e.currentTarget.open)}>
                 <summary>
                   <LineIcon name="chevron" size={16} className="setup-fold-mark" />
                   {t('connAddByAddress')}

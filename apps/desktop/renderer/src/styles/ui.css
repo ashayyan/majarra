@@ -977,8 +977,7 @@ kbd {
   inline-size: min(960px, 100%);
 }
 
-.view-head,
-.connections-head {
+.view-head {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
@@ -986,8 +985,7 @@ kbd {
   gap: var(--s-2) var(--s-4);
 }
 
-.view-head h2,
-.connections-title {
+.view-head h2 {
   margin: 0;
   color: var(--ink);
   font: 620 var(--t-view)/38px var(--font);
@@ -1003,25 +1001,28 @@ kbd {
   text-wrap: pretty;
 }
 
+.view-head > :first-child {
+  flex: 1 1 320px;
+  min-inline-size: 0;
+}
+
+/* The way out (states/BackButton.tsx): at the end of the head, and above the title where there is no room beside it. */
+.view-back {
+  flex: none;
+}
+
+.view-back bdi {
+  max-inline-size: 30ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .view-body {
   display: flex;
   flex-direction: column;
   gap: 28px;
   min-inline-size: 0;
-}
-
-.connections-head-words {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-inline-size: 0;
-  max-inline-size: 60ch;
-}
-
-.connections-back {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
 }
 
 /* A part of a view: its title, a line about it, then its rows. */
@@ -1146,8 +1147,21 @@ kbd {
 }
 
 @media (max-width: 760px) {
-  .view-head h2,
-  .connections-title {
+  .view-head {
+    flex-direction: column;
+  }
+
+  .view-head > :first-child {
+    flex: none;
+    inline-size: 100%;
+  }
+
+  .view-back {
+    order: -1;
+    margin-inline-start: calc(-1 * var(--s-3));
+  }
+
+  .view-head h2 {
     font-size: var(--t-head);
     line-height: 28px;
   }
@@ -1173,4 +1187,238 @@ kbd {
 
 .num-small {
   font-variant-numeric: tabular-nums;
+}
+
+/* ---------- A part of the screen: its title, an action for all of it, its rows ---------- */
+
+.app-part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-inline-size: 0;
+}
+
+.app-part-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-1) var(--s-3);
+  min-block-size: 32px;
+}
+
+.app-part-intro {
+  max-inline-size: 64ch;
+  margin: 0;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+/* ---------- Rows ---------- */
+
+.app-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The fill reaches past the words, so the logos stand on the column's edge. */
+.app-row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  /* A second line that is empty takes no part of the height. */
+  align-content: center;
+  gap: 0 var(--s-3);
+  min-block-size: 56px;
+  margin-inline: calc(-1 * var(--s-2));
+  padding: var(--s-2);
+  border-radius: var(--r-row);
+}
+
+/* A row with no logo of its own. */
+.app-row[data-plain] {
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-block-size: 44px;
+}
+
+.app-row[data-plain] > .app-more {
+  grid-column: 1 / -1;
+}
+
+.app-row:hover,
+.app-row:has(.row-menu[data-open]) {
+  background: var(--raise);
+}
+
+.app-words {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.app-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--s-2);
+}
+
+.app-words .connection-name {
+  overflow-wrap: anywhere;
+}
+
+.app-state {
+  color: var(--mute);
+  font: 400 var(--t-small)/18px var(--font);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.app-end {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s-2);
+}
+
+/* The dots, and a quiet button at the end of a title, line up with the column's edge. */
+.app-end > .row-menu:last-child {
+  margin-inline-end: -6px;
+}
+
+.app-end > .btn-quiet:last-child,
+.app-part-head > .btn-quiet {
+  margin-inline-end: -11px;
+}
+
+/* What a row says under itself: a question, an error, a code, the values it needs. */
+.app-more {
+  grid-column: 2 / -1;
+  margin-block-start: var(--s-2);
+}
+
+.app-more:empty {
+  margin-block-start: 0;
+}
+
+.app-ask {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+/* ---------- The rest of what a row can do ---------- */
+
+.row-menu {
+  position: relative;
+  display: inline-flex;
+}
+
+.row-menu > .btn-icon {
+  inline-size: 30px;
+  min-block-size: 30px;
+}
+
+.row-menu-list {
+  position: absolute;
+  inset-block-start: calc(100% + 4px);
+  inset-inline-end: 0;
+  transform-origin: 100% 0;
+}
+
+.row-menu-list[data-up] {
+  inset-block: auto calc(100% + 4px);
+  transform-origin: 100% 100%;
+}
+
+/* ---------- The part a person does once ---------- */
+
+.setup-fold > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  inline-size: fit-content;
+  min-block-size: var(--control-h);
+  color: var(--ink-2);
+  font: 520 var(--t-ui)/20px var(--font);
+  list-style: none;
+  border-radius: var(--r-row);
+  cursor: pointer;
+}
+
+.setup-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.setup-fold > summary:hover,
+.setup-fold[open] > summary {
+  color: var(--ink);
+}
+
+.setup-fold-mark {
+  color: var(--mute);
+}
+
+[open] > summary > .setup-fold-mark {
+  transform: rotate(90deg);
+}
+
+.setup-fold-state {
+  color: var(--mute);
+  font-weight: 400;
+}
+
+.setup-fold-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  max-inline-size: 600px;
+  padding-block: var(--s-2) var(--s-4);
+  padding-inline-start: var(--s-5);
+}
+
+.setup-fold .phone-steps {
+  color: var(--ink-2);
+}
+
+.setup-fold .phone-steps li + li {
+  margin-block-start: var(--s-2);
+}
+
+.setup-fold > summary:focus-visible {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* ---------- Groups of a screen (Settings has them too) ---------- */
+
+.group-tab:focus-visible {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: 2px;
+}
+
+@media (max-width: 760px) {
+  .app-row {
+    align-items: start;
+  }
+
+  .app-end {
+    gap: var(--s-1);
+    align-self: center;
+  }
+
+  .app-end > .btn-quiet:first-child {
+    margin-inline-start: -11px;
+  }
+
+  /* Words need the width more than the state does: it stays only where the person has something to do. */
+  .app-row:not([data-plain]):has(.app-end > .btn) .app-end {
+    grid-column: 2 / -1;
+    justify-content: flex-start;
+    margin-block-start: var(--s-2);
+  }
 }
