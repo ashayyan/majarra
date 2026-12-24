@@ -46,7 +46,6 @@
 .run-elapsed {
   margin-inline-start: 2px;
   color: var(--mute);
-  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- The steps ---------- */
@@ -105,6 +104,50 @@
   font-weight: 500;
 }
 
+/* A tool's line opens to the tool's own name. The whole height of the row takes the press. */
+.run-step-toggle {
+  min-block-size: 32px;
+  margin-block: -6px;
+  margin-inline: calc(-1 * var(--s-2));
+  padding-block: 0;
+  padding-inline: var(--s-2);
+  align-items: center;
+  text-align: start;
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-row);
+  cursor: pointer;
+}
+
+.run-step-toggle:hover,
+.run-step-toggle[aria-expanded='true'] {
+  color: var(--ink);
+}
+
+.run-step-toggle:hover {
+  background: var(--raise);
+}
+
+/* Opened: what it was about is under the line, whole, so the line does not say it twice. */
+.run-step-toggle[aria-expanded='true'] > .run-step-target {
+  display: none;
+}
+
+.run-step-detail {
+  display: flex;
+  grid-column: 2 / -1;
+  flex-direction: column;
+  margin: 0;
+  padding-block: 2px var(--s-1);
+  color: var(--mute);
+  font: 400 var(--t-small)/18px var(--mono);
+  overflow-wrap: anywhere;
+}
+
+.run-step-detail > :first-child {
+  color: var(--ink-2);
+}
+
 .run-step-title {
   flex: none;
   max-inline-size: 100%;
@@ -131,7 +174,6 @@
 .run-step-time {
   grid-column: 4;
   min-inline-size: 3.6em;
-  font-variant-numeric: tabular-nums;
   text-align: end;
 }
 

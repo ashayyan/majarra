@@ -108,6 +108,7 @@ import { GodModeScreen } from '../godmode/GodModeScreen';
 import { TerminalPanel } from '../screens';
 import { AttachedFiles } from './AttachedFiles';
 import { useEngineUsage } from '../usage/RunCostLine';
+import { useChatPlan } from '../usage/useChatPlan';
 import { MicButton } from '../voice/MicButton';
 import { withTranscript } from '../voice/api';
 import {
@@ -332,7 +333,7 @@ export function ChatView({
   // A new chat's own mode and model (owner, 2026-12-11), sent once with thread.create.
   const [picks, setPicks] = useState(() => initialPicks(bot !== undefined));
   /** P8-F2 /model: an opened chat's own model ('' is the default), the lines it wrote, and a note under the box. */
-  const [threadModel, setThreadModelNow] = useState<{ threadId: string; model: string } | null>(null);
+  const [threadModel, setThreadModelNow] = useState<{ threadId: string; model: string; engine?: string | undefined } | null>(null);
   /** An opened chat's own mode (null: the bot's level), and whether its picks are open under the header. */
   const [threadMode, setThreadModeNow] = useState<{ threadId: string; mode: ChatMode | null } | null>(null);
   const [headPicksOpen, setHeadPicksOpen] = useState(false);
@@ -483,7 +484,7 @@ export function ChatView({
       if (!current) return;
       if (r.ok) {
         setLoadedTitle(r.thread.title);
-        setThreadModelNow({ threadId, model: r.thread.model ?? '' });
+        setThreadModelNow({ threadId, model: r.thread.model ?? '', engine: r.thread.engine });
         setThreadModeNow({ threadId, mode: r.thread.mode ?? null });
         setBotThread(r.thread.botId === undefined ? null : threadId);
         setThreadBot(typeof r.thread.botId === 'string' ? { threadId, botId: r.thread.botId } : null);
@@ -538,9 +539,24 @@ export function ChatView({
     () => (room ? [...room.members, ...(speakers ?? []).filter((b) => !room.members.some((m) => m.id === b.id))] : undefined),
     [room, speakers],
   );
+  // Who pays for these runs: only a bot on the person's own API key shows money, here and in the job.
+  const opened = threadModel !== null && threadModel.threadId === state.threadId ? threadModel : null;
+  const chatBotId = bot?.id ?? (threadBot && threadBot.threadId === state.threadId ? threadBot.botId : null);
+  const plan = useChatPlan(bridge, {
+    ready: state.threadId === null || opened !== null || createdId === state.threadId,
+    engine: opened?.engine ?? null,
+    botId: room ? (state.run?.botId ?? state.messages.findLast((m) => m.botId !== undefined)?.botId ?? null) : chatBotId,
+    running: state.run !== null,
+  });
   useLayoutEffect(() => {
-    onRunSnapshot?.({ threadId: panelThread, view: panelView, hasHistory, ...(panelSpeakers && { speakers: panelSpeakers }) });
-  }, [onRunSnapshot, panelThread, panelView, hasHistory, panelSpeakers]);
+    onRunSnapshot?.({
+      threadId: panelThread,
+      view: panelView,
+      hasHistory,
+      ...(panelSpeakers && { speakers: panelSpeakers }),
+      ...(plan !== undefined && { plan }),
+    });
+  }, [onRunSnapshot, panelThread, panelView, hasHistory, panelSpeakers, plan]);
 
   const notify = useEffectEvent(() => onActivity?.());
   const finished =
@@ -570,7 +586,7 @@ export function ChatView({
     setSkillsOwn(false);
     onSkillsClosed?.();
   };
-  const skillBotId = bot?.id ?? (threadBot && threadBot.threadId === state.threadId ? threadBot.botId : null);
+  const skillBotId = chatBotId;
   const chatHue = useHue(avatar);
   // The skills this chat can name with `/name` (its bot's and shared), so the slash menu does not
   // call them unknown. Read again each time the pop-up closes, since it can add or turn off skills.
@@ -766,14 +782,15 @@ export function ChatView({
       setLoadedTitle(r.title);
       // The fork keeps the source's bot, mode and model.
       setThreadModeNow({ threadId: r.threadId, mode: threadMode?.threadId === source ? threadMode.mode : null });
-      setThreadModelNow({ threadId: r.threadId, model: threadModel?.threadId === source ? threadModel.model : '' });
+      setThreadModelNow({ threadId: r.threadId, model: threadModel?.threadId === source ? threadModel.model : '', engine: threadModel?.threadId === source ? threadModel.engine : undefined });
       if (botThread === source) setBotThread(r.threadId);
+      if (threadBot?.threadId === source) setThreadBot({ ...threadBot, threadId: r.threadId });
       dispatch({ type: 'created', threadId: r.threadId });
       const early = held?.get(r.threadId);
       if (early && early.length > 0) dispatch({ type: 'events', events: early, at: performance.now() });
       onThreadCreated?.(r.threadId);
     },
-    [bridge, canSend, draft, state.threadId, state.messages, state.approvals, state.waiting, state.history, logToEnd, onThreadCreated, threadMode, threadModel, botThread],
+    [bridge, canSend, draft, state.threadId, state.messages, state.approvals, state.waiting, state.history, logToEnd, onThreadCreated, threadMode, threadModel, botThread, threadBot],
   );
 
   /** P7-B1: the stored id a prompt on screen can be edited from, if it has one in this chat. */
@@ -908,7 +925,7 @@ export function ChatView({
         setDraft((now) => (now === '' ? typed : now));
         return;
       }
-      setThreadModelNow({ threadId: id, model: r.model ?? '' });
+      setThreadModelNow((now) => ({ threadId: id, model: r.model ?? '', engine: now?.threadId === id ? now.engine : undefined }));
       setNotes((now) => [
         ...now,
         { id: crypto.randomUUID(), threadId: id, after: lastMessageId.current, text: fillTemplate(t('chatModelChanged'), { model: name }) },
@@ -937,7 +954,7 @@ export function ChatView({
       const r = await setThreadModel(bridge, id, next.model === '' ? null : next.model);
       if (threadRef.current !== id) return;
       if (!r.ok) return setSlashNote(t('slashModelFailed'));
-      setThreadModelNow({ threadId: id, model: r.model ?? '' });
+      setThreadModelNow((now) => ({ threadId: id, model: r.model ?? '', engine: now?.threadId === id ? now.engine : undefined }));
       line = fillTemplate(t('chatModelChanged'), { model: t(MODEL_KEYS[next.model]) });
     } else return;
     setNotes((now) => [...now, { id: crypto.randomUUID(), threadId: id, after: lastMessageId.current, text: line }]);
@@ -1166,7 +1183,10 @@ export function ChatView({
       id = created.threadId;
       if (!room && !bot) setThreadModelNow({ threadId: id, model: picks.model });
       if (!room) setThreadModeNow({ threadId: id, mode: picks.mode });
-      if (bot) setBotThread(id);
+      if (bot) {
+        setBotThread(id);
+        setThreadBot({ threadId: id, botId: bot.id });
+      }
       threadRef.current = id;
       createdHere.current = id;
       setCreatedId(id);
@@ -1593,7 +1613,15 @@ export function ChatView({
       {helpersOpen && bridge && state.threadId && !room && (
         <HelperLimits bridge={bridge} threadId={state.threadId} onClose={() => setHelpersOpen(false)} />
       )}
-      <JobPanel state={job} formOpen={jobForm} onFormClose={closeJobForm} draft={draft} onOpenThread={onOpenThread} />
+      <JobPanel
+        state={job}
+        formOpen={jobForm}
+        onFormClose={closeJobForm}
+        draft={draft}
+        onOpenThread={onOpenThread}
+        plan={plan !== false}
+        bot={avatar ? { color: avatar, id: chatBotId ?? undefined } : undefined}
+      />
       {codeOpen && state.threadId && !room && (
         <CodePanel
           bridge={bridge}

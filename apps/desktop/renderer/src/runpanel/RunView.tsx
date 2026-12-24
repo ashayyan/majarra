@@ -1,10 +1,11 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { useT, type MessageKey } from '../i18n';
 import { fillTemplate } from '../galaxy/model';
 import { formatCost, formatLatency } from '../chat/replyMeta';
 import { markEstimate, planUnitsText } from '../usage/format';
 import type { ActivityView, StepStatus, StepView } from '../chat/activity';
 import type { EngineErrorCode } from '../chat/chatState';
+import { toolWords } from '../chat/toolWords';
 import { LineIcon } from '../icons/LineIcon';
 import { PlanetDot } from '../planets/PlanetDot';
 import type { Speaker } from '../rooms/RoomSky';
@@ -38,7 +39,10 @@ const WHY_COPY: Record<EngineErrorCode, MessageKey> = {
 
 type T = (key: MessageKey) => string;
 
-/** The step's name in plain words: the tool's own name for a tool call. */
+/** A step that has not run to its end is never said to have. */
+const UNDER_WAY: ReadonlySet<StepStatus> = new Set<StepStatus>(['active', 'running', 'waiting', 'denied', 'expired', 'stopped']);
+
+/** The step in plain words: what a tool call did, or does while it runs. */
 export function stepTitle(step: StepView, t: T): string {
   switch (step.kind) {
     case 'thinking':
@@ -48,7 +52,7 @@ export function stepTitle(step: StepView, t: T): string {
     case 'approval':
       return t('stepApproval');
     case 'tool':
-      return step.tool?.name ?? '';
+      return step.tool ? toolWords(step.tool.name, UNDER_WAY.has(step.status) ? 'doing' : 'did') : '';
     case 'end':
       return t(STATUS_COPY[step.status]);
   }
@@ -102,7 +106,7 @@ export function Elapsed({ view }: { view: Pick<ActivityView, 'live' | 'startedAt
 
 /**
  * What the run used, last and quiet: tokens for every run, the plan's own units on a plan, and money
- * only for a bot that pays per use.
+ * only for a bot known to run on the person's own key.
  */
 function Usage({ view, plan, t }: { view: ActivityView; plan: boolean | undefined; t: T }) {
   const usage = view.usage;
@@ -118,7 +122,7 @@ function Usage({ view, plan, t }: { view: ActivityView; plan: boolean | undefine
       </div>
     );
   }
-  const money = plan !== true && (usage.costUsd !== null || plan === false);
+  const money = plan === false;
   return (
     <div role="group" aria-label={t('runPanelUsage')} className="run-usage">
       <dl>
@@ -171,37 +175,51 @@ function Usage({ view, plan, t }: { view: ActivityView; plan: boolean | undefine
 /** Statuses the step's icon shows on its own; their words are kept for a screen reader. */
 const QUIET: ReadonlySet<StepStatus> = new Set<StepStatus>(['done', 'active', 'running']);
 
-/** One step on one line: what it was, what it was about, and how long it took. */
+/**
+ * One step on one line: what it did, what it was about, and how long it took. A tool's line opens to
+ * the tool's own name and the whole of what it was given to work on.
+ */
 function Step({ step, active, t }: { step: StepView; active: boolean; t: T }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
   const about = step.tool?.target ?? step.summary;
+  const line = (
+    <>
+      <span className="run-step-title">{stepTitle(step, t)}</span>
+      {about && (
+        <>
+          {' '}
+          <bdi className="run-step-target" dir="ltr" translate="no" title={about}>
+            {about}
+          </bdi>
+        </>
+      )}
+    </>
+  );
   return (
     <li className="run-step" data-kind={step.kind} data-status={step.status} aria-current={active ? 'step' : undefined}>
       <span className="run-step-node">
         <StepNode step={step} active={active} />
       </span>
-      <p className="run-step-line">
-        {step.kind === 'tool' ? (
-          <bdi className="run-step-title" dir="ltr" translate="no">
-            {step.tool?.name}
-          </bdi>
-        ) : (
-          <span className="run-step-title">{stepTitle(step, t)}</span>
-        )}
-        {about && (
-          <>
-            {' '}
-            <bdi className="run-step-target" dir="ltr" translate="no" title={about}>
-              {about}
-            </bdi>
-          </>
-        )}
-      </p>{' '}
+      {step.tool ? (
+        <button type="button" className="run-step-line run-step-toggle" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen((o) => !o)}>
+          {line}
+        </button>
+      ) : (
+        <p className="run-step-line">{line}</p>
+      )}{' '}
       {step.kind !== 'end' && (
         <span className={QUIET.has(step.status) ? 'sr-only' : 'run-step-status'} data-status={step.status}>
           {t(STATUS_COPY[step.status])}
         </span>
       )}
       {step.ms !== null && <span className="run-step-time">{formatLatency(step.ms)}</span>}
+      {step.tool && open && (
+        <p id={id} className="run-step-detail" dir="ltr" translate="no">
+          <span>{step.tool.name}</span>
+          {about && <span>{about}</span>}
+        </p>
+      )}
       {step.error && <p className="run-step-why">{t(WHY_COPY[step.error])}</p>}
     </li>
   );

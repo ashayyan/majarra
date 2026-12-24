@@ -1,14 +1,17 @@
-import { useEffect, useId, useMemo, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { JOB_ANSWER_MAX, JOB_BUDGET_MAX_USD, JOB_GOAL_MAX, type JobBlock, type JobEvidence, type JobHelperStatus, type JobHelperView, type JobItemView, type JobView } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
 import { fillTemplate, formatUsd } from '../galaxy/model';
-import { formatCost, formatLatency } from '../chat/replyMeta';
-import { formatRate } from '../chat/speed';
-import { formatCount, markEstimate } from '../usage/format';
+import { formatLatency } from '../chat/replyMeta';
+import { cents, estimatedCents, formatCount } from '../usage/format';
 import { LineIcon } from '../icons/LineIcon';
+import { Planet } from '../planets/Planet';
+import type { PlanetState } from '../planets/engine';
+import type { PlanetColor } from '../planets/looks';
 import { isJobActive, type SiteWarningView } from './api';
 import type { JobProblem, JobState } from './useJob';
 import { ConnectApps } from './ConnectApps';
+import { purchaseAmount } from './purchase';
 import { StepMark, type StepMarkState } from './StepMark';
 import { currentPosition, helpersOf, jobTree, type JobNode } from './tree';
 
@@ -62,9 +65,8 @@ export function jobStatusText(job: JobView, t: (key: MessageKey) => string): str
     case 'planning':
       return t('jobStatusPlanning');
     case 'running': {
-      const at = currentIndex(job);
       if (job.items.length === 0) return t('jobStatusWorking');
-      return fillTemplate(t('jobStatusRunning'), { n: String((at < 0 ? job.items.length - 1 : at) + 1), total: String(job.items.length) });
+      return fillTemplate(t('jobStatusRunning'), { done: String(job.items.filter((i) => i.status === 'done').length), total: String(job.items.length) });
     }
     case 'blocked':
       return t('jobStatusBlocked');
@@ -125,7 +127,7 @@ const ITEM_MARK: Partial<Record<MessageKey, StepMarkState>> = {
 const QUIET_STATES: ReadonlySet<MessageKey> = new Set<MessageKey>(['jobItemDone', 'jobItemOpen']);
 
 /**
- * One step: its mark, number and title, and under them the one thing worth knowing now (why the
+ * One step: its mark and title, and under them the one thing worth knowing now (why the
  * last try failed, what it waits for, its proof). What proves it, who does it, what it uses and how
  * often it was tried are one press away. Its helpers and sub-steps sit under it, one step in.
  */
@@ -176,13 +178,13 @@ function JobItem({ job, node, onOpenThread, plan }: { job: JobView; node: JobNod
     <>
       <StepMark state={ITEM_MARK[state] ?? 'open'} className="job-item-mark" />
       <span className="job-item-title">
-        <span className="job-item-number">{index + 1}</span> <bdi>{item.title}</bdi>
+        <bdi>{item.title}</bdi>
       </span>
       <span className={QUIET_STATES.has(state) ? 'sr-only' : 'job-item-state'}>{t(state)}</span>
     </>
   );
   return (
-    <li className="job-item" data-status={item.status} data-state={state} data-subtasks={children.length > 0 ? children.length : undefined}>
+    <li className="job-item" data-status={item.status} data-state={state} aria-current={working ? 'step' : undefined} data-subtasks={children.length > 0 ? children.length : undefined}>
       {more.length > 0 ? (
         <details className="job-item-fold">
           <summary className="job-item-head">
@@ -199,7 +201,7 @@ function JobItem({ job, node, onOpenThread, plan }: { job: JobView; node: JobNod
         {item.pays && item.status === 'open' && <p className="job-item-pays">{t('jobItemPays')}</p>}
         {item.status === 'done' && item.proof && (
           <p className="job-item-proof">
-            <Slotted template={t('jobProof')} slot="value" value={item.proof} />
+            <span className="sr-only">{t('jobProof')}</span> <bdi dir="auto">{item.proof}</bdi>
           </p>
         )}
         {failure && (
@@ -267,7 +269,8 @@ const APPROVAL_COPY = {
 /**
  * A yes-or-no block. `run_check`: the job's check would run a workspace script on the person's
  * computer, shown exactly as it would run, and only "Run it" lets it run. `purchase` (P11-B8): a
- * step that books or buys, with what the bot got ready; only "Approve purchase" lets it through.
+ * step that books or buys, with what the bot got ready; only the button that says what it costs
+ * ("Buy for $11.28") lets it through.
  * `payment`: the person pays in their own browser; the same card as a purchase, with "I've paid".
  */
 function ApprovalQuestion({ block, state }: { block: JobBlock & { kind: ApprovalKind }; state: JobState }) {
@@ -276,6 +279,7 @@ function ApprovalQuestion({ block, state }: { block: JobBlock & { kind: Approval
   const copy = APPROVAL_COPY[block.kind];
   const code = block.kind === 'run_check';
   const pays = !code;
+  const amount = block.kind === 'purchase' ? purchaseAmount(block.prepared) : null;
   const reply = (approve: boolean) => {
     if (state.busy) return;
     // A payment happens in the person's browser: the runner only needs their words.
@@ -309,7 +313,7 @@ function ApprovalQuestion({ block, state }: { block: JobBlock & { kind: Approval
       )}
       <div className="job-actions">
         <button type="button" className="btn btn-primary" aria-disabled={state.busy} onClick={() => reply(true)}>
-          {t(copy.allow)}
+          {amount ? fillTemplate(t('jobPurchaseAllowFor'), { amount }) : t(copy.allow)}
         </button>
         <button type="button" className="btn" aria-disabled={state.busy} onClick={() => reply(false)}>
           {t(copy.refuse)}
@@ -545,11 +549,11 @@ function JobStartForm({ state, draft, onClose }: { state: JobState; draft: strin
         </p>
       )}
       <div className="job-actions">
-        <button type="button" className="btn btn-quiet" onClick={onClose}>
-          {t('jobCancelForm')}
-        </button>
         <button type="submit" className="btn btn-primary" aria-disabled={state.busy}>
           {t('jobStart')}
+        </button>
+        <button type="button" className="btn btn-quiet" onClick={onClose}>
+          {t('jobCancelForm')}
         </button>
       </div>
     </form>
@@ -605,7 +609,7 @@ function JobHelpers({
               <span className="job-helper-state">{t(HELPER_WORDS[h.status])}</span>
               {h.costUsd > 0 && !plan && (
                 <bdi className="job-helper-cost" dir="ltr">
-                  {formatCost(h.costUsd)}
+                  {cents(h.costUsd)}
                 </bdi>
               )}
             </span>
@@ -638,7 +642,19 @@ interface JobPanelProps {
   onOpenThread?: ((threadId: string) => void) | undefined;
   /** The bot works on a plan: money shows only against a limit the person set. */
   plan?: boolean;
+  /** The bot doing the job: its planet stands beside the goal. Absent in a chat with no bot. */
+  bot?: { id?: string | undefined; color: PlanetColor } | undefined;
 }
+
+/** How the bot's planet stands while its job does. The status line says the same in words. */
+const PLANET_STATE: Readonly<Record<JobView['status'], PlanetState>> = {
+  planning: 'thinking',
+  running: 'thinking',
+  blocked: 'waiting',
+  done: 'idle',
+  failed: 'error',
+  cancelled: 'idle',
+};
 
 /** A goal longer than this (or of several lines) is folded: the steps are what the panel is for. */
 const GOAL_FOLD = 160;
@@ -669,7 +685,7 @@ function JobGoal({ id, goal }: { id: string; goal: string }) {
  * what it spent and used. Stop while it works. Never asks for a card or a password: those steps are the
  * person's own, in their own browser.
  */
-export function JobPanel({ state, formOpen, onFormClose, draft, onOpenThread, plan = false }: JobPanelProps) {
+export function JobPanel({ state, formOpen, onFormClose, draft, onOpenThread, plan = false, bot }: JobPanelProps) {
   const t = useT();
   const id = useId();
   const { job } = state;
@@ -688,7 +704,18 @@ export function JobPanel({ state, formOpen, onFormClose, draft, onOpenThread, pl
   return (
     <section className="job" aria-label={t('jobHeading')} data-status={job.status}>
       <div className="job-head">
-        {job.items.length > 0 && <JobOrbit done={job.items.filter((i) => i.status === 'done').length} total={job.items.length} />}
+        {bot && (
+          <span className="job-planet" aria-hidden="true">
+            <Planet
+              color={bot.color}
+              id={bot.id}
+              size={56}
+              state={PLANET_STATE[job.status]}
+              label={jobStatusText(job, t)}
+              moons={job.helpers.filter((h) => h.status === 'running').length}
+            />
+          </span>
+        )}
         <div className="job-headline">
           <JobGoal id={`${id}-h`} goal={job.goal} />
           <p className="job-status" aria-live="polite">
@@ -739,52 +766,36 @@ function JobSpend({ job, plan }: { job: JobView; plan: boolean }) {
   return (
     <p className="job-spend" data-cost-estimated={job.spentEstimated ? 'true' : undefined} title={job.spentEstimated ? t('costEstimatedHint') : undefined}>
       {job.budgetUsd !== null ? (
-        fillTemplate(t('jobSpent'), { spent: markEstimate(formatUsd(job.spentUsd), job.spentEstimated), budget: formatUsd(job.budgetUsd) })
+        fillTemplate(t('jobSpent'), { spent: estimatedCents(job.spentUsd, job.spentEstimated), budget: formatUsd(job.budgetUsd) })
       ) : (
-        <Slotted template={t('jobSpentNoBudget')} slot="spent" value={markEstimate(formatCost(job.spentUsd), job.spentEstimated)} ltr />
+        <Slotted template={t('jobSpentNoBudget')} slot="spent" value={estimatedCents(job.spentUsd, job.spentEstimated)} ltr />
       )}
       {job.spentEstimated && <span className="sr-only"> {t('costEstimatedWord')}</span>}
     </p>
   );
 }
 
-/** Output tokens per second over the job's working time; null when too short to say. */
-export function jobRate(usage: JobView['usage']): number | null {
-  return usage.workMs >= 1000 && usage.outputTokens > 0 ? usage.outputTokens / (usage.workMs / 1000) : null;
-}
-
-/** P11-F4: what the job's runs used so far: tokens in and out, time working and output speed. */
+/** P11-F4: what the job's runs used so far: tokens in and out. */
 export function jobUsageText(job: JobView, t: (key: MessageKey) => string): string {
   const { usage } = job;
-  const used = fillTemplate(t('jobUsage'), {
+  return fillTemplate(t('jobUsage'), {
     input: formatCount(usage.inputTokens),
     output: formatCount(usage.outputTokens),
-    time: formatLatency(usage.workMs),
   });
-  const rate = jobRate(usage);
-  return rate === null ? used : `${used}, ${fillTemplate(t('chipSpeed'), { n: formatRate(rate) })}`;
 }
 
+/** The tokens, and at the end of the line how long the bot worked. */
 function JobUsageLine({ job }: { job: JobView }) {
   const t = useT();
   return (
     <p className="job-usage">
-      <bdi>{jobUsageText(job, t)}</bdi>
+      <span>{jobUsageText(job, t)}</span>{' '}
+      {job.usage.workMs > 0 && (
+        <span className="job-time">
+          <span className="sr-only">{t('runPanelTime')} </span>
+          {formatLatency(job.usage.workMs)}
+        </span>
+      )}
     </p>
-  );
-}
-
-/**
- * STYLE.md §5: the job's progress as a planet on its orbit, one step further round per checklist
- * item done. Decorative: the status line says the same in words.
- */
-function JobOrbit({ done, total }: { done: number; total: number }) {
-  const turn = total === 0 ? 0 : done / total;
-  return (
-    <span className="job-orbit" aria-hidden="true" data-done={done} data-total={total}>
-      <span className="job-orbit-arm" style={{ '--turn': `${turn}turn` } as CSSProperties}>
-        <span className="job-orbit-planet" />
-      </span>
-    </span>
   );
 }

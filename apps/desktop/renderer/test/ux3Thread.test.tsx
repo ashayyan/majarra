@@ -114,7 +114,7 @@ describe('tool row', () => {
 
   it('says each status in words', () => {
     const cases = [
-      ['waiting', 'Waiting for you'],
+      ['waiting', en.toolWaiting],
       ['denied', 'Denied'],
       ['stopped', 'Stopped'],
     ] as const;
@@ -146,7 +146,7 @@ describe('tool rows and run state line in the thread', () => {
       risk: 'high',
     });
     expect(screen.getByRole('status')).toHaveTextContent('The bot is waiting for your approval');
-    expect(within(steps).getByRole('button', { name: /Bash/ })).toHaveTextContent('Waiting for you');
+    expect(within(steps).getByRole('button', { name: /Bash/ })).toHaveTextContent(en.toolWaiting);
 
     emit(bridge, { type: 'text_delta', seq: 2, text: 'Done.' });
     await nextFrame();

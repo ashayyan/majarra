@@ -100,14 +100,14 @@ export function HelperLimits({ bridge, threadId, onClose }: { bridge: MajarraBri
         </p>
       )}
       <div className="chat-helpers-actions">
-        <button type="button" className="btn btn-quiet" onClick={onClose}>
-          {t('agentsHelpersClose')}
+        <button type="submit" className="btn btn-primary" aria-disabled={busy}>
+          {t('agentsHelpersSave')}
         </button>
         <button type="button" className="btn" aria-disabled={busy} onClick={() => !busy && void save(null)}>
           {t('agentsHelpersReset')}
         </button>
-        <button type="submit" className="btn btn-primary" aria-disabled={busy}>
-          {t('agentsHelpersSave')}
+        <button type="button" className="btn btn-quiet" onClick={onClose}>
+          {t('agentsHelpersClose')}
         </button>
       </div>
     </form>

@@ -31,7 +31,7 @@ export interface RunPanelSnapshot {
   speakers?: readonly Speaker[];
   /**
    * Who pays for the run: true, the bot's plan (no money is shown); false, the person's own key (its
-   * cost is shown, or said not to be reported). Left out when the chat does not know.
+   * cost is shown, or said not to be reported). Left out until the chat knows: no money is shown.
    */
   plan?: boolean;
 }
