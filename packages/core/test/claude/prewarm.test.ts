@@ -1,6 +1,6 @@
 /**
  * P1.5-B4: cache-stable prefix and pre-warm. Runs against the recorded fake CLI, which logs its
- * argv (MAJARRA_REPLAY_ARGV_LOG) and every stdin line (MAJARRA_REPLAY_STDIN_LOG) per process.
+ * argv (CLAUDE_REPLAY_ARGV_LOG) and every stdin line (MAJARRA_REPLAY_STDIN_LOG) per process.
  */
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -95,7 +95,7 @@ afterEach(async () => {
 const make = (options: Partial<ClaudeAdapterOptions> = {}): ClaudeAdapter => {
   const engine = replayAdapter({
     clock,
-    env: { MAJARRA_REPLAY_ARGV_LOG: argvLog, MAJARRA_REPLAY_STDIN_LOG: stdinLog },
+    env: { CLAUDE_REPLAY_ARGV_LOG: argvLog, MAJARRA_REPLAY_STDIN_LOG: stdinLog },
     ...options,
   });
   engines.push(engine);

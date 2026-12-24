@@ -93,8 +93,8 @@ const pidsStarted = (log: string): number[] =>
  * shared file would race), and every process logs its pid to the shared argv log.
  */
 function routedEngine(stuckThread: string, argvLog: string, pidfile: string): EngineAdapter {
-  const stuck = replayAdapter({ env: { MAJARRA_REPLAY_ARGV_LOG: argvLog, MAJARRA_REPLAY_PIDFILE: pidfile } });
-  const rest = replayAdapter({ env: { MAJARRA_REPLAY_ARGV_LOG: argvLog } });
+  const stuck = replayAdapter({ env: { CLAUDE_REPLAY_ARGV_LOG: argvLog, MAJARRA_REPLAY_PIDFILE: pidfile } });
+  const rest = replayAdapter({ env: { CLAUDE_REPLAY_ARGV_LOG: argvLog } });
   const pick = (threadId: string) => (threadId === stuckThread ? stuck : rest);
   return {
     id: 'claude',
@@ -239,7 +239,7 @@ describe('Orchestrator.cancelThread (P1-B7 run.cancel)', () => {
 
   it('interrupts a warm Claude turn and leaves the process for the next turn', async () => {
     const argvLog = join(dir, 'argv.log');
-    const orch = make(replayAdapter({ env: { MAJARRA_REPLAY_ARGV_LOG: argvLog } }));
+    const orch = make(replayAdapter({ env: { CLAUDE_REPLAY_ARGV_LOG: argvLog } }));
     const threadId = newThread();
     const slow = orch.send({ threadId, text: 'slow' });
     await waitFor(() => eventsOf(slow.runId).some((e) => e.type === 'text_delta'));

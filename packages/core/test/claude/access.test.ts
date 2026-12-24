@@ -32,7 +32,7 @@ const make = (): ClaudeAdapter =>
     tools: APP_TOOLS,
     mcpConfig: () => BRIDGE,
     hookSettings: () => ({ PreToolUse: [] }),
-    env: { MAJARRA_REPLAY_ARGV_LOG: argvLog, MAJARRA_REPLAY_STDIN_LOG: stdinLog },
+    env: { CLAUDE_REPLAY_ARGV_LOG: argvLog, MAJARRA_REPLAY_STDIN_LOG: stdinLog },
   });
 
 const jsonl = <T,>(file: string): T[] =>
@@ -58,7 +58,7 @@ describe('ClaudeAdapter access', () => {
   });
 
   it('gives a plan turn no tool the app itself does not give', async () => {
-    const engine = replayAdapter({ tools: ['Read', 'Bash'], env: { MAJARRA_REPLAY_ARGV_LOG: argvLog } });
+    const engine = replayAdapter({ tools: ['Read', 'Bash'], env: { CLAUDE_REPLAY_ARGV_LOG: argvLog } });
     await collect(engine, 'echo plan', { threadId: 't', access: 'read' });
     expect(flag(spawns()[0]?.argv ?? [], '--tools')).toBe('Read');
   });
