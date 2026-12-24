@@ -160,6 +160,7 @@
   "galaxySkyLabel": "You and your bots",
   "galaxyPlanetName": "{name}, {state}",
   "galaxyRoomName": "{name}, room with {members}",
+  "galaxyBadge": "{badge} badge",
   "galaxySayQuiet": "Your bots are idle. Write below, or open a planet to talk to it.",
   "galaxySayNoBots": "You have no bots yet. Your first one becomes the first planet around you.",
   "galaxySayWorkingOne": "{name} is working.",

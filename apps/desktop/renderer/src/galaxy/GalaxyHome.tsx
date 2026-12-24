@@ -15,6 +15,7 @@ import { Planet } from '../planets/Planet';
 import { botPlanetState } from '../planets/state';
 import { Sun } from '../planets/Sun';
 import type { PlanetSkin } from '../planets/looks';
+import { REWARD_NAME } from '../trophies/model';
 import { Badge, type BadgeId } from '../trophies/RewardArt';
 import { useReducedMotion } from '../motion/reducedMotion';
 import type { LiveRun } from '../shell/liveRuns';
@@ -297,8 +298,12 @@ export function GalaxyHome({
   };
   const named = (b: BotView) => {
     const name = fillTemplate(t('galaxyPlanetName'), { name: b.name, state: stateWords(b) });
-    const helpers = helperWords(b, t);
-    return helpers ? `${name}, ${helpers}` : name;
+    return [name, helperWords(b, t), badgeWords(b)].filter(Boolean).join(', ');
+  };
+  /** The mark a bot wears beside its planet, in words. */
+  const badgeWords = (b: BotView) => {
+    const badge = look?.badges[b.id];
+    return badge ? fillTemplate(t('galaxyBadge'), { badge: t(REWARD_NAME[badge as BadgeId]) }) : null;
   };
   const saying = skySaying(bots, t);
 
@@ -394,7 +399,7 @@ export function GalaxyHome({
                   tabIndex={active === key ? 0 : -1}
                   aria-label={named(bot)}
                   aria-keyshortcuts="Alt+ArrowDown"
-                  title={bot.name}
+                  title={[bot.name, badgeWords(bot)].filter(Boolean).join(', ')}
                   data-bot={bot.id}
                   onFocus={() => setActiveKey(key)}
                   onClick={() => onOpenBot(bot.id)}

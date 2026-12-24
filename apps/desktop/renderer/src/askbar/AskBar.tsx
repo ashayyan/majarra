@@ -242,7 +242,8 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
   const hint = failed ? t('askBarSendFailed') : askFailed ? t('askBarAskFailed') : t('askBarHint');
 
   return (
-    <div className="ask-bar" {...approvalScope}>
+    <main className="ask-bar" {...approvalScope}>
+      <h1 className="sr-only">{t('askBarSettingsTitle')}</h1>
       <Composer
         value={text}
         onChange={(value) => {
@@ -361,6 +362,6 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
           )}
         </section>
       )}
-    </div>
+    </main>
   );
 }

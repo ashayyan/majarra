@@ -39,6 +39,8 @@ interface EngineConnectProps {
  */
 export function EngineConnect({ engine, status, onRecheck, onOpenInstall, onCopy, slim }: EngineConnectProps) {
   const t = useT();
+  // The strip stands on its own page, right under its name; the card is inside a step of the welcome.
+  const Heading = slim ? 'h2' : 'h3';
   const titleId = useId();
   const [openFailed, setOpenFailed] = useState(false);
   const found = status.kind === 'detected' ? status.result : null;
@@ -59,9 +61,9 @@ export function EngineConnect({ engine, status, onRecheck, onOpenInstall, onCopy
       <div className="engine-top">
         <AccountLogo engine={engine.id} />
         <div className="engine-words">
-          <h3 id={titleId} className="engine-name">
+          <Heading id={titleId} className="engine-name">
             {engine.name}
-          </h3>
+          </Heading>
           <p className="engine-state" role={status.kind === 'checking' ? 'status' : status.kind === 'error' ? 'alert' : undefined}>
             {t(state ? STATE_WORDS[state] : status.kind === 'error' ? 'engineCheckFailed' : 'engineChecking')}
           </p>

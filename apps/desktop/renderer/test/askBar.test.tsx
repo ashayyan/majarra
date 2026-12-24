@@ -158,6 +158,12 @@ describe('the item the bar read (P12-F1)', () => {
     expect(chipText({ ...ITEM, text: '', name: '' })).toBe('Budget.xlsx - Excel');
   });
 
+  it('is a page with a main part and a heading, for someone who hears it', () => {
+    renderBar();
+    expect(within(screen.getByRole('main')).getByRole('textbox', { name: en.askBarLabel })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: en.askBarSettingsTitle })).toBeInTheDocument();
+  });
+
   it('shows no chip when nothing was read', async () => {
     const { invoke } = renderBar();
     await waitFor(() => expect(invoke).toHaveBeenCalledWith('askBar.item', {}));

@@ -32,6 +32,11 @@ describe('EngineGate (P1-F4b)', () => {
     expect(invoke).toHaveBeenCalledWith('engine.detect', {});
   });
 
+  it('has a heading of the second level, under the name of the page', async () => {
+    renderGate(createMockBridge({ detect: { state: 'not_installed' } }));
+    expect(await screen.findByRole('heading', { level: 2, name: claude.name })).toBeInTheDocument();
+  });
+
   it('hides itself once the engine is ready', async () => {
     renderGate(createMockBridge({ detect: { state: 'ready', version: '2.1.0' } }));
     await waitFor(() => expect(screen.getByTestId('engine-gate')).toHaveAttribute('aria-busy', 'false'));

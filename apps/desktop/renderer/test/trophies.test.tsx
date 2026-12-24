@@ -232,6 +232,12 @@ describe('rewards on Home', () => {
     expect(document.querySelector('.galaxy')).toHaveAttribute('data-look', 'theme_rose');
     expect(document.querySelector(`[data-bot="${BOTS[0]?.id}"] .planet[data-skin="skin_moons"]`)).not.toBeNull();
     expect(document.querySelector(`[data-bot="${BOTS[1]?.id}"] [data-badge="badge_palm"]`)).not.toBeNull();
+    // What the mark is, in words: in the tooltip and in the planet's name.
+    const wearer = document.querySelector(`[data-bot="${BOTS[1]?.id}"]`);
+    const worn = en.galaxyBadge.replace('{badge}', en.rewardBadgePalm);
+    expect(wearer).toHaveAttribute('title', `${BOTS[1]?.name}, ${worn}`);
+    expect(wearer?.getAttribute('aria-label')).toContain(worn);
+    expect(document.querySelector(`[data-bot="${BOTS[0]?.id}"]`)).toHaveAttribute('title', BOTS[0]?.name);
   });
 
   it('marks a planet that wears a skin, and only that one', () => {
