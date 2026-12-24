@@ -284,6 +284,22 @@ describe('the view', () => {
     expect(changes).toHaveLength(0);
   });
 
+  it('shows all of a diagram, however large, and goes back to that with Fit', async () => {
+    const nodes = Array.from({ length: 60 }, (_, i) => ({ id: `n${String(i)}`, label: `Step ${String(i)}`, shape: 'box' as const }));
+    const links = nodes.slice(1).map(({ id }, i) => ({ from: `n${String(i)}`, to: id, line: 'solid' as const, arrow: 'end' as const }));
+    const { user } = open({ kind: 'diagram', direction: 'down', nodes, links }, {});
+    const start = zoom();
+    const { y } = JSON.parse(canvas().getAttribute('data-camera') ?? '{}') as { y: number };
+    const tops = [...canvas().querySelectorAll<HTMLElement>('.dg-box')].map((el) => y + Number(/, ([\d.-]+)px/.exec(el.style.transform)?.[1] ?? 0) * start);
+    expect(tops).toHaveLength(60);
+    expect(Math.max(...tops)).toBeLessThan(360);
+    expect(press('vizZoomOut')).toHaveAttribute('aria-disabled', 'true');
+    await user.click(press('vizZoomIn'));
+    expect(zoom()).toBeCloseTo(start * 1.25);
+    await user.click(press('vizZoomOut'));
+    expect(zoom()).toBeCloseTo(start);
+  });
+
   it('Tidy up lays the boxes out again', async () => {
     const { user, changes } = open();
     await user.click(press('boardTidy'));

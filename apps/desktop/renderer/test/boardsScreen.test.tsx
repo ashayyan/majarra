@@ -101,6 +101,62 @@ describe('a board', () => {
     await waitFor(() => expect(undo(`Edit ${en.boardKindNote}`)).toBeInTheDocument());
   });
 
+  it('keeps a note that could not be saved, until it is saved after all or copied', async () => {
+    const { user, answers } = open({ boardId: BOARD });
+    await user.click(await screen.findByRole('button', { name: en.boardAdd }));
+    await user.click(screen.getByRole('button', { name: en.boardAddNote }));
+    await user.type(await screen.findByRole('textbox', { name: en.boardNoteText }), 'Call the printer');
+    answers['board.change'] = { ok: true, data: { ok: false, problem: 'failed' } };
+    await user.click(screen.getByRole('heading', { name: 'Shop at a glance' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(en.boardProblemFailed);
+    // What is done next does not take the words away.
+    delete answers['board.change'];
+    await user.click(screen.getByRole('button', { name: words('boardMoreFor', { name: 'To do' }) }));
+    await user.click(screen.getByRole('menuitem', { name: en.boardRemove }));
+    await screen.findByText(words('boardWasRemoved', { name: 'To do' }));
+    await user.click(screen.getByRole('button', { name: en.memoryClose }));
+    await user.click(screen.getByRole('button', { name: en.retry }));
+    expect(await screen.findByText('Call the printer')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: en.retry })).toBeNull();
+  });
+
+  it('hands back a name that is taken, to copy', async () => {
+    const { user, mock, answers } = open({ boardId: BOARD });
+    const rename = async (name: string) => {
+      await user.click(await screen.findByRole('button', { name: words('boardMoreFor', { name: 'Shop at a glance' }) }));
+      await user.click(screen.getByRole('menuitem', { name: en.boardRename }));
+      await user.clear(screen.getByRole('textbox', { name: en.boardName }));
+      await user.type(screen.getByRole('textbox', { name: en.boardName }), `${name}{Enter}`);
+    };
+    answers['board.rename'] = { ok: true, data: { ok: false, problem: 'name_taken' } };
+    await rename('The shop');
+    expect(await screen.findByRole('alert')).toHaveTextContent(en.boardProblemNameTaken);
+    expect(screen.queryByRole('button', { name: en.retry })).toBeNull();
+    await user.click(screen.getByRole('button', { name: en.boardCopyMine }));
+    expect(await screen.findByText(en.boardCopied)).toBeInTheDocument();
+    expect(mock.copied).toEqual(['The shop']);
+    answers['board.rename'] = { ok: true, data: { ok: false, problem: 'failed' } };
+    await rename('Our shop');
+    await screen.findByText(en.boardProblemFailed);
+    delete answers['board.rename'];
+    await user.click(screen.getByRole('button', { name: en.retry }));
+    expect(await screen.findByRole('heading', { name: 'Our shop' })).toBeInTheDocument();
+  });
+
+  it('shows its name from the card, and says that it is being read, while main takes its time', async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    const { user, mock, answers } = open();
+    const card = await screen.findByRole('button', { name: /^Shop at a glance/ });
+    answers['board.get'] = new Promise((done) => (answer = done));
+    await user.click(card);
+    expect(screen.getByRole('heading', { name: 'Shop at a glance' })).toHaveFocus();
+    expect(screen.getByText(en.boardReading)).toHaveAttribute('role', 'status');
+    const real = await mock.invoke('board.get', { boardId: BOARD });
+    await act(async () => answer(real));
+    expect(await screen.findByText('318')).toBeInTheDocument();
+    expect(screen.queryByText(en.boardReading)).toBeNull();
+  });
+
   it('an open board follows board.changed', async () => {
     const { mock } = open({ boardId: BOARD });
     await screen.findByText('318');

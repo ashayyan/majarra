@@ -692,19 +692,6 @@
   flex: none;
 }
 
-/* Sheets go on past this side. */
-.sv-tabs[data-after] {
-  mask-image: linear-gradient(to left, transparent, black 28px);
-}
-
-.sv-tabs[data-before] {
-  mask-image: linear-gradient(to right, transparent, black 28px);
-}
-
-.sv-tabs[data-before][data-after] {
-  mask-image: linear-gradient(to right, transparent, black 28px, black calc(100% - 28px), transparent);
-}
-
 .sv-tabs > [role='tab']:focus-visible {
   outline-offset: -2px;
 }

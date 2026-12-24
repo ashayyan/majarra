@@ -72,7 +72,6 @@
   border: 0;
   border-radius: var(--r-small);
   cursor: inherit;
-  touch-action: none;
 }
 
 .dg-shape {

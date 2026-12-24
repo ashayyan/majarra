@@ -6,6 +6,7 @@ import { LineIcon } from '../icons/LineIcon';
 import { MarkdownBlocks } from '../messages/Message';
 import { Numbers } from '../viz/Dashboard';
 import { DataBody } from '../viz/DataView';
+import { SheetTile } from '../sheets/SheetTile';
 import { VIZ_FRAME_SANDBOX } from '../viz/HtmlVisual';
 import { pageFrame, type BoardTile } from './api';
 import { DiagramEditor, type DiagramChange } from './DiagramEditor';
@@ -22,7 +23,6 @@ export const viewOf = (tile: BoardTile): DataView => ('as' in tile.view ? (tile.
 
 /** What a tile holds, to work with where it stands. `full`: it has the main surface to itself. */
 export function TileBody({ tile, desk, full = false }: { tile: BoardTile; desk: Desk; full?: boolean }) {
-  const t = useT();
   const { content } = tile;
   switch (content.kind) {
     case 'data':
@@ -46,7 +46,7 @@ export function TileBody({ tile, desk, full = false }: { tile: BoardTile; desk: 
     case 'page':
       return <Page key={tile.contentRev} html={content.html} name={tile.name} desk={desk} />;
     case 'sheet':
-      return <p className="tile-quiet">{t('boardSheetLater')}</p>;
+      return <SheetTile bridge={desk.bridge} libraryId={content.libraryId} sheet={content.sheet} range={content.range} />;
   }
 }
 

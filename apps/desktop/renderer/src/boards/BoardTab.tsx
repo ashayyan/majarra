@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import type { MajarraBridge } from '../bridge';
 import { useT } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
@@ -9,6 +9,7 @@ import { BoardGrid } from './BoardGrid';
 import { BoardNotice } from './BoardNotice';
 import type { BoardTarget } from './BoardsScreen';
 import { useDesk } from './useDesk';
+import { useNextTile } from './useNextTile';
 import './boards.css';
 
 export interface BoardTabProps {
@@ -44,11 +45,13 @@ function PanelBoard({ bridge, boardId, onOpenBoard }: { bridge: MajarraBridge; b
   const work = useThisWorkPanel();
   const desk = useDesk({ bridge, boardId });
   const { board } = desk;
+  const heading = useRef<HTMLHeadingElement>(null);
+  useNextTile(desk.removed, heading);
   if (!board) return null;
   return (
     <section className="board-panel" aria-label={board.name}>
       <div className="board-panel-head">
-        <h2 dir="auto">{board.name}</h2>
+        <h2 ref={heading} tabIndex={-1} dir="auto">{board.name}</h2>
         {onOpenBoard && (
           <button
             type="button"
@@ -65,7 +68,7 @@ function PanelBoard({ bridge, boardId, onOpenBoard }: { bridge: MajarraBridge; b
         )}
       </div>
       <BoardGrid desk={desk} tiles={board.tiles} panel />
-      <BoardNotice notice={desk.notice} onClose={() => desk.say(null)} />
+      <BoardNotice notice={desk.notice} onClose={desk.closeNotice} />
     </section>
   );
 }

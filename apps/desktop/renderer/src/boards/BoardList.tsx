@@ -18,7 +18,7 @@ import type { Notice } from './useDesk';
 interface BoardListProps {
   bridge: MajarraBridge;
   onBack: () => void;
-  onOpen: (boardId: string) => void;
+  onOpen: (boardId: string, name: string) => void;
   /** Whether the form for a new board is open. */
   making: boolean;
   onMaking: (making: boolean) => void;
@@ -85,7 +85,7 @@ export function BoardList({ bridge, onBack, onOpen, making, onMaking, notice, on
         <ul className="board-cards">
           {boards.map((board) => (
             <li key={board.id}>
-              <button type="button" className="board-card" onClick={() => onOpen(board.id)}>
+              <button type="button" className="board-card" onClick={() => onOpen(board.id, board.name)}>
                 <BoardPicture key={board.updatedAt} bridge={bridge} board={board} />
                 <span className="board-card-name" dir="auto">
                   {board.name}
@@ -121,7 +121,7 @@ export function BoardList({ bridge, onBack, onOpen, making, onMaking, notice, on
   );
 }
 
-function NewBoard({ bridge, onMade, onCancel }: { bridge: MajarraBridge; onMade: (boardId: string) => void; onCancel: () => void }) {
+function NewBoard({ bridge, onMade, onCancel }: { bridge: MajarraBridge; onMade: (boardId: string, name: string) => void; onCancel: () => void }) {
   const t = useT();
   const id = useId();
   const field = useRef<HTMLInputElement>(null);
@@ -136,7 +136,7 @@ function NewBoard({ bridge, onMade, onCancel }: { bridge: MajarraBridge; onMade:
     setProblem(null);
     const answer = await boardStep(bridge, 'board.create', { name: name.trim() });
     setBusy(false);
-    if (answer.ok) return onMade(answer.board.id);
+    if (answer.ok) return onMade(answer.board.id, answer.board.name);
     setProblem(t(answer.problem === 'full' ? 'boardTooMany' : PROBLEM_KEYS[answer.problem]));
     field.current?.focus();
   };

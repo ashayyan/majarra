@@ -19,8 +19,6 @@ const START = { w: 640, h: 360 };
 /** Smaller than this, a label is too small to write in. */
 const WRITE_MIN = 0.8;
 
-const clampZoom = (z: number): number => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
-
 /**
  * The view of a canvas. Until the person moves it, it shows all of the diagram; Fit goes back to that.
  * Ctrl and the wheel zoom at the pointer. The wheel alone scrolls the page, unless the canvas is the page.
@@ -42,9 +40,11 @@ export function useCamera(canvas: RefObject<HTMLElement | null>, layout: Diagram
   }, [canvas]);
 
   const room = { w: size.w - 2 * PAD, h: size.h - PAD - Math.max(PAD, foot) };
-  const z = Math.min(1, Math.max(ZOOM_MIN, Math.min(room.w / Math.max(1, layout.width), room.h / Math.max(1, layout.height))));
+  const z = Math.min(1, Math.max(1, room.w) / Math.max(1, layout.width), Math.max(1, room.h) / Math.max(1, layout.height));
   const fit: Camera = { z, x: PAD + (room.w - layout.width * z) / 2 - layout.x * z, y: PAD + (room.h - layout.height * z) / 2 - layout.y * z };
   const camera = own ?? fit;
+  /** A large diagram is all in sight only when it is smaller than that. */
+  const least = Math.min(ZOOM_MIN, z);
 
   /** The point of the diagram under a point of the window. */
   const toDiagram = (e: { clientX: number; clientY: number }): Point => {
@@ -53,7 +53,7 @@ export function useCamera(canvas: RefObject<HTMLElement | null>, layout: Diagram
   };
   /** Zooms, and keeps what is at a point of the canvas where it is. */
   const zoomTo = (next: number, at: Point = { x: size.w / 2, y: size.h / 2 }) => {
-    const to = clampZoom(next);
+    const to = Math.min(ZOOM_MAX, Math.max(least, next));
     const by = to / camera.z;
     setOwn({ z: to, x: at.x - (at.x - camera.x) * by, y: at.y - (at.y - camera.y) * by });
   };
@@ -81,7 +81,7 @@ export function useCamera(canvas: RefObject<HTMLElement | null>, layout: Diagram
     camera,
     toDiagram,
     canZoomIn: camera.z < ZOOM_MAX,
-    canZoomOut: camera.z > ZOOM_MIN,
+    canZoomOut: camera.z > least,
     zoomIn: () => zoomTo(camera.z * ZOOM_STEP),
     zoomOut: () => zoomTo(camera.z / ZOOM_STEP),
     fit: () => setOwn(null),

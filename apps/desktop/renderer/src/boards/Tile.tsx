@@ -90,7 +90,7 @@ export const Tile = memo(function Tile({ tile, desk, onOpen }: TileProps) {
             className="tile-name-field"
             onDone={(name) => {
               desk.write(null);
-              if (name !== null) void desk.change([{ op: 'name', tileId: tile.id, name }]);
+              if (name !== null) void desk.change([{ op: 'name', tileId: tile.id, name }], name);
             }}
             focusNext={() => focusTile(tile.id)}
           />

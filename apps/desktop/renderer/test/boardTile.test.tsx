@@ -217,6 +217,24 @@ describe('what a tile holds', () => {
     expect(await screen.findByRole('group', { name: 'To do' })).toBeInTheDocument();
   });
 
+  it('the focus goes to the next tile when one is removed, and to the title when none is left', async () => {
+    const { user } = await open();
+    const order = [...document.querySelectorAll<HTMLElement>('[data-tile]')].map((el) => el.getAttribute('aria-label') ?? '');
+    const button = (name: string) => within(tile(name)).getByRole('button', { name: words('boardMoreFor', { name }) });
+    await menu(user, order[1] ?? '', 'boardRemove');
+    await waitFor(() => expect(button(order[2] ?? '')).toHaveFocus());
+    // The last one has none after it.
+    await menu(user, order[3] ?? '', 'boardRemove');
+    await waitFor(() => expect(button(order[2] ?? '')).toHaveFocus());
+    // From its full size it goes the same way.
+    await menu(user, order[0] ?? '', 'boardOpenTile');
+    await user.click(await screen.findByRole('button', { name: words('boardMoreFor', { name: order[0] ?? '' }) }));
+    await user.click(screen.getByRole('menuitem', { name: en.boardRemove }));
+    await waitFor(() => expect(button(order[2] ?? '')).toHaveFocus());
+    await menu(user, order[2] ?? '', 'boardRemove');
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Shop at a glance' })).toHaveFocus());
+  });
+
   it('opens at full size, and Escape goes back to the board', async () => {
     const { user, on } = await open();
     await menu(user, 'How an order moves', 'boardOpenTile');
@@ -249,7 +267,7 @@ describe('what a tile holds', () => {
     expect(page.querySelector('iframe')).toBeNull();
     await user.click(within(page).getByRole('button', { name: en.vizHtmlShow }));
     await waitFor(() => expect(page.querySelector('iframe')).toHaveAttribute('sandbox', 'allow-scripts'));
-    expect(within(tile('Prices')).getByText(en.boardSheetLater)).toBeInTheDocument();
+    expect(await within(tile('Prices')).findByRole('alert')).toHaveTextContent(en.fileViewGone);
   });
 });
 

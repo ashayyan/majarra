@@ -14,17 +14,20 @@ import { anchorFor, Popover } from './Popover';
 import { TileAge, useTileItems } from './Tile';
 import { focusTile, TileBody, viewOf } from './TileBody';
 import { useDesk, type Desk, type DeskWays } from './useDesk';
+import { useNextTile } from './useNextTile';
 
 /** Keys belong to the field they are typed in, and to an open menu or dialog. */
 const isTyping = (on: Element): boolean => on.closest('input:not([type="checkbox"], [type="radio"]), textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"]') !== null;
 
 interface BoardPageProps extends DeskWays {
+  /** What it is called, until it is read. */
+  name?: string | undefined;
   onBack: () => void;
   onRemove: (boardId: string, name: string) => void;
 }
 
 /** One board on the main surface, or one of its tiles at full size. */
-export function BoardPage({ onBack, onRemove, ...ways }: BoardPageProps) {
+export function BoardPage({ name, onBack, onRemove, ...ways }: BoardPageProps) {
   const t = useT();
   const titleId = useId();
   const desk = useDesk(ways);
@@ -45,6 +48,7 @@ export function BoardPage({ onBack, onRemove, ...ways }: BoardPageProps) {
     else heading.current?.focus();
     landed.current = shown;
   }, [shown]);
+  useNextTile(desk.removed, heading);
 
   const onUndoKey = useEffectEvent((e: globalThis.KeyboardEvent) => {
     const key = e.key.toLowerCase();
@@ -101,14 +105,14 @@ export function BoardPage({ onBack, onRemove, ...ways }: BoardPageProps) {
                   label={t('boardName')}
                   value={board.name}
                   className="board-name-field"
-                  onDone={(name) => {
+                  onDone={(next) => {
                     setNaming(false);
-                    if (name !== null) desk.rename(name);
+                    if (next !== null) desk.rename(next);
                   }}
                   focusNext={() => heading.current?.focus()}
                 />
               ) : (
-                (board?.name ?? t('boardTab'))
+                (board?.name ?? name ?? t('boardTab'))
               )
             }
             headingRef={heading}
@@ -154,13 +158,18 @@ export function BoardPage({ onBack, onRemove, ...ways }: BoardPageProps) {
               </div>
             </Popover>
           )}
+          {state === 'reading' && (
+            <p role="status" className="board-reading">
+              {t('boardReading')}
+            </p>
+          )}
           {state === 'failed' && <LoadError onRetry={desk.reload}>{t('boardReadFailed')}</LoadError>}
           {state === 'gone' && <EmptyNote icon="board">{t('boardProblemGone')}</EmptyNote>}
           {board?.tiles.length === 0 && <EmptyNote icon="board">{t('boardEmpty')}</EmptyNote>}
           {board && board.tiles.length > 0 && <BoardGrid desk={desk} tiles={board.tiles} onOpen={show} />}
         </>
       )}
-      <BoardNotice notice={desk.notice} onClose={() => desk.say(null)} />
+      <BoardNotice notice={desk.notice} onClose={desk.closeNotice} />
     </section>
   );
 }
@@ -205,7 +214,7 @@ function TilePage({ tile, desk, titleId, heading, steps, boardName, onBack }: Ti
               className="board-name-field"
               onDone={(name) => {
                 desk.write(null);
-                if (name !== null) void desk.change([{ op: 'name', tileId: tile.id, name }]);
+                if (name !== null) void desk.change([{ op: 'name', tileId: tile.id, name }], name);
               }}
               focusNext={() => focusTile(tile.id)}
             />

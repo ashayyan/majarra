@@ -863,6 +863,8 @@ kbd {
   font: 620 var(--t-view)/38px var(--font);
   font-stretch: var(--wide);
   letter-spacing: -0.012em;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
   text-wrap: balance;
 }
 

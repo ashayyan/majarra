@@ -6,7 +6,7 @@ import { LineIcon, type LineIconName } from '../icons/LineIcon';
 import { holdEscape } from '../keymap/escapeOrder';
 import type { BoardTile } from './api';
 import { followPointer } from './followPointer';
-import { GRID_COLUMNS, HEIGHT_MAX, placeTile, SIDE_MIN, stepTile } from './grid';
+import { GRID_COLUMNS, HEIGHT_MAX, inOrder, placeTile, SIDE_MIN, stepTile } from './grid';
 import { Tile } from './Tile';
 import type { Desk } from './useDesk';
 
@@ -59,7 +59,6 @@ const PAD: readonly { title: MessageKey | null; steps: readonly { name: MessageK
   },
 ];
 
-const inOrder = (tiles: readonly BoardTile[]): BoardTile[] => [...tiles].sort((a, b) => a.place.y - b.place.y || a.place.x - b.place.x);
 const samePlace = (a: BoardPlace, b: BoardPlace): boolean => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 
 /** The nearest box that scrolls what is in it, else the page. */

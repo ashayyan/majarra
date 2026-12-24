@@ -92,7 +92,7 @@ export function SheetTabs({ tabs, now, id, readOnly, onSheet, onChange, onDelete
           <LineIcon name="back" />
         </button>
       )}
-      <div ref={strip} className="tabs sv-tabs" role="tablist" aria-label={t('sheetSheets')} data-before={more.before || undefined} data-after={more.after || undefined} onKeyDown={onKeyDown} onScroll={measure}>
+      <div ref={strip} className="tabs sv-tabs" role="tablist" aria-label={t('sheetSheets')} onKeyDown={onKeyDown} onScroll={measure}>
         {tabs.map((tab) => (
           <button key={tab.name} type="button" role="tab" aria-selected={tab.name === now} aria-controls={id} tabIndex={tab.name === now ? 0 : -1} hidden={name !== null && tab.name === now} onClick={() => onSheet(tab.name)} onDoubleClick={() => !readOnly && setName(tab.name)}>
             <bdi>{tab.name}</bdi>

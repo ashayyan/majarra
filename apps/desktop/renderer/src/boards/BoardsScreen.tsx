@@ -32,18 +32,21 @@ export function BoardsScreen({ bridge, onClose, open, bots, onOpenThread, onNewR
   const t = useT();
   const [target, setTarget] = useState(open);
   const [boardId, setBoardId] = useState(boardOf(open));
+  const [name, setName] = useState<string>();
   const [making, setMaking] = useState(open === 'new');
   const [notice, setNotice] = useState<Notice | null>(null);
   // Opened again for something else while it was on screen.
   if (target !== open) {
     setTarget(open);
     setBoardId(boardOf(open));
+    setName(undefined);
     setMaking(open === 'new');
   }
-  const show = (id: string | null) => {
+  const show = (id: string | null, called?: string) => {
     setNotice(null);
     setMaking(false);
     setBoardId(id);
+    setName(called);
   };
   const restore = async (id: string) => {
     setNotice(null);
@@ -51,14 +54,14 @@ export function BoardsScreen({ bridge, onClose, open, bots, onOpenThread, onNewR
     if (answer.ok) show(id);
     else setNotice({ words: t(PROBLEM_KEYS[answer.problem]), bad: true });
   };
-  const remove = async (id: string, name: string) => {
+  const remove = async (id: string, was: string) => {
     const answer = await boardDone(bridge, 'board.remove', id);
     show(null);
-    setNotice(answer.ok ? { words: fillTemplate(t('boardWasRemoved'), { name }), actions: [{ label: 'boardRestore', run: () => void restore(id) }] } : { words: t(PROBLEM_KEYS[answer.problem]), bad: true });
+    setNotice(answer.ok ? { words: fillTemplate(t('boardWasRemoved'), { name: was }), actions: [{ label: 'boardRestore', run: () => void restore(id) }] } : { words: t(PROBLEM_KEYS[answer.problem]), bad: true });
   };
   if (boardId !== null) {
     return (
-      <BoardPage key={boardId} bridge={bridge} boardId={boardId} bots={bots} onOpenThread={onOpenThread} onNewRoutine={onNewRoutine} onDraft={onDraft} onBack={() => show(null)} onRemove={(id, name) => void remove(id, name)} />
+      <BoardPage key={boardId} bridge={bridge} boardId={boardId} name={name} bots={bots} onOpenThread={onOpenThread} onNewRoutine={onNewRoutine} onDraft={onDraft} onBack={() => show(null)} onRemove={(id, was) => void remove(id, was)} />
     );
   }
   const onKeyDown = (e: KeyboardEvent) => {

@@ -138,6 +138,11 @@
   cursor: default;
 }
 
+.board-reading {
+  margin: 0;
+  color: var(--ink-2);
+}
+
 .board-name-field {
   inline-size: min(24rem, 100%);
   font: 620 var(--t-head)/28px var(--font);
@@ -419,7 +424,6 @@
   min-block-size: 0;
   padding: 2px var(--s-4) var(--s-4);
   overflow-y: auto;
-  overscroll-behavior: contain;
 }
 
 .tile-body[data-kind='diagram'] {
@@ -429,6 +433,10 @@
 
 .tile-body[data-kind='diagram'] > .dg {
   flex: 1 1 auto;
+}
+
+.tile-body[data-kind='sheet'] {
+  padding: 0 6px 6px;
 }
 
 .tile-body[data-kind='numbers'] {
@@ -498,12 +506,6 @@
 
 .tile-write:hover {
   color: var(--ink-2);
-}
-
-.tile-quiet {
-  margin: auto;
-  color: var(--mute);
-  text-align: center;
 }
 
 .tile-page {

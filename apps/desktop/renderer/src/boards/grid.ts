@@ -11,6 +11,9 @@ export interface PlacedTile {
   place: BoardPlace;
 }
 
+/** As the person reads them: from the top, and from the start of each row. */
+export const inOrder = <T extends PlacedTile>(tiles: readonly T[]): T[] => [...tiles].sort((a, b) => a.place.y - b.place.y || a.place.x - b.place.x);
+
 const clamp = (v: number, min: number, max: number): number => Math.min(max, Math.max(min, Math.round(v)));
 const overlaps = (a: BoardPlace, b: BoardPlace): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 const same = (a: BoardPlace, b: BoardPlace): boolean => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
