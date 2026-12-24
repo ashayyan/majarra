@@ -11,6 +11,7 @@ import { sampleUsage } from '../src/usage/sampleUsage';
 import { runSpeed } from '../src/usage/format';
 import { formatRate } from '../src/chat/speed';
 import { UsageScreen } from '../src/usage/UsageScreen';
+import en from '../src/i18n/en.json';
 
 // P1-F3: the usage screen. A fixed "now" keeps the sample ledger the same on every run.
 const NOW = new Date(2026, 11, 11, 18, 30);
@@ -283,11 +284,16 @@ describe('UsageScreen', () => {
 });
 
 describe('opening the usage screen', () => {
-  it('opens from the header Today tile and goes back to the chat', async () => {
+  /** The sidebar's plan line. */
+  const planLine = async () => {
+    await screen.findByRole('list', { name: en.threadsNav });
+    return within(screen.getByRole('navigation', { name: en.sideNav })).getByTitle(en.usageOpen);
+  };
+
+  it('opens from the plan line and goes back to the chat', async () => {
     const user = userEvent.setup();
     render(<App bridge={sampleBridge()} />);
-    const open = await screen.findByRole('button', { name: 'Open usage' });
-    expect(open.closest('[role="group"]')).toHaveAccessibleName('Today');
+    const open = await planLine();
     await user.click(open);
     expect(await screen.findByRole('heading', { name: 'Usage', level: 2 })).toHaveFocus();
     expect(open).toHaveAttribute('aria-current', 'page');
@@ -303,7 +309,7 @@ describe('opening the usage screen', () => {
   it('opens from the command palette', async () => {
     const user = userEvent.setup();
     render(<App bridge={sampleBridge()} />);
-    await screen.findByRole('button', { name: 'Open usage' });
+    await planLine();
     fireEvent.keyDown(document.body, { key: 'k', code: 'KeyK', ctrlKey: true });
     const combo = within(screen.getByRole('dialog')).getByRole('combobox');
     await user.type(combo, 'Usage');
@@ -321,7 +327,7 @@ describe('opening the usage screen', () => {
     await user.click(await screen.findByRole('button', { name: new RegExp(thread.title) }));
     const box = within(screen.getByRole('main')).getByRole('textbox', { name: 'Your message' });
     await user.type(box, 'keep this draft');
-    await user.click(screen.getByRole('button', { name: 'Open usage' }));
+    await user.click(await planLine());
     await screen.findByRole('heading', { name: 'Usage', level: 2 });
     act(() =>
       bridge.setJob({
@@ -348,7 +354,6 @@ describe('opening the usage screen', () => {
 
   it('is not offered without the app bridge', async () => {
     render(<App bridge={null} />);
-    expect(screen.getByRole('group', { name: 'Today' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Open usage' })).toBeNull();
+    expect(screen.queryByTitle(en.usageOpen)).toBeNull();
   });
 });

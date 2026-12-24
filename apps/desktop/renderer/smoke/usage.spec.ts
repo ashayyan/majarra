@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expectNoAxeViolations } from './axe';
+import { openMore, planLine, side } from './side';
 
 // P1-F3: the usage screen against the real renderer build, with the preload stubbed at the
 // window.majarra boundary (as palette.spec.ts does): 14 days from usage.daily, today's runs from
@@ -116,9 +117,9 @@ test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
 });
 
-test('usage: opens from the Today tile, bars, runs and the check legend', async ({ page }, info) => {
+test('usage: opens from the plan line, bars, runs and the check legend', async ({ page }, info) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Open usage' }).click();
+  await planLine(page).click();
   await expect(page.getByRole('heading', { level: 2, name: 'Usage' })).toBeFocused();
 
   const chart = page.getByRole('figure');
@@ -135,8 +136,8 @@ test('usage: opens from the Today tile, bars, runs and the check legend', async 
   await expect(table.locator('.usage-check')).toHaveText(['OTel only', 'Mismatch', 'Match']);
   // Every column fits at 1280: no sideways scroll in the table.
   expect(await sideways(page)).toBeLessThanOrEqual(0);
-  // The run panel steps aside while the screen is open.
-  await expect(page.locator('.run-slot')).toBeHidden();
+  // The work panel steps aside while the screen is open.
+  await expect(page.locator('.work-panel')).toBeHidden();
 
   await page.screenshot({ path: info.outputPath('usage-1280.png') });
   await page.setViewportSize({ width: 1024, height: 768 });
@@ -146,7 +147,7 @@ test('usage: opens from the Today tile, bars, runs and the check legend', async 
 
 test('keyboard: Tab reaches a day, its numbers show, Enter picks it, Esc goes back to the chat', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Open usage' }).click();
+  await planLine(page).click();
   const bars = page.locator('.usage-bar-btn');
   await expect(bars).toHaveCount(14);
   const first = bars.first();
@@ -168,7 +169,7 @@ test('keyboard: Tab reaches a day, its numbers show, Enter picks it, Esc goes ba
 
 test('Ctrl+K finds the usage screen', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Open usage' })).toBeVisible();
+  await expect(planLine(page)).toBeVisible();
   await page.keyboard.press('Control+KeyK');
   await page.getByRole('combobox', { name: 'Commands' }).fill('usage');
   await page.keyboard.press('Enter');
@@ -178,34 +179,34 @@ test('Ctrl+K finds the usage screen', async ({ page }) => {
 test('reduced motion: the bars stand still', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Open usage' }).click();
+  await planLine(page).click();
   const names = await page.locator('.usage-bar').evaluateAll((els) => els.map((e) => getComputedStyle(e).animationName));
   expect(names.length).toBeGreaterThan(0);
   for (const n of names) expect(n).toBe('none');
 });
 
-// UX-9 (DESIGN.md §4): the wide rail ends with Usage, Trophies, Connected apps and Settings; the open one is marked.
-test('the rail foot opens Usage and Settings and marks the open one', async ({ page }) => {
+test('the sidebar foot opens Usage and Settings and marks the open one', async ({ page }) => {
   await page.goto('/');
-  const places = page.getByRole('list', { name: 'Usage, trophies, apps and settings' });
-  await expect(places.getByRole('button')).toHaveText(['Usage', 'Trophies', 'Connected apps', 'Settings']);
-  await places.getByRole('button', { name: 'Usage' }).click();
+  await planLine(page).click();
   await expect(page.getByRole('heading', { level: 2, name: 'Usage' })).toBeVisible();
-  await expect(places.getByRole('button', { name: 'Usage' })).toHaveAttribute('aria-current', 'page');
-  await places.getByRole('button', { name: 'Settings' }).click();
+  await expect(planLine(page)).toHaveAttribute('aria-current', 'page');
+  const settings = side(page).getByRole('button', { name: 'Settings', exact: true });
+  await settings.click();
   await expect(page.getByRole('heading', { level: 2, name: 'Settings' })).toBeVisible();
-  await expect(places.getByRole('button', { name: 'Settings' })).toHaveAttribute('aria-current', 'page');
+  await expect(settings).toHaveAttribute('aria-current', 'page');
+  await expect(planLine(page)).not.toHaveAttribute('aria-current', 'page');
   expect(await overflow(page)).toBeLessThanOrEqual(0);
 });
 
 // UX-14 (DESIGN.md §7): axe on Home, Usage, both Trophies tabs, every Settings tab and every Connected apps tab.
 test('axe: Home, Usage, Settings and Connected apps have no WCAG A or AA violations', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Stop all bots' })).toBeVisible();
+  await expect(planLine(page)).toBeVisible();
   await expectNoAxeViolations(page, 'home');
-  const places = page.getByRole('list', { name: 'Usage, trophies, apps and settings' });
   for (const name of ['Usage', 'Trophies', 'Settings', 'Connected apps']) {
-    await places.getByRole('button', { name }).click();
+    if (name === 'Usage') await planLine(page).click();
+    else if (name === 'Trophies') await openMore(page, name);
+    else await side(page).getByRole('button', { name, exact: true }).click();
     await expect(page.getByRole('heading', { level: 2, name })).toBeVisible();
     const tabs = page.locator('main [role="tablist"] [role="tab"]');
     const count = await tabs.count();

@@ -5,6 +5,8 @@
   display: inline-grid;
   flex: none;
   place-items: center;
+  /* A picture keeps its own colours in Windows high contrast. */
+  forced-color-adjust: none;
 }
 
 /* Out of the flow: an empty canvas is 300 by 150 until its first picture. */
@@ -58,6 +60,7 @@
   border-radius: 50%;
   background: radial-gradient(circle, #fffef8 34%, #fff0c4 58%, #ffd978 72%);
   box-shadow: 0 0 calc(var(--sun-size) * 0.4) rgb(255 207 92 / 60%);
+  forced-color-adjust: none;
 }
 
 .sun[data-glow]::after {

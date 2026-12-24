@@ -5,7 +5,7 @@
  */
 import { Profiler } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../src/App';
 import type { MajarraBridge, ThreadSummary } from '../src/bridge';
@@ -14,6 +14,7 @@ import { chatReducer, initialChat, type ChatState, type RunEvent } from '../src/
 import { activityView } from '../src/chat/activity';
 import { createRunPanelStore, RunPanel } from '../src/runpanel/RunPanel';
 import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
+import { fakeWindow } from './helpers';
 import en from '../src/i18n/en.json';
 
 const THREAD = SAMPLE_THREADS[0] as ThreadSummary;
@@ -46,7 +47,9 @@ async function send(user: ReturnType<typeof userEvent.setup>, label = 'Your mess
   await user.keyboard('go{Enter}');
 }
 
-const panel = () => screen.getByRole('complementary', { name: 'Run activity' });
+const panel = () => screen.getByRole('region', { name: en.runPanelLabel, hidden: true });
+/** Opens the work panel from its switch in the title bar. */
+const openPanel = async (user: ReturnType<typeof userEvent.setup>) => user.click(await screen.findByRole('button', { name: en.workPanel }));
 const steps = () => within(within(panel()).getByRole('list', { name: 'Steps of this run' })).getAllByRole('listitem');
 const stepTexts = () => steps().map((li) => li.textContent?.replace(/\s+/g, ' ').trim());
 
@@ -54,11 +57,13 @@ describe('UX-4 run panel: timeline from the run events', () => {
   it('builds thinking → tool → approval → result from the FakeEngine approval script', async () => {
     const { bridge } = spied();
     const user = await renderApp(bridge);
-    // No run yet: the strip, folded.
-    expect(panel()).toHaveAttribute('data-mode', 'collapsible');
+    // No run yet: no steps, and the panel stays closed.
+    expect(within(panel()).queryByRole('list', { name: 'Steps of this run' })).toBeNull();
+    expect(screen.getByRole('button', { name: en.workPanel })).toHaveAttribute('aria-pressed', 'false');
 
     await send(user);
     await waitFor(() => expect(bridge.sent).toHaveLength(1));
+    await openPanel(user);
     expect(stepTexts()).toEqual([expect.stringMatching(/^Thinking.*In progress/)]);
 
     emit(bridge, { seq: 0, type: 'text_delta', text: 'I need to run a command.' });
@@ -99,6 +104,7 @@ describe('UX-4 run panel: timeline from the run events', () => {
     const user = await renderApp(bridge);
     await send(user);
     await waitFor(() => expect(bridge.sent).toHaveLength(1));
+    await openPanel(user);
     const status = within(panel()).getByRole('status');
     expect(status).toHaveAttribute('aria-live', 'polite');
 
@@ -125,9 +131,10 @@ describe('UX-4 run panel: stop', () => {
   it('"Stop this run" calls run.cancel for the open thread, and is gone once the run ends', async () => {
     const { bridge, calls } = spied();
     const user = await renderApp(bridge);
-    expect(within(panel()).queryByRole('button', { name: 'Stop this run' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Stop this run', hidden: true })).not.toBeInTheDocument();
     await send(user);
     await waitFor(() => expect(bridge.sent).toHaveLength(1));
+    await openPanel(user);
     await user.click(within(panel()).getByRole('button', { name: 'Stop this run' }));
     expect(calls('run.cancel')).toEqual([{ threadId: THREAD.id }]);
     expect(within(panel()).getByRole('button', { name: 'Stopping…' })).toHaveAttribute('aria-disabled', 'true');
@@ -147,7 +154,7 @@ describe('UX-4 run panel: render budget', () => {
       <>
         <ChatView bridge={bridge} threadId={THREAD.id} onRunSnapshot={store.set} />
         <Profiler id="panel" onRender={() => commits++}>
-          <RunPanel store={store} layout="wide" onStop={() => undefined} />
+          <RunPanel store={store} onStop={() => undefined} />
         </Profiler>
       </>,
     );
@@ -191,7 +198,7 @@ function renderSnapshot(state: ChatState) {
   const store = createRunPanelStore();
   store.set({ threadId: 't', view: activityView(state), hasHistory: true });
   render(
-    <RunPanel store={store} layout="wide" onStop={() => undefined} />,
+    <RunPanel store={store} onStop={() => undefined} />,
   );
 }
 
@@ -202,109 +209,57 @@ describe('UX-4 run panel: status in words', () => {
     ['denied', ['Denied'], 'Finished'],
   ] as const)('decision %s', (decision, words, state) => {
     renderSnapshot(scripted(decision));
-    const label = 'Run activity';
-    const aside = screen.getByRole('complementary', { name: label });
+    const aside = panel();
     for (const word of words) expect(aside).toHaveTextContent(word);
     expect(within(aside).getByTestId('run-state')).toHaveTextContent(state);
   });
 
   it('shows step times as tabular numbers and the run time once it ends', () => {
     renderSnapshot(scripted('approved'));
-    const aside = screen.getByRole('complementary', { name: 'Run activity' });
+    const aside = panel();
     expect(aside).toHaveTextContent('0.5 s');
     expect(within(aside).getByTestId('run-elapsed')).toHaveTextContent('0:02');
   });
 
-  it('speaks in Suhail’s voice when the thread has no run yet', () => {
-    const store = createRunPanelStore();
-    render(
-      <RunPanel store={store} layout="wide" onStop={() => undefined} />,
-    );
-    const aside = screen.getByRole('complementary', { name: 'Run activity' });
-    // No run yet: folded to the strip even on a roomy window; opening it shows Suhail's line.
-    fireEvent.click(within(aside).getByRole('button', { expanded: false }));
-    expect(aside).toHaveTextContent(en.runPanelEmpty);
+  it('says so in words when nothing has run in the chat', () => {
+    render(<RunPanel store={createRunPanelStore()} onStop={() => undefined} />);
+    expect(panel()).toHaveTextContent(en.runPanelEmpty);
+    expect(within(panel()).queryByRole('button')).toBeNull();
   });
 });
 
-describe('UX-4 run panel: responsive', () => {
-  const original = window.matchMedia;
+describe('run steps in the work panel', () => {
+  let win: ReturnType<typeof fakeWindow> | null = null;
   afterEach(() => {
-    window.matchMedia = original;
+    win?.restore();
+    win = null;
   });
 
-  function windowWidth(width: number) {
-    window.matchMedia = ((query: string) => {
-      const min = /min-width:\s*(\d+)px/.exec(query);
-      const max = /max-width:\s*(\d+(?:\.\d+)?)px/.exec(query);
-      const matches = (!min || width >= Number(min[1])) && (!max || width <= Number(max[1]));
-      return { matches, media: query, addEventListener: () => undefined, removeEventListener: () => undefined };
-    }) as unknown as typeof window.matchMedia;
-  }
-
-  it('is a side panel at 1280 with no toggle once a run starts, and a strip before', async () => {
-    windowWidth(1280);
+  it('a run never opens the panel by itself: its switch appears, and the steps are in Plan', async () => {
     const { bridge } = spied();
     const user = await renderApp(bridge);
-    // An empty thread leaves the width to the chat: the panel is the folded strip.
-    expect(panel()).toHaveAttribute('data-mode', 'collapsible');
-    expect(within(panel()).getByRole('button', { name: 'Run steps' })).toHaveAttribute('aria-expanded', 'false');
     await send(user);
     await waitFor(() => expect(bridge.sent).toHaveLength(1));
-    await waitFor(() => expect(panel()).toHaveAttribute('data-mode', 'side'));
-    expect(panel()).toBeVisible();
-    expect(screen.queryByRole('button', { name: /run steps/i })).not.toBeInTheDocument();
-  });
-
-  it('collapses between 1024 and 1279 behind a disclosure button', async () => {
-    windowWidth(1100);
-    const { bridge } = spied();
-    const user = await renderApp(bridge);
-    // A disclosure keeps one name; aria-expanded says whether the steps are shown.
-    const toggle = within(panel()).getByRole('button', { name: 'Run steps' });
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(within(panel()).queryByRole('list')).not.toBeInTheDocument();
-    await send(user);
-    await waitFor(() => expect(bridge.sent).toHaveLength(1));
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const side = screen.getByRole('complementary', { name: en.workPanel, hidden: true });
+    expect(side).toHaveAttribute('data-open', 'false');
+    await openPanel(user);
+    expect(side).toHaveAttribute('data-open', 'true');
+    expect(within(side).getByRole('tabpanel', { name: en.workTabPlan })).toContainElement(panel());
     expect(within(panel()).getByRole('list', { name: 'Steps of this run' })).toBeInTheDocument();
-    expect(toggle).toHaveFocus();
   });
 
-  it('opens as a drawer below 1024: focus moves in, stays in, and goes back on Esc', async () => {
-    windowWidth(800);
+  it('under 760 px it covers the chat; closing it gives the focus back and lets the run go on', async () => {
     const { bridge, calls } = spied();
     const user = await renderApp(bridge);
-    // No run yet: nothing to open.
-    expect(screen.queryByRole('button', { name: 'Show run steps' })).not.toBeInTheDocument();
+    win = fakeWindow(390);
+    win.resize(390);
     await send(user);
     await waitFor(() => expect(bridge.sent).toHaveLength(1));
-    const open = screen.getByRole('button', { name: 'Show run steps' });
-    expect(open).toHaveAttribute('aria-haspopup', 'dialog');
-    expect(screen.queryByRole('complementary', { name: 'Run activity' })).not.toBeInTheDocument();
-
-    await user.click(open);
-    const dialog = screen.getByRole('dialog', { name: 'Run activity' });
-    expect(dialog).toHaveAttribute('aria-modal', 'true');
-    const close = within(dialog).getByRole('button', { name: 'Close' });
-    expect(close).toHaveFocus();
-    expect(within(dialog).getByRole('complementary', { name: 'Run activity' })).toBeInTheDocument();
-
-    // Tab cycles inside the drawer: close → stop → the logbook link (P4-F1) → close.
-    await user.tab();
-    expect(within(dialog).getByRole('button', { name: 'Stop this run' })).toHaveFocus();
-    await user.tab();
-    expect(within(dialog).getByRole('button', { name: 'Every past step is in the logbook' })).toHaveFocus();
-    await user.tab();
-    expect(close).toHaveFocus();
-    await user.tab({ shift: true });
-    expect(within(dialog).getByRole('button', { name: 'Every past step is in the logbook' })).toHaveFocus();
-
-    fireEvent.keyDown(document.activeElement as Element, { key: 'Escape', code: 'Escape' });
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(open).toHaveFocus();
-    // Esc closed the drawer only; the run keeps going.
+    await openPanel(user);
+    expect(screen.getByRole('main', { hidden: true })).toHaveAttribute('inert');
+    await user.click(screen.getByRole('button', { name: en.workPanelClose }));
+    expect(screen.getByRole('main')).not.toHaveAttribute('inert');
+    await waitFor(() => expect(screen.getByRole('button', { name: en.workPanel })).toHaveFocus());
     expect(calls('run.cancel')).toEqual([]);
   });
 });

@@ -322,17 +322,18 @@
 
 /* ---------- A new star's notice: under the title bar, end side ---------- */
 
+/* It hangs from the foot of the title bar and the strips (.content-float), so it never lies over the
+   work panel or a stop button. */
 .trophy-unlock {
-  position: fixed;
-  inset-block-start: 64px;
-  inset-inline-end: var(--s-5);
-  z-index: 40;
+  position: absolute;
+  inset-block-start: var(--s-2);
+  inset-inline-end: 10px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: var(--s-2);
-  max-inline-size: min(440px, calc(100vw - 2 * var(--s-5)));
+  max-inline-size: min(440px, calc(100% - 20px));
   padding: var(--s-2) var(--s-3);
   border: 0;
   border-radius: var(--r-card);

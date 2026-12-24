@@ -151,12 +151,12 @@ test.beforeEach(async ({ page }) => {
 test('logbook 1280: palette, days, live line and road, filter, save', async ({ page }, info) => {
   await page.setViewportSize({ width: 1280, height: 860 });
   await page.goto('/');
-  await expect(page.getByRole('navigation').getByRole('button', { name: /^General/ })).toBeVisible();
+  await expect(page.getByRole('navigation').getByRole('button', { name: /^General, .*: edit$/ })).toBeVisible();
   await openFromPalette(page, 'Logbook');
   await expect(page.getByRole('heading', { level: 2, name: 'Logbook' })).toBeFocused();
   await expect(entries(page)).toHaveCount(12);
   await expect(page.locator('.logbook-day-title').first()).toHaveText('Today');
-  await expect(page.locator('.run-slot')).toBeHidden();
+  await expect(page.locator('.work-panel')).toBeHidden();
 
   await goLive(page);
   await expect(entries(page)).toHaveCount(13);
@@ -197,7 +197,7 @@ test('logbook 360 reduced motion: fits, lamp holds still', async ({ page }, info
 test('keyboard only: palette by "history", a filter, arrows through entries, Esc back to the message box', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 860 });
   await page.goto('/');
-  await expect(page.getByRole('navigation').getByRole('button', { name: /^General/ })).toBeVisible();
+  await expect(page.getByRole('navigation').getByRole('button', { name: /^General, .*: edit$/ })).toBeVisible();
   await openFromPalette(page, 'history');
   const title = page.getByRole('heading', { level: 2, name: 'Logbook' });
   await expect(title).toBeFocused();
@@ -230,12 +230,12 @@ test('keyboard only: palette by "history", a filter, arrows through entries, Esc
   await expect(page.getByRole('textbox', { name: 'Your message' })).toBeFocused();
 });
 
-test('the run panel offers the logbook quietly, under the steps', async ({ page }) => {
+test('the work panel offers the logbook quietly, under the steps', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 860 });
   await page.goto('/');
-  await page.getByRole('button', { name: /Clean the build folder/ }).click();
-  // No run yet: the panel is folded to its strip; opening it shows the hint and the way to the logbook.
-  await page.getByRole('button', { name: 'Run steps' }).click();
+  await page.getByRole('button', { name: 'Clean the build folder', exact: true }).click();
+  // No run yet: the panel's plan shows the hint and the way to the logbook.
+  await page.getByRole('button', { name: 'Work panel', exact: true }).click();
   await page.getByRole('button', { name: 'Every past step is in the logbook' }).click();
   await expect(page.getByRole('heading', { level: 2, name: 'Logbook' })).toBeFocused();
 });

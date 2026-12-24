@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expectNoAxeViolations } from './axe';
+import { openSide, side } from './side';
 
-// UX-4: the run panel against the real renderer build, with the preload stubbed at the
+// UX-4: the run's steps in the work panel, against the real renderer build, with the preload stubbed at the
 // window.majarra boundary (as palette.spec.ts does). thread.send plays the FakeEngine approval
 // script on run.event; approval.decide plays the rest; run.cancel ends the run as cancelled.
 
@@ -91,56 +92,130 @@ async function openAndSend(page: Page, width: number) {
   await stubPreload(page);
   await page.setViewportSize({ width, height: 800 });
   await page.goto('/');
-  await page.getByRole('button', { name: /Fix CI on Windows runner/ }).first().click();
+  await (await openSide(page)).getByRole('button', { name: /Fix CI on Windows runner/ }).first().click();
   const box = page.getByRole('textbox', { name: 'Your message' });
   await box.fill('run the command');
   await box.press('Enter');
 }
 
-test('1280: the side panel follows the run through the approval to the end', async ({ page }) => {
-  await openAndSend(page, 1280);
-  const panel = page.getByRole('complementary', { name: 'Run activity' });
+/** The work panel, opened from its switch in the title bar. */
+async function openPanel(page: Page) {
+  await page.getByRole('button', { name: 'Work panel', exact: true }).click();
+  const panel = page.getByRole('complementary', { name: 'Work panel' });
   await expect(panel).toBeVisible();
+  return panel;
+}
+const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+test('1280: the steps follow the run through the approval to the end', async ({ page }) => {
+  await openAndSend(page, 1280);
+  const panel = await openPanel(page);
   const steps = panel.getByRole('list', { name: 'Steps of this run' }).getByRole('listitem');
   await expect(steps).toHaveCount(4);
   await expect(steps.nth(3)).toHaveAttribute('aria-current', 'step');
   await expect(steps.nth(3)).toContainText('Waiting for you');
+  // What waits says so in the title bar and at the top of the sidebar.
+  await expect(page.locator('.chat-head-state')).toHaveText('Needs you');
+  await expect(side(page).getByRole('list', { name: 'Needs you' }).getByRole('listitem')).toHaveCount(1);
 
-  // Panel on the right of the thread.
+  // Panel on the right of the thread, 440 px, once it has opened.
+  await expect.poll(async () => (await panel.boundingBox())?.width).toBe(440);
   const p = await panel.boundingBox();
   const main = await page.locator('main').boundingBox();
-  expect(p && main && main.x + main.width <= p.x + 1).toBe(true);
-  // UX-14: the chat with its run panel and an approval waiting.
-  await expectNoAxeViolations(page, 'chat with run panel and approval');
+  expect(p && main && Math.abs(main.x + main.width - p.x) <= 1).toBe(true);
+  // UX-14: the chat with its work panel and an approval waiting.
+  await expectNoAxeViolations(page, 'chat with work panel and approval');
 
   await page.getByRole('button', { name: 'Allow' }).click();
   await expect(steps.last()).toContainText('Finished');
   await expect(panel.getByRole('group', { name: 'Usage of this run' })).toContainText('2,252');
   await expect(panel.getByRole('button', { name: 'Stop this run' })).toHaveCount(0);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await expect(side(page).getByRole('list', { name: 'Needs you' })).toHaveCount(0);
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
 });
 
 test('1280: Stop this run cancels it and the timeline ends as stopped', async ({ page }) => {
   await openAndSend(page, 1280);
-  const panel = page.getByRole('complementary', { name: 'Run activity' });
+  const panel = await openPanel(page);
   const stop = panel.getByRole('button', { name: 'Stop this run' });
   await stop.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(stop).toBeFocused();
   expect(await stop.evaluate((el) => getComputedStyle(el).outlineWidth)).toBe('2px');
   await stop.click();
   await expect(panel.getByRole('listitem').last()).toContainText('Stopped');
 });
 
-test('360: a strip opens the panel as a drawer, and Esc brings focus back', async ({ page }) => {
+test('Stop all is in the title bar while something runs, on screen at every width', async ({ page }) => {
+  await openAndSend(page, 1280);
+  const stop = page.locator('.title-bar').getByRole('button', { name: 'Stop all', exact: true });
+  for (const width of [1280, 1000, 700, 390, 360]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(stop).toBeInViewport({ ratio: 1 });
+    // One row: everything in the bar shares one centre line.
+    const centres = await page.locator('.title-bar').evaluate((bar) =>
+      [...bar.querySelectorAll('.chat-title, button')].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0).map((r) => r.top + r.height / 2),
+    );
+    expect(Math.max(...centres) - Math.min(...centres), `${width}`).toBeLessThanOrEqual(2);
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
+  }
+});
+
+test('the panel survives every width: same tab, same steps; the sidebar makes room under 1100', async ({ page }) => {
+  await openAndSend(page, 1280);
+  const panel = await openPanel(page);
+  const list = await panel.getByRole('list', { name: 'Steps of this run' }).elementHandle();
+  await expect(side(page)).toBeVisible();
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await expect(panel).toBeVisible();
+  await expect(side(page)).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 600, height: 800 });
+  await expect.poll(() => panel.boundingBox()).toMatchObject({ x: 0, y: 0, width: 600, height: 800 });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(side(page)).toBeVisible();
+  await expect(panel.getByRole('tab', { selected: true })).toHaveText('Plan');
+  expect(await list?.evaluate((el) => el.isConnected)).toBe(true);
+});
+
+test('its edge resizes it with the pointer and with the arrows, and the width is kept', async ({ page }) => {
+  await openAndSend(page, 1440);
+  const panel = await openPanel(page);
+  const edge = panel.getByRole('separator', { name: 'Resize work panel' });
+  await expect.poll(async () => (await panel.boundingBox())?.width).toBe(440);
+  const b = await edge.boundingBox();
+  if (!b) throw new Error('no edge');
+  await page.mouse.move(b.x + b.width / 2, 400);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2 - 60, 400, { steps: 4 });
+  await page.mouse.up();
+  expect((await panel.boundingBox())?.width).toBe(500);
+  await edge.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(async () => (await panel.boundingBox())?.width).toBeLessThan(500);
+  await page.keyboard.press('Home');
+  await expect.poll(async () => (await panel.boundingBox())?.width).toBe(360);
+  await page.reload();
+  expect(await page.evaluate(() => localStorage.getItem('majarra.work-panel.width'))).toBe('360');
+});
+
+test('360: the panel covers the chat, and closing it brings focus back', async ({ page }) => {
   await openAndSend(page, 360);
-  const open = page.getByRole('button', { name: 'Show run steps' });
-  await expect(open).toBeVisible();
-  await open.click();
-  const dialog = page.getByRole('dialog', { name: 'Run activity' });
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
-  await expect(dialog.getByRole('list', { name: 'Steps of this run' })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0);
-  await expect(open).toBeFocused();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  const panel = await openPanel(page);
+  await expect.poll(() => panel.boundingBox()).toMatchObject({ x: 0, width: 360 });
+  await expect(panel.getByRole('tab', { selected: true })).toBeFocused();
+  await expect(panel.getByRole('list', { name: 'Steps of this run' })).toBeVisible();
+  await panel.getByRole('button', { name: 'Close work panel' }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Work panel', exact: true })).toBeFocused();
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+});
+
+test('reduced motion: the panel and the view change at once', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openAndSend(page, 1280);
+  await openPanel(page);
+  const seconds = await page.locator('.shell').evaluate((el) => Number.parseFloat(getComputedStyle(el).transitionDuration));
+  expect(seconds).toBeLessThan(0.01);
 });

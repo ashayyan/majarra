@@ -1,4 +1,31 @@
-/* P5-F4 routines. The rail section borrows the rooms' rows (rooms.css), the editor borrows the bot and room editors' sheet, fields and chips (bots.css, memory.css), the notices borrow the app's note (ui.css). Logical sides only. */
+/* P5-F4 routines. The screen is a view with rows (ui.css); the editor borrows the bot and room editors' sheet, fields and chips (bots.css, memory.css), the notices borrow the app's note (ui.css). Logical sides only. */
+
+.routines-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.routines-status {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.routines-status:empty {
+  display: none;
+}
+
+.routine-row {
+  min-block-size: 56px;
+}
+
+.routine-row[data-enabled='false'] .row-text > :first-child {
+  color: var(--mute);
+}
+
+.routine-row [data-bad] {
+  color: var(--bad);
+}
 
 .routine-mark {
   display: grid;

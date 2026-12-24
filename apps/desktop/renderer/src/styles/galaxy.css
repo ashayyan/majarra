@@ -330,18 +330,9 @@
   color: var(--ink);
 }
 
-/* In the wide shell the sky takes the room between the greeting and the composer. */
-.shell--wide .chat > .galaxy {
+/* The sky takes the room between the greeting and the composer. */
+.chat-layer > .chat > .galaxy {
   flex: 1 1 auto;
-}
-
-/* Narrow and compact: the page scrolls, so the sky gets a fixed height. */
-.shell--compact .galaxy-sky {
-  min-block-size: 420px;
-}
-
-.shell--narrow .galaxy-sky {
-  min-block-size: 460px;
 }
 
 .shell--narrow .galaxy-planet-name {
@@ -354,31 +345,6 @@
 }
 
 /* ---------- Kept with this screen ---------- */
-
-.galaxy-empty-add {
-  grid-column: 1 / -1;
-  justify-self: start;
-}
-
-/* No bots yet. */
-.galaxy-empty {
-  display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
-  align-items: center;
-  column-gap: var(--s-3);
-  row-gap: var(--s-3);
-}
-
-.galaxy-empty-orbit {
-  color: var(--mute);
-  justify-self: center;
-}
-
-.galaxy-empty-text {
-  margin: 0;
-  font-size: var(--t-ui);
-  color: var(--ink-2);
-}
 
 .galaxy-planet-button {
   position: relative;

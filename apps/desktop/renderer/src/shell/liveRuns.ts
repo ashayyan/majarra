@@ -1,0 +1,68 @@
+import type { RunEvent } from '../chat/chatState';
+import { toolTarget } from '../chat/tools';
+
+/**
+ * Every run in progress, whatever chat it belongs to, from the same run.event stream the galaxy
+ * reads: what each bot does now, what waits for the person, and whether anything runs at all.
+ * (galaxy/live.ts keeps the bots' states and hand-offs and leaves plain chats out.)
+ */
+export interface LiveRun {
+  runId: string;
+  threadId: string;
+  botId: string | null;
+  doing: 'thinking' | 'writing' | 'tool' | 'waiting';
+  /** What a tool works on, or what is asked of the person. Bot text: shown as is. */
+  line: string | null;
+  /** When it was first seen, as Date.now(). */
+  since: number;
+}
+
+export interface LiveRuns {
+  runs: ReadonlyMap<string, LiveRun>;
+  /** Runs that ended, so a late event does not wake one. */
+  ended: readonly string[];
+}
+
+export const NO_RUNS: LiveRuns = { runs: new Map(), ended: [] };
+const ENDED_KEEP = 200;
+
+export type RunsAction =
+  | { type: 'event'; threadId: string; botId: string | null; at: number; event: RunEvent }
+  /** Approvals that waited since before the app opened. */
+  | { type: 'pending'; items: readonly { runId: string; threadId: string; botId: string | null; line: string; at: number }[] };
+
+/** What an event says the run does now; null when it says nothing about that. */
+function doingOf(event: RunEvent): Pick<LiveRun, 'doing' | 'line'> | null {
+  switch (event.type) {
+    case 'text_delta':
+      return { doing: 'writing', line: null };
+    case 'tool_call':
+      return { doing: 'tool', line: toolTarget(event.input)?.replace(/^https?:\/\/(www\.)?/, '') ?? event.name };
+    case 'approval_request':
+      return { doing: 'waiting', line: event.summary };
+    default:
+      return null;
+  }
+}
+
+export function runsReducer(state: LiveRuns, action: RunsAction): LiveRuns {
+  if (action.type === 'pending') {
+    const fresh = action.items.filter((i) => !state.runs.has(i.runId) && !state.ended.includes(i.runId));
+    if (fresh.length === 0) return state;
+    const runs = new Map(state.runs);
+    for (const { at, ...item } of fresh) runs.set(item.runId, { ...item, doing: 'waiting', since: at });
+    return { ...state, runs };
+  }
+  const { event, threadId, botId, at } = action;
+  if (state.ended.includes(event.runId)) return state;
+  if (event.type === 'result' || event.type === 'error') {
+    const runs = new Map(state.runs);
+    runs.delete(event.runId);
+    return { runs, ended: [...state.ended, event.runId].slice(-ENDED_KEEP) };
+  }
+  const known = state.runs.get(event.runId);
+  const next = doingOf(event) ?? (known ? { doing: known.doing, line: known.line } : { doing: 'thinking' as const, line: null });
+  if (known && known.doing === next.doing && known.line === next.line) return state;
+  const run: LiveRun = { runId: event.runId, threadId, botId: known?.botId ?? botId, since: known?.since ?? at, ...next };
+  return { ...state, runs: new Map(state.runs).set(event.runId, run) };
+}

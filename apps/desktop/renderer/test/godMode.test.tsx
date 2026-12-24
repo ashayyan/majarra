@@ -56,7 +56,8 @@ describe('GodModeScreen', () => {
 
   it('shows exactly what the bot may do, the risks and what stays, as a full-screen dialog', () => {
     renderScreen();
-    expect(screen.getByRole('dialog', { name: en.godTitle })).toBeInTheDocument();
+    // Straight under the page: inside the chat it would open behind the sidebar.
+    expect(screen.getByRole('dialog', { name: en.godTitle }).parentElement).toBe(document.body);
     for (const key of ['godMay1', 'godMay2', 'godMay3', 'godMay4', 'godMay5', 'godMay6', 'godRisk1', 'godRisk2', 'godRisk3', 'godFloor1', 'godFloor4', 'godFloor5', 'godFloor6', 'godFloor7'] as const) {
       expect(screen.getByText(en[key])).toBeInTheDocument();
     }

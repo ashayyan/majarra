@@ -141,21 +141,26 @@
   gap: var(--s-3);
 }
 
-.god-bar {
-  position: fixed;
-  inset-block-start: 0;
-  inset-inline: 0;
-  z-index: 150;
+/* One line under the title bar each (StatusStrip): what acts on the PC, and its stop at the end. */
+.god-bar,
+.pc-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
-  gap: var(--s-3);
-  padding: var(--s-2) var(--s-4);
-  background: color-mix(in oklab, var(--bad) 22%, var(--raise));
-  border-block-end: 1px solid var(--bad);
+  gap: var(--s-1) var(--s-3);
+  min-block-size: 42px;
+  padding-block: 5px;
+  padding-inline: 18px 10px;
   color: var(--ink);
-  border-radius: var(--r-row);
+  background: var(--raise);
+}
+
+.god-bar {
+  background: color-mix(in oklab, var(--bad) 18%, var(--bg));
+}
+
+:is(.god-bar, .pc-bar) > .btn {
+  margin-inline-start: auto;
 }
 
 .god-bar-dot {
@@ -210,24 +215,6 @@
   margin: 0;
 }
 
-/* The bar while a bot controls the PC: fixed, so it never moves the shell's layout. */
-.pc-bar {
-  position: fixed;
-  inset-block-end: var(--s-4);
-  inset-inline-start: 50%;
-  transform: translateX(-50%);
-  z-index: 50;
-  display: flex;
-  align-items: center;
-  gap: var(--s-3);
-  padding: var(--s-2) var(--s-3);
-  border: 0;
-  border-radius: var(--r-card);
-  background: var(--pop);
-  color: var(--ink);
-  box-shadow: var(--shadow-pop);
-}
-
 .pc-bar-dot {
   inline-size: 0.6rem;
   block-size: 0.6rem;
@@ -235,7 +222,3 @@
   background: var(--bad);
 }
 
-/* P12-S2: the recording bar sits above the PC bar so both can show. */
-.recording-bar {
-  inset-block-end: calc(var(--s-4) + 3rem);
-}

@@ -1,13 +1,5 @@
 /* Connected apps (P6-F1). Logical properties only. Colours only through the tokens. No motion here: nothing on this screen moves. */
 
-.shell[data-view='connections'] .run-slot {
-  display: none;
-}
-
-.content[data-view='connections'] > :not(.connections) {
-  display: none;
-}
-
 /* ---------- Screen ---------- */
 
 /* The chevron points back: toward the start of the line. */

@@ -12,6 +12,8 @@ import { BROWSER_POLL_MS, BrowserPanel } from '../src/browser/BrowserPanel';
 import type { BrowserView, MajarraBridge } from '../src/bridge';
 import en from '../src/i18n/en.json';
 import { createMockBridge } from '../src/mockBridge';
+import { WorkPanel } from '../src/shell/WorkPanel';
+import { createWorkPanelStore, WorkPanelContext } from '../src/shell/workPanel';
 
 /** The mock is frozen, so record its calls through a copy. */
 function recording(bridge: MajarraBridge) {
@@ -121,17 +123,24 @@ describe('BrowserPanel', () => {
     expect(screen.getByRole('button', { name: en.browserTakeControl })).toBeTruthy();
   });
 
-  it('hiding the panel hides the view but keeps the browser open, and shows it again', async () => {
-    const { bridge } = show(OPEN);
+  it('its page is drawn only while its tab is on screen, and the browser stays open meanwhile', async () => {
+    const bridge = createMockBridge({ browser: OPEN });
+    const store = createWorkPanelStore();
+    render(
+      <WorkPanelContext value={{ store, chat: 'c1', covered: false }}>
+        <BrowserPanel bridge={bridge} botId={BOT} />
+        <WorkPanel layout="wide" />
+      </WorkPanelContext>,
+    );
     await settle();
-    fireEvent.click(screen.getByRole('button', { name: en.botBrowserHide }));
+    expect(bridge.browserPlace()?.visible ?? false).toBe(false);
+    act(() => store.show('c1', 'browser'));
+    await settle();
+    expect(bridge.browserPlace()).toMatchObject({ visible: true });
+    act(() => store.close('c1'));
     await settle();
     expect(bridge.browserState().open).toBe(true);
     expect(bridge.browserPlace()).toMatchObject({ visible: false });
-    expect(screen.getByText(en.botBrowserHidden)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: en.botBrowserShow }));
-    await settle();
-    expect(bridge.browserPlace()).toMatchObject({ visible: true });
   });
 
   it('clears the browser only after the person says yes', async () => {

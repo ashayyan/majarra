@@ -6,7 +6,7 @@ import { createMockBridge, SAMPLE_ROUTINES, SAMPLE_THREADS, type MockBridgeOptio
 import type { BridgeChannel, MajarraBridge } from '../src/bridge';
 import en from '../src/i18n/en.json';
 
-/** P5-F4: routines wired into the shell: rail comets, the editor, the palette, the fired notices. */
+/** P5-F4: routines wired into the shell: the sidebar's screen, the editor, the palette, the fired notices. */
 
 async function renderShell(opts: { mock?: MockBridgeOptions } = {}) {
   const mock = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual', routines: SAMPLE_ROUTINES, ...opts.mock });
@@ -16,13 +16,17 @@ async function renderShell(opts: { mock?: MockBridgeOptions } = {}) {
   render(
     <App bridge={bridge} />,
   );
-  const rail = screen.getByRole('navigation', { name: 'Galaxy' });
+  const rail = screen.getByRole('navigation', { name: en.sideNav });
   const calls = (channel: BridgeChannel) => invoke.mock.calls.filter(([c]) => c === channel).map(([, p]) => p);
   return { user, rail, calls, mock };
 }
 
-const routinesRegion = (rail: HTMLElement) =>
-  within(rail).findByRole('region', { name: 'Routines' });
+/** The routines screen, opened from the sidebar once the app is up. */
+const routinesRegion = async (rail: HTMLElement) => {
+  await within(rail).findByRole('list', { name: en.threadsNav });
+  fireEvent.click(within(rail).getByRole('button', { name: en.routinesNav }));
+  return screen.findByRole('region', { name: en.routinesNav });
+};
 const [MORNING, WEEKLY, SERVERS] = SAMPLE_ROUTINES as [
   (typeof SAMPLE_ROUTINES)[number],
   (typeof SAMPLE_ROUTINES)[number],
@@ -30,22 +34,21 @@ const [MORNING, WEEKLY, SERVERS] = SAMPLE_ROUTINES as [
 ];
 const THREAD = SAMPLE_THREADS[0] as (typeof SAMPLE_THREADS)[number];
 
-describe('routines in the rail', () => {
-  it('lists routine.list routines as comets with target, next run, paused and failed markers', async () => {
+describe('the routines screen', () => {
+  it('lists routine.list routines with target, next run, paused and failed markers', async () => {
     const { rail } = await renderShell();
     const region = await routinesRegion(rail);
     const morning = await within(region).findByRole('button', { name: `${MORNING.name}, routine: edit` });
     expect(morning.querySelector('.routine-mark')).not.toBeNull();
     const details = document.getElementById(morning.getAttribute('aria-describedby') ?? '');
-    expect(details).toHaveTextContent('To: Researcher');
-    expect(details).toHaveTextContent(/Next run: (in |today at |tomorrow at )/);
+    expect(details).toHaveTextContent('Researcher');
+    expect(details).toHaveTextContent(new RegExp(`${en.routineNextWord} (in |today at |tomorrow at )`));
 
     const weekly = within(region).getByRole('button', { name: `${WEEKLY.name}, routine: edit` });
     expect(document.getElementById(weekly.getAttribute('aria-describedby') ?? '')).toHaveTextContent('Last run failed');
-    expect(weekly.querySelector(".routine-last[data-tone='ember']")).not.toBeNull();
 
     const servers = within(region).getByRole('button', { name: `${SERVERS.name}, routine: edit` });
-    expect(servers.closest('li')).toHaveAttribute('data-enabled', 'false');
+    expect(servers).toHaveAttribute('data-enabled', 'false');
     expect(document.getElementById(servers.getAttribute('aria-describedby') ?? '')).toHaveTextContent('Paused');
   });
 
@@ -65,7 +68,7 @@ describe('routines in the rail', () => {
     expect(row).toHaveAttribute('aria-expanded', 'true');
   });
 
-  it('New routine creates one from a sentence; the rail re-reads and says so', async () => {
+  it('New routine creates one from a sentence; the screen re-reads and says so', async () => {
     const { rail, user, calls } = await renderShell({ mock: { routines: [] } });
     const region = await routinesRegion(rail);
     await user.click(await within(region).findByRole('button', { name: en.routineNew }));

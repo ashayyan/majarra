@@ -73,7 +73,6 @@ test('Ctrl+K, type, Enter jumps to the thread and gives the composer focus', asy
 });
 
 test('arrows walk the options and Esc gives focus back to the rail search', async ({ page }) => {
-  // UX-9: on a wide window the rail's search opens the palette; the title bar's Commands button is for narrower ones.
   const button = page.getByRole('button', { name: 'Search or command' });
   await button.click();
   const combo = page.getByRole('combobox', { name: 'Commands' });

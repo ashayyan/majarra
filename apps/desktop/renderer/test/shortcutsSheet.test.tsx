@@ -26,7 +26,7 @@ async function renderShell() {
   const user = userEvent.setup();
   render(<Shell />);
   await screen.findByRole('button', { name: new RegExp(RAIL[0]) });
-  await within(screen.getByRole('navigation')).findByRole('button', { name: /^General/ });
+  await within(screen.getByRole('navigation')).findByRole('button', { name: /^General, .*: edit$/ });
   return user;
 }
 

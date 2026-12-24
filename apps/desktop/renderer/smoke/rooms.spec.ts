@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openSide } from './side';
 
 // P2-F2: rooms against the real renderer build, the preload stubbed at the window.majarra boundary
 // (as bots.spec.ts does). The stub keeps main's room rules (P2-B2) in a simple form: room.create
@@ -150,6 +151,7 @@ test('create a room, mention a member through autocomplete, the routed reply is 
   expect((await stub(page)).rooms).toMatchObject([{ name: 'Launch room', memberIds: [BOTS[0]?.id, BOTS[1]?.id], leadBotId: BOTS[0]?.id }]);
 
   // New chat in the room; the hint names the lead.
+  await region.getByRole('listitem').filter({ hasText: 'Launch room' }).hover();
   await region.getByRole('button', { name: 'New chat in Launch room' }).click();
   const main = page.getByRole('main');
   await expect(main.getByRole('heading', { level: 2 })).toHaveText('New chat in Launch room');
@@ -195,6 +197,7 @@ test('an untagged message goes to the lead, two mentions answer in turn', async 
   await dialog.getByRole('checkbox', { name: 'General' }).check();
   await dialog.getByRole('checkbox', { name: 'Computer operator' }).check();
   await dialog.getByRole('button', { name: 'Create room' }).click();
+  await region.getByRole('listitem').filter({ hasText: 'Crew' }).hover();
   await region.getByRole('button', { name: 'New chat in Crew' }).click();
   const main = page.getByRole('main');
   const box = main.getByRole('combobox', { name: 'Your message' });
@@ -219,6 +222,7 @@ test('360px: the room editor fits and the page never scrolls sideways', async ({
   await stubPreload(page);
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto('/');
+  await openSide(page);
   await roomsRegion(page, 'Rooms').getByRole('button', { name: 'New room' }).click();
   const dialog = page.getByRole('dialog', { name: 'Draw a new constellation' });
   // The sheet slides in, so its box is measured by layout; then it rests against the edge.

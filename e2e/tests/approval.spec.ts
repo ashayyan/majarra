@@ -240,9 +240,9 @@ test.describe('approval card (P1-F2b + P1-B6)', () => {
 
     await page.reload();
     await expect(composer(page)).toBeVisible();
-    // A reload opens a new chat; the waiting thread is in the rail.
-    const rail = page.getByRole('list', { name: UI.threads, exact: true });
-    await rail.getByRole('button').first().click();
+    // A reload opens a new chat; the waiting chat is in the sidebar.
+    const recent = page.getByRole('list', { name: UI.threads, exact: true });
+    await recent.getByRole('button').first().click();
 
     const c = card(page);
     await expect(c).toBeVisible();

@@ -26,7 +26,7 @@ async function renderShell(
   render(
     <App bridge={bridge} {...(opts.galaxy ? { galaxy: opts.galaxy } : {})} />,
   );
-  const rail = screen.getByRole('navigation', { name: 'Galaxy' });
+  const rail = screen.getByRole('navigation', { name: en.sideNav });
   return { user, invoke, rail };
 }
 
@@ -100,7 +100,7 @@ describe('P2-F2 create, edit and delete from the rail', () => {
     const dialog = screen.getByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: 'Delete bot' }));
     await user.click(within(dialog).getByRole('button', { name: 'Delete it' }));
-    await waitFor(() => expect(within(rail).queryByRole('button', { name: /^Researcher/ })).toBeNull());
+    await waitFor(() => expect(within(rail).queryByRole('button', { name: /^Researcher, .*: edit$/ })).toBeNull());
     expect(within(botsRegion(rail)).getByRole('status')).toHaveTextContent(
       'Researcher is gone from your sky. Its chats stay in your list.',
     );

@@ -125,7 +125,8 @@ interface CodePanelProps {
   threadId: string;
   worktree: Worktree | null;
   onWorktree: (worktree: Worktree | null) => void;
-  onClose: () => void;
+  /** Puts the panel away; left out where the work panel's own Close does. */
+  onClose?: (() => void) | undefined;
   /** Opens Connected apps, where GitHub is connected. */
   onOpenConnections?: (() => void) | undefined;
 }
@@ -176,9 +177,11 @@ export function CodePanel({ bridge, threadId, worktree, onWorktree, onClose, onO
         <h3 id={`${id}-h`} className="code-title">
           {t('codeHeading')}
         </h3>
-        <button type="button" className="btn btn-small" onClick={onClose}>
-          {t('codeClose')}
-        </button>
+        {onClose && (
+          <button type="button" className="btn btn-small" onClick={onClose}>
+            {t('codeClose')}
+          </button>
+        )}
       </div>
       {worktree === null ? (
         <>

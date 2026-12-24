@@ -97,10 +97,13 @@ import { GoalToggle } from './GoalToggle';
 import { HelperLimits } from './HelperLimits';
 import { isJobActive } from '../jobs/api';
 import { CodePanel, useWorktree } from '../code/CodePanel';
-import { ChatMenu, type ChatMenuItem } from './ChatMenu';
+import type { ChatMenuItem } from './ChatMenu';
+import { ChatHead, chatStanding } from './ChatHead';
+import { WorkPanelSlot } from '../shell/WorkPanel';
+import { useThisWorkPanel, type WorkTab } from '../shell/workPanel';
 import { PlusMenu, type PlusSection } from './PlusMenu';
 import { getChatTools, setChatTools, toggled, type ChatToolView } from './chatTools';
-import { FileViewer } from '../fileview/FileViewer';
+import { FileViewer, keptFile } from '../fileview/FileViewer';
 import type { FileViewRequest } from '../fileview/api';
 import { MessageToolsContext, type MessageTools } from '../messages/messageTools';
 import { GodModeScreen } from '../godmode/GodModeScreen';
@@ -244,6 +247,8 @@ function ReplyExtras({ tools, meta, approvals, label, details, clarify, onAnswer
   );
 }
 
+const NO_ITEMS: readonly ChatMenuItem[] = [];
+
 interface ChatViewProps {
   bridge: MajarraBridge | null;
   /** null starts a new thread; the first prompt creates it. */
@@ -259,6 +264,8 @@ interface ChatViewProps {
    * step changes, never for streamed text.
    */
   onRunSnapshot?: ((snapshot: RunPanelSnapshot) => void) | undefined;
+  /** What the run did and is doing (RunPanel), shown under the plan once the chat has run. */
+  activity?: ReactNode;
   /** P2-F2: a new chat with this bot. The first prompt creates the thread with its botId. */
   bot?: { id: string; name: string } | undefined;
   /** The planet of the bot this chat is with: the chat takes its hue. A room and a plain chat stay neutral. */
@@ -311,6 +318,7 @@ export function ChatView({
   onActivity,
   onNewChat,
   onRunSnapshot,
+  activity,
   bot,
   room,
   avatar = null,
@@ -356,7 +364,7 @@ export function ChatView({
   // Composer (2026-12-19): the image picker the "+" menu opens, the file in the viewer, and the
   // connected apps this chat uses (a new chat keeps its choice here until it has an id).
   const imageRef = useRef<HTMLInputElement>(null);
-  const [viewing, setViewing] = useState<FileViewRequest | null>(null);
+  const [viewing, setViewing] = useState<FileViewRequest | null>(() => keptFile(threadId));
   const [chatTools, setChatToolsView] = useState<ChatToolView[]>([]);
   const [pendingOff, setPendingOff] = useState<string[]>([]);
   const [loadedTitle, setLoadedTitle] = useState<string | null>(null);
@@ -409,7 +417,17 @@ export function ChatView({
   const [helpersOpen, setHelpersOpen] = useState(false);
   // Goal mode is offered on a saved chat with no goal in progress (a room's chat has no single bot).
   const goalShown = Boolean(bridge && state.threadId && !room && !(job.job && isJobActive(job.job)));
-  const closeJobForm = useCallback(() => setJobForm(false), []);
+  // The panel beside the chat; null where a chat stands on its own, and then its parts show in place.
+  const panel = useThisWorkPanel();
+  // A plan opens the panel by itself, once per chat; so does each question it cannot go on without.
+  const openPlan = useEffectEvent((key: string) => panel?.once(key, 'plan'));
+  const plan = job.job;
+  const planKey = plan && isJobActive(plan) ? `plan:${plan.threadId}` : null;
+  const askKey = plan?.status === 'blocked' && plan.block ? `ask:${plan.id}:${plan.block.question.slice(0, 80)}` : null;
+  useEffect(() => {
+    if (planKey) openPlan(planKey);
+    if (askKey) openPlan(askKey);
+  }, [planKey, askKey]);
 
   // P1.5-F1: deltas wait outside React state and are committed at most once per animation
   // frame. Any other event (tool call, approval, end of run) commits the waiting deltas and
@@ -585,16 +603,26 @@ export function ChatView({
       live = false;
     };
   }, [bridge, skillBotId, skillsOpen]);
-  const [codeAsked, setCodeAsked] = useState(codeRequest);
-  if (codeRequest !== codeAsked) {
-    setCodeAsked(codeRequest);
+  const showCode = () => {
     setCodeOpen(true);
-  }
-  const [changesAsked, setChangesAsked] = useState(changesRequest);
-  if (changesRequest !== changesAsked) {
-    setChangesAsked(changesRequest);
-    if (code.worktree) setCodeOpen(true);
-  }
+    panel?.show('changes');
+  };
+  const onCodeAsked = useEffectEvent(showCode);
+  const codeAsked = useRef(codeRequest);
+  useEffect(() => {
+    if (codeRequest === codeAsked.current) return;
+    codeAsked.current = codeRequest;
+    onCodeAsked();
+  }, [codeRequest]);
+  const onChangesAsked = useEffectEvent(() => {
+    if (code.worktree) showCode();
+  });
+  const changesAsked = useRef(changesRequest);
+  useEffect(() => {
+    if (changesRequest === changesAsked.current) return;
+    changesAsked.current = changesRequest;
+    onChangesAsked();
+  }, [changesRequest]);
   const capNote = useCapRoomName(bridge, state.budget?.cap);
 
   // P7-B1: the thread's waiting messages, once it is open (rooms answer by their own order: no queue).
@@ -1380,20 +1408,56 @@ export function ChatView({
   };
   const hintId = `${headingId}-hint`;
 
+  const closeJobForm = () => {
+    setJobForm(false);
+    if (!plan && !panelView) panel?.leave('plan');
+  };
+  const onTab = (tab: WorkTab) => panel?.open === true && panel.tab === tab;
+  const codeShown = panel ? onTab('changes') : codeOpen;
+  const hideCode = () => (panel ? panel.close() : setCodeOpen(false));
+  const view = (request: FileViewRequest) => {
+    setViewing(request);
+    panel?.show('files');
+  };
+  const closeFile = () => {
+    setViewing(null);
+    panel?.leave('files');
+  };
   // One header menu instead of a row of buttons; a chat without a git copy can start one here too.
   const menuItems: ChatMenuItem[] = [];
   if (state.threadId && !(job.job && isJobActive(job.job))) {
-    menuItems.push({ id: 'job', label: t('jobStartOpen'), open: jobForm, run: () => setJobForm((o) => !o) });
+    const formShown = jobForm && (!panel || onTab('plan'));
+    menuItems.push({
+      id: 'job',
+      label: t('jobStartOpen'),
+      open: formShown,
+      run: () => {
+        if (formShown) return closeJobForm();
+        setJobForm(true);
+        panel?.show('plan');
+      },
+    });
   }
   if (bridge && state.threadId && !room) {
     menuItems.push(
       code.worktree
-        ? { id: 'code', label: t('codeOpen'), open: codeOpen, run: () => setCodeOpen((o) => !o) }
-        : { id: 'code', label: t('cmdCode'), run: () => setCodeOpen(true) },
+        ? { id: 'code', label: t('codeOpen'), open: codeShown, run: codeShown ? hideCode : showCode }
+        : { id: 'code', label: t('cmdCode'), run: showCode },
     );
   }
   if (bridge && state.threadId && !room && code.worktree) {
-    menuItems.push({ id: 'terminal', label: t('terminalOpen'), open: terminalOpen, run: () => setTerminalOpen((o) => !o) });
+    const shown = terminalOpen && (!panel || onTab('terminal'));
+    menuItems.push({
+      id: 'terminal',
+      label: t('terminalOpen'),
+      open: shown,
+      run: () => {
+        // Beside the chat, putting the terminal away keeps its shell; its own Close ends it.
+        if (shown) return panel ? panel.close() : setTerminalOpen(false);
+        setTerminalOpen(true);
+        panel?.show('terminal');
+      },
+    });
   }
   // God mode (2026-12-17): its full-screen warning, for this chat or its bot.
   if (bridge && state.threadId && !room) menuItems.push({ id: 'god', label: t('godOpen'), run: () => setGodOpen(true) });
@@ -1456,9 +1520,9 @@ export function ChatView({
             ]
           : []),
         ...(bridge && state.threadId && !room
-          ? [{ id: 'code', icon: 'code' as const, label: code.worktree ? t('codeOpen') : t('cmdCode'), run: () => setCodeOpen(true) }]
+          ? [{ id: 'code', icon: 'code' as const, label: code.worktree ? t('codeOpen') : t('cmdCode'), run: showCode }]
           : []),
-        ...(bridge ? [{ id: 'open-file', icon: 'open' as const, label: t('composerOpenFile'), run: () => setViewing({ pick: true }) }] : []),
+        ...(bridge ? [{ id: 'open-file', icon: 'open' as const, label: t('composerOpenFile'), run: () => view({ pick: true }) }] : []),
       ],
     },
     {
@@ -1511,7 +1575,7 @@ export function ChatView({
   ];
   // What a reply's visuals and file links may ask of this chat.
   const messageTools: MessageTools = {
-    ...(bridge && state.threadId && !room && { openFile: (path: string) => setViewing({ threadId: state.threadId as string, path }) }),
+    ...(bridge && state.threadId && !room && { openFile: (path: string) => view({ threadId: state.threadId as string, path }) }),
     ...(bridge && {
       frame: async (html: string) => {
         try {
@@ -1526,59 +1590,61 @@ export function ChatView({
   return (
     <MessageToolsContext.Provider value={messageTools}>
     <section ref={chatHue} className="card chat" aria-labelledby={headingId} aria-busy={state.load === 'loading' || running}>
-      <header className="chat-head">
-        <h2 id={headingId} className="title chat-title">
-          {showHome && home ? (
-            home.title
-          ) : room && heading === t('chatNew') ? (
-            <BotTitle template={t('roomChatIn')} name={room.name} />
-          ) : bot && heading === t('chatNew') ? (
-            <BotTitle template={t('botChatWith')} name={bot.name} />
-          ) : (
-            <bdi>{heading}</bdi>
-          )}
+      {showHome && home ? (
+        <h2 id={headingId} className="title chat-home-title">
+          {home.title}
         </h2>
-        {(state.threadId || threadId) && (
-          // One row of actions under a long title, so the header never takes the chat's room.
-          <div className="chat-head-actions">
-            {state.threadId && !room && (
-              <button
-                type="button"
-                className="btn btn-small chat-head-picks"
-                aria-expanded={headPicksOpen}
-                title={t('chatHeadPicksHint')}
-                onClick={() => setHeadPicksOpen((o) => !o)}
-              >
-                {botChat
-                  ? fillTemplate(t('chatHeadMode'), { mode: modeName(currentMode) })
-                  : fillTemplate(t('chatHeadModeModel'), { mode: modeName(currentMode), model: modelName })}
-              </button>
-            )}
-            <ChatMenu items={menuItems} />
-          </div>
-        )}
-        {room && room.members.length > 0 && (
-          // The room's constellation: its members, the lead crowned. Said in words for everyone.
-          <div className="chat-room">
-            <RoomSky members={room.members} leadId={leadId} size="head" />
-            <p className="chat-room-members">
-              {fillTemplate(t('roomHeadMembers'), {
-                names: names(room.members.map((m) => m.id)),
-                lead: speakerOf(leadId)?.name ?? '',
-              })}
-            </p>
-            {state.threadId && (
-              <RoomOwner
-                bridge={bridge}
-                threadId={state.threadId}
-                members={room.members}
-                nameOf={(id) => speakerOf(id)?.name ?? t('roomSpeakerGone')}
-                onOwner={onOwner}
-              />
-            )}
-          </div>
-        )}
-      </header>
+      ) : (
+        <ChatHead
+          headingId={headingId}
+          title={
+            room && heading === t('chatNew') ? (
+              <BotTitle template={t('roomChatIn')} name={room.name} />
+            ) : bot && heading === t('chatNew') ? (
+              <BotTitle template={t('botChatWith')} name={bot.name} />
+            ) : (
+              <bdi>{heading}</bdi>
+            )
+          }
+          bot={!room && avatar && skillBotId ? { id: skillBotId, name: speakerOf(skillBotId)?.name ?? bot?.name ?? '', avatar } : null}
+          roomName={room ? room.name : null}
+          standing={chatStanding(state, job.job)}
+          run={panelView}
+          picks={
+            state.threadId && !room
+              ? {
+                  label: botChat
+                    ? fillTemplate(t('chatHeadMode'), { mode: modeName(currentMode) })
+                    : fillTemplate(t('chatHeadModeModel'), { mode: modeName(currentMode), model: modelName }),
+                  open: headPicksOpen,
+                  onToggle: () => setHeadPicksOpen((o) => !o),
+                }
+              : null
+          }
+          menu={state.threadId || threadId ? menuItems : NO_ITEMS}
+        />
+      )}
+      {room && room.members.length > 0 && (
+        // The room's constellation: its members, the lead crowned. Said in words for everyone.
+        <div className="chat-room">
+          <RoomSky members={room.members} leadId={leadId} size="head" />
+          <p className="chat-room-members">
+            {fillTemplate(t('roomHeadMembers'), {
+              names: names(room.members.map((m) => m.id)),
+              lead: speakerOf(leadId)?.name ?? '',
+            })}
+          </p>
+          {state.threadId && (
+            <RoomOwner
+              bridge={bridge}
+              threadId={state.threadId}
+              members={room.members}
+              nameOf={(id) => speakerOf(id)?.name ?? t('roomSpeakerGone')}
+              onOwner={onOwner}
+            />
+          )}
+        </div>
+      )}
 
       {headPicksOpen && state.threadId && !room && (
         <div className="chat-head-panel">
@@ -1593,16 +1659,32 @@ export function ChatView({
       {helpersOpen && bridge && state.threadId && !room && (
         <HelperLimits bridge={bridge} threadId={state.threadId} onClose={() => setHelpersOpen(false)} />
       )}
-      <JobPanel state={job} formOpen={jobForm} onFormClose={closeJobForm} draft={draft} onOpenThread={onOpenThread} />
-      {codeOpen && state.threadId && !room && (
-        <CodePanel
-          bridge={bridge}
-          threadId={state.threadId}
-          worktree={code.worktree}
-          onWorktree={code.setWorktree}
-          onClose={() => setCodeOpen(false)}
-          onOpenConnections={onOpenConnections}
-        />
+      {(plan || jobForm || (activity && (state.threadId || panelView))) && (
+        <WorkPanelSlot tab="plan" needsYou={askKey !== null}>
+          <JobPanel state={job} formOpen={jobForm} onFormClose={closeJobForm} draft={draft} onOpenThread={onOpenThread} />
+          {activity}
+        </WorkPanelSlot>
+      )}
+      {(codeOpen || (panel && code.worktree)) && state.threadId && !room && (
+        // Its changes are read once the tab is opened, not for every chat that has a git copy.
+        <WorkPanelSlot tab="changes" lazy>
+          <CodePanel
+            bridge={bridge}
+            threadId={state.threadId}
+            worktree={code.worktree}
+            onWorktree={code.setWorktree}
+            // With a git copy the tab is always there, and the panel's own Close puts it away.
+            onClose={
+              panel && code.worktree
+                ? undefined
+                : () => {
+                    setCodeOpen(false);
+                    panel?.leave('changes');
+                  }
+            }
+            onOpenConnections={onOpenConnections}
+          />
+        </WorkPanelSlot>
       )}
       {godOpen && bridge && state.threadId && !room && (
         <GodModeScreen
@@ -1613,7 +1695,17 @@ export function ChatView({
         />
       )}
       {terminalOpen && state.threadId && !room && code.worktree && (
-        <TerminalPanel key={state.threadId} bridge={bridge} threadId={state.threadId} onClose={() => setTerminalOpen(false)} />
+        <WorkPanelSlot tab="terminal">
+          <TerminalPanel
+            key={state.threadId}
+            bridge={bridge}
+            threadId={state.threadId}
+            onClose={() => {
+              setTerminalOpen(false);
+              panel?.leave('terminal');
+            }}
+          />
+        </WorkPanelSlot>
       )}
       <BrowserPanel bridge={bridge} botId={room ? null : skillBotId} />
 
@@ -1887,7 +1979,7 @@ export function ChatView({
         <AttachedFiles
           files={attached}
           onRemove={(id) => setAttached((kept) => kept.filter((f) => f.id !== id))}
-          onOpen={bridge ? (f) => setViewing({ attachmentId: f.id }) : undefined}
+          onOpen={bridge ? (f) => view({ attachmentId: f.id }) : undefined}
         />
         {attachNote && (
           <p className="muted small chat-attach-note" role="status">
@@ -1994,7 +2086,11 @@ export function ChatView({
           )}
         </div>
       </form>
-      {viewing && bridge && <FileViewer bridge={bridge} request={viewing} onClose={() => setViewing(null)} />}
+      {viewing && bridge && (
+        <WorkPanelSlot tab="files">
+          <FileViewer bridge={bridge} request={viewing} onClose={closeFile} onKeep={setViewing} chat={state.threadId} />
+        </WorkPanelSlot>
+      )}
     </section>
     </MessageToolsContext.Provider>
   );

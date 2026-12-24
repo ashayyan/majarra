@@ -1,25 +1,29 @@
-import { useEffect, useLayoutEffect, useMemo, useReducer, useRef } from 'react';
+import { startTransition, useEffect, useLayoutEffect, useMemo, useReducer, useRef } from 'react';
 import type { MajarraBridge, ThreadSummary } from '../bridge';
 import { listPendingApprovals, readRunEvent } from '../chat/api';
 import { botStates, COMET_MS, EMPTY_SKY, skyReducer, type Handoff } from './live';
 import type { BotState } from './model';
+import { NO_RUNS, runsReducer, type LiveRun } from '../shell/liveRuns';
 
-/** Bot threads asked for waiting approvals when the app opens, most recent first. */
+/** Chats asked for waiting approvals when the app opens, most recent first. */
 const PENDING_THREADS = 20;
 
 export interface SkyLiveView {
   states: ReadonlyMap<string, BotState>;
   /** Comets in flight, oldest first; each leaves after COMET_MS. */
   handoffs: readonly Handoff[];
+  /** Every run in progress, plain chats too, oldest first. */
+  runs: readonly LiveRun[];
 }
 
 /**
  * Live bot states for the galaxy (P2-F1) and the rail, from run.event. One subscription for the
- * app's life, whatever is on screen. On the first thread list it asks main once which bot threads
- * still have an approval waiting, so a card left open before a reload still shows the gold ring.
+ * app's life, whatever is on screen. On the first thread list it asks main once which chats still
+ * have an approval waiting, so a card left open before a reload still says it needs the person.
  */
 export function useSkyLive(bridge: MajarraBridge | null, threads: readonly ThreadSummary[]): SkyLiveView {
   const [live, dispatch] = useReducer(skyReducer, EMPTY_SKY);
+  const [now, note] = useReducer(runsReducer, NO_RUNS);
   const botOf = useRef(new Map<string, string>());
   useLayoutEffect(() => {
     botOf.current = new Map(threads.flatMap((t) => (t.botId ? [[t.id, t.botId] as const] : [])));
@@ -31,13 +35,12 @@ export function useSkyLive(bridge: MajarraBridge | null, threads: readonly Threa
       const read = readRunEvent(payload);
       if (!read) return;
       const { threadId, event } = read;
-      dispatch({
-        type: 'event',
-        threadId,
-        botId: event.botId ?? botOf.current.get(threadId) ?? null,
-        runId: event.runId,
-        kind: event.type,
-        at: Date.now(),
+      const botId = event.botId ?? botOf.current.get(threadId) ?? null;
+      const at = Date.now();
+      // It renders the whole shell, so it waits behind the reply's own words (e2e/tests/speed.spec.ts).
+      startTransition(() => {
+        note({ type: 'event', threadId, botId, at, event });
+        dispatch({ type: 'event', threadId, botId, runId: event.runId, kind: event.type, at });
       });
     });
   }, [bridge]);
@@ -47,15 +50,17 @@ export function useSkyLive(bridge: MajarraBridge | null, threads: readonly Threa
   useEffect(() => {
     if (!bridge || asked.current || threads.length === 0) return;
     asked.current = true;
-    const owned = threads.filter((t) => t.botId).slice(0, PENDING_THREADS);
+    const at = Date.now();
     void Promise.all(
-      owned.map(async (t) =>
-        (await listPendingApprovals(bridge, t.id)).map((a) => ({ runId: a.runId, threadId: t.id, botId: t.botId ?? '' })),
+      threads.slice(0, PENDING_THREADS).map(async (t) =>
+        (await listPendingApprovals(bridge, t.id)).map((a) => ({ runId: a.runId, threadId: t.id, botId: t.botId ?? null, line: a.summary, at })),
       ),
     ).then((lists) => {
-      const items = lists.flat().filter((i) => i.botId !== '');
+      const items = lists.flat();
       // dispatch after unmount is a no-op in React 19.
-      if (items.length > 0) dispatch({ type: 'pending', items });
+      if (items.length === 0) return;
+      note({ type: 'pending', items });
+      dispatch({ type: 'pending', items: items.flatMap((i) => (i.botId === null ? [] : [{ runId: i.runId, threadId: i.threadId, botId: i.botId }])) });
     });
   }, [bridge, threads]);
 
@@ -70,5 +75,6 @@ export function useSkyLive(bridge: MajarraBridge | null, threads: readonly Threa
   }, [handoffs]);
 
   const states = useMemo(() => botStates(live), [live]);
-  return { states, handoffs };
+  const runs = useMemo(() => [...now.runs.values()], [now]);
+  return { states, handoffs, runs };
 }

@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { act } from '@testing-library/react';
 import { vi } from 'vitest';
 
 // jsdom swaps the URL class, so resolve sources from the package root (vitest's cwd).
@@ -49,4 +50,38 @@ export function cssWidth(el: Element): number {
   const attr = el.getAttribute('width');
   if (attr) return Number(attr);
   return parseFloat((el as HTMLElement).style.inlineSize);
+}
+
+/** A matchMedia for a window `width` px wide that can be resized. Call `restore` when done. */
+export function fakeWindow(width: number) {
+  const original = window.matchMedia;
+  let current = width;
+  const lists: { listeners: Set<() => void> }[] = [];
+  const matches = (query: string) => {
+    const min = /min-width:\s*(\d+(?:\.\d+)?)px/.exec(query);
+    const max = /max-width:\s*(\d+(?:\.\d+)?)px/.exec(query);
+    if (!min && !max) return false;
+    return (!min || current >= Number(min[1])) && (!max || current <= Number(max[1]));
+  };
+  window.matchMedia = ((query: string) => {
+    const listeners = new Set<() => void>();
+    lists.push({ listeners });
+    return {
+      get matches() {
+        return matches(query);
+      },
+      media: query,
+      addEventListener: (_: string, l: () => void) => listeners.add(l),
+      removeEventListener: (_: string, l: () => void) => listeners.delete(l),
+    } as unknown as MediaQueryList;
+  }) as typeof window.matchMedia;
+  return {
+    resize(next: number) {
+      current = next;
+      act(() => lists.forEach((l) => l.listeners.forEach((fn) => fn())));
+    },
+    restore() {
+      window.matchMedia = original;
+    },
+  };
 }

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { CommandPalette, type PaletteCommand } from '../src/palette/CommandPalette';
 import { SHORTCUTS, threadShortcut } from '../src/keymap/keymap';
+import en from '../src/i18n/en.json';
 
 function makeCommands(run = vi.fn()): PaletteCommand[] {
   return [
@@ -98,7 +99,7 @@ describe('command palette: dialog and combobox roles', () => {
     await openPalette();
     const listbox = screen.getByRole('listbox');
     const actions = within(listbox).getByRole('group', { name: 'Actions' });
-    const threads = within(listbox).getByRole('group', { name: 'Conversations' });
+    const threads = within(listbox).getByRole('group', { name: en.threadsNav });
     expect(within(actions).getAllByRole('option')).toHaveLength(2);
     expect(within(threads).getAllByRole('option')).toHaveLength(2);
   });

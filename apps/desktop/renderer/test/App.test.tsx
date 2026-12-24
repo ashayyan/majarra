@@ -10,9 +10,8 @@ import en from '../src/i18n/en.json';
 describe('App shell', () => {
   it('renders the shell landmarks', () => {
     render(<App />);
-    expect(screen.getByRole('banner')).toBeInTheDocument();
     expect(screen.getByRole('main')).toBeInTheDocument();
-    const nav = screen.getByRole('navigation', { name: en.galaxyNav });
+    const nav = screen.getByRole('navigation', { name: en.sideNav });
     expect(within(nav).getByRole('region', { name: en.botsNav })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: en.wordmark })).toBeInTheDocument();
   });
@@ -30,7 +29,7 @@ describe('App shell', () => {
     const threads = SAMPLE_THREADS.slice(0, 1).map((thread) => ({ ...thread, title: 'أوقف الحملة' }));
     const bots = SAMPLE_BOTS.slice(0, 1).map((bot) => ({ ...bot, name: 'الباحث' }));
     render(<App bridge={createMockBridge({ threads, bots })} />);
-    const nav = screen.getByRole('navigation', { name: en.galaxyNav });
+    const nav = screen.getByRole('navigation', { name: en.sideNav });
     expect(await within(nav).findByRole('button', { name: /أوقف الحملة/ })).toBeInTheDocument();
     expect((await within(nav).findAllByRole('button', { name: /الباحث/ })).length).toBeGreaterThan(0);
     await user.keyboard('{Control>}k{/Control}');
@@ -45,17 +44,10 @@ describe('App shell', () => {
     expect(within(main).getByRole('button', { name: en.addFirstBot })).toBeInTheDocument();
   });
 
-  it("shows today's cost in the header as one quiet chip, in the interface font", () => {
-    render(<App />);
-    const kpi = within(screen.getByRole('banner')).getByRole('group', { name: en.kpiToday });
-    expect(within(kpi).getByText('$0.00')).toHaveClass('kpi-cost');
-    expect(kpi.querySelector('.figure')).toBeNull();
-  });
-
-  it('shows the thread list in the galaxy rail, read through the bridge', async () => {
+  it('shows the recent chats in the sidebar, read through the bridge', async () => {
     render(<App bridge={createMockBridge({ threads: SAMPLE_THREADS })} />);
     const region = screen.getByRole('region', { name: en.threadsNav });
-    expect(region.closest('nav.rail')).not.toBeNull();
+    expect(screen.getByRole('navigation', { name: en.sideNav })).toContainElement(region);
     const list = await within(region).findByRole('list', { name: en.threadsNav });
     expect(within(list).getAllByRole('listitem')).toHaveLength(SAMPLE_THREADS.length);
   });

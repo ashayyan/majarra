@@ -1,22 +1,12 @@
-import {
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type KeyboardEvent,
-  type ReactNode,
-} from 'react';
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useT, type MessageKey } from '../i18n';
 import { fillTemplate } from '../galaxy/model';
 import { formatCost, formatLatency } from '../chat/replyMeta';
 import { markEstimate, planUnitsText } from '../usage/format';
 import type { ActivityView, StepStatus, StepView } from '../chat/activity';
 import type { EngineErrorCode } from '../chat/chatState';
-import type { ShellLayout } from '../shell/useShellLayout';
 import { LineIcon } from '../icons/LineIcon';
 import { PlanetDot } from '../planets/PlanetDot';
-import { WorkMark } from '../states/WorkMark';
 import { StepNode } from './StepNode';
 import type { Speaker } from '../rooms/RoomSky';
 
@@ -70,27 +60,6 @@ export function createRunPanelStore(): RunPanelStore {
       return () => listeners.delete(onChange);
     },
   };
-}
-
-// ---------- Layout mode ----------
-
-/** ≥ 1280: a side panel. 1024–1279: a side panel that folds to a strip. < 1024: a drawer. */
-export type RunPanelMode = 'side' | 'collapsible' | 'drawer';
-
-const ROOMY = '(min-width: 1280px)';
-const roomyList = () => (typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(ROOMY) : null);
-const subscribeRoomy = (onChange: () => void) => {
-  const l = roomyList();
-  l?.addEventListener?.('change', onChange);
-  return () => l?.removeEventListener?.('change', onChange);
-};
-// No matchMedia (old test DOMs): assume the desktop window, like useShellLayout.
-const readRoomy = () => roomyList()?.matches ?? true;
-
-function useRunPanelMode(layout: ShellLayout): RunPanelMode {
-  const roomy = useSyncExternalStore(subscribeRoomy, readRoomy, () => true);
-  if (layout !== 'wide') return 'drawer';
-  return roomy ? 'side' : 'collapsible';
 }
 
 // ---------- Words ----------
@@ -162,7 +131,7 @@ export function formatClock(ms: number): string {
  * The run clock. While the run is live it ticks once a second by writing its own text, not by
  * rendering: the panel's render count stays tied to steps.
  */
-function Elapsed({ view }: { view: ActivityView }) {
+export function Elapsed({ view }: { view: Pick<ActivityView, 'live' | 'startedAt' | 'elapsedMs'> }) {
   const ref = useRef<HTMLSpanElement>(null);
   const { live, startedAt, elapsedMs } = view;
   useLayoutEffect(() => {
@@ -309,74 +278,6 @@ function RunStateBadge({ view }: { view: ActivityView }) {
   );
 }
 
-interface BodyProps {
-  snap: RunPanelSnapshot;
-  /** title: heading and state. state: the state only (the drawer has its own title). none: the folding panel's own row shows it. */
-  head: 'title' | 'state' | 'none';
-  /** Announce step changes (the panel is on screen). */
-  speak: boolean;
-  onStop: (threadId: string | null) => void;
-  /** P4-F1: the quiet way to the logbook, under the steps (every past step lives there). */
-  onOpenLogbook?: (() => void) | undefined;
-}
-
-function PanelBody({ snap, head, speak, onStop, onOpenLogbook }: BodyProps) {
-  const t = useT();
-  const { view, threadId, hasHistory } = snap;
-  // The run a stop was asked for: its button says so until the run ends.
-  const [stopFor, setStopFor] = useState<string | null>(null);
-  const stopping = view !== null && view.live && stopFor === view.key;
-
-  return (
-    <>
-      {(head === 'title' || (head === 'state' && view)) && (
-        <div className="run-head">
-          {head === 'title' && <h2 className="run-title">{t('runPanelTitle')}</h2>}
-          {view && <RunStateBadge view={view} />}
-        </div>
-      )}
-      {view ? (
-        <>
-          <Usage view={view} t={t} />
-          {view.turn && view.live && <Turns turn={view.turn} speakers={snap.speakers ?? []} />}
-          {view.live && threadId !== null && (
-            <button
-              type="button"
-              className="btn btn-stop run-stop"
-              aria-disabled={stopping}
-              onClick={() => {
-                if (stopping) return;
-                setStopFor(view.key);
-                onStop(threadId);
-              }}
-            >
-              <span className="stop-glyph" aria-hidden="true" />
-              {stopping ? t('runPanelStopping') : t('runPanelStop')}
-            </button>
-          )}
-          <ol className="run-steps" aria-label={t('runPanelSteps')}>
-            {view.steps.map((step, i) => (
-              <Step key={step.id} step={step} active={i === view.activeIndex} t={t} />
-            ))}
-          </ol>
-        </>
-      ) : (
-        <div className="run-empty">
-          <LineIcon name="plan" size={24} className="run-empty-mark" />
-          <p className="run-empty-text">{t(hasHistory ? 'runPanelEmptyHistory' : 'runPanelEmpty')}</p>
-        </div>
-      )}
-      {onOpenLogbook && <LogbookLink onOpen={onOpenLogbook} />}
-      {/* Only once there is a run: an empty thread has nothing to announce (and Stop all shows no result). */}
-      {speak && view && (
-        <p role="status" aria-live="polite" className="sr-only">
-          {announcement(view, t)}
-        </p>
-      )}
-    </>
-  );
-}
-
 /** P4-F1: the run panel shows one run; the logbook keeps every step of every run. */
 function LogbookLink({ onOpen }: { onOpen: () => void }) {
   const t = useT();
@@ -417,191 +318,65 @@ function Turns({ turn, speakers }: { turn: NonNullable<ActivityView['turn']>; sp
   );
 }
 
-// ---------- Modes ----------
+// ---------- The section ----------
 
 interface RunPanelProps {
   store: RunPanelStore;
-  layout: ShellLayout;
   /** "Stop this run": cancel the run of this thread (run.cancel). */
   onStop: (threadId: string | null) => void;
-  /** P4-F1: open the logbook. Without it (no app bridge) the panel has no logbook link. */
+  /** P4-F1: open the logbook. Without it (no app bridge) there is no logbook link. */
   onOpenLogbook?: () => void;
 }
 
-export function RunPanel({ store, layout, onStop, onOpenLogbook }: RunPanelProps) {
+/** What the open chat's run did and is doing, for the work panel's Plan tab. */
+export function RunPanel({ store, onStop, onOpenLogbook }: RunPanelProps) {
+  const t = useT();
   const snap = useSyncExternalStore(store.subscribe, store.get, store.get);
-  const mode = useRunPanelMode(layout);
-  if (mode === 'drawer') return <RunDrawer snap={snap} onStop={onStop} onOpenLogbook={onOpenLogbook} />;
-  // With no run yet there is nothing to show but a hint, so even a roomy window keeps the strip and
-  // gives the chat (and its empty state) the width. The full panel opens with the first run.
-  if (mode === 'collapsible' || snap.view === null) return <FoldingPanel snap={snap} onStop={onStop} onOpenLogbook={onOpenLogbook} />;
-  return (
-    <SidePanel mode="side">
-      <PanelBody snap={snap} head="title" speak onStop={onStop} onOpenLogbook={onOpenLogbook} />
-    </SidePanel>
-  );
-}
+  // The run a stop was asked for: its button says so until the run ends.
+  const [stopFor, setStopFor] = useState<string | null>(null);
+  const { view, threadId, hasHistory } = snap;
+  if (!view) {
+    return (
+      <section className="run-panel" aria-label={t('runPanelLabel')}>
+        <p className="run-empty">{t(hasHistory ? 'runPanelEmptyHistory' : 'runPanelEmpty')}</p>
+        {onOpenLogbook && <LogbookLink onOpen={onOpenLogbook} />}
+      </section>
+    );
+  }
+  const stopping = view.live && stopFor === view.key;
 
-interface ModeProps {
-  snap: RunPanelSnapshot;
-  onStop: (threadId: string | null) => void;
-  onOpenLogbook?: (() => void) | undefined;
-}
-
-function SidePanel({ mode, open, children }: { mode: RunPanelMode; open?: boolean; children: ReactNode }) {
-  const t = useT();
   return (
-    <aside className="run-panel" data-mode={mode} data-open={open === undefined ? undefined : String(open)} aria-label={t('runPanelLabel')}>
-      {children}
-    </aside>
-  );
-}
-
-/** 1024–1279: the panel folds to a strip with Suhail on it; a disclosure button opens it. */
-function FoldingPanel({ snap, onStop, onOpenLogbook }: ModeProps) {
-  const t = useT();
-  const bodyId = useId();
-  const [open, setOpen] = useState(false);
-  const live = snap.view?.live ?? false;
-  return (
-    <SidePanel mode="collapsible" open={open}>
-      <div className="run-head run-fold">
+    <section className="run-panel" aria-label={t('runPanelLabel')}>
+      <div className="run-head">
+        <h3 className="run-title">{t('runPanelTitle')}</h3>
+        <RunStateBadge view={view} />
+      </div>
+      <Usage view={view} t={t} />
+      {view.turn && view.live && <Turns turn={view.turn} speakers={snap.speakers ?? []} />}
+      {view.live && threadId !== null && (
         <button
           type="button"
-          className="btn run-fold-toggle"
-          aria-expanded={open}
-          aria-controls={bodyId}
-          onClick={() => setOpen((o) => !o)}
+          className="btn btn-stop run-stop"
+          aria-disabled={stopping}
+          onClick={() => {
+            if (stopping) return;
+            setStopFor(view.key);
+            onStop(threadId);
+          }}
         >
-          {live ? <WorkMark state="working" /> : <LineIcon name="plan" />}
-          <span className="run-fold-label">{t('runPanelToggle')}</span>
+          <span className="stop-glyph" aria-hidden="true" />
+          {stopping ? t('runPanelStopping') : t('runPanelStop')}
         </button>
-        {open && snap.view && <RunStateBadge view={snap.view} />}
-      </div>
-      {/* Folded: the run in miniature, one mark per step. The button carries the words. */}
-      {!open && snap.view && (
-        <div className="run-fold-mini" aria-hidden="true">
-          {snap.view.steps.map((step) => (
-            <StepNode key={step.id} step={step} />
-          ))}
-        </div>
       )}
-      <div id={bodyId} className="run-fold-body" hidden={!open}>
-        {open && <PanelBody snap={snap} head="none" speak onStop={onStop} onOpenLogbook={onOpenLogbook} />}
-      </div>
-    </SidePanel>
-  );
-}
-
-const FOCUSABLE = 'button:not([disabled]), [href], input, textarea, select, [tabindex]:not([tabindex="-1"])';
-
-/** < 1024: a strip says where the run is; its button opens the whole panel as a modal drawer. */
-function RunDrawer({ snap, onStop, onOpenLogbook }: ModeProps) {
-  const t = useT();
-  // The run the drawer was opened for: another run or thread closes it.
-  const [openFor, setOpenFor] = useState<string | null>(null);
-  const opener = useRef<HTMLButtonElement>(null);
-  const closer = useRef<HTMLButtonElement>(null);
-  const dialog = useRef<HTMLDivElement>(null);
-  const view = snap.view;
-
-  const shown = view !== null && openFor === view.key;
-  useLayoutEffect(() => {
-    if (shown) closer.current?.focus();
-  }, [shown]);
-
-  if (!view) return null;
-
-  const close = () => {
-    setOpenFor(null);
-    opener.current?.focus();
-  };
-
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === 'Escape') {
-      // Handled here: the app keymap must not take Esc as "cancel the run".
-      e.preventDefault();
-      e.stopPropagation();
-      close();
-      return;
-    }
-    if (e.key !== 'Tab' || !dialog.current) return;
-    const items = [...dialog.current.querySelectorAll<HTMLElement>(FOCUSABLE)];
-    const first = items[0];
-    const last = items.at(-1);
-    if (!first || !last) return;
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first.focus();
-    }
-  };
-
-  const active = view.live ? view.steps[view.activeIndex] : view.steps.at(-1);
-  return (
-    <>
-      <div className="run-strip" data-state={view.live ? 'live' : 'ended'}>
-        <span className="run-strip-node">
-          {active && <StepNode step={active} active={view.live} />}
-        </span>
-        <p className="run-strip-text">
-          <span className="run-strip-step">{active ? stepTitle(active, t) : ''}</span>
-          {active && active.kind !== 'end' && (
-            <span className="run-step-status" data-status={active.status}>
-              <span className="run-step-mark" aria-hidden="true" />
-              {t(STATUS_COPY[active.status])}
-            </span>
-          )}
-        </p>
-        <button
-          ref={opener}
-          type="button"
-          className="btn run-strip-open"
-          aria-haspopup="dialog"
-          aria-expanded={shown}
-          onClick={() => setOpenFor(view.key)}
-        >
-          {t('runPanelShow')}
-        </button>
-      </div>
-      {shown && (
-        <>
-          <div className="run-drawer-backdrop" aria-hidden="true" onClick={close} />
-          <div
-            ref={dialog}
-            role="dialog"
-            aria-modal="true"
-            aria-label={t('runPanelLabel')}
-            className="run-drawer"
-            onKeyDown={onKeyDown}
-          >
-            <div className="run-drawer-head">
-              <h2 className="run-title">{t('runPanelTitle')}</h2>
-              <button ref={closer} type="button" className="btn run-drawer-close" onClick={close}>
-                {t('runPanelClose')}
-              </button>
-            </div>
-            <SidePanel mode="drawer">
-              <PanelBody
-                snap={snap}
-                head="state"
-                speak
-                onStop={onStop}
-                // The drawer closes first: the logbook takes the whole column.
-                onOpenLogbook={
-                  onOpenLogbook &&
-                  (() => {
-                    setOpenFor(null);
-                    onOpenLogbook();
-                  })
-                }
-              />
-            </SidePanel>
-          </div>
-        </>
-      )}
-    </>
+      <ol className="run-steps" aria-label={t('runPanelSteps')}>
+        {view.steps.map((step, i) => (
+          <Step key={step.id} step={step} active={i === view.activeIndex} t={t} />
+        ))}
+      </ol>
+      {onOpenLogbook && <LogbookLink onOpen={onOpenLogbook} />}
+      <p role="status" aria-live="polite" className="sr-only">
+        {announcement(view, t)}
+      </p>
+    </section>
   );
 }

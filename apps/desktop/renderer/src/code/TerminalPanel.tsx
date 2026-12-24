@@ -77,15 +77,6 @@ const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(mi
 
 type Status = { kind: 'opening' } | { kind: 'open' } | { kind: 'ended'; exitCode: number | null } | { kind: 'problem'; problem: TerminalProblem };
 
-export function TerminalButton({ open, onToggle }: { open: boolean; onToggle: () => void }) {
-  const t = useT();
-  return (
-    <button type="button" className="btn" aria-expanded={open} onClick={onToggle}>
-      {t('terminalOpen')}
-    </button>
-  );
-}
-
 interface TerminalPanelProps {
   bridge: MajarraBridge;
   threadId: string;
@@ -142,7 +133,10 @@ export function TerminalPanel({ bridge, threadId, onClose, screen = xtermScreen 
       view.fit();
       void pump(tid);
     })();
-    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => view.fit()) : null;
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
+            // Out of sight it has no size: keep the last one, so the shell's lines are not cut.
+            if (host.clientWidth > 0 && host.clientHeight > 0) view.fit();
+          }) : null;
     observer?.observe(host);
     return () => {
       alive = false;

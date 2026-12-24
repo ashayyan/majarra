@@ -5,7 +5,7 @@ import {
   COSTED_REPLY,
   COSTED_TURN_USD,
   mention,
-  rail,
+  pressInRow,
   useWideLayout,
   readRuns,
   replies,
@@ -38,9 +38,7 @@ test.afterEach(async () => {
 
 /** Open a new chat in the starter room; the composer has the cursor. */
 async function openStarterRoom(page: Page): Promise<void> {
-  await rail(page, 'roomsNav')
-    .getByRole('button', { name: say('roomChatIn', { name: STARTER.room }), exact: true })
-    .click();
+  await pressInRow(page, 'roomsNav', STARTER.room, say('roomChatIn', { name: STARTER.room }));
   await expect(chat(page).getByRole('combobox', { name: say('chatPromptLabel') })).toBeFocused();
 }
 
@@ -125,7 +123,7 @@ test('AC9 / Phase 2 exit: the 3-bot team answers one task with a visible per-bot
   await expect(costChips).toHaveText([cost, cost, cost]);
 
   // On the usage screen: today's run table names each member and what its run cost.
-  await page.getByRole('button', { name: say('usageOpen'), exact: true }).click();
+  await page.getByRole('navigation').getByTitle(say('usageOpen'), { exact: true }).click();
   const table = chat(page).locator('table.usage-table--runs');
   await expect(table).toBeVisible();
   const rows = table.locator('tbody tr');

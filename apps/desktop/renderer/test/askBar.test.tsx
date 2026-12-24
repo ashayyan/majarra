@@ -657,7 +657,7 @@ describe('the draft in Majarra’s window', () => {
     render(
       <App bridge={bridge} />,
     );
-    await screen.findByRole('navigation', { name: 'Galaxy' });
+    await screen.findByRole('navigation', { name: en.sideNav });
     const started = (await mock.invoke('askBar.ask', { text: 'What is the total?' })) as { data: { threadId: string } };
     await act(async () => {
       await mock.invoke('askBar.open', { threadId: started.data.threadId });
@@ -670,7 +670,7 @@ describe('the draft in Majarra’s window', () => {
     render(
       <App bridge={bridge} />,
     );
-    await screen.findByRole('navigation', { name: 'Galaxy' });
+    await screen.findByRole('navigation', { name: en.sideNav });
     act(() => mock.emitAskBarDraft({ text: 'Summarise my unread mail' }));
     const box = await screen.findByRole('textbox', { name: /message/i });
     await waitFor(() => expect(box).toHaveValue('Summarise my unread mail'));

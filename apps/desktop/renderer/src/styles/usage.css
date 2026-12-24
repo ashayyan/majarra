@@ -2,14 +2,6 @@
 
 /* ---------- Opening it: the header Today tile ---------- */
 
-.shell[data-view='usage'] .run-slot {
-  display: none;
-}
-
-.content[data-view='usage'] > :not(.usage) {
-  display: none;
-}
-
 /* ---------- Screen ---------- */
 
 .usage {

@@ -101,7 +101,7 @@ test('home: a list of planets with their states; arrows in reading order; a plan
   const list = sky(page);
   await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveText('Your sky');
   // The approval left waiting before the app opened shows as a gold ring, said in words.
-  await expect(list.getByRole('button', { name: 'Computer operator, Waiting for you' })).toBeVisible();
+  await expect(list.getByRole('button', { name: 'Computer operator, Needs you' })).toBeVisible();
   await expect(page.getByRole('main').getByText('Computer operator is waiting for your approval.')).toBeVisible();
 
   // Live: a room member's run lights its planet, the next member's run flies a comet.
@@ -144,7 +144,7 @@ test('the palette goes home; a bot with a chat offers to continue it; Escape clo
   await stubPreload(page);
   await page.goto('/');
   await sky(page).waitFor();
-  await page.getByRole('navigation').getByRole('button', { name: /Clean the build folder/ }).click();
+  await page.getByRole('navigation').getByRole('list', { name: 'Recent' }).getByRole('button', { name: /Clean the build folder/ }).click();
   await expect(sky(page, 'Your sky: you, your bots and your rooms')).toHaveCount(0);
   await page.keyboard.press('Control+KeyK');
   await page.locator('.palette-input').fill('galaxy');
@@ -154,7 +154,7 @@ test('the palette goes home; a bot with a chat offers to continue it; Escape clo
   await page.keyboard.press('End');
   await expect(list.getByRole('button', { name: 'Starter team, room with General and Researcher' })).toBeFocused();
   await page.keyboard.press('ArrowLeft');
-  const operator = list.getByRole('button', { name: 'Computer operator, Waiting for you' });
+  const operator = list.getByRole('button', { name: 'Computer operator, Needs you' });
   await expect(operator).toBeFocused();
   await page.keyboard.press('Enter');
   const menu = page.getByRole('menu');
@@ -198,7 +198,7 @@ test('360 px: the sky fits the column, no sideways scroll, every planet reachabl
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   const box = await page.locator('.galaxy-sky').boundingBox();
   expect(box && box.x >= 0 && box.x + box.width <= 360).toBe(true);
-  for (const name of ['General, Idle', 'Researcher, Idle', 'Computer operator, Waiting for you']) {
+  for (const name of ['General, Idle', 'Researcher, Idle', 'Computer operator, Needs you']) {
     const b = await list.getByRole('button', { name }).boundingBox();
     expect(b && box && b.x >= box.x && b.x + b.width <= box.x + box.width, name).toBe(true);
   }

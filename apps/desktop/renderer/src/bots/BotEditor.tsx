@@ -322,7 +322,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
   const finish = (done: BotEditorDone) => {
     // A deleted bot's row leaves the rail with it.
     const gone = done.kind === 'deleted' || done.kind === 'gone';
-    close(gone && opener.current?.closest('.orbit-bot') !== null);
+    close(gone && opener.current?.closest('.side-item') !== null);
     onDone(done);
   };
 

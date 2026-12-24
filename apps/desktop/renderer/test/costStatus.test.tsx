@@ -4,7 +4,6 @@ import { readUsageToday } from '../src/bridge';
 import { replyChips } from '../src/chat/replyMeta';
 import type { TodayUsage } from '../src/galaxy/model';
 import { createMockBridge, SAMPLE_THREADS } from '../src/mockBridge';
-import { TodayKpi } from '../src/shell/TodayKpi';
 import { readUsageDay, readUsageRun, type UsageRun } from '../src/usage/api';
 import { enginePlanUnitsLines, planUnitsText } from '../src/usage/format';
 import { sampleUsage } from '../src/usage/sampleUsage';
@@ -89,16 +88,6 @@ describe('cost status on screen', () => {
     expect(planUnitsText([{ unit: 'premium_request', amount: 3 }, { unit: 'acu', amount: 1.5 }])).toBe('Premium requests 3 · ACUs 1.5');
     expect(planUnitsText([{ unit: 'credit', amount: 1250 }])).toBe('Credits 1,250');
     expect(enginePlanUnitsLines([{ engine: 'copilot', unit: 'premium_request', amount: 0.333 }])).toEqual(['Premium requests (copilot) 0.33']);
-  });
-
-  it('the header marks a total with estimates in it', () => {
-    const today: TodayUsage = { tokens: 10, costUsd: 0.5, capUsd: null, costEstimated: true };
-    const { container } = render(
-      <TodayKpi today={today} />,
-    );
-    const cost = container.querySelector('[data-cost-estimated]');
-    expect(cost?.textContent).toBe('≈$0.50');
-    expect(screen.getByText('Part of this total is an estimate.')).toBeTruthy();
   });
 
   it('the usage screen shows each run as reported, estimated or not reported, with its plan units', async () => {

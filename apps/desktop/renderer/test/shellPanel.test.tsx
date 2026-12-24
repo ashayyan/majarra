@@ -1,0 +1,140 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { App } from '../src/App';
+import { createMockBridge, SAMPLE_THREADS } from '../src/mockBridge';
+import type { JobView } from '../src/bridge';
+import { fakeWindow } from './helpers';
+import en from '../src/i18n/en.json';
+
+// The whole shell with a real chat in it: what opens the work panel, and what it must not lose.
+let win: ReturnType<typeof fakeWindow> | null = null;
+afterEach(() => {
+  win?.restore();
+  win = null;
+});
+
+const thread = SAMPLE_THREADS[0] as (typeof SAMPLE_THREADS)[number];
+const job = (over: Partial<JobView> = {}): JobView => ({
+  id: 'job-1',
+  threadId: thread.id,
+  goal: 'Put the studio site online',
+  status: 'running',
+  budgetUsd: null,
+  block: null,
+  items: [
+    { position: 0, title: 'Design the pages', evidence: { kind: 'file', path: 'a.html' }, status: 'done', attempts: 1, lastFailure: null, proof: 'a.html', needs: [], pays: false },
+    { position: 1, title: 'Build the site', evidence: { kind: 'file', path: 'b.html' }, status: 'open', attempts: 0, lastFailure: null, proof: null, needs: [], pays: false },
+  ],
+  spentUsd: 0,
+  spentEstimated: false,
+  usage: { inputTokens: 0, outputTokens: 0, workMs: 0, runs: 0 },
+  helpers: [],
+  createdAt: '2026-12-24T09:00:00.000Z',
+  updatedAt: '2026-12-24T09:00:00.000Z',
+  ...over,
+});
+
+async function openChat(opts: Parameters<typeof createMockBridge>[0] = {}) {
+  const bridge = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual', ...opts });
+  const user = userEvent.setup();
+  render(<App bridge={bridge} />);
+  const list = await screen.findByRole('list', { name: en.threadsNav });
+  await user.click(within(list).getByRole('button', { name: new RegExp(thread.title) }));
+  await screen.findByRole('heading', { level: 2, name: thread.title });
+  return { bridge, user };
+}
+const panel = () => screen.getByRole('complementary', { name: en.workPanel, hidden: true });
+const isOpen = () => panel().getAttribute('data-open') === 'true';
+
+describe('work panel in a chat', () => {
+  it('has no switch at Home; a saved chat has one, closed, with its plan and the way to the logbook', async () => {
+    const { user } = await openChat();
+    expect(isOpen()).toBe(false);
+    await user.click(screen.getByRole('button', { name: en.workPanel }));
+    expect(isOpen()).toBe(true);
+    expect(within(panel()).getAllByRole('tab').map((tab) => tab.textContent)).toEqual([en.workTabPlan]);
+    expect(within(panel()).getByRole('button', { name: en.runPanelLogbook })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: new RegExp(`^${en.chatNew}(?! with| in)`) }));
+    expect(screen.queryByRole('button', { name: en.workPanel })).toBeNull();
+    expect(isOpen()).toBe(false);
+  });
+
+  it('a plan opens it by itself, once: closed, it stays closed while the plan goes on', async () => {
+    const { bridge, user } = await openChat();
+    act(() => bridge.emitJobUpdated(job()));
+    await waitFor(() => expect(isOpen()).toBe(true));
+    expect(within(panel()).getByRole('tab', { name: en.workTabPlan })).toHaveAttribute('aria-selected', 'true');
+    expect(within(panel()).getByText('Build the site')).toBeInTheDocument();
+    await user.click(within(panel()).getByRole('button', { name: en.workPanelClose }));
+    act(() => bridge.emitJobUpdated(job({ updatedAt: '2026-12-24T09:05:00.000Z' })));
+    expect(isOpen()).toBe(false);
+    // Its switch in the title bar still brings it back.
+    const toggle = screen.getByRole('button', { name: en.workPanel });
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await user.click(toggle);
+    expect(isOpen()).toBe(true);
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('a question of the plan brings it back, since the work waits for you', async () => {
+    const { bridge, user } = await openChat();
+    act(() => bridge.emitJobUpdated(job()));
+    await waitFor(() => expect(isOpen()).toBe(true));
+    await user.click(within(panel()).getByRole('button', { name: en.workPanelClose }));
+    const asks = job({ status: 'blocked', block: { kind: 'decision', question: 'Which domain?' }, updatedAt: '2026-12-24T09:06:00.000Z' });
+    act(() => bridge.emitJobUpdated(asks));
+    await waitFor(() => expect(isOpen()).toBe(true));
+  });
+
+  it('under 760 px it never covers the chat by itself; its switch says there is something', async () => {
+    win = fakeWindow(390);
+    const bridge = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' });
+    const user = userEvent.setup();
+    render(<App bridge={bridge} />);
+    await user.click(screen.getByRole('button', { name: en.railMenu }));
+    const list = await screen.findByRole('list', { name: en.threadsNav });
+    await user.click(within(list).getByRole('button', { name: new RegExp(thread.title) }));
+    act(() => bridge.emitJobUpdated(job()));
+    const toggle = await screen.findByRole('button', { name: en.workPanel });
+    expect(isOpen()).toBe(false);
+    await user.click(toggle);
+    expect(isOpen()).toBe(true);
+  });
+
+  it('goes under Settings with the chat and comes back with it', async () => {
+    const { bridge, user } = await openChat();
+    act(() => bridge.emitJobUpdated(job()));
+    await waitFor(() => expect(isOpen()).toBe(true));
+    await user.click(screen.getByRole('button', { name: en.settingsTitle }));
+    expect(isOpen()).toBe(false);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(isOpen()).toBe(true));
+  });
+});
+
+describe('the title bar', () => {
+  it('says whose chat it is and how it goes, inside the main surface', async () => {
+    const { bridge } = await openChat();
+    const main = screen.getByRole('main');
+    const bar = main.querySelector<HTMLElement>('.title-bar');
+    expect(bar).not.toBeNull();
+    expect(within(bar as HTMLElement).getByRole('heading', { level: 2, name: thread.title })).toBeInTheDocument();
+    expect(within(bar as HTMLElement).getByText(en.botStateIdle)).toBeInTheDocument();
+    expect(bridge).toBeDefined();
+  });
+
+  it('is empty at home but for what runs', async () => {
+    render(<App bridge={createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' })} />);
+    const bar = screen.getByRole('main').querySelector<HTMLElement>('.title-bar');
+    expect(within(bar as HTMLElement).queryByRole('heading')).toBeNull();
+    expect(within(bar as HTMLElement).queryAllByRole('button')).toEqual([]);
+  });
+
+  it('holds the bars for the PC, God mode and recording in one quiet strip under it', () => {
+    const { container } = render(<App bridge={createMockBridge({ reply: 'manual' })} />);
+    const strip = container.querySelector('.status-strip');
+    expect(strip?.previousElementSibling).toBe(container.querySelector('.title-bar'));
+    expect(strip).toBeEmptyDOMElement();
+  });
+});

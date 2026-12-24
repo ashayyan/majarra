@@ -20,9 +20,8 @@ describe('P2-F2 room styles', () => {
     expect(css).toMatch(/prefers-reduced-motion:\s*reduce[^]*\.room-hero-sky\s*{\s*animation:\s*none/);
   });
 
-  it('shows the focus on every member and every room', () => {
+  it('shows the focus on every member', () => {
     expectFocusRing(css, '.member-choice:has(input:focus-visible)');
-    expectFocusRing(sheet('shell.css'), '.room-pick:focus-visible');
   });
 
   it('fills the picked members and the active @option', () => {

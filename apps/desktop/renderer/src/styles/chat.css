@@ -21,6 +21,11 @@
   margin-inline-start: auto;
 }
 
+.chat-menu[data-placement='above'] > .chat-menu-items {
+  inset-block: auto calc(100% + var(--s-1));
+  inset-inline: 0;
+}
+
 .chat-menu-items {
   position: absolute;
   inset-block-start: calc(100% + var(--s-1));
@@ -68,10 +73,6 @@
   font-weight: 600;
 }
 
-.chat-title {
-  min-inline-size: 0;
-  overflow-wrap: anywhere;
-}
 
 .chat-log {
   list-style: none;
@@ -568,7 +569,7 @@
   color: var(--sun);
 }
 
-.shell--wide .chat-empty {
+.chat-layer .chat-empty {
   flex: 1 1 auto;
   /* It may shrink and scroll on its own, so the composer never leaves the window (connect card
      shown at 1280x800). `safe` keeps the top reachable when the content is taller than the box. */
@@ -578,13 +579,13 @@
 }
 
 /* Its parts keep their size; the box scrolls instead of squashing them. */
-.shell--wide .chat-empty > * {
+.chat-layer .chat-empty > * {
   flex-shrink: 0;
 }
 
 /* The words come first: the sky slims down, then goes, when the box cannot also hold the headline and the
    starters (connect card shown, short windows). The box's height comes from the flex layout. */
-.shell--wide .chat-empty {
+.chat-layer .chat-empty {
   container: chat-empty / size;
 }
 
@@ -1022,8 +1023,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s-2) var(--s-4);
-  flex-basis: 100%;
-  padding-block: var(--s-1) var(--s-2);
+  flex: none;
+  padding-block: var(--s-1) var(--s-3);
   border-block-end: 1px solid var(--line);
 }
 
@@ -1044,7 +1045,11 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s-1) var(--s-2);
-  flex-basis: 100%;
+}
+
+.chat-room-owner .chat-pick-select {
+  inline-size: auto;
+  max-inline-size: 100%;
 }
 
 .chat-room-owner-log {

@@ -5,6 +5,7 @@ import { App } from '../src/App';
 import { createMockBridge, SAMPLE_BOTS, SAMPLE_ROOMS, type MockBridgeOptions } from '../src/mockBridge';
 import type { BridgeChannel, MajarraBridge } from '../src/bridge';
 import { roleLine } from '../src/onboarding/roleLine';
+import en from '../src/i18n/en.json';
 
 // P5-F2: first-run onboarding in the shell, against the typed mock bridge (main's strict rules).
 
@@ -36,7 +37,7 @@ describe('P5-F2 onboarding: shown once, resumable, skippable', () => {
 
   it('is not shown once done, nor when main has no answer', async () => {
     await renderApp({ onboarding: { done: true, step: 'message' } });
-    await screen.findByRole('navigation', { name: 'Galaxy' });
+    await screen.findByRole('navigation', { name: en.sideNav });
     expect(screen.queryByRole('dialog')).toBeNull();
     await renderApp({ fail: { 'settings.getOnboarding': 'NOT_IMPLEMENTED' } });
     await new Promise((r) => setTimeout(r, 20));
@@ -157,7 +158,7 @@ describe('P5-F2 onboarding: the steps', () => {
 
   it('opens again from the palette with Show the welcome again, at step 1', async () => {
     const { user, mock } = await renderApp({ onboarding: { done: true, step: 'message' } });
-    await screen.findByRole('navigation', { name: 'Galaxy' });
+    await screen.findByRole('navigation', { name: en.sideNav });
     fireEvent.keyDown(document.body, { key: 'k', code: 'KeyK', ctrlKey: true });
     await user.keyboard('welcome');
     await user.keyboard('{Enter}');

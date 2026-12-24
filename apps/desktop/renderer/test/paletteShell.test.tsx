@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { App } from '../src/App';
 import { createMockBridge, SAMPLE_THREADS } from '../src/mockBridge';
-import { one } from './helpers';
 import en from '../src/i18n/en.json';
 
 // Rail order: newest first (thread.list sorts by updatedAt).
@@ -31,20 +30,20 @@ async function renderShell(props: Parameters<typeof Shell>[0] = {}) {
   if (props.bridge !== false) {
     await screen.findByRole('button', { name: new RegExp(RAIL[0]) });
     // P2-F2: the rail's bots come from bot.list; the palette offers them once they are there.
-    await within(screen.getByRole('navigation')).findByRole('button', { name: /^General/ });
+    await within(screen.getByRole('navigation')).findByRole('button', { name: /^General, .*: edit$/ });
   }
   return user;
 }
 
-const chatTitle = () => screen.getByRole('main').querySelector('.chat-title');
+/** The chat's name in the title bar, or Home's own heading. */
+const chatTitle = () => screen.getByRole('main').querySelector('.chat-title, .chat-home-title');
 const ctrlK = () =>
   fireEvent.keyDown(document.activeElement ?? document.body, { key: 'k', code: 'KeyK', ctrlKey: true });
 
-describe('UX-5 header button', () => {
+describe('UX-5 search button', () => {
   it('is enabled, opens the palette, names its shortcut, and gets focus back on close', async () => {
     const user = await renderShell();
-    // The chat header also reads as a banner in jsdom: take the app header by its class.
-    const button = within(one<HTMLElement>(document, 'header.topbar')).getByRole('button', { name: /Commands/ });
+    const button = screen.getByRole('button', { name: en.railSearch });
     expect(button).not.toHaveAttribute('aria-disabled');
     expect(button).toHaveAttribute('aria-keyshortcuts', 'Control+K');
     expect(button).toHaveAttribute('aria-haspopup', 'dialog');
@@ -115,7 +114,7 @@ describe('UX-5 keymap wired into the shell', () => {
   it('Esc outside the thread, or closing the palette, does not cancel', async () => {
     const onCancelRun = vi.fn();
     const user = await renderShell({ onCancelRun });
-    screen.getByRole('button', { name: 'Stop all bots' }).focus();
+    screen.getByRole('button', { name: en.settingsTitle }).focus();
     await user.keyboard('{Escape}');
     screen.getByRole('textbox', { name: 'Your message' }).focus();
     ctrlK();
@@ -167,9 +166,9 @@ describe('UX-5 palette commands in the shell', () => {
     expect(actions.map((o) => o.querySelector('.palette-label')?.textContent)).toEqual([
       'Keyboard shortcuts',
       'Show the welcome again',
-      'Stop all bots',
+      en.stopAll,
     ]);
-    const threads = within(screen.getByRole('group', { name: 'Conversations' })).getAllByRole('option');
+    const threads = within(screen.getByRole('group', { name: en.threadsNav })).getAllByRole('option');
     expect(threads.map((o) => o.querySelector('bdi')?.textContent)).toEqual(RAIL);
     expect(threads.map((o) => o.getAttribute('aria-keyshortcuts'))).toEqual(['Control+1', 'Control+2', 'Control+3']);
   });
@@ -182,7 +181,7 @@ describe('UX-5 palette commands in the shell', () => {
 
   it('gives focus back to where it was', async () => {
     const user = await renderShell();
-    const button = screen.getByRole('button', { name: /Commands/ });
+    const button = screen.getByRole('button', { name: en.railSearch });
     await user.click(button);
     await user.keyboard('{Escape}');
     expect(button).toHaveFocus();
@@ -207,7 +206,7 @@ describe('UX-5 palette commands in the shell', () => {
     ctrlK();
     expect(within(screen.getByRole('listbox')).getAllByRole('option').map((o) => o.querySelector('.palette-label')?.textContent)).toEqual([
       'Keyboard shortcuts',
-      'Stop all bots',
+      en.stopAll,
     ]);
     fireEvent.keyDown(within(screen.getByRole('dialog')).getByRole('combobox'), { key: 'Escape', code: 'Escape' });
     fireEvent.keyDown(document.body, { key: 'n', code: 'KeyN', ctrlKey: true });

@@ -293,7 +293,7 @@ describe('P4-F1 logbook in the shell', () => {
       const bridge = logBridge();
       const user = userEvent.setup();
       render(<App bridge={bridge} />);
-      await within(screen.getByRole('navigation')).findByRole('button', { name: /^General/ });
+      await within(screen.getByRole('navigation')).findByRole('button', { name: /^General, .*: edit$/ });
       fireEvent.keyDown(document.body, { key: 'k', code: 'KeyK', ctrlKey: true });
       await user.type(within(screen.getByRole('dialog')).getByRole('combobox'), query);
       const first = within(screen.getByRole('listbox')).getAllByRole('option')[0];

@@ -14,8 +14,7 @@
   min-inline-size: 0;
 }
 
-.bb-whose,
-.bb-hidden-note {
+.bb-whose {
   margin: 0;
   font: 400 var(--t-small)/18px var(--font);
   color: var(--mute);
@@ -110,14 +109,4 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s-2);
-}
-
-.bb-hidden {
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
-}
-
-.bb-hidden .bb-hidden-note {
-  flex: 1;
 }

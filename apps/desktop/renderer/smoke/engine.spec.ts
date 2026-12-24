@@ -65,9 +65,8 @@ for (const width of [1280, 360]) {
       } else {
         await expect(card(page)).toBeVisible();
         // The card's start edge is its left edge, lined up with the chat below it.
-        // (UX-1: main has its own inline padding now, so compare with its other child.)
         const box = await card(page).boundingBox();
-        const chat = await page.locator('main > .chat').boundingBox();
+        const chat = await page.locator('.chat-layer > .chat').boundingBox();
         expect(box && chat && Math.abs(box.x - chat.x) < 2).toBe(true);
         // Dec 17 tidy-up: not signed in is a slim banner, so a waiting card below stays in view.
         if (state === 'signed_out') expect(box && box.height <= (width >= 1024 ? 80 : 128), `banner ${box?.height}px tall`).toBe(true);

@@ -1,27 +1,20 @@
-/* P2-F2 bot editor: naming a planet in your sky. The sheet, head, foot and confirm question are the memory panel's (memory.css); this adds the planet being named, the picker, the fields and the rail's bot buttons. Logical sides only. */
+/* P2-F2 bot editor: naming a planet in your sky. The sheet, head, foot and confirm question are the memory panel's (memory.css); this adds the planet being named, the picker, the fields and the hidden bots' entrance. Logical sides only. */
 
 /* ---------- Rail: count, New bot, each bot's row and its speech bubble ---------- */
 
 /* Reduced motion (OS or in-app) keeps them still. */
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-motion='still']) .rail-hidden-row {
+  :root:not([data-motion='still']) .side-hidden-row {
     animation: motion-rise var(--dur-enter) var(--ease-out) both;
   }
 
-  :root:not([data-motion='still']) .rail-hidden-row:nth-child(2) {
+  :root:not([data-motion='still']) .side-hidden-row:nth-child(2) {
     animation-delay: var(--stagger);
   }
 
-  :root:not([data-motion='still']) .rail-hidden-row:nth-child(n + 3) {
+  :root:not([data-motion='still']) .side-hidden-row:nth-child(n + 3) {
     animation-delay: calc(2 * var(--stagger));
   }
-}
-
-.shell--compact .galaxy-empty-add,
-.shell--narrow .galaxy-empty-add {
-  min-block-size: 32px;
-  padding-inline: var(--s-2);
-  font-size: var(--t-small);
 }
 
 /* ---------- The sheet ---------- */

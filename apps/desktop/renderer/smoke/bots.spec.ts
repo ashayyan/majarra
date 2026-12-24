@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expectNoAxeViolations } from './axe';
+import { openSide } from './side';
 
 // P2-F2: the bot editor against the real renderer build, with the preload stubbed at the
 // window.majarra boundary (as memory.spec.ts does). The stub keeps main's bot rules (P2-B1): at
@@ -137,7 +138,7 @@ test('keyboard only: create, name taken, edit, delete', async ({ page }) => {
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Enter');
   await expect(dialog).toHaveCount(0);
-  await expect(region.getByRole('button', { name: /^Translator, / })).toBeVisible();
+  await expect(region.getByRole('button', { name: 'Translator, Idle: edit' })).toBeVisible();
   await expect(region.getByRole('status')).toHaveText("Created Translator. It's a planet in your sky now.");
   await expect(region.getByText('4 of 8')).toBeVisible();
   expect((await stub(page)).bots.at(-1)).toMatchObject({ name: 'Translator', avatar: 'ember' });
@@ -165,11 +166,11 @@ test('keyboard only: create, name taken, edit, delete', async ({ page }) => {
   await edit.getByRole('textbox', { name: 'Name' }).focus();
   await page.keyboard.press('Enter');
   await expect(edit).toHaveCount(0);
-  await expect(region.getByRole('button', { name: /^Live translator, / })).toBeVisible();
+  await expect(region.getByRole('button', { name: 'Live translator, Idle: edit' })).toBeVisible();
   expect((await stub(page)).bots.at(-1)).toMatchObject({ name: 'Live translator', approvalLevel: 'just_do_it' });
 
   // Delete: from its row, the question first, "Keep it" focused.
-  const row = region.getByRole('button', { name: /^Live translator, / });
+  const row = region.getByRole('button', { name: 'Live translator, Idle: edit' });
   await row.focus();
   await page.keyboard.press('Enter');
   const del = page.getByRole('dialog', { name: 'Edit Live translator' });
@@ -182,7 +183,7 @@ test('keyboard only: create, name taken, edit, delete', async ({ page }) => {
   await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
   await expect(del).toHaveCount(0);
-  await expect(region.getByRole('button', { name: /^Live translator, / })).toHaveCount(0);
+  await expect(region.getByRole('button', { name: 'Live translator, Idle: edit' })).toHaveCount(0);
   await expect(region.getByRole('status')).toHaveText('Live translator is gone from your sky.');
   await expect(region.getByRole('button', { name: 'New bot' })).toBeFocused();
 });
@@ -192,6 +193,8 @@ test('New chat with a bot creates its thread with the bot id', async ({ page }) 
   await page.goto('/');
   await expect(botsRegion(page, 'Bots').getByText('3 of 8')).toBeVisible();
   const region = botsRegion(page, 'Bots');
+  // A row's own buttons take the pointer once it is over the row.
+  await region.getByRole('listitem').filter({ hasText: 'General' }).hover();
   await region.getByRole('button', { name: 'New chat with General' }).click();
   const main = page.getByRole('main');
   await expect(main.getByRole('heading', { level: 2 })).toHaveText('New chat with General');
@@ -241,6 +244,7 @@ test('360px: the sheet takes the window, no sideways scroll, Tab stays inside it
   await stubPreload(page);
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto('/');
+  await openSide(page);
   await botsRegion(page, 'Bots').getByRole('button', { name: 'New bot' }).click();
   const dialog = page.getByRole('dialog', { name: 'Name a new planet' });
   // The sheet slides in, so its box is measured by layout; then it rests against the edge.

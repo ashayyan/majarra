@@ -47,7 +47,7 @@ describe('P2-F1 galaxy home', () => {
       MEMORY,
       'General, Idle',
       'Researcher, Working',
-      'Computer operator, Waiting for you',
+      `Computer operator, ${translate('botStateWaiting')}`,
       'Starter team, room with Researcher and Computer operator',
     ]);
     expect(screen.getByRole('button', { name: 'Researcher, Working' })).toHaveAttribute('aria-haspopup', 'menu');
@@ -255,9 +255,9 @@ describe('P2-F1 galaxy home in the shell', () => {
         event: { type: 'approval_request', approvalId: 'a', toolCallId: 'c', tool: 'Bash', summary: 'ls', risk: 'low', runId: 'run-1', seq: 1 },
       });
     });
-    expect(within(main).getByRole('button', { name: `${bot.name}, Waiting for you` })).toBeInTheDocument();
+    expect(within(main).getByRole('button', { name: `${bot.name}, ${translate('botStateWaiting')}` })).toBeInTheDocument();
     // The rail reads the same live state.
-    expect(within(screen.getByRole('navigation')).getByText('Waiting for you')).toBeInTheDocument();
+    expect(within(screen.getByRole('navigation')).getAllByText(translate('botStateWaiting')).length).toBeGreaterThan(0);
   });
 
   it('the palette’s Galaxy goes home from a thread and puts focus in the sky', async () => {

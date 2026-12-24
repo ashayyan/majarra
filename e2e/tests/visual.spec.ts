@@ -52,7 +52,7 @@ async function settle(width: number): Promise<void> {
   // Dec 17 tidy-up: the new chat's mode and model (with their cost line) wait in the composer's
   // "+" menu, so the composer row is "+", the mic and Send.
   await expect(page.getByTestId('run-cost')).toHaveCount(0);
-  // The window opens under wherever the runner's real pointer is, which can hover a rail row.
+  // The window opens under wherever the runner's real pointer is, which can hover a sidebar row.
   // Park the pointer on the title bar's top edge, where nothing reacts to it.
   await page.mouse.move(Math.round(width / 2), 1);
   expect(await page.evaluate(() => window.innerWidth)).toBe(width);

@@ -10,7 +10,7 @@ import { formatMs, percentile } from './speed-budget.js';
 export interface PerfBudget {
   /** Process start of main to the shell's first paint in the renderer, cold, fresh profile. */
   readonly coldStartMs: number;
-  /** Click on a chat in the rail to its newest message painted, p95; one chat has 1,000 messages. */
+  /** Click on a chat in the sidebar to its newest message painted, p95; one chat has 1,000 messages. */
   readonly threadSwitchP95Ms: number;
   /** Frame-to-frame time while three chats stream at once, p95 and worst. */
   readonly streamFrameP95Ms: number;

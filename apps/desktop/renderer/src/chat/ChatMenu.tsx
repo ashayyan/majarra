@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { useT } from '../i18n';
 
 export interface ChatMenuItem {
@@ -6,16 +6,28 @@ export interface ChatMenuItem {
   label: string;
   /** Set for an item that shows or hides a panel: whether that panel is shown now. */
   open?: boolean | undefined;
+  icon?: ReactNode;
+  /** The page it opens is on show. */
+  current?: boolean;
   run: () => void;
+}
+
+interface ChatMenuProps {
+  items: readonly ChatMenuItem[];
+  /** What the button shows; the header's menu says More. */
+  label?: ReactNode;
+  /** The button's accessible name and tooltip when it shows a sign, as the composer's "+". */
+  name?: string;
+  /** The button's look; the menu itself opens from `placement`. */
+  className?: string;
+  placement?: 'below' | 'above';
 }
 
 /**
  * The open chat's one header menu: starting a job, the git copy and a new chat, instead of a row of
  * ghost buttons. Menu button pattern: arrows, Home and End move, Escape closes back to the button.
  */
-/** `label`: the button's words; the header's menu says More. */
-/** `name`: the button's accessible name and tooltip when its words are a sign, as the composer's "+". */
-export function ChatMenu({ items, label, name }: { items: readonly ChatMenuItem[]; label?: string; name?: string }) {
+export function ChatMenu({ items, label, name, className = 'btn', placement = 'below' }: ChatMenuProps) {
   const t = useT();
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -69,12 +81,12 @@ export function ChatMenu({ items, label, name }: { items: readonly ChatMenuItem[
   };
 
   return (
-    <div ref={rootRef} className="chat-menu">
+    <div ref={rootRef} className="chat-menu" data-placement={placement}>
       <button
         ref={buttonRef}
         id={`${id}-button`}
         type="button"
-        className="btn"
+        className={className}
         aria-haspopup="menu"
         aria-label={name}
         title={name}
@@ -98,13 +110,17 @@ export function ChatMenu({ items, label, name }: { items: readonly ChatMenuItem[
               type="button"
               role={item.open === undefined ? 'menuitem' : 'menuitemcheckbox'}
               aria-checked={item.open}
+              aria-current={item.current ? 'page' : undefined}
               tabIndex={-1}
               className="chat-menu-item"
               onClick={() => {
+                // Back to the menu's button first, so a dialog the item opens returns the focus there.
+                buttonRef.current?.focus();
                 setOpen(false);
                 item.run();
               }}
             >
+              {item.icon}
               {item.label}
             </button>
           ))}

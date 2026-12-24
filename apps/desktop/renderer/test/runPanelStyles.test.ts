@@ -14,7 +14,7 @@ describe('UX-4 run panel styles', () => {
     expect(css).toMatch(/prefers-reduced-motion:\s*reduce[^]*animation:\s*none/);
   });
 
-  it('shows the focus on everything in the panel, the strip and the drawer', () => {
-    for (const place of ['.run-panel', '.run-strip', '.run-drawer']) expectFocusRing(css, `${place} *:focus-visible`);
+  it('shows the focus on everything in the panel', () => {
+    expectFocusRing(css, '.run-panel *:focus-visible');
   });
 });

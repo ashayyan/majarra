@@ -16,7 +16,7 @@ async function renderShell(opts: { mock?: MockBridgeOptions } = {}) {
   render(
     <App bridge={bridge} />,
   );
-  const rail = screen.getByRole('navigation', { name: 'Galaxy' });
+  const rail = screen.getByRole('navigation', { name: en.sideNav });
   const calls = (channel: BridgeChannel) => invoke.mock.calls.filter(([c]) => c === channel).map(([, p]) => p);
   return { user, rail, calls };
 }
@@ -29,7 +29,7 @@ describe('rooms in the rail', () => {
     const { rail, user } = await renderShell();
     const region = await roomsRegion(rail);
     const row = await within(region).findByRole('button', { name: `${STARTER.name}, room: edit` });
-    expect(row.querySelector('.room-mark')).not.toBeNull();
+    expect(region.querySelector('.room-mark')).not.toBeNull();
     await user.click(row);
     expect(screen.getByRole('dialog', { name: `Edit ${STARTER.name}` })).toBeInTheDocument();
     expect(row).toHaveAttribute('aria-expanded', 'true');

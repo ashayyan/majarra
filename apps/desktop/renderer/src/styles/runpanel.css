@@ -1,56 +1,10 @@
-/* Logical properties only. Modes come from RunPanel: side (>= 1280), collapsible (1024-1279) and drawer (< 1024). */
-
-/* ---------- Where it sits ---------- */
-
-.shell--wide .run-slot {
-  display: flex;
-  padding-block: 0 8px;
-  padding-inline-end: 8px;
-}
-
-.shell--compact .run-slot {
-  padding-block-start: 0;
-  padding-inline: 0 8px;
-  padding-block-end: 8px;
-}
-
-.shell--narrow .run-slot {
-  padding-block-start: var(--s-2);
-  padding-inline: var(--s-4);
-}
-
-/* ---------- The panel ---------- */
+/* What the open chat's run did and is doing, in the work panel's Plan tab. Logical properties only. */
 
 .run-panel {
   display: flex;
   flex-direction: column;
   gap: var(--s-4);
   min-inline-size: 0;
-  overflow-y: auto;
-  padding: var(--s-3) var(--s-4);
-}
-
-.run-panel[data-mode='side'] {
-  inline-size: 320px;
-}
-
-.run-panel[data-mode='collapsible'][data-open='true'] {
-  inline-size: 280px;
-}
-
-.run-panel[data-mode='collapsible'][data-open='false'] {
-  inline-size: 72px;
-  padding: var(--s-2);
-  align-items: center;
-}
-
-/* In the drawer the panel is the drawer's body, not a card on a card. */
-.run-panel[data-mode='drawer'] {
-  background: none;
-  border: 0;
-  box-shadow: none;
-  padding: 0;
-  overflow: visible;
 }
 
 .run-head {
@@ -371,182 +325,12 @@
   color: var(--ink-2);
 }
 
-/* ---------- No run yet ---------- */
-
-.run-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--s-4);
-  padding-block: var(--s-6) var(--s-4);
-  text-align: center;
-}
-
-.run-empty-text {
-  margin: 0;
-  max-inline-size: 26ch;
-  text-wrap: pretty;
-  font-size: var(--t-ui);
-  line-height: 1.7;
-  color: var(--ink-2);
-}
-
-/* ---------- 1024-1279: folds to a strip ---------- */
-
-.run-panel[data-open='false'] .run-fold {
-  justify-content: center;
-}
-
-.run-fold-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-2);
-  font-size: var(--t-ui);
-  padding-inline: var(--s-2) var(--s-3);
-}
-
-.run-fold-toggle:hover,
-.run-strip-open:hover,
-.run-drawer-close:hover {
-  background: var(--hover);
-}
-
-/* Folded: the mark alone on the strip; the name stays for screen readers. */
-.run-panel[data-open='false'] .run-fold-toggle {
-  inline-size: 48px;
-  block-size: 48px;
-  justify-content: center;
-  padding: 0;
-}
-
-.run-panel[data-open='false'] .run-fold-label {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.run-fold-mini {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--s-2);
-  padding-block: var(--s-1);
-}
-
-.run-fold-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-4);
-}
-
-.run-fold-body[hidden] {
-  display: none;
-}
-
-/* ---------- < 1024: a strip and a drawer ---------- */
-
-.run-strip {
-  display: flex;
-  align-items: center;
-  gap: var(--s-3);
-  padding-block: var(--s-1);
-  padding-inline: var(--s-3) var(--s-1);
-  background: transparent;
-  min-inline-size: 0;
-  border-radius: var(--r-card);
-}
-
-.run-strip-node {
-  flex: none;
-  display: grid;
-  place-items: center;
-  inline-size: 32px;
-  block-size: 32px;
-}
-
-.run-strip-text {
-  flex: 1 1 auto;
-  min-inline-size: 0;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  font-size: var(--t-small);
-  line-height: 1.4;
-}
-
-.run-strip-step {
-  max-inline-size: 100%;
-  font: 560 var(--t-ui)/20px var(--font);
-  color: var(--ink);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.run-strip-open {
-  flex: none;
-  font-size: var(--t-ui);
-  padding-inline: var(--s-3);
-}
-
-.run-drawer-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 30;
-  background: var(--veil);
-}
-
-.run-drawer {
-  position: fixed;
-  inset-block: 0;
-  inset-inline-end: 0;
-  z-index: 31;
-  inline-size: min(360px, 100%);
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-4);
-  overflow-y: auto;
-  padding: var(--s-4);
-  background: var(--bg);
-  border-inline-start: 1px solid var(--line);
-  overscroll-behavior: contain;
-  animation: run-drawer-in 160ms var(--ease-out) both;
-  border-radius: var(--r-row);
-}
-
-@keyframes run-drawer-in {
-  from {
-    transform: translateX(100%);
-  }
-  to {
-    transform: none;
-  }
-}
-
-.run-drawer-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-3);
-}
-
-.run-drawer-close {
-  font-size: var(--t-ui);
-}
-
-.run-panel *:focus-visible,
-.run-strip *:focus-visible,
-.run-drawer *:focus-visible {
+.run-panel *:focus-visible {
   outline: var(--focus-width) solid var(--ink);
   outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .run-drawer,
   .run-state-mark,
   .run-step-mark {
     animation: none;
@@ -562,6 +346,7 @@
 /* ---------- Kept with this screen ---------- */
 
 .run-logbook {
+  margin-inline-start: calc(var(--s-2) * -1);
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
@@ -631,4 +416,17 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.run-empty {
+  margin: 0;
+  max-inline-size: 44ch;
+  text-wrap: pretty;
+  font: 400 var(--t-ui)/20px var(--font);
+  color: var(--ink-2);
+}
+
+/* Under a job's plan the tab is not empty, so the words would only repeat it. */
+.run-panel:not(:first-child) > .run-empty {
+  display: none;
 }

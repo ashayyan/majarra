@@ -1,13 +1,5 @@
 /* Logbook (P4-F1): the audit log as a caravan's logbook. Logical properties only. */
 
-.shell[data-view='logbook'] .run-slot {
-  display: none;
-}
-
-.content[data-view='logbook'] > :not(.logbook) {
-  display: none;
-}
-
 /* ---------- Screen ---------- */
 
 .logbook {

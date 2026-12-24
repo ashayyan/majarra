@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { listThreads, onThreadUpdated, type MajarraBridge, type ThreadSummary } from './bridge';
 import { useT } from './i18n';
+import { shortWhen } from './shell/shortWhen';
+import { useMinute } from './shell/useMinute';
 import { Skeleton } from './states/Skeleton';
 
 type State =
@@ -57,14 +59,15 @@ export function railOrder(threads: readonly ThreadSummary[]): ThreadSummary[] {
 
 function ThreadRow({ thread, helper = false }: { thread: ThreadSummary; helper?: boolean }) {
   const t = useT();
+  const now = useMinute();
   return (
     <>
       <span className="thread-title" data-testid="thread-title">
         {helper && <span className="thread-helper muted small">{t('threadHelper')}: </span>}
         <bdi>{thread.title}</bdi>
       </span>
-      <time className="thread-time muted small" dateTime={thread.updatedAt}>
-        {formatWhen(thread.updatedAt)}
+      <time className="thread-time muted small" dateTime={thread.updatedAt} title={formatWhen(thread.updatedAt)}>
+        {shortWhen(thread.updatedAt, now)}
       </time>
     </>
   );
@@ -154,7 +157,7 @@ export function ThreadList({ bridge, onSelect, selectedId = null, reloadKey = 0,
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
   return (
-    <section className="card threads" aria-labelledby={headingId} aria-busy={state.kind === 'loading'}>
+    <section className="threads" aria-labelledby={headingId} aria-busy={state.kind === 'loading'}>
       <h2 id={headingId} className="section-title">
         {t('threadsNav')}
       </h2>

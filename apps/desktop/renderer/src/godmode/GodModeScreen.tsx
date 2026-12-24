@@ -5,6 +5,7 @@
  * stays off until the phrase is typed. Esc or Keep it off leaves with nothing changed.
  */
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { createPortal } from 'react-dom';
 import type { BridgeRequests, GodModeCurrency, GodModeWindow, MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
@@ -85,7 +86,7 @@ export function GodModeScreen({ bridge, threadId, botId, onClose, onEnabled }: G
     });
   };
 
-  return (
+  return createPortal(
     <div className="god-screen" role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} onKeyDown={onKey}>
       <div className="god-screen-body">
         <h1 id={`${id}-title`} ref={headingRef} tabIndex={-1} className="god-title">
@@ -198,6 +199,7 @@ export function GodModeScreen({ bridge, threadId, botId, onClose, onEnabled }: G
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

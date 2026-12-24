@@ -35,16 +35,38 @@ export const COSTED_REPLY = 'The task is done, and this is its cost.';
 const DB_FILE_NAME = 'majarra.db';
 
 /**
- * The rail's per-bot and per-room "New chat" buttons exist only in the wide layout (>= 1024 px,
- * UX.md §2). A Windows runner's 1024 x 768 screen gives a window just under that, so specs that
- * use the rail set the size themselves, as the visual spec does.
+ * From 1100 px the sidebar and the work panel both have a place beside the chat. A Windows runner's
+ * 1024 x 768 screen gives a window under that, so specs that use the sidebar set the size
+ * themselves, as the visual spec does.
  */
 export async function useWideLayout(page: Page): Promise<void> {
   await page.setViewportSize({ width: 1280, height: 800 });
 }
 
-export const rail = (page: Page, region: 'roomsNav' | 'botsNav'): Locator =>
+/** A section of the sidebar. */
+export const side = (page: Page, region: 'roomsNav' | 'botsNav'): Locator =>
   page.getByRole('navigation').getByRole('region', { name: say(region) });
+
+/** Press one of the buttons at the end of a bot's or a room's row, which show once the pointer is over it. */
+export async function pressInRow(page: Page, region: 'roomsNav' | 'botsNav', name: string, button: string): Promise<void> {
+  const row = side(page, region).getByRole('listitem').filter({ hasText: name });
+  await row.hover();
+  await row.getByRole('button', { name: button, exact: true }).click();
+}
+
+/** The shell is up and main has answered with the chats. */
+export async function shellReady(page: Page): Promise<void> {
+  await expect(page.locator('section.threads')).toHaveAttribute('aria-busy', 'false');
+}
+
+/** Press a place at the sidebar's foot, as perf.spec does (the sidebar may be a drawer at the e2e size). */
+export async function openPlace(page: Page, name: string): Promise<void> {
+  await expect(page.locator('.side-foot button').filter({ hasText: name })).toHaveCount(1);
+  await page.evaluate((name) => {
+    [...document.querySelectorAll<HTMLButtonElement>('.side-foot button')].find((b) => b.textContent?.trim() === name)?.click();
+  }, name);
+  await expect(page.getByRole('heading', { level: 2, name })).toBeVisible();
+}
 
 export const chat = (page: Page): Locator => page.getByRole('main');
 export const runLine = (page: Page): Locator => chat(page).locator('.run-line-text');

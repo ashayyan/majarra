@@ -1,4 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expectNoAxeViolations } from './axe';
+import { side } from './side';
 
 // P5-F4: routines against the real renderer build, the preload stubbed at the window.majarra
 // boundary (as rooms.spec.ts does). routine.parseSchedule knows a small grammar here (main reads
@@ -123,7 +125,11 @@ async function stubPreload(page: Page): Promise<void> {
 
 type Stub = { routines: Record<string, unknown>[]; calls: { channel: string; payload: Record<string, unknown> }[] };
 const stub = (page: Page) => page.evaluate(() => (window as unknown as { routineStub: Stub }).routineStub);
-const routinesRegion = (page: Page, name: string) => page.getByRole('navigation').getByRole('region', { name });
+/** The routines screen, opened from the sidebar. */
+async function routinesScreen(page: Page) {
+  await side(page).getByRole('button', { name: 'Routines', exact: true }).click();
+  return page.getByRole('main').getByRole('region', { name: 'Routines' });
+}
 
 async function palette(page: Page, query: string) {
   await page.keyboard.press('Control+KeyK');
@@ -144,14 +150,15 @@ test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
 });
 
-test('keyboard only: create a routine from one sentence; it shows in the rail', async ({ page }) => {
-  // The rail says "in 57 minutes" when the next 9:00 is under an hour away, so fix the clock at
+test('keyboard only: create a routine from one sentence; it shows on the routines screen', async ({ page }) => {
+  // The screen says "in 57 minutes" when the next 9:00 is under an hour away, so fix the clock at
   // 5:00 local: the next run is then shown by its time on every run of the test.
   await page.clock.setFixedTime(new Date('2026-06-01T05:00:00'));
   await stubPreload(page);
   await page.goto('/');
-  const region = routinesRegion(page, 'Routines');
+  const region = await routinesScreen(page);
   await expect(region.getByText('No routines yet.', { exact: false })).toBeVisible();
+  await expectNoAxeViolations(page, 'routines');
   // New routine from the palette, by keyboard.
   await palette(page, 'New routine');
   const dialog = page.getByRole('dialog', { name: 'Set a new comet going' });
@@ -200,8 +207,7 @@ test('keyboard only: create a routine from one sentence; it shows in the rail', 
 test('a sentence echoes, Advanced sets the thread mode; a fired notice explains', async ({ page }) => {
   await stubPreload(page);
   await page.goto('/');
-  await routinesRegion(page, 'Routines').getByRole('button', { name: 'New routine' }).waitFor();
-  const region = routinesRegion(page, 'Routines');
+  const region = await routinesScreen(page);
   await region.getByRole('button', { name: 'New routine' }).click();
   const dialog = page.getByRole('dialog', { name: 'Set a new comet going' });
   await page.keyboard.type('Server check');
@@ -243,7 +249,7 @@ test('360px, reduced motion: the editor takes the window, holds still, Tab stays
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto('/');
   // The app starts after the page's load event: wait for the shell, as the other tests here do.
-  await expect(page.getByRole('button', { name: 'Stop all bots' })).toBeVisible();
+  await page.locator('.title-bar [data-menu]').waitFor();
   await palette(page, 'New routine');
   const dialog = page.getByRole('dialog', { name: 'Set a new comet going' });
   await expect(dialog).toBeVisible();
