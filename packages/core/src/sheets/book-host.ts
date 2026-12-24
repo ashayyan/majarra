@@ -40,11 +40,11 @@ export class BookHost {
 
   constructor(private readonly newCalc: () => SheetCalc) {}
 
-  /** Opens the bytes of a file, or a new workbook without them, with a draft made again on top. */
+  /** Opens the bytes of a file, or a new workbook without them, with a draft made again on top. What the id held stays when they do not open. */
   open(id: string, ask: { readonly name: string; readonly bytes: Uint8Array | null; readonly draft: string | null }): HostOpened {
-    this.close(id);
     const opened = ask.bytes === null ? { ok: true as const, book: SheetBook.create(ask.name, this.newCalc) } : SheetBook.open(ask.bytes, ask.name, this.newCalc);
     if (!opened.ok) return opened;
+    this.close(id);
     this.#books.set(id, opened.book);
     const draftRefused = ask.draft !== null && !opened.book.restore(JSON.parse(ask.draft) as SheetDraft).ok;
     return { ok: true, now: now(opened.book), draftRefused };
