@@ -3,10 +3,19 @@ import type { DatabaseSync } from 'node:sqlite';
 import { ThreadNotFoundError } from '../store/threads.js';
 import { RUN_COST_SQL, runCostDetail } from '../ledger/bot-budget.js';
 import { ChatFamily } from '../team/family.js';
-import { APP_KEY, JOB_HELPERS_MAX, STEP_APPS_MAX, type JobHelperStatus, evidenceSchema, jobBlockSchema, type Evidence, type JobBlock, type JobPlan } from '@majarra/shared';
+import { APP_KEY, JOB_ITEMS_MAX, JOB_HELPERS_MAX, PARKED_KINDS, STEP_APPS_MAX, type JobHelperStatus, evidenceSchema, jobBlockSchema, type Evidence, type JobBlock, type JobPlan, type ParkedKind } from '@majarra/shared';
+import { STEP_SKIPPED } from './job-order.js';
 
 export type JobStatus = 'planning' | 'running' | 'blocked' | 'done' | 'failed' | 'cancelled';
 export type JobItemStatus = 'open' | 'done' | 'failed';
+
+/** God mode (2026-12-24): what a step waits for the person with. */
+export interface ParkedStep {
+  readonly kind: ParkedKind;
+  readonly text: string;
+  /** The parked step it waits with, by position: it opens again by itself once that one is settled. */
+  readonly with?: number;
+}
 
 export interface JobItem {
   readonly position: number;
@@ -28,6 +37,12 @@ export interface JobItem {
   readonly parent: number | null;
   /** Agents (2026-12-19): planned for the bot itself or for helpers; null when the plan did not say. */
   readonly by: 'self' | 'helpers' | null;
+  /** God mode (2026-12-24): the earlier steps it needs done first, by position; absent for none. */
+  readonly after?: readonly number[];
+  /** God mode (2026-12-24): it waits for the person while the others go on; absent otherwise. */
+  readonly parked?: ParkedStep;
+  /** The person's answer to this step, until its next turn has it. */
+  readonly answer?: string;
 }
 
 export interface Job {
@@ -41,6 +56,8 @@ export interface Job {
   readonly clarified: boolean;
   /** Agents (2026-12-19): Goal mode: a failing step keeps getting new tries instead of asking. */
   readonly persist: boolean;
+  /** How often one step is tried before the job asks: absent for the usual number, 0 for no limit. */
+  readonly tries?: number;
   readonly block: JobBlock | null;
   readonly answer: string | null;
   readonly items: readonly JobItem[];
@@ -111,6 +128,7 @@ interface JobRow {
   plan_attempts: number;
   clarified: number;
   persist: number;
+  tries: number | null;
   block_json: string | null;
   answer: string | null;
   created_at: string;
@@ -130,7 +148,13 @@ interface ItemRow {
   wait_since: string | null;
   parent: number | null;
   by_who: 'self' | 'helpers' | null;
+  after_json: string;
+  parked_json: string | null;
+  answer: string | null;
 }
+
+const PARKED_TEXT_MAX = 300;
+const ITEM_ANSWER_MAX = 2000;
 
 /** A stored needs list, kept only when every entry is still an app key. */
 const readNeeds = (text: string): string[] => {
@@ -146,6 +170,18 @@ const parseJson = (text: string): unknown => {
   } catch {
     return null;
   }
+};
+
+const readAfter = (text: string): number[] => {
+  const value = parseJson(text);
+  return Array.isArray(value) ? value.filter((v): v is number => Number.isInteger(v) && v >= 0 && v < JOB_ITEMS_MAX) : [];
+};
+
+const readParked = (text: string | null): ParkedStep | undefined => {
+  const value = text === null ? null : (parseJson(text) as Partial<ParkedStep> | null);
+  if (value === null || typeof value !== 'object' || typeof value.text !== 'string') return undefined;
+  const kind = PARKED_KINDS.find((k) => k === value.kind);
+  return kind === undefined ? undefined : { kind, text: value.text, ...(Number.isInteger(value.with) && { with: value.with as number }) };
 };
 
 /** Jobs and their checklists (migration 16). Every write stamps updated_at. */
@@ -166,16 +202,16 @@ export class JobStore {
     return this.#now().toISOString();
   }
 
-  create(input: { readonly threadId: string; readonly goal: string; readonly budgetUsd?: number | null; readonly persist?: boolean }): Job {
+  create(input: { readonly threadId: string; readonly goal: string; readonly budgetUsd?: number | null; readonly persist?: boolean; readonly tries?: number }): Job {
     const id = this.#newId();
     const at = this.#stamp();
     try {
       this.#db
         .prepare(
-          `INSERT INTO goal_job (id, thread_id, goal, status, budget_usd, persist, created_at, updated_at)
-           VALUES (?, ?, ?, 'planning', ?, ?, ?, ?)`,
+          `INSERT INTO goal_job (id, thread_id, goal, status, budget_usd, persist, tries, created_at, updated_at)
+           VALUES (?, ?, ?, 'planning', ?, ?, ?, ?, ?)`,
         )
-        .run(id, input.threadId, input.goal, input.budgetUsd ?? null, input.persist === true ? 1 : 0, at, at);
+        .run(id, input.threadId, input.goal, input.budgetUsd ?? null, input.persist === true ? 1 : 0, input.tries ?? null, at, at);
     } catch (error) {
       if (error instanceof Error && /UNIQUE constraint failed: goal_job\.thread_id/.test(error.message)) throw new JobBusyError();
       if (error instanceof Error && /FOREIGN KEY constraint failed/.test(error.message)) throw new ThreadNotFoundError();
@@ -227,7 +263,7 @@ export class JobStore {
     try {
       this.#db.prepare('DELETE FROM goal_item WHERE job_id = ?').run(id);
       const insert = this.#db.prepare(
-        `INSERT INTO goal_item (job_id, position, title, evidence_json, needs_json, pays, parent, by_who, status, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?)`,
+        `INSERT INTO goal_item (job_id, position, title, evidence_json, needs_json, pays, parent, by_who, after_json, status, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?)`,
       );
       plan.forEach((item, position) =>
         insert.run(
@@ -240,6 +276,7 @@ export class JobStore {
           item.pays === true ? 1 : 0,
           item.parent ?? null,
           item.by ?? null,
+          JSON.stringify([...new Set(item.after ?? [])]),
           at,
         ),
       );
@@ -316,6 +353,57 @@ export class JobStore {
     this.#db
       .prepare("UPDATE goal_item SET status = 'done', attempts = attempts + 1, last_failure = NULL, proof_json = ?, wait_since = NULL, updated_at = ? WHERE job_id = ? AND position = ?")
       .run(JSON.stringify({ detail: proof }), this.#stamp(), id, position);
+    this.#openWith(id, position);
+  }
+
+  /** The step waits for the person; the others go on. */
+  itemParked(id: string, position: number, parked: ParkedStep): void {
+    const json = JSON.stringify({ ...parked, text: parked.text.replace(/\p{Cc}+/gu, ' ').slice(0, PARKED_TEXT_MAX) });
+    this.#db
+      .prepare("UPDATE goal_item SET parked_json = ?, wait_since = NULL, answer = NULL, updated_at = ? WHERE job_id = ? AND position = ? AND status = 'open'")
+      .run(json, this.#stamp(), id, position);
+  }
+
+  /** The step goes on, with the person's words when they said something, and all its tries. */
+  itemOpened(id: string, position: number, answer: string | null): void {
+    this.#db
+      .prepare("UPDATE goal_item SET status = 'open', parked_json = NULL, attempts = 0, wait_since = NULL, answer = ?, updated_at = ? WHERE job_id = ? AND position = ?")
+      .run(answer === null ? null : answer.slice(0, ITEM_ANSWER_MAX), this.#stamp(), id, position);
+  }
+
+  /** The person left the step out: it is closed and not counted as done. */
+  itemSkipped(id: string, position: number): void {
+    this.#db
+      .prepare("UPDATE goal_item SET status = 'failed', last_failure = ?, parked_json = NULL, wait_since = NULL, answer = NULL, updated_at = ? WHERE job_id = ? AND position = ?")
+      .run(STEP_SKIPPED, this.#stamp(), id, position);
+    this.#openWith(id, position);
+  }
+
+  /** The answer was given to a turn on the step; it is not repeated on the next one. */
+  clearItemAnswer(id: string, position: number): void {
+    this.#db.prepare('UPDATE goal_item SET answer = NULL WHERE job_id = ? AND position = ?').run(id, position);
+  }
+
+  /** A turn worked on the step before this one. */
+  workedBefore(id: string, position: number): boolean {
+    return this.#db.prepare('SELECT 1 FROM goal_run WHERE job_id = ? AND position = ? LIMIT 1').get(id, position) !== undefined;
+  }
+
+  /** The job goes back to work from a block that needs no words of the person. */
+  unblock(id: string): void {
+    this.#db
+      .prepare(
+        `UPDATE goal_job SET status = CASE WHEN EXISTS (SELECT 1 FROM goal_item WHERE job_id = goal_job.id) THEN 'running' ELSE 'planning' END, block_json = NULL, updated_at = ?
+         WHERE id = ? AND status = 'blocked'`,
+      )
+      .run(this.#stamp(), id);
+  }
+
+  /** The steps that waited with a parked one go on once it is settled. */
+  #openWith(id: string, position: number): void {
+    this.#db
+      .prepare("UPDATE goal_item SET parked_json = NULL, attempts = 0, updated_at = ? WHERE job_id = ? AND status = 'open' AND json_extract(parked_json, '$.with') = ?")
+      .run(this.#stamp(), id, position);
   }
 
   /** One more failed attempt; returns the item's attempt count. */
@@ -374,7 +462,7 @@ export class JobStore {
     const items = (
       this.#db
         .prepare(
-          'SELECT position, title, evidence_json, status, attempts, last_failure, proof_json, needs_json, pays, wait_since, parent, by_who FROM goal_item WHERE job_id = ? ORDER BY position',
+          'SELECT position, title, evidence_json, status, attempts, last_failure, proof_json, needs_json, pays, wait_since, parent, by_who, after_json, parked_json, answer FROM goal_item WHERE job_id = ? ORDER BY position',
         )
         .all(row.id) as unknown as ItemRow[]
     ).flatMap((r): JobItem[] => {
@@ -382,6 +470,8 @@ export class JobStore {
       const evidence = stored === null ? ({ success: true, data: null } as const) : evidenceSchema.safeParse(stored);
       if (!evidence.success) return [];
       const proof = r.proof_json === null ? null : (parseJson(r.proof_json) as { detail?: unknown } | null);
+      const after = readAfter(r.after_json);
+      const parked = readParked(r.parked_json);
       return [
         {
           position: r.position,
@@ -396,6 +486,9 @@ export class JobStore {
           waitSince: r.wait_since,
           parent: r.parent,
           by: r.by_who,
+          ...(after.length > 0 && { after }),
+          ...(parked && { parked }),
+          ...(r.answer !== null && { answer: r.answer }),
         },
       ];
     });
@@ -436,6 +529,7 @@ export class JobStore {
       planAttempts: row.plan_attempts,
       clarified: row.clarified === 1,
       persist: row.persist === 1,
+      ...(row.tries !== null && { tries: row.tries }),
       block: block?.success ? block.data : null,
       answer: row.answer,
       items,

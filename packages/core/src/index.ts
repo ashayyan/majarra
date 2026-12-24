@@ -655,6 +655,7 @@ export {
 } from './foresight/brief.js';
 export { resolveWallTime, systemTimeZone, wallTimeOf, type WallTime } from './routines/zoned-time.js';
 export { EvidenceChecker, mailWhat, type EvidenceCheckerOptions, type EvidenceResult, type MailWatch, type NamedCheck, type QueueWatch } from './jobs/evidence.js';
+export { createEvidencePlaces, placeHere, placeOn, type EvidencePlace, type EvidencePlacesDeps } from './jobs/evidence-place.js';
 export { eventText, readEvent, SLACK_MAX_AGE_SECONDS, type EventReading, type IncomingEvent } from './routines/event-receiver.js';
 export { searchMailWatch, startQueueReceiver, WaitInbox, WAIT_ARRIVALS_MAX, WAIT_QUEUES_MAX, type MailSearchResult, type QueueReceiver } from './jobs/wait-inbox.js';
 export { fetchPublicPage, isPublicAddress, SiteCheckError, type SitePage } from './jobs/site-check.js';
@@ -876,7 +877,8 @@ export {
   type PipelineStepStatus,
   type StartedPipeline,
 } from './team/pipeline.js';
-export { ModelTeamError, ModelTeams, TEAM_RUNS_LISTED, spread, type ModelTeamErrorCode, type ModelTeamsOptions } from './team/model-teams.js';
+export { ModelTeamError, ModelTeams, TEAM_RUNS_LISTED, type ModelTeamErrorCode, type ModelTeamsOptions } from './team/model-teams.js';
+export { TeamFigures, spread, type RoleTaken, type TeamFiguresOptions } from './team/team-figures.js';
 export { ChatFamily, FAMILY_STEPS_MAX, type FamilyKind, type FamilyMember } from './team/family.js';
 export {
   TEAM_ENGINE_ID,

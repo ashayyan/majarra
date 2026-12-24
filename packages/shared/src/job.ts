@@ -98,8 +98,8 @@ export const evidenceSchema = z.discriminatedUnion('kind', [
    */
   z.strictObject({ kind: z.literal('queue'), queue: z.string().regex(CHECK_NAME), hours: waitHours }),
   /**
-   * P12-O1: a Word, PowerPoint or PDF file in the workspace that opens as one (its parts are all
-   * there), and shows `contains` when given.
+   * P12-O1: a Word, PowerPoint, PDF or Excel file in the workspace that opens as one (its parts are
+   * all there), and shows `contains` when given.
    */
   z.strictObject({
     kind: z.literal('document'),
@@ -107,7 +107,7 @@ export const evidenceSchema = z.discriminatedUnion('kind', [
       .string()
       .min(5)
       .max(500)
-      .refine((p) => /\.(docx|pptx|pdf)$/i.test(p), 'a .docx, .pptx or .pdf file'),
+      .refine((p) => /\.(docx|pptx|pdf|xlsx|xlsm)$/i.test(p), 'a .docx, .pptx, .pdf, .xlsx or .xlsm file'),
     contains: z.string().trim().min(1).max(SITE_CONTAINS_MAX).optional(),
   }),
 ]);
