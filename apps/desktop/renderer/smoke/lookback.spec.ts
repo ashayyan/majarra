@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { sampleTrophyState } from '../src/trophies/sample';
 import { expectNoAxeViolations } from './axe';
 
-// Trophies, documents and meetings against the real renderer build, with the preload stubbed at the
+// Trophies, a document of the library and meetings against the real renderer build, with the preload stubbed at the
 // window.majarra boundary (as palette.spec.ts does). Each opens from the command palette.
 
 const at = '2026-12-20T09:00:00.000Z';
@@ -45,7 +45,8 @@ async function stubPreload(page: Page): Promise<void> {
     },
     'trophies.get': sampleTrophyState(BOTS.map((b) => b.id)),
     'trophies.seen': { seen: true },
-    'documents.list': { documents: [DOCUMENT] },
+    'library.list': { items: [{ id: DOCUMENT.id, kind: 'document', title: DOCUMENT.title, name: DOCUMENT.name, source: 'file', botId: id(1), threadId: null, bytes: 42_000, at, kept: false, missing: false, words: true }], more: false },
+    'folder.roots': { roots: [] },
     'documents.get': { document: DOCUMENT, words: WORDS },
     'meetings.series': { series: [{ series: SERIES.series, meetings: 1, lastHeld: '2026-12-08' }] },
     'meetings.get': SERIES,
@@ -89,7 +90,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('the chat is out of the way while one of them is open', async ({ page }) => {
-  for (const name of ['Trophies and season', 'Review documents', 'Meetings']) {
+  for (const name of ['Trophies and season', 'Library', 'Meetings']) {
     await open(page, name);
     await expect(page.getByRole('textbox', { name: 'Your message' })).toBeHidden();
   }
@@ -123,7 +124,7 @@ test('a new moon is said in the notices, over no control', async ({ page }) => {
 });
 
 test('a long document by keyboard: Keep stays in view, and no part it covers holds the focus', async ({ page }) => {
-  await open(page, 'Review documents');
+  await open(page, 'Library');
   await tabTo(page, /^Quarterly report/);
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 2, name: DOCUMENT.name })).toBeFocused();
@@ -139,7 +140,8 @@ test('a long document by keyboard: Keep stays in view, and no part it covers hol
     expect(hidden).toBe(false);
   }
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('heading', { level: 2, name: 'Documents' })).toBeFocused();
+  // Back on the row it was opened from.
+  await expect(page.getByRole('button', { name: /^Quarterly report/ })).toBeFocused();
 });
 
 test('meetings by keyboard: down to a summary and back up a level at a time', async ({ page }) => {
@@ -166,10 +168,10 @@ for (const width of [640, 360]) {
       expect(await overflow(page), tab).toBeLessThanOrEqual(0);
       await expectNoAxeViolations(page, tab);
     }
-    await open(page, 'Review documents');
-    await expect(page.getByRole('list', { name: 'Delivered documents' })).toBeVisible();
-    expect(await overflow(page), 'documents').toBeLessThanOrEqual(0);
-    await expectNoAxeViolations(page, 'documents');
+    await open(page, 'Library');
+    await expect(page.getByRole('button', { name: /^Quarterly report/ })).toBeVisible();
+    expect(await overflow(page), 'library').toBeLessThanOrEqual(0);
+    await expectNoAxeViolations(page, 'library');
     await page.getByRole('button', { name: /^Quarterly report/ }).click();
     await expect(page.getByRole('button', { name: 'Keep' })).toBeVisible();
     expect(await overflow(page), 'one document').toBeLessThanOrEqual(0);

@@ -159,7 +159,7 @@ describe('UX-5 palette commands in the shell', () => {
       'Open connected apps',
       'Open settings',
       en.boardTitle,
-      'Review documents',
+      en.libraryTitle,
       'Open skills',
       'Meetings',
       'Trophies and season',
