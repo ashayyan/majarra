@@ -19,13 +19,11 @@ describe('Comet sprite (BRAND.md §5, §6; UX.md §1.6)', () => {
     const { container } = render(<Comet />);
     const rects = Array.from(container.querySelectorAll('svg rect'));
     const head = rects.find((r) => r.getAttribute('x') === '3' && r.getAttribute('y') === '2');
-    // Canopus white on night.
-    expect(head).toHaveAttribute('fill', 'var(--comet-head)');
-    expect(readSrc('src/styles/tokens.css')).toMatch(/:root\s*\{[^}]*--comet-head:\s*#FFF4D6/);
+    expect(head).toHaveAttribute('fill', 'var(--ink)');
     const tailOpacities = new Set(
-      rects.filter((r) => r.getAttribute('fill') === 'var(--gold)').map((r) => r.getAttribute('fill-opacity')),
+      rects.filter((r) => r.getAttribute('fill') === 'var(--mute)').map((r) => r.getAttribute('fill-opacity')),
     );
-    // Five gold levels = four fade steps from head to tail tip.
+    // Five levels = four fade steps from head to tail tip.
     expect([...tailOpacities].sort()).toEqual(['0.25', '0.4', '0.55', '0.7', '0.85']);
   });
 

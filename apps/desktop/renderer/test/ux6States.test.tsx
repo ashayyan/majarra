@@ -109,13 +109,12 @@ describe('thread list states', () => {
 });
 
 describe('skeleton motion', () => {
-  it('shimmers in 4 stepped frames, never smoothly', () => {
+  it('breathes with opacity alone', () => {
     const css = readSrc('src/styles/states.css');
     const rule = css.match(/\.skeleton-bar\s*\{[^}]*\}/)?.[0] ?? '';
-    expect(rule).toMatch(/animation:[^;]*steps\(1\)/);
+    expect(rule).toMatch(/animation:\s*skeleton-step [\d.]+s var\(--ease-in-out\) infinite/);
     const frames = css.match(/@keyframes skeleton-step\s*\{([\s\S]*?)\n\}/)?.[1] ?? '';
-    expect(frames.match(/%/g)).toHaveLength(5);
-    expect(css).not.toMatch(/ease|linear|cubic-bezier/);
+    expect(new Set([...frames.matchAll(/([a-z-]+):/g)].map((m) => m[1]))).toEqual(new Set(['opacity']));
   });
 
   it('holds still under the in-app reduce motion setting', () => {

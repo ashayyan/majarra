@@ -1,0 +1,207 @@
+/* Notices in the corner, the update notice and the morning brief. */
+
+/* The fill moves by transform only (motion.css eases it). */
+.update-progress {
+  block-size: 4px;
+  border-radius: 2px;
+  background: var(--hover);
+  overflow: hidden;
+  margin-block: var(--s-2);
+}
+
+.update-progress-fill {
+  display: block;
+  block-size: 100%;
+  inline-size: 100%;
+  background: var(--ink);
+  transform-origin: left center;
+}
+
+.update-notice {
+  position: relative;
+  display: flex;
+  gap: var(--s-3);
+  align-items: flex-start;
+  padding: var(--s-3);
+  border-radius: var(--r-card);
+  background: var(--pop);
+  border: 0;
+  box-shadow: var(--shadow-pop);
+}
+
+.update-notice-edge {
+  position: absolute;
+  inset: -1px;
+  border: 1px solid var(--sun);
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.update-notice-star {
+  flex: none;
+}
+
+.update-notice-body {
+  display: grid;
+  gap: var(--s-2);
+  min-inline-size: 0;
+}
+
+.update-notice-title {
+  margin: 0;
+  font: 500 var(--t-ui)/22px var(--font);
+  color: var(--ink);
+}
+
+.update-notice .suhail-note-aside {
+  margin: 0;
+}
+
+/* Routine notices and goal-mode job notices (P11-B2) share one stack in the corner. */
+.app-notices {
+  position: fixed;
+  inset-block-end: var(--s-5);
+  inset-inline-end: var(--s-5);
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  inline-size: min(400px, calc(100vw - 2 * var(--s-4)));
+  /* Six notices can be taller than a short window: the stack scrolls instead of leaving the top. */
+  max-block-size: calc(100vh - 2 * var(--s-5));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--s-1);
+}
+
+.app-notices:empty {
+  display: none;
+}
+
+.routine-notices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.routine-notice {
+  animation: routine-notice-in 120ms var(--ease-out) both;
+}
+
+.routine-notice .suhail-note {
+  background: var(--pop);
+  box-shadow: var(--shadow-pop);
+  border: 0;
+  border-radius: var(--r-card);
+}
+
+.routine-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+@keyframes routine-notice-in {
+  from {
+    transform: translateY(12px);
+    opacity: 0.4;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@media (max-width: 599.98px) {
+  .app-notices {
+    inset-block-end: var(--s-3);
+    inset-inline: var(--s-3);
+    inline-size: auto;
+    max-block-size: calc(100vh - 2 * var(--s-3));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .routine-notice {
+    animation: none;
+  }
+}
+
+/* P12-G1: offers for what is coming, beside the routine and job notices. */
+.offer-notices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.offer-notice {
+  animation: routine-notice-in 120ms var(--ease-out) both;
+}
+
+.offer-notice .suhail-note {
+  background: var(--pop);
+  box-shadow: var(--shadow-pop);
+  border: 0;
+  border-radius: var(--r-card);
+}
+
+.offer-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .offer-notice {
+    animation: none;
+  }
+}
+
+/* P12-G4: the morning brief, the first card on Home, in the page flow (UX-10). */
+.brief-card {
+  inline-size: 100%;
+  max-inline-size: 760px;
+  margin-inline: auto;
+  margin-block-end: var(--s-3);
+}
+
+.brief-card-folded {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  padding: var(--s-1) var(--s-3);
+  border-radius: var(--r-card);
+  background: var(--raise);
+  box-sizing: border-box;
+}
+
+.brief-card-folded .brief-title {
+  margin: 0;
+}
+
+.brief-card .suhail-note {
+  background: var(--bg);
+  box-shadow: none;
+}
+
+.brief-title {
+  margin: 0 0 var(--s-2);
+  font-size: var(--t-ui);
+}
+
+.brief-label {
+  margin: var(--s-2) 0 var(--s-1);
+  color: var(--mute);
+  font-size: var(--t-small);
+}
+
+.brief-list {
+  margin: 0;
+  padding-inline-start: var(--s-4);
+}
+
+.brief-time {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}

@@ -10,7 +10,8 @@ import {
 } from 'react';
 import { APP_LANG, useT, type MessageKey } from '../i18n';
 import type { ThreadSummary } from '../bridge';
-import { Badge, Dunes, Planet, PixelIcon, Starfield, Suhail, useReducedMotion, type BadgeArt, type SkinArt } from '../sprites';
+import { LineIcon } from '../icons/LineIcon';
+import { Badge, Planet, Suhail, useReducedMotion, type BadgeArt, type SkinArt } from '../sprites';
 import type { EquippedView } from '../bridge';
 import { comet, type Pixel } from '../sprites/art';
 import { Pixels } from '../sprites/Pixels';
@@ -47,12 +48,12 @@ const MENU_HEIGHT = 170;
 
 const COMET_ART = comet();
 
-/** "Your turn" mark over a planet waiting for you: a gold speech bubble with a pixel "!". */
+/** "Your turn" mark over a planet waiting for you: a speech bubble with a "!". */
 const WAIT_ROWS = ['#######', '###.###', '###.###', '###.###', '#######', '###.###', '#######', '.##....', '.#.....'];
 const WAIT_ART: Pixel[] = WAIT_ROWS.flatMap((row, y) =>
   [...row].flatMap((ch, x): Pixel[] => {
-    if (ch === '#') return [{ x, y, fill: 'var(--gold)' }];
-    return y < 7 && ch === '.' ? [{ x, y, fill: 'var(--night)' }] : [];
+    if (ch === '#') return [{ x, y, fill: 'var(--sun)' }];
+    return y < 7 && ch === '.' ? [{ x, y, fill: 'var(--on-ink)' }] : [];
   }),
 );
 
@@ -64,7 +65,7 @@ function corona(r: number): Pixel[] {
     for (let x = -R; x <= R; x++) {
       const d = Math.hypot(x, y);
       if (d > r) continue;
-      out.push({ x, y, fill: 'var(--gold)', o: d <= r * 0.5 ? 0.16 : d <= r * 0.75 ? 0.1 : 0.06 });
+      out.push({ x, y, fill: 'var(--mute)', o: d <= r * 0.5 ? 0.16 : d <= r * 0.75 ? 0.1 : 0.06 });
     }
   }
   return out;
@@ -392,9 +393,6 @@ export function GalaxyHome({
           if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusIn(false);
         }}
       >
-        <div className="galaxy-backdrop" aria-hidden="true">
-          <Starfield scale={s} className="galaxy-stars" />
-        </div>
         <svg
           className="galaxy-art"
           width={artW * s}
@@ -522,14 +520,14 @@ export function GalaxyHome({
                   if (el) refs.current.set('add', el);
                   else refs.current.delete('add');
                 }}
-                className="btn btn-ghost btn-small"
+                className="btn btn-small"
                 data-bot-add=""
                 tabIndex={active === 'add' ? 0 : -1}
                 aria-haspopup="dialog"
                 onFocus={() => setActiveKey('add')}
                 onClick={onAddBot}
               >
-                <PixelIcon name="plus" scale={2} />
+                <LineIcon name="plus" />
                 <span>{t('addFirstBot')}</span>
               </button>
             </li>
@@ -598,7 +596,6 @@ export function GalaxyHome({
           ))}
         </div>
 
-        <Dunes scale={s + 1} className="galaxy-dunes" />
 
         {menuBot && menuAt && (
           <div
@@ -630,7 +627,7 @@ export function GalaxyHome({
                     className="galaxy-menu-item"
                     onClick={act(() => onOpenThread(thread))}
                   >
-                    <PixelIcon name="resume" scale={2} />
+                    <LineIcon name="resume" />
                     <span>{t('galaxyContinue')}</span>
                   </button>
                 ) : null;
@@ -642,7 +639,7 @@ export function GalaxyHome({
                 className="galaxy-menu-item"
                 onClick={act(() => onChatBot(menuBot.id))}
               >
-                <PixelIcon name="chat" scale={2} />
+                <LineIcon name="chat" />
                 <span>{fillTemplate(t('botChatWith'), { name: menuBot.name })}</span>
               </button>
               <button
@@ -652,7 +649,7 @@ export function GalaxyHome({
                 className="galaxy-menu-item"
                 onClick={act(() => onEditBot(menuBot.id))}
               >
-                <PixelIcon name="edit" scale={2} />
+                <LineIcon name="edit" />
                 <span>{fillTemplate(t('galaxyEdit'), { name: menuBot.name })}</span>
               </button>
             </div>
@@ -662,7 +659,7 @@ export function GalaxyHome({
         {!still && bots.length > 0 && (
           <button
             type="button"
-            className="btn btn-ghost btn-small galaxy-hold"
+            className="btn btn-small galaxy-hold"
             aria-pressed={hold}
             onClick={toggleHold}
           >

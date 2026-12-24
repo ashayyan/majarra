@@ -54,7 +54,7 @@ export function GodModeBar({ bridge, now = Date.now }: { bridge: MajarraBridge |
       )}
       <button
         type="button"
-        className="btn btn-danger-fill btn-small"
+        className="btn btn-bad-fill btn-small"
         onClick={() =>
           void stopGodMode(bridge).then((r) => {
             if (r.ok) setView(r.value);

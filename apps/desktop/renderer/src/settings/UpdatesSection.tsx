@@ -93,7 +93,7 @@ export function UpdatesSection({ bridge }: { bridge: MajarraBridge }) {
       <section className="phone update-settings" aria-label={t('updatesTitle')}>
         <div className="catalogue-sync">
           <p className="sand small">{t('updatesLoadFailed')}</p>
-          <button type="button" className="btn btn-ghost" onClick={() => void retry()}>
+          <button type="button" className="btn" onClick={() => void retry()}>
             {t('connRetry')}
           </button>
         </div>
@@ -188,7 +188,7 @@ export function UpdatesSection({ bridge }: { bridge: MajarraBridge }) {
           </button>
         )}
         {update.state !== 'ready' && update.state !== 'downloading' && (
-          <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void act(() => checkForUpdate(bridge))}>
+          <button type="button" className="btn" disabled={busy} onClick={() => void act(() => checkForUpdate(bridge))}>
             {t('updatesCheckNow')}
           </button>
         )}

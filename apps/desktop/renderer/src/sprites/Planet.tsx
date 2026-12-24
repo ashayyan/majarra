@@ -31,11 +31,11 @@ const C = (FRAME - 1) / 2;
 
 const HALOS: Record<Exclude<PlanetState, 'idle'>, Pixel[]> = {
   // Thinking: dotted gold halo that pulses (board's thinkdemo).
-  thinking: pixelCircle(C, C, 11, 'var(--gold)', 12),
+  thinking: pixelCircle(C, C, 11, 'var(--ink-2)', 12),
   // Waiting for you: a solid gold ring (UX.md §2), still.
-  waiting: pixelRing(C, 11, 'var(--gold)'),
+  waiting: pixelRing(C, 11, 'var(--sun)'),
   // Error: a solid ember ring, still.
-  error: pixelRing(C, 11, 'var(--ember)'),
+  error: pixelRing(C, 11, 'var(--bad)'),
 };
 
 const ART = new Map<PlanetColor, { body: Pixel[]; ring: Pixel[] | null }>();

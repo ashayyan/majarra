@@ -83,7 +83,7 @@ export function YesRulesSection({ bridge }: { bridge: MajarraBridge }) {
       <section className="phone yes-rules-settings" aria-label={t('yesRulesTitle')}>
         <div className="catalogue-sync">
           <p className="sand small">{t('yesRulesLoadFailed')}</p>
-          <button type="button" className="btn btn-ghost" onClick={() => void fetchRules()}>
+          <button type="button" className="btn" onClick={() => void fetchRules()}>
             {t('connRetry')}
           </button>
         </div>
@@ -335,7 +335,7 @@ function RuleList({
           <span className="allow-rule-bot">{whoText(rule)}</span>
           <button
             type="button"
-            className="btn btn-ghost"
+            className="btn"
             aria-disabled={busy || undefined}
             aria-label={fillTemplate(t('allowRuleRemoveLabel'), { rule: scopeText(rule), bot: whoText(rule) })}
             onClick={() => {

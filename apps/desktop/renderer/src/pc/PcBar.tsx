@@ -36,7 +36,7 @@ export function PcBar({ bridge }: { bridge: MajarraBridge | null }) {
       <span>{active.length === 1 ? t('pcBarOne') : t('pcBarMany')}</span>
       <button
         type="button"
-        className="btn btn-ember btn-small"
+        className="btn btn-bad-fill btn-small"
         onClick={() =>
           void stopPc(bridge).then((r) => {
             if (r.ok) setActive(r.value.active);

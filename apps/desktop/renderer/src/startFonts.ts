@@ -9,12 +9,8 @@
  * takes a few milliseconds; the guard only keeps a broken font from ever holding the app.
  */
 export const START_FACES = Object.freeze([
-  '400 16px "IBM Plex Sans"',
-  '500 16px "IBM Plex Sans"',
-  '600 16px "IBM Plex Sans"',
-  '600 20px "Readex Pro Variable"',
-  '400 16px "Pixelify Sans Variable"',
-  '400 16px "Jersey 10"',
+  '400 14px "Mona Sans Variable"',
+  '400 12.5px "JetBrains Mono Variable"',
 ] as const);
 
 /** Latin letters and digits: one character set that touches every subset the first screen uses. */

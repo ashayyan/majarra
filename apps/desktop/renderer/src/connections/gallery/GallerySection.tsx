@@ -163,7 +163,7 @@ export function GallerySection({ bridge, connections, pending, onConnect, onOpen
         );
       case 'set_up':
         return (
-          <button type="button" className="btn btn-ghost" aria-label={fillTemplate(t('galSetUpName'), { name: app.name })} onClick={() => press(app)}>
+          <button type="button" className="btn" aria-label={fillTemplate(t('galSetUpName'), { name: app.name })} onClick={() => press(app)}>
             {t('galSetUp')}
           </button>
         );
@@ -174,7 +174,7 @@ export function GallerySection({ bridge, connections, pending, onConnect, onOpen
         return (
           <button
             type="button"
-            className="btn btn-ghost"
+            className="btn"
             disabled={busy}
             aria-disabled={busy || undefined}
             aria-label={fillTemplate(t(state === 'connect' ? 'catConnectName' : 'galReconnectName'), { name: app.name })}

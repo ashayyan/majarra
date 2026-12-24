@@ -64,7 +64,7 @@ import { ReplyChips } from './ReplyChips';
 import { ToolRow, type ToolStatus } from './ToolRow';
 import { createToolDetails, type ToolDetails } from './toolDetails';
 import { useVirtualLog } from './useVirtualLog';
-import { PixelIcon } from '../sprites';
+import { LineIcon } from '../icons/LineIcon';
 import { CHAT_MODELS, ChatPicks, initialPicks, MODE_KEYS, MODEL_KEYS, picksPayload, type ChatModel, type ChatPicksValue } from './ChatPicks';
 import { LoadedClarify, LoadedTodo, type ClarifyState } from './ChatCards';
 import { isTodoTool, readTodos } from './todos';
@@ -1321,7 +1321,7 @@ export function ChatView({
           {m.steering && <p className="muted small chat-steer-label">{t('chatSteerNote')}</p>}
           {(m.text || m.role === 'user') && <Message role={m.role} text={m.text} />}
           {editId !== undefined && (
-            <button type="button" className="btn btn-ghost chat-edit" aria-label={t('chatEditOne')} onClick={() => startEdit(m, editId)}>
+            <button type="button" className="btn chat-edit" aria-label={t('chatEditOne')} onClick={() => startEdit(m, editId)}>
               {t('chatEdit')}
             </button>
           )}
@@ -1538,7 +1538,7 @@ export function ChatView({
             {state.threadId && !room && (
               <button
                 type="button"
-                className="btn btn-ghost btn-small chat-head-picks"
+                className="btn btn-small chat-head-picks"
                 aria-expanded={headPicksOpen}
                 title={t('chatHeadPicksHint')}
                 onClick={() => setHeadPicksOpen((o) => !o)}
@@ -1614,7 +1614,7 @@ export function ChatView({
       {state.load === 'error' && (
         <SuhailNote
           action={
-            <button type="button" className="btn btn-ghost" onClick={retry}>
+            <button type="button" className="btn" onClick={retry}>
               {t('retry')}
             </button>
           }
@@ -1655,7 +1655,7 @@ export function ChatView({
             <div className="chat-older" aria-live="polite">
               <p className="chat-older-text">{t(state.history.failed ? 'chatOlderFailed' : 'chatOlderLoading')}</p>
               {state.history.failed && (
-                <button type="button" className="btn btn-ghost" onClick={() => loadOlder(true)}>
+                <button type="button" className="btn" onClick={() => loadOlder(true)}>
                   {t('retry')}
                 </button>
               )}
@@ -1670,7 +1670,7 @@ export function ChatView({
                 boxRef.current?.focus();
               }}
             >
-              <PixelIcon name="chevron" className="chat-jump-icon" />
+              <LineIcon name="chevron" className="chat-jump-icon" />
               {t('chatJumpLatest')}
             </button>
           )}
@@ -1777,7 +1777,7 @@ export function ChatView({
           // P7-B1: what Send does now, and the way back.
           <div className="chat-editing" role="status">
             <p className="muted small">{t('chatEditing')}</p>
-            <button type="button" className="btn btn-ghost" onClick={cancelEdit}>
+            <button type="button" className="btn" onClick={cancelEdit}>
               {t('chatEditCancel')}
             </button>
           </div>
@@ -1863,12 +1863,12 @@ export function ChatView({
             <p id={`${boxId}-link-hint`} className="muted small">
               {t('chatAttachLinkHint')}
             </p>
-            <button type="button" className="btn btn-ghost btn-small" disabled={linkBusy || linkDraft.trim() === ''} onClick={() => void attachLink()}>
+            <button type="button" className="btn btn-small" disabled={linkBusy || linkDraft.trim() === ''} onClick={() => void attachLink()}>
               {linkBusy ? t('chatAttachLinkReading') : t('chatAttachLinkAdd')}
             </button>
             <button
               type="button"
-              className="btn btn-ghost btn-small"
+              className="btn btn-small"
               onClick={() => {
                 setLinkOpen(false);
                 boxRef.current?.focus();
@@ -1911,7 +1911,7 @@ export function ChatView({
                   {!w.id.startsWith(SENT_ID) && (
                     <button
                       type="button"
-                      className="btn btn-ghost btn-small"
+                      className="btn btn-small"
                       aria-label={fillTemplate(t('chatQueueRemoveOne'), { text: w.text.slice(0, 60) })}
                       onClick={() => void removeQueued(w)}
                     >
@@ -1922,7 +1922,7 @@ export function ChatView({
               ))}
             </ol>
             {!running && (
-              <button type="button" className="btn btn-ghost" onClick={() => void sendNextQueued()}>
+              <button type="button" className="btn" onClick={() => void sendNextQueued()}>
                 {t('chatQueueSendNext')}
               </button>
             )}
@@ -1938,7 +1938,7 @@ export function ChatView({
             {room && leadId && (
               // P2-F2: where an untagged message goes, before it goes there.
               <span className="room-hint">
-                <PixelIcon name="crown" scale={2} />
+                <LineIcon name="crown" />
                 <span>
                   <BotTitle template={t('roomComposerHint')} name={speakerOf(leadId)?.name ?? ''} />
                 </span>
@@ -1973,7 +1973,7 @@ export function ChatView({
           />
           {queueing && !state.approvals.some((a) => a.status === 'pending') && (
             // P7-B1: beside Queue while a bot works; no bar of its own. Hidden while a card waits: a note can't reach the run then.
-            <button type="button" className="btn btn-ghost" aria-disabled={!canQueue} title={t('chatSteerHelp')} onClick={() => void steerDraft()}>
+            <button type="button" className="btn" aria-disabled={!canQueue} title={t('chatSteerHelp')} onClick={() => void steerDraft()}>
               {t('chatSteer')}
             </button>
           )}

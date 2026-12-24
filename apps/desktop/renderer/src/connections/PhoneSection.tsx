@@ -75,7 +75,7 @@ export function PhoneSection({ bridge }: { bridge: MajarraBridge }) {
       <section className="phone" aria-label={t('phoneTitle')}>
         <div className="catalogue-sync">
           <p className="sand small">{t('phoneLoadFailed')}</p>
-          <button type="button" className="btn btn-ghost" onClick={() => void retry()}>
+          <button type="button" className="btn" onClick={() => void retry()}>
             {t('connRetry')}
           </button>
         </div>
@@ -166,7 +166,7 @@ export function PhoneSection({ bridge }: { bridge: MajarraBridge }) {
         </label>
         <div className="phone-topic-row">
           <input id={ids.topic} className="connections-input" readOnly value={settings.topic} aria-describedby={ids.topicHint} onFocus={(e) => e.target.select()} />
-          <button type="button" className="btn btn-ghost" onClick={copyTopic}>
+          <button type="button" className="btn" onClick={copyTopic}>
             {t('phoneCopy')}
           </button>
         </div>
@@ -175,7 +175,7 @@ export function PhoneSection({ bridge }: { bridge: MajarraBridge }) {
         </p>
         <button
           type="button"
-          className="btn btn-ghost"
+          className="btn"
           data-phone="new-topic"
           disabled={busy}
           onClick={() => void save({ enabled: settings.enabled, showGoal: settings.showGoal, server: settings.server, newTopic: true })}
@@ -237,7 +237,7 @@ export function PhoneSection({ bridge }: { bridge: MajarraBridge }) {
               setServerError(false);
             }}
           />
-          <button type="submit" className="btn btn-ghost" disabled={busy || server.trim() === settings.server}>
+          <button type="submit" className="btn" disabled={busy || server.trim() === settings.server}>
             {t('phoneSave')}
           </button>
         </div>
@@ -247,7 +247,7 @@ export function PhoneSection({ bridge }: { bridge: MajarraBridge }) {
       </form>
 
       <div className="catalogue-sync">
-        <button type="button" className="btn btn-ghost" data-phone="test" disabled={busy} onClick={() => void sendTest()}>
+        <button type="button" className="btn" data-phone="test" disabled={busy} onClick={() => void sendTest()}>
           {t('phoneTest')}
         </button>
       </div>

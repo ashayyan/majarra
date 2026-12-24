@@ -100,7 +100,7 @@ export function PlanValueBlock({ bridge }: { bridge: MajarraBridge }) {
         </p>
       )}
       <div className="plan-value-refresh">
-        <button type="button" className="btn btn-ghost btn-small" disabled={refresh.status === 'running'} onClick={() => void onRefresh()}>
+        <button type="button" className="btn btn-small" disabled={refresh.status === 'running'} onClick={() => void onRefresh()}>
           {t('planValueRefresh')}
         </button>
         {refresh.status === 'idle' && <p className="field-hint">{t('planValueRefreshHint')}</p>}
@@ -125,7 +125,7 @@ export function PlanValueBlock({ bridge }: { bridge: MajarraBridge }) {
           <p className="sand small">{t('planValueLoadFailed')}</p>
           <button
             type="button"
-            className="btn btn-ghost"
+            className="btn"
             onClick={() => {
               setLoad({ status: 'loading' });
               read();
@@ -264,7 +264,7 @@ function AccountValue({
       )}
       {account.models.length > 0 && <ModelTable models={account.models} engine={engine} />}
       {!editing && (
-        <button type="button" className="btn btn-ghost btn-small" onClick={() => setEditing(true)}>
+        <button type="button" className="btn btn-small" onClick={() => setEditing(true)}>
           {account.monthlyUsd === null && account.planName === null ? t('planValueAddPrice') : t('planValueEditPrice')}
         </button>
       )}
@@ -295,11 +295,11 @@ function AccountValue({
             <button type="submit" className="btn btn-primary btn-small" disabled={busy}>
               {t('planValueSave')}
             </button>
-            <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={() => setEditing(false)}>
+            <button type="button" className="btn btn-small" disabled={busy} onClick={() => setEditing(false)}>
               {t('planValueCancel')}
             </button>
             {(account.monthlyUsd !== null || account.planName !== null) && (
-              <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={() => void save(null, null)}>
+              <button type="button" className="btn btn-small" disabled={busy} onClick={() => void save(null, null)}>
                 {t('planValueClear')}
               </button>
             )}

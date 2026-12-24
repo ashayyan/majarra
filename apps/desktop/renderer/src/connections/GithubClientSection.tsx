@@ -129,7 +129,7 @@ export function GithubClientSection({
           <p className="sand small">{t('githubLoadFailed')}</p>
           <button
             type="button"
-            className="btn btn-ghost"
+            className="btn"
             onClick={() => {
               setLoad({ status: 'loading' });
               void getGithubClient(bridge).then(show);
@@ -206,7 +206,7 @@ export function GithubClientSection({
             aria-describedby={ids.clientHint}
             onChange={(e) => setClientId(e.target.value)}
           />
-          <button type="submit" className="btn btn-ghost" disabled={busy || waiting || !typedValid || typed === view.clientId}>
+          <button type="submit" className="btn" disabled={busy || waiting || !typedValid || typed === view.clientId}>
             {t('githubSave')}
           </button>
         </div>
@@ -231,7 +231,7 @@ export function GithubClientSection({
 
       <div className="catalogue-sync">
         {view.status === 'waiting' ? (
-          <button type="button" className="btn btn-ghost" data-github="cancel" disabled={busy} onClick={() => void run(() => cancelGithub(bridge), 'githubCancelled')}>
+          <button type="button" className="btn" data-github="cancel" disabled={busy} onClick={() => void run(() => cancelGithub(bridge), 'githubCancelled')}>
             {t('githubCancel')}
           </button>
         ) : (
@@ -242,7 +242,7 @@ export function GithubClientSection({
           )
         )}
         {signedIn && (
-          <button type="button" className="btn btn-ghost" data-github="revoke" disabled={busy} onClick={() => void run(() => revokeGithub(bridge), 'githubRevoked', true)}>
+          <button type="button" className="btn" data-github="revoke" disabled={busy} onClick={() => void run(() => revokeGithub(bridge), 'githubRevoked', true)}>
             {t('githubRevoke')}
           </button>
         )}

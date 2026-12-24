@@ -124,7 +124,7 @@ export function OwnServerSection({ bridge }: { bridge: MajarraBridge }) {
           <p className="sand small">{t('ownServerLoadFailed')}</p>
           <button
             type="button"
-            className="btn btn-ghost"
+            className="btn"
             onClick={() => {
               setLoad({ status: 'loading' });
               void getOwnServer(bridge).then(show);
@@ -188,7 +188,7 @@ export function OwnServerSection({ bridge }: { bridge: MajarraBridge }) {
         </ol>
         <div className="connections-field" aria-describedby={ids.pasteHint}>
           <div className="catalogue-sync">
-            <button type="button" className="btn btn-ghost" data-own-server="paste" disabled={busy} onClick={() => void run(() => pasteOwnServerPairing(bridge), 'ownServerPairedNotice')}>
+            <button type="button" className="btn" data-own-server="paste" disabled={busy} onClick={() => void run(() => pasteOwnServerPairing(bridge), 'ownServerPairedNotice')}>
               {t('ownServerPaste')}
             </button>
           </div>
@@ -212,7 +212,7 @@ export function OwnServerSection({ bridge }: { bridge: MajarraBridge }) {
 
       <div className="phone-topic-row">
         <span data-own-server="address">{fillTemplate(t('ownServerPaired'), { host: server.host, port: String(server.port), version: server.version })}</span>
-        <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void run(() => getOwnServer(bridge), 'ownServerChecked')}>
+        <button type="button" className="btn" disabled={busy} onClick={() => void run(() => getOwnServer(bridge), 'ownServerChecked')}>
           {t('ownServerRefresh')}
         </button>
       </div>
@@ -235,12 +235,12 @@ export function OwnServerSection({ bridge }: { bridge: MajarraBridge }) {
                   </span>
                   <span className="catalogue-sync">
                     {view.keysHere.includes(engine) && (
-                      <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void run(() => sendOwnServerKey(bridge, engine), 'ownServerKeySent')}>
+                      <button type="button" className="btn" disabled={busy} onClick={() => void run(() => sendOwnServerKey(bridge, engine), 'ownServerKeySent')}>
                         {t('ownServerSendKey')}
                       </button>
                     )}
                     {there && (
-                      <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void run(() => removeOwnServerKey(bridge, engine), 'ownServerKeyRemoved')}>
+                      <button type="button" className="btn" disabled={busy} onClick={() => void run(() => removeOwnServerKey(bridge, engine), 'ownServerKeyRemoved')}>
                         {t('ownServerRemoveKey')}
                       </button>
                     )}
@@ -269,10 +269,10 @@ export function OwnServerSection({ bridge }: { bridge: MajarraBridge }) {
                   {r.nextRunAt !== null && ` · ${fillTemplate(t('ownServerNext'), { time: when(r.nextRunAt) })}`}
                 </span>
                 <span className="catalogue-sync">
-                  <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void run(() => runOwnServerRoutine(bridge, r.id), 'ownServerRunStarted')}>
+                  <button type="button" className="btn" disabled={busy} onClick={() => void run(() => runOwnServerRoutine(bridge, r.id), 'ownServerRunStarted')}>
                     {t('ownServerRunNow')}
                   </button>
-                  <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void run(() => removeOwnServerRoutine(bridge, r.id), 'ownServerRoutineRemoved')}>
+                  <button type="button" className="btn" disabled={busy} onClick={() => void run(() => removeOwnServerRoutine(bridge, r.id), 'ownServerRoutineRemoved')}>
                     {t('ownServerRemoveRoutine')}
                   </button>
                 </span>
@@ -292,7 +292,7 @@ export function OwnServerSection({ bridge }: { bridge: MajarraBridge }) {
               </option>
             ))}
           </select>
-          <button type="button" className="btn btn-ghost" disabled={busy || picked === ''} onClick={() => void run(() => pushOwnServerRoutine(bridge, picked), 'ownServerPushed')}>
+          <button type="button" className="btn" disabled={busy || picked === ''} onClick={() => void run(() => pushOwnServerRoutine(bridge, picked), 'ownServerPushed')}>
             {t('ownServerPush')}
           </button>
         </div>
@@ -303,7 +303,7 @@ export function OwnServerSection({ bridge }: { bridge: MajarraBridge }) {
 
       <div className="connections-field">
         <div className="catalogue-sync">
-          <button type="button" className="btn btn-ghost" data-own-server="forget" disabled={busy} onClick={() => void run(() => forgetOwnServer(bridge), 'ownServerForgot')}>
+          <button type="button" className="btn" data-own-server="forget" disabled={busy} onClick={() => void run(() => forgetOwnServer(bridge), 'ownServerForgot')}>
             {t('ownServerForget')}
           </button>
         </div>

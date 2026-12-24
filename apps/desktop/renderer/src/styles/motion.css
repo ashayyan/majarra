@@ -1,18 +1,8 @@
-/* Living motion (STYLE.md §5, owner 2026-12-17: "I like things moved, rolling, like they have a life").
-   Every rule here animates opacity or transform only, so the compositor runs it and nothing lays out
-   again. Everything sits inside `prefers-reduced-motion: no-preference` and under a root that is not
-   `data-motion='still'` (the in-app setting), so with either one every part rests at its first
-   frame. Nothing here blocks input: no animation hides or disables a control. */
-
-:root {
-  --ease-out: cubic-bezier(0.2, 0, 0, 1);
-  --ease-in-out: cubic-bezier(0.45, 0, 0.55, 1);
-  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-  --dur-press: 120ms;
-  --dur-hover: 180ms;
-  --dur-enter: 240ms;
-  --stagger: 30ms;
-}
+/* Living motion: what moves because a bot works, waits or arrives. How a control answers a press is
+   in ui.css; the easing and the times are in tokens.css. Every rule here animates opacity or
+   transform only, so nothing lays out again. Everything sits inside `prefers-reduced-motion:
+   no-preference` and under a root that is not `data-motion='still'` (the in-app setting), so with
+   either one every part rests at its first frame. No animation hides or disables a control. */
 
 /* The in-app "Reduce motion" setting stops everything, as the OS setting does in app.css. */
 :root[data-motion='still'] *,
@@ -23,22 +13,6 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  /* ---------- Hover and press: a small spring ---------- */
-  :root:not([data-motion='still']) :is(.btn, .gallery-chip, .chat-menu-item) {
-    transition:
-      transform var(--dur-hover) var(--ease-spring),
-      opacity var(--dur-hover) var(--ease-out);
-  }
-
-  :root:not([data-motion='still']) :is(.btn-primary, .btn-ghost, .btn-outline, .gallery-chip):hover:not(:disabled, [aria-disabled='true']) {
-    transform: translateY(-1px);
-  }
-
-  :root:not([data-motion='still']) :is(.btn, .gallery-chip, .chat-menu-item):active:not(:disabled, [aria-disabled='true']) {
-    transform: scale(0.96);
-    transition-duration: var(--dur-press);
-  }
-
   /* ---------- God mode: the warning arrives calmly, its three parts one after another; the bar's
      dot pulses slowly while it is on (the bar says it in words too) ---------- */
   :root:not([data-motion='still']) :is(.god-screen-body, .god-bar) {
@@ -82,13 +56,8 @@
     animation-delay: calc(2 * var(--stagger));
   }
 
-  /* ---------- A card waiting for you breathes, gently ---------- */
-  :root:not([data-motion='still']) .approval-card:not([data-decision]) {
-    position: relative;
-  }
-
-  /* ---------- An update waits (P5-B3): the notice rises in, its gold edge breathes like an
-     approval's, and the download line eases toward its new value ---------- */
+  /* ---------- An update waits: the notice rises in, its edge breathes, and the download line eases
+     toward its new value ---------- */
   :root:not([data-motion='still']) .update-notice {
     animation: motion-rise var(--dur-enter) var(--ease-out) both;
   }
@@ -99,16 +68,6 @@
 
   :root:not([data-motion='still']) .update-progress-fill {
     transition: transform 600ms var(--ease-out);
-  }
-
-  :root:not([data-motion='still']) .approval-card:not([data-decision])::after {
-    content: '';
-    position: absolute;
-    inset: -1px;
-    border: var(--border-card) solid var(--gold);
-    border-radius: inherit;
-    pointer-events: none;
-    animation: motion-wait 2.4s var(--ease-in-out) infinite;
   }
 
   /* ---------- Planets: breathe while idle, spin while working ---------- */
@@ -249,7 +208,7 @@
   flex: none;
   inline-size: 28px;
   block-size: 28px;
-  border: var(--border-card) dashed var(--control);
+  border: var(--border-card) solid var(--control);
   border-radius: 50%;
 }
 
@@ -266,7 +225,7 @@
   inline-size: 8px;
   block-size: 8px;
   border-radius: 50%;
-  background: var(--gold);
+  background: var(--hue);
 }
 
 @keyframes account-fill {

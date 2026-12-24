@@ -27,13 +27,12 @@
   align-items: start;
   gap: var(--s-3);
   padding: var(--s-3) var(--s-4);
-  border: var(--border-card) solid var(--line);
-  border-radius: var(--radius-l);
-  background: var(--raised);
+  border-radius: var(--r-card);
+  background: var(--raise);
 }
 
 .account-card[data-over] {
-  border-color: var(--gold);
+  box-shadow: inset 0 0 0 1px var(--ink);
 }
 
 .account-card[data-dragging] {
@@ -42,7 +41,7 @@
 
 .account-grip {
   align-self: center;
-  color: var(--muted);
+  color: var(--mute);
   cursor: grab;
   letter-spacing: -0.2em;
   user-select: none;
@@ -51,9 +50,9 @@
 .account-place {
   align-self: center;
   min-inline-size: 1.5ch;
-  color: var(--muted);
-  font-family: var(--f-num);
-  font-size: 1.25rem;
+  color: var(--mute);
+  font-family: var(--font);
+  font-size: var(--t-lead);
   text-align: center;
 }
 
@@ -62,9 +61,9 @@
   place-items: center;
   inline-size: 36px;
   block-size: 36px;
-  border-radius: var(--radius-m);
-  background: var(--surface);
-  color: var(--sand);
+  border-radius: var(--r-row);
+  background: var(--bg);
+  color: var(--ink-2);
 }
 
 .account-logo svg {
@@ -74,8 +73,8 @@
 }
 
 .account-logo--letters {
-  font-family: var(--f-pixel);
-  font-size: 0.875rem;
+  font-family: var(--font);
+  font-size: var(--t-ui);
 }
 
 .account-body {
@@ -93,33 +92,30 @@
 }
 
 .account-name {
-  color: var(--canopus);
+  color: var(--ink);
 }
 
 .account-tag {
   padding: 0 var(--s-2);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-s);
-  color: var(--sand);
+  color: var(--ink-2);
 }
 
 .account-tag--warn {
-  border-color: var(--ember);
-  color: var(--ember);
+  color: var(--bad);
 }
 
 .account-meter {
   position: relative;
   block-size: 8px;
   overflow: hidden;
-  border-radius: var(--radius-s);
-  background: var(--surface);
+  border-radius: var(--r-row);
+  background: var(--bg);
 }
 
 .account-meter-fill {
   position: absolute;
   inset: 0;
-  background: var(--oasis);
+  background: var(--ink-2);
   transform: scaleX(var(--fill));
 }
 
@@ -129,7 +125,7 @@
 }
 
 .account-card[data-near] .account-meter-fill {
-  background: var(--gold);
+  background: var(--sun);
 }
 
 .account-meter-limit {
@@ -137,12 +133,12 @@
   inset-block: 0;
   inset-inline-start: calc(var(--limit) * 100%);
   inline-size: 2px;
-  background: var(--canopus);
+  background: var(--ink);
 }
 
 .account-usage {
   margin: 0;
-  color: var(--sand);
+  color: var(--ink-2);
 }
 
 .account-limit {
@@ -154,7 +150,7 @@
 
 .account-limit input[type='range'] {
   flex: 1 1 10rem;
-  accent-color: var(--gold);
+  accent-color: var(--ink);
 }
 
 .account-cap {
@@ -200,5 +196,5 @@
 }
 
 .accounts-warning {
-  color: var(--ember);
+  color: var(--bad);
 }

@@ -191,7 +191,7 @@ export function AccountsSection({ bridge }: { bridge: MajarraBridge }) {
           <p className="sand small">{t('accLoadFailed')}</p>
           <button
             type="button"
-            className="btn btn-ghost"
+            className="btn"
             onClick={() => {
               setLoad({ status: 'loading' });
               reload();
@@ -286,7 +286,7 @@ export function AccountsSection({ bridge }: { bridge: MajarraBridge }) {
           (ready.ownOrder ? (
             <button
               type="button"
-              className="btn btn-ghost"
+              className="btn"
               onClick={() =>
                 void reorderAccounts(bridge, [], botId).then((ok) => {
                   if (!alive.current) return;
@@ -502,7 +502,7 @@ function Subscriptions({
                 {state !== 'signed_in' && (
                   <button
                     type="button"
-                    className="btn btn-outline"
+                    className="btn"
                     disabled={busy || (account === null && full)}
                     aria-label={fillTemplate(t('subsSignInNamed'), { name })}
                     onClick={() => void signIn(account, kind)}
@@ -513,7 +513,7 @@ function Subscriptions({
                 {account !== null && (
                   <button
                     type="button"
-                    className="btn btn-ghost"
+                    className="btn"
                     disabled={state === 'checking'}
                     aria-label={fillTemplate(t('subsCheckAgainNamed'), { name })}
                     onClick={() => void check(account.accountId)}
@@ -703,18 +703,18 @@ function AccountCard({
           <form className="account-cap" onSubmit={(e) => void commitCap(e)}>
             <label htmlFor={capId}>{t(USD_CAP_KINDS.includes(account.kind) ? 'accCapUsd' : 'accCapTokens')}</label>
             <input id={capId} className="field" inputMode="decimal" value={cap} onChange={(e) => setCap(e.target.value)} />
-            <button type="submit" className="btn btn-ghost">
+            <button type="submit" className="btn">
               {t('accSaveCap')}
             </button>
           </form>
         )}
         <div className="account-actions">
-          <button type="button" className="btn btn-ghost" disabled={index === 0} onClick={() => onMove(index - 1)} aria-label={fillTemplate(t('accMoveUpNamed'), { name: account.label })}>
+          <button type="button" className="btn" disabled={index === 0} onClick={() => onMove(index - 1)} aria-label={fillTemplate(t('accMoveUpNamed'), { name: account.label })}>
             {t('accMoveUp')}
           </button>
           <button
             type="button"
-            className="btn btn-ghost"
+            className="btn"
             disabled={index === count - 1}
             onClick={() => onMove(index + 1)}
             aria-label={fillTemplate(t('accMoveDownNamed'), { name: account.label })}
@@ -722,7 +722,7 @@ function AccountCard({
             {t('accMoveDown')}
           </button>
           {SIGN_IN_KINDS.includes(account.kind) && (
-            <button type="button" className="btn btn-outline" onClick={() => void signIn()}>
+            <button type="button" className="btn" onClick={() => void signIn()}>
               {t('accSignIn')}
             </button>
           )}
@@ -730,7 +730,7 @@ function AccountCard({
             <>
               <button
                 type="button"
-                className="btn btn-danger"
+                className="btn btn-bad"
                 onClick={() =>
                   void removeAccount(bridge, account.accountId).then((ok) => {
                     setConfirming(false);
@@ -741,12 +741,12 @@ function AccountCard({
               >
                 {fillTemplate(t('accRemoveConfirm'), { name: account.label })}
               </button>
-              <button type="button" className="btn btn-ghost" onClick={() => setConfirming(false)}>
+              <button type="button" className="btn" onClick={() => setConfirming(false)}>
                 {t('accKeep')}
               </button>
             </>
           ) : (
-            <button type="button" className="btn btn-ghost" onClick={() => setConfirming(true)}>
+            <button type="button" className="btn" onClick={() => setConfirming(true)}>
               {t('accRemove')}
             </button>
           )}
@@ -809,7 +809,7 @@ function AddAccount({
 
   return (
     <details className="accounts-add">
-      <summary className="btn btn-outline">{t('accAdd')}</summary>
+      <summary className="btn">{t('accAdd')}</summary>
       <form className="accounts-add-form" onSubmit={(e) => void submit(e)}>
         <label htmlFor={kindId}>{t('accAddKind')}</label>
         <select

@@ -54,9 +54,9 @@ describe('Planet sprite (BRAND.md §3, §5; UX.md §2)', () => {
 
   it.each([
     ['idle', null, null],
-    ['thinking', 'pulse', 'var(--gold)'],
-    ['waiting', null, 'var(--gold)'],
-    ['error', null, 'var(--ember)'],
+    ['thinking', 'pulse', 'var(--ink-2)'],
+    ['waiting', null, 'var(--sun)'],
+    ['error', null, 'var(--bad)'],
   ] as const)('state %s: class, motion and halo colour', (state, motion, halo) => {
     const { container } = render(<Planet color="sky" state={state} label="x" />);
     const svg = one(container, 'svg');

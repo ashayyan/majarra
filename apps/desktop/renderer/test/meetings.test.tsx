@@ -6,6 +6,7 @@ import { MeetingsScreen } from '../src/meetings/MeetingsScreen';
 import { getMeetingSeries, listMeetingSeries } from '../src/meetings/api';
 import { createMockBridge, type MockMeeting } from '../src/mockBridge';
 import en from '../src/i18n/en.json';
+import { fillTemplate } from '../src/galaxy/model';
 
 // P12-J3/J4: the person reads and forgets what the bots recorded from meeting notes.
 
@@ -59,7 +60,7 @@ describe('P12-J3/J4 meetings screen', () => {
   it('lists series, opens one with its decisions and open actions, and reads a summary', async () => {
     const { user } = setup();
     expect(await screen.findByText('Weekly marketing')).toBeTruthy();
-    expect(screen.getByText('2 meetings · last 2026-12-08')).toBeTruthy();
+    expect(screen.getByText(fillTemplate(en.meetSeriesLine, { n: '2', day: '2026-12-08' }))).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Open Weekly marketing' }));
     expect(await screen.findByRole('heading', { name: 'Weekly marketing' })).toBeTruthy();
     expect(screen.getByText('Launch on Jan 24')).toBeTruthy();

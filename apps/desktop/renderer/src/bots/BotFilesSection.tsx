@@ -71,7 +71,7 @@ export function BotFilesSection({ bridge, botId }: { bridge: MajarraBridge; botI
                 {f.missing && (
                   <button
                     type="button"
-                    className="btn btn-ghost btn-small"
+                    className="btn btn-small"
                     aria-label={fillTemplate(t('botFilesRepickOne'), { name: f.name })}
                     aria-disabled={busy || undefined}
                     onClick={() => void run(() => repickBotFile(bridge, botId, f.id), f.name)}
@@ -81,7 +81,7 @@ export function BotFilesSection({ bridge, botId }: { bridge: MajarraBridge; botI
                 )}
                 <button
                   type="button"
-                  className="btn btn-ghost btn-small"
+                  className="btn btn-small"
                   aria-label={fillTemplate(t('botFilesRemoveOne'), { name: f.name })}
                   aria-disabled={busy || undefined}
                   onClick={() => void run(() => removeBotFile(bridge, botId, f.id))}
@@ -95,7 +95,7 @@ export function BotFilesSection({ bridge, botId }: { bridge: MajarraBridge; botI
       <div className="pc-add-row">
         <button
           type="button"
-          className="btn btn-ghost btn-small"
+          className="btn btn-small"
           aria-disabled={busy || full || undefined}
           onClick={() => {
             if (full) {

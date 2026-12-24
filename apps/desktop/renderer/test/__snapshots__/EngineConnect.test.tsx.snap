@@ -47,7 +47,7 @@ exports[`EngineConnect (P1-F4a) > matches the snapshot for each state 2`] = `
     class="engine-actions"
   >
     <button
-      class="btn btn-ghost"
+      class="btn"
       type="button"
     >
       Check again
@@ -92,7 +92,7 @@ exports[`EngineConnect (P1-F4a) > matches the snapshot for each state 3`] = `
       Open the install page
     </a>
     <button
-      class="btn btn-ghost"
+      class="btn"
       type="button"
     >
       Check again
@@ -136,7 +136,7 @@ exports[`EngineConnect (P1-F4a) > matches the snapshot for each state 4`] = `
         </code>
         <button
           aria-describedby="ID"
-          class="btn btn-ghost"
+          class="btn"
           type="button"
         >
           Copy the command
@@ -161,7 +161,7 @@ exports[`EngineConnect (P1-F4a) > matches the snapshot for each state 4`] = `
     class="engine-actions"
   >
     <button
-      class="btn btn-ghost"
+      class="btn"
       type="button"
     >
       Check again
@@ -254,7 +254,7 @@ exports[`EngineConnect (P1-F4a) > matches the snapshot for each state 6`] = `
     </code>
     <button
       aria-describedby="ID"
-      class="btn btn-ghost"
+      class="btn"
       type="button"
     >
       Copy the command
@@ -269,7 +269,7 @@ exports[`EngineConnect (P1-F4a) > matches the snapshot for each state 6`] = `
     class="engine-actions"
   >
     <button
-      class="btn btn-ghost"
+      class="btn"
       type="button"
     >
       Check again

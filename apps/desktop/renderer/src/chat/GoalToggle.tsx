@@ -11,7 +11,7 @@ export function GoalToggle({ on, onChange, disabled = false }: { on: boolean; on
   return (
     <button
       type="button"
-      className="btn btn-ghost chat-goal-toggle"
+      className="btn chat-goal-toggle"
       aria-pressed={on}
       aria-disabled={disabled}
       data-on={on || undefined}

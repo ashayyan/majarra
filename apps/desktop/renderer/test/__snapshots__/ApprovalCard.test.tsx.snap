@@ -60,7 +60,7 @@ exports[`ApprovalCard (P1-F2a) > matches the snapshot 1`] = `
     class="approval-actions"
   >
     <button
-      class="btn btn-ghost"
+      class="btn"
       type="button"
     >
       Deny

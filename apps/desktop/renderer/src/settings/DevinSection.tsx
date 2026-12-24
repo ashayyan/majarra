@@ -67,7 +67,7 @@ export function DevinSection({ bridge }: { bridge: MajarraBridge }) {
           <p className="sand small">{t('devinLoadFailed')}</p>
           <button
             type="button"
-            className="btn btn-ghost"
+            className="btn"
             onClick={() => {
               setLoad({ status: 'loading' });
               reload();
@@ -121,15 +121,15 @@ export function DevinSection({ bridge }: { bridge: MajarraBridge }) {
         <span className="sand small">{t(hasKey ? 'devinTokenSavedState' : 'devinTokenMissing')}</span>
       </div>
       <div className="phone-topic-row">
-        <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void run(() => pasteDevinToken(bridge), 'devinTokenSaved')}>
+        <button type="button" className="btn" disabled={busy} onClick={() => void run(() => pasteDevinToken(bridge), 'devinTokenSaved')}>
           {t('devinPasteToken')}
         </button>
         {hasKey && (
-          <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void run(() => forgetDevinToken(bridge), 'devinTokenRemoved')}>
+          <button type="button" className="btn" disabled={busy} onClick={() => void run(() => forgetDevinToken(bridge), 'devinTokenRemoved')}>
             {t('devinRemoveToken')}
           </button>
         )}
-        <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void check()}>
+        <button type="button" className="btn" disabled={busy} onClick={() => void check()}>
           {t('modelApiCheck')}
         </button>
       </div>

@@ -5,7 +5,7 @@ import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
 import { SHORTCUTS } from '../keymap/keymap';
 import { Keys } from '../palette/CommandPalette';
-import { Planet, SaduBand, Suhail, useReducedMotion } from '../sprites';
+import { Planet, Suhail, useReducedMotion } from '../sprites';
 import { Skeleton } from '../states/Skeleton';
 import { SuhailNote } from '../states/SuhailNote';
 import {
@@ -361,7 +361,7 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine, onOpe
           </h2>
           <button
             type="button"
-            className="btn btn-ghost btn-small memory-close"
+            className="btn btn-small memory-close"
             aria-keyshortcuts={SHORTCUTS.cancelRun.aria}
             onClick={close}
           >
@@ -393,7 +393,6 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine, onOpe
             </ScopeTab>
           ))}
         </div>
-        <SaduBand className="memory-sadu" scale={1} />
 
         <div
           id={panelId}
@@ -405,7 +404,7 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine, onOpe
           {botsFailed && (
             <SuhailNote
               action={
-                <button type="button" className="btn btn-ghost btn-small" onClick={() => setBotsReload((n) => n + 1)}>
+                <button type="button" className="btn btn-small" onClick={() => setBotsReload((n) => n + 1)}>
                   {t('retry')}
                 </button>
               }
@@ -516,7 +515,7 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine, onOpe
             {list.state === 'error' && (
               <SuhailNote
                 action={
-                  <button type="button" className="btn btn-ghost btn-small" onClick={() => setListReload((n) => n + 1)}>
+                  <button type="button" className="btn btn-small" onClick={() => setListReload((n) => n + 1)}>
                     {t('retry')}
                   </button>
                 }

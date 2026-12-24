@@ -1,8 +1,4 @@
-/* P7-F1: a chat's git copy and its diff, between the chat's header and its log. A raised card like
-   the job panel. The diff is in a
-   monospace face; added lines on an oasis tint, removed on an ember tint, each also marked + or −
-   and said in words to screen readers. Logical sides only; nothing is wider than the chat, so it
-   holds at 360 px: a long line scrolls inside its own file box, never the window. */
+/* P7-F1: a chat's git copy and its diff, between the chat's header and its log. A raised card like the job panel. The diff is in a monospace face; Logical sides only; nothing is wider than the chat, so it holds at 360 px: a long line scrolls inside its own file box, never the window. */
 
 .code {
   display: flex;
@@ -11,8 +7,9 @@
   min-inline-size: 0;
   padding-block: var(--s-3);
   padding-inline: var(--s-4);
-  background: var(--raised);
+  background: var(--hover);
   border: 1px solid var(--line);
+  border-radius: var(--r-row);
 }
 
 .code-head {
@@ -25,8 +22,8 @@
 
 .code-title {
   margin: 0;
-  font: 600 16px/1.4 var(--f-display);
-  color: var(--canopus);
+  font: 560 var(--t-ui)/20px var(--font);
+  color: var(--ink);
 }
 
 .code-intro,
@@ -35,13 +32,13 @@
 .code-quiet,
 .code-note {
   margin: 0;
-  color: var(--sand);
+  color: var(--ink-2);
   overflow-wrap: anywhere;
 }
 
 .code-warn {
-  color: var(--gold);
-  font-weight: 600;
+  color: var(--ink);
+  font-weight: 560;
 }
 
 .code-note:empty {
@@ -49,11 +46,11 @@
 }
 
 .code-note[data-tone='ok'] {
-  color: var(--oasis);
+  color: var(--ink-2);
 }
 
 .code-note[data-tone='problem'] {
-  color: var(--ember);
+  color: var(--bad);
 }
 
 .code-facts {
@@ -71,12 +68,12 @@
 }
 
 .code-facts dt {
-  color: var(--muted);
+  color: var(--mute);
 }
 
 .code-facts dd {
   margin: 0;
-  color: var(--canopus);
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
 
@@ -104,12 +101,11 @@
   max-inline-size: 100%;
   padding-block: var(--s-1);
   padding-inline: var(--s-2);
-  font: 400 15px/1.6 var(--f-body);
-  color: var(--canopus);
-  background: var(--night);
-  /* Input borders are muted, 3:1 or more (BRAND.md §3). */
+  font: 400 var(--t-ui)/22px var(--font);
+  color: var(--ink);
+  background: var(--raise);
   border: 1px solid var(--control);
-  border-radius: var(--radius-s);
+  border-radius: var(--r-row);
 }
 
 .code-input {
@@ -118,7 +114,7 @@
 
 .code-select:focus-visible,
 .code-input:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
+  outline: var(--focus-width) solid var(--ink);
   outline-offset: 2px;
 }
 
@@ -129,8 +125,8 @@
 }
 
 .code-layout [aria-pressed='true'] {
-  color: var(--on-gold);
-  background: var(--gold);
+  color: var(--on-ink);
+  background: var(--ink);
 }
 
 .code-commit {
@@ -140,12 +136,11 @@
 }
 
 .code-commit-label {
-  color: var(--sand);
+  color: var(--ink-2);
 }
 
 .code-danger {
-  color: var(--ember);
-  border-color: var(--ember);
+  color: var(--bad);
 }
 
 /* ---------- The diff ---------- */
@@ -161,8 +156,9 @@
 
 .diff-file {
   min-inline-size: 0;
-  background: var(--night);
+  background: var(--raise);
   border: 1px solid var(--line);
+  border-radius: var(--r-row);
 }
 
 .diff-file-head {
@@ -172,29 +168,29 @@
   padding-block: var(--s-1);
   padding-inline: var(--s-2);
   cursor: pointer;
-  color: var(--canopus);
+  color: var(--ink);
 }
 
 .diff-file-head:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
+  outline: var(--focus-width) solid var(--ink);
   outline-offset: -4px;
 }
 
 .diff-path {
-  font-family: ui-monospace, monospace;
+  font-family: var(--mono);
   overflow-wrap: anywhere;
 }
 
 .diff-status {
-  color: var(--muted);
+  color: var(--mute);
 }
 
 .diff-file[data-status='added'] .diff-status {
-  color: var(--oasis);
+  color: var(--add);
 }
 
 .diff-file[data-status='deleted'] .diff-status {
-  color: var(--ember);
+  color: var(--bad);
 }
 
 .diff-scroll {
@@ -204,8 +200,8 @@
 .diff-table {
   border-collapse: collapse;
   inline-size: 100%;
-  font: 400 13px/1.5 ui-monospace, monospace;
-  color: var(--canopus);
+  font: 400 var(--t-small)/1.5 var(--mono);
+  color: var(--ink);
 }
 
 .diff-table td {
@@ -216,12 +212,12 @@
 
 .diff-hunk td {
   padding-block: var(--s-1);
-  color: var(--sky);
-  background: var(--surface);
+  color: var(--mute);
+  background: var(--bg);
 }
 
 .diff-no {
-  color: var(--muted);
+  color: var(--mute);
   text-align: end;
   user-select: none;
 }
@@ -237,25 +233,25 @@
 [data-kind='add'] .diff-text,
 .diff-text[data-kind='add'],
 .diff-mark[data-kind='add'] {
-  background: color-mix(in srgb, var(--oasis) 22%, transparent);
+  background: color-mix(in oklab, var(--add) 22%, transparent);
 }
 
 [data-kind='del'] .diff-text,
 .diff-text[data-kind='del'],
 .diff-mark[data-kind='del'] {
-  background: color-mix(in srgb, var(--ember) 22%, transparent);
+  background: color-mix(in oklab, var(--bad) 22%, transparent);
 }
 
 .diff-mark[data-kind='add'] {
-  color: var(--oasis);
+  color: var(--add);
 }
 
 .diff-mark[data-kind='del'] {
-  color: var(--ember);
+  color: var(--bad);
 }
 
 .diff-no[data-kind='empty'] {
-  background: var(--surface);
+  background: var(--bg);
 }
 
 /* P7-B4: send the branch to GitHub, or open a pull request; the approval card sits here. */
@@ -266,13 +262,13 @@
   min-inline-size: 0;
   max-inline-size: 100%;
   padding-block-start: var(--s-2);
-  border-block-start: 1px solid var(--muted);
+  border-block-start: 1px solid var(--mute);
 }
 
 .code-share-title {
   margin: 0;
-  font: 600 15px/1.5 var(--f-body);
-  color: var(--canopus);
+  font: 560 var(--t-ui)/22px var(--font);
+  color: var(--ink);
 }
 
 .code-share-fold {
@@ -315,13 +311,13 @@
   min-inline-size: 0;
   padding-block: var(--s-3);
   padding-inline: var(--s-4);
-  background: var(--raised);
-  border: 1px solid var(--line);
+  background: var(--raise);
+  border-radius: var(--r-card);
 }
 
 .terminal-status {
   margin: 0;
-  color: var(--sand);
+  color: var(--ink-2);
 }
 
 .terminal-status:empty {
@@ -333,5 +329,6 @@
   min-inline-size: 0;
   padding: var(--s-1);
   overflow: hidden;
-  background: var(--night);
+  background: var(--raise);
+  border-radius: var(--r-row);
 }

@@ -5,7 +5,7 @@ import { formatCost } from '../chat/replyMeta';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
 import { useCountUp } from '../motion/useCountUp';
-import { PixelIcon } from '../sprites';
+import { LineIcon } from '../icons/LineIcon';
 import { deleteTeam, estimateTeam, exportTeamPack, importTeamPack, listTeams, runTeam, saveTeam, teamRuns } from './api';
 import {
   TEAM_CAP_MAX_USD,
@@ -312,8 +312,8 @@ export function TeamScreen({
         </h2>
         <p className="sand small">{t('teamIntro')}</p>
       </div>
-      <button type="button" className="btn btn-ghost connections-back" onClick={onClose} aria-keyshortcuts="Escape">
-        <PixelIcon name="chevron" scale={2} className="connections-back-mark" />
+      <button type="button" className="btn connections-back" onClick={onClose} aria-keyshortcuts="Escape">
+        <LineIcon name="chevron" className="connections-back-mark" />
         {t('connBack')}
       </button>
     </header>
@@ -342,7 +342,7 @@ export function TeamScreen({
                 <li key={team.id}>
                   <button
                     type="button"
-                    className="btn btn-ghost team-list-item"
+                    className="btn team-list-item"
                     aria-current={team.id === draft.id || undefined}
                     onClick={() => {
                       setDraft(draftOf(team));
@@ -359,7 +359,7 @@ export function TeamScreen({
           )}
           <button
             type="button"
-            className="btn btn-outline"
+            className="btn"
             onClick={() => {
               setDraft(starterDraft(firstBot?.id ?? '', firstBot?.engine ?? 'claude'));
               setDirty(true);
@@ -368,7 +368,7 @@ export function TeamScreen({
           >
             {t('teamNew')}
           </button>
-          <button type="button" className="btn btn-ghost" onClick={() => setPack({ mode: 'import', text: '' })}>
+          <button type="button" className="btn" onClick={() => setPack({ mode: 'import', text: '' })}>
             {t('teamImport')}
           </button>
         </nav>
@@ -438,7 +438,7 @@ export function TeamScreen({
             {draft.roles.length < TEAM_ROLES_MAX && (
               <button
                 type="button"
-                className="btn btn-ghost"
+                className="btn"
                 onClick={() =>
                   change((d) => {
                     const last = d.roles.at(-1);
@@ -466,15 +466,15 @@ export function TeamScreen({
           )}
 
           <div className="team-actions">
-            <button type="button" className="btn btn-outline" disabled={busy} onClick={() => void save()}>
+            <button type="button" className="btn" disabled={busy} onClick={() => void save()}>
               {busy ? t('teamSaving') : t('teamSave')}
             </button>
             {draft.id !== null && (
               <>
-                <button type="button" className="btn btn-ghost" onClick={() => void exportPack()}>
+                <button type="button" className="btn" onClick={() => void exportPack()}>
                   {t('teamExport')}
                 </button>
-                <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void remove()}>
+                <button type="button" className="btn" disabled={busy} onClick={() => void remove()}>
                   {t('teamDelete')}
                 </button>
               </>
@@ -527,12 +527,12 @@ export function TeamScreen({
               {pack.mode === 'export' ? (
                 <>
                   <p className="field-hint">{t('teamExportHint')}</p>
-                  <button type="button" className="btn btn-ghost" onClick={() => void copyPack()}>
+                  <button type="button" className="btn" onClick={() => void copyPack()}>
                     {t('teamCopy')}
                   </button>
                 </>
               ) : (
-                <button type="button" className="btn btn-outline" disabled={busy || pack.text.trim() === ''} onClick={() => void importPack()}>
+                <button type="button" className="btn" disabled={busy || pack.text.trim() === ''} onClick={() => void importPack()}>
                   {t('teamImportGo')}
                 </button>
               )}
@@ -652,7 +652,7 @@ function RoleRow({
         {estimate === null ? t('teamEstLoading') : estimateText(t, estimate)}
       </p>
       {canRemove && (
-        <button type="button" className="btn btn-ghost team-remove" onClick={onRemove}>
+        <button type="button" className="btn team-remove" onClick={onRemove}>
           {fillTemplate(t('teamRemove'), { n })}
         </button>
       )}
@@ -723,7 +723,7 @@ function RunList({ t, runs, onRaise }: { t: T; runs: readonly TeamRunView[]; onR
                       <span className="team-cap-stop">
                         <span className="small">{fillTemplate(t('teamCapStopped'), { role: roleName(t, r.kind, r.label), cap: formatCost(r.capUsd) })}</span>
                         {runIndex === 0 && r.capUsd < TEAM_CAP_MAX_USD && (
-                          <button type="button" className="btn btn-outline" onClick={() => onRaise(i, r.capUsd ?? 0)}>
+                          <button type="button" className="btn" onClick={() => onRaise(i, r.capUsd ?? 0)}>
                             {fillTemplate(t('teamRaiseCap'), { cap: formatCost(Math.min(TEAM_CAP_MAX_USD, (r.capUsd ?? 0) * 2)) })}
                           </button>
                         )}

@@ -30,7 +30,7 @@ import { RunCostLine, useEngineUsage } from '../usage/RunCostLine';
 import { useT, type MessageKey } from '../i18n';
 import { SHORTCUTS } from '../keymap/keymap';
 import { Keys } from '../palette/CommandPalette';
-import { Planet, Starfield, Suhail, useReducedMotion } from '../sprites';
+import { Planet, Suhail, useReducedMotion } from '../sprites';
 import { SuhailNote } from '../states/SuhailNote';
 import { createBot, deleteBot, draftBotFromWords, exportBotPack, updateBot } from './api';
 import { BotPackImport, packErrorKey } from './BotPackImport';
@@ -487,7 +487,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
           </h2>
           <button
             type="button"
-            className="btn btn-ghost btn-small memory-close"
+            className="btn btn-small memory-close"
             aria-keyshortcuts={SHORTCUTS.cancelRun.aria}
             onClick={() => close()}
           >
@@ -509,7 +509,6 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
           <div className="bot-body">
             {/* The planet being named, in its own patch of sky: the one picture that changes as you type. */}
             <div className="bot-hero">
-              <Starfield scale={2} className="bot-hero-stars" />
               <span className="bot-hero-sun" aria-hidden="true">
                 <Suhail scale={2} reducedMotion />
               </span>
@@ -559,7 +558,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
                   </p>
                   <button
                     type="button"
-                    className="btn btn-ghost btn-small bot-draft-button"
+                    className="btn btn-small bot-draft-button"
                     disabled={drafting || description.trim() === ''}
                     aria-busy={drafting || undefined}
                     onClick={() => void draftFromWords()}
@@ -912,7 +911,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
                                 onChange={(e) => setFallback(index, { model: e.target.value })}
                               />
                             </label>
-                            <button type="button" className="btn btn-ghost btn-small" onClick={() => removeFallback(index)}>
+                            <button type="button" className="btn btn-small" onClick={() => removeFallback(index)}>
                               {fillTemplate(t('botFallbackRemove'), { n })}
                             </button>
                           </li>
@@ -921,7 +920,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
                     </ol>
                   )}
                   {draft.fallbacks.length < BOT_FALLBACKS_MAX && (
-                    <button type="button" className="btn btn-ghost btn-small" data-focus="fallback-add" onClick={addFallback}>
+                    <button type="button" className="btn btn-small" data-focus="fallback-add" onClick={addFallback}>
                       {t('botFallbackAdd')}
                     </button>
                   )}
@@ -1028,7 +1027,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
                   {t('skillsLiveInPopup')}{' '}
                   <button
                     type="button"
-                    className="btn btn-ghost btn-small"
+                    className="btn btn-small"
                     onClick={() => {
                       close();
                       onOpenSkills();
@@ -1057,7 +1056,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
                 <div className="fact-actions">
                   <button
                     type="button"
-                    className="btn btn-ghost btn-small"
+                    className="btn btn-small"
                     data-focus="keep"
                     onClick={() => {
                       setConfirming(false);
@@ -1068,7 +1067,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
                   </button>
                   <button
                     type="button"
-                    className="btn btn-ember btn-small"
+                    className="btn btn-bad-fill btn-small"
                     aria-disabled={busy || undefined}
                     onClick={() => void remove()}
                   >
@@ -1086,7 +1085,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
                 >
                   {creating ? t('botCreate') : t('botSave')}
                 </button>
-                <button type="button" className="btn btn-ghost" onClick={() => close()}>
+                <button type="button" className="btn" onClick={() => close()}>
                   {t('botCancel')}
                 </button>
                 {bot && (
@@ -1094,7 +1093,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
                     {onNewChat && (
                       <button
                         type="button"
-                        className="btn btn-ghost btn-small"
+                        className="btn btn-small"
                         onClick={() => {
                           onClose();
                           onNewChat(bot);
@@ -1105,7 +1104,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
                     )}
                     <button
                       type="button"
-                      className="btn btn-ghost btn-small bot-hide"
+                      className="btn btn-small bot-hide"
                       onClick={() => {
                         // GU-2: a view choice on this PC; the row leaves the rail, so focus goes to New bot.
                         close(true);
@@ -1116,7 +1115,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
                     </button>
                     <button
                       type="button"
-                      className="btn btn-ghost btn-small bot-share"
+                      className="btn btn-small bot-share"
                       aria-busy={busy || undefined}
                       onClick={() => void copyPack()}
                     >
@@ -1124,7 +1123,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
                     </button>
                     <button
                       type="button"
-                      className="btn btn-ghost btn-small bot-delete"
+                      className="btn btn-small bot-delete"
                       data-focus="delete"
                       onClick={() => {
                         setNote(null);

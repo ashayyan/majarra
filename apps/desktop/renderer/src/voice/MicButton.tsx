@@ -139,7 +139,7 @@ export function MicButton({
     <span className={`mic ${className}`.trim()}>
       <button
         type="button"
-        className={`btn btn-ghost mic-button${phase === 'listening' ? ' mic-listening' : ''}`}
+        className={`btn mic-button${phase === 'listening' ? ' mic-listening' : ''}`}
         aria-label={t('voiceHold')}
         aria-pressed={phase === 'listening'}
         disabled={disabled || phase === 'working'}

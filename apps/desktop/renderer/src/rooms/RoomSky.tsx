@@ -1,7 +1,8 @@
 import { Fragment } from 'react';
 import type { BotAvatar } from '../bridge';
 import { useT } from '../i18n';
-import { PixelIcon, Planet } from '../sprites';
+import { LineIcon } from '../icons/LineIcon';
+import { Planet } from '../sprites';
 
 /** A bot as a room shows it: its name and planet. Names are user data, shown as is. */
 export interface Speaker {
@@ -31,7 +32,7 @@ export function RoomSky({ members, leadId, size, className }: RoomSkyProps) {
         <Fragment key={m.id}>
           {i > 0 && <SkyLink rise={i % 2 === 1 ? 'up' : 'down'} />}
           <span className="room-sky-star" data-lead={m.id === leadId || undefined} data-lift={i % 2 === 1 || undefined}>
-            <span className="room-sky-crown">{m.id === leadId && <PixelIcon name="crown" scale={size === 'hero' ? 3 : 2} />}</span>
+            <span className="room-sky-crown">{m.id === leadId && <LineIcon name="crown" />}</span>
             <Planet color={m.avatar} scale={scale} reducedMotion />
             {size === 'hero' && (
               <span className="room-sky-name" dir="auto">

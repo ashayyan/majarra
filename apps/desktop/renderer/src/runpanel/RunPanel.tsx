@@ -15,7 +15,8 @@ import type { ActivityView, StepStatus, StepView } from '../chat/activity';
 import type { EngineErrorCode } from '../chat/chatState';
 import type { ToolKind } from '../chat/tools';
 import type { ShellLayout } from '../shell/useShellLayout';
-import { PixelIcon, SaduBand, Suhail } from '../sprites';
+import { LineIcon } from '../icons/LineIcon';
+import { Suhail } from '../sprites';
 import { StepNode, type NodeShape, type NodeTone } from './StepNode';
 import type { Speaker } from '../rooms/RoomSky';
 
@@ -197,7 +198,7 @@ function Elapsed({ view }: { view: ActivityView }) {
     return () => clearInterval(id);
   }, [live, startedAt]);
   return (
-    <span ref={ref} className="num-pixel num-pixel--secondary run-meter-value" data-testid="run-elapsed">
+    <span ref={ref} className="figure run-meter-value" data-testid="run-elapsed">
       {live ? null : formatClock(elapsedMs ?? 0)}
     </span>
   );
@@ -218,7 +219,7 @@ function Usage({ view, t }: { view: ActivityView; t: T }) {
         <div className="run-meter">
           <span className="run-meter-label">{t('runPanelTokens')}</span>
           {usage ? (
-            <span className="num-pixel num-pixel--secondary run-meter-value">
+            <span className="figure run-meter-value">
               {COUNT.format(usage.inputTokens + usage.outputTokens)}
             </span>
           ) : (
@@ -390,7 +391,6 @@ function PanelBody({ snap, head, speak, onStop, onOpenLogbook }: BodyProps) {
         <div className="run-empty">
           <Suhail scale={3} className="run-empty-star" />
           <p className="run-empty-text">{t(hasHistory ? 'runPanelEmptyHistory' : 'runPanelEmpty')}</p>
-          <SaduBand className="run-empty-sadu" scale={2} />
         </div>
       )}
       {onOpenLogbook && <LogbookLink onOpen={onOpenLogbook} />}
@@ -409,7 +409,7 @@ function LogbookLink({ onOpen }: { onOpen: () => void }) {
   const t = useT();
   return (
     <button type="button" className="run-logbook" onClick={onOpen}>
-      <PixelIcon name="time" scale={2} />
+      <LineIcon name="time" />
       {t('runPanelLogbook')}
     </button>
   );
@@ -495,7 +495,7 @@ function FoldingPanel({ snap, onStop, onOpenLogbook }: ModeProps) {
       <div className="run-head run-fold">
         <button
           type="button"
-          className="btn btn-ghost run-fold-toggle"
+          className="btn run-fold-toggle"
           aria-expanded={open}
           aria-controls={bodyId}
           onClick={() => setOpen((o) => !o)}
@@ -589,7 +589,7 @@ function RunDrawer({ snap, onStop, onOpenLogbook }: ModeProps) {
         <button
           ref={opener}
           type="button"
-          className="btn btn-ghost run-strip-open"
+          className="btn run-strip-open"
           aria-haspopup="dialog"
           aria-expanded={shown}
           onClick={() => setOpenFor(view.key)}
@@ -610,7 +610,7 @@ function RunDrawer({ snap, onStop, onOpenLogbook }: ModeProps) {
           >
             <div className="run-drawer-head">
               <h2 className="run-title">{t('runPanelTitle')}</h2>
-              <button ref={closer} type="button" className="btn btn-ghost run-drawer-close" onClick={close}>
+              <button ref={closer} type="button" className="btn run-drawer-close" onClick={close}>
                 {t('runPanelClose')}
               </button>
             </div>

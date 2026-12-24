@@ -1,16 +1,25 @@
-/* Approval card (P1-F2a). BRAND.md §7: square corners, card fill and shadow from .card. */
+/* Approval card (P1-F2a). */
+
 .approval-card {
   display: flex;
   flex-direction: column;
   gap: var(--s-3);
   min-inline-size: 0;
   max-inline-size: 100%;
-  color: var(--canopus);
+  color: var(--ink);
+  padding: 15px var(--s-4) var(--s-4);
+  background: var(--sun-wash);
+  border-radius: var(--r-composer);
+}
+
+/* Settled: it stays in the chat and no longer asks. */
+.approval-card[data-decision] {
+  background: var(--raise);
 }
 
 .approval-title {
   margin: 0;
-  font: 600 18px/1.4 var(--f-display);
+  font: 600 var(--t-lead)/24px var(--font);
 }
 
 .approval-meta {
@@ -23,8 +32,8 @@
 .approval-meta dt,
 .approval-label {
   margin: 0;
-  font-size: 14px;
-  color: var(--sand);
+  font-size: var(--t-ui);
+  color: var(--ink-2);
 }
 
 .approval-meta dd {
@@ -32,49 +41,47 @@
 }
 
 .approval-tool {
-  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-family: var(--mono);
 }
 
 .approval-risk {
   display: inline-block;
-  padding-block: 2px;
-  padding-inline: var(--s-2);
-  color: var(--ember);
-  background: var(--surface);
-  border: 1px solid var(--ember);
-  font-weight: 600;
+  color: var(--bad);
+  font-weight: 560;
 }
 
 /* The whole command must stay visible: wrap long lines rather than hide them behind a scroll. */
 .approval-command {
   margin: 0;
   padding: var(--s-3);
-  color: var(--canopus);
-  background: var(--night);
-  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
-  border: 1px solid var(--line);
-  font-size: 14px;
+  color: var(--ink);
+  background: var(--side);
+  font-family: var(--mono);
+  font-size: var(--t-small);
   line-height: 1.5;
   text-align: start;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   max-block-size: 40vh;
   overflow-y: auto;
+  border-radius: var(--r-row);
 }
 
 .approval-command:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
+  outline: var(--focus-width) solid var(--ink);
   outline-offset: 2px;
 }
 
 .approval-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s-3);
+  gap: var(--s-2);
+  justify-content: flex-end;
 }
 
 .approval-actions .btn {
-  flex: 1 1 120px;
+  flex: 0 1 auto;
+  min-inline-size: 96px;
 }
 
 .approval-actions .btn[aria-disabled='true'] {
@@ -84,15 +91,13 @@
 /* P1-F2b: a settled card stays in the thread and says how it ended. */
 .approval-outcome {
   margin: 0;
-  font-weight: 600;
-  color: var(--canopus);
+  font-weight: 560;
+  color: var(--ink);
 }
 
 /* P12-L9: a public post that looks like it holds private data says what was found. */
 .approval-private {
-  border-inline-start: 3px solid var(--ember);
-  padding-inline-start: var(--s-3);
-  color: var(--ember);
+  color: var(--bad);
 }
 
 .approval-private p,

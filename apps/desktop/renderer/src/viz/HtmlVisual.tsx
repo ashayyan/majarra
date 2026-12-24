@@ -29,12 +29,12 @@ export function HtmlVisual({ code }: { code: string }) {
       <div className="viz-html-bar">
         <span className="small">{t('vizHtmlTitle')}</span>
         {frame && state.kind !== 'shown' && (
-          <button type="button" className="btn btn-ghost btn-small" disabled={state.kind === 'busy'} onClick={() => void show()}>
+          <button type="button" className="btn btn-small" disabled={state.kind === 'busy'} onClick={() => void show()}>
             {t('vizHtmlShow')}
           </button>
         )}
         {state.kind === 'shown' && (
-          <button type="button" className="btn btn-ghost btn-small" aria-expanded={showCode} aria-controls={codeId} onClick={() => setShowCode((s) => !s)}>
+          <button type="button" className="btn btn-small" aria-expanded={showCode} aria-controls={codeId} onClick={() => setShowCode((s) => !s)}>
             {showCode ? t('vizHtmlHideCode') : t('vizHtmlCode')}
           </button>
         )}

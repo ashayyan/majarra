@@ -120,9 +120,9 @@ const STAR = [
 
 export function star(): Pixel[] {
   const fills: Record<string, Token> = {
-    '#': 'var(--art-gold)',
-    o: 'var(--art-gold-hi)',
-    H: 'var(--art-canopus)',
+    '#': 'var(--mute)',
+    o: 'var(--ink-2)',
+    H: 'var(--ink)',
   };
   const out: Pixel[] = [];
   STAR.forEach((row, y) =>
@@ -144,12 +144,12 @@ export function comet(): Pixel[] {
     [5, 1, 0.7], [5, 2, 0.85], [5, 3, 0.7], [6, 2, 1], [7, 1, 1], [7, 2, 1], [7, 3, 1],
   ];
   const out: Pixel[] = tail.map(([x, y, o]) =>
-    o === 1 ? { x: 11 - x, y, fill: 'var(--comet-head)' } : { x: 11 - x, y, fill: 'var(--gold)', o },
+    o === 1 ? { x: 11 - x, y, fill: 'var(--ink)' } : { x: 11 - x, y, fill: 'var(--mute)', o },
   );
   out.push(
-    { x: 4, y: 1, fill: 'var(--art-gold-hi)' },
-    { x: 4, y: 3, fill: 'var(--art-gold-hi)' },
-    { x: 3, y: 2, fill: 'var(--comet-head)' },
+    { x: 4, y: 1, fill: 'var(--ink-2)' },
+    { x: 4, y: 3, fill: 'var(--ink-2)' },
+    { x: 3, y: 2, fill: 'var(--ink)' },
   );
   return flatten(out);
 }
@@ -161,8 +161,8 @@ export function saduTile(): Pixel[] {
   const out: Pixel[] = [];
   SADU.forEach((row, y) =>
     [...row].forEach((ch, x) => {
-      if (ch === 'g') out.push({ x, y, fill: 'var(--gold)', o: 0.55 });
-      if (ch === 'e') out.push({ x, y, fill: 'var(--ember)', o: 0.7 });
+      if (ch === 'g') out.push({ x, y, fill: 'var(--mute)', o: 0.55 });
+      if (ch === 'e') out.push({ x, y, fill: 'var(--mute)', o: 0.7 });
     }),
   );
   return out;
@@ -171,8 +171,8 @@ export function saduTile(): Pixel[] {
 /** Starfield tile, 16x16: two sparse stars, both under 20% opacity. */
 export function starTile(): Pixel[] {
   return [
-    { x: 7, y: 3, fill: 'var(--gold)', o: 0.18 },
-    { x: 2, y: 11, fill: 'var(--canopus)', o: 0.12 },
+    { x: 7, y: 3, fill: 'var(--mute)', o: 0.18 },
+    { x: 2, y: 11, fill: 'var(--ink)', o: 0.12 },
   ];
 }
 

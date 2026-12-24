@@ -163,7 +163,7 @@ export function FileViewer({ bridge, request, onClose }: { bridge: MajarraBridge
               {file.savesAs ? t('fileViewSaveAs') : t('fileViewSave')}
             </button>
           )}
-          <button type="button" className="btn btn-ghost btn-small" onClick={tryClose}>
+          <button type="button" className="btn btn-small" onClick={tryClose}>
             {t('fileViewClose')}
           </button>
         </header>
@@ -184,7 +184,7 @@ export function FileViewer({ bridge, request, onClose }: { bridge: MajarraBridge
                 {t('fileViewDiscard')}
               </button>
             )}
-            <button type="button" className="btn btn-ghost btn-small" onClick={() => setAsking(null)}>
+            <button type="button" className="btn btn-small" onClick={() => setAsking(null)}>
               {t('fileViewKeepEditing')}
             </button>
           </div>
@@ -223,10 +223,10 @@ export function FileViewer({ bridge, request, onClose }: { bridge: MajarraBridge
           {file?.format === 'pdf' && (
             <>
               <div className="fv-toolbar" role="group" aria-label={t('fileViewPdfViews')}>
-                <button type="button" className="btn btn-ghost btn-small" aria-pressed={view === 'page'} onClick={() => setView('page')}>
+                <button type="button" className="btn btn-small" aria-pressed={view === 'page'} onClick={() => setView('page')}>
                   {t('fileViewPdfPages')}
                 </button>
-                <button type="button" className="btn btn-ghost btn-small" aria-pressed={view === 'text'} onClick={() => setView('text')}>
+                <button type="button" className="btn btn-small" aria-pressed={view === 'text'} onClick={() => setView('text')}>
                   {t('fileViewPdfText')}
                 </button>
               </div>
@@ -243,10 +243,10 @@ export function FileViewer({ bridge, request, onClose }: { bridge: MajarraBridge
             <>
               {file.format === 'markdown' && (
                 <div className="fv-toolbar" role="group" aria-label={t('fileViewMarkdownViews')}>
-                  <button type="button" className="btn btn-ghost btn-small" aria-pressed={view !== 'preview'} onClick={() => setView('page')}>
+                  <button type="button" className="btn btn-small" aria-pressed={view !== 'preview'} onClick={() => setView('page')}>
                     {t('fileViewEdit')}
                   </button>
-                  <button type="button" className="btn btn-ghost btn-small" aria-pressed={view === 'preview'} onClick={() => setView('preview')}>
+                  <button type="button" className="btn btn-small" aria-pressed={view === 'preview'} onClick={() => setView('preview')}>
                     {t('fileViewPreview')}
                   </button>
                 </div>

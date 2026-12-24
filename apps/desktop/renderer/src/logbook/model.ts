@@ -12,7 +12,7 @@ import type { RunEvent } from '../chat/chatState';
 import { toolKind } from '../chat/tools';
 import { fillTemplate } from '../galaxy/model';
 import { translate, type MessageKey } from '../i18n';
-import type { IconName } from '../sprites';
+import type { LineIconName } from '../icons/LineIcon';
 import { formatDayLong, localDay } from '../usage/format';
 
 /** Entries one audit.list page asks for. */
@@ -113,7 +113,7 @@ export interface LinePart {
 export interface EntryWords {
   /** The kind in plain words, next to its icon. */
   tag: MessageKey;
-  icon: IconName;
+  icon: LineIconName;
   /** A catalogue template; each {slot} is filled with an isolated part. */
   template: MessageKey;
   parts: Readonly<Record<string, LinePart>>;
@@ -135,7 +135,7 @@ const TAG: Readonly<Record<AuditKind, MessageKey>> = {
   god_mode: 'logTagGod',
 };
 
-const ICON: Readonly<Record<AuditKind, IconName>> = {
+const ICON: Readonly<Record<AuditKind, LineIconName>> = {
   tool_call: 'other',
   approval_decision: 'gate',
   run_stop: 'halt',
@@ -220,7 +220,7 @@ const JOB_EVENT: Readonly<Record<string, MessageKey>> = {
 };
 
 /** "<goal>: <event>" from main's job runner, in words; anything else is shown as written. */
-function jobEntry(entry: AuditEntry, tag: MessageKey, icon: IconName): EntryWords {
+function jobEntry(entry: AuditEntry, tag: MessageKey, icon: LineIconName): EntryWords {
   const m = /^(.+): (started|answered|done|failed|cancelled|planned (\d+) steps?|step (\d+) (passed|failed)|blocked \((\w+)\))$/s.exec(entry.summary);
   if (!m) return raw(entry, tag, icon);
   const name = { text: m[1] ?? '' };
@@ -253,7 +253,7 @@ function fieldList(raw: string): string {
     .join(', ');
 }
 
-const raw = (entry: AuditEntry, tag: MessageKey, icon: IconName): EntryWords => ({
+const raw = (entry: AuditEntry, tag: MessageKey, icon: LineIconName): EntryWords => ({
   tag,
   icon,
   template: 'logRaw',

@@ -27,7 +27,7 @@ export function BotUsage({ bridge, days = USAGE_BOT_DAYS }: { bridge: MajarraBri
       {state.status === 'error' && (
         <div className="usage-bots-error">
           <p className="sand small">{t('usageBotsError')}</p>
-          <button type="button" className="btn btn-ghost" onClick={reload}>
+          <button type="button" className="btn" onClick={reload}>
             {t('usageRetry')}
           </button>
         </div>
@@ -68,7 +68,7 @@ function WeekMeter({ week }: { week: UsageWeekView }) {
         {fillTemplate(t('usageWeekRange'), { from: formatDayLong(week.from, calendar), to: formatDayLong(week.to, calendar) })}
       </p>
       <div className="usage-week-figures">
-        <data className="num-pixel num-pixel--secondary" value={String(week.costUsd)}>
+        <data className="figure" value={String(week.costUsd)}>
           {markEstimate(formatUsd(week.costUsd), week.costEstimated)}
         </data>
         <span className="sand small">
@@ -237,7 +237,7 @@ function ThreadCache({ bridge, days, period }: { bridge: MajarraBridge; days: nu
               <p className="sand small">{t('usageThreadsError')}</p>
               <button
                 type="button"
-                className="btn btn-ghost"
+                className="btn"
                 onClick={() => {
                   setState({ status: 'loading' });
                   load();

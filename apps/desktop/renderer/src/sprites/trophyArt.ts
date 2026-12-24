@@ -84,7 +84,7 @@ export function trophyStar(tier: StarTier): Pixel[] {
 
 export function starSocket(): Pixel[] {
   const d = centred(SOCKET);
-  return fromRows(SOCKET, { '#': 'var(--muted)', o: 'var(--muted)' }, d, d).map((p) => ({ ...p, o: 0.75 }));
+  return fromRows(SOCKET, { '#': 'var(--mute)', o: 'var(--mute)' }, d, d).map((p) => ({ ...p, o: 0.75 }));
 }
 
 /** Star-burst rays, drawn once around a star that was just earned: 8 short rays on a 21px frame. */

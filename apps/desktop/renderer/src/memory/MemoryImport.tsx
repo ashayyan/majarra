@@ -79,7 +79,7 @@ export function MemoryImport({ bridge, scope, onAdded }: MemoryImportProps) {
   if (!preview) {
     return (
       <div className="memory-import">
-        <button type="button" className="btn btn-ghost btn-small" aria-disabled={busy || undefined} onClick={() => void pick()}>
+        <button type="button" className="btn btn-small" aria-disabled={busy || undefined} onClick={() => void pick()}>
           {t('memoryImportButton')}
         </button>
         {note && (
@@ -122,7 +122,7 @@ export function MemoryImport({ bridge, scope, onAdded }: MemoryImportProps) {
         <button type="button" className="btn btn-primary" aria-disabled={busy || picked.size === 0 || undefined} onClick={() => void keep()}>
           {fillTemplate(t('memoryImportKeep'), { count: String(picked.size) })}
         </button>
-        <button type="button" className="btn btn-ghost" onClick={() => setPreview(null)}>
+        <button type="button" className="btn" onClick={() => setPreview(null)}>
           {t('memoryCancel')}
         </button>
       </div>

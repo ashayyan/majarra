@@ -75,7 +75,7 @@ function EngineBody({ engine, status, onRecheck, onOpenInstall, onCopy, slim }: 
       }
     : undefined;
   const recheck = (
-    <button type="button" className="btn btn-ghost" onClick={onRecheck}>
+    <button type="button" className="btn" onClick={onRecheck}>
       {t('engineRecheck')}
     </button>
   );
@@ -234,7 +234,7 @@ function CopyCommand({
       <code>
         {command}
       </code>
-      <button type="button" className="btn btn-ghost" aria-describedby={statusId} onClick={onCopy}>
+      <button type="button" className="btn" aria-describedby={statusId} onClick={onCopy}>
         {t(copyLabel)}
       </button>
       <span id={statusId} role="status" className="muted small engine-copy-status">

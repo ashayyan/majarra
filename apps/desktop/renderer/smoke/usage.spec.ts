@@ -124,10 +124,10 @@ test('usage: opens from the Today tile, bars, runs and the check legend', async 
   const chart = page.getByRole('figure');
   await expect(chart.locator('.usage-bar-btn')).toHaveCount(14);
   await expect(chart.locator('.usage-bar-btn[aria-pressed="true"]')).toHaveCount(1);
-  // Jersey 10 at 36 px for the main number, never below 24 px.
-  const sizes = await page.locator('.usage .num-pixel').evaluateAll((els) => els.map((e) => getComputedStyle(e).fontSize));
-  expect(sizes[0]).toBe('36px');
-  for (const s of sizes) expect(Number.parseFloat(s)).toBeGreaterThanOrEqual(24);
+  // The day's cost leads at 32 px; the figures beside it are 22 px.
+  const sizes = await page.locator('.usage .figure').evaluateAll((els) => els.map((e) => getComputedStyle(e).fontSize));
+  expect(sizes[0]).toBe('32px');
+  for (const s of sizes) expect(Number.parseFloat(s)).toBeGreaterThanOrEqual(22);
 
   const table = page.locator('.usage-table--runs');
   await expect(table.locator('tbody tr')).toHaveCount(3);

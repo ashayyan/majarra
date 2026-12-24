@@ -165,7 +165,7 @@ export function InstallSkills({ bridge, onUse }: { bridge: MajarraBridge; onUse?
           {note.use !== undefined && onUse && (
             <button
               type="button"
-              className="btn btn-ghost btn-small"
+              className="btn btn-small"
               aria-label={fillTemplate(t('skillsUseLabel'), { name: note.use })}
               onClick={() => onUse(note.use ?? '')}
             >
@@ -199,7 +199,7 @@ export function InstallSkills({ bridge, onUse }: { bridge: MajarraBridge; onUse?
                     ) : (
                       <button
                         type="button"
-                        className="btn btn-ghost btn-small"
+                        className="btn btn-small"
                         disabled={busy}
                         aria-label={fillTemplate(t('skillsStarterAddLabel'), { name: s.name })}
                         onClick={() => addStarter(s.name)}
@@ -255,10 +255,10 @@ export function InstallSkills({ bridge, onUse }: { bridge: MajarraBridge; onUse?
         <div className="skills-file">
           <p className="muted small">{t('skillsFileIntro')}</p>
           <div className="skills-row-actions">
-            <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void pick('file')}>
+            <button type="button" className="btn" disabled={busy} onClick={() => void pick('file')}>
               {t('skillsFilePickFile')}
             </button>
-            <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void pick('folder')}>
+            <button type="button" className="btn" disabled={busy} onClick={() => void pick('folder')}>
               {t('skillsFilePickFolder')}
             </button>
           </div>
@@ -311,7 +311,7 @@ export function InstallSkills({ bridge, onUse }: { bridge: MajarraBridge; onUse?
             <button type="button" className="btn btn-primary" disabled={busy || ticked.size === 0} onClick={() => void keepPicked()}>
               {fillTemplate(t('skillsFileKeep'), { count: String(ticked.size) })}
             </button>
-            <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => setPreview(null)}>
+            <button type="button" className="btn" disabled={busy} onClick={() => setPreview(null)}>
               {t('skillsFileCancel')}
             </button>
           </div>

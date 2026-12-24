@@ -116,7 +116,7 @@ export function RoutineNotices({ bridge, onOpen, onFired, quiet }: RoutineNotice
                   )}
                   <button
                     type="button"
-                    className="btn btn-ghost btn-small"
+                    className="btn btn-small"
                     aria-label={fillTemplate(t('routineFiredDismissLabel'), { name: fired.name })}
                     onClick={() => dismiss(fired.routineId)}
                   >

@@ -8,7 +8,6 @@ export { PLANET_COLORS, type PlanetColor } from './art';
 export { ReducedMotionProvider, useReducedMotion, motionStyle } from './motion';
 export { Constellation, type ConstellationProps } from './Constellation';
 export { Moon } from './Glyphs';
-export { PixelIcon, type IconName } from './Icons';
 export { Dunes } from './Dunes';
 // Trophies and the season pass (2026-12-17).
 export { Badge, RewardArt, TrophyStar, type RewardArtId, type TrophyStarProps } from './Trophy';

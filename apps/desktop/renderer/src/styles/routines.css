@@ -1,129 +1,18 @@
-/* P5-F4 routines: comets on their orbits. The rail section borrows the rooms' rows (rooms.css),
-   the editor borrows the bot and room editors' sheet, fields and chips (bots.css, memory.css),
-   the notices borrow Suhail's note (states.css). Gold is the only accent: the comet's head, the
-   picks, the focus ring. Logical sides only; motion in steps, none under reduced motion. */
+/* P5-F4 routines: comets on their orbits. The rail section borrows the rooms' rows (rooms.css), the editor borrows the bot and room editors' sheet, fields and chips (bots.css, memory.css), the notices borrow Suhail's note (states.css). Logical sides only. */
 
 /* ---------- The mark: a comet round its target ---------- */
 
 .routine-mark {
-  --routine-head: var(--gold);
+  --routine-head: var(--ink);
   --routine-spark: var(--art-gold-hi);
   flex: none;
   justify-self: center;
 }
 
 .routine-mark[data-enabled='false'] {
-  --routine-head: var(--muted);
-  --routine-spark: var(--muted);
+  --routine-head: var(--mute);
+  --routine-spark: var(--mute);
   opacity: 0.5;
-}
-
-/* ---------- Rail ---------- */
-
-.routine {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.routine-pick .routine-mark {
-  justify-self: center;
-}
-
-.routine-details {
-  display: flex;
-  flex-direction: column;
-  max-inline-size: 100%;
-  font-size: 13px;
-  line-height: 1.4;
-  color: var(--sand);
-}
-
-.routine-target-line,
-.routine-when-line {
-  max-inline-size: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.routine-when-line {
-  display: flex;
-  align-items: center;
-  gap: var(--s-1);
-}
-
-/* Paused: the row dims and says so in words. */
-.routine[data-enabled='false'] .routine-name,
-.routine[data-enabled='false'] .routine-details {
-  color: var(--muted);
-}
-
-/* A quiet pixel for a failed, missed or capped last run; the words are in the label. */
-.routine-last {
-  flex: none;
-  inline-size: 6px;
-  block-size: 6px;
-  background: var(--muted);
-}
-
-.routine-last[data-tone='ember'] {
-  background: var(--ember);
-}
-
-.shell--compact .routine,
-.shell--compact .routine-pick {
-  grid-template-columns: 48px;
-}
-
-.shell--narrow .routine {
-  flex: none;
-  inline-size: 60px;
-  grid-template-columns: 1fr;
-  justify-items: center;
-  text-align: center;
-}
-
-.shell--narrow .routine-pick {
-  grid-template-columns: 1fr;
-  justify-items: center;
-}
-
-.shell--narrow .routine-details {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.shell--compact .rail-routines-head,
-.shell--narrow .rail-routines-head {
-  order: 2;
-}
-
-.shell--compact .rail-routines-empty,
-.shell--narrow .rail-routines-empty,
-.shell--narrow .rail-routines .rail-bots-status {
-  display: none;
-}
-
-.shell--narrow .rail-routines {
-  flex: none;
-}
-
-/* Palette: a routine's row wears a gold comet head with a two-step tail. */
-.palette-icon[data-icon='comet']::before {
-  content: '';
-  position: absolute;
-  inset-block-start: 4px;
-  inset-inline-end: 2px;
-  inline-size: 6px;
-  block-size: 6px;
-  background: var(--gold);
-  box-shadow:
-    -6px 2px 0 -1px var(--gold),
-    -10px 3px 0 -2px var(--muted);
 }
 
 /* ---------- Editor: the routine on its orbit ---------- */
@@ -136,9 +25,8 @@
   padding-block: var(--s-3);
   padding-inline: var(--s-4);
   overflow: hidden;
-  background: var(--night);
-  border: 1px solid var(--line);
-  box-shadow: inset 0 calc(-1 * var(--s-1)) 0 0 var(--raised);
+  background: var(--raise);
+  border-radius: var(--r-card);
 }
 
 .routine-hero > :not(.bot-hero-stars) {
@@ -153,22 +41,20 @@
   display: block;
   inline-size: 8px;
   block-size: 8px;
-  background: var(--muted);
+  background: var(--mute);
+  border-radius: 50%;
 }
 
-/* The comet on the orbit: a gold head, its tail fading toward the inline start. */
 .routine-hero-comet {
   display: block;
   inline-size: 6px;
   block-size: 6px;
-  background: var(--gold);
-  box-shadow:
-    -6px 0 0 -1px var(--gold),
-    -10px 0 0 -2px var(--art-gold-lo);
+  background: var(--ink);
+  border-radius: 50%;
 }
 
 .routine-hero[data-paused] .routine-hero-comet {
-  background: var(--muted);
+  background: var(--mute);
   box-shadow: none;
 }
 
@@ -186,23 +72,23 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: 700 26px/1.3 var(--f-display);
-  color: var(--canopus);
+  font: 620 var(--t-head)/28px var(--font);
+  font-stretch: var(--wide);
+  color: var(--ink);
 }
 
 .routine-hero-name[data-empty] {
-  color: var(--muted);
-  font-weight: 600;
-  text-shadow: none;
+  color: var(--mute);
+  font-weight: 560;
 }
 
 .routine-hero-when {
-  font: 600 15px/1.4 var(--f-display);
-  color: var(--gold);
+  font: 560 var(--t-ui)/20px var(--font);
+  color: var(--ink);
 }
 
 .routine-hero[data-paused] .routine-hero-when {
-  color: var(--muted);
+  color: var(--mute);
 }
 
 /* ---------- Target picker ---------- */
@@ -242,7 +128,8 @@
   gap: var(--s-2);
   padding-block: var(--s-2);
   padding-inline: var(--s-3);
-  border: 2px dashed var(--line);
+  border-radius: var(--r-card);
+  background: var(--raise);
 }
 
 .routine-schedule-error {
@@ -262,14 +149,6 @@
   flex: 1 0 100%;
 }
 
-.routine-example {
-  border-color: var(--line);
-}
-
-.routine-example:hover {
-  border-color: var(--gold);
-}
-
 .routine-echo {
   display: flex;
   flex-direction: column;
@@ -279,15 +158,14 @@
 .routine-echo[data-ready] {
   padding-block: var(--s-3);
   padding-inline: var(--s-4);
-  background: var(--night);
-  border: 1px solid var(--line);
-  border-inline-start: var(--border-card) solid var(--gold);
+  background: var(--raise);
+  border-radius: var(--r-card);
 }
 
 .routine-echo-line {
   margin: 0;
-  font: 600 16px/1.5 var(--f-display);
-  color: var(--canopus);
+  font: 560 var(--t-ui)/22px var(--font);
+  color: var(--ink);
 }
 
 .routine-echo-line:empty {
@@ -295,7 +173,7 @@
 }
 
 .routine-echo-label {
-  color: var(--gold);
+  color: var(--ink);
 }
 
 .routine-next {
@@ -306,8 +184,8 @@
 
 .routine-next-label {
   margin: 0;
-  font: 600 13px/1.4 var(--f-display);
-  color: var(--sand);
+  font: 500 var(--t-small)/18px var(--font);
+  color: var(--ink-2);
 }
 
 .routine-next-list {
@@ -323,15 +201,16 @@
   display: flex;
   align-items: center;
   gap: var(--s-2);
-  font-size: 15px;
-  color: var(--canopus);
+  font-size: var(--t-ui);
+  color: var(--ink);
 }
 
 .routine-next-dot {
   flex: none;
   inline-size: 4px;
   block-size: 4px;
-  background: var(--gold);
+  background: var(--ink);
+  border-radius: 50%;
 }
 
 /* The honest line: no OS scheduler, so the PC and the app must be on. */
@@ -340,22 +219,16 @@
   align-items: flex-start;
   gap: var(--s-2);
   margin: 0;
-  font-size: 14px;
+  font-size: var(--t-ui);
   line-height: 1.5;
-  color: var(--sand);
+  color: var(--ink-2);
 }
 
-/* The logo's pixel moon: the night the PC sleeps through. */
 .routine-honest-moon {
   flex: none;
   display: flex;
   margin-block-start: 2px;
-  color: var(--sand);
-}
-
-.routine-code {
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.04em;
+  color: var(--ink-2);
 }
 
 .routine-zone {
@@ -366,7 +239,7 @@
 
 .routine-switch {
   align-items: flex-start;
-  color: var(--canopus);
+  color: var(--ink);
 }
 
 .routine-switch input {
@@ -380,7 +253,7 @@
 }
 
 .routine-switch-label {
-  font: 600 16px/1.4 var(--f-display);
+  font: 560 var(--t-ui)/20px var(--font);
 }
 
 /* ---------- Advanced ---------- */
@@ -390,7 +263,7 @@
   flex-direction: column;
   gap: var(--s-4);
   padding-block-start: var(--s-3);
-  border-block-start: 2px dashed var(--line);
+  border-block-start: 1px solid var(--line);
 }
 
 .routine-advanced-toggle {
@@ -402,20 +275,20 @@
   margin: 0;
   padding-block: var(--s-1);
   padding-inline: var(--s-2) var(--s-3);
-  color: var(--canopus);
-  font: 600 16px/1.4 var(--f-display);
+  color: var(--ink);
+  font: 560 var(--t-ui)/20px var(--font);
   background: transparent;
   border: 1px solid var(--line);
-  border-radius: var(--radius-s);
+  border-radius: var(--r-row);
   cursor: pointer;
 }
 
 .routine-advanced-toggle:hover {
-  border-color: var(--gold);
+  border-color: var(--control);
 }
 
 .routine-advanced-toggle:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
+  outline: var(--focus-width) solid var(--ink);
   outline-offset: 2px;
 }
 
@@ -435,158 +308,13 @@
 
 /* ---------- Notices (AC10) ---------- */
 
-/* Routine notices and goal-mode job notices (P11-B2) share one stack in the corner. */
-.app-notices {
-  position: fixed;
-  inset-block-end: var(--s-5);
-  inset-inline-end: var(--s-5);
-  z-index: 15;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-  inline-size: min(400px, calc(100vw - 2 * var(--s-4)));
-  /* Six notices can be taller than a short window: the stack scrolls instead of leaving the top. */
-  max-block-size: calc(100vh - 2 * var(--s-5));
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: var(--s-1);
-}
-
-.app-notices:empty {
-  display: none;
-}
-
-.routine-notices {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-}
-
-.routine-notice {
-  animation: routine-notice-in 120ms steps(3, end) both;
-}
-
-.routine-notice .suhail-note {
-  background: var(--surface);
-  box-shadow: none;
-}
-
-.routine-notice-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-}
-
-@keyframes routine-notice-in {
-  from {
-    transform: translateY(12px);
-    opacity: 0.4;
-  }
-  to {
-    transform: translateY(0);
-    opacity: 1;
-  }
-}
-
 @media (max-width: 599.98px) {
-  .app-notices {
-    inset-block-end: var(--s-3);
-    inset-inline: var(--s-3);
-    inline-size: auto;
-    max-block-size: calc(100vh - 2 * var(--s-3));
-  }
-
   .routine-hero {
     padding-inline: var(--s-3);
     gap: var(--s-3);
   }
 
   .routine-hero-name {
-    font-size: 20px;
+    font-size: var(--t-lead);
   }
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .routine-notice {
-    animation: none;
-  }
-}
-
-/* P12-G1: offers for what is coming, beside the routine and job notices. */
-.offer-notices {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-}
-
-.offer-notice {
-  animation: routine-notice-in 120ms steps(3, end) both;
-}
-
-.offer-notice .suhail-note {
-  background: var(--surface);
-  box-shadow: none;
-}
-
-.offer-notice-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .offer-notice {
-    animation: none;
-  }
-}
-
-/* P12-G4: the morning brief, the first card on Home, in the page flow (UX-10). */
-.brief-card {
-  inline-size: 100%;
-  max-inline-size: 760px;
-  margin-inline: auto;
-  margin-block-end: var(--s-3);
-}
-
-.brief-card-folded {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-2);
-  padding: var(--s-1) var(--s-3);
-  border: var(--border-card) solid var(--line);
-  border-radius: var(--radius-m);
-  background: var(--surface);
-  box-sizing: border-box;
-}
-
-.brief-card-folded .brief-title {
-  margin: 0;
-}
-
-.brief-card .suhail-note {
-  background: var(--surface);
-  box-shadow: none;
-}
-
-.brief-title {
-  margin: 0 0 var(--s-2);
-  font-size: 14px;
-}
-
-.brief-label {
-  margin: var(--s-2) 0 var(--s-1);
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.brief-list {
-  margin: 0;
-  padding-inline-start: var(--s-4);
-}
-
-.brief-time {
-  font-variant-numeric: tabular-nums;
-  color: var(--gold);
-}
-

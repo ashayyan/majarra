@@ -85,7 +85,7 @@ function ModelApisBody({ bridge }: { bridge: MajarraBridge }) {
           <p className="sand small">{t('modelApiLoadFailed')}</p>
           <button
             type="button"
-            className="btn btn-ghost"
+            className="btn"
             onClick={() => {
               setLoad({ status: 'loading' });
               void getModelApis(bridge).then((r) => {
@@ -184,11 +184,11 @@ function ProviderRow(props: {
       </div>
       {p.place === 'cloud' && (
         <div className="phone-topic-row">
-          <button type="button" className="btn btn-ghost" disabled={busy} onClick={props.onPaste}>
+          <button type="button" className="btn" disabled={busy} onClick={props.onPaste}>
             {t('modelApiPasteKey')}
           </button>
           {p.hasKey && (
-            <button type="button" className="btn btn-ghost" disabled={busy} onClick={props.onForget}>
+            <button type="button" className="btn" disabled={busy} onClick={props.onForget}>
               {t('modelApiRemoveKey')}
             </button>
           )}
@@ -217,10 +217,10 @@ function ProviderRow(props: {
             aria-describedby={ids.modelHint}
             onChange={(e) => setModel(e.target.value)}
           />
-          <button type="submit" className="btn btn-ghost" disabled={busy || !valid || typed === p.model}>
+          <button type="submit" className="btn" disabled={busy || !valid || typed === p.model}>
             {t('modelApiSaveModel')}
           </button>
-          <button type="button" className="btn btn-ghost" disabled={busy} onClick={props.onCheck}>
+          <button type="button" className="btn" disabled={busy} onClick={props.onCheck}>
             {t('modelApiCheck')}
           </button>
         </div>

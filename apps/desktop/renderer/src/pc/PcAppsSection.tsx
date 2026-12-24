@@ -99,7 +99,7 @@ export function PcAppsSection({ bridge, botId }: PcAppsSectionProps) {
                 <span className="pc-app-name">{app}</span>
                 <button
                   type="button"
-                  className="btn btn-ghost btn-small"
+                  className="btn btn-small"
                   aria-label={`${t('pcRemove')} ${app}`}
                   aria-disabled={busy || undefined}
                   onClick={() => void (busy ? undefined : save(apps.filter((a) => a !== app)))}
@@ -127,7 +127,7 @@ export function PcAppsSection({ bridge, botId }: PcAppsSectionProps) {
             onChange={(e) => setText(e.target.value)}
             onKeyDown={onKey}
           />
-          <button type="button" className="btn btn-ghost btn-small" aria-disabled={busy || undefined} onClick={() => void add()}>
+          <button type="button" className="btn btn-small" aria-disabled={busy || undefined} onClick={() => void add()}>
             {t('pcAdd')}
           </button>
         </div>
@@ -140,7 +140,7 @@ export function PcAppsSection({ bridge, botId }: PcAppsSectionProps) {
       <div className="pc-control">
         <button
           type="button"
-          className={running ? 'btn btn-ember btn-small' : 'btn btn-ghost btn-small'}
+          className={running ? 'btn btn-bad-fill btn-small' : 'btn btn-small'}
           aria-disabled={busy || (!running && (apps === null || apps.length === 0)) || undefined}
           onClick={() => {
             if (!running && (apps === null || apps.length === 0)) return;

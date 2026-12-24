@@ -4,7 +4,8 @@ import { fillTemplate, type BotView } from '../galaxy/model';
 import { useT } from '../i18n';
 import { useCountUp } from '../motion/useCountUp';
 import { GroupTabs } from '../states/GroupTabs';
-import { PixelIcon, RewardArt, TrophyStar } from '../sprites';
+import { LineIcon } from '../icons/LineIcon';
+import { RewardArt, TrophyStar } from '../sprites';
 import { formatCount } from '../usage/format';
 import { ConstellationArt } from './ConstellationArt';
 import {
@@ -74,8 +75,8 @@ export function TrophiesScreen({
           </h2>
           <p className="sand small">{t('trophiesIntro')}</p>
         </div>
-        <button type="button" className="btn btn-ghost connections-back" onClick={onClose} aria-keyshortcuts="Escape">
-          <PixelIcon name="chevron" scale={2} className="connections-back-mark" />
+        <button type="button" className="btn connections-back" onClick={onClose} aria-keyshortcuts="Escape">
+          <LineIcon name="chevron" className="connections-back-mark" />
           {t('connBack')}
         </button>
       </header>
@@ -309,7 +310,7 @@ function OwnedReward({
       {kind === 'theme' ? (
         <button
           type="button"
-          className="btn btn-ghost btn-small"
+          className="btn btn-small"
           aria-pressed={state.equipped.theme === id}
           disabled={busy}
           onClick={() => void onWear({ kind: 'theme', item: state.equipped.theme === id ? null : id })}

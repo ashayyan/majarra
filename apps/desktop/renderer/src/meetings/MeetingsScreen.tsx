@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import type { MajarraBridge, MeetingSeriesView, MeetingSummaryView, MeetingsView } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
-import { PixelIcon } from '../sprites';
+import { LineIcon } from '../icons/LineIcon';
 import { forgetMeeting, forgetMeetingSeries, getMeetingSeries, getMeetingSummary, listMeetingSeries } from './api';
 
 /**
@@ -136,8 +136,8 @@ export function MeetingsScreen({ bridge, onClose }: { bridge: MajarraBridge; onC
         </h2>
         <p className="sand small">{level.at === 'list' ? t('meetIntro') : t('meetFromNotes')}</p>
       </div>
-      <button type="button" className="btn btn-ghost connections-back" onClick={back} aria-keyshortcuts="Escape">
-        <PixelIcon name="chevron" scale={2} className="connections-back-mark" />
+      <button type="button" className="btn connections-back" onClick={back} aria-keyshortcuts="Escape">
+        <LineIcon name="chevron" className="connections-back-mark" />
         {level.at === 'list' ? t('connBack') : t('meetBack')}
       </button>
     </header>
@@ -151,7 +151,7 @@ export function MeetingsScreen({ bridge, onClose }: { bridge: MajarraBridge; onC
 
   const forgetButton = (label: string, confirmLabel: string) => (
     <div className="documents-actions">
-      <button type="button" className="btn btn-ember" disabled={busy} onClick={() => void forget()}>
+      <button type="button" className="btn btn-bad-fill" disabled={busy} onClick={() => void forget()}>
         {confirm ? confirmLabel : label}
       </button>
     </div>
@@ -233,7 +233,7 @@ export function MeetingsScreen({ bridge, onClose }: { bridge: MajarraBridge; onC
               </span>
               <button
                 type="button"
-                className="btn btn-ghost"
+                className="btn"
                 aria-label={fillTemplate(t('meetReadOne'), { title: m.title })}
                 onClick={() => void openMeeting(view, m.id)}
               >
@@ -262,7 +262,7 @@ export function MeetingsScreen({ bridge, onClose }: { bridge: MajarraBridge; onC
               </span>
               <button
                 type="button"
-                className="btn btn-ghost"
+                className="btn"
                 aria-label={fillTemplate(t('meetOpenOne'), { series: s.series })}
                 onClick={() => void openSeries(s.series)}
               >

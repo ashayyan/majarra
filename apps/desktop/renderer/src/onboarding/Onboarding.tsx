@@ -5,7 +5,7 @@ import { openInstallVia, useEngineStatus } from '../engines/EngineGate';
 import { ENGINES } from '../engines/detect';
 import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
-import { Constellation, Dunes, Planet, Starfield, Suhail, useReducedMotion } from '../sprites';
+import { Constellation, Planet, Suhail, useReducedMotion } from '../sprites';
 import { roleLine } from './roleLine';
 
 export interface OnboardingProps {
@@ -119,7 +119,7 @@ export function Onboarding(props: OnboardingProps) {
           <h1 id={ids.label} className="onb-hello">
             {t('onbLabel')}
           </h1>
-          <button ref={skipButton} type="button" className="btn btn-ghost onb-skip" aria-expanded={asking} onClick={ask}>
+          <button ref={skipButton} type="button" className="btn onb-skip" aria-expanded={asking} onClick={ask}>
             {t('onbSkip')}
           </button>
         </header>
@@ -131,7 +131,7 @@ export function Onboarding(props: OnboardingProps) {
               <button ref={keepButton} type="button" className="btn btn-primary" onClick={keepGoing}>
                 {t('onbSkipNo')}
               </button>
-              <button type="button" className="btn btn-ghost" onClick={onSkip}>
+              <button type="button" className="btn" onClick={onSkip}>
                 {t('onbSkipYes')}
               </button>
             </div>
@@ -140,7 +140,6 @@ export function Onboarding(props: OnboardingProps) {
 
         <div className="onb-body">
           <div className="onb-sky" style={sky} aria-hidden="true">
-            <Starfield scale={4} />
             <ol className="onb-path">
               {ONBOARDING_STEPS.map((s, i) => (
                 <li key={s} className="onb-mark" data-state={i < index ? 'past' : i === index ? 'here' : 'ahead'} />
@@ -151,7 +150,6 @@ export function Onboarding(props: OnboardingProps) {
                 <Suhail scale={4} state={step === 'engine' ? 'thinking' : 'idle'} />
               </span>
             </div>
-            <Dunes scale={3} className="onb-dunes" />
           </div>
 
           <section className="onb-step" aria-labelledby={ids.heading}>
@@ -173,7 +171,7 @@ export function Onboarding(props: OnboardingProps) {
                 </button>
               )}
               {index > 0 && (
-                <button type="button" className="btn btn-ghost" onClick={() => go(index - 1)}>
+                <button type="button" className="btn" onClick={() => go(index - 1)}>
                   {t('onbBack')}
                 </button>
               )}
@@ -291,7 +289,7 @@ function TeamStep({
                   </div>
                   <button
                     type="button"
-                    className="btn btn-ghost onb-rename"
+                    className="btn onb-rename"
                     aria-label={fillTemplate(t('onbRenameBot'), { name: bot.name })}
                     onClick={() => onRename(bot)}
                   >
@@ -321,7 +319,7 @@ function TeamStep({
         <p className="sand small">{t('onbPrivacy')}</p>
         <p className="sand small">{t('onbMemory')}</p>
         {onOpenMemory && (
-          <button type="button" className="btn btn-ghost onb-memory" onClick={onOpenMemory}>
+          <button type="button" className="btn onb-memory" onClick={onOpenMemory}>
             {t('onbOpenMemory')}
           </button>
         )}

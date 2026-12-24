@@ -1,4 +1,5 @@
 /* A bot's own browser: who drives, its tabs, and the person's bar while they hold control. */
+
 .bb-head {
   flex-direction: row;
   align-items: center;
@@ -16,28 +17,27 @@
 .bb-whose,
 .bb-hidden-note {
   margin: 0;
-  font: 400 12px/1.4 var(--f-body);
-  color: var(--muted);
+  font: 400 var(--t-small)/18px var(--font);
+  color: var(--mute);
 }
 
 .bb-badge {
   flex: none;
   padding-block: 2px;
   padding-inline: var(--s-2);
-  border-radius: var(--radius-s);
+  border-radius: var(--r-row);
   border: 1px solid var(--line);
-  font: 600 12px/1.4 var(--f-body);
-  color: var(--sky);
+  font: 500 var(--t-small)/18px var(--font);
+  color: var(--mute);
 }
 
 .bb-badge[data-control='person'] {
-  color: var(--gold);
-  border-color: var(--gold);
+  color: var(--sun);
 }
 
 .bb-quiet {
   background: transparent;
-  color: var(--muted);
+  color: var(--mute);
 }
 
 .bb-tabs {
@@ -53,13 +53,13 @@
   flex: 0 1 180px;
   min-inline-size: 72px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-s);
-  background: var(--surface);
+  border-radius: var(--r-row);
+  background: var(--bg);
 }
 
 .bb-tab[data-active='true'] {
-  border-color: var(--canopus);
-  background: var(--night);
+  border-color: var(--ink);
+  background: var(--raise);
 }
 
 .bb-tab > button[role='tab'] {
@@ -79,7 +79,7 @@
   flex: none;
   background: transparent;
   border: 0;
-  color: var(--muted);
+  color: var(--mute);
 }
 
 .bb-bar {
@@ -95,14 +95,14 @@
   block-size: var(--control-h);
   padding-inline: var(--s-2);
   border: 1px solid var(--line);
-  border-radius: var(--radius-s);
-  background: var(--night);
-  color: var(--canopus);
-  font: 400 12px/1.4 var(--f-body);
+  border-radius: var(--r-row);
+  background: var(--raise);
+  color: var(--ink);
+  font: 400 var(--t-small)/18px var(--font);
 }
 
 .bb-url[readonly] {
-  color: var(--muted);
+  color: var(--mute);
 }
 
 .bb-ask {

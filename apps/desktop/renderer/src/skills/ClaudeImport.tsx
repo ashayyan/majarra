@@ -88,7 +88,7 @@ export function ClaudeImport({ bridge, botId, onDone }: ClaudeImportProps) {
   if (!preview) {
     return (
       <div className="memory-import">
-        <button type="button" className="btn btn-ghost btn-small" aria-disabled={busy || undefined} onClick={() => void pick()}>
+        <button type="button" className="btn btn-small" aria-disabled={busy || undefined} onClick={() => void pick()}>
           {t('skillImportButton')}
         </button>
         {noteView}
@@ -166,7 +166,7 @@ export function ClaudeImport({ bridge, botId, onDone }: ClaudeImportProps) {
         <button type="button" className="btn btn-primary" aria-disabled={busy || total === 0 || undefined} onClick={() => void keep()}>
           {fillTemplate(t('memoryImportKeep'), { count: String(total) })}
         </button>
-        <button type="button" className="btn btn-ghost" onClick={() => setPreview(null)}>
+        <button type="button" className="btn" onClick={() => setPreview(null)}>
           {t('memoryCancel')}
         </button>
       </div>

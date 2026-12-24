@@ -2,8 +2,8 @@ import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, 
 import { createPortal } from 'react-dom';
 import { useT, type MessageKey } from '../i18n';
 import { fillTemplate } from '../galaxy/model';
+import { LineIcon, type LineIconName } from '../icons/LineIcon';
 import { PALETTE_KEYS, type Shortcut } from '../keymap/keymap';
-import { SaduBand, Suhail } from '../sprites';
 import { filterCommands } from './fuzzy';
 import { BotTitle } from '../bots/BotTitle';
 
@@ -32,12 +32,29 @@ export interface PaletteCommand {
   /** Other words that also find this row. */
   alt: readonly string[];
   shortcut?: Shortcut | null;
-  /** The kill switch wears ember. */
+  /** The kill switch wears the stop colour. */
   tone?: 'ember';
   /** P2-F2: a bot's row. The label is template + name; the name shows isolated, the icon in its planet colour. */
   bot?: { name: string; template: string; avatar: string };
   run: () => void;
 }
+
+/** The line icon beside each kind of row. */
+const ICONS: Readonly<Record<PaletteIcon, LineIconName>> = {
+  new: 'plus',
+  composer: 'edit',
+  settings: 'settings',
+  stop: 'stop',
+  thread: 'chat',
+  memory: 'memory',
+  usage: 'usage',
+  logbook: 'logbook',
+  connections: 'apps',
+  planet: 'planet',
+  constellation: 'room',
+  welcome: 'help',
+  comet: 'routine',
+};
 
 const GROUPS: readonly { group: PaletteGroup; title: MessageKey }[] = [
   { group: 'create', title: 'paletteCreate' },
@@ -161,7 +178,6 @@ export function CommandPalette({ commands, onClose }: CommandPaletteProps) {
             {t('paletteTitle')}
           </h2>
           <div className="palette-search">
-            <Suhail scale={2} className="palette-star" />
             <input
               ref={inputRef}
               className="palette-input"
@@ -184,7 +200,6 @@ export function CommandPalette({ commands, onClose }: CommandPaletteProps) {
               }}
             />
           </div>
-          <SaduBand className="palette-sadu" scale={1} />
           <ul id={listId} role="listbox" aria-labelledby={titleId} className="palette-list">
             {groups}
           </ul>
@@ -233,7 +248,9 @@ function Option({ id, command, selected, onPoint, onPick }: OptionProps) {
       onMouseDown={(e) => e.preventDefault()}
       onClick={onPick}
     >
-      <span className="palette-icon" data-icon={command.icon} data-planet={command.bot?.avatar} aria-hidden="true" />
+      <span className="palette-icon" data-icon={command.icon} data-planet={command.bot?.avatar} aria-hidden="true">
+        <LineIcon name={ICONS[command.icon]} />
+      </span>
       <span className="palette-label">
         {command.bot ? (
           <BotTitle template={command.bot.template} name={command.bot.name} />

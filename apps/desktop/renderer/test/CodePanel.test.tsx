@@ -238,10 +238,9 @@ describe('P7-F1 code panel styles', () => {
     for (const selector of ['.code-head', '.code-facts', '.code-pick']) expect(rule(selector)).toMatch(/flex-wrap:\s*wrap/);
   });
 
-  it('tokens only, square pixels, no motion, gold focus ring', () => {
+  it('tokens only, no motion, focus shown on its fields', () => {
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b/i);
-    expect(css).not.toMatch(/border-radius:\s*[1-9]/);
     expect(css).not.toMatch(/transition:|animation:/);
-    expect(css).toMatch(/\.code-input:focus-visible \{\s*outline: var\(--focus-width\) solid var\(--gold\)/);
+    expect(css).toMatch(/\.code-input:focus-visible \{\s*outline: var\(--focus-width\) solid var\(--ink\)/);
   });
 });

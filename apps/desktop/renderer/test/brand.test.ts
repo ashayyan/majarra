@@ -1,78 +1,54 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { allSheets, read, rulesOf, sheet } from './styleSheet';
 
-// Read sources from disk: Vitest blanks CSS imports, so ?raw would hide the real rules.
-const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
-const tokens = read('../src/styles/tokens.css');
-const app = read('../src/styles/app.css');
-const shell = read('../src/styles/shell.css');
-const html = read('../index.html');
-const fonts = read('../src/fonts.ts');
+// What holds for the whole app's face. The colours and type sizes: tokens.test.ts; the stylesheets' rules:
+// styleRules.test.ts.
+const tokens = sheet('tokens.css');
+const app = sheet('app.css');
+const html = read('index.html');
+const fonts = read('src/fonts.ts');
 
-describe('brand and layout rules (STYLE.md §1–§3)', () => {
+describe('the face of the app', () => {
   it('index.html is English and left to right', () => {
     expect(html).toMatch(/<html[^>]*lang="en"/);
     expect(html).toMatch(/<html[^>]*dir="ltr"/);
   });
 
-  it('uses the four brand fonts, bundled locally, never from a CDN', () => {
-    for (const family of ['IBM Plex Sans', 'Readex Pro', 'Pixelify Sans', 'Jersey 10']) {
-      expect(tokens).toContain(family);
-    }
-    for (const src of [html, tokens, app, fonts]) {
-      expect(src).not.toMatch(/fonts\.(googleapis|gstatic)\.com|cdn\./);
-    }
-    expect(fonts).toContain('@fontsource/ibm-plex-sans/');
-    expect(fonts).toContain('@fontsource/jersey-10');
+  it('uses two fonts, Mona Sans and JetBrains Mono, bundled locally and never from a CDN', () => {
+    expect(rulesOf(tokens, ':root')).toMatch(/--font:\s*['"]Mona Sans Variable['"]/);
+    expect(rulesOf(tokens, ':root')).toMatch(/--mono:\s*['"]JetBrains Mono Variable['"]/);
+    for (const src of [html, tokens, app, fonts]) expect(src).not.toMatch(/fonts\.(googleapis|gstatic)\.com|cdn\./);
+    const bundled = [...fonts.matchAll(/@fontsource[\w-]*\/[\w-]+/g)].map(([name]) => name);
+    expect(new Set(bundled)).toEqual(new Set(['@fontsource-variable/mona-sans', '@fontsource-variable/jetbrains-mono']));
+    for (const [file, css] of allSheets()) expect(css, file).not.toMatch(/IBM Plex|Readex|Pixelify|Jersey/);
   });
 
-  it('defines the dark STYLE.md v2 palette on :root', () => {
-    expect(tokens).toMatch(/:root\s*\{[^}]*--night:\s*#0D0E14/i);
-    expect(tokens).toMatch(/:root\s*\{[^}]*--control:\s*#70758A/i);
-    expect(tokens).toMatch(/--gold:\s*#E8B04B/i);
+  it('names both fonts and their licence in the third-party notices', () => {
+    const notices = read('../../../THIRD_PARTY_NOTICES.md');
+    for (const name of ['mona-sans', 'jetbrains-mono']) expect(notices).toMatch(new RegExp(`@fontsource-variable/${name}[^\\n]*OFL-1\\.1`));
+    expect(notices.match(/SIL OPEN FONT LICENSE Version 1\.1/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(notices).not.toMatch(/ibm-plex|readex|pixelify|jersey-10/i);
   });
 
-  it('uses only logical properties for direction-sensitive layout', () => {
-    const physical = /\b(margin|padding|border)-(left|right)\b|(^|[\s;{])(left|right)\s*:|text-align:\s*(left|right)|float:\s*(left|right)/m;
-    expect(tokens).not.toMatch(physical);
-    expect(app).not.toMatch(physical);
-    expect(shell).not.toMatch(physical);
-  });
-
-  it('sizes pixel numbers 36px main and 24px secondary (BRAND.md §4, CI run 48476064589)', () => {
-    const sizeOf = (selector: string) => {
-      const rule = app.match(new RegExp(`${selector.replace('.', '\\.')}\\s*{[^}]*}`))?.[0] ?? '';
-      return Number(rule.match(/font-size:\s*(\d+)px/)?.[1]);
+  it('sets the large figure at 32px and the ones beside it at 22px', () => {
+    const ui = sheet('ui.css');
+    const size = (selector: string) => {
+      const token = /font(?:-size)?:[^;]*var\((--t-[\w-]+)\)/.exec(rulesOf(ui, selector))?.[1] ?? '';
+      return Number(new RegExp(`${token}:\\s*(\\d+)px`).exec(tokens)?.[1]);
     };
-    expect(sizeOf('.num-pixel--main')).toBe(36);
-    expect(sizeOf('.num-pixel--secondary')).toBe(24);
+    expect(size('.figure-main')).toBe(32);
+    expect(size('.figure')).toBe(22);
   });
 
-  it('never sets digits under 24px in a pixel font', () => {
-    const rules = [app, shell].flatMap((css) => css.match(/\.num-pixel[\w-]*\s*{[^}]*}/g) ?? []);
-    expect(rules.length).toBeGreaterThan(0);
-    for (const rule of rules) {
-      for (const m of rule.matchAll(/font-size:\s*(\d+)px/g)) {
-        expect(Number(m[1]), rule).toBeGreaterThanOrEqual(24);
-      }
-    }
+  it('writes a figure with its label beside it in the UI size or larger', () => {
+    expect(rulesOf(app, '.kpi-label')).toMatch(/color:\s*var\(--ink-2\)/);
+    expect(rulesOf(app, '.kpi-label')).not.toMatch(/font-size:\s*var\(--t-small\)/);
   });
 
-  it('stops animation for reduced motion', () => {
-    expect(app).toMatch(/prefers-reduced-motion:\s*reduce/);
-  });
-});
-
-describe('review fixes from QA screenshots on #9', () => {
-  const rule = (selector: string) => {
-    const at = app.indexOf(selector + ' {');
-    return at < 0 ? '' : app.slice(at, app.indexOf('}', at));
-  };
-  it('KPI label is at least 14px, readable', () => {
-    const size = Number(/font-size:\s*(\d+)px/.exec(rule('.kpi-label'))?.[1] ?? 0);
-    expect(size).toBeGreaterThanOrEqual(14);
-  });
-  it('a pressed toggle looks different when it is on', () => {
-    expect(rule(".btn[aria-pressed='true']")).toMatch(/box-shadow:[^;]*var\(--gold\)/);
+  it('writes its copy without middle dots, and without dashes between words', () => {
+    const copy = Object.entries(JSON.parse(read('src/i18n/en.json')) as Record<string, string>);
+    expect(copy.length).toBeGreaterThan(1000);
+    // A lone dash is the mark for "no value", not punctuation.
+    expect(copy.filter(([, words]) => words !== '\u2014' && /[\u00b7\u2014]/.test(words)).map(([key]) => key)).toEqual([]);
   });
 });

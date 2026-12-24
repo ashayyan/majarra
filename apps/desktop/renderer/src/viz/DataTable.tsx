@@ -77,7 +77,7 @@ export function DataTable({ columns, rows, caption, align, renderCell }: DataTab
         </tbody>
       </table>
       {sorted.length > TABLE_PAGE && (
-        <button type="button" className="btn btn-ghost btn-small" onClick={() => setAll((a) => !a)}>
+        <button type="button" className="btn btn-small" onClick={() => setAll((a) => !a)}>
           {all ? t('vizTableFewer') : fillTemplate(t('vizTableAll'), { count: String(sorted.length) })}
         </button>
       )}

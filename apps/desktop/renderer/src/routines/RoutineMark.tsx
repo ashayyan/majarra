@@ -9,7 +9,7 @@ import { Pixels, wholeScale } from '../sprites/Pixels';
  */
 
 /** Dotted ring, leaving room for the comet and its tail on the upper right arc. */
-const RING: Pixel[] = pixelCircle(7.5, 7.5, 6.5, 'var(--muted)', 30).map((p) => ({ ...p, o: 0.6 })).filter((p) => !(p.y <= 4 && p.x >= 8));
+const RING: Pixel[] = pixelCircle(7.5, 7.5, 6.5, 'var(--mute)', 30).map((p) => ({ ...p, o: 0.6 })).filter((p) => !(p.y <= 4 && p.x >= 8));
 
 /** Head on the ring's upper inline-end, the tail fading back along the ring in three steps. */
 const COMET: Pixel[] = [
@@ -52,9 +52,9 @@ function stars(colors: readonly Token[]): Pixel[] {
   while (fills.length < 3) fills.push('var(--art-canopus)');
   return [
     { x: 5, y: 9, fill: fills[0] ?? 'var(--art-canopus)' },
-    { x: 7, y: 7, fill: 'var(--muted)', o: 0.6 },
+    { x: 7, y: 7, fill: 'var(--mute)', o: 0.6 },
     { x: 8, y: 5, fill: fills[1] ?? 'var(--art-canopus)' },
-    { x: 9, y: 7, fill: 'var(--muted)', o: 0.6 },
+    { x: 9, y: 7, fill: 'var(--mute)', o: 0.6 },
     { x: 10, y: 9, fill: fills[2] ?? 'var(--art-canopus)' },
   ];
 }

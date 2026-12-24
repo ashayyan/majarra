@@ -1,0 +1,178 @@
+/* Settings: the parts that are not shared controls (ui.css). */
+
+.phone-steps {
+  margin: 0;
+  padding-inline-start: var(--s-5);
+  max-inline-size: 60ch;
+}
+
+/* P12-L1: which actions need a yes. One small group of three choices per kind of action. */
+.yes-rule {
+  border: 0;
+  margin: 0 0 var(--s-3);
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-4);
+}
+
+.yes-rule legend {
+  font-weight: 560;
+  margin-block-end: var(--s-1);
+  padding: 0;
+}
+
+.yes-rules-locked {
+  margin: var(--s-2) 0 0;
+  padding-inline-start: 1.2em;
+}
+
+/* P12-F3: quiet hours, two times side by side. */
+.notify-quiet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* P8-F1: the learning review's suggestions, one card each. */
+.learned-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s-3);
+}
+
+.learned-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  border: 1px solid var(--control);
+  border-radius: var(--r-row);
+}
+
+.learned-kind {
+  margin: 0;
+  font: 560 var(--t-ui)/20px var(--font);
+  color: var(--ink-2);
+}
+
+/* P8-B1: what a memory suggestion changes, and outside content. */
+.learned-change {
+  margin: 0;
+  font-size: var(--t-small);
+  color: var(--mute);
+}
+
+.learned-outside {
+  margin: 0;
+  font-size: var(--t-small);
+  color: var(--bad);
+}
+
+.learned-checked {
+  margin: 0;
+  font-size: var(--t-small);
+  color: var(--mute);
+}
+
+.learned-checked-mark {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+
+.learned-steps pre {
+  margin: var(--s-2) 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 400 var(--t-ui)/22px var(--font);
+  color: var(--ink);
+}
+
+/* P5-B3: the update check's buttons, side by side. */
+.update-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.bot-sessions-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s-2);
+}
+
+.bot-sessions-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+
+.bot-sessions-site {
+  overflow-wrap: anywhere;
+}
+
+.bot-sessions-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+/* Your own server (P10-B5): the install command and the key and routine lists. */
+.own-server-command {
+  display: block;
+  margin-block-start: 0.25rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: var(--r-small);
+  background: var(--raise);
+  font-size: var(--t-small);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.own-server-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.setup-steps > summary {
+  inline-size: max-content;
+  min-block-size: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: var(--t-ui);
+  font-weight: 560;
+  color: var(--ink-2);
+  cursor: pointer;
+  list-style: none;
+}
+
+.setup-steps > summary::-webkit-details-marker {
+  display: none;
+}
+
+.setup-steps > summary::before {
+  content: '';
+  inline-size: 8px;
+  block-size: 8px;
+  background: var(--ink-2);
+  border-radius: 50%;
+}
+
+.setup-steps > summary:focus-visible {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: 2px;
+}
+
+.setup-steps[open] > .phone-steps {
+  margin-block-start: var(--s-2);
+}

@@ -64,7 +64,7 @@ export function BackgroundSection({ bridge }: { bridge: MajarraBridge }) {
       <section className="phone background-settings" aria-label={t('backgroundTitle')}>
         <div className="catalogue-sync">
           <p className="sand small">{t('backgroundLoadFailed')}</p>
-          <button type="button" className="btn btn-ghost" onClick={() => void fetchSettings()}>
+          <button type="button" className="btn" onClick={() => void fetchSettings()}>
             {t('connRetry')}
           </button>
         </div>

@@ -19,7 +19,7 @@ describe('UX-1 shell structure (UX.md §2)', () => {
   it('has the header, the galaxy rail on the inline-start side, the thread and the run slot', () => {
     const { container } = renderShell({ galaxy: SAMPLE_GALAXY });
     const shell = one(container, '.shell');
-    const kids = Array.from(shell.children).filter((el) => !el.classList.contains('sky'));
+    const kids = Array.from(shell.children);
     expect(kids.map((el) => el.tagName.toLowerCase())).toEqual(['header', 'nav', 'main', 'div']);
     expect(screen.getByRole('banner')).toHaveClass('topbar');
     expect(rail()).toHaveClass('rail');
@@ -31,19 +31,9 @@ describe('UX-1 shell structure (UX.md §2)', () => {
     expect(slot?.querySelector('.run-steps')).toBeNull();
   });
 
-  it('paints a decorative starfield behind the app, hidden from assistive tech', () => {
+  it('paints nothing behind the app or its empty states: no starfield, dunes or band', () => {
     const { container } = renderShell();
-    const sky = one(container, '.shell > .sky');
-    expect(sky).toHaveAttribute('aria-hidden', 'true');
-    expect(sky.querySelector('.sprite-starfield')).not.toBeNull();
-  });
-
-  it('keeps the Sadu band to empty states, out of the header (BRAND.md v0.2)', () => {
-    const { container } = renderShell({ galaxy: SAMPLE_GALAXY });
-    for (const band of container.querySelectorAll('.sprite-sadu')) {
-      expect(band.closest('.galaxy-empty, .empty, .run-empty')).not.toBeNull();
-    }
-    expect(container.querySelector('header .sprite-sadu')).toBeNull();
+    expect(container.querySelector('.sky, .sprite-starfield, .sprite-dunes, .sprite-sadu')).toBeNull();
   });
 
   it('animates at most one orbit on the screen', () => {
@@ -57,7 +47,7 @@ describe('UX-1 shell structure (UX.md §2)', () => {
   it('shows the brand mark and wordmark in the header', () => {
     renderShell();
     const h1 = screen.getByRole('heading', { level: 1 });
-    expect(h1).toHaveTextContent('MAJARRA');
+    expect(h1).toHaveTextContent(en.wordmark);
   });
 });
 
@@ -67,7 +57,7 @@ describe("title bar: today's cost (DESIGN.md F3)", () => {
     const kpi = screen.getByRole('group', { name: 'Today' });
     const cost = within(kpi).getByText('$0.31');
     expect(cost).toHaveClass('kpi-cost');
-    expect(cost).not.toHaveClass('num-pixel');
+    expect(cost).not.toHaveClass('figure');
     expect(within(kpi).queryByText('12.4K')).toBeNull();
     expect(within(kpi).queryByRole('meter')).toBeNull();
     expect(within(kpi).getByText(en.budgetUsed.replace('{percent}', '16').replace('{cap}', '$2.00'))).toBeInTheDocument();
@@ -168,7 +158,6 @@ describe('no bots yet: Suhail speaks (UX.md §4)', () => {
     renderShell();
     const empty = within(rail()).getByRole('region', { name: 'Bots' });
     expect(empty).toHaveTextContent(en.galaxyNoBots);
-    expect(empty.querySelector('.sprite-sadu')).not.toBeNull();
     expect(within(rail()).queryByRole('list', { name: 'Bots' })).toBeNull();
   });
 

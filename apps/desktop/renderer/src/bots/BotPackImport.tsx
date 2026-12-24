@@ -122,7 +122,7 @@ export function BotPackImport({ bridge, onImported }: BotPackImportProps) {
     <div className="bot-field bot-pack">
       <button
         type="button"
-        className="btn btn-ghost btn-small bot-pack-toggle"
+        className="btn btn-small bot-pack-toggle"
         aria-expanded={open}
         aria-controls={ids.section}
         onClick={() => setOpen((o) => !o)}
@@ -143,7 +143,7 @@ export function BotPackImport({ bridge, onImported }: BotPackImportProps) {
                     <li key={tpl.id}>
                       <button
                         type="button"
-                        className="btn btn-ghost btn-small bot-template"
+                        className="btn btn-small bot-template"
                         disabled={busy}
                         onClick={() => {
                           change(tpl.text);
@@ -188,7 +188,7 @@ export function BotPackImport({ bridge, onImported }: BotPackImportProps) {
             </label>
             <button
               type="button"
-              className="btn btn-ghost btn-small"
+              className="btn btn-small"
               disabled={busy || text.trim() === ''}
               aria-busy={(busy && !preview) || undefined}
               onClick={() => void check()}

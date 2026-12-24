@@ -112,7 +112,7 @@ export function OfferNotices({ bridge, onTake }: OfferNoticesProps) {
                   </button>
                   <button
                     type="button"
-                    className="btn btn-ghost btn-small"
+                    className="btn btn-small"
                     aria-label={fillTemplate(t('offerNotNowLabel'), { name: offer.title })}
                     onClick={() => close(offer, false)}
                   >
@@ -120,7 +120,7 @@ export function OfferNotices({ bridge, onTake }: OfferNoticesProps) {
                   </button>
                   <button
                     type="button"
-                    className="btn btn-ghost btn-small"
+                    className="btn btn-small"
                     aria-label={fillTemplate(t('offerLaterLabel'), { name: offer.title })}
                     onClick={() => later(offer)}
                   >

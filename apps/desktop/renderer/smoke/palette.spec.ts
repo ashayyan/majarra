@@ -82,7 +82,7 @@ test('arrows walk the options and Esc gives focus back to the rail search', asyn
   const first = await active();
   await page.keyboard.press('ArrowDown');
   expect(await active()).not.toBe(first);
-  // The gold marker: the 4px focus ring belongs to the field, the active option wears gold.
+  // The focus ring belongs to the field; the active option is the filled one.
   expect(await combo.evaluate((el) => getComputedStyle(el).outlineWidth)).toBe('2px');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);

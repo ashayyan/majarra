@@ -2,7 +2,6 @@ import { useId, useLayoutEffect, useRef, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useT } from '../i18n';
 import { Keys } from '../palette/CommandPalette';
-import { SaduBand } from '../sprites';
 import { isSheetToggle, SHEET } from './keymap';
 import { SLASH_COMMANDS } from '../chat/slash';
 
@@ -51,11 +50,10 @@ export function ShortcutsSheet({ onClose }: { onClose: () => void }) {
             <h2 id={titleId} className="shortcuts-title">
               {t('shortcutsTitle')}
             </h2>
-            <button ref={closeRef} type="button" className="btn btn-ghost" onClick={close}>
+            <button ref={closeRef} type="button" className="btn" onClick={close}>
               {t('shortcutsClose')}
             </button>
           </div>
-          <SaduBand className="palette-sadu" scale={1} />
           <div className="shortcuts-body">
             {SHEET.map((group) => (
               <section key={group.title} className="shortcuts-group">

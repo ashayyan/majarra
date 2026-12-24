@@ -21,10 +21,10 @@ describe('SaduBand (BRAND.md §5)', () => {
     expect([...sizes]).toEqual(['4']);
   });
 
-  it('uses gold and ember at 55-70% opacity', () => {
+  it('is grey at 55-70% opacity', () => {
     const { container } = render(<SaduBand />);
     const fills = new Set(Array.from(container.querySelectorAll('pattern rect')).map((r) => r.getAttribute('fill')));
-    expect([...fills].sort()).toEqual(['var(--ember)', 'var(--gold)']);
+    expect([...fills].sort()).toEqual(['var(--mute)']);
     for (const o of opacities(container)) {
       expect(o).toBeGreaterThanOrEqual(0.55);
       expect(o).toBeLessThanOrEqual(0.7);

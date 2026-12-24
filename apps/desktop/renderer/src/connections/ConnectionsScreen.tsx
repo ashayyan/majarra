@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type K
 import { CONNECTION_NAME_MAX, OWN_SECTION_URLS, type ConnectionView, type MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
-import { PixelIcon } from '../sprites';
+import { LineIcon } from '../icons/LineIcon';
 import { GroupTabs } from '../states/GroupTabs';
 import { Skeleton } from '../states/Skeleton';
 import { SuhailNote } from '../states/SuhailNote';
@@ -227,8 +227,8 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
           </h2>
           <p className="sand small">{t('connIntro')}</p>
         </div>
-        <button type="button" className="btn btn-ghost connections-back" onClick={onClose} aria-keyshortcuts="Escape">
-          <PixelIcon name="chevron" scale={2} className="connections-back-mark" />
+        <button type="button" className="btn connections-back" onClick={onClose} aria-keyshortcuts="Escape">
+          <LineIcon name="chevron" className="connections-back-mark" />
           {t('connBack')}
         </button>
       </header>
@@ -268,7 +268,7 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
               {list.status === 'error' && (
                 <SuhailNote
                   action={
-                    <button type="button" className="btn btn-ghost" onClick={reload}>
+                    <button type="button" className="btn" onClick={reload}>
                       {t('connRetry')}
                     </button>
                   }
@@ -313,7 +313,7 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
                             {needsSignIn && (
                               <button
                                 type="button"
-                                className="btn btn-ghost"
+                                className="btn"
                                 disabled={busy}
                                 aria-disabled={busy || undefined}
                                 onClick={() => void signIn(c.serverUrl, c.name, c.id)}
@@ -323,17 +323,17 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
                             )}
                             {confirming === c.id ? (
                               <>
-                                <button type="button" className="btn btn-ghost connection-danger" data-confirm onClick={() => void remove(c)}>
+                                <button type="button" className="btn connection-danger" data-confirm onClick={() => void remove(c)}>
                                   {fillTemplate(t('connRemoveConfirm'), { name: c.name })}
                                 </button>
-                                <button type="button" className="btn btn-ghost" onClick={() => setConfirming(null)}>
+                                <button type="button" className="btn" onClick={() => setConfirming(null)}>
                                   {t('connKeep')}
                                 </button>
                               </>
                             ) : (
                               <button
                                 type="button"
-                                className="btn btn-ghost"
+                                className="btn"
                                 data-remove={c.id}
                                 disabled={waiting}
                                 onClick={() => setConfirming(c.id)}
@@ -355,15 +355,15 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
                   <div className="connections-all">
                     {confirming === 'all' ? (
                       <>
-                        <button type="button" className="btn btn-ghost connection-danger" data-confirm onClick={() => void remove('all')}>
+                        <button type="button" className="btn connection-danger" data-confirm onClick={() => void remove('all')}>
                           {fillTemplate(t('connRemoveAllConfirm'), { count: String(items.length) })}
                         </button>
-                        <button type="button" className="btn btn-ghost" onClick={() => setConfirming(null)}>
+                        <button type="button" className="btn" onClick={() => setConfirming(null)}>
                           {t('connKeep')}
                         </button>
                       </>
                     ) : (
-                      <button type="button" className="btn btn-ghost" data-remove="all" disabled={busy} onClick={() => setConfirming('all')}>
+                      <button type="button" className="btn" data-remove="all" disabled={busy} onClick={() => setConfirming('all')}>
                         {t('connRemoveAll')}
                       </button>
                     )}
@@ -417,7 +417,7 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
                     />
                   </div>
                   <div className="connections-add-row">
-                    <button type="submit" className="btn btn-ghost" aria-disabled={busy || undefined} disabled={busy}>
+                    <button type="submit" className="btn" aria-disabled={busy || undefined} disabled={busy}>
                       {pending !== null && pending === url.trim() ? t('connConnecting') : t('connConnect')}
                     </button>
                     {formError && (

@@ -1,46 +1,33 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { expectEasedMotion, expectFocusRing, expectLogicalSides, read, rulesOf, sheet } from './styleSheet';
 
-// Vitest blanks CSS imports, so the brand rules are checked on the stylesheet itself (as botStyles).
-const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
-const css = read('src/styles/rooms.css').replace(/\/\*[\s\S]*?\*\//g, '');
-const rule = (selector: string) => {
-  const at = css.indexOf(`${selector} {`);
-  return at < 0 ? '' : css.slice(at, css.indexOf('}', at));
-};
+const css = sheet('rooms.css');
+const rule = (selector: string) => rulesOf(css, selector);
 
-describe('P2-F2 room styles (BRAND.md §5-§7)', () => {
+describe('P2-F2 room styles', () => {
   it('is loaded by the app', () => {
     expect(read('src/main.tsx')).toContain("import './styles/rooms.css'");
   });
 
   it('uses logical sides only', () => {
-    expect(css).not.toMatch(
-      /\b(margin|padding|border)-(left|right)\b|(^|[\s;{])(left|right)\s*:|text-align:\s*(left|right)|float:\s*(left|right)/m,
-    );
+    expectLogicalSides(css);
   });
 
-  it('draws in steps and holds still under reduced motion', () => {
-    const animations = [...css.matchAll(/animation:\s*([^;]+);/g)].map((m) => m[1] ?? '');
-    expect(animations.length).toBeGreaterThan(0);
-    for (const a of animations) expect(a === 'none' || /steps\(/.test(a), a).toBe(true);
-    expect(css).not.toMatch(/transition:/);
+  it('draws in smoothly and holds still under reduced motion', () => {
+    expect(rule('.room-hero-sky')).toMatch(/animation:\s*room-draw/);
+    expectEasedMotion(css);
     expect(rule(".room-sheet[data-motion='still'] .room-hero-sky")).toMatch(/animation:\s*none/);
     expect(css).toMatch(/prefers-reduced-motion:\s*reduce[^]*\.room-hero-sky\s*{\s*animation:\s*none/);
   });
 
-  it('gives every control the 4px gold focus ring', () => {
-    for (const sel of ['.member-choice:has(input:focus-visible)', '.room-pick:focus-visible']) {
-      expect(rule(sel), sel).toMatch(/outline:\s*var\(--focus-width\) solid var\(--gold\)/);
-    }
+  it('shows the focus on every member and every room', () => {
+    expectFocusRing(css, '.member-choice:has(input:focus-visible)');
+    expectFocusRing(sheet('shell.css'), '.room-pick:focus-visible');
   });
 
-  it('marks picks, the lead and the active @option in gold; links are dotted pixels', () => {
-    expect(rule('.member-choice[data-picked]')).toMatch(/var\(--gold\)/);
-    expect(rule(".mention-option[aria-selected='true']")).toMatch(/var\(--gold\)/);
+  it('fills the picked members and the active @option', () => {
+    expect(rule('.member-choice[data-picked]')).toMatch(/background:\s*var\(--hover\)/);
+    expect(rulesOf(sheet('chat.css'), ".mention-option[aria-selected='true']")).toMatch(/background:\s*var\(--pop-hover\)/);
     expect(rule('.room-sky-link i')).toMatch(/inline-size:\s*var\(--dot\)/);
-    expect(css).not.toMatch(/border-radius:\s*[1-9]/);
-    expect(css).not.toMatch(/blur\(/);
   });
 });

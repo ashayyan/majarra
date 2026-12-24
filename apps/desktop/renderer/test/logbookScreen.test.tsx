@@ -259,7 +259,7 @@ describe('P4-F1 logbook screen', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('an empty logbook shows Suhail over the dunes and one sentence; a failed read offers a retry', async () => {
+  it('an empty logbook shows Suhail and one sentence; a failed read offers a retry', async () => {
     const bridge = logBridge([]);
     const { unmount } = renderScreen(bridge);
     expect(

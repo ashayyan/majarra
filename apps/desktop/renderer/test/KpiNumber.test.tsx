@@ -19,18 +19,18 @@ describe('formatKpi', () => {
 });
 
 describe('KpiNumber', () => {
-  it('renders a labelled group with the number in the main pixel size by default', () => {
+  it('renders a labelled group with the number in the main size by default', () => {
     render(<KpiNumber label="Messages today" value={1234} />);
     const group = screen.getByRole('group', { name: 'Messages today' });
     const value = within(group).getByText('1,234');
-    expect(value).toHaveClass('num-pixel', 'num-pixel--main');
+    expect(value).toHaveClass('figure', 'figure-main');
     expect(value.tagName).toBe('DATA');
     expect(value).toHaveAttribute('value', '1234');
   });
 
   it('uses the secondary size when asked', () => {
     render(<KpiNumber label="Chats" value={7} size="secondary" />);
-    expect(screen.getByText('7')).toHaveClass('num-pixel', 'num-pixel--secondary');
+    expect(screen.getByText('7')).toHaveClass('figure', 'figure-secondary');
   });
 
   it('shows a placeholder for a missing value instead of NaN', () => {

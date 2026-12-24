@@ -359,7 +359,7 @@ describe('P6-F1 connected apps in the shell', () => {
   }
 });
 
-describe('P6-F1 connections styles (BRAND.md §3-§8)', () => {
+describe('P6-F1 connections styles', () => {
   const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
   const css = read('src/styles/connections.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
@@ -375,8 +375,8 @@ describe('P6-F1 connections styles (BRAND.md §3-§8)', () => {
     expect(css).not.toMatch(/\b(rgb|hsl)a?\(/);
   });
 
-  it('does not move, and shows focus in gold', () => {
+  it('does not move, and shows the focus on what it folds away', () => {
     expect(css).not.toMatch(/animation:|transition:/);
-    expect(css).toMatch(/\.connections-input:focus-visible\s*\{\s*outline:\s*var\(--focus-width\) solid var\(--gold\)/);
+    expect(css).toMatch(/\.connections-add-fold > summary:focus-visible\s*\{\s*outline:\s*var\(--focus-width\) solid var\(--ink\)/);
   });
 });

@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import type { BotSummary, MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
-import { PixelIcon } from '../sprites';
+import { LineIcon } from '../icons/LineIcon';
 import {
   PIPELINE_GOAL_MAX,
   PIPELINE_STEPS_MAX,
@@ -98,8 +98,8 @@ export function PipelineScreen({
         </h2>
         <p className="sand small">{t('pipeIntro')}</p>
       </div>
-      <button type="button" className="btn btn-ghost connections-back" onClick={onClose} aria-keyshortcuts="Escape">
-        <PixelIcon name="chevron" scale={2} className="connections-back-mark" />
+      <button type="button" className="btn connections-back" onClick={onClose} aria-keyshortcuts="Escape">
+        <LineIcon name="chevron" className="connections-back-mark" />
         {t('connBack')}
       </button>
     </header>
@@ -191,7 +191,7 @@ export function PipelineScreen({
                   {draft.steps.length > PIPELINE_STEPS_MIN && (
                     <button
                       type="button"
-                      className="btn btn-ghost pipeline-remove"
+                      className="btn pipeline-remove"
                       onClick={() => change((d) => ({ ...d, steps: d.steps.filter((_, i) => i !== index) }))}
                     >
                       {fillTemplate(t('pipeRemove'), { n: String(index + 1) })}
@@ -202,7 +202,7 @@ export function PipelineScreen({
             })}
           </ol>
           {draft.steps.length < PIPELINE_STEPS_MAX && (
-            <button type="button" className="btn btn-ghost" onClick={() => change((d) => ({ ...d, steps: [...d.steps, ''] }))}>
+            <button type="button" className="btn" onClick={() => change((d) => ({ ...d, steps: [...d.steps, ''] }))}>
               {t('pipeAdd')}
             </button>
           )}

@@ -16,7 +16,7 @@ export interface SuhailProps {
 }
 
 const STAR = star();
-const HALO = pixelCircle(10, 10, 10, 'var(--gold)', 15);
+const HALO = pixelCircle(10, 10, 10, 'var(--mute)', 15);
 const STAR_IN_HALO = shift(STAR, 3, 3);
 
 /** Suhail (Canopus), the app's guide: 15x15 pixel star; 21x21 with the thinking halo. */

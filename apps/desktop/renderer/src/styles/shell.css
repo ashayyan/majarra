@@ -1,18 +1,4 @@
-/* UX-1 app shell (docs/UX.md §2). Logical properties only: the galaxy rail sits on the
-   inline-start side. Layout classes come from
-   useShellLayout: shell--wide (>= 1024), shell--compact (< 1024), shell--narrow (< 600). */
-
-.sr-only {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-  border: 0;
-}
+/* Logical properties only: the galaxy rail sits on the inline-start side. Layout classes come from useShellLayout: shell--wide (>= 1024), shell--compact (< 1024), shell--narrow (< 600). */
 
 /* ---------- Frame ---------- */
 
@@ -23,28 +9,18 @@
   min-block-size: 100vh;
 }
 
-/* Night sky behind everything: sparse stars under 20% opacity (BRAND.md §5). */
-.sky {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-}
-
 .shell--wide {
   block-size: 100vh;
-  grid-template-columns: 264px minmax(0, 1fr) auto;
+  grid-template-columns: 268px minmax(0, 1fr) auto;
   grid-template-rows: auto minmax(0, 1fr);
-  grid-template-areas:
-    'top top top'
+  grid-template-areas: 'top top top'
     'rail main run';
 }
 
 .shell--compact {
   grid-template-columns: 96px minmax(0, 1fr);
   grid-template-rows: auto auto auto 1fr;
-  grid-template-areas:
-    'top top'
+  grid-template-areas: 'top top'
     'rail run'
     'rail main'
     'rail threads';
@@ -52,8 +28,7 @@
 
 .shell--narrow {
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas:
-    'top'
+  grid-template-areas: 'top'
     'rail'
     'run'
     'main'
@@ -69,8 +44,9 @@
   align-items: center;
   gap: var(--s-4);
   min-inline-size: 0;
-  padding-block: var(--s-2);
-  padding-inline: var(--s-5);
+  padding-block: 0;
+  padding-inline: 18px 14px;
+  min-block-size: 52px;
 }
 
 .brand {
@@ -78,10 +54,6 @@
   display: flex;
   align-items: center;
   gap: var(--s-2);
-}
-
-.brand-mark {
-  margin-inline-start: calc(-1 * var(--s-2));
 }
 
 .brand-name {
@@ -93,9 +65,9 @@
 }
 
 .wordmark {
-  font: 600 16px/1 var(--f-pixel);
-  color: var(--gold);
-  letter-spacing: 0.12em;
+  font: 650 var(--t-read)/20px var(--font);
+  color: var(--ink);
+  font-stretch: var(--wide);
 }
 
 /* Today's cost: one quiet chip; the usage screen holds the rest of the day's numbers. */
@@ -107,33 +79,32 @@
   min-block-size: var(--control-h);
   margin-inline-start: auto;
   padding-inline: var(--s-3);
-  background: var(--raised);
-  border-radius: var(--radius-m);
-  font: 400 14px/1.2 var(--f-body);
-  color: var(--sand);
+  background: transparent;
+  border-radius: var(--r-row);
+  font: 400 var(--t-ui)/20px var(--font);
+  color: var(--ink-2);
   white-space: nowrap;
 }
 
 .kpi-cost {
-  font-weight: 600;
-  color: var(--canopus);
-  font-variant-numeric: tabular-nums;
+  font-weight: 560;
+  color: var(--ink);
 }
 
 .kpi-cap {
-  font-size: 12px;
-  color: var(--muted);
+  font-size: var(--t-small);
+  color: var(--mute);
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .kpi-today[data-near-cap] {
-  box-shadow: inset 0 0 0 1px var(--ember);
+  box-shadow: inset 0 0 0 1px var(--bad);
 }
 
 .kpi-today[data-near-cap] .kpi-cost,
 .kpi-today[data-near-cap] .kpi-cap {
-  color: var(--ember);
+  color: var(--bad);
 }
 
 /* Controls: Commands, then Stop all. */
@@ -144,7 +115,6 @@
   gap: var(--s-2);
 }
 
-/* The title bar's icon buttons stay 40px wide next to the 40px Stop all (STYLE.md §6 base in app.css). */
 .topbar-actions .btn-icon {
   inline-size: 40px;
 }
@@ -153,25 +123,14 @@
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
-  font-size: 14px;
+  font-size: var(--t-ui);
+  background: transparent;
+  color: var(--ink-2);
+  padding-inline: 10px;
 }
 
 .btn-palette[aria-disabled='true'] {
-  color: var(--sand);
-}
-
-.keys {
-  display: inline-flex;
-  gap: var(--s-1);
-}
-
-.keys kbd {
-  font: 400 12px/18px var(--f-body);
-  padding-inline: 5px;
-  color: var(--sand);
-  background: var(--raised);
-  border: 1px solid var(--line);
-  border-radius: 3px;
+  color: var(--ink-2);
 }
 
 .btn-stop {
@@ -179,19 +138,21 @@
   align-items: center;
   gap: var(--s-2);
   background: transparent;
-  color: var(--ember);
-  border: 1px solid var(--ember);
+  color: var(--bad);
   white-space: nowrap;
+  border-radius: var(--r-row);
 }
 
 .btn-stop:hover {
-  background: var(--raised);
+  background: var(--hover);
 }
 
 .stop-glyph {
-  inline-size: 8px;
-  block-size: 8px;
-  background: var(--ember);
+  inline-size: 9px;
+  block-size: 9px;
+  background: transparent;
+  border-radius: 2px;
+  border: 1.6px solid currentColor;
 }
 
 /* ---------- Galaxy rail ---------- */
@@ -200,11 +161,11 @@
   grid-area: rail;
   display: flex;
   flex-direction: column;
-  gap: var(--s-5);
+  gap: var(--s-4);
   min-inline-size: 0;
   overflow-y: auto;
-  padding-block: var(--s-5);
-  padding-inline: var(--s-5) var(--s-4);
+  padding-block: var(--s-1) var(--s-2);
+  padding-inline: 10px;
 }
 
 .rail-galaxy {
@@ -226,36 +187,26 @@
 }
 
 .rail-sun-name {
-  font: 700 24px/1.2 var(--f-display);
+  font: 560 var(--t-ui)/20px var(--font);
 }
 
 .rail-section {
   display: flex;
   flex-direction: column;
-  gap: var(--s-2);
+  gap: 2px;
   min-inline-size: 0;
 }
 
-/* Section titles wear the board's small two-tone pixel square. */
 .rail-heading {
   margin: 0;
   display: flex;
   align-items: center;
   gap: var(--s-2);
-  font: 700 14px/1.4 var(--f-display);
-  color: var(--sand);
+  font: 500 var(--t-small)/18px var(--font);
+  color: var(--mute);
+  padding-inline-start: var(--s-2);
 }
 
-.rail-heading::before {
-  content: '';
-  flex: none;
-  inline-size: 8px;
-  block-size: 8px;
-  background: var(--gold);
-  box-shadow: none;
-}
-
-/* Bots on the orbit line: a dotted pixel spine through the planet centres. */
 .orbit-list {
   position: relative;
   list-style: none;
@@ -263,15 +214,6 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-}
-
-.orbit-list::before {
-  content: '';
-  position: absolute;
-  inset-block: 0;
-  inset-inline-start: 22px;
-  inline-size: 4px;
-  background: linear-gradient(var(--line) 4px, transparent 4px) 0 0 / 4px 8px repeat-y;
 }
 
 .orbit-bot {
@@ -299,47 +241,49 @@
 
 .bot-name {
   max-inline-size: 100%;
-  font-weight: 600;
-  line-height: 1.4;
+  font-weight: 560;
+  line-height: 20px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--ink);
 }
 
 .bot-state {
   display: flex;
   align-items: center;
-  gap: var(--s-2);
-  font-size: 14px;
-  line-height: 1.4;
-  color: var(--sand);
+  gap: 6px;
+  font-size: var(--t-small);
+  line-height: 17px;
+  color: var(--mute);
 }
 
 .state-dot {
   flex: none;
-  inline-size: 8px;
-  block-size: 8px;
-  background: var(--muted);
+  inline-size: 6px;
+  block-size: 6px;
+  background: var(--mute);
+  border-radius: 50%;
 }
 
 [data-state='thinking'] .state-dot {
-  background: var(--oasis);
+  background: var(--ink-2);
 }
 
 [data-state='waiting'] .state-dot {
-  background: var(--gold);
+  background: var(--sun);
 }
 
 [data-state='waiting'] .bot-state {
-  color: var(--gold);
+  color: var(--sun);
 }
 
 [data-state='error'] .state-dot {
-  background: var(--ember);
+  background: var(--bad);
 }
 
 [data-state='error'] .bot-state {
-  color: var(--ember);
+  color: var(--bad);
 }
 
 /* Rooms: constellations. */
@@ -349,7 +293,7 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--s-2);
+  gap: 2px;
 }
 
 .room {
@@ -365,41 +309,21 @@
 
 .room-name {
   max-inline-size: 100%;
-  font-weight: 600;
+  font-weight: 560;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  line-height: 1.4;
+  line-height: 20px;
 }
 
 .room-members {
   max-inline-size: 100%;
-  font-size: 14px;
-  line-height: 1.4;
-  color: var(--sand);
-}
-
-/* No bots yet: an empty orbit and Suhail's line. */
-.galaxy-empty {
-  display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
-  align-items: center;
-  column-gap: var(--s-3);
-  row-gap: var(--s-3);
-}
-
-.galaxy-empty-orbit {
-  justify-self: center;
-}
-
-.galaxy-empty-text {
-  margin: 0;
-  font-size: 14px;
-  color: var(--sand);
-}
-
-.galaxy-empty .sprite-sadu {
-  grid-column: 1 / -1;
+  font-size: var(--t-small);
+  line-height: 17px;
+  color: var(--mute);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Threads sit in the rail on the sky, not in a box of their own. */
@@ -412,24 +336,17 @@
   border: 0;
   box-shadow: none;
   padding: 0;
-  padding-block-start: var(--s-4);
-  border-block-start: 2px dashed var(--line);
+  padding-block-start: 0;
 }
 
 .rail .threads .section-title {
   display: flex;
   align-items: center;
   gap: var(--s-2);
-  font-size: 14px;
-}
-
-.rail .threads .section-title::before {
-  content: '';
-  flex: none;
-  inline-size: 8px;
-  block-size: 8px;
-  background: var(--gold);
-  box-shadow: none;
+  font: 500 var(--t-small)/18px var(--font);
+  font-stretch: 100%;
+  color: var(--mute);
+  padding-inline-start: var(--s-2);
 }
 
 .rail .thread-item {
@@ -438,8 +355,8 @@
 }
 
 .rail .thread-pick {
-  padding-block: var(--s-2);
-  padding-inline: var(--s-3);
+  padding-block: 6px;
+  padding-inline: var(--s-2);
 }
 
 /* ---------- Thread and run slot ---------- */
@@ -451,7 +368,11 @@
   flex-direction: column;
   gap: var(--s-4);
   padding-block: var(--s-5);
-  padding-inline: var(--s-2) var(--s-5);
+  padding-inline: var(--s-5);
+  background: var(--bg);
+  border-radius: var(--r-card);
+  margin-block-end: 8px;
+  margin-inline-end: 8px;
 }
 
 /* The engine gate stays mounted (aria-busy is read by tests) but takes no room once ready. */
@@ -501,6 +422,7 @@
   flex: 1 1 auto;
   inline-size: 0;
   min-inline-size: 6rem;
+  max-inline-size: max-content;
 }
 
 .shell--wide .chat-log-wrap {
@@ -538,22 +460,21 @@
 .rail-place {
   display: flex;
   align-items: center;
-  gap: var(--s-2);
+  gap: 10px;
   inline-size: 100%;
-  min-block-size: var(--control-h);
-  padding-inline: var(--s-3);
+  min-block-size: 36px;
+  padding-inline: var(--s-2);
   background: transparent;
   border: 0;
-  border-radius: var(--radius-m);
-  font: 400 14px/1.2 var(--f-body);
-  color: var(--canopus);
+  border-radius: var(--r-row);
+  font: 400 var(--t-ui)/20px var(--font);
+  color: var(--ink-2);
   text-align: start;
   cursor: pointer;
 }
 
 .rail-search {
-  background: var(--raised);
-  color: var(--sand);
+  background: transparent;
 }
 
 .rail-search-label {
@@ -567,19 +488,20 @@
 .rail-new-chat:hover,
 .rail-place:hover,
 .rail-search:hover {
-  background: var(--raised);
+  background: var(--raise);
+  color: var(--ink);
 }
 
 .rail-place[aria-current='page'] {
-  background: var(--raised);
-  box-shadow: inset 2px 0 0 var(--gold);
+  background: var(--hover);
+  color: var(--ink);
 }
 
 .rail-search:focus-visible,
 .rail-new-chat:focus-visible,
 .rail-place:focus-visible,
 .rail-fold:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
+  outline: var(--focus-width) solid var(--ink);
   outline-offset: 2px;
 }
 
@@ -615,10 +537,9 @@
   margin-block-start: auto;
   padding: 0;
   padding-block-start: var(--s-3);
-  border-block-start: 1px solid var(--line);
   display: flex;
   flex-direction: column;
-  gap: var(--s-1);
+  gap: 0;
 }
 
 /* Wide: the rail's search replaces the title bar's Commands button. Compact and narrow keep the
@@ -645,13 +566,13 @@
   max-inline-size: none;
   block-size: 100dvh;
   max-block-size: none;
-  background: var(--night);
-  color: var(--canopus);
+  background: var(--side);
+  color: var(--ink);
   overflow: hidden;
 }
 
 .rail-drawer::backdrop {
-  background: rgb(0 0 0 / 0.5);
+  background: var(--veil);
 }
 
 .rail-drawer > .rail {
@@ -664,11 +585,11 @@
   inline-size: var(--control-h);
   padding: 0;
   justify-content: center;
+  background: transparent;
 }
 
 /* ---------- Compact (< 1024): the rail shows planets only ---------- */
 
-/* Below 1280 the chip drops the cap's words; it still turns ember near the cap. */
 /* Below 1280 px the cap sentence leaves the screen but stays in the chip's spoken text. */
 @media (max-width: 1279.98px) {
   .kpi-cap {
@@ -713,8 +634,7 @@
 }
 
 .shell--compact .rail-sun-name {
-  font-size: 14px;
-  text-shadow: none;
+  font-size: var(--t-ui);
 }
 
 .shell--compact .rail-heading,
@@ -740,11 +660,6 @@
 
 .shell--compact .room-list {
   padding-block-start: var(--s-3);
-  border-block-start: 2px dashed var(--line);
-}
-
-.shell--compact .galaxy-empty .sprite-sadu {
-  display: none;
 }
 
 .shell--compact .rail-threads,
@@ -752,6 +667,11 @@
   grid-area: threads;
   padding-block-end: var(--s-5);
   padding-inline: var(--s-2) var(--s-5);
+}
+
+/* No room for the keys: the search icon stays, and the button keeps its name. */
+.shell--narrow .btn-palette .keys {
+  display: none;
 }
 
 /* ---------- Narrow (< 600): one column, a top strip of planets ---------- */
@@ -789,10 +709,6 @@
   gap: var(--s-2);
 }
 
-.shell--narrow .orbit-list::before {
-  display: none;
-}
-
 .shell--narrow .rail-sun,
 .shell--narrow .orbit-bot,
 .shell--narrow .room {
@@ -805,8 +721,7 @@
 }
 
 .shell--narrow .rail-sun-name {
-  font-size: 14px;
-  text-shadow: none;
+  font-size: var(--t-ui);
 }
 
 .shell--narrow .orbit-text,
@@ -817,7 +732,7 @@
 
 .shell--narrow .bot-name,
 .shell--narrow .room-name {
-  font-size: 14px;
+  font-size: var(--t-ui);
   max-inline-size: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -825,7 +740,7 @@
 }
 
 .shell--narrow .bot-state {
-  font-size: 12px;
+  font-size: var(--t-small);
   gap: var(--s-1);
 }
 
@@ -836,8 +751,521 @@
 .shell--narrow .content {
   padding-inline: var(--s-4);
   padding-block: var(--s-2) var(--s-4);
+  margin-inline: 0;
+  margin-block-end: 0;
+  border-radius: 0;
 }
 
 .shell--narrow .rail-threads {
   padding-inline: var(--s-4);
+}
+
+/* ---------- Kept with this screen ---------- */
+
+.rail-bots-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.rail-bots-head .rail-heading {
+  flex: 1 1 auto;
+}
+
+.rail-bots-count {
+  font-size: var(--t-small);
+  color: var(--mute);
+}
+
+.rail-bot-add {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-block-size: 28px;
+  padding-inline: var(--s-2) var(--s-3);
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  background: transparent;
+}
+
+.rail-bot-add:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.rail-bot-add .sprite-icon {
+  color: var(--ink);
+}
+
+.rail-bot-add[aria-disabled='true'] {
+  color: var(--mute);
+  cursor: not-allowed;
+}
+
+.rail-bot-add[aria-disabled='true'] .sprite-icon {
+  color: var(--mute);
+}
+
+.rail-bots-full {
+  margin: 0;
+  font-size: var(--t-small);
+  color: var(--ink-2);
+}
+
+.rail-bots-status {
+  margin: 0;
+  font-size: var(--t-small);
+  color: var(--ink-2);
+}
+
+.rail-bots-status:empty {
+  display: none;
+}
+
+/* GU-2: bots hidden from the rail, folded under one quiet button. */
+.rail-hidden-bots {
+  display: grid;
+  gap: var(--s-2);
+  justify-items: start;
+}
+
+.rail-hidden-toggle {
+  color: var(--ink-2);
+}
+
+.rail-hidden-list {
+  display: grid;
+  gap: var(--s-2);
+  inline-size: 100%;
+}
+
+.rail-hidden-list[hidden] {
+  display: none;
+}
+
+.rail-hidden-hint {
+  margin: 0;
+  font-size: var(--t-small);
+  color: var(--ink-2);
+}
+
+.rail-hidden-rows {
+  display: grid;
+  gap: var(--s-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rail-hidden-row {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.rail-hidden-row .bot-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.orbit-bot--actions {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--s-1);
+  padding-block: 0;
+}
+
+/* The row is the button: planet on the spine, name and state beside it. */
+.orbit-pick {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s-2);
+  min-inline-size: 0;
+  margin: 0;
+  padding-block: 0;
+  padding-inline: 0 var(--s-2);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-row);
+  cursor: pointer;
+  min-block-size: 52px;
+}
+
+.orbit-pick:hover {
+  background: var(--raise);
+}
+
+.orbit-pick[aria-expanded='true'] {
+  background: var(--hover);
+}
+
+.orbit-chat {
+  display: grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  margin: 0;
+  padding: 0;
+  color: var(--ink-2);
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-row);
+  cursor: pointer;
+}
+
+.orbit-chat:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+
+.orbit-pick:focus-visible,
+.orbit-chat:focus-visible {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* Compact rail: planets only. The bubble and the words step aside; the editor has New chat. */
+.shell--compact .orbit-bot--actions {
+  grid-template-columns: 48px;
+}
+
+.shell--compact .orbit-pick {
+  grid-template-columns: 48px;
+  padding-inline: 0;
+}
+
+.shell--compact .orbit-chat,
+.shell--narrow .orbit-chat,
+.shell--compact .rail-hidden-bots,
+.shell--compact .rail-bots-full,
+.shell--narrow .rail-bots-full {
+  display: none;
+}
+
+.shell--compact .rail-bots-head {
+  flex-direction: column;
+  order: 2;
+}
+
+.shell--compact .rail-bots {
+  align-items: center;
+}
+
+.shell--compact .rail-bots-count,
+.shell--narrow .rail-bots-count,
+.shell--compact .rail-bot-add-label,
+.shell--narrow .rail-bot-add-label {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.shell--compact .rail-bot-add,
+.shell--narrow .rail-bot-add {
+  inline-size: 48px;
+  block-size: 48px;
+  justify-content: center;
+  padding: 0;
+}
+
+/* Narrow strip: the planets, then the New bot square after them. The planets keep their width
+   (the strip scrolls); the no-bots text may still wrap. */
+.shell--narrow .rail-bots:has(.orbit-list) {
+  flex: none;
+}
+
+.shell--narrow .rail-bots-head {
+  order: 2;
+}
+
+.shell--narrow .orbit-bot--actions,
+.shell--narrow .orbit-pick {
+  grid-template-columns: 1fr;
+  justify-items: center;
+  padding-inline: 0;
+}
+
+.shell--narrow .orbit-pick {
+  inline-size: 100%;
+  gap: var(--s-1);
+}
+
+.shell--narrow .rail-bots-status {
+  display: none;
+}
+
+/* Thread rows become buttons when the chat view can open them. */
+.thread-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  inline-size: 100%;
+  min-inline-size: 0;
+  padding: var(--s-2);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-row);
+  cursor: pointer;
+}
+
+.thread-pick:hover,
+.thread-pick[aria-current='true'] {
+  background: var(--raise);
+}
+
+.thread-pick:focus-visible {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: -2px;
+}
+
+.rail-sun--button {
+  inline-size: 100%;
+  margin: 0;
+  padding: var(--s-1);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-row);
+  cursor: pointer;
+}
+
+.rail-sun--button:hover {
+  background: var(--raise);
+}
+
+.rail-sun--button:focus-visible {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: 2px;
+}
+
+.rail-rooms-head {
+  margin-block-end: var(--s-1);
+}
+
+.rail-rooms-empty {
+  margin: 0;
+  font-size: var(--t-ui);
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.room--actions {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--s-1);
+}
+
+.room-pick {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s-2);
+  min-inline-size: 0;
+  margin: 0;
+  padding-block: 0;
+  padding-inline: 0 var(--s-2);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-row);
+  cursor: pointer;
+  min-block-size: 52px;
+}
+
+.room-pick .constellation {
+  justify-self: center;
+}
+
+.room-pick:hover {
+  background: var(--raise);
+}
+
+.room-pick[aria-expanded='true'] {
+  background: var(--hover);
+}
+
+.room-pick:focus-visible {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: 2px;
+}
+
+.shell--compact .room--actions,
+.shell--compact .room-pick {
+  grid-template-columns: 48px;
+  padding-inline: 0;
+}
+
+.shell--narrow .room--actions,
+.shell--narrow .room-pick {
+  grid-template-columns: 1fr;
+  justify-items: center;
+  padding-inline: 0;
+}
+
+.shell--narrow .room-pick {
+  inline-size: 100%;
+  gap: var(--s-1);
+}
+
+.shell--compact .rail-rooms-head,
+.shell--narrow .rail-rooms-head {
+  order: 2;
+}
+
+.shell--compact .rail-rooms-empty,
+.shell--narrow .rail-rooms-empty,
+.shell--narrow .rail-rooms .rail-bots-status {
+  display: none;
+}
+
+.shell--narrow .rail-rooms {
+  flex: none;
+}
+
+/* With rooms after the bots the narrow strip scrolls; its visually hidden headings are absolutely
+   placed, so the strip holds them (and clips them) instead of the page growing sideways. */
+.shell--narrow .rail-galaxy {
+  position: relative;
+}
+
+.routine {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.routine-pick .routine-mark {
+  justify-self: center;
+}
+
+.routine-details {
+  display: flex;
+  flex-direction: column;
+  max-inline-size: 100%;
+  font-size: var(--t-small);
+  line-height: 17px;
+  color: var(--mute);
+}
+
+.routine-target-line,
+.routine-when-line {
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.routine-when-line {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+}
+
+/* Paused: the row dims and says so in words. */
+.routine[data-enabled='false'] .routine-name,
+.routine[data-enabled='false'] .routine-details {
+  color: var(--mute);
+}
+
+/* The words are in the label. */
+.routine-last {
+  flex: none;
+  inline-size: 6px;
+  block-size: 6px;
+  background: var(--mute);
+  border-radius: 50%;
+}
+
+.routine-last[data-tone='ember'] {
+  background: var(--bad);
+}
+
+.shell--compact .routine,
+.shell--compact .routine-pick {
+  grid-template-columns: 48px;
+}
+
+.shell--narrow .routine {
+  flex: none;
+  inline-size: 60px;
+  grid-template-columns: 1fr;
+  justify-items: center;
+  text-align: center;
+}
+
+.shell--narrow .routine-pick {
+  grid-template-columns: 1fr;
+  justify-items: center;
+}
+
+.shell--narrow .routine-details {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.shell--compact .rail-routines-head,
+.shell--narrow .rail-routines-head {
+  order: 2;
+}
+
+.shell--compact .rail-routines-empty,
+.shell--narrow .rail-routines-empty,
+.shell--narrow .rail-routines .rail-bots-status {
+  display: none;
+}
+
+.shell--narrow .rail-routines {
+  flex: none;
+}
+
+.kpi-today[data-opens] {
+  position: relative;
+  cursor: pointer;
+}
+
+.kpi-today[data-opens]:hover {
+  background: var(--hover);
+}
+
+/* The button covers the whole chip, out of the flex row, so the chip keeps its group semantics. */
+.kpi-open {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border-radius: inherit;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+}
+
+.kpi-open:focus-visible {
+  outline: none;
+}
+
+.kpi-today:has(.kpi-open:focus-visible) {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: 2px;
+}
+
+.kpi-today:has(.kpi-open[aria-current='page']) {
+  background: var(--hover);
 }

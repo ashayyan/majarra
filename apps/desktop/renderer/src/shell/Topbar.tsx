@@ -4,7 +4,7 @@ import type { TodayUsage } from '../galaxy/model';
 import { SHORTCUTS } from '../keymap/keymap';
 import { Keys } from '../palette/CommandPalette';
 import { TodayKpi } from './TodayKpi';
-import { PixelIcon } from '../sprites/Icons';
+import { LineIcon } from '../icons/LineIcon';
 
 interface TopbarProps {
   today: TodayUsage;
@@ -67,13 +67,13 @@ function MenuButton({ open, onOpen }: { open: boolean; onOpen: () => void }) {
   return (
     <button
       type="button"
-      className="btn btn-ghost btn-menu"
+      className="btn btn-menu"
       aria-label={t('railMenu')}
       aria-haspopup="dialog"
       aria-expanded={open}
       onClick={onOpen}
     >
-      <PixelIcon name="menu" scale={2} />
+      <LineIcon name="menu" />
     </button>
   );
 }
@@ -83,12 +83,13 @@ function PaletteButton({ open, onOpen }: { open: boolean; onOpen: () => void }) 
   return (
     <button
       type="button"
-      className="btn btn-ghost btn-palette"
+      className="btn btn-palette"
       aria-haspopup="dialog"
       aria-expanded={open}
       aria-keyshortcuts={SHORTCUTS.palette.aria}
       onClick={onOpen}
     >
+      <LineIcon name="search" />
       <span className="btn-palette-label">{t('paletteOpen')}</span>
       <Keys keys={SHORTCUTS.palette.keys} />
     </button>

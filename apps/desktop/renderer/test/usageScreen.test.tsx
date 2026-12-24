@@ -85,12 +85,12 @@ describe('usage readers', () => {
 });
 
 describe('UsageScreen', () => {
-  it('leads with today in Jersey 10: cost at 36 px, tokens and runs at 24 px, then the cap meter', async () => {
+  it('leads with today: the cost largest, tokens and runs beside it, then the cap meter', async () => {
     renderScreen(sampleBridge());
     const today = await screen.findByRole('group', { name: 'Today' });
-    expect(within(today).getByText('$0.09')).toHaveClass('num-pixel', 'num-pixel--main');
-    expect(within(today).getByText('82.8K')).toHaveClass('num-pixel--secondary');
-    expect(within(today).getByText('3')).toHaveClass('num-pixel--secondary');
+    expect(within(today).getByText('$0.09')).toHaveClass('figure', 'figure-main');
+    expect(within(today).getByText('82.8K')).toHaveClass('figure');
+    expect(within(today).getByText('3')).toHaveClass('figure');
     const meter = within(today).getByRole('meter', { name: 'Daily cap' });
     expect(meter).toHaveAttribute('aria-valuenow', '5');
     expect(meter).toHaveAttribute('aria-valuetext', '5% of the $2.00 cap');

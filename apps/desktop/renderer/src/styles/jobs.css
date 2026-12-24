@@ -1,7 +1,4 @@
-/* P11-F1 goal mode: the job panel between the chat's header and its log. A raised card like the
-   others; gold marks what is being worked and the one question that waits on the person, oasis a
-   proven step, ember a failure. Every state is also said in words. Logical sides only; nothing is
-   wider than the chat, so it holds at 360 px; bot text (goal, titles, paths, URLs) wraps anywhere. */
+/* P11-F1 goal mode: the job panel between the chat's header and its log. A raised card like the others; Every state is also said in words. Logical sides only; nothing is wider than the chat, so it holds at 360 px; bot text (goal, titles, paths, URLs) wraps anywhere. */
 
 .job {
   display: flex;
@@ -10,8 +7,8 @@
   min-inline-size: 0;
   padding-block: var(--s-3);
   padding-inline: var(--s-4);
-  background: var(--raised);
-  border: 1px solid var(--line);
+  background: var(--raise);
+  border-radius: var(--r-card);
 }
 
 .job-head {
@@ -24,46 +21,45 @@
 
 .job-title {
   margin: 0;
-  font: 600 16px/1.4 var(--f-display);
-  color: var(--canopus);
+  font: 560 var(--t-ui)/20px var(--font);
+  color: var(--ink);
 }
 
 .job-goal,
 .job-ask-question {
   margin: 0;
-  color: var(--canopus);
+  color: var(--ink);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
 .job-status {
   margin: 0;
-  font-weight: 600;
-  color: var(--gold);
+  font-weight: 560;
+  color: var(--ink);
 }
 
 .job[data-status='done'] .job-status {
-  color: var(--oasis);
+  color: var(--ink-2);
 }
 
 .job[data-status='failed'] .job-status {
-  color: var(--ember);
+  color: var(--bad);
 }
 
 .job[data-status='cancelled'] .job-status,
 .job-spend {
-  color: var(--sand);
+  color: var(--ink-2);
 }
 
 .job-spend {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--t-ui);
 }
 
 /* P11-F4: tokens, time and speed of the job's runs. */
 .job-usage {
   margin: 0;
-  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- The checklist ---------- */
@@ -87,16 +83,16 @@
   counter-increment: job-step;
 }
 
-/* The step's number on a square pixel; its colour repeats the state the words give. */
+/* Its colour repeats the state the words give. */
 .job-item-mark {
   display: grid;
   place-items: center;
   inline-size: 24px;
   block-size: 24px;
-  font: 600 16px/1 var(--f-body);
+  font: 560 var(--t-ui)/1 var(--font);
   font-variant-numeric: tabular-nums;
-  color: var(--on-gold);
-  background: var(--muted);
+  color: var(--on-ink);
+  background: var(--mute);
 }
 
 .job-item-mark::before {
@@ -104,17 +100,20 @@
 }
 
 .job-item[data-status='done'] .job-item-mark {
-  background: var(--oasis);
+  background: var(--ink-2);
 }
 
 .job-item[data-state='jobItemCurrent'] .job-item-mark,
-.job-item[data-state='jobItemRetrying'] .job-item-mark,
+.job-item[data-state='jobItemRetrying'] .job-item-mark {
+  background: var(--ink-2);
+}
+
 .job-item[data-state='jobItemWaiting'] .job-item-mark {
-  background: var(--gold);
+  background: var(--sun);
 }
 
 .job-item[data-status='failed'] .job-item-mark {
-  background: var(--ember);
+  background: var(--bad);
 }
 
 .job-item-body {
@@ -126,7 +125,7 @@
 
 .job-item-title {
   margin: 0;
-  color: var(--canopus);
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
 
@@ -137,22 +136,22 @@
 .job-item-failure,
 .job-item-attempts {
   margin: 0;
-  font-size: 14px;
-  color: var(--sand);
+  font-size: var(--t-ui);
+  color: var(--ink-2);
   overflow-wrap: anywhere;
 }
 
 .job-item-state {
-  font-weight: 600;
+  font-weight: 560;
 }
 
 .job-item[data-status='done'] .job-item-state {
-  color: var(--oasis);
+  color: var(--ink-2);
 }
 
 .job-item-failure,
 .job-item[data-status='failed'] .job-item-state {
-  color: var(--ember);
+  color: var(--bad);
 }
 
 /* ---------- The one question ---------- */
@@ -162,35 +161,32 @@
   flex-direction: column;
   gap: var(--s-2);
   padding: var(--s-3);
-  background: var(--surface);
-  border: 1px solid var(--gold);
+  background: var(--sun-wash);
+  border-radius: var(--r-card);
 }
 
 .job-ask-title {
   margin: 0;
-  font: 600 15px/1.4 var(--f-display);
-  color: var(--gold);
+  font: 560 var(--t-ui)/20px var(--font);
+  color: var(--sun);
 }
 
 /* A purchase and a payment: one look, so money always reads the same. */
-.job-ask--pay {
-  border-color: var(--oasis);
-}
-
 .job-pay-tag {
   align-self: flex-start;
   margin: 0;
   padding: 0 var(--s-2);
-  border: 1px solid var(--oasis);
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--oasis);
+  border: 1px solid var(--ink-2);
+  font-size: var(--t-small);
+  font-weight: 560;
+  color: var(--ink-2);
+  border-radius: var(--r-row);
 }
 
 .job-ask-line {
   margin: 0;
-  font-size: 14px;
-  color: var(--sand);
+  font-size: var(--t-ui);
+  color: var(--ink-2);
 }
 
 /* P12-B11: the bot's questions before it plans, numbered, answered in one reply. */
@@ -200,7 +196,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--s-1);
-  color: var(--canopus);
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
 
@@ -216,16 +212,16 @@
   overflow-y: auto;
   padding-block: var(--s-2);
   padding-inline: var(--s-3);
-  color: var(--canopus);
-  background: var(--night);
-  border-inline-start: var(--border-card) solid var(--line);
+  color: var(--ink);
+  background: var(--raise);
+  border-inline-start: 1px solid var(--line);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
 /* A workspace script the person is asked to allow: shown exactly, left to right. */
 .job-prepared-code {
-  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-family: var(--mono);
   text-align: start;
 }
 
@@ -241,12 +237,11 @@
   inline-size: 100%;
   padding-block: var(--s-2);
   padding-inline: var(--s-3);
-  font: 400 16px/1.6 var(--f-body);
-  color: var(--canopus);
-  background: var(--night);
-  /* Input borders are muted, 3:1 or more (BRAND.md §3). */
+  font: 400 var(--t-ui)/22px var(--font);
+  color: var(--ink);
+  background: var(--raise);
   border: 1px solid var(--control);
-  border-radius: var(--radius-s);
+  border-radius: var(--r-row);
 }
 
 textarea.job-input {
@@ -258,12 +253,12 @@ textarea.job-input {
 }
 
 .job-input:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
+  outline: var(--focus-width) solid var(--ink);
   outline-offset: 2px;
 }
 
 .job-input[aria-invalid='true'] {
-  border-color: var(--ember);
+  border-color: var(--bad);
 }
 
 .job-actions {
@@ -275,8 +270,8 @@ textarea.job-input {
 
 .job-problem {
   margin: 0;
-  font-size: 14px;
-  color: var(--ember);
+  font-size: var(--t-ui);
+  color: var(--bad);
 }
 
 /* A phone-wide window: tighter edges, buttons share the row. */
@@ -298,12 +293,12 @@ textarea.job-input {
   min-inline-size: 0;
   padding-block: var(--s-3);
   padding-inline: var(--s-4);
-  background: var(--raised);
-  border: 1px solid var(--line);
+  background: var(--raise);
+  border-radius: var(--r-card);
 }
 
 .browser-panel[data-control='person'] {
-  border-color: var(--canopus);
+  outline: 2px solid var(--sun);
 }
 
 .browser-head {
@@ -315,8 +310,8 @@ textarea.job-input {
 
 .browser-title {
   margin: 0;
-  font: 600 16px/1.4 var(--f-display);
-  color: var(--canopus);
+  font: 560 var(--t-ui)/20px var(--font);
+  color: var(--ink);
 }
 
 .browser-url,
@@ -327,8 +322,8 @@ textarea.job-input {
 }
 
 .browser-url {
-  font: 400 12px/1.4 var(--f-body);
-  color: var(--muted);
+  font: 400 var(--t-small)/18px var(--font);
+  color: var(--mute);
 }
 
 .browser-actions {
@@ -341,14 +336,16 @@ textarea.job-input {
   block-size: min(60vh, 520px);
   min-block-size: 240px;
   border: 1px solid var(--line);
-  background: var(--night);
+  background: var(--raise);
+  border-radius: var(--r-row);
 }
 
 /* P11-B11: the job's helpers, one line each: title, state, cost. */
 .job-helpers-title {
   margin: 0;
-  font: 600 13px/1.4 var(--f-display);
+  font: 500 var(--t-small)/18px var(--font);
 }
+
 .job-helpers ul {
   margin: 0;
   padding: 0;
@@ -356,6 +353,7 @@ textarea.job-input {
   display: grid;
   gap: var(--s-1);
 }
+
 .job-helper {
   display: flex;
   flex-wrap: wrap;
@@ -363,23 +361,26 @@ textarea.job-input {
   gap: var(--s-1) var(--s-2);
   min-inline-size: 0;
 }
+
 .job-helper-name {
   flex: 1 1 12ch;
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
+
 .job-helper-state,
 .job-helper-cost {
-  color: var(--sand);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+  font-size: var(--t-small);
 }
+
 .job-helper[data-status='done'] .job-helper-state {
-  color: var(--oasis);
+  color: var(--ink-2);
 }
+
 .job-helper[data-status='error'] .job-helper-state,
 .job-helper[data-status='budget'] .job-helper-state {
-  color: var(--ember);
+  color: var(--bad);
 }
 
 /* P12-K4: connect the apps a job needs from its question. */
@@ -396,7 +397,7 @@ textarea.job-input {
 
 .job-connect-name {
   margin: 0 0 var(--s-1);
-  font-weight: 600;
+  font-weight: 560;
 }
 
 .job-connect-choice {
@@ -410,4 +411,3 @@ textarea.job-input {
 .job-connect-choice .connection-words {
   flex: 1 1 12rem;
 }
-

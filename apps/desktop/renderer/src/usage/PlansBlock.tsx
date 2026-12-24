@@ -72,7 +72,7 @@ export function PlansBlock({ bridge, now = Date.now }: { bridge: MajarraBridge; 
       {state.status === 'error' && (
         <div className="usage-bots-error">
           <p className="sand small">{t('usagePlansError')}</p>
-          <button type="button" className="btn btn-ghost" onClick={load}>
+          <button type="button" className="btn" onClick={load}>
             {t('usageRetry')}
           </button>
         </div>

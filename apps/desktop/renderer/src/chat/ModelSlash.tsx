@@ -31,7 +31,7 @@ export function ModelSlash({
           <li key={m === '' ? 'default' : m}>
             <button
               type="button"
-              className="btn btn-ghost model-slash-option"
+              className="btn model-slash-option"
               aria-pressed={m === current}
               aria-describedby={`${id}-${m || 'default'}`}
               onClick={() => onPick(m)}

@@ -1,19 +1,17 @@
-/* UX-4 run panel / Activity view (docs/UX.md §2). The run is drawn as an orbit: a dotted pixel
-   spine with one small planet per step, and Suhail standing on the step the bot is on now.
-   Stepped motion only; logical properties only. Modes come from RunPanel: side (>= 1280),
-   collapsible (1024-1279) and drawer (< 1024). */
+/* Logical properties only. Modes come from RunPanel: side (>= 1280), collapsible (1024-1279) and drawer (< 1024). */
 
 /* ---------- Where it sits ---------- */
 
 .shell--wide .run-slot {
   display: flex;
-  padding-block: var(--s-5);
-  padding-inline-end: var(--s-5);
+  padding-block: 0 8px;
+  padding-inline-end: 8px;
 }
 
 .shell--compact .run-slot {
-  padding-block-start: var(--s-4);
-  padding-inline: var(--s-2) var(--s-5);
+  padding-block-start: 0;
+  padding-inline: 0 8px;
+  padding-block-end: 8px;
 }
 
 .shell--narrow .run-slot {
@@ -29,10 +27,7 @@
   gap: var(--s-4);
   min-inline-size: 0;
   overflow-y: auto;
-  background: var(--surface);
-  border: var(--border-card) solid var(--raised);
-  box-shadow: none;
-  padding: var(--s-4);
+  padding: var(--s-3) var(--s-4);
 }
 
 .run-panel[data-mode='side'] {
@@ -71,18 +66,8 @@
   display: flex;
   align-items: center;
   gap: var(--s-2);
-  font: 700 16px/1.4 var(--f-display);
-  color: var(--sand);
-}
-
-/* Same two-tone pixel square as the rail's section titles. */
-.run-title::before {
-  content: '';
-  flex: none;
-  inline-size: 8px;
-  block-size: 8px;
-  background: var(--gold);
-  box-shadow: none;
+  font: 560 var(--t-ui)/20px var(--font);
+  color: var(--ink-2);
 }
 
 .run-state {
@@ -90,31 +75,32 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font: 600 14px/1.4 var(--f-body);
-  color: var(--sand);
+  font: 560 var(--t-ui)/20px var(--font);
+  color: var(--ink-2);
 }
 
 .run-state-mark {
   inline-size: 8px;
   block-size: 8px;
   background: currentColor;
+  border-radius: 50%;
 }
 
 .run-state[data-state='live'],
 .run-state[data-state='completed'] {
-  color: var(--oasis);
+  color: var(--ink-2);
 }
 
 .run-state[data-state='live'] .run-state-mark {
-  animation: msg-blink 1.2s steps(2, start) infinite;
+  animation: msg-blink 1.2s var(--ease-in-out) infinite;
 }
 
 .run-state[data-state='error'] {
-  color: var(--ember);
+  color: var(--bad);
 }
 
 .run-state[data-state='cancelled'] {
-  color: var(--muted);
+  color: var(--mute);
 }
 
 /* ---------- Time and usage ---------- */
@@ -137,28 +123,27 @@
   gap: var(--s-1);
   padding-block: var(--s-2);
   padding-inline: var(--s-3);
-  background: var(--night);
-  border: 1px solid var(--line);
+  background: var(--raise);
   min-inline-size: 0;
+  border-radius: var(--r-card);
 }
 
 .run-meter-label {
-  font-size: 12px;
+  font-size: var(--t-small);
   line-height: 1.2;
-  color: var(--sand);
+  color: var(--ink-2);
 }
 
-/* Jersey 10 at 24 px: the panel's numbers are secondary to the header's (BRAND.md §4). */
 .run-meter-value {
-  color: var(--canopus);
+  color: var(--ink);
   block-size: 24px;
   white-space: nowrap;
 }
 
 .run-meter-none {
-  font-size: 12px;
-  line-height: 24px;
-  color: var(--muted);
+  font-size: var(--t-small);
+  line-height: 18px;
+  color: var(--mute);
 }
 
 .run-usage-list {
@@ -174,24 +159,23 @@
   justify-content: space-between;
   align-items: baseline;
   gap: var(--s-2);
-  border-block-end: 2px dotted var(--line);
   padding-block-end: 2px;
 }
 
 .run-usage-list dt {
-  font-size: 12px;
-  color: var(--sand);
+  font-size: var(--t-small);
+  color: var(--ink-2);
 }
 
 .run-usage-list dd {
   margin: 0;
-  font-size: 14px;
-  color: var(--canopus);
+  font-size: var(--t-ui);
+  color: var(--ink);
 }
 
 .run-usage-list .run-usage-none {
-  font-size: 12px;
-  color: var(--muted);
+  font-size: var(--t-small);
+  color: var(--mute);
 }
 
 .run-stop {
@@ -200,12 +184,11 @@
 }
 
 .run-stop[aria-disabled='true'] {
-  color: var(--muted);
-  border-color: var(--muted);
+  color: var(--mute);
 }
 
 .run-stop[aria-disabled='true'] .stop-glyph {
-  background: var(--muted);
+  background: var(--mute);
 }
 
 /* ---------- The orbit of steps ---------- */
@@ -219,19 +202,8 @@
   flex-direction: column;
 }
 
-/* The dotted spine through every node, like the bots' orbit line in the rail. */
-.run-steps::before {
-  content: '';
-  position: absolute;
-  inset-block: var(--s-4);
-  inset-inline-start: 14px;
-  inline-size: 4px;
-  background: linear-gradient(var(--line) 4px, transparent 4px) 0 0 / 4px 8px repeat-y;
-}
-
 .run-step {
   position: relative;
-  /* A long run can hold hundreds of steps: off-screen ones skip layout and paint. */
   content-visibility: auto;
   contain-intrinsic-block-size: auto 64px;
   display: grid;
@@ -252,7 +224,8 @@
   inset-block: 2px;
   inset-inline: 40px 0;
   z-index: -1;
-  background: var(--raised);
+  background: var(--raise);
+  border-radius: var(--r-row);
 }
 
 .run-steps {
@@ -285,22 +258,22 @@
 .run-step-title {
   margin: 0;
   max-inline-size: 100%;
-  font: 600 14px/24px var(--f-display);
-  color: var(--canopus);
+  font: 560 var(--t-ui)/20px var(--font);
+  color: var(--ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .run-step-tool {
-  font-family: var(--f-body);
+  font-family: var(--font);
 }
 
 .run-step-target {
   max-inline-size: 100%;
-  font-size: 12px;
+  font-size: var(--t-small);
   line-height: 1.5;
-  color: var(--sand);
+  color: var(--ink-2);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -313,7 +286,7 @@
   justify-content: space-between;
   align-items: center;
   gap: var(--s-2);
-  font-size: 12px;
+  font-size: var(--t-small);
   line-height: 1.5;
 }
 
@@ -321,18 +294,19 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-weight: 600;
-  color: var(--sand);
+  font-weight: 560;
+  color: var(--ink-2);
 }
 
 .run-step-mark {
   inline-size: 8px;
   block-size: 8px;
   background: currentColor;
+  border-radius: 50%;
 }
 
 .run-step-status[data-status='waiting'] {
-  color: var(--gold);
+  color: var(--sun);
 }
 
 .run-step-status[data-status='waiting'] .run-step-mark {
@@ -342,48 +316,48 @@
 
 .run-step-status[data-status='running'] .run-step-mark,
 .run-step-status[data-status='active'] .run-step-mark {
-  animation: msg-blink 1s steps(2, start) infinite;
+  animation: msg-blink 1s var(--ease-in-out) infinite;
 }
 
 .run-step-status[data-status='done'],
 .run-step-status[data-status='approved'] {
-  color: var(--oasis);
+  color: var(--ink-2);
 }
 
 .run-step-status[data-status='denied'],
 .run-step-status[data-status='stopped'] {
-  color: var(--ember);
+  color: var(--bad);
 }
 
 .run-step-status[data-status='expired'] {
-  color: var(--muted);
+  color: var(--mute);
 }
 
 .run-step-time {
-  color: var(--muted);
+  color: var(--mute);
   white-space: nowrap;
 }
 
 /* How the run ended: the last stop on the orbit. */
 .run-step[data-kind='end'] .run-step-title {
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--oasis);
+  font-size: var(--t-read);
+  font-weight: 600;
+  color: var(--ink-2);
 }
 
 .run-step[data-kind='end'][data-status='error'] .run-step-title {
-  color: var(--ember);
+  color: var(--bad);
 }
 
 .run-step[data-kind='end'][data-status='cancelled'] .run-step-title {
-  color: var(--sand);
+  color: var(--ink-2);
 }
 
 .run-step-why {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--t-small);
   line-height: 1.5;
-  color: var(--sand);
+  color: var(--ink-2);
 }
 
 /* ---------- No run yet ---------- */
@@ -401,15 +375,9 @@
   margin: 0;
   max-inline-size: 26ch;
   text-wrap: pretty;
-  font-size: 14px;
+  font-size: var(--t-ui);
   line-height: 1.7;
-  color: var(--sand);
-}
-
-.run-empty-sadu {
-  display: block;
-  align-self: stretch;
-  opacity: 0.7;
+  color: var(--ink-2);
 }
 
 /* ---------- 1024-1279: folds to a strip ---------- */
@@ -422,18 +390,14 @@
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
-  font-size: 14px;
+  font-size: var(--t-ui);
   padding-inline: var(--s-2) var(--s-3);
 }
 
 .run-fold-toggle:hover,
 .run-strip-open:hover,
 .run-drawer-close:hover {
-  background: var(--raised);
-}
-
-.run-fold-toggle[aria-expanded='true'] {
-  border-color: var(--gold);
+  background: var(--hover);
 }
 
 .run-fold-star {
@@ -467,7 +431,6 @@
   align-items: center;
   gap: var(--s-2);
   padding-block: var(--s-1);
-  background: linear-gradient(var(--line) 4px, transparent 4px) 50% 0 / 4px 8px repeat-y;
 }
 
 .run-fold-body {
@@ -488,9 +451,9 @@
   gap: var(--s-3);
   padding-block: var(--s-1);
   padding-inline: var(--s-3) var(--s-1);
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: transparent;
   min-inline-size: 0;
+  border-radius: var(--r-card);
 }
 
 .run-strip-node {
@@ -512,14 +475,14 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  font-size: 12px;
+  font-size: var(--t-small);
   line-height: 1.4;
 }
 
 .run-strip-step {
   max-inline-size: 100%;
-  font: 600 14px/1.4 var(--f-display);
-  color: var(--canopus);
+  font: 560 var(--t-ui)/20px var(--font);
+  color: var(--ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -527,7 +490,7 @@
 
 .run-strip-open {
   flex: none;
-  font-size: 14px;
+  font-size: var(--t-ui);
   padding-inline: var(--s-3);
 }
 
@@ -535,7 +498,7 @@
   position: fixed;
   inset: 0;
   z-index: 30;
-  background: rgb(11 10 26 / 0.6);
+  background: var(--veil);
 }
 
 .run-drawer {
@@ -549,10 +512,11 @@
   gap: var(--s-4);
   overflow-y: auto;
   padding: var(--s-4);
-  background: var(--surface);
-  border-inline-start: var(--border-card) solid var(--raised);
+  background: var(--bg);
+  border-inline-start: 1px solid var(--line);
   overscroll-behavior: contain;
-  animation: run-drawer-in 160ms steps(4) both;
+  animation: run-drawer-in 160ms var(--ease-out) both;
+  border-radius: var(--r-row);
 }
 
 @keyframes run-drawer-in {
@@ -572,13 +536,13 @@
 }
 
 .run-drawer-close {
-  font-size: 14px;
+  font-size: var(--t-ui);
 }
 
 .run-panel *:focus-visible,
 .run-strip *:focus-visible,
 .run-drawer *:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
+  outline: var(--focus-width) solid var(--ink);
   outline-offset: 2px;
 }
 
@@ -592,6 +556,80 @@
 
 /* P3-B11: an estimated cost says so beside the figure. */
 .run-usage-list .run-usage-note {
-  font-size: 12px;
-  color: var(--muted);
+  font-size: var(--t-small);
+  color: var(--mute);
+}
+
+/* ---------- Kept with this screen ---------- */
+
+.run-logbook {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  align-self: flex-start;
+  min-block-size: 36px;
+  padding-inline: var(--s-2);
+  font: 560 var(--t-ui)/20px var(--font);
+  color: var(--ink-2);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  text-align: start;
+  border-radius: var(--r-row);
+}
+
+.run-logbook:hover {
+  color: var(--ink);
+  background: var(--raise);
+}
+
+.run-logbook:focus-visible {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: 2px;
+}
+
+.run-turns {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  padding-block: var(--s-2);
+  padding-inline: var(--s-3);
+  background: var(--raise);
+  border-radius: var(--r-card);
+}
+
+.run-turns-label {
+  margin: 0;
+  font-size: var(--t-small);
+  font-weight: 400;
+  line-height: 1.2;
+  color: var(--ink-2);
+}
+
+.run-turn-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-3);
+}
+
+.run-turn {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-inline-size: 0;
+  font: 560 var(--t-ui)/20px var(--font);
+  color: var(--ink-2);
+}
+
+.run-turn[data-now] {
+  color: var(--ink);
+}
+
+.run-turn-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

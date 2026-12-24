@@ -1,20 +1,24 @@
 /* Model teams (2026-12-17): saved teams beside the editor; a row per role; the estimate with a small
    sky of the roles. Its motion (the planets turning) is in motion.css. Logical sides only. */
+
 .team-layout {
   display: grid;
   grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr);
   gap: var(--s-5);
   align-items: start;
 }
+
 @media (max-width: 720px) {
   .team-layout {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
 .team-list {
   display: grid;
   gap: var(--s-2);
 }
+
 .team-list ul,
 .team-role-list,
 .team-runs ol,
@@ -26,18 +30,22 @@
   padding: 0;
   list-style: none;
 }
+
 .team-list-item {
   inline-size: 100%;
   justify-content: start;
 }
+
 .team-list-item[aria-current='true'] {
-  border-inline-start: 2px solid var(--gold);
+  border-inline-start: 1px solid var(--ink);
 }
+
 .team-form {
   display: grid;
   gap: var(--s-4);
   max-inline-size: 48rem;
 }
+
 .team-roles,
 .team-effort {
   display: grid;
@@ -47,116 +55,137 @@
   margin: 0;
   min-inline-size: 0;
 }
+
 .team-role {
   display: grid;
   gap: var(--s-2);
   padding: var(--s-3);
-  border: var(--border-card) solid var(--line);
-  border-radius: var(--radius-m);
-  background: var(--surface);
+  border-radius: var(--r-card);
+  background: var(--raise);
 }
+
 .team-role-n {
-  color: var(--muted);
-  font-size: 0.85em;
+  color: var(--mute);
+  font-size: var(--t-small);
 }
+
 .team-role-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
   gap: var(--s-2);
 }
+
 .team-cell {
   display: grid;
   gap: var(--s-1);
 }
+
 .team-effort {
   grid-auto-flow: column;
   justify-content: start;
   align-items: center;
   gap: var(--s-3);
 }
+
 .team-effort-option {
   display: inline-flex;
   align-items: center;
   gap: var(--s-1);
 }
+
 .team-estimate {
   margin: 0;
-  color: var(--canopus);
+  color: var(--ink);
 }
+
 .team-remove {
   justify-self: start;
 }
+
 .team-total {
   display: flex;
   align-items: center;
   gap: var(--s-4);
   padding: var(--s-3);
-  border: var(--border-card) solid var(--line);
-  border-radius: var(--radius-l);
-  background: var(--raised);
+  border-radius: var(--r-card);
+  background: var(--raise);
 }
+
 .team-total-words {
   display: grid;
   gap: var(--s-1);
 }
+
 .team-total-words p {
   margin: 0;
 }
+
 .team-total-figure {
-  font-family: var(--f-display);
-  font-size: 1.25rem;
-  color: var(--canopus);
+  font-size: var(--t-lead);
+  color: var(--ink);
 }
+
 .team-actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--s-2);
 }
+
 .team-note:empty {
   display: none;
 }
+
 .team-pack {
   padding: var(--s-3);
-  border: var(--border-card) dashed var(--line);
-  border-radius: var(--radius-m);
+  border-radius: var(--r-card);
+  background: var(--raise);
 }
+
 .team-pack-text {
-  font-family: ui-monospace, monospace;
-  font-size: 0.8rem;
+  font-family: var(--mono);
+  font-size: var(--t-small);
 }
+
 .team-runs {
   display: grid;
   gap: var(--s-2);
 }
+
 .team-run {
   padding: var(--s-2) var(--s-3);
-  border-inline-start: 2px solid var(--line);
+  border-inline-start: 1px solid var(--line);
 }
+
 .team-run[data-status='done'] {
-  border-inline-start-color: var(--oasis);
+  border-inline-start-color: var(--ink-2);
 }
+
 .team-run[data-status='cap'],
 .team-run[data-status='budget'],
 .team-run[data-status='error'] {
-  border-inline-start-color: var(--ember);
+  border-inline-start-color: var(--bad);
 }
+
 .team-run-status {
   margin: 0 0 var(--s-1);
-  font-weight: 700;
+  font-weight: 600;
 }
+
 .team-run-role {
   display: grid;
   gap: 2px;
 }
+
 .team-run-name {
-  font-weight: 700;
+  font-weight: 600;
 }
+
 .team-cap-stop {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s-2);
-  color: var(--ember);
+  color: var(--bad);
 }
 
 /* The team's small sky. Each arm turns about the sun; at rest it sits at its start angle. */
@@ -166,6 +195,7 @@
   inline-size: 104px;
   block-size: 104px;
 }
+
 .team-orbit-sun {
   position: absolute;
   inset-block-start: calc(50% - 7px);
@@ -173,14 +203,15 @@
   inline-size: 14px;
   block-size: 14px;
   border-radius: 50%;
-  background: var(--gold);
-  box-shadow: 0 0 10px var(--gold);
+  background: var(--ink);
 }
+
 .team-orbit-arm {
   position: absolute;
   inset: 0;
   transform: rotate(var(--start));
 }
+
 .team-orbit-planet {
   position: absolute;
   inset-block-start: calc(50% - 5px);
@@ -189,4 +220,51 @@
   block-size: 10px;
   border-radius: 50%;
   background: var(--color);
+}
+
+/* ---------- Kept with this screen ---------- */
+
+/* P12-H4: a pipeline of bots, picked in order. */
+.pipeline-form {
+  display: grid;
+  gap: var(--s-4);
+  max-inline-size: 40rem;
+}
+
+.pipeline-steps {
+  display: grid;
+  gap: var(--s-2);
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.pipeline-step-list {
+  display: grid;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pipeline-step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--s-2);
+}
+
+.pipeline-step-label {
+  display: grid;
+  gap: var(--s-1);
+  flex: 1 1 14rem;
+}
+
+.pipeline-actions {
+  display: flex;
+  gap: var(--s-2);
+}
+
+.pipeline-note:empty {
+  display: none;
 }

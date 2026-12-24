@@ -66,7 +66,7 @@ export function TokenSavingsBlock({ bridge }: { bridge: MajarraBridge }) {
           <p className="sand small">{t('usageSavingsLoadFailed')}</p>
           <button
             type="button"
-            className="btn btn-ghost"
+            className="btn"
             onClick={() => {
               setLoad({ status: 'loading' });
               read();

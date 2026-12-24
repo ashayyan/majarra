@@ -2,7 +2,6 @@ import { useId, useState, type KeyboardEvent } from 'react';
 import { MEMORY_TEXT_MAX, type MemoryFact } from '../bridge';
 import { useT } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
-import { PixelIcon } from '../sprites';
 import type { FactEntry } from './api';
 
 export type FactMode = 'view' | 'edit' | 'confirm';
@@ -61,7 +60,7 @@ export function FactItem({ entry, mode, showEarlier, busy, onEdit, onAskForget, 
 
   return (
     <li className="fact" data-mode={mode} data-source={fact.source} data-pinned={fact.pinned || undefined}>
-      <PixelIcon name="starter" scale={2} className="fact-star" />
+      <LineIcon name="spark" className="fact-star" />
       {mode === 'edit' || mode === 'confirm' ? (
         <>
           {/* The editor stays mounted under the question, so Keep it returns to the unsaved wording. */}
@@ -98,7 +97,7 @@ export function FactItem({ entry, mode, showEarlier, busy, onEdit, onAskForget, 
               </button>
               <button
                 type="button"
-                className="btn btn-ghost btn-small"
+                className="btn btn-small"
                 data-focus={`edit:${fact.id}`}
                 aria-describedby={textId}
                 onClick={onEdit}
@@ -184,12 +183,12 @@ function FactEditor({
         <button type="submit" className="btn btn-primary btn-small" aria-disabled={busy || undefined}>
           {t('memorySave')}
         </button>
-        <button type="button" className="btn btn-ghost btn-small" onClick={onCancel}>
+        <button type="button" className="btn btn-small" onClick={onCancel}>
           {t('memoryCancel')}
         </button>
         <button
           type="button"
-          className="btn btn-ghost btn-small btn-forget"
+          className="btn btn-small btn-forget"
           data-focus={`forget:${fact.id}`}
           onClick={onForget}
         >
@@ -226,12 +225,12 @@ function ForgetQuestion({
       </p>
       <div className="fact-actions">
         {/* Safe looks calm (UX.md §1.5): the safe choice comes first and has focus. */}
-        <button type="button" className="btn btn-ghost btn-small" data-focus={`keep:${factId}`} onClick={onKeep}>
+        <button type="button" className="btn btn-small" data-focus={`keep:${factId}`} onClick={onKeep}>
           {t('memoryForgetKeep')}
         </button>
         <button
           type="button"
-          className="btn btn-ember btn-small"
+          className="btn btn-bad-fill btn-small"
           aria-disabled={busy || undefined}
           onClick={() => {
             if (!busy) onForget();

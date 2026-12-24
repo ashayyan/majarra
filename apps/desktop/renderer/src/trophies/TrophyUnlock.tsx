@@ -45,7 +45,7 @@ export function TrophyUnlock({ trophies, paused, onOpen }: { trophies: Trophies;
       </p>
       <button
         type="button"
-        className="btn btn-ghost btn-small"
+        className="btn btn-small"
         onClick={() => {
           setShown([]);
           onOpen();
@@ -53,7 +53,7 @@ export function TrophyUnlock({ trophies, paused, onOpen }: { trophies: Trophies;
       >
         {t('trophySee')}
       </button>
-      <button type="button" className="btn btn-ghost btn-small" onClick={() => setShown([])}>
+      <button type="button" className="btn btn-small" onClick={() => setShown([])}>
         {t('trophyDismiss')}
       </button>
     </aside>

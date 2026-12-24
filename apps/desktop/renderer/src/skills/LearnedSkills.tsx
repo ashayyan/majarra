@@ -221,10 +221,10 @@ export function LearnedSkills({ bridge, botId, onUse }: { bridge: MajarraBridge;
                   )}
                 </div>
                 <div className="skills-row-actions">
-                  <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={() => void approve(p)}>
+                  <button type="button" className="btn btn-small" disabled={busy} onClick={() => void approve(p)}>
                     {t('skillsApprove')}
                   </button>
-                  <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={() => void notNow(p)}>
+                  <button type="button" className="btn btn-small" disabled={busy} onClick={() => void notNow(p)}>
                     {t('skillsNotNow')}
                   </button>
                 </div>
@@ -285,10 +285,10 @@ export function LearnedSkills({ bridge, botId, onUse }: { bridge: MajarraBridge;
                         onChange={(e) => setEditing({ ...editing, body: e.target.value })}
                       />
                       <div className="skills-row-actions">
-                        <button type="submit" className="btn btn-ghost btn-small" disabled={busy}>
+                        <button type="submit" className="btn btn-small" disabled={busy}>
                           {t('skillsEditSave')}
                         </button>
-                        <button type="button" className="btn btn-ghost btn-small" onClick={() => setEditing(null)}>
+                        <button type="button" className="btn btn-small" onClick={() => setEditing(null)}>
                           {t('skillsEditCancel')}
                         </button>
                       </div>
@@ -318,22 +318,22 @@ export function LearnedSkills({ bridge, botId, onUse }: { bridge: MajarraBridge;
                     {onUse && (
                       <button
                         type="button"
-                        className="btn btn-ghost btn-small"
+                        className="btn btn-small"
                         aria-label={fillTemplate(t('skillsUseLabel'), { name: s.name })}
                         onClick={() => onUse(s.name)}
                       >
                         {t('skillsUse')}
                       </button>
                     )}
-                    <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={() => void startEdit(s)}>
+                    <button type="button" className="btn btn-small" disabled={busy} onClick={() => void startEdit(s)}>
                       {t('skillsEditOne')}
                     </button>
-                    <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={() => void turnOff(s)}>
+                    <button type="button" className="btn btn-small" disabled={busy} onClick={() => void turnOff(s)}>
                       {t('skillsTurnOff')}
                     </button>
                     <button
                       type="button"
-                      className={asking ? 'btn btn-small btn-danger-fill' : 'btn btn-ghost btn-small btn-danger'}
+                      className={asking ? 'btn btn-small btn-bad-fill' : 'btn btn-small btn-bad'}
                       disabled={busy}
                       onClick={() => void remove(s)}
                       onBlur={() => setConfirming((now) => (now === key ? null : now))}
@@ -364,7 +364,7 @@ export function LearnedSkills({ bridge, botId, onUse }: { bridge: MajarraBridge;
                   </p>
                 </div>
                 <div className="skills-row-actions">
-                  <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={() => void turnOn(s)}>
+                  <button type="button" className="btn btn-small" disabled={busy} onClick={() => void turnOn(s)}>
                     {t('skillsTurnOn')}
                   </button>
                 </div>

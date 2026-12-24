@@ -1,44 +1,7 @@
-/* Usage screen v1 (P1-F3, docs/UX.md §3, BRAND.md §8). Logical properties only.
-   Jersey 10 only at 36 px (the main number) and 24 px (secondary numbers); every smaller number
-   is IBM Plex with tabular figures. Gold is the one accent: the picked day, the main number. */
+/* Logical properties only. */
 
 /* ---------- Opening it: the header Today tile ---------- */
 
-.kpi-today[data-opens] {
-  position: relative;
-  cursor: pointer;
-}
-
-.kpi-today[data-opens]:hover {
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-
-/* The button covers the whole chip, out of the flex row, so the chip keeps its group semantics. */
-.kpi-open {
-  position: absolute;
-  inset: 0;
-  padding: 0;
-  border-radius: inherit;
-  background: transparent;
-  border: 0;
-  color: inherit;
-  cursor: pointer;
-}
-
-.kpi-open:focus-visible {
-  outline: none;
-}
-
-.kpi-today:has(.kpi-open:focus-visible) {
-  outline: var(--focus-width) solid var(--gold);
-  outline-offset: 2px;
-}
-
-.kpi-today:has(.kpi-open[aria-current='page']) {
-  box-shadow: inset 0 0 0 1px var(--gold);
-}
-
-/* While the usage screen is open the run panel steps aside: it belongs to the conversation. */
 .shell[data-view='usage'] .run-slot {
   display: none;
 }
@@ -75,8 +38,9 @@
 
 .usage-title {
   margin: 0;
-  font: 600 20px/1.4 var(--f-display);
-  color: var(--canopus);
+  font: 620 var(--t-view)/38px var(--font);
+  font-stretch: var(--wide);
+  color: var(--ink);
 }
 
 .usage-title:focus {
@@ -96,8 +60,9 @@
 
 .usage-h3 {
   margin: 0;
-  font: 700 20px/1.3 var(--f-display);
-  color: var(--canopus);
+  font: 620 var(--t-lead)/24px var(--font);
+  font-stretch: var(--wide);
+  color: var(--ink);
   text-align: start;
 }
 
@@ -128,20 +93,13 @@
 
 .usage-stat + .usage-stat,
 .usage-stat + .usage-cap {
-  padding-inline-start: var(--s-6);
-  border-inline-start: 1px solid var(--line);
+  padding-inline-start: var(--s-4);
 }
 
 .usage-stat-label {
-  font-size: 14px;
+  font-size: var(--t-ui);
   line-height: 1.2;
-  color: var(--sand);
-}
-
-.usage-stat .num-pixel--secondary {
-  color: var(--canopus);
-  /* Sit on the main number's baseline. */
-  padding-block-end: 2px;
+  color: var(--ink-2);
 }
 
 .usage-cap {
@@ -154,43 +112,43 @@
 
 .usage-cap-bar {
   display: flex;
-  gap: 4px;
-  padding: 4px;
-  background: var(--night);
-  border: 1px solid var(--line);
+  gap: 2px;
+  padding: 0;
+  background: transparent;
   inline-size: max-content;
+  border-radius: var(--r-small);
+  overflow: hidden;
 }
 
 .usage-cap-cell {
   inline-size: 12px;
-  block-size: 20px;
-  background: var(--raised);
+  block-size: 8px;
+  background: var(--hover);
 }
 
 .usage-cap-cell[data-cell='on'] {
-  background: var(--gold);
+  background: var(--ink-2);
 }
 
 .usage-cap-bar[data-near-cap] .usage-cap-cell[data-cell='on'] {
-  background: var(--ember);
+  background: var(--bad);
 }
 
 .usage-cap-caption {
-  font-size: 12px;
+  font-size: var(--t-small);
   line-height: 1.2;
-  color: var(--sand);
-  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
 }
 
 .usage-cap-bar[data-near-cap] ~ .usage-cap-caption {
-  color: var(--ember);
+  color: var(--bad);
 }
 
 .usage-today-note {
   flex-basis: 100%;
 }
 
-/* ---------- Day bars: a night sky over a pixel ground ---------- */
+/* ---------- Day bars ---------- */
 
 .usage-chart {
   margin: 0;
@@ -209,34 +167,32 @@
 
 .usage-metric {
   display: inline-flex;
-  border: 1px solid var(--control);
+  border: 0;
+  border-radius: var(--r-row);
+  gap: 2px;
 }
 
 .usage-metric-btn {
-  min-block-size: 36px;
-  padding-inline: var(--s-3);
-  font: 600 14px/1 var(--f-body);
-  color: var(--sand);
+  min-block-size: 32px;
+  padding-inline: 11px;
+  font: 520 var(--t-ui)/20px var(--font);
+  color: var(--mute);
   background: transparent;
   border: 0;
   cursor: pointer;
-}
-
-.usage-metric-btn + .usage-metric-btn {
-  border-inline-start: 1px solid var(--control);
+  border-radius: var(--r-row);
 }
 
 .usage-metric-btn[aria-pressed='true'] {
-  color: var(--canopus);
-  background: var(--raised);
-  box-shadow: inset 0 -4px 0 0 var(--gold);
+  color: var(--ink);
+  background: var(--hover);
 }
 
 .usage-metric-btn:focus-visible,
 .usage-bar-btn:focus-visible,
 .usage-numbers > summary:focus-visible,
 .usage-table-wrap:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
+  outline: var(--focus-width) solid var(--ink);
   outline-offset: 2px;
 }
 
@@ -248,23 +204,17 @@
   grid-template-columns: 64px minmax(0, 1fr);
   padding: var(--s-4);
   padding-block-end: 0;
-  background: var(--night);
-  border: var(--border-card) solid var(--raised);
+  background: var(--raise);
   box-shadow: none;
+  border-radius: var(--r-card);
 }
 
-/* The scale: a dotted pixel line at the top value, the ground at zero. */
 .usage-grid {
   position: absolute;
   inset-inline: var(--s-4);
   inset-block-start: calc(var(--s-4) + var(--head));
   block-size: var(--plot);
   pointer-events: none;
-  background-image: repeating-linear-gradient(
-    to right,
-    var(--line) 0 4px,
-    transparent 4px 8px
-  );
   background-size: 100% 2px;
   background-repeat: no-repeat;
 }
@@ -273,9 +223,9 @@
   position: absolute;
   inset-inline-start: 0;
   inset-block-start: 6px;
-  font-size: 12px;
+  font-size: var(--t-small);
   line-height: 1;
-  color: var(--muted);
+  color: var(--mute);
   font-variant-numeric: tabular-nums;
 }
 
@@ -331,27 +281,26 @@
   display: block;
   inline-size: min(20px, 60%);
   block-size: var(--h);
-  background: var(--line);
-  /* A brighter cap pixel row: the value edge reads at 3:1 even where the body is quiet. */
-  box-shadow: inset 0 4px 0 0 var(--muted);
+  background: var(--control);
   transform-origin: bottom;
-  animation: usage-rise 0.6s steps(5) both;
+  animation: usage-rise 0.6s var(--ease-out) both;
+  border-radius: 4px 4px 0 0;
 }
 
 .usage-bar-btn:hover .usage-bar {
-  background: var(--muted);
+  background: var(--mute);
 }
 
 .usage-bar-btn[aria-pressed='true'] .usage-bar {
-  background: var(--gold);
+  background: var(--ink);
   box-shadow: none;
 }
 
-/* A day with nothing on it: one dim pixel on the ground, not an empty gap. */
 .usage-bar-none {
   inline-size: 4px;
   block-size: 4px;
   background: var(--line);
+  border-radius: 50%;
 }
 
 .usage-bar-star {
@@ -373,31 +322,29 @@
   display: block;
   padding-block-start: var(--s-2);
   min-block-size: 24px;
-  font-size: 12px;
+  font-size: var(--t-small);
   line-height: 1;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
+  color: var(--mute);
 }
 
 .usage-bar-btn[aria-pressed='true'] .usage-bar-day {
-  color: var(--canopus);
-  font-weight: 700;
+  color: var(--ink);
+  font-weight: 600;
 }
 
 .usage-bar-today {
   display: block;
   text-align: center;
   padding-block-end: var(--s-3);
-  font-size: 12px;
+  font-size: var(--t-small);
   line-height: 1;
-  color: var(--sand);
+  color: var(--ink-2);
 }
 
 .usage-col:not(:has(.usage-bar-today)) .usage-bar-btn {
   padding-block-end: calc(12px + var(--s-3));
 }
 
-/* Hover or focus a day: its numbers in a small pixel card above the bar. */
 .usage-tip {
   position: absolute;
   z-index: 2;
@@ -409,15 +356,15 @@
   flex-direction: column;
   gap: 2px;
   padding: var(--s-2) var(--s-3);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  box-shadow: none;
-  font-size: 12px;
+  background: var(--pop);
+  border: 0;
+  box-shadow: var(--shadow-pop);
+  font-size: var(--t-small);
   line-height: 1.4;
-  color: var(--sand);
+  color: var(--ink-2);
   text-align: start;
-  font-variant-numeric: tabular-nums;
   pointer-events: none;
+  border-radius: var(--r-card);
 }
 
 .usage-tip[data-edge='start'] {
@@ -436,8 +383,8 @@
 }
 
 .usage-tip-day {
-  font-weight: 700;
-  color: var(--canopus);
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .usage-tip-row {
@@ -447,7 +394,7 @@
 }
 
 .usage-tip-row > :last-child {
-  color: var(--canopus);
+  color: var(--ink);
 }
 
 .usage-takeaway {
@@ -461,9 +408,9 @@
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--sand);
+  font-size: var(--t-ui);
+  font-weight: 560;
+  color: var(--ink-2);
   cursor: pointer;
   list-style: none;
 }
@@ -472,17 +419,12 @@
   display: none;
 }
 
-/* A pixel triangle that points down once open. */
 .usage-numbers > summary::before {
   content: '';
   inline-size: 8px;
   block-size: 8px;
-  background: var(--sand);
-  clip-path: polygon(0 0, 100% 50%, 0 100%);
-}
-
-.usage-numbers[open] > summary::before {
-  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  background: var(--ink-2);
+  border-radius: 50%;
 }
 
 .usage-numbers[open] > .usage-table {
@@ -509,7 +451,7 @@
 .usage-table {
   inline-size: 100%;
   border-collapse: collapse;
-  font-size: 14px;
+  font-size: var(--t-ui);
   line-height: 1.4;
   font-variant-numeric: tabular-nums;
 }
@@ -521,10 +463,10 @@
 .usage-table thead th {
   padding-block: var(--s-2);
   padding-inline: 6px;
-  font-size: 12px;
+  font-size: var(--t-small);
   line-height: 1.3;
-  font-weight: 600;
-  color: var(--sand);
+  font-weight: 560;
+  color: var(--ink-2);
   text-align: start;
   vertical-align: bottom;
   border-block-end: 1px solid var(--line);
@@ -537,7 +479,7 @@
   text-align: start;
   vertical-align: middle;
   border-block-end: 1px solid var(--line);
-  color: var(--canopus);
+  color: var(--ink);
   font-weight: 400;
 }
 
@@ -554,12 +496,12 @@
 }
 
 .usage-time {
-  color: var(--sand);
+  color: var(--ink-2);
   white-space: nowrap;
 }
 
 .usage-table tbody .usage-time {
-  color: var(--sand);
+  color: var(--ink-2);
 }
 
 /* Table cells ignore max sizes: the truncating boxes are the spans inside them. */
@@ -588,17 +530,15 @@
   }
 }
 
-
 .usage-thread-meta {
   display: flex;
   gap: var(--s-2);
-  font-size: 12px;
-  color: var(--sand);
+  font-size: var(--t-small);
+  color: var(--ink-2);
 }
 
-
 .usage-table tbody .usage-model {
-  color: var(--sand);
+  color: var(--ink-2);
 }
 
 /* ---------- Cross-check badge: a mark and a word, never colour alone ---------- */
@@ -607,38 +547,30 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding-block: 2px;
-  padding-inline: 6px;
-  font-size: 12px;
+  font-size: var(--t-small);
   line-height: 1.4;
-  color: var(--canopus);
+  color: var(--ink-2);
   white-space: nowrap;
-  border: 1px solid var(--control);
+  border: 0;
 }
 
 .usage-check-mark {
+  border-radius: 50%;
   inline-size: 8px;
   block-size: 8px;
   box-sizing: border-box;
 }
 
-.usage-check[data-check='match'] {
-  border-color: var(--oasis);
-}
-
 .usage-check[data-check='match'] .usage-check-mark {
-  background: var(--oasis);
+  background: var(--ink-2);
 }
 
 .usage-check[data-check='mismatch'] {
-  border-color: var(--ember);
+  color: var(--bad);
 }
 
-/* Two pixels apart: the halves do not meet. */
 .usage-check[data-check='mismatch'] .usage-check-mark {
-  background:
-    linear-gradient(var(--ember), var(--ember)) 0 0 / 3px 100% no-repeat,
-    linear-gradient(var(--ember), var(--ember)) 100% 0 / 3px 100% no-repeat;
+  background: var(--bad);
 }
 
 .usage-check[data-check='result_only'] .usage-check-mark {
@@ -646,7 +578,7 @@
 }
 
 .usage-check[data-check='otel_only'] .usage-check-mark {
-  border: 2px dotted var(--muted);
+  border: 1px solid var(--mute);
 }
 
 .usage-legend {
@@ -658,8 +590,8 @@
 
 .usage-legend-title {
   margin: 0;
-  font: 700 16px/1.4 var(--f-display);
-  color: var(--canopus);
+  font: 560 var(--t-ui)/20px var(--font);
+  color: var(--ink);
 }
 
 .usage-legend-list {
@@ -689,35 +621,17 @@
 }
 
 .usage-empty-sky {
-  position: relative;
-  block-size: 160px;
-  overflow: hidden;
-  background: var(--night);
-  border: var(--border-card) solid var(--raised);
-}
-
-.usage-empty-stars {
-  position: absolute;
-  inset: 0;
+  display: flex;
 }
 
 .usage-empty-star {
-  position: absolute;
-  inset-block-end: 56px;
-  inset-inline-start: clamp(var(--s-5), 18%, 160px);
-  animation: usage-empty-rise 1.2s steps(4) 0.2s both;
+  animation: usage-empty-rise 1.2s var(--ease-out) 0.2s both;
 }
 
 @keyframes usage-empty-rise {
   from {
     transform: translateY(32px);
   }
-}
-
-.usage-empty-dunes {
-  position: absolute;
-  inset-block-end: 0;
-  inset-inline: 0;
 }
 
 .usage-empty-words {
@@ -729,8 +643,9 @@
 
 .usage-empty-title {
   margin: 0;
-  font: 700 24px/1.4 var(--f-display);
-  color: var(--canopus);
+  font: 620 var(--t-head)/28px var(--font);
+  font-stretch: var(--wide);
+  color: var(--ink);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -769,8 +684,8 @@
 .usage-run-list-price,
 .usage-run-speed {
   display: block;
-  font-size: 12px;
-  color: var(--muted);
+  font-size: var(--t-small);
+  color: var(--mute);
 }
 
 /* ---------- Your plans (P3-B12) ---------- */
@@ -793,7 +708,7 @@
 }
 
 .usage-plans-item[data-full='true'] {
-  color: var(--gold);
+  color: var(--sun);
 }
 
 /* ---------- Spend by bot and the weekly meter (P12-O4) ---------- */
@@ -832,18 +747,14 @@
   gap: var(--s-3);
 }
 
-.usage-week-figures .num-pixel--secondary {
-  color: var(--canopus);
-}
-
 .usage-week[data-change='up'] .usage-week-compare {
-  color: var(--ember);
+  color: var(--bad);
 }
 
 .usage-week[data-change='down'] .usage-week-compare,
 .usage-week[data-change='same'] .usage-week-compare,
 .usage-week[data-change='first'] .usage-week-compare {
-  color: var(--sand);
+  color: var(--ink-2);
 }
 
 .usage-table--bots {
@@ -873,12 +784,12 @@
   inline-size: 4rem;
   block-size: 8px;
   margin-inline-end: var(--s-2);
-  background: linear-gradient(to right, var(--gold) var(--share), var(--raised) var(--share));
+  background: linear-gradient(to right, var(--ink) var(--share), var(--hover) var(--share));
 }
 
 .usage-bots-share-text {
-  color: var(--sand);
-  font-size: 12px;
+  color: var(--ink-2);
+  font-size: var(--t-small);
 }
 
 /* ---------- Over time: 7, 30 or 90 days (P5-F1) ---------- */
@@ -888,10 +799,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s-3);
-}
-
-.usage-hijri {
-  border: 1px solid var(--control);
 }
 
 .usage-trend {
@@ -927,9 +834,8 @@
   flex-direction: column;
   justify-content: space-between;
   min-inline-size: 3.5rem;
-  font: 12px/1 var(--f-body);
-  font-variant-numeric: tabular-nums;
-  color: var(--muted);
+  font: 400 var(--t-small)/1 var(--font);
+  color: var(--mute);
   text-align: end;
 }
 
@@ -940,17 +846,17 @@
   block-size: 160px;
 }
 
-/* Days in a quiet colour that still reads; today in gold, the one accent. */
+/* Days in a quiet colour that still reads. */
 .usage-trend-bar {
-  fill: var(--muted);
+  fill: var(--mute);
 }
 
 .usage-trend-bar[data-today='true'] {
-  fill: var(--gold);
+  fill: var(--ink);
 }
 
 .usage-trend-base {
-  stroke: var(--muted);
+  stroke: var(--mute);
   stroke-width: 2px;
   vector-effect: non-scaling-stroke;
 }
@@ -967,9 +873,8 @@
   display: flex;
   justify-content: space-between;
   margin-inline-start: calc(3.5rem + var(--s-2));
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  color: var(--sand);
+  font-size: var(--t-small);
+  color: var(--ink-2);
 }
 
 .usage-trend-days .usage-table {
@@ -1020,9 +925,7 @@
   padding-inline-start: calc(20px + var(--s-2));
 }
 
-/* Plan value (2026-12-17): plan usage at API list prices. Figures roll up in tabular digits so
-   nothing reflows; the refresh bar slides in pixel steps (transform only); all at rest under
-   reduced motion. */
+/* Plan value (2026-12-17): plan usage at API list prices. Figures roll up in tabular digits so nothing reflows; all at rest under reduced motion. */
 .plan-value {
   display: flex;
   flex-direction: column;
@@ -1065,7 +968,7 @@
   inline-size: 120px;
   block-size: 4px;
   overflow: hidden;
-  background: var(--raised);
+  background: var(--hover);
 }
 
 .plan-value-progress-bar {
@@ -1073,8 +976,8 @@
   inset-block: 0;
   inset-inline-start: 0;
   inline-size: 40%;
-  background: var(--gold);
-  animation: plan-value-slide 1.2s steps(12) infinite;
+  background: var(--ink);
+  animation: plan-value-slide 1.2s var(--ease-in-out) infinite;
 }
 
 @keyframes plan-value-slide {
@@ -1115,13 +1018,8 @@
 
 .plan-value-engine {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--t-ui);
   font-weight: 500;
-}
-
-.plan-value-line,
-.plan-value-usd {
-  font-variant-numeric: tabular-nums;
 }
 
 .plan-value-line {
@@ -1135,7 +1033,6 @@
 
 .plan-value-tokens {
   display: block;
-  font-variant-numeric: tabular-nums;
 }
 
 .plan-value-model {

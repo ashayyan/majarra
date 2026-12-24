@@ -126,7 +126,7 @@ export function JobNotices({ bridge, openThreadId, onOpen }: JobNoticesProps) {
                 <span className="routine-notice-actions">
                   <button
                     type="button"
-                    className="btn btn-ghost btn-small"
+                    className="btn btn-small"
                     aria-label={fillTemplate(t('jobNoticeOpenLabel'), { name })}
                     onClick={() => {
                       dismiss(job.id);
@@ -137,7 +137,7 @@ export function JobNotices({ bridge, openThreadId, onOpen }: JobNoticesProps) {
                   </button>
                   <button
                     type="button"
-                    className="btn btn-ghost btn-small"
+                    className="btn btn-small"
                     aria-label={fillTemplate(t('jobNoticeDismissLabel'), { name })}
                     onClick={() => dismiss(job.id)}
                   >

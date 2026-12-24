@@ -5,7 +5,8 @@ import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
 import { SHORTCUTS } from '../keymap/keymap';
 import { Keys } from '../palette/CommandPalette';
-import { PixelIcon, Planet, Starfield, Suhail, useReducedMotion } from '../sprites';
+import { LineIcon } from '../icons/LineIcon';
+import { Planet, Suhail, useReducedMotion } from '../sprites';
 import { SuhailNote } from '../states/SuhailNote';
 import { BotTitle } from '../bots/BotTitle';
 import { parseBudget } from '../bots/draft';
@@ -283,7 +284,7 @@ export function RoomEditor({ bridge, room, bots, onDone, onClose, onNewChat }: R
           </h2>
           <button
             type="button"
-            className="btn btn-ghost btn-small memory-close"
+            className="btn btn-small memory-close"
             aria-keyshortcuts={SHORTCUTS.cancelRun.aria}
             onClick={() => close()}
           >
@@ -305,7 +306,6 @@ export function RoomEditor({ bridge, room, bots, onDone, onClose, onNewChat }: R
           <div className="bot-body">
             {/* The constellation being drawn: the one picture that changes as you pick. */}
             <div className="room-hero" data-empty={members.length === 0 || undefined}>
-              <Starfield scale={2} className="bot-hero-stars" />
               {members.length === 0 ? (
                 <span className="room-hero-empty" aria-hidden="true">
                   <span className="room-hero-dot" />
@@ -412,7 +412,7 @@ export function RoomEditor({ bridge, room, bots, onDone, onClose, onNewChat }: R
                         onChange={() => change((d) => ({ ...d, leadId: m.id }))}
                       />
                       <span className="lead-choice-crown" aria-hidden="true">
-                        <PixelIcon name="crown" scale={2} />
+                        <LineIcon name="crown" />
                       </span>
                       <span dir="auto">{m.name}</span>
                     </label>
@@ -497,7 +497,7 @@ export function RoomEditor({ bridge, room, bots, onDone, onClose, onNewChat }: R
                 <div className="fact-actions">
                   <button
                     type="button"
-                    className="btn btn-ghost btn-small"
+                    className="btn btn-small"
                     data-focus="keep"
                     onClick={() => {
                       setConfirming(false);
@@ -506,7 +506,7 @@ export function RoomEditor({ bridge, room, bots, onDone, onClose, onNewChat }: R
                   >
                     {t('roomDeleteKeep')}
                   </button>
-                  <button type="button" className="btn btn-ember btn-small" aria-disabled={busy || undefined} onClick={() => void remove()}>
+                  <button type="button" className="btn btn-bad-fill btn-small" aria-disabled={busy || undefined} onClick={() => void remove()}>
                     {t('roomDeleteConfirm')}
                   </button>
                 </div>
@@ -516,7 +516,7 @@ export function RoomEditor({ bridge, room, bots, onDone, onClose, onNewChat }: R
                 <button type="submit" className="btn btn-primary" aria-disabled={busy || bots.length === 0 || undefined}>
                   {creating ? t('roomCreate') : t('botSave')}
                 </button>
-                <button type="button" className="btn btn-ghost" onClick={() => close()}>
+                <button type="button" className="btn" onClick={() => close()}>
                   {t('botCancel')}
                 </button>
                 {room && (
@@ -524,7 +524,7 @@ export function RoomEditor({ bridge, room, bots, onDone, onClose, onNewChat }: R
                     {onNewChat && room.memberIds.length > 0 && (
                       <button
                         type="button"
-                        className="btn btn-ghost btn-small"
+                        className="btn btn-small"
                         onClick={() => {
                           onClose();
                           onNewChat(room);
@@ -535,7 +535,7 @@ export function RoomEditor({ bridge, room, bots, onDone, onClose, onNewChat }: R
                     )}
                     <button
                       type="button"
-                      className="btn btn-ghost btn-small bot-delete"
+                      className="btn btn-small bot-delete"
                       data-focus="delete"
                       onClick={() => {
                         setNote(null);

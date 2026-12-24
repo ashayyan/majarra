@@ -176,7 +176,7 @@ export function CodePanel({ bridge, threadId, worktree, onWorktree, onClose, onO
         <h3 id={`${id}-h`} className="code-title">
           {t('codeHeading')}
         </h3>
-        <button type="button" className="btn btn-ghost btn-small" onClick={onClose}>
+        <button type="button" className="btn btn-small" onClick={onClose}>
           {t('codeClose')}
         </button>
       </div>
@@ -208,7 +208,7 @@ export function CodePanel({ bridge, threadId, worktree, onWorktree, onClose, onO
       </p>
       {connect && onOpenConnections && (
         <div className="code-actions">
-          <button type="button" className="btn btn-ghost" onClick={onOpenConnections}>
+          <button type="button" className="btn" onClick={onOpenConnections}>
             {t('codeConnectGithub')}
           </button>
         </div>
@@ -322,7 +322,7 @@ function WorktreeBody({ bridge, threadId, worktree, busy, confirming, setConfirm
         </label>
         <div className="code-layout" role="group" aria-label={t('codeViewLabel')}>
           {(['unified', 'split'] as const).map((l) => (
-            <button key={l} type="button" className="btn btn-ghost btn-small" aria-pressed={layout === l} onClick={() => setLayout(l)}>
+            <button key={l} type="button" className="btn btn-small" aria-pressed={layout === l} onClick={() => setLayout(l)}>
               {t(l === 'unified' ? 'codeUnified' : 'codeSplit')}
             </button>
           ))}
@@ -345,7 +345,7 @@ function WorktreeBody({ bridge, threadId, worktree, busy, confirming, setConfirm
             value={message}
             onChange={(e) => setMessage(e.target.value)}
           />
-          <button type="submit" className="btn btn-ghost" aria-disabled={busy || message.trim() === ''}>
+          <button type="submit" className="btn" aria-disabled={busy || message.trim() === ''}>
             {t('codeCommit')}
           </button>
         </div>
@@ -360,12 +360,12 @@ function WorktreeBody({ bridge, threadId, worktree, busy, confirming, setConfirm
                 <button type="button" className="btn btn-primary" data-confirm aria-disabled={busy} onClick={() => void apply()}>
                   {fillTemplate(t('codeApplyConfirm'), { branch: target })}
                 </button>
-                <button type="button" className="btn btn-ghost" onClick={() => setConfirming(null)}>
+                <button type="button" className="btn" onClick={() => setConfirming(null)}>
                   {t('codeCancel')}
                 </button>
               </>
             ) : (
-              <button type="button" className="btn btn-ghost" aria-disabled={busy} onClick={() => !busy && setConfirming('apply')}>
+              <button type="button" className="btn" aria-disabled={busy} onClick={() => !busy && setConfirming('apply')}>
                 {fillTemplate(t('codeApply'), { branch: target })}
               </button>
             )}
@@ -380,15 +380,15 @@ function WorktreeBody({ bridge, threadId, worktree, busy, confirming, setConfirm
       <div className="code-actions code-end">
         {confirming === 'discard' ? (
           <>
-            <button type="button" className="btn btn-ghost code-danger" data-confirm aria-disabled={busy} onClick={() => void discard()}>
+            <button type="button" className="btn code-danger" data-confirm aria-disabled={busy} onClick={() => void discard()}>
               {t('codeDiscardConfirm')}
             </button>
-            <button type="button" className="btn btn-ghost" onClick={() => setConfirming(null)}>
+            <button type="button" className="btn" onClick={() => setConfirming(null)}>
               {t('codeCancel')}
             </button>
           </>
         ) : (
-          <button type="button" className="btn btn-ghost" aria-disabled={busy} onClick={() => !busy && setConfirming('discard')}>
+          <button type="button" className="btn" aria-disabled={busy} onClick={() => !busy && setConfirming('discard')}>
             {t('codeDiscard')}
           </button>
         )}
@@ -497,14 +497,14 @@ function ShareSection({ bridge, threadId, busy, act, tell, onWorktree, onNeedsCo
       <summary className="code-share-title">{t('codeShareHeading')}</summary>
       <p className="code-quiet">{t('codeShareIntro')}</p>
       <div className="code-actions">
-        <button type="button" className="btn btn-ghost" aria-disabled={busy} onClick={() => void askFor({ action: 'push' })}>
+        <button type="button" className="btn" aria-disabled={busy} onClick={() => void askFor({ action: 'push' })}>
           {t('codePush')}
         </button>
-        <button type="button" className="btn btn-ghost" aria-expanded={prForm} onClick={() => setPrForm((v) => !v)}>
+        <button type="button" className="btn" aria-expanded={prForm} onClick={() => setPrForm((v) => !v)}>
           {t('codePrStart')}
         </button>
         {pr && (
-          <button type="button" className="btn btn-ghost" onClick={() => void openPullRequest(bridge, threadId)}>
+          <button type="button" className="btn" onClick={() => void openPullRequest(bridge, threadId)}>
             {t('codePrView')}
           </button>
         )}
@@ -528,7 +528,7 @@ function ShareSection({ bridge, threadId, busy, act, tell, onWorktree, onNeedsCo
           </label>
           <textarea id={`${id}-body`} className="code-input code-textarea" dir="auto" rows={3} maxLength={10000} value={body} onChange={(e) => setBody(e.target.value)} />
           <div className="code-actions">
-            <button type="submit" className="btn btn-ghost" aria-disabled={busy || title.trim() === ''}>
+            <button type="submit" className="btn" aria-disabled={busy || title.trim() === ''}>
               {t('codePrAsk')}
             </button>
           </div>

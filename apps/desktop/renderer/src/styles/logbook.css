@@ -1,9 +1,5 @@
-/* Logbook (P4-F1): the audit log as a caravan's logbook. Logical properties only.
-   Gold is the one accent: the live lamp, a line that just arrived, the picked filter, focus.
-   No Jersey 10 here: times and counts are small, so they are IBM Plex with tabular figures.
-   Motion is steps() only, and none under reduced motion (the live lamp then holds still, lit). */
+/* Logbook (P4-F1): the audit log as a caravan's logbook. Logical properties only. */
 
-/* While the logbook is open the run panel steps aside: the road section shows live steps. */
 .shell[data-view='logbook'] .run-slot {
   display: none;
 }
@@ -47,8 +43,9 @@
 
 .logbook-title {
   margin: 0;
-  font: 600 20px/1.4 var(--f-display);
-  color: var(--canopus);
+  font: 620 var(--t-view)/38px var(--font);
+  font-stretch: var(--wide);
+  color: var(--ink);
 }
 
 .logbook-title:focus {
@@ -74,21 +71,16 @@
   gap: var(--s-2);
   margin: 0;
   padding-block: var(--s-1);
-  padding-inline: var(--s-2);
-  font: 600 14px/1 var(--f-body);
-  color: var(--canopus);
-  border: 1px solid var(--line);
+  font: 500 var(--t-small)/18px var(--font);
+  color: var(--ink-2);
 }
 
-/* A pixel lamp: a gold square with a one-pixel step of light around it. */
 .logbook-live-lamp {
   inline-size: 8px;
   block-size: 8px;
-  background: var(--gold);
-  box-shadow:
-    0 -4px 0 -2px var(--gold),
-    0 4px 0 -2px var(--gold);
-  animation: logbook-live-step 1.6s steps(1, end) infinite;
+  background: var(--ink);
+  animation: logbook-live-step 1.6s var(--ease-in-out) infinite;
+  border-radius: 50%;
 }
 
 @keyframes logbook-live-step {
@@ -107,9 +99,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--s-3);
-  padding: var(--s-4);
-  background: var(--surface);
-  border: var(--border-card) solid var(--raised);
+  padding: 0;
 }
 
 .logbook-filter {
@@ -122,14 +112,14 @@
 .logbook-filter-label {
   flex: none;
   min-inline-size: 4.5rem;
-  font: 600 14px/1.4 var(--f-body);
-  color: var(--sand);
+  font: 560 var(--t-ui)/20px var(--font);
+  color: var(--ink-2);
 }
 
 .logbook-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s-2);
+  gap: var(--s-1);
   min-inline-size: 0;
 }
 
@@ -137,31 +127,30 @@
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
-  min-block-size: 36px;
-  padding-inline: var(--s-3);
-  font: 600 14px/1 var(--f-body);
-  color: var(--sand);
+  min-block-size: 32px;
+  padding-inline: 10px;
+  font: 500 var(--t-ui)/20px var(--font);
+  color: var(--ink-2);
   background: transparent;
-  border: 1px solid var(--line);
+  border: 0;
   cursor: pointer;
+  border-radius: var(--r-row);
 }
 
 .logbook-chip:hover {
-  color: var(--canopus);
-  border-color: var(--muted);
+  color: var(--ink);
+  background: var(--hover);
 }
 
 .logbook-chip[aria-pressed='true'] {
-  color: var(--canopus);
-  background: var(--raised);
-  border-color: var(--raised);
-  box-shadow: inset 0 -4px 0 0 var(--gold);
+  color: var(--ink);
+  background: var(--hover);
 }
 
 .logbook-chip:focus-visible,
 .logbook-entry:focus-visible,
 .logbook-days:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
+  outline: var(--focus-width) solid var(--ink);
   outline-offset: 2px;
 }
 
@@ -181,7 +170,7 @@
 .logbook-save-status {
   grid-column: 1 / -1;
   margin: 0;
-  color: var(--oasis);
+  color: var(--ink-2);
 }
 
 .logbook-save-status:empty {
@@ -189,7 +178,7 @@
 }
 
 .logbook-save-status[data-status='failed'] {
-  color: var(--ember);
+  color: var(--bad);
 }
 
 /* ---------- On the road now ---------- */
@@ -199,14 +188,14 @@
   flex-direction: column;
   gap: var(--s-2);
   padding: var(--s-3) var(--s-4);
-  background: var(--surface);
-  border: 2px dashed var(--line);
+  background: var(--raise);
+  border-radius: var(--r-card);
 }
 
 .logbook-road-title {
   margin: 0;
-  font: 700 16px/1.4 var(--f-display);
-  color: var(--canopus);
+  font: 560 var(--t-ui)/20px var(--font);
+  color: var(--ink);
 }
 
 .logbook-road-list {
@@ -223,13 +212,13 @@
   align-items: center;
   gap: var(--s-2) var(--s-3);
   flex-wrap: wrap;
-  font-size: 14px;
-  color: var(--canopus);
+  font-size: var(--t-ui);
+  color: var(--ink);
 }
 
 .logbook-road-step[data-kind='approval'] .logbook-road-what {
-  color: var(--gold);
-  font-weight: 600;
+  color: var(--sun);
+  font-weight: 560;
 }
 
 /* ---------- Entries ---------- */
@@ -252,23 +241,9 @@
   align-items: center;
   gap: var(--s-3);
   margin: 0;
-  font: 700 18px/1.4 var(--f-display);
-  color: var(--canopus);
-}
-
-.logbook-day-title::after {
-  content: '';
-  flex: 1;
-  block-size: 4px;
-  background: repeating-linear-gradient(to right, var(--line) 0 4px, transparent 4px 8px);
-}
-
-.logbook-day-star {
-  flex: none;
-  inline-size: 12px;
-  block-size: 12px;
-  background: var(--sand);
-  clip-path: polygon(33% 0, 67% 0, 67% 33%, 100% 33%, 100% 67%, 67% 67%, 67% 100%, 33% 100%, 33% 67%, 0 67%, 0 33%, 33% 33%);
+  font: 620 var(--t-lead)/24px var(--font);
+  font-stretch: var(--wide);
+  color: var(--ink);
 }
 
 .logbook-entries {
@@ -280,16 +255,6 @@
   list-style: none;
 }
 
-/* The route: a dotted line down the marks, behind them. */
-.logbook-entries::before {
-  content: '';
-  position: absolute;
-  inset-block: var(--s-3);
-  inset-inline-start: calc(4.25rem + 37px);
-  inline-size: 2px;
-  background: repeating-linear-gradient(to bottom, var(--line) 0 4px, transparent 4px 8px);
-}
-
 .logbook-entry {
   position: relative;
   display: grid;
@@ -298,17 +263,15 @@
   gap: var(--s-3);
   padding-block: var(--s-2);
   padding-inline: var(--s-2);
-  border-inline-start: 2px solid transparent;
+  border-radius: var(--r-row);
 }
 
 .logbook-entry:hover {
-  background: var(--surface);
+  background: var(--raise);
 }
 
-/* Just arrived while the screen was open: a gold edge, and one step down into place. */
 .logbook-entry[data-fresh='true'] {
-  border-inline-start-color: var(--gold);
-  animation: logbook-arrive 0.4s steps(2, end) both;
+  animation: logbook-arrive 0.4s var(--ease-out) both;
 }
 
 @keyframes logbook-arrive {
@@ -324,9 +287,9 @@
 
 .logbook-time {
   padding-block-start: 4px;
-  font-size: 14px;
+  font-size: var(--t-ui);
   line-height: 1.4;
-  color: var(--sand);
+  color: var(--ink-2);
   font-variant-numeric: tabular-nums;
   text-align: end;
 }
@@ -337,13 +300,15 @@
   place-items: center;
   inline-size: 28px;
   block-size: 28px;
-  background: var(--night);
-  border: 1px solid var(--line);
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-row);
+  color: var(--ink-2);
 }
 
 .logbook-entry[data-kind='run_stop'] .logbook-mark,
 .logbook-entry[data-kind='secret_delete'] .logbook-mark {
-  border-color: var(--ember);
+  color: var(--bad);
 }
 
 .logbook-body {
@@ -355,19 +320,18 @@
 
 .logbook-line {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--t-ui);
   line-height: 1.5;
-  color: var(--canopus);
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
 
 .logbook-name {
-  font-weight: 600;
+  font-weight: 560;
 }
 
 .logbook-code {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
+  font-weight: 560;
 }
 
 .logbook-meta {
@@ -376,38 +340,37 @@
   gap: var(--s-1) var(--s-3);
   flex-wrap: wrap;
   margin: 0;
-  font-size: 14px;
+  font-size: var(--t-ui);
   line-height: 1.4;
-  color: var(--sand);
+  color: var(--ink-2);
 }
 
 .logbook-tag {
-  color: var(--sand);
+  color: var(--ink-2);
 }
 
 .logbook-who {
   display: inline-flex;
   align-items: center;
   gap: var(--s-1);
-  color: var(--canopus);
+  color: var(--ink);
   min-inline-size: 0;
 }
 
 .logbook-gone {
-  color: var(--muted);
+  color: var(--mute);
 }
 
 .logbook-detail {
   max-inline-size: 100%;
   margin: 0;
   overflow: hidden;
-  font-size: 14px;
+  font-size: var(--t-ui);
   line-height: 1.4;
-  color: var(--sand);
+  color: var(--ink-2);
   text-align: start;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-variant-numeric: tabular-nums;
 }
 
 .logbook-road-step .logbook-detail {
@@ -424,13 +387,13 @@
 
 .logbook-older-error {
   margin: 0;
-  color: var(--ember);
+  color: var(--bad);
 }
 
 .logbook-end,
 .logbook-none {
   padding-block: var(--s-3);
-  border-block-start: 2px dashed var(--line);
+  border-block-start: 1px solid var(--line);
 }
 
 .logbook-loading {
@@ -448,35 +411,17 @@
 }
 
 .logbook-empty-sky {
-  position: relative;
-  block-size: 160px;
-  overflow: hidden;
-  background: var(--night);
-  border: var(--border-card) solid var(--raised);
-}
-
-.logbook-empty-stars {
-  position: absolute;
-  inset: 0;
+  display: flex;
 }
 
 .logbook-empty-star {
-  position: absolute;
-  inset-block-end: 56px;
-  inset-inline-start: clamp(var(--s-5), 18%, 160px);
-  animation: logbook-empty-rise 1.2s steps(4) 0.2s both;
+  animation: logbook-empty-rise 1.2s var(--ease-out) 0.2s both;
 }
 
 @keyframes logbook-empty-rise {
   from {
     transform: translateY(32px);
   }
-}
-
-.logbook-empty-dunes {
-  position: absolute;
-  inset-block-end: 0;
-  inset-inline: 0;
 }
 
 .logbook-empty-words {
@@ -488,8 +433,9 @@
 
 .logbook-empty-title {
   margin: 0;
-  font: 700 24px/1.4 var(--f-display);
-  color: var(--canopus);
+  font: 620 var(--t-head)/28px var(--font);
+  font-stretch: var(--wide);
+  color: var(--ink);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -503,11 +449,7 @@
 /* ---------- Narrow windows ---------- */
 
 .shell--narrow .logbook-title {
-  font-size: 28px;
-}
-
-.shell--narrow .logbook-filters {
-  padding: var(--s-3);
+  font-size: var(--t-head);
 }
 
 .shell--narrow .logbook-entry {
@@ -522,54 +464,4 @@
 
 .shell--narrow .logbook-save {
   grid-template-columns: minmax(0, 1fr);
-}
-
-/* ---------- Opening it from the run panel ---------- */
-
-.run-logbook {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-2);
-  align-self: flex-start;
-  min-block-size: 36px;
-  padding-inline: var(--s-2);
-  font: 600 14px/1.3 var(--f-body);
-  color: var(--sand);
-  background: transparent;
-  border: 0;
-  border-block-end: 2px dashed var(--line);
-  cursor: pointer;
-  text-align: start;
-}
-
-.run-logbook:hover {
-  color: var(--canopus);
-}
-
-.run-logbook:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
-  outline-offset: 2px;
-}
-
-/* The palette's logbook row: an open book, two pages and a spine, in pixels. */
-.palette-icon[data-icon='logbook'] {
-  background-image:
-    linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor),
-    linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor),
-    linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor);
-  background-size:
-    14px 2px,
-    14px 2px,
-    2px 10px,
-    2px 10px,
-    2px 10px,
-    4px 2px;
-  background-position:
-    1px 3px,
-    1px 13px,
-    1px 3px,
-    7px 3px,
-    13px 3px,
-    9px 7px;
-  background-repeat: no-repeat;
 }

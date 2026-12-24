@@ -98,7 +98,7 @@ export function UsageTrend({ bridge, range, onRange }: UsageTrendProps) {
       {state.status === 'error' && (
         <div className="usage-bots-error">
           <p className="sand small">{t('usageTrendError')}</p>
-          <button type="button" className="btn btn-ghost" onClick={reload}>
+          <button type="button" className="btn" onClick={reload}>
             {t('usageRetry')}
           </button>
         </div>

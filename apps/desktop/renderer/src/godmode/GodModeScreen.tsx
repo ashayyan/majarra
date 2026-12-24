@@ -190,7 +190,7 @@ export function GodModeScreen({ bridge, threadId, botId, onClose, onEnabled }: G
         </div>
 
         <div className="god-actions">
-          <button type="button" className="btn btn-danger-fill" disabled={!ready} onClick={turnOn}>
+          <button type="button" className="btn btn-bad-fill" disabled={!ready} onClick={turnOn}>
             {t('godOn')}
           </button>
           <button type="button" className="btn" onClick={onClose}>

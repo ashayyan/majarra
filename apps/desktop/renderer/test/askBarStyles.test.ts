@@ -1,14 +1,8 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { expectFocusRing, expectLogicalSides, read, rulesOf, sheet } from './styleSheet';
 
-// Vitest blanks CSS imports, so the brand rules are checked on the stylesheet itself (as jobStyles).
-const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
-const css = read('src/styles/askbar.css').replace(/\/\*[\s\S]*?\*\//g, '');
-const rule = (selector: string) => {
-  const at = css.indexOf(`${selector} {`);
-  return at < 0 ? '' : css.slice(at, css.indexOf('}', at));
-};
+const css = sheet('askbar.css');
+const rule = (selector: string) => rulesOf(css, selector);
 
 describe('P12-B1 ask bar styles', () => {
   it('is loaded by the app', () => {
@@ -16,17 +10,14 @@ describe('P12-B1 ask bar styles', () => {
   });
 
   it('uses logical sides only, and no fixed widths', () => {
-    expect(css).not.toMatch(
-      /\b(margin|padding|border)-(left|right)\b|(^|[\s;{])(left|right)\s*:|text-align:\s*(left|right)|float:\s*(left|right)/m,
-    );
+    expectLogicalSides(css);
     expect(css).not.toMatch(/(?:^|[\s;{])(?:min-)?width:/m);
     expect(rule('.ask-bar-input')).toMatch(/overflow-wrap:\s*anywhere/);
   });
 
-  it('gives the box the 4px gold focus ring; tokens only, square pixels, nothing moves', () => {
-    expect(rule('.ask-bar-input:focus-visible')).toMatch(/outline:\s*var\(--focus-width\) solid var\(--gold\)/);
+  it('shows the focus on the box; tokens only, nothing moves', () => {
+    expectFocusRing(css, '.ask-bar-input:focus-visible');
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b/i);
-    expect(css).not.toMatch(/border-radius:\s*[1-9]/);
     expect(css).not.toMatch(/transition:|animation:/);
   });
 });

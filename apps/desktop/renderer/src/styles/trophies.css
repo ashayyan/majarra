@@ -1,12 +1,7 @@
-/* Trophies and the season pass (2026-12-17). Tokens only (STYLE.md); art stays on whole pixels
-   (BRAND.md §4). Living motion (STYLE.md §5) is at the end of this file: opacity and transform
-   only, inside `prefers-reduced-motion: no-preference` and under a root that is not still, so with
-   either setting every star, line and bar rests at its first frame. One star-burst when a trophy
-   is earned, then calm. */
+/* Trophies and the season pass (2026-12-17). One star-burst when a trophy is earned, then calm. */
 
 .trophies-screen,
 .trophy-unlock {
-  /* Art sits on night, so every tier's colours read (BRAND.md §4). */
   --trophy-night: var(--bg);
 }
 
@@ -16,8 +11,7 @@
 
 .trophies-summary {
   margin: 0 0 var(--s-4);
-  color: var(--text-2);
-  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
 }
 
 .trophy-sets {
@@ -31,29 +25,26 @@
   flex-direction: column;
   gap: var(--s-2);
   padding: var(--s-4);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-m);
-  background: var(--surface);
+  border-radius: var(--r-card);
+  background: var(--raise);
 }
 
 .trophy-set-name {
   margin: 0;
-  font-family: var(--f-display);
-  font-size: 15px;
-  line-height: 22px;
-  font-weight: 600;
+  font-size: var(--t-ui);
+  line-height: 20px;
+  font-weight: 560;
 }
 
 .trophy-set-name + p {
   margin: 0;
 }
 
-/* The constellation sits on a small piece of night. */
 .trophy-set-sky {
   display: flex;
   justify-content: center;
   padding-block: var(--s-3);
-  border-radius: var(--radius-s);
+  border-radius: var(--r-row);
   background: var(--trophy-night);
   overflow: hidden;
 }
@@ -69,7 +60,6 @@
   opacity: 0.5;
 }
 
-/* The platinum is lit: the line turns gold and the whole figure glows. */
 .trophy-sky[data-lit] [data-part='line'] {
   fill: var(--art-gold-hi);
   opacity: 0.9;
@@ -113,25 +103,24 @@
 }
 
 .trophy-row-name {
-  color: var(--text);
+  color: var(--ink);
 }
 
 .trophy-row:not([data-earned]) .trophy-row-name {
-  color: var(--text-2);
+  color: var(--ink-2);
 }
 
 .trophy-row-tier {
-  color: var(--muted);
+  color: var(--mute);
 }
 
 .trophy-progress {
   display: flex;
   align-items: center;
   gap: var(--s-2);
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
+  font-size: var(--t-small);
+  line-height: 18px;
+  color: var(--mute);
 }
 
 .trophy-progress-bar {
@@ -139,7 +128,7 @@
   flex: 0 0 96px;
   block-size: 4px;
   border-radius: 2px;
-  background: var(--raised);
+  background: var(--hover);
   overflow: hidden;
 }
 
@@ -148,7 +137,7 @@
 .season-track-fill {
   position: absolute;
   inset: 0;
-  background: var(--gold);
+  background: var(--ink);
   transform-origin: left center;
   transform: scaleX(var(--fill, 0));
 }
@@ -173,9 +162,9 @@
 
 .season-name {
   margin: 0;
-  font-size: 15px;
-  line-height: 22px;
-  font-weight: 600;
+  font-size: var(--t-ui);
+  line-height: 20px;
+  font-weight: 560;
 }
 
 .season-head p {
@@ -190,15 +179,14 @@
 }
 
 .season-points-number {
-  font-size: 28px;
-  line-height: 36px;
-  font-weight: 700;
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
+  font-size: var(--t-head);
+  line-height: 28px;
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .season-points-word {
-  color: var(--text-2);
+  color: var(--ink-2);
 }
 
 .season-track-wrap {
@@ -241,7 +229,7 @@
   inline-size: 60px;
   block-size: 60px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-m);
+  border-radius: var(--r-row);
   background: var(--trophy-night);
 }
 
@@ -250,13 +238,13 @@
 }
 
 .season-step[data-owned] .season-step-art {
-  border-color: color-mix(in oklab, var(--gold) 60%, var(--line));
+  border-color: color-mix(in oklab, var(--ink) 60%, var(--line));
 }
 
 .season-step-name {
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--text);
+  font-size: var(--t-small);
+  line-height: 18px;
+  color: var(--ink);
 }
 
 .season-owned {
@@ -274,9 +262,8 @@
   align-items: center;
   gap: var(--s-3);
   padding: var(--s-2) var(--s-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-m);
-  background: var(--surface);
+  border-radius: var(--r-card);
+  background: var(--raise);
 }
 
 .season-owned-words {
@@ -292,8 +279,8 @@
 }
 
 .season-bot-chip[aria-pressed='true'] {
-  background: color-mix(in oklab, var(--gold) 18%, var(--raised));
-  color: var(--text);
+  background: color-mix(in oklab, var(--ink) 18%, var(--hover));
+  color: var(--ink);
 }
 
 .season-bot-dot {
@@ -341,17 +328,16 @@
   flex: none;
   min-inline-size: 36px;
   padding: 2px var(--s-1);
-  border-radius: var(--radius-s);
-  background: var(--raised);
-  font-size: 12px;
-  line-height: 16px;
+  border-radius: var(--r-row);
+  background: var(--hover);
+  font-size: var(--t-small);
+  line-height: 18px;
   text-align: center;
-  font-variant-numeric: tabular-nums;
 }
 
 .season-challenge[data-done] .season-challenge-points {
-  background: color-mix(in oklab, var(--oasis) 18%, var(--surface));
-  color: var(--oasis);
+  background: color-mix(in oklab, var(--ink-2) 18%, var(--bg));
+  color: var(--ink-2);
 }
 
 .season-challenge-words {
@@ -361,10 +347,10 @@
 }
 
 .season-challenge[data-done] .season-challenge-name {
-  color: var(--text-2);
+  color: var(--ink-2);
 }
 
-/* ---------- A new star's notice: bottom of the window, end side ---------- */
+/* ---------- A new star's notice: under the title bar, end side ---------- */
 
 .trophy-unlock {
   position: fixed;
@@ -372,33 +358,40 @@
   inset-inline-end: var(--s-5);
   z-index: 40;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--s-2);
   max-inline-size: min(440px, calc(100vw - 2 * var(--s-5)));
   padding: var(--s-2) var(--s-3);
-  border: 1px solid color-mix(in oklab, var(--gold) 50%, var(--line));
-  border-radius: var(--radius-m);
-  background: var(--surface);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+  border: 0;
+  border-radius: var(--r-card);
+  background: var(--pop);
+  box-shadow: var(--shadow-pop);
+}
+
+.trophy-unlock .btn {
+  flex: none;
+  white-space: nowrap;
 }
 
 .trophy-unlock-star {
   flex: none;
   overflow: visible;
-  border-radius: var(--radius-s);
+  border-radius: var(--r-row);
   background: var(--trophy-night);
 }
 
 .trophy-unlock-words {
   display: flex;
-  flex: 1 1 auto;
+  flex: 1 1 9rem;
   flex-direction: column;
   margin: 0;
   min-inline-size: 0;
 }
 
 .trophy-unlock-title {
-  color: var(--text);
+  color: var(--ink);
   font-weight: 500;
 }
 
@@ -408,64 +401,6 @@
 
 .trophy-star [data-part='burst'] {
   opacity: 0;
-}
-
-/* ---------- Badges and galaxy themes on Home ---------- */
-
-.galaxy-planet-button {
-  position: relative;
-}
-
-.galaxy-badge {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-end: 0;
-  pointer-events: none;
-}
-
-.galaxy[data-look='theme_dawn'] .galaxy-sky {
-  background: linear-gradient(
-    to top,
-    color-mix(in srgb, var(--ember) 22%, var(--night)) 0 calc(14 * var(--s)),
-    color-mix(in srgb, var(--gold) 16%, var(--night)) calc(14 * var(--s)) calc(26 * var(--s)),
-    color-mix(in srgb, var(--gold) 8%, var(--night)) calc(26 * var(--s)) calc(40 * var(--s)),
-    color-mix(in srgb, var(--gold) 3%, var(--night)) calc(40 * var(--s)) calc(56 * var(--s)),
-    var(--night) calc(56 * var(--s))
-  );
-}
-
-.galaxy[data-look='theme_oasis'] .galaxy-sky {
-  background: linear-gradient(
-    to top,
-    color-mix(in srgb, var(--oasis) 16%, var(--night)) 0 calc(14 * var(--s)),
-    color-mix(in srgb, var(--oasis) 9%, var(--night)) calc(14 * var(--s)) calc(26 * var(--s)),
-    color-mix(in srgb, var(--sky) 6%, var(--night)) calc(26 * var(--s)) calc(40 * var(--s)),
-    color-mix(in srgb, var(--sky) 3%, var(--night)) calc(40 * var(--s)) calc(56 * var(--s)),
-    var(--night) calc(56 * var(--s))
-  );
-}
-
-.galaxy[data-look='theme_rose'] .galaxy-sky {
-  background: linear-gradient(
-    to top,
-    color-mix(in srgb, var(--rose) 20%, var(--night)) 0 calc(14 * var(--s)),
-    color-mix(in srgb, var(--rose) 12%, var(--night)) calc(14 * var(--s)) calc(26 * var(--s)),
-    color-mix(in srgb, var(--rose) 6%, var(--night)) calc(26 * var(--s)) calc(40 * var(--s)),
-    color-mix(in srgb, var(--sky) 3%, var(--night)) calc(40 * var(--s)) calc(56 * var(--s)),
-    var(--night) calc(56 * var(--s))
-  );
-}
-
-.galaxy[data-look='theme_dawn'] .galaxy-haze {
-  fill: var(--art-gold-hi);
-}
-
-.galaxy[data-look='theme_oasis'] .galaxy-haze {
-  fill: var(--art-oasis-hi);
-}
-
-.galaxy[data-look='theme_rose'] .galaxy-haze {
-  fill: var(--art-rose-hi);
 }
 
 /* ---------- Living motion ---------- */

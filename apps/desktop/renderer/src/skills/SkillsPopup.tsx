@@ -107,7 +107,7 @@ export function SkillsPopup({ bridge, botId, onUse, onClose, initialTab = 'learn
           <h2 id={titleId} className="skills-title">
             {t('skillsPopupTitle')}
           </h2>
-          <button type="button" className="btn btn-ghost btn-small" onClick={close}>
+          <button type="button" className="btn btn-small" onClick={close}>
             {t('skillsPopupClose')}
           </button>
         </header>

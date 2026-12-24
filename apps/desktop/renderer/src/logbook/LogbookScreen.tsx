@@ -2,7 +2,8 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import type { AuditEntry, BotSummary, MajarraBridge, RoomSummary, ThreadSummary } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
-import { Dunes, PixelIcon, Starfield, Suhail, motionStyle, useReducedMotion } from '../sprites';
+import { LineIcon } from '../icons/LineIcon';
+import { Suhail, motionStyle, useReducedMotion } from '../sprites';
 import { Skeleton } from '../states/Skeleton';
 import { SuhailNote } from '../states/SuhailNote';
 import { formatRunTime } from '../usage/format';
@@ -71,8 +72,8 @@ export function LogbookScreen({ bridge, bots, rooms, threads, onClose, initialFi
           </div>
           <p className="sand small">{t('logIntro')}</p>
         </div>
-        <button type="button" className="btn btn-ghost logbook-back" onClick={onClose} aria-keyshortcuts="Escape">
-          <PixelIcon name="chevron" scale={2} className="logbook-back-mark" />
+        <button type="button" className="btn logbook-back" onClick={onClose} aria-keyshortcuts="Escape">
+          <LineIcon name="chevron" className="logbook-back-mark" />
           {t('logBack')}
         </button>
       </header>
@@ -93,7 +94,7 @@ export function LogbookScreen({ bridge, bots, rooms, threads, onClose, initialFi
       {log.status === 'error' && (
         <SuhailNote
           action={
-            <button type="button" className="btn btn-ghost" onClick={log.reload}>
+            <button type="button" className="btn" onClick={log.reload}>
               {t('logRetry')}
             </button>
           }
@@ -214,7 +215,7 @@ function SaveCopy({ bridge, entries, filter }: { bridge: MajarraBridge; entries:
   };
   return (
     <div className="logbook-save">
-      <button type="button" className="btn btn-ghost logbook-save-btn" aria-describedby={noteId} aria-disabled={saving} onClick={save}>
+      <button type="button" className="btn logbook-save-btn" aria-describedby={noteId} aria-disabled={saving} onClick={save}>
         {saving ? t('logSaving') : t('logSave')}
       </button>
       <p id={noteId} className="logbook-save-note sand small">
@@ -251,7 +252,7 @@ function Who({ botId, roomId, names, chat = false }: { botId: string | null; roo
     const room = names.rooms.get(roomId);
     return (
       <span className="logbook-who">
-        <PixelIcon name="stars" scale={2} />
+        <LineIcon name="stars" />
         {room ? <bdi>{room.name}</bdi> : <span className="logbook-gone">{t('logWhoGoneRoom')}</span>}
       </span>
     );
@@ -303,7 +304,7 @@ function OnTheRoad({ steps, names }: { steps: readonly LiveStep[]; names: Names 
         {steps.slice(0, LIVE_MAX).map((s) => (
           <li key={s.runId} className="logbook-road-step" data-kind={s.kind}>
             <span className="logbook-mark" aria-hidden="true">
-              {s.kind === 'approval' ? <Suhail scale={1} state="idle" reducedMotion /> : <PixelIcon name="other" scale={2} />}
+              {s.kind === 'approval' ? <Suhail scale={1} state="idle" reducedMotion /> : <LineIcon name="other" />}
             </span>
             <Who botId={s.botId} roomId={null} names={names} chat />
             <span className="logbook-road-what">
@@ -405,7 +406,7 @@ function Day({
                 {formatRunTime(entry.at)}
               </time>
               <span className="logbook-mark" aria-hidden="true">
-                <PixelIcon name={words.icon} scale={2} />
+                <LineIcon name={words.icon} />
               </span>
               <div className="logbook-body">
                 <p className="logbook-line">
@@ -430,7 +431,7 @@ function Older({ hasMore, state, onMore }: { hasMore: boolean; state: 'idle' | '
   if (!hasMore) return <p className="logbook-end sand small">{t('logEnd')}</p>;
   return (
     <div className="logbook-older">
-      <button type="button" className="btn btn-ghost" aria-disabled={state === 'loading'} onClick={() => state !== 'loading' && onMore()}>
+      <button type="button" className="btn" aria-disabled={state === 'loading'} onClick={() => state !== 'loading' && onMore()}>
         {state === 'loading' ? t('logLoadingOlder') : t('logOlder')}
       </button>
       {state === 'error' && (
@@ -444,18 +445,16 @@ function Older({ hasMore, state, onMore }: { hasMore: boolean; state: 'idle' | '
 
 /* ---------- Empty ---------- */
 
-/** Nothing written yet (docs/UX.md §4): Suhail low over the dunes, an open page, one sentence. */
+/** Nothing written yet (docs/UX.md §4): Suhail and one sentence. */
 function LogbookEmpty() {
   const t = useT();
   const still = useReducedMotion();
   return (
     <div className="logbook-empty">
       <div className="logbook-empty-sky" aria-hidden="true">
-        <Starfield scale={4} className="logbook-empty-stars" />
         <div className="logbook-empty-star" style={motionStyle(still)}>
           <Suhail scale={4} />
         </div>
-        <Dunes scale={4} className="logbook-empty-dunes" />
       </div>
       <div className="logbook-empty-words">
         <h3 className="logbook-empty-title">{t('logEmptyTitle')}</h3>

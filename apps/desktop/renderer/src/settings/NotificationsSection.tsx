@@ -67,7 +67,7 @@ export function NotificationsSection({ bridge }: { bridge: MajarraBridge }) {
       <section className="phone notify-settings" aria-label={t('notifyTitle')}>
         <div className="catalogue-sync">
           <p className="sand small">{t('notifyLoadFailed')}</p>
-          <button type="button" className="btn btn-ghost" onClick={() => void fetchSettings()}>
+          <button type="button" className="btn" onClick={() => void fetchSettings()}>
             {t('connRetry')}
           </button>
         </div>

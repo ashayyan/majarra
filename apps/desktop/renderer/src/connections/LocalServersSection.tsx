@@ -215,7 +215,7 @@ export function LocalServersSection({ bridge }: { bridge: MajarraBridge }) {
           <p className="sand small">{t('connListFailed')}</p>
           <button
             type="button"
-            className="btn btn-ghost"
+            className="btn"
             onClick={() => {
               setLoad({ status: 'loading' });
               void fetchList();
@@ -253,7 +253,7 @@ export function LocalServersSection({ bridge }: { bridge: MajarraBridge }) {
                         <span>{fillTemplate(t(e.saved ? 'localEnvSaved' : 'localEnvMissing'), { name: e.name })}</span>
                         <button
                           type="button"
-                          className="btn btn-ghost"
+                          className="btn"
                           disabled={busy !== null}
                           onClick={() =>
                             void onRow(s.id, () => pasteLocalValue(bridge, s.id, e.name), (view) => {
@@ -270,13 +270,13 @@ export function LocalServersSection({ bridge }: { bridge: MajarraBridge }) {
                 )}
                 <div className="connection-actions">
                   {s.enabled && s.status !== 'needs_keys' && (
-                    <button type="button" className="btn btn-ghost" disabled={busy !== null} onClick={() => void check(s.id)}>
+                    <button type="button" className="btn" disabled={busy !== null} onClick={() => void check(s.id)}>
                       {t('localCheck')}
                     </button>
                   )}
                   <button
                     type="button"
-                    className="btn btn-ghost"
+                    className="btn"
                     disabled={busy !== null}
                     onClick={() => void onRow(s.id, () => setLocalEnabled(bridge, s.id, !s.enabled), startIfReady)}
                   >
@@ -284,15 +284,15 @@ export function LocalServersSection({ bridge }: { bridge: MajarraBridge }) {
                   </button>
                   {confirming === s.id ? (
                     <>
-                      <button type="button" className="btn btn-ghost connection-danger" autoFocus onClick={() => void remove(s)}>
+                      <button type="button" className="btn connection-danger" autoFocus onClick={() => void remove(s)}>
                         {fillTemplate(t('localRemoveConfirm'), { name: s.name })}
                       </button>
-                      <button type="button" className="btn btn-ghost" onClick={() => setConfirming(null)}>
+                      <button type="button" className="btn" onClick={() => setConfirming(null)}>
                         {t('connKeep')}
                       </button>
                     </>
                   ) : (
-                    <button type="button" className="btn btn-ghost" disabled={working} onClick={() => setConfirming(s.id)}>
+                    <button type="button" className="btn" disabled={working} onClick={() => setConfirming(s.id)}>
                       {t('connRemove')}
                     </button>
                   )}
@@ -315,7 +315,7 @@ export function LocalServersSection({ bridge }: { bridge: MajarraBridge }) {
 
       {!adding && (
         <div className="catalogue-sync">
-          <button type="button" className="btn btn-ghost" onClick={() => setAdding(true)} disabled={load.status !== 'ready'}>
+          <button type="button" className="btn" onClick={() => setAdding(true)} disabled={load.status !== 'ready'}>
             {t('localAdd')}
           </button>
         </div>
@@ -407,12 +407,12 @@ export function LocalServersSection({ bridge }: { bridge: MajarraBridge }) {
             </p>
           </div>
           <div className="connections-add-row">
-            <button type="submit" className="btn btn-ghost" disabled={busy === 'form'}>
+            <button type="submit" className="btn" disabled={busy === 'form'}>
               {t('localReview')}
             </button>
             <button
               type="button"
-              className="btn btn-ghost"
+              className="btn"
               onClick={() => {
                 setAdding(false);
                 setForm(EMPTY_FORM);
@@ -448,10 +448,10 @@ export function LocalServersSection({ bridge }: { bridge: MajarraBridge }) {
             </p>
           )}
           <div className="connections-add-row">
-            <button type="button" className="btn btn-ghost" disabled={busy === 'form'} onClick={() => void confirm()}>
+            <button type="button" className="btn" disabled={busy === 'form'} onClick={() => void confirm()}>
               {t('localConfirmSave')}
             </button>
-            <button type="button" className="btn btn-ghost" onClick={() => setPreview(null)}>
+            <button type="button" className="btn" onClick={() => setPreview(null)}>
               {t('localConfirmEdit')}
             </button>
           </div>

@@ -74,7 +74,7 @@ export function ChatMenu({ items, label, name }: { items: readonly ChatMenuItem[
         ref={buttonRef}
         id={`${id}-button`}
         type="button"
-        className="btn btn-ghost"
+        className="btn"
         aria-haspopup="menu"
         aria-label={name}
         title={name}

@@ -2,7 +2,8 @@ import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEv
 import type { MajarraBridge } from '../bridge';
 import { budgetUse, BUDGET_CELLS, fillTemplate, formatTokens, formatUsd, type TodayUsage } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
-import { Dunes, PixelIcon, Starfield, Suhail, motionStyle, useReducedMotion } from '../sprites';
+import { LineIcon } from '../icons/LineIcon';
+import { Suhail, motionStyle, useReducedMotion } from '../sprites';
 import { GroupTabs } from '../states/GroupTabs';
 import { Skeleton } from '../states/Skeleton';
 import { SuhailNote } from '../states/SuhailNote';
@@ -88,8 +89,8 @@ export function UsageScreen({ bridge, today, onClose }: UsageScreenProps) {
             >
               {t('usageHijri')}
             </button>
-            <button type="button" className="btn btn-ghost usage-back" onClick={onClose} aria-keyshortcuts="Escape">
-              <PixelIcon name="chevron" scale={2} className="usage-back-mark" />
+            <button type="button" className="btn usage-back" onClick={onClose} aria-keyshortcuts="Escape">
+              <LineIcon name="chevron" className="usage-back-mark" />
               {t('usageBack')}
             </button>
           </div>
@@ -107,7 +108,7 @@ export function UsageScreen({ bridge, today, onClose }: UsageScreenProps) {
         {state.status === 'error' && (
           <SuhailNote
             action={
-              <button type="button" className="btn btn-ghost" onClick={reload}>
+              <button type="button" className="btn" onClick={reload}>
                 {t('usageRetry')}
               </button>
             }
@@ -215,7 +216,7 @@ function TodayPanel({ today, todayRow }: { today: TodayUsage; todayRow: UsageDay
       <div className="usage-stat usage-stat--main">
         <span className="usage-stat-label">{t('usageTodayCost')}</span>
         <data
-          className="num-pixel num-pixel--main"
+          className="figure figure-main"
           value={String(today.costUsd)}
           data-cost-estimated={today.costEstimated ? 'true' : undefined}
         >
@@ -224,13 +225,13 @@ function TodayPanel({ today, todayRow }: { today: TodayUsage; todayRow: UsageDay
       </div>
       <div className="usage-stat">
         <span className="usage-stat-label">{t('usageTodayTokens')}</span>
-        <data className="num-pixel num-pixel--secondary" value={String(today.tokens)}>
+        <data className="figure" value={String(today.tokens)}>
           {formatTokens(today.tokens)}
         </data>
       </div>
       <div className="usage-stat">
         <span className="usage-stat-label">{t('usageTodayRuns')}</span>
-        <data className="num-pixel num-pixel--secondary" value={String(todayRow?.runs ?? 0)}>
+        <data className="figure" value={String(todayRow?.runs ?? 0)}>
           {formatCount(todayRow?.runs ?? 0)}
         </data>
       </div>
@@ -656,18 +657,16 @@ function CheckLegend() {
 
 /* ---------- Empty ---------- */
 
-/** Nothing counted yet (docs/UX.md §4): Suhail low over the dunes, fourteen empty days, one sentence. */
+/** Nothing counted yet (docs/UX.md §4): Suhail and one sentence. */
 function UsageEmpty() {
   const t = useT();
   const still = useReducedMotion();
   return (
     <div className="usage-empty">
       <div className="usage-empty-sky" aria-hidden="true">
-        <Starfield scale={4} className="usage-empty-stars" />
         <div className="usage-empty-star" style={motionStyle(still)}>
           <Suhail scale={4} />
         </div>
-        <Dunes scale={4} className="usage-empty-dunes" />
       </div>
       <div className="usage-empty-words">
         <h3 className="usage-empty-title">{t('usageEmptyTitle')}</h3>

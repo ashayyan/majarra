@@ -117,7 +117,7 @@ export function GmailClientSection({ bridge, onChanged, refresh = 0 }: { bridge:
           <p className="sand small">{t('gmailLoadFailed')}</p>
           <button
             type="button"
-            className="btn btn-ghost"
+            className="btn"
             onClick={() => {
               setLoad({ status: 'loading' });
               void getGmailClient(bridge).then(show);
@@ -207,7 +207,7 @@ export function GmailClientSection({ bridge, onChanged, refresh = 0 }: { bridge:
             aria-describedby={ids.clientHint}
             onChange={(e) => setClientId(e.target.value)}
           />
-          <button type="submit" className="btn btn-ghost" disabled={busy !== null || !typedValid || typed === view.clientId}>
+          <button type="submit" className="btn" disabled={busy !== null || !typedValid || typed === view.clientId}>
             {t('gmailSave')}
           </button>
         </div>
@@ -219,7 +219,7 @@ export function GmailClientSection({ bridge, onChanged, refresh = 0 }: { bridge:
       <div className="connections-field" aria-describedby={ids.secretHint}>
         <div className="phone-topic-row">
           <span data-gmail="secret">{t(view.secretSaved ? 'gmailSecretSaved' : 'gmailSecretMissing')}</span>
-          <button type="button" className="btn btn-ghost" disabled={busy !== null} onClick={() => void run('other', () => pasteGmailSecret(bridge), 'gmailSecretPasted')}>
+          <button type="button" className="btn" disabled={busy !== null} onClick={() => void run('other', () => pasteGmailSecret(bridge), 'gmailSecretPasted')}>
             {t('gmailPasteSecret')}
           </button>
         </div>
@@ -253,7 +253,7 @@ export function GmailClientSection({ bridge, onChanged, refresh = 0 }: { bridge:
                 {status !== 'none' && (
                   <button
                     type="button"
-                    className="btn btn-ghost"
+                    className="btn"
                     {...(gmail && { 'data-gmail': 'revoke' })}
                     aria-label={t(words.revoke)}
                     disabled={busy !== null}
@@ -270,7 +270,7 @@ export function GmailClientSection({ bridge, onChanged, refresh = 0 }: { bridge:
 
       {!signedIn && (view.clientId !== '' || view.secretSaved) && (
         <div className="catalogue-sync">
-          <button type="button" className="btn btn-ghost" data-gmail="forget" disabled={busy !== null} onClick={() => void run('other', () => forgetGmailClient(bridge), 'gmailForgot')}>
+          <button type="button" className="btn" data-gmail="forget" disabled={busy !== null} onClick={() => void run('other', () => forgetGmailClient(bridge), 'gmailForgot')}>
             {t('gmailForget')}
           </button>
         </div>

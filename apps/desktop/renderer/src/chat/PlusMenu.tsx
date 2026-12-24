@@ -153,7 +153,7 @@ export function PlusMenu({ sections, name, onOpen }: { sections: readonly PlusSe
         ref={buttonRef}
         id={`${id}-button`}
         type="button"
-        className="btn btn-ghost"
+        className="btn"
         aria-haspopup="menu"
         aria-label={name}
         title={name}

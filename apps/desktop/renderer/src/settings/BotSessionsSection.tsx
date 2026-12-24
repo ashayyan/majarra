@@ -72,7 +72,7 @@ export function BotSessionsSection({ bridge }: { bridge: MajarraBridge }) {
         {head}
         <div className="catalogue-sync">
           <p className="sand small">{t('botSessLoadFailed')}</p>
-          <button type="button" className="btn btn-ghost" onClick={() => void fetchSites()}>
+          <button type="button" className="btn" onClick={() => void fetchSites()}>
             {t('connRetry')}
           </button>
         </div>
@@ -123,7 +123,7 @@ export function BotSessionsSection({ bridge }: { bridge: MajarraBridge }) {
               </span>
               <button
                 type="button"
-                className="btn btn-ghost"
+                className="btn"
                 disabled={busy}
                 aria-label={fillTemplate(t('botSessSignOutOf'), { site: s.site })}
                 onClick={() => void signOut(s.site)}
@@ -139,16 +139,16 @@ export function BotSessionsSection({ bridge }: { bridge: MajarraBridge }) {
           <div className="catalogue-sync" role="group" aria-label={t('botSessSignOutAll')}>
             <p className="sand small">{fillTemplate(t('botSessConfirmAll'), { count: String(sites.length) })}</p>
             <div className="bot-sessions-confirm">
-              <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void signOutAll()}>
+              <button type="button" className="btn" disabled={busy} onClick={() => void signOutAll()}>
                 {t('botSessConfirmYes')}
               </button>
-              <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => setConfirmAll(false)}>
+              <button type="button" className="btn" disabled={busy} onClick={() => setConfirmAll(false)}>
                 {t('botSessKeep')}
               </button>
             </div>
           </div>
         ) : (
-          <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => setConfirmAll(true)}>
+          <button type="button" className="btn" disabled={busy} onClick={() => setConfirmAll(true)}>
             {t('botSessSignOutAll')}
           </button>
         ))}

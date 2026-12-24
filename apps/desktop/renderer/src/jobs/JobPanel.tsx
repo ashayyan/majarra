@@ -487,7 +487,7 @@ function JobStartForm({ state, draft, onClose }: { state: JobState; draft: strin
         </p>
       )}
       <div className="job-actions">
-        <button type="button" className="btn btn-ghost" onClick={onClose}>
+        <button type="button" className="btn" onClick={onClose}>
           {t('jobCancelForm')}
         </button>
         <button type="submit" className="btn btn-primary" aria-disabled={state.busy}>
@@ -543,7 +543,7 @@ function JobHelpers({
               // Agents (2026-12-19): the helper's own chat, where its work is.
               <button
                 type="button"
-                className="btn btn-ghost btn-small job-helper-open"
+                className="btn btn-small job-helper-open"
                 aria-label={fillTemplate(t('agentsOpenHelperNamed'), { title: h.title })}
                 onClick={() => onOpenThread(h.threadId)}
               >
@@ -599,7 +599,7 @@ export function JobPanel({ state, formOpen, onFormClose, draft, onOpenThread }: 
           {t('jobHeading')}
         </h3>
         {active && (
-          <button type="button" className="btn btn-ghost btn-small" aria-disabled={state.busy} onClick={() => !state.busy && void state.cancel()}>
+          <button type="button" className="btn btn-small" aria-disabled={state.busy} onClick={() => !state.busy && void state.cancel()}>
             {t('jobStop')}
           </button>
         )}

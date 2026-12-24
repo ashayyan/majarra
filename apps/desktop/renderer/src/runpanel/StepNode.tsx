@@ -47,16 +47,16 @@ const STAR = fromRows(['...#....', '...#....', '..#h#...', '##hHh##.', '..#h#...
 });
 
 const RING = ['..####..', '.#....#.', '#......#', '#..cc..#', '#..cc..#', '#......#', '.#....#.', '..####..'];
-const CORES = { none: null, oasis: 'var(--oasis)', ember: 'var(--ember)', muted: 'var(--muted)' } as const;
+const CORES = { none: null, oasis: 'var(--ink-2)', ember: 'var(--bad)', muted: 'var(--mute)' } as const;
 const GATES = new Map(
   (Object.keys(CORES) as (keyof typeof CORES)[]).map((core) => {
     const fill = CORES[core];
-    return [core, fromRows(RING, fill ? { '#': 'var(--gold)', c: fill } : { '#': 'var(--gold)' })];
+    return [core, fromRows(RING, fill ? { '#': 'var(--mute)', c: fill } : { '#': 'var(--sun)' })];
   }),
 );
 
 const HALT = fromRows(['........', '.######.', '.#....#.', '.#....#.', '.#....#.', '.#....#.', '.######.', '........'], {
-  '#': 'var(--muted)',
+  '#': 'var(--mute)',
 });
 
 function art(shape: NodeShape): Pixel[] {

@@ -160,7 +160,7 @@ export function MachinesSection({ bridge }: { bridge: MajarraBridge }) {
           <p className="sand small">{t('machineLoadFailed')}</p>
           <button
             type="button"
-            className="btn btn-ghost"
+            className="btn"
             onClick={() => {
               setLoad({ status: 'loading' });
               reload();
@@ -274,13 +274,13 @@ export function MachinesSection({ bridge }: { bridge: MajarraBridge }) {
                 </span>
               </div>
               <div className="phone-topic-row">
-                <button type="button" className="btn btn-ghost btn-small" disabled={c === 'checking'} onClick={() => void check(row.id)}>
+                <button type="button" className="btn btn-small" disabled={c === 'checking'} onClick={() => void check(row.id)}>
                   {c === 'checking' ? t('machineChecking') : t('machineCheck')}
                 </button>
                 {row.removable && (
                   <button
                     type="button"
-                    className="btn btn-ghost btn-small"
+                    className="btn btn-small"
                     disabled={busy}
                     aria-label={`${t('machineRemove')} ${row.name}`}
                     onClick={() => void remove(row.id)}
@@ -297,7 +297,7 @@ export function MachinesSection({ bridge }: { bridge: MajarraBridge }) {
 
       {!adding ? (
         <div className="phone-topic-row">
-          <button type="button" className="btn btn-ghost" onClick={() => setAdding(true)}>
+          <button type="button" className="btn" onClick={() => setAdding(true)}>
             {t('machineAdd')}
           </button>
         </div>
@@ -394,7 +394,7 @@ export function MachinesSection({ bridge }: { bridge: MajarraBridge }) {
             </button>
             <button
               type="button"
-              className="btn btn-ghost"
+              className="btn"
               onClick={() => {
                 setAdding(false);
                 setForm(EMPTY);

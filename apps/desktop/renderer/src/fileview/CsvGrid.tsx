@@ -55,22 +55,22 @@ export function CsvGrid({ rows, header, onChange, label }: CsvGridProps) {
   return (
     <div className="fv-grid">
       <div className="fv-toolbar" role="toolbar" aria-label={t('fileViewGridTools')}>
-        <button type="button" className="btn btn-ghost btn-small" onClick={addRow}>
+        <button type="button" className="btn btn-small" onClick={addRow}>
           {t('fileViewAddRow')}
         </button>
-        <button type="button" className="btn btn-ghost btn-small" disabled={rows.length <= 1} onClick={deleteRow}>
+        <button type="button" className="btn btn-small" disabled={rows.length <= 1} onClick={deleteRow}>
           {t('fileViewDeleteRow')}
         </button>
-        <button type="button" className="btn btn-ghost btn-small" onClick={addColumn}>
+        <button type="button" className="btn btn-small" onClick={addColumn}>
           {t('fileViewAddColumn')}
         </button>
-        <button type="button" className="btn btn-ghost btn-small" disabled={width <= 1} onClick={deleteColumn}>
+        <button type="button" className="btn btn-small" disabled={width <= 1} onClick={deleteColumn}>
           {t('fileViewDeleteColumn')}
         </button>
-        <button type="button" className="btn btn-ghost btn-small" onClick={() => sort('asc')}>
+        <button type="button" className="btn btn-small" onClick={() => sort('asc')}>
           {t('fileViewSortAsc')}
         </button>
-        <button type="button" className="btn btn-ghost btn-small" onClick={() => sort('desc')}>
+        <button type="button" className="btn btn-small" onClick={() => sort('desc')}>
           {t('fileViewSortDesc')}
         </button>
         <span className="muted small fv-at" aria-live="polite">

@@ -52,14 +52,16 @@ describe('living motion styles', () => {
 
   it('never hides a control or stops the pointer', () => {
     expect(css).not.toMatch(/visibility:\s*hidden|display:\s*none/);
-    expect(css.match(/pointer-events:\s*(\w+)/g) ?? []).toEqual(['pointer-events: none']);
+    // Whatever it draws over a control lets the pointer through.
+    for (const [, value] of css.matchAll(/pointer-events:\s*(\w+)/g)) expect(value).toBe('none');
+    for (const [, body = ''] of css.matchAll(/::(?:before|after)\s*\{([^}]*position:\s*absolute[^}]*)\}/g)) expect(body).toMatch(/pointer-events:\s*none/);
   });
 
   it('moves the bots, the waiting card, the caret, the activity trail, the job and the galaxy', () => {
     for (const part of [
       '.sprite-planet--idle',
       '.sprite-planet--thinking',
-      '.approval-card:not([data-decision])::after',
+      '.approval-card',
       ".msg-caret[data-motion='blink']",
       '.run-state-trail',
       '.job-orbit-arm',

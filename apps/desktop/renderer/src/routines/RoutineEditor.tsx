@@ -20,7 +20,8 @@ import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
 import { SHORTCUTS } from '../keymap/keymap';
 import { Keys } from '../palette/CommandPalette';
-import { Constellation, Moon, Orbit, PixelIcon, Planet, Starfield, Suhail, useReducedMotion } from '../sprites';
+import { LineIcon } from '../icons/LineIcon';
+import { Constellation, Moon, Orbit, Planet, Suhail, useReducedMotion } from '../sprites';
 import type { Token } from '../sprites/art';
 import { SuhailNote } from '../states/SuhailNote';
 import { BotTitle } from '../bots/BotTitle';
@@ -615,7 +616,7 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
           </h2>
           <button
             type="button"
-            className="btn btn-ghost btn-small memory-close"
+            className="btn btn-small memory-close"
             aria-keyshortcuts={SHORTCUTS.cancelRun.aria}
             onClick={() => close()}
           >
@@ -637,7 +638,6 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
           <div className="bot-body">
             {/* The routine on its orbit: the target in the middle, the comet going round it. */}
             <div className="routine-hero" data-paused={!draft.enabled || undefined}>
-              <Starfield scale={2} className="bot-hero-stars" />
               <Orbit
                 className="routine-hero-orbit"
                 radius={16}
@@ -816,7 +816,7 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
                   <p className="field-label">{t('routineScheduleLabel')}</p>
                   <div className="routine-direct">
                     <p className="field-hint">{t(draft.mode === 'cron' ? 'routineDirectCron' : draft.mode === 'event' ? 'routineDirectEvent' : 'routineDirectInterval')}</p>
-                    <button type="button" className="btn btn-ghost btn-small" onClick={() => setMode('sentence')}>
+                    <button type="button" className="btn btn-small" onClick={() => setMode('sentence')}>
                       {t('routineUseSentence')}
                     </button>
                   </div>
@@ -829,7 +829,7 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
                   {problems.schedule === 'scheduleNotUnderstood' && (
                     <div className="routine-examples" role="group" aria-label={t('routineExamplesLabel')}>
                       {SCHEDULE_EXAMPLES.map((example) => (
-                        <button key={example} type="button" className="btn btn-ghost btn-small routine-example" dir="auto" onClick={() => pickExample(example)}>
+                        <button key={example} type="button" className="btn btn-small routine-example" dir="auto" onClick={() => pickExample(example)}>
                           {example}
                         </button>
                       ))}
@@ -921,7 +921,7 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
                 data-focus="advanced"
                 onClick={() => setAdvanced((a) => !a)}
               >
-                <PixelIcon name="chevron" scale={2} className="routine-advanced-chevron" />
+                <LineIcon name="chevron" className="routine-advanced-chevron" />
                 {t('routineAdvanced')}
               </button>
               <div id={ids.advanced} className="routine-advanced-body" hidden={!advanced}>
@@ -1154,7 +1154,7 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
                 <div className="fact-actions">
                   <button
                     type="button"
-                    className="btn btn-ghost btn-small"
+                    className="btn btn-small"
                     data-focus="keep"
                     onClick={() => {
                       setConfirming(false);
@@ -1163,7 +1163,7 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
                   >
                     {t('routineDeleteKeep')}
                   </button>
-                  <button type="button" className="btn btn-ember btn-small" aria-disabled={busy || undefined} onClick={() => void remove()}>
+                  <button type="button" className="btn btn-bad-fill btn-small" aria-disabled={busy || undefined} onClick={() => void remove()}>
                     {t('routineDeleteConfirm')}
                   </button>
                 </div>
@@ -1173,17 +1173,17 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
                 <button type="submit" className="btn btn-primary" aria-disabled={busy || targets.size === 0 || undefined}>
                   {creating ? t('routineCreate') : t('botSave')}
                 </button>
-                <button type="button" className="btn btn-ghost" onClick={() => close()}>
+                <button type="button" className="btn" onClick={() => close()}>
                   {t('botCancel')}
                 </button>
                 {routine && (
                   <span className="bot-actions-more">
-                    <button type="button" className="btn btn-ghost btn-small" aria-disabled={busy || undefined} onClick={() => void runNow()}>
+                    <button type="button" className="btn btn-small" aria-disabled={busy || undefined} onClick={() => void runNow()}>
                       {t('routineRunNow')}
                     </button>
                     <button
                       type="button"
-                      className="btn btn-ghost btn-small bot-delete"
+                      className="btn btn-small bot-delete"
                       data-focus="delete"
                       onClick={() => {
                         setNote(null);

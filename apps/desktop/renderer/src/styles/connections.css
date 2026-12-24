@@ -1,7 +1,4 @@
-/* Connected apps (P6-F1). Logical properties only. Colours only through the tokens.
-   Gold is the one accent: the main button, a connection that is signed in, and focus. Ember marks
-   what needs the person: a sign-in that ended, an error, and the second press that removes.
-   No motion here: nothing on this screen moves. */
+/* Connected apps (P6-F1). Logical properties only. Colours only through the tokens. No motion here: nothing on this screen moves. */
 
 .shell[data-view='connections'] .run-slot {
   display: none;
@@ -12,47 +9,6 @@
 }
 
 /* ---------- Screen ---------- */
-
-.connections {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-5);
-  inline-size: 100%;
-  max-inline-size: 760px;
-  padding-block-end: var(--s-6);
-}
-
-.connections-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--s-4);
-  flex-wrap: wrap;
-}
-
-.connections-head-words {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
-  min-inline-size: 0;
-  max-inline-size: 60ch;
-}
-
-.connections-title {
-  margin: 0;
-  font: 600 20px/1.4 var(--f-display);
-  color: var(--canopus);
-}
-
-.connections-title:focus {
-  outline: none;
-}
-
-.connections-back {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-2);
-}
 
 /* The chevron points back: toward the start of the line. */
 .connections-back-mark {
@@ -66,55 +22,8 @@
   flex-direction: column;
   gap: var(--s-4);
   padding: var(--s-4);
-  background: var(--raised);
-  border: 1px solid var(--line);
-}
-
-.connections-field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-}
-
-.connections-input {
-  inline-size: 100%;
-  min-block-size: 44px;
-  padding-block: var(--s-2);
-  padding-inline: var(--s-3);
-  font: 400 16px/1.4 var(--f-body);
-  color: var(--canopus);
-  background: var(--night);
-  border: 1px solid var(--control);
-  border-radius: var(--radius-s);
-}
-
-.connections-input:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
-  outline-offset: 2px;
-}
-
-.connections-input[aria-invalid='true'] {
-  border-color: var(--ember);
-}
-
-.connections-add-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-2) var(--s-3);
-}
-
-.connections-error {
-  margin: 0;
-  font-size: 14px;
-  color: var(--ember);
-}
-
-.connections-notice {
-  margin: 0;
-  min-block-size: 1.4em;
-  font-size: 14px;
-  color: var(--sand);
+  background: var(--raise);
+  border-radius: var(--r-card);
 }
 
 .connections-empty {
@@ -139,13 +48,8 @@
   gap: var(--s-2) var(--s-4);
   padding-block: var(--s-3);
   padding-inline: var(--s-4);
-  background: var(--raised);
-  border: 1px solid var(--line);
-  border-inline-start: 2px solid var(--gold);
-}
-
-.connection[data-status='needs_sign_in'] {
-  border-inline-start-color: var(--ember);
+  background: var(--raise);
+  border-radius: var(--r-card);
 }
 
 .connection-words {
@@ -153,33 +57,6 @@
   flex-direction: column;
   gap: var(--s-1);
   min-inline-size: 0;
-}
-
-.connection-name {
-  font: 600 18px/1.3 var(--f-display);
-  color: var(--canopus);
-}
-
-.connection-url {
-  overflow: hidden;
-  font: 400 14px/1.4 var(--f-body);
-  color: var(--sand);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-align: start;
-}
-
-.connection-tag {
-  justify-self: end;
-  padding-block: 2px;
-  padding-inline: var(--s-2);
-  font: 600 13px/1.4 var(--f-body);
-  color: var(--canopus);
-  border: 1px solid var(--gold);
-}
-
-.connection-tag[data-status='needs_sign_in'] {
-  border-color: var(--ember);
 }
 
 .connection-actions {
@@ -194,8 +71,7 @@
 }
 
 .connection-danger {
-  color: var(--ember);
-  border-color: var(--ember);
+  color: var(--bad);
 }
 
 .connections-all {
@@ -203,17 +79,6 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--s-2);
-}
-
-.connections .btn:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
-/* Palette row icon: a plug in the row's ink. */
-.palette-icon[data-icon='connections'] {
-  background: currentColor;
-  clip-path: polygon(30% 0, 40% 0, 40% 30%, 60% 30%, 60% 0, 70% 0, 70% 30%, 85% 30%, 85% 60%, 60% 85%, 60% 100%, 40% 100%, 40% 85%, 15% 60%, 15% 30%, 30% 30%);
 }
 
 /* ---------- Find an app (P11-F3) ---------- */
@@ -224,31 +89,6 @@
   gap: var(--s-4);
   padding-block-start: var(--s-4);
   border-block-start: 1px solid var(--line);
-}
-
-.catalogue-head {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
-  max-inline-size: 60ch;
-}
-
-.catalogue-title {
-  margin: 0;
-  font: 700 24px/1.3 var(--f-display);
-  color: var(--canopus);
-}
-
-.catalogue-sync {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-2) var(--s-3);
-}
-
-.catalogue-sync p {
-  margin: 0;
 }
 
 .catalogue-sets {
@@ -273,32 +113,14 @@
   gap: var(--s-2) var(--s-4);
   padding-block: var(--s-3);
   padding-inline: var(--s-4);
-  background: var(--raised);
-  border: 1px solid var(--line);
-}
-
-.catalogue-entry[data-tier='vetted'] {
-  border-inline-start: 2px solid var(--gold);
+  background: var(--raise);
+  border-radius: var(--r-card);
 }
 
 .catalogue-description {
-  font: 400 15px/1.4 var(--f-body);
-  color: var(--canopus);
+  font: 400 var(--t-ui)/20px var(--font);
+  color: var(--ink);
   overflow-wrap: anywhere;
-}
-
-.catalogue-tier {
-  justify-self: end;
-  padding-block: 2px;
-  padding-inline: var(--s-2);
-  font: 600 13px/1.4 var(--f-body);
-  color: var(--sand);
-  border: 1px solid var(--control);
-}
-
-.catalogue-tier[data-tier='vetted'] {
-  color: var(--canopus);
-  border-color: var(--gold);
 }
 
 .catalogue-more {
@@ -310,491 +132,37 @@
 
 /* ---------- Your phone (P11-B2) ---------- */
 
-.phone {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-3);
-  padding-block-start: var(--s-4);
-  border-block-start: 1px solid var(--line);
-}
-
-.phone-steps {
-  margin: 0;
-  padding-inline-start: var(--s-5);
-  max-inline-size: 60ch;
-}
-
-.phone-topic-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-  align-items: center;
-}
-
-.phone-topic-row .connections-input {
-  flex: 1 1 16rem;
-  min-inline-size: 0;
-  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
-}
-
-.phone-check {
-  display: flex;
-  gap: var(--s-2);
-  align-items: center;
-  cursor: pointer;
-}
-
-.phone-check input {
-  inline-size: 20px;
-  block-size: 20px;
-  margin: 0;
-}
-
-.phone .field-hint {
-  margin: 0;
-  max-inline-size: 60ch;
-}
-
-/* P12-L1: which actions need a yes. One small group of three choices per kind of action. */
-.yes-rule {
-  border: 0;
-  margin: 0 0 var(--s-3);
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-1) var(--s-4);
-}
-
-.yes-rule legend {
-  font-weight: 600;
-  margin-block-end: var(--s-1);
-  padding: 0;
-}
-
-.yes-rules-locked {
-  margin: var(--s-2) 0 0;
-  padding-inline-start: 1.2em;
-}
-
-/* P12-F3: quiet hours, two times side by side. */
-.notify-quiet {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-/* P8-F1: the learning review's suggestions, one card each. */
-.learned-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: var(--s-3);
-}
-
-.learned-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-  padding: var(--s-3);
-  border: 1px solid var(--control);
-}
-
-.learned-kind {
-  margin: 0;
-  font: 600 14px/1.4 var(--f-display);
-  color: var(--sand);
-}
-
-/* P8-B1: what a memory suggestion changes, and outside content. */
-.learned-change {
-  margin: 0;
-  font-size: 13px;
-  color: var(--muted);
-}
-
-.learned-outside {
-  margin: 0;
-  font-size: 13px;
-  color: var(--ember);
-}
-
-.learned-checked {
-  margin: 0;
-  font-size: 13px;
-  color: var(--muted);
-}
-
-.learned-checked-mark {
-  color: var(--oasis);
-  font-weight: 700;
-}
-
-.learned-steps pre {
-  margin: var(--s-2) 0 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font: 400 14px/1.6 var(--f-body);
-  color: var(--canopus);
-}
-
-/* P5-B3: the update check's buttons, side by side. */
-.update-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-}
-
-/* P5-B3, automatic updates: the download's progress, a thin gold line filling from the reading
-   side. The fill moves by transform only (motion.css eases it). */
-.update-progress {
-  block-size: 4px;
-  border-radius: 2px;
-  background: var(--raised);
-  overflow: hidden;
-  margin-block: var(--s-2);
-}
-
-.update-progress-fill {
-  display: block;
-  block-size: 100%;
-  inline-size: 100%;
-  background: var(--gold);
-  transform-origin: left center;
-}
-
-/* "Update ready, restart to finish" in the corner stack (UpdateNotice): Suhail beside the words,
-   a gold edge that breathes in motion.css while it waits for the person. */
-.update-notice {
-  position: relative;
-  display: flex;
-  gap: var(--s-3);
-  align-items: flex-start;
-  padding: var(--s-3);
-  border-radius: var(--radius-m);
-  background: var(--surface);
-  border: var(--border-card) solid var(--line);
-}
-
-.update-notice-edge {
-  position: absolute;
-  inset: -1px;
-  border: var(--border-card) solid var(--gold);
-  border-radius: inherit;
-  pointer-events: none;
-}
-
-.update-notice-star {
-  flex: none;
-}
-
-.update-notice-body {
-  display: grid;
-  gap: var(--s-2);
-  min-inline-size: 0;
-}
-
-.update-notice-title {
-  margin: 0;
-  font: 500 14px/1.5 var(--f-body);
-  color: var(--canopus);
-}
-
-.update-notice .suhail-note-aside {
-  margin: 0;
-}
-
-.bot-sessions-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: var(--s-2);
-}
-
-.bot-sessions-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-3);
-}
-
-.bot-sessions-site {
-  overflow-wrap: anywhere;
-}
-
-.bot-sessions-confirm {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-}
-
-/* P12-H4: a pipeline of bots, picked in order. */
-.pipeline-form {
-  display: grid;
-  gap: var(--s-4);
-  max-inline-size: 40rem;
-}
-.pipeline-steps {
-  display: grid;
-  gap: var(--s-2);
-  border: 0;
-  padding: 0;
-  margin: 0;
-}
-.pipeline-step-list {
-  display: grid;
-  gap: var(--s-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.pipeline-step {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: var(--s-2);
-}
-.pipeline-step-label {
-  display: grid;
-  gap: var(--s-1);
-  flex: 1 1 14rem;
-}
-.pipeline-actions {
-  display: flex;
-  gap: var(--s-2);
-}
-.pipeline-note:empty {
-  display: none;
-}
-
-/* P12-O3b: documents a bot delivered, reviewed and edited before keeping. */
-.documents-list,
-.documents-parts,
-.documents-problems {
-  display: grid;
-  gap: var(--s-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.documents-item {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-2);
-}
-.documents-item-words {
-  display: grid;
-  gap: var(--s-1);
-  min-inline-size: 0;
-}
-.documents-item-name {
-  overflow-wrap: anywhere;
-}
-.documents-form {
-  display: grid;
-  gap: var(--s-4);
-  max-inline-size: 40rem;
-}
-.documents-part {
-  display: grid;
-  gap: var(--s-1);
-}
-.documents-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-}
-.documents-note:empty {
-  display: none;
-}
-
-/* P12-J3/J4: a meeting's summary keeps the bot's line breaks. */
-.meetings-summary {
-  max-inline-size: 40rem;
-  margin: 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-/* Your own server (P10-B5): the install command and the key and routine lists. */
-.own-server-command {
-  display: block;
-  margin-block-start: 0.25rem;
-  padding: 0.35rem 0.5rem;
-  border-radius: 6px;
-  background: var(--night);
-  font-size: 0.8rem;
-  overflow-wrap: anywhere;
-  user-select: all;
-}
-
-.own-server-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 0.35rem;
-}
-
 /* P12-F3 tidy-up: Settings in four groups. */
-.group-tabs {
-  display: flex;
-  gap: var(--s-1);
-  overflow-x: auto;
-  border-block-end: 1px solid var(--line);
-  scrollbar-width: thin;
-}
-
 .group-tab {
   flex: none;
-  min-block-size: 40px;
-  padding-block: var(--s-2);
-  padding-inline: var(--s-3);
-  color: var(--sand);
-  font: 600 15px/1.3 var(--f-display);
+  min-block-size: 32px;
+  padding-block: 6px;
+  padding-inline: 11px;
+  color: var(--mute);
+  font: 520 var(--t-ui)/20px var(--font);
   background: transparent;
   border: 0;
-  border-radius: var(--radius-s);
+  border-radius: var(--r-row);
   cursor: pointer;
 }
 
 .group-tab:hover {
-  background: var(--raised);
+  color: var(--ink);
 }
 
 .group-tab[aria-selected='true'] {
-  color: var(--canopus);
-  background: var(--raised);
-  box-shadow: inset 0 calc(-1 * var(--s-1)) 0 0 var(--gold);
+  color: var(--ink);
+  background: var(--hover);
 }
 
 .group-tab:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
+  outline: var(--focus-width) solid var(--ink);
   outline-offset: 2px;
-}
-
-.group-panel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-5);
-}
-
-.group-panel[hidden] {
-  display: none;
-}
-
-/* Setup steps fold away once a channel is set up. */
-.setup-steps > summary {
-  inline-size: max-content;
-  min-block-size: 32px;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-2);
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--sand);
-  cursor: pointer;
-  list-style: none;
-}
-
-.setup-steps > summary::-webkit-details-marker {
-  display: none;
-}
-
-.setup-steps > summary::before {
-  content: '';
-  inline-size: 8px;
-  block-size: 8px;
-  background: var(--sand);
-  clip-path: polygon(0 0, 100% 50%, 0 100%);
-}
-
-.setup-steps[open] > summary::before {
-  clip-path: polygon(0 0, 100% 0, 50% 100%);
-}
-
-.setup-steps > summary:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
-  outline-offset: 2px;
-}
-
-.setup-steps[open] > .phone-steps {
-  margin-block-start: var(--s-2);
-}
-
-/* UX-12 (DESIGN.md §5-6, F13; STYLE.md §6 Toggle): in Settings an on/off setting is a row, its
-   words on the start side and a switch on the end side. The switch is the native checkbox with
-   role="switch", drawn as a track and a thumb; it keeps the native keyboard (Space) and name. */
-.settings-screen :is(.phone-check, .memory-check):has(> input[role='switch']) {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-3);
-  min-block-size: 40px;
-  max-inline-size: 640px;
-  color: var(--canopus);
-}
-
-.settings-screen :is(.phone-check, .memory-check) > input[role='switch'] {
-  order: 2;
-  appearance: none;
-  position: relative;
-  flex: none;
-  inline-size: 36px;
-  block-size: 20px;
-  margin: 0;
-  background: var(--raised);
-  border: var(--border-card) solid var(--control);
-  border-radius: 10px;
-  box-shadow: none;
-  cursor: pointer;
-}
-
-.settings-screen :is(.phone-check, .memory-check) > input[role='switch']::before {
-  content: '';
-  position: absolute;
-  inset-block-start: 2px;
-  inset-inline-start: 2px;
-  inline-size: 14px;
-  block-size: 14px;
-  border-radius: 50%;
-  background: var(--sand);
-}
-
-.settings-screen :is(.phone-check, .memory-check) > input[role='switch']:checked {
-  background: var(--gold);
-  border-color: var(--gold);
-  box-shadow: none;
-}
-
-.settings-screen :is(.phone-check, .memory-check) > input[role='switch']:checked::before {
-  background: var(--on-gold);
-  transform: translateX(16px);
-}
-
-.settings-screen :is(.phone-check, .memory-check) > input[role='switch']:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.settings-screen :is(.phone-check, .memory-check) > input[role='switch']:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
-  outline-offset: 2px;
-}
-
-/* A row's hint sits right under its words, never under the switch. */
-.settings-screen :is(.phone-check, .memory-check):has(> input[role='switch']) + .field-hint {
-  margin-block-start: calc(-1 * var(--s-2));
-  max-inline-size: 560px;
 }
 
 /* UX-12 (F9): adding an app by its server address is the last row, folded. */
 .connections-add-fold {
-  border-block-start: var(--border-card) solid var(--line);
+  border-block-start: 1px solid var(--line);
   padding-block-start: var(--s-3);
 }
 
@@ -803,16 +171,16 @@
   display: flex;
   align-items: center;
   gap: var(--s-2);
-  color: var(--sand);
+  color: var(--ink-2);
   cursor: pointer;
 }
 
 .connections-add-fold > summary:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
+  outline: var(--focus-width) solid var(--ink);
   outline-offset: 2px;
 }
 
 .connections-add-fold[open] > summary {
-  color: var(--canopus);
+  color: var(--ink);
   margin-block-end: var(--s-3);
 }

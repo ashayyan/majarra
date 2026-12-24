@@ -92,7 +92,7 @@ export function SlackClientSection({
           <p className="sand small">{t('slackMcpLoadFailed')}</p>
           <button
             type="button"
-            className="btn btn-ghost"
+            className="btn"
             onClick={() => {
               setLoad({ status: 'loading' });
               void getSlackClient(bridge).then(show);
@@ -183,7 +183,7 @@ export function SlackClientSection({
             aria-describedby={ids.clientHint}
             onChange={(e) => setClientId(e.target.value)}
           />
-          <button type="submit" className="btn btn-ghost" disabled={busy !== null || !typedValid || typed === view.clientId}>
+          <button type="submit" className="btn" disabled={busy !== null || !typedValid || typed === view.clientId}>
             {t('slackMcpSave')}
           </button>
         </div>
@@ -211,7 +211,7 @@ export function SlackClientSection({
         {signedIn && (
           <button
             type="button"
-            className="btn btn-ghost"
+            className="btn"
             data-slack-mcp="revoke"
             disabled={busy !== null}
             onClick={() => void run('revoke', () => revokeSlackClient(bridge), 'slackMcpRevoked', true)}

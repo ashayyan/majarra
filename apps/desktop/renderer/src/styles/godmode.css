@@ -6,8 +6,8 @@
   inset: 0;
   z-index: 200;
   overflow: auto;
-  background: var(--night);
-  color: var(--canopus);
+  background: var(--side);
+  color: var(--ink);
 }
 
 .god-screen-body {
@@ -21,10 +21,9 @@
 
 .god-title {
   margin: 0;
-  font-family: var(--f-display);
-  font-size: 1.75rem;
+  font-size: var(--t-head);
   font-weight: 500;
-  color: var(--ember);
+  color: var(--bad);
 }
 
 .god-title:focus {
@@ -34,7 +33,7 @@
 .god-lead {
   margin: 0;
   max-inline-size: 60ch;
-  color: var(--sand);
+  color: var(--ink-2);
   line-height: 1.6;
 }
 
@@ -46,14 +45,13 @@
 
 .god-section {
   padding: var(--s-4);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-m);
-  background: var(--surface);
+  border-radius: var(--r-card);
+  background: var(--raise);
 }
 
 .god-section h2 {
   margin: 0 0 var(--s-2);
-  font-size: 1rem;
+  font-size: var(--t-ui);
   font-weight: 500;
 }
 
@@ -64,10 +62,6 @@
   flex-direction: column;
   gap: var(--s-2);
   line-height: 1.5;
-}
-
-.god-risks {
-  border-color: var(--ember);
 }
 
 .god-form {
@@ -88,9 +82,9 @@
 
 .god-field legend,
 .god-field > label > span {
-  font-size: 13px;
+  font-size: var(--t-small);
   font-weight: 500;
-  color: var(--sand);
+  color: var(--ink-2);
 }
 
 .god-field legend {
@@ -115,9 +109,9 @@
   block-size: var(--control-h);
   padding-inline: var(--s-2);
   border: 1px solid var(--control);
-  border-radius: var(--radius-s);
-  background: var(--surface);
-  color: var(--canopus);
+  border-radius: var(--r-row);
+  background: var(--bg);
+  color: var(--ink);
 }
 
 .god-phrase input {
@@ -132,13 +126,13 @@
 .god-note {
   flex-basis: 100%;
   margin: 0;
-  font-size: 13px;
-  color: var(--muted);
+  font-size: var(--t-small);
+  color: var(--mute);
 }
 
 .god-failed {
   margin: 0;
-  color: var(--ember);
+  color: var(--bad);
 }
 
 .god-actions {
@@ -147,7 +141,6 @@
   gap: var(--s-3);
 }
 
-/* The bar while God mode is on: across the top, ember, with the time left and Stop. */
 .god-bar {
   position: fixed;
   inset-block-start: 0;
@@ -159,20 +152,90 @@
   justify-content: center;
   gap: var(--s-3);
   padding: var(--s-2) var(--s-4);
-  background: color-mix(in srgb, var(--ember) 22%, var(--night));
-  border-block-end: 2px solid var(--ember);
-  color: var(--canopus);
+  background: color-mix(in oklab, var(--bad) 22%, var(--raise));
+  border-block-end: 1px solid var(--bad);
+  color: var(--ink);
+  border-radius: var(--r-row);
 }
 
 .god-bar-dot {
   inline-size: 0.6rem;
   block-size: 0.6rem;
   border-radius: 50%;
-  background: var(--ember);
+  background: var(--bad);
 }
 
 .god-bar-time,
 .god-bar-spent {
-  font-variant-numeric: tabular-nums;
-  color: var(--sand);
+  color: var(--ink-2);
+}
+
+/* ---------- Kept with this screen ---------- */
+
+/* P11-B10: the PC apps a bot may use, in its editor. */
+.pc-app-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pc-app {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+
+.pc-app-name {
+  font-family: var(--mono);
+}
+
+.pc-add {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.pc-add-row {
+  display: flex;
+  gap: var(--s-2);
+  align-items: center;
+}
+
+.pc-none,
+.pc-not-ready {
+  margin: 0;
+}
+
+/* The bar while a bot controls the PC: fixed, so it never moves the shell's layout. */
+.pc-bar {
+  position: fixed;
+  inset-block-end: var(--s-4);
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-2) var(--s-3);
+  border: 0;
+  border-radius: var(--r-card);
+  background: var(--pop);
+  color: var(--ink);
+  box-shadow: var(--shadow-pop);
+}
+
+.pc-bar-dot {
+  inline-size: 0.6rem;
+  block-size: 0.6rem;
+  border-radius: var(--r-row);
+  background: var(--bad);
+}
+
+/* P12-S2: the recording bar sits above the PC bar so both can show. */
+.recording-bar {
+  inset-block-end: calc(var(--s-4) + 3rem);
 }

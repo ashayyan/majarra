@@ -23,8 +23,8 @@ function tile(): Pixel[] {
     const farTop = H - (far[x] ?? 0);
     const nearTop = H - (near[x] ?? 0);
     for (let y = farTop; y < H; y++) {
-      if (y >= nearTop) out.push({ x, y, fill: 'var(--dune-near)' });
-      else if (y === farTop) out.push({ x, y, fill: 'var(--gold)', o: 0.3 });
+      if (y >= nearTop) out.push({ x, y, fill: 'var(--side)' });
+      else if (y === farTop) out.push({ x, y, fill: 'var(--mute)', o: 0.3 });
       else out.push({ x, y, fill: 'var(--line)', o: (x + y) % 2 === 0 && y === farTop + 1 ? 0.6 : 1 });
     }
     // The near ridge is a silhouette; its crest catches a little light every other pixel.

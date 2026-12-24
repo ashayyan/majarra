@@ -1,35 +1,25 @@
-/* Engine connect screen (P1-F4a). BRAND.md §7: square corners, card fill and shadow from .card. */
+/* Engine connect screen (P1-F4a). */
+
 .engine-connect {
   display: flex;
   flex-direction: column;
   gap: var(--s-3);
   min-inline-size: 0;
   max-inline-size: 100%;
-  color: var(--canopus);
-  border-inline-start: var(--border-card) solid var(--line);
+  color: var(--ink);
 }
 
 /* The state is said in words; the edge colour only repeats it. */
-.engine-connect[data-tone='ok'] {
-  border-inline-start-color: var(--oasis);
-}
-
-.engine-connect[data-tone='warn'] {
-  border-inline-start-color: var(--ember);
-}
-
-.engine-connect[data-tone='todo'] {
-  border-inline-start-color: var(--gold);
-}
 
 .engine-name {
   margin: 0;
-  font: 600 18px/1.4 var(--f-display);
+  font: 620 var(--t-lead)/24px var(--font);
+  font-stretch: var(--wide);
 }
 
 .engine-state {
   margin: 0;
-  font-weight: 600;
+  font-weight: 560;
 }
 
 .engine-steps {
@@ -48,7 +38,7 @@
 }
 
 .engine-version dt {
-  color: var(--sand);
+  color: var(--ink-2);
 }
 
 .engine-version dd {
@@ -69,13 +59,13 @@
   flex: 1 1 100%;
   min-inline-size: 0;
   padding: var(--s-2) var(--s-3);
-  color: var(--canopus);
-  background: var(--night);
-  border: 1px solid var(--line);
-  font: 14px/1.5 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  color: var(--ink);
+  background: var(--raise);
+  font: 400 var(--t-small)/1.5 var(--mono);
   text-align: start;
   overflow-wrap: break-word;
   user-select: all;
+  border-radius: var(--r-row);
 }
 
 .engine-copy-status {
@@ -119,13 +109,11 @@
 }
 
 .engine-link:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
+  outline: var(--focus-width) solid var(--ink);
   outline-offset: 2px;
 }
 
-/* Dec 17 tidy-up: "installed, not signed in" on the main screen is a slim banner: name, the
-   state and Check again on one line; the steps fold under "How to sign in". It stays one or two
-   lines tall, so a waiting approval card below it stays in view at 800px. */
+/* Dec 17 tidy-up: "installed, not signed in" on the main screen is a slim banner: name, the state and Check again on one line; It stays one or two lines tall, so a waiting approval card below it stays in view at 800px. */
 .engine-connect[data-slim] {
   flex-direction: row;
   flex-wrap: wrap;
@@ -133,16 +121,18 @@
   gap: var(--s-1) var(--s-3);
   padding-block: var(--s-2);
   padding-inline: var(--s-3);
+  background: var(--raise);
+  border-radius: var(--r-row);
 }
 
 .engine-connect[data-slim] .engine-name {
-  font: 600 14px/20px var(--f-body);
+  font: 560 var(--t-ui)/20px var(--font);
 }
 
 .engine-connect[data-slim] .engine-state {
   flex: 1 1 12rem;
   font-weight: 400;
-  color: var(--sand);
+  color: var(--ink-2);
 }
 
 .engine-connect[data-slim] .btn {
@@ -155,13 +145,13 @@
 
 .engine-how > summary {
   inline-size: fit-content;
-  color: var(--sky);
-  font-size: 13px;
+  color: var(--mute);
+  font-size: var(--t-small);
   cursor: pointer;
 }
 
 .engine-how > summary:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
+  outline: var(--focus-width) solid var(--ink);
   outline-offset: 2px;
 }
 

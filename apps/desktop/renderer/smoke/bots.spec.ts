@@ -243,8 +243,9 @@ test('360px: the sheet takes the window, no sideways scroll, Tab stays inside it
   await page.goto('/');
   await botsRegion(page, 'Bots').getByRole('button', { name: 'New bot' }).click();
   const dialog = page.getByRole('dialog', { name: 'Name a new planet' });
-  const box = await dialog.boundingBox();
-  expect(box?.width).toBe(360);
+  // The sheet slides in, so its box is measured by layout; then it rests against the edge.
+  expect(await dialog.evaluate((el) => (el as HTMLElement).offsetWidth)).toBe(360);
+  await expect.poll(async () => (await dialog.boundingBox())?.x).toBe(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   for (let i = 0; i < 30; i++) {
     await page.keyboard.press('Tab');

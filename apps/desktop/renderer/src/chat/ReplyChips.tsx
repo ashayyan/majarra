@@ -2,7 +2,7 @@ import { engineName } from '../bots/engineNames';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
 import { formatRunTime } from '../usage/format';
-import { PixelIcon } from '../sprites';
+import { LineIcon } from '../icons/LineIcon';
 import type { FallbackReason, ReplyMeta } from './chatState';
 import { replyChips } from './replyMeta';
 
@@ -45,7 +45,7 @@ export function ReplyChips({ meta }: { meta: ReplyMeta }) {
       <ul className="reply-chips" aria-label={t('chipsLabel')}>
         {chips.map((chip) => (
           <li key={chip.kind} className="reply-chip" data-kind={chip.kind}>
-            <PixelIcon name={chip.kind} className="reply-chip-icon" />
+            <LineIcon name={chip.kind} className="reply-chip-icon" />
             <span className="sr-only">{chip.label} </span>
             <bdi>{chip.text}</bdi>
           </li>

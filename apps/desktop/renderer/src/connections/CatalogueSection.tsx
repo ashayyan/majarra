@@ -182,7 +182,7 @@ export function CatalogueSection({ bridge, connected, pending, onConnect, error,
       <div className="catalogue-sets" role="group" aria-label={t('catSetsLabel')}>
         <button
           type="button"
-          className="btn btn-ghost"
+          className="btn"
           aria-pressed={query.trim().toLowerCase() === t('catSetSmallQuery')}
           onClick={() => setQuery(t('catSetSmallQuery'))}
         >
@@ -194,7 +194,7 @@ export function CatalogueSection({ bridge, connected, pending, onConnect, error,
         <p className="sand small" aria-live="polite">
           {refresh === 'running' ? t('catUpdating') : refresh === 'failed' ? t('catUpdateFailed') : updated}
         </p>
-        <button type="button" className="btn btn-ghost" disabled={refresh === 'running'} aria-disabled={refresh === 'running' || undefined} onClick={() => void runRefresh()}>
+        <button type="button" className="btn" disabled={refresh === 'running'} aria-disabled={refresh === 'running' || undefined} onClick={() => void runRefresh()}>
           {t('catUpdate')}
         </button>
       </div>
@@ -209,7 +209,7 @@ export function CatalogueSection({ bridge, connected, pending, onConnect, error,
       {results.status === 'error' && (
         <SuhailNote
           action={
-            <button type="button" className="btn btn-ghost" onClick={() => void runSearch(query)}>
+            <button type="button" className="btn" onClick={() => void runSearch(query)}>
               {t('connRetry')}
             </button>
           }
@@ -259,7 +259,7 @@ export function CatalogueSection({ bridge, connected, pending, onConnect, error,
                     ) : (
                       <button
                         type="button"
-                        className="btn btn-ghost"
+                        className="btn"
                         disabled={pending !== null}
                         aria-disabled={pending !== null || undefined}
                         aria-label={fillTemplate(t('catConnectName'), { name: entry.title })}
@@ -280,7 +280,7 @@ export function CatalogueSection({ bridge, connected, pending, onConnect, error,
           </ul>
           {results.entries.length < results.total && (
             <div className="catalogue-more">
-              <button type="button" className="btn btn-ghost" disabled={results.more === 'loading'} onClick={() => void showMore()}>
+              <button type="button" className="btn" disabled={results.more === 'loading'} onClick={() => void showMore()}>
                 {results.more === 'loading' ? t('catLoadingMore') : t('catShowMore')}
               </button>
               {results.more === 'failed' && (

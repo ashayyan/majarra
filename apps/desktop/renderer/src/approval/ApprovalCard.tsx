@@ -244,7 +244,7 @@ export function ApprovalCard({
         <button
           ref={denyRef}
           type="button"
-          className="btn btn-ghost"
+          className="btn"
           aria-disabled={locked || undefined}
           onClick={decide(onDeny)}
         >
@@ -262,7 +262,7 @@ export function ApprovalCard({
         {offered && (
           <button
             type="button"
-            className="btn btn-ghost"
+            className="btn"
             aria-disabled={locked || undefined}
             aria-describedby={decision === null ? alwaysId : undefined}
             onClick={decide(onAlwaysAllow)}

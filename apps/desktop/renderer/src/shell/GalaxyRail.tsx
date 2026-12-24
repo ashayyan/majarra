@@ -1,7 +1,8 @@
 import { createContext, useContext, useEffect, useId, useState, type ReactNode } from 'react';
 import { APP_LANG, useT, type MessageKey } from '../i18n';
 import { MAX_BOTS } from '../bridge';
-import { Constellation, Orbit, PixelIcon, Planet, SaduBand, Suhail } from '../sprites';
+import { LineIcon } from '../icons/LineIcon';
+import { Constellation, Orbit, Planet, Suhail } from '../sprites';
 import type { Token } from '../sprites/art';
 import { fillTemplate, roomMembers, type BotState, type BotView, type RoomView } from '../galaxy/model';
 import type { RoutineRunStatus } from '../bridge';
@@ -185,7 +186,7 @@ function RailTop({ nav }: { nav: RailNav }) {
         aria-keyshortcuts={SHORTCUTS.palette.aria}
         onClick={nav.onSearch}
       >
-        <PixelIcon name="search" scale={2} />
+        <LineIcon name="search" />
         {/* UX-14 (axe label-content-name-mismatch): the name is the visible words; the keycaps are
             said once, by aria-keyshortcuts, so they stay out of the name. */}
         <span className="rail-search-label">{t('railSearch')}</span>
@@ -195,7 +196,7 @@ function RailTop({ nav }: { nav: RailNav }) {
       </button>
       {nav.onNewChat && (
         <button type="button" className="rail-new-chat" onClick={nav.onNewChat}>
-          <PixelIcon name="plus" scale={2} />
+          <LineIcon name="plus" />
           {t('chatNew')}
         </button>
       )}
@@ -249,7 +250,7 @@ function FoldHeading({ id, label, folded, onToggle }: { id: string; label: strin
     <h2 id={id} className="rail-heading">
       <button type="button" className="rail-fold" aria-expanded={!folded} onClick={onToggle}>
         {label}
-        <PixelIcon name="chevron" scale={2} className="rail-fold-mark" />
+        <LineIcon name="chevron" className="rail-fold-mark" />
       </button>
     </h2>
   );
@@ -279,7 +280,7 @@ function BotOrbit({ bots, actions }: { bots: readonly BotView[]; actions?: BotAc
               // At the limit the button stays reachable and says why it does nothing.
               <button
                 type="button"
-                className="btn btn-ghost btn-small rail-bot-add"
+                className="btn btn-small rail-bot-add"
                 data-bot-add=""
                 aria-disabled={full || undefined}
                 aria-describedby={full ? fullId : undefined}
@@ -288,7 +289,7 @@ function BotOrbit({ bots, actions }: { bots: readonly BotView[]; actions?: BotAc
                 title={full ? t('botsFull') : t('botNew')}
                 onClick={full ? undefined : actions.onAdd}
               >
-                <PixelIcon name="plus" scale={2} />
+                <LineIcon name="plus" />
                 <span className="rail-bot-add-label">{t('botNew')}</span>
               </button>
             )}
@@ -316,7 +317,6 @@ function BotOrbit({ bots, actions }: { bots: readonly BotView[]; actions?: BotAc
               {t('addFirstBot')}
             </button>
           )}
-          <SaduBand scale={2} rows={1} />
         </div>
       ) : shown.length === 0 ? null : (
         <ul className="orbit-list" aria-labelledby={headingId}>
@@ -375,7 +375,7 @@ function BotOrbit({ bots, actions }: { bots: readonly BotView[]; actions?: BotAc
                       title={fillTemplate(t('botChatWith'), { name: bot.name })}
                       onClick={() => actions.onChat(bot.id)}
                     >
-                      <PixelIcon name="chat" scale={2} />
+                      <LineIcon name="chat" />
                     </button>
                   </>
                 ) : (
@@ -409,7 +409,7 @@ function HiddenBots({ bots }: { bots: readonly BotView[] }) {
     <div className="rail-hidden-bots">
       <button
         type="button"
-        className="btn btn-ghost btn-small rail-hidden-toggle"
+        className="btn btn-small rail-hidden-toggle"
         aria-expanded={open}
         aria-controls={listId}
         onClick={() => setOpen((was) => !was)}
@@ -431,7 +431,7 @@ function HiddenBots({ bots }: { bots: readonly BotView[] }) {
                   </span>
                   <button
                     type="button"
-                    className="btn btn-ghost btn-small rail-hidden-show"
+                    className="btn btn-small rail-hidden-show"
                     aria-label={fillTemplate(t('botShowLabel'), { name: bot.name })}
                     onClick={() => show(bot.id)}
                   >
@@ -466,14 +466,14 @@ function RoomList({
         {actions && (
           <button
             type="button"
-            className="btn btn-ghost btn-small rail-bot-add rail-room-add"
+            className="btn btn-small rail-bot-add rail-room-add"
             data-room-add=""
             aria-haspopup="dialog"
             aria-expanded={actions.open === 'new'}
             title={t('roomNew')}
             onClick={actions.onAdd}
           >
-            <PixelIcon name="plus" scale={2} />
+            <LineIcon name="plus" />
             <span className="rail-bot-add-label">{t('roomNew')}</span>
           </button>
         )}
@@ -528,7 +528,7 @@ function RoomList({
                         title={fillTemplate(t('roomChatIn'), { name: room.name })}
                         onClick={() => actions.onChat(room.id)}
                       >
-                        <PixelIcon name="chat" scale={2} />
+                        <LineIcon name="chat" />
                       </button>
                     )}
                   </>
@@ -576,14 +576,14 @@ function RoutineList({ routines, actions }: { routines: readonly RoutineView[]; 
         <FoldHeading id={headingId} label={t('routinesNav')} folded={folded} onToggle={toggleFold} />
         <button
           type="button"
-          className="btn btn-ghost btn-small rail-bot-add rail-routine-add"
+          className="btn btn-small rail-bot-add rail-routine-add"
           data-routine-add=""
           aria-haspopup="dialog"
           aria-expanded={actions.open === 'new'}
           title={t('routineNew')}
           onClick={actions.onAdd}
         >
-          <PixelIcon name="plus" scale={2} />
+          <LineIcon name="plus" />
           <span className="rail-bot-add-label">{t('routineNew')}</span>
         </button>
       </div>

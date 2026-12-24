@@ -1,56 +1,33 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { expectEasedMotion, expectFocusRing, expectLogicalSides, read, rulesOf, sheet } from './styleSheet';
 
-// Vitest blanks CSS imports, so the brand rules are checked on the stylesheet itself (as memoryStyles).
-const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
-const css = read('src/styles/bots.css').replace(/\/\*[\s\S]*?\*\//g, '');
-const rule = (selector: string) => {
-  const at = css.indexOf(`${selector} {`);
-  return at < 0 ? '' : css.slice(at, css.indexOf('}', at));
-};
+const css = sheet('bots.css');
+const rule = (selector: string) => rulesOf(css, selector);
 
-describe('P2-F2 bot editor styles (BRAND.md §5-§7)', () => {
+describe('P2-F2 bot editor styles', () => {
   it('is loaded by the app', () => {
     expect(read('src/main.tsx')).toContain("import './styles/bots.css'");
   });
 
   it('uses logical sides only', () => {
-    expect(css).not.toMatch(
-      /\b(margin|padding|border)-(left|right)\b|(^|[\s;{])(left|right)\s*:|text-align:\s*(left|right)|float:\s*(left|right)/m,
-    );
+    expectLogicalSides(css);
   });
 
-  it('moves only in steps and holds still under reduced motion', () => {
-    const animations = [...css.matchAll(/animation:\s*([^;]+);/g)].map((m) => m[1] ?? '');
-    expect(animations.length).toBeGreaterThan(0);
-    for (const a of animations) expect(a === 'none' || /steps\(/.test(a), a).toBe(true);
-    expect(css).not.toMatch(/transition:/);
+  it('eases in, and holds still under reduced motion', () => {
+    expect(rule('.bot-hero-planet')).toMatch(/animation:\s*bot-arrive/);
+    expectEasedMotion(css);
     expect(rule(".bot-hero-planet[data-motion='still']")).toMatch(/animation:\s*none/);
     expect(css).toMatch(/prefers-reduced-motion:\s*reduce[^]*\.bot-hero-planet\s*{\s*animation:\s*none/);
   });
 
-  it('gives every control the 4px gold focus ring', () => {
-    for (const sel of [
-      '.orbit-chat:focus-visible',
-      '.planet-choice:focus-visible',
-      '.chip:has(input:focus-visible)',
-      '.bot-input:focus-visible',
-    ]) {
-      const at = css.indexOf(sel);
-      expect(at, sel).toBeGreaterThanOrEqual(0);
-      expect(css.slice(at, css.indexOf('}', at)), sel).toMatch(/outline:\s*var\(--focus-width\) solid var\(--gold\)/);
-    }
+  it('shows the focus on every kind of choice', () => {
+    for (const sel of ['.planet-choice:focus-visible', '.approval-choice:has(input:focus-visible)', '.bot-describe-input:focus-visible']) expectFocusRing(css, sel);
+    expectFocusRing(sheet('ui.css'), '.chip:has(input:focus-visible)');
   });
 
-  it('marks choices in gold and keeps ember for Just do it and delete', () => {
-    expect(rule(".planet-choice[aria-checked='true']")).toMatch(/var\(--gold\)/);
-    expect(rule('.bot-warning')).toMatch(/var\(--ember\)/);
-    expect(rule('.bot-delete')).toMatch(/color:\s*var\(--ember\)/);
-  });
-
-  it('has square pixel corners and no smooth blur', () => {
-    expect(css).not.toMatch(/border-radius:\s*[1-9]/);
-    expect(css).not.toMatch(/blur\(/);
+  it('marks the chosen planet with a fill, and keeps red for Just do it and delete', () => {
+    expect(rule(".planet-choice[aria-checked='true']")).toMatch(/background:\s*var\(--hover\)/);
+    expect(rule('.bot-warning')).toMatch(/var\(--bad\)/);
+    expect(rule('.bot-delete')).toMatch(/color:\s*var\(--bad\)/);
   });
 });

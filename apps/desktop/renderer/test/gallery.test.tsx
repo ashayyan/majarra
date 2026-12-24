@@ -362,8 +362,10 @@ describe('gallery styles', () => {
     expect(css).toMatch(/\.gallery\[data-motion='still'\]/);
   });
 
-  it('shows the chip focus in gold', () => {
-    expect(css).toMatch(/\.gallery-chip:focus-visible\s*\{\s*outline:\s*var\(--focus-width\) solid var\(--gold\)/);
+  it('draws its filter chips with the shared chip, and keeps the focus ring on them', () => {
+    const ui = read('src/styles/ui.css');
+    expect(ui).toMatch(/\.chip,\s*\.gallery-chip\s*\{/);
+    expect(css).not.toMatch(/outline:\s*(?:none|0)/);
   });
 });
 

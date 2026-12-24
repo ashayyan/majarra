@@ -105,7 +105,7 @@ export function VoiceSection({ bridge }: { bridge: MajarraBridge }) {
       <section className="phone voice-settings" aria-label={t('voiceTitle')}>
         <div className="catalogue-sync">
           <p className="sand small">{t('voiceLoadFailed')}</p>
-          <button type="button" className="btn btn-ghost" onClick={() => void fetchVoice()}>
+          <button type="button" className="btn" onClick={() => void fetchVoice()}>
             {t('connRetry')}
           </button>
         </div>
@@ -153,7 +153,7 @@ export function VoiceSection({ bridge }: { bridge: MajarraBridge }) {
             <span className="field-hint">{t('voiceInstalled')}</span>
             <button
               type="button"
-              className="btn btn-ghost"
+              className="btn"
               disabled={busy || downloading}
               onClick={() => void act(() => removeVoiceModel(bridge, model.id), 'voiceSaveFailed')}
             >
@@ -165,7 +165,7 @@ export function VoiceSection({ bridge }: { bridge: MajarraBridge }) {
             <span className="field-hint" role="status">
               {fill(t('voiceDownloading'), { name, percent })}
             </span>
-            <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void act(() => cancelVoiceDownload(bridge), 'voiceSaveFailed')}>
+            <button type="button" className="btn" disabled={busy} onClick={() => void act(() => cancelVoiceDownload(bridge), 'voiceSaveFailed')}>
               {t('voiceStopDownload')}
             </button>
           </div>
@@ -174,7 +174,7 @@ export function VoiceSection({ bridge }: { bridge: MajarraBridge }) {
             <p className="small">{fill(t('voiceDownloadAsk'), { name, size: voiceSize(model.bytes) })}</p>
             <button
               type="button"
-              className="btn btn-ghost"
+              className="btn"
               disabled={busy}
               onClick={() => {
                 setAsking(null);
@@ -183,12 +183,12 @@ export function VoiceSection({ bridge }: { bridge: MajarraBridge }) {
             >
               {t('voiceDownload')}
             </button>
-            <button type="button" className="btn btn-ghost" onClick={() => setAsking(null)}>
+            <button type="button" className="btn" onClick={() => setAsking(null)}>
               {t('voiceCancel')}
             </button>
           </div>
         ) : (
-          <button type="button" className="btn btn-ghost" disabled={busy || download?.state === 'running'} onClick={() => setAsking(model.id)}>
+          <button type="button" className="btn" disabled={busy || download?.state === 'running'} onClick={() => setAsking(model.id)}>
             {t('voiceDownload')}
           </button>
         )}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from './i18n';
-import { Starfield, Suhail } from './sprites';
+import { Suhail } from './sprites';
 import type { BotSummary, JobView, MajarraBridge, RoomSummary, RoutineFired, RoutineSummary, ThreadSummary } from './bridge';
 import { EMPTY_GALAXY, fillTemplate, type BotView, type GalaxyView, type RoomView } from './galaxy/model';
 import { GalaxyRail, type RoutineView } from './shell/GalaxyRail';
@@ -648,10 +648,6 @@ export function App({
 
   return (
     <div className={`shell shell--${layout}`} data-view={view}>
-      <div className="sky" aria-hidden="true">
-        <Starfield scale={4} />
-      </div>
-
       <Topbar
         today={today}
         onStopAll={onStopAll}

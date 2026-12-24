@@ -91,7 +91,7 @@ export function AskBarSection({ bridge }: { bridge: MajarraBridge }) {
       <section className="phone ask-bar-settings" aria-label={t('askBarSettingsTitle')}>
         <div className="catalogue-sync">
           <p className="sand small">{t('askBarSettingsLoadFailed')}</p>
-          <button type="button" className="btn btn-ghost" onClick={() => void fetchView()}>
+          <button type="button" className="btn" onClick={() => void fetchView()}>
             {t('connRetry')}
           </button>
         </div>
@@ -179,7 +179,7 @@ export function AskBarSection({ bridge }: { bridge: MajarraBridge }) {
               if (notice === 'invalid') setNotice(null);
             }}
           />
-          <button type="submit" className="btn btn-ghost" disabled={busy || unchanged}>
+          <button type="submit" className="btn" disabled={busy || unchanged}>
             {t('askBarSave')}
           </button>
         </div>
@@ -201,7 +201,7 @@ export function AskBarSection({ bridge }: { bridge: MajarraBridge }) {
             {offer !== null ? <WithChord template={t('askBarOffer')} chord={offer} /> : t('askBarNoOffer')}
           </p>
           {offer !== null && (
-            <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void save({ enabled: true, accelerator: offer })}>
+            <button type="button" className="btn" disabled={busy} onClick={() => void save({ enabled: true, accelerator: offer })}>
               <WithChord template={t('askBarUseOffer')} chord={offer} />
             </button>
           )}
@@ -248,7 +248,7 @@ export function AskBarSection({ bridge }: { bridge: MajarraBridge }) {
           <p id={ids.appsHint} className="field-hint">
             {view.pointApps.length === 0 ? t('askBarPointNoApps') : t('askBarPointAppsHint')}
           </p>
-          <button type="submit" className="btn btn-ghost" disabled={busy || appsUnchanged}>
+          <button type="submit" className="btn" disabled={busy || appsUnchanged}>
             {t('askBarPointAppsSave')}
           </button>
         </form>

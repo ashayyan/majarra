@@ -1,9 +1,6 @@
-// Brand fonts (BRAND.md §4), all SIL OFL, bundled by Vite into dist/assets. No font is fetched at runtime.
-// Each CSS file declares per-subset @font-face rules with unicode-range, so only the subsets in use load.
-// The variable packages register their families as "Readex Pro Variable" and "Pixelify Sans Variable".
-import '@fontsource/ibm-plex-sans/400.css';
-import '@fontsource/ibm-plex-sans/500.css';
-import '@fontsource/ibm-plex-sans/600.css';
-import '@fontsource-variable/readex-pro/wght.css';
-import '@fontsource-variable/pixelify-sans/wght.css';
-import '@fontsource/jersey-10/400.css';
+// The app's two fonts, both SIL OFL 1.1, bundled by Vite into dist/assets. No font is fetched at runtime.
+// Mona Sans is every word of the interface; its width axis draws the wider titles (--wide in tokens.css).
+// JetBrains Mono is for code only. Each file declares its subsets with unicode-range, so only what is
+// used loads. The families register as "Mona Sans Variable" and "JetBrains Mono Variable".
+import '@fontsource-variable/mona-sans/wdth.css';
+import '@fontsource-variable/jetbrains-mono/wght.css';

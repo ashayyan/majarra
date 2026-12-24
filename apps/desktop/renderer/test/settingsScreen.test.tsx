@@ -128,7 +128,7 @@ describe('P12-F3 settings screen', () => {
   });
 
   it('hides the groups not chosen, though the panel style lays them out as flex', () => {
-    const css = readFileSync(join(process.cwd(), 'src/styles/connections.css'), 'utf8');
+    const css = readFileSync(join(process.cwd(), 'src/styles/ui.css'), 'utf8');
     expect(css).toMatch(/\.group-panel\[hidden\]\s*\{\s*display:\s*none;/);
   });
 

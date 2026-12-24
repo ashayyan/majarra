@@ -106,7 +106,7 @@ export function TelegramSection({ bridge }: { bridge: MajarraBridge }) {
           <p className="sand small">{t('telegramLoadFailed')}</p>
           <button
             type="button"
-            className="btn btn-ghost"
+            className="btn"
             onClick={() => {
               setLoad({ status: 'loading' });
               void getTelegram(bridge).then(show);
@@ -161,7 +161,7 @@ export function TelegramSection({ bridge }: { bridge: MajarraBridge }) {
       <div className="connections-field" aria-describedby={ids.tokenHint}>
         <div className="phone-topic-row">
           <span data-telegram-token>{t(view.token ? 'telegramTokenSaved' : 'telegramTokenMissing')}</span>
-          <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void run(() => pasteTelegramToken(bridge), 'telegramTokenSavedNotice')}>
+          <button type="button" className="btn" disabled={busy} onClick={() => void run(() => pasteTelegramToken(bridge), 'telegramTokenSavedNotice')}>
             {t('telegramPaste')}
           </button>
         </div>
@@ -227,7 +227,7 @@ export function TelegramSection({ bridge }: { bridge: MajarraBridge }) {
           <span data-telegram="paired">{view.paired === 0 ? t('telegramPairedNone') : fillTemplate(t('telegramPairedCount'), { count: String(view.paired) })}</span>
           <button
             type="button"
-            className="btn btn-ghost"
+            className="btn"
             disabled={busy || !view.enabled || !view.token}
             onClick={() => void run(() => pairTelegram(bridge), 'telegramPairShown')}
           >
@@ -247,7 +247,7 @@ export function TelegramSection({ bridge }: { bridge: MajarraBridge }) {
         </p>
         {view.paired > 0 && (
           <div className="catalogue-sync">
-            <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void run(() => unpairTelegram(bridge), 'telegramUnpaired')}>
+            <button type="button" className="btn" disabled={busy} onClick={() => void run(() => unpairTelegram(bridge), 'telegramUnpaired')}>
               {t('telegramUnpair')}
             </button>
           </div>
@@ -256,7 +256,7 @@ export function TelegramSection({ bridge }: { bridge: MajarraBridge }) {
 
       {view.token && (
         <div className="catalogue-sync">
-          <button type="button" className="btn btn-ghost" data-telegram="forget" disabled={busy} onClick={() => void run(() => forgetTelegram(bridge), 'telegramForgot')}>
+          <button type="button" className="btn" data-telegram="forget" disabled={busy} onClick={() => void run(() => forgetTelegram(bridge), 'telegramForgot')}>
             {t('telegramForget')}
           </button>
         </div>

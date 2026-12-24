@@ -80,7 +80,7 @@ type Status = { kind: 'opening' } | { kind: 'open' } | { kind: 'ended'; exitCode
 export function TerminalButton({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   const t = useT();
   return (
-    <button type="button" className="btn btn-ghost" aria-expanded={open} onClick={onToggle}>
+    <button type="button" className="btn" aria-expanded={open} onClick={onToggle}>
       {t('terminalOpen')}
     </button>
   );
@@ -159,11 +159,11 @@ export function TerminalPanel({ bridge, threadId, onClose, screen = xtermScreen 
           {t('terminalHeading')}
         </h3>
         {status.kind === 'ended' && (
-          <button type="button" className="btn btn-ghost btn-small" onClick={() => setRound((n) => n + 1)}>
+          <button type="button" className="btn btn-small" onClick={() => setRound((n) => n + 1)}>
             {t('terminalRestart')}
           </button>
         )}
-        <button type="button" className="btn btn-ghost btn-small" onClick={onClose}>
+        <button type="button" className="btn btn-small" onClick={onClose}>
           {t('terminalClose')}
         </button>
       </div>

@@ -83,7 +83,7 @@ export function SlackSection({ bridge }: { bridge: MajarraBridge }) {
           <p className="sand small">{t('slackLoadFailed')}</p>
           <button
             type="button"
-            className="btn btn-ghost"
+            className="btn"
             onClick={() => {
               setLoad({ status: 'loading' });
               void getSlack(bridge).then(show);
@@ -138,13 +138,13 @@ export function SlackSection({ bridge }: { bridge: MajarraBridge }) {
       <div className="connections-field" aria-describedby={ids.tokenHint}>
         <div className="phone-topic-row">
           <span data-slack-token="app">{t(view.appToken ? 'slackAppTokenSaved' : 'slackAppTokenMissing')}</span>
-          <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void run(() => pasteSlackToken(bridge, 'app'), 'slackTokenSaved')}>
+          <button type="button" className="btn" disabled={busy} onClick={() => void run(() => pasteSlackToken(bridge, 'app'), 'slackTokenSaved')}>
             {t('slackPasteApp')}
           </button>
         </div>
         <div className="phone-topic-row">
           <span data-slack-token="bot">{t(view.botToken ? 'slackBotTokenSaved' : 'slackBotTokenMissing')}</span>
-          <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void run(() => pasteSlackToken(bridge, 'bot'), 'slackTokenSaved')}>
+          <button type="button" className="btn" disabled={busy} onClick={() => void run(() => pasteSlackToken(bridge, 'bot'), 'slackTokenSaved')}>
             {t('slackPasteBot')}
           </button>
         </div>
@@ -177,7 +177,7 @@ export function SlackSection({ bridge }: { bridge: MajarraBridge }) {
             aria-describedby={ids.ownerHint}
             onChange={(e) => setOwner(e.target.value)}
           />
-          <button type="submit" className="btn btn-ghost" disabled={busy || !ownerValid || typedOwner === view.ownerId}>
+          <button type="submit" className="btn" disabled={busy || !ownerValid || typedOwner === view.ownerId}>
             {t('slackSave')}
           </button>
         </div>
@@ -226,7 +226,7 @@ export function SlackSection({ bridge }: { bridge: MajarraBridge }) {
 
       {(view.appToken || view.botToken) && (
         <div className="catalogue-sync">
-          <button type="button" className="btn btn-ghost" data-slack="forget" disabled={busy} onClick={() => void run(() => forgetSlack(bridge), 'slackForgot')}>
+          <button type="button" className="btn" data-slack="forget" disabled={busy} onClick={() => void run(() => forgetSlack(bridge), 'slackForgot')}>
             {t('slackForget')}
           </button>
         </div>

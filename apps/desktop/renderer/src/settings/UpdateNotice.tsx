@@ -75,7 +75,7 @@ export function UpdateNotice({ bridge }: { bridge: MajarraBridge }) {
           <button type="button" className="btn btn-primary btn-small" disabled={busy} onClick={() => void restart()}>
             {t('updatesRestart')}
           </button>
-          <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={() => void later()}>
+          <button type="button" className="btn btn-small" disabled={busy} onClick={() => void later()}>
             {t('updatesLater')}
           </button>
         </span>

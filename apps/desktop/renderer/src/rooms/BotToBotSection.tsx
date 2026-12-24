@@ -57,7 +57,7 @@ export function BotToBotSection({ bridge }: { bridge: MajarraBridge }) {
       <section className="phone bot-to-bot-settings" aria-label={t('botToBotTitle')}>
         <div className="catalogue-sync">
           <p className="sand small">{t('botToBotLoadFailed')}</p>
-          <button type="button" className="btn btn-ghost" onClick={() => void fetchOn()}>
+          <button type="button" className="btn" onClick={() => void fetchOn()}>
             {t('connRetry')}
           </button>
         </div>

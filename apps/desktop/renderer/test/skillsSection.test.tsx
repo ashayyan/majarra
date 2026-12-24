@@ -5,6 +5,8 @@ import { SkillsSection } from '../src/skills/SkillsSection';
 import { readSkill } from '../src/skills/api';
 import { createMockBridge } from '../src/mockBridge';
 import type { BridgeChannel, MajarraBridge } from '../src/bridge';
+import { fillTemplate } from '../src/galaxy/model';
+import en from '../src/i18n/en.json';
 
 function setup(botId: string | null = null) {
   const mock = createMockBridge({});
@@ -32,7 +34,7 @@ describe('P12-S3 skills: written instructions become a skill only when saved', (
     expect(await screen.findByText('Saved the skill weekly-expense-report.')).toBeInTheDocument();
     const list = await screen.findByRole('list', { name: 'Skills' });
     expect(within(list).getByText('weekly-expense-report')).toBeInTheDocument();
-    expect(within(list).getByText('Version 1 · used 0 times')).toBeInTheDocument();
+    expect(within(list).getByText(fillTemplate(en.skillMeta, { version: '1', uses: '0' }))).toBeInTheDocument();
   });
 
   it('says why a save was refused, in words', async () => {

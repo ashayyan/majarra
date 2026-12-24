@@ -285,17 +285,15 @@ describe('ApprovalCard colours', () => {
     const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
     return ((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05);
   };
-  const pair = (selector: string) => {
-    const r = rule(selector);
-    return [/(?:^|[\s;{])color:\s*var\(--([\w-]+)\)/.exec(r)?.[1], /background:\s*var\(--([\w-]+)\)/.exec(r)?.[1]];
-  };
-
   it('risk badge and command text pass 4.5:1', () => {
     const block = tokens.slice(tokens.indexOf(':root {'));
-    for (const selector of ['.approval-risk', '.approval-command']) {
-      const [fg, bg] = pair(selector);
+    // The risk sits on the card's own fill, waiting or settled; the command has a fill of its own.
+    const pairs = [['.approval-risk', '.approval-card'], ['.approval-risk', '.approval-card[data-decision]'], ['.approval-command', '.approval-command']] as const;
+    for (const [selector, surface] of pairs) {
+      const fg = /(?:^|[\s;{])color:\s*var\(--([\w-]+)\)/.exec(rule(selector))?.[1];
+      const bg = /background:\s*var\(--([\w-]+)\)/.exec(rule(surface))?.[1];
       expect(fg && bg, selector).toBeTruthy();
-      expect(contrast(token(block, fg ?? ''), token(block, bg ?? '')), selector).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(token(block, fg ?? ''), token(block, bg ?? '')), `${selector} on ${surface}`).toBeGreaterThanOrEqual(4.5);
     }
   });
 });

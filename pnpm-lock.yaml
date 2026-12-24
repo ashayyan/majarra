@@ -242,16 +242,10 @@ importers:
 
   apps/desktop/renderer:
     dependencies:
-      '@fontsource-variable/pixelify-sans':
+      '@fontsource-variable/jetbrains-mono':
         specifier: 5.3.1
         version: 5.3.1
-      '@fontsource-variable/readex-pro':
-        specifier: 5.3.1
-        version: 5.3.1
-      '@fontsource/ibm-plex-sans':
-        specifier: 5.3.1
-        version: 5.3.1
-      '@fontsource/jersey-10':
+      '@fontsource-variable/mona-sans':
         specifier: 5.3.1
         version: 5.3.1
       '@xterm/addon-fit':
@@ -694,17 +688,11 @@ packages:
       '@noble/hashes':
         optional: true
 
-  '@fontsource-variable/pixelify-sans@5.3.1':
-    resolution: {integrity: sha512-sg5jnOgspD2IsMOf0U/NTCEcBPK9SYywJNqmiZj03mn1UNdsm5m4vZZ8Mhd4RbpQYXFIB4Z/ELSs4Rdk1aju6A==}
+  '@fontsource-variable/jetbrains-mono@5.3.1':
+    resolution: {integrity: sha512-vMT6GZLekHGSS+WxmiIcIiA7rStudDPKVMNezDVonS/8cVB12vyF0bhGAHWWBJuTq4c8VYf36/N+eMLhlPsQBg==}
 
-  '@fontsource-variable/readex-pro@5.3.1':
-    resolution: {integrity: sha512-tYuNncdsbfN/r/LyeiU7Qytq7TmNsEVBI1sjUPvEvYdUgUxrWYt9HDNWZMZuY9uBluQN2pV3g89U2xzhb1lBWw==}
-
-  '@fontsource/ibm-plex-sans@5.3.1':
-    resolution: {integrity: sha512-hoPG0UApEs3Ih291ylTaf0nRsX8XJOC6xixDJrjyycEUtsNaEG7u4d2YSljBtxfeMtyBJYITGZXq2ssa1J4nQA==}
-
-  '@fontsource/jersey-10@5.3.1':
-    resolution: {integrity: sha512-tJhUYIMt3QXXpifrnu30Vd3INe4Pp6ReY8oNITJeNDXlyyN+BXGclkRDnvBHpfaMonF1LDol3uWXaNuYxii2Uw==}
+  '@fontsource-variable/mona-sans@5.3.1':
+    resolution: {integrity: sha512-pPgji4uOmY32JI9zfn8C0mo/l6M0BohPoUkBzE7ZjrkEogAOYzNEBTCBNOnz7Jk2I+qtypDtuYIID+AQ34H87Q==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -3102,13 +3090,9 @@ snapshots:
     optionalDependencies:
       '@noble/hashes': 1.8.2
 
-  '@fontsource-variable/pixelify-sans@5.3.1': {}
+  '@fontsource-variable/jetbrains-mono@5.3.1': {}
 
-  '@fontsource-variable/readex-pro@5.3.1': {}
-
-  '@fontsource/ibm-plex-sans@5.3.1': {}
-
-  '@fontsource/jersey-10@5.3.1': {}
+  '@fontsource-variable/mona-sans@5.3.1': {}
 
   '@humanfs/core@0.19.2':
     dependencies:

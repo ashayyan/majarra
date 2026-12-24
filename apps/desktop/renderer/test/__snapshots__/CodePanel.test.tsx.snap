@@ -15,7 +15,7 @@ exports[`CodePanel (P7-F1) > matches the snapshot 1`] = `
       Git copy
     </h3>
     <button
-      class="btn btn-ghost btn-small"
+      class="btn btn-small"
       type="button"
     >
       Close
@@ -87,14 +87,14 @@ exports[`CodePanel (P7-F1) > matches the snapshot 1`] = `
     >
       <button
         aria-pressed="true"
-        class="btn btn-ghost btn-small"
+        class="btn btn-small"
         type="button"
       >
         Unified
       </button>
       <button
         aria-pressed="false"
-        class="btn btn-ghost btn-small"
+        class="btn btn-small"
         type="button"
       >
         Side by side
@@ -372,7 +372,7 @@ exports[`CodePanel (P7-F1) > matches the snapshot 1`] = `
       />
       <button
         aria-disabled="true"
-        class="btn btn-ghost"
+        class="btn"
         type="submit"
       >
         Commit
@@ -384,7 +384,7 @@ exports[`CodePanel (P7-F1) > matches the snapshot 1`] = `
   >
     <button
       aria-disabled="false"
-      class="btn btn-ghost"
+      class="btn"
       type="button"
     >
       Bring into main
@@ -408,14 +408,14 @@ exports[`CodePanel (P7-F1) > matches the snapshot 1`] = `
     >
       <button
         aria-disabled="false"
-        class="btn btn-ghost"
+        class="btn"
         type="button"
       >
         Push branch to GitHub
       </button>
       <button
         aria-expanded="false"
-        class="btn btn-ghost"
+        class="btn"
         type="button"
       >
         Open a pull request
@@ -427,7 +427,7 @@ exports[`CodePanel (P7-F1) > matches the snapshot 1`] = `
   >
     <button
       aria-disabled="false"
-      class="btn btn-ghost"
+      class="btn"
       type="button"
     >
       Delete copy

@@ -49,7 +49,7 @@ describe('App shell', () => {
     render(<App />);
     const kpi = within(screen.getByRole('banner')).getByRole('group', { name: en.kpiToday });
     expect(within(kpi).getByText('$0.00')).toHaveClass('kpi-cost');
-    expect(kpi.querySelector('.num-pixel')).toBeNull();
+    expect(kpi.querySelector('.figure')).toBeNull();
   });
 
   it('shows the thread list in the galaxy rail, read through the bridge', async () => {

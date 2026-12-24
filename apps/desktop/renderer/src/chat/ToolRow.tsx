@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useT, type MessageKey } from '../i18n';
-import { PixelIcon, useReducedMotion } from '../sprites';
+import { LineIcon } from '../icons/LineIcon';
+import { useReducedMotion } from '../sprites';
 import { toolInputText, toolKind, toolTarget } from './tools';
 import type { ToolDetails } from './toolDetails';
 
@@ -75,7 +76,7 @@ export function ToolRow({ name, input, status, target: storedTarget, storedId, d
 
   const line = (
     <>
-      <PixelIcon name={toolKind(name)} className="tool-icon" />
+      <LineIcon name={toolKind(name)} className="tool-icon" />
       <bdi className="tool-name" dir="ltr" translate="no">
         {name}
       </bdi>
@@ -121,7 +122,7 @@ export function ToolRow({ name, input, status, target: storedTarget, storedId, d
     <div className="tool-row" data-status={status} data-open={open ? 'true' : undefined}>
       <button type="button" className="tool-line tool-toggle" aria-expanded={open} aria-controls={panelId} onClick={toggle}>
         {line}
-        <PixelIcon name="chevron" className="tool-chevron" />
+        <LineIcon name="chevron" className="tool-chevron" />
       </button>
       <div
         id={panelId}

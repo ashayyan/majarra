@@ -155,13 +155,13 @@ export function ChatPicks({
           </p>
           <p className="fact-forget-body">{t('chatModeFullWarningBody')}</p>
           <div className="fact-actions">
-            <button type="button" className="btn btn-ghost btn-small" onClick={stepBack}>
+            <button type="button" className="btn btn-small" onClick={stepBack}>
               {t('chatModeFullCancel')}
             </button>
             <button
               type="button"
               ref={confirmButton}
-              className="btn btn-ember btn-small"
+              className="btn btn-bad-fill btn-small"
               onClick={() => {
                 setConfirmingFull(false);
                 onChange({ ...value, mode: 'full_access' });

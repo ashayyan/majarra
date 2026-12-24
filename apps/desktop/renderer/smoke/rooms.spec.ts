@@ -221,6 +221,8 @@ test('360px: the room editor fits and the page never scrolls sideways', async ({
   await page.goto('/');
   await roomsRegion(page, 'Rooms').getByRole('button', { name: 'New room' }).click();
   const dialog = page.getByRole('dialog', { name: 'Draw a new constellation' });
-  expect((await dialog.boundingBox())?.width).toBe(360);
+  // The sheet slides in, so its box is measured by layout; then it rests against the edge.
+  expect(await dialog.evaluate((el) => (el as HTMLElement).offsetWidth)).toBe(360);
+  await expect.poll(async () => (await dialog.boundingBox())?.x).toBe(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });

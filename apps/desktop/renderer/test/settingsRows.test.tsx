@@ -1,26 +1,23 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import { SettingsScreen } from '../src/settings/SettingsScreen';
 import { createMockBridge } from '../src/mockBridge';
 import en from '../src/i18n/en.json';
 
-// UX-12 (DESIGN.md §5-6, F13; STYLE.md §6 Toggle): on/off settings are rows with switches.
-const css = readFileSync(join(process.cwd(), 'src/styles/connections.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-const SWITCH = ".settings-screen :is(.phone-check, .memory-check) > input[role='switch']";
-const rule = (selector: string) => {
-  const at = css.indexOf(`${selector} {`);
-  return at < 0 ? '' : css.slice(at, css.indexOf('}', at));
-};
+import { rulesOf, sheet } from './styleSheet';
+
+// UX-12: on/off settings are rows with switches. The switch is the shared one in ui.css.
+const ui = sheet('ui.css');
+const SWITCH = "input[role='switch']";
 
 describe('UX-12 settings rows', () => {
-  it('draws the switch at the end of its row, gold when on, with the gold focus ring', () => {
-    expect(rule(SWITCH)).toMatch(/order:\s*2/);
-    expect(rule(SWITCH)).toMatch(/appearance:\s*none/);
-    expect(rule(`${SWITCH}:checked`)).toMatch(/background:\s*var\(--gold\)/);
-    expect(rule(`${SWITCH}:focus-visible`)).toMatch(/outline:\s*var\(--focus-width\) solid var\(--gold\)/);
-    expect(rule(`${SWITCH}:checked::before`)).toMatch(/transform:\s*translateX\(16px\)/);
+  it('draws the switch at the end of its row, filled when on', () => {
+    expect(rulesOf(ui, `.settings-screen :is(.phone-check, .memory-check) > ${SWITCH}`)).toMatch(/order:\s*2/);
+    expect(rulesOf(ui, SWITCH)).toMatch(/appearance:\s*none/);
+    expect(rulesOf(ui, `${SWITCH}:checked`)).toMatch(/background:\s*var\(--ink\)/);
+    expect(rulesOf(ui, `${SWITCH}:checked::before`)).toMatch(/transform:\s*translateX\(14px\)/);
+    // Focus is the app's own ring: the switch never takes it away.
+    expect(rulesOf(ui, SWITCH)).not.toMatch(/outline/);
   });
 
   it('names every on/off setting in the General tab as a switch', async () => {

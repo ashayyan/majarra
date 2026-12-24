@@ -133,7 +133,7 @@ export function BriefCard({ bridge, onPlan, reveal = false, onRevealed }: BriefC
         <h3 id={headingId} className="brief-title">
           {t('briefCardTitle')}
         </h3>
-        <button ref={toggle} type="button" className="btn btn-ghost btn-small" aria-expanded={false} onClick={() => fold(null)}>
+        <button ref={toggle} type="button" className="btn btn-small" aria-expanded={false} onClick={() => fold(null)}>
           {t('briefShow')}
         </button>
       </section>
@@ -146,10 +146,10 @@ export function BriefCard({ bridge, onPlan, reveal = false, onRevealed }: BriefC
         tone="notice"
         action={
           <span className="offer-notice-actions">
-            <button type="button" className="btn btn-ghost btn-small" onClick={() => onPlan(briefDraft(brief, t))}>
+            <button type="button" className="btn btn-small" onClick={() => onPlan(briefDraft(brief, t))}>
               {t('briefPlan')}
             </button>
-            <button ref={toggle} type="button" className="btn btn-ghost btn-small" aria-expanded onClick={() => fold(brief.madeAt)}>
+            <button ref={toggle} type="button" className="btn btn-small" aria-expanded onClick={() => fold(brief.madeAt)}>
               {t('briefFold')}
             </button>
           </span>

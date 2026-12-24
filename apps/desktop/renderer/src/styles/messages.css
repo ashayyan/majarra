@@ -1,5 +1,6 @@
 /* P1-F1a message components. Logical properties only; colours come from tokens.css.
    Nothing here may scroll the page sideways at 360px. */
+
 .msg {
   position: relative;
   display: flex;
@@ -7,18 +8,21 @@
   gap: var(--s-2);
   min-inline-size: 0;
   max-inline-size: 100%;
-  padding: var(--s-3);
+  padding: 0;
   padding-inline-end: var(--s-5);
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--canopus);
+  color: var(--ink);
   overflow-wrap: anywhere;
-  line-height: 1.7;
+  line-height: 25px;
+  font-size: var(--t-read);
 }
 
 .msg--user {
-  background: var(--raised);
-  align-self: flex-start;
+  background: var(--raise);
+  align-self: flex-end;
+  padding: 10px 15px;
+  padding-inline-end: 15px;
+  border-radius: var(--r-composer);
+  border-end-end-radius: var(--r-small);
 }
 
 .msg-paragraph,
@@ -33,27 +37,27 @@
 }
 
 .msg-list {
-  padding-inline-start: var(--s-4);
+  padding-inline-start: 22px;
 }
 
 .msg code {
-  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
-  font-size: 0.9em;
+  font-family: var(--mono);
+  font-size: var(--t-small);
 }
 
 .msg :not(pre) > code {
   padding-inline: var(--s-1);
-  background: var(--raised);
+  background: var(--hover);
 }
 
 .msg a {
-  color: var(--gold);
+  color: var(--ink);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
 .msg a:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
+  outline: var(--focus-width) solid var(--ink);
   outline-offset: 2px;
 }
 
@@ -66,8 +70,8 @@
 
 .msg-code-lang {
   align-self: flex-end;
-  font-size: 12px;
-  color: var(--sand);
+  font-size: var(--t-small);
+  color: var(--ink-2);
 }
 
 .msg-code pre {
@@ -75,32 +79,33 @@
   padding: var(--s-3);
   overflow-x: auto;
   max-inline-size: 100%;
-  background: var(--night);
-  border: 1px solid var(--line);
+  background: var(--raise);
   text-align: start;
   overflow-wrap: normal;
   white-space: pre;
+  border-radius: var(--r-card);
 }
 
 .msg-code pre:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
+  outline: var(--focus-width) solid var(--ink);
   outline-offset: 2px;
 }
 
 /* Out of flow, so showing or hiding it never moves a line. */
 .msg-caret {
   position: absolute;
-  inset-block-end: var(--s-3);
+  inset-block-end: 4px;
   inset-inline-end: var(--s-2);
-  inline-size: 8px;
+  inline-size: 7px;
   block-size: 16px;
-  background: var(--gold);
-  animation: msg-blink 1s steps(2, start) infinite;
+  background: var(--ink);
+  animation: msg-blink 1s var(--ease-in-out) infinite;
+  border-radius: 2px;
 }
 
 @keyframes msg-blink {
   to {
-    visibility: hidden;
+    opacity: 0.35;
   }
 }
 

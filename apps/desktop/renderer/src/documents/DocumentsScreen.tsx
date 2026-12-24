@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { DOCUMENT_TEXT_MAX, DOCUMENT_TITLE_MAX, type DeliveredDocumentView, type MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
-import { PixelIcon } from '../sprites';
+import { LineIcon } from '../icons/LineIcon';
 import {
   discardDocument,
   editProblems,
@@ -149,8 +149,8 @@ export function DocumentsScreen({ bridge, onClose }: { bridge: MajarraBridge; on
         </h2>
         <p className="sand small">{t('docIntro')}</p>
       </div>
-      <button type="button" className="btn btn-ghost connections-back" onClick={onClose} aria-keyshortcuts="Escape">
-        <PixelIcon name="chevron" scale={2} className="connections-back-mark" />
+      <button type="button" className="btn connections-back" onClick={onClose} aria-keyshortcuts="Escape">
+        <LineIcon name="chevron" className="connections-back-mark" />
         {t('connBack')}
       </button>
     </header>
@@ -288,12 +288,12 @@ export function DocumentsScreen({ bridge, onClose }: { bridge: MajarraBridge; on
             <button type="submit" className="btn btn-primary" disabled={busy} aria-describedby={shown.length > 0 ? ids.problems : undefined}>
               {busy ? t('docKeeping') : t('docKeep')}
             </button>
-            <button type="button" className="btn btn-ember" disabled={busy} onClick={() => void discard()}>
+            <button type="button" className="btn btn-bad-fill" disabled={busy} onClick={() => void discard()}>
               {confirmDiscard ? fillTemplate(t('docDiscardConfirm'), { name: doc.name }) : t('docDiscard')}
             </button>
             <button
               type="button"
-              className="btn btn-ghost"
+              className="btn"
               onClick={() => {
                 setOpen(null);
                 setNote(null);
@@ -322,7 +322,7 @@ export function DocumentsScreen({ bridge, onClose }: { bridge: MajarraBridge; on
                   {t(FORMAT_KEY[doc.format])} · {t(doc.kept ? 'docStateKept' : 'docStateNew')}
                 </span>
               </span>
-              <button type="button" className="btn btn-ghost" aria-label={fillTemplate(t('docReviewOne'), { name: doc.name })} onClick={() => void review(doc)}>
+              <button type="button" className="btn" aria-label={fillTemplate(t('docReviewOne'), { name: doc.name })} onClick={() => void review(doc)}>
                 {t('docReview')}
               </button>
             </li>

@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest';
+import { allSheets, expectEasedMotion, expectLogicalSides, read, rulesOf, sheet } from './styleSheet';
+
+// The look's rules, checked on every stylesheet at once: a new one is held to them the day it is added.
+// Colours, type sizes and what sun yellow may mean: tokens.test.ts.
+const sheets = allSheets();
+const app = sheet('app.css');
+// The old pixel sprites step by design and leave with the sprites.
+const PIXELS = 'styles/sprites.css';
+
+describe('every stylesheet', () => {
+  it('uses logical sides only', () => {
+    for (const [file, css] of sheets) expectLogicalSides(css, file);
+  });
+
+  it('moves with the easing curves of tokens.css, never in steps', () => {
+    for (const [file, css] of sheets) if (file !== PIXELS && file !== 'styles/tokens.css') expectEasedMotion(css, file);
+  });
+
+  it('takes its corners from the tokens; a literal is a small detail or a full round', () => {
+    for (const [file, css] of sheets) {
+      if (file === 'styles/tokens.css' || file === 'styles/ui.css') continue;
+      for (const [, radius = ''] of css.matchAll(/radius:\s*([^;]+);/g)) {
+        for (const part of radius.split(/\s+(?![^(]*\))/)) expect(part, `${file}: ${radius}`).toMatch(/^(?:var\(--r-(?:small|row|card|composer)\)|inherit|0|[1-4]px|50%|999px)$/);
+      }
+    }
+  });
+
+  it('has no pixel art, no text in capitals and no decorative gradient', () => {
+    for (const [file, css] of sheets) {
+      expect(css, file).not.toMatch(/text-transform:\s*uppercase|font-variant(?:-caps)?:\s*(?:all-)?small-caps/);
+      if (file === PIXELS) continue;
+      expect(css, file).not.toMatch(/image-rendering:\s*pixelated/);
+      // Planets are drawn with light; a meter may fill with one hard stop. Nothing else is a gradient.
+      if (file === 'planets/planets.css') continue;
+      for (const [, fill = ''] of css.matchAll(/gradient\(([^;]+)\)/g)) expect(fill, file).toMatch(/var\(--share\)/);
+    }
+  });
+
+  it('gives a shadow only to things that float', () => {
+    for (const [file, css] of sheets) {
+      if (file === 'styles/tokens.css' || file === 'planets/planets.css') continue;
+      for (const [, shadow = ''] of css.matchAll(/box-shadow:\s*([^;]+);/g)) {
+        expect(shadow, file).toMatch(/^(?:none|var\(--shadow-pop\)|inset 0 0 0 |0 0 0 )/);
+      }
+    }
+  });
+
+  it('is loaded by the app, tokens first and what moves last', () => {
+    const main = read('src/main.tsx');
+    const loaded = [...main.matchAll(/import '\.\/([^']+\.css)'/g)].map((m) => m[1]);
+    expect(loaded[0]).toBe('styles/tokens.css');
+    expect(loaded.at(-1)).toBe('styles/motion.css');
+    const own = sheets.map(([file]) => file).filter((file) => file.startsWith('styles/'));
+    expect(own.filter((file) => !loaded.includes(file))).toEqual([]);
+    expect(loaded.indexOf('styles/ui.css')).toBe(loaded.indexOf('styles/app.css') + 1);
+  });
+});
+
+describe('focus', () => {
+  it('anything reached by keyboard gets the 2px ring in the text colour', () => {
+    expect(rulesOf(app, ':focus-visible')).toMatch(/outline:\s*var\(--focus-width\) solid var\(--ink\);[^]*outline-offset:\s*2px/);
+  });
+
+  it('a control that hides its own ring shows the focus on what holds it', () => {
+    const HELD: Readonly<Record<string, string>> = {
+      '.chat-box:focus-visible': '.chat-composer:focus-within',
+      '.kpi-open:focus-visible': '.kpi-today:has(.kpi-open:focus-visible)',
+      '.plus-search-input': '.plus-search:focus-within',
+      '.chip input:focus-visible': '.chip:has(input:focus-visible)',
+      '.member-choice input:focus-visible': '.member-choice:has(input:focus-visible)',
+      '.approval-choice input:focus-visible': '.approval-choice:has(input:focus-visible)',
+    };
+    for (const [file, css] of sheets) {
+      for (const [, selectors = '', body = ''] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        if (!/outline:\s*(?:none|0)\b/.test(body)) continue;
+        for (const selector of selectors.split(/,(?![^()]*\))/).map((s) => s.trim())) {
+          // Headings and dialogs take focus from the app, to say where you are; they are not controls.
+          if (/title:focus$|dialog:focus$|tabindex='-1'/.test(selector)) continue;
+          const holder = HELD[selector];
+          expect(holder, `${file} ${selector} has no ring`).toBeDefined();
+          expect(rulesOf(css, holder ?? ''), holder).toMatch(/outline:|box-shadow:\s*(?:inset )?0 0 0 (?:\d|var\(--focus-width\))/);
+        }
+      }
+    }
+  });
+});
+
+describe('reduced motion', () => {
+  it('stops everything, by the system setting and by the one in the app', () => {
+    expect(app).toMatch(/@media \(prefers-reduced-motion:\s*reduce\)\s*{[^]*\*[^]*animation:\s*none !important;\s*transition:\s*none !important/);
+    expect(sheet('motion.css')).toMatch(/:root\[data-motion='still'\] \*[^{]*{\s*animation:\s*none !important;\s*transition:\s*none !important;/);
+  });
+});

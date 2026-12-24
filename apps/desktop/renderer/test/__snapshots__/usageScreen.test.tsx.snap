@@ -38,53 +38,25 @@ exports[`UsageScreen > matches the snapshot 1`] = `
         </button>
         <button
           aria-keyshortcuts="Escape"
-          class="btn btn-ghost usage-back"
+          class="btn usage-back"
           type="button"
         >
           <svg
             aria-hidden="true"
-            class="sprite sprite-icon usage-back-mark"
+            class="line-icon usage-back-mark"
             data-icon="chevron"
+            fill="none"
             focusable="false"
-            height="10"
-            shape-rendering="crispEdges"
-            viewBox="0 0 5 5"
-            width="10"
+            height="18"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="1.6"
+            viewBox="0 0 18 18"
+            width="18"
           >
-            <rect
-              fill="var(--sand)"
-              height="1"
-              width="1"
-              x="0"
-              y="0"
-            />
-            <rect
-              fill="var(--sand)"
-              height="1"
-              width="2"
-              x="0"
-              y="1"
-            />
-            <rect
-              fill="var(--sand)"
-              height="1"
-              width="3"
-              x="0"
-              y="2"
-            />
-            <rect
-              fill="var(--sand)"
-              height="1"
-              width="2"
-              x="0"
-              y="3"
-            />
-            <rect
-              fill="var(--sand)"
-              height="1"
-              width="1"
-              x="0"
-              y="4"
+            <path
+              d="M7 4.5 11.5 9 7 13.5"
             />
           </svg>
           Back to the conversation
@@ -111,7 +83,7 @@ exports[`UsageScreen > matches the snapshot 1`] = `
           Spent today
         </span>
         <data
-          class="num-pixel num-pixel--main"
+          class="figure figure-main"
           value="0.092"
         >
           $0.09
@@ -126,7 +98,7 @@ exports[`UsageScreen > matches the snapshot 1`] = `
           Tokens today
         </span>
         <data
-          class="num-pixel num-pixel--secondary"
+          class="figure"
           value="82778"
         >
           82.8K
@@ -141,7 +113,7 @@ exports[`UsageScreen > matches the snapshot 1`] = `
           Runs today
         </span>
         <data
-          class="num-pixel num-pixel--secondary"
+          class="figure"
           value="3"
         >
           3
@@ -1203,273 +1175,273 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                       width="15"
                     >
                       <rect
-                        fill="var(--art-gold)"
+                        fill="var(--mute)"
                         height="1"
                         width="1"
                         x="7"
                         y="0"
                       />
                       <rect
-                        fill="var(--art-gold)"
+                        fill="var(--mute)"
                         height="1"
                         width="1"
                         x="7"
                         y="1"
                       />
                       <rect
-                        fill="var(--art-gold)"
+                        fill="var(--mute)"
                         height="1"
                         width="3"
                         x="6"
                         y="2"
                       />
                       <rect
-                        fill="var(--art-gold)"
+                        fill="var(--mute)"
                         height="1"
                         width="1"
                         x="6"
                         y="3"
                       />
                       <rect
-                        fill="var(--art-gold-hi)"
+                        fill="var(--ink-2)"
                         height="1"
                         width="1"
                         x="7"
                         y="3"
                       />
                       <rect
-                        fill="var(--art-gold)"
+                        fill="var(--mute)"
                         height="1"
                         width="1"
                         x="8"
                         y="3"
                       />
                       <rect
-                        fill="var(--art-gold)"
+                        fill="var(--mute)"
                         height="1"
                         width="2"
                         x="5"
                         y="4"
                       />
                       <rect
-                        fill="var(--art-gold-hi)"
+                        fill="var(--ink-2)"
                         height="1"
                         width="1"
                         x="7"
                         y="4"
                       />
                       <rect
-                        fill="var(--art-gold)"
+                        fill="var(--mute)"
                         height="1"
                         width="2"
                         x="8"
                         y="4"
                       />
                       <rect
-                        fill="var(--art-gold)"
+                        fill="var(--mute)"
                         height="1"
                         width="2"
                         x="4"
                         y="5"
                       />
                       <rect
-                        fill="var(--art-gold-hi)"
+                        fill="var(--ink-2)"
                         height="1"
                         width="3"
                         x="6"
                         y="5"
                       />
                       <rect
-                        fill="var(--art-gold)"
+                        fill="var(--mute)"
                         height="1"
                         width="2"
                         x="9"
                         y="5"
                       />
                       <rect
-                        fill="var(--art-gold)"
+                        fill="var(--mute)"
                         height="1"
                         width="3"
                         x="2"
                         y="6"
                       />
                       <rect
-                        fill="var(--art-gold-hi)"
+                        fill="var(--ink-2)"
                         height="1"
                         width="2"
                         x="5"
                         y="6"
                       />
                       <rect
-                        fill="var(--art-canopus)"
+                        fill="var(--ink)"
                         height="1"
                         width="1"
                         x="7"
                         y="6"
                       />
                       <rect
-                        fill="var(--art-gold-hi)"
+                        fill="var(--ink-2)"
                         height="1"
                         width="2"
                         x="8"
                         y="6"
                       />
                       <rect
-                        fill="var(--art-gold)"
+                        fill="var(--mute)"
                         height="1"
                         width="3"
                         x="10"
                         y="6"
                       />
                       <rect
-                        fill="var(--art-gold)"
+                        fill="var(--mute)"
                         height="1"
                         width="4"
                         x="0"
                         y="7"
                       />
                       <rect
-                        fill="var(--art-gold-hi)"
+                        fill="var(--ink-2)"
                         height="1"
                         width="2"
                         x="4"
                         y="7"
                       />
                       <rect
-                        fill="var(--art-canopus)"
+                        fill="var(--ink)"
                         height="1"
                         width="3"
                         x="6"
                         y="7"
                       />
                       <rect
-                        fill="var(--art-gold-hi)"
+                        fill="var(--ink-2)"
                         height="1"
                         width="2"
                         x="9"
                         y="7"
                       />
                       <rect
-                        fill="var(--art-gold)"
+                        fill="var(--mute)"
                         height="1"
                         width="4"
                         x="11"
                         y="7"
                       />
                       <rect
-                        fill="var(--art-gold)"
+                        fill="var(--mute)"
                         height="1"
                         width="3"
                         x="2"
                         y="8"
                       />
                       <rect
-                        fill="var(--art-gold-hi)"
+                        fill="var(--ink-2)"
                         height="1"
                         width="2"
                         x="5"
                         y="8"
                       />
                       <rect
-                        fill="var(--art-canopus)"
+                        fill="var(--ink)"
                         height="1"
                         width="1"
                         x="7"
                         y="8"
                       />
                       <rect
-                        fill="var(--art-gold-hi)"
+                        fill="var(--ink-2)"
                         height="1"
                         width="2"
                         x="8"
                         y="8"
                       />
                       <rect
-                        fill="var(--art-gold)"
+                        fill="var(--mute)"
                         height="1"
                         width="3"
                         x="10"
                         y="8"
                       />
                       <rect
-                        fill="var(--art-gold)"
+                        fill="var(--mute)"
                         height="1"
                         width="2"
                         x="4"
                         y="9"
                       />
                       <rect
-                        fill="var(--art-gold-hi)"
+                        fill="var(--ink-2)"
                         height="1"
                         width="3"
                         x="6"
                         y="9"
                       />
                       <rect
-                        fill="var(--art-gold)"
+                        fill="var(--mute)"
                         height="1"
                         width="2"
                         x="9"
                         y="9"
                       />
                       <rect
-                        fill="var(--art-gold)"
+                        fill="var(--mute)"
                         height="1"
                         width="2"
                         x="5"
                         y="10"
                       />
                       <rect
-                        fill="var(--art-gold-hi)"
+                        fill="var(--ink-2)"
                         height="1"
                         width="1"
                         x="7"
                         y="10"
                       />
                       <rect
-                        fill="var(--art-gold)"
+                        fill="var(--mute)"
                         height="1"
                         width="2"
                         x="8"
                         y="10"
                       />
                       <rect
-                        fill="var(--art-gold)"
+                        fill="var(--mute)"
                         height="1"
                         width="1"
                         x="6"
                         y="11"
                       />
                       <rect
-                        fill="var(--art-gold-hi)"
+                        fill="var(--ink-2)"
                         height="1"
                         width="1"
                         x="7"
                         y="11"
                       />
                       <rect
-                        fill="var(--art-gold)"
+                        fill="var(--mute)"
                         height="1"
                         width="1"
                         x="8"
                         y="11"
                       />
                       <rect
-                        fill="var(--art-gold)"
+                        fill="var(--mute)"
                         height="1"
                         width="3"
                         x="6"
                         y="12"
                       />
                       <rect
-                        fill="var(--art-gold)"
+                        fill="var(--mute)"
                         height="1"
                         width="1"
                         x="7"
                         y="13"
                       />
                       <rect
-                        fill="var(--art-gold)"
+                        fill="var(--mute)"
                         height="1"
                         width="1"
                         x="7"
@@ -4053,7 +4025,7 @@ exports[`UsageScreen > matches the snapshot 1`] = `
             class="usage-week-figures"
           >
             <data
-              class="num-pixel num-pixel--secondary"
+              class="figure"
               value="0.72277425"
             >
               ≈$0.72
@@ -4248,7 +4220,7 @@ exports[`UsageScreen > matches the snapshot 1`] = `
           class="plan-value-refresh"
         >
           <button
-            class="btn btn-ghost btn-small"
+            class="btn btn-small"
             type="button"
           >
             Refresh prices
@@ -4463,7 +4435,7 @@ exports[`UsageScreen > matches the snapshot 1`] = `
             </table>
           </div>
           <button
-            class="btn btn-ghost btn-small"
+            class="btn btn-small"
             type="button"
           >
             Add plan price
@@ -4683,7 +4655,7 @@ exports[`UsageScreen > matches the snapshot 1`] = `
             </table>
           </div>
           <button
-            class="btn btn-ghost btn-small"
+            class="btn btn-small"
             type="button"
           >
             Add plan price

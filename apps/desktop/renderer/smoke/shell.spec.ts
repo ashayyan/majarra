@@ -1,8 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-// Pixelify Sans is only the wordmark now (BRAND.md v0.2), which the 360px header hides, so the font never loads there.
-// Jersey 10 left the title bar with the pixel numbers (DESIGN.md F3); the usage screen still loads it.
-const FAMILIES = ['IBM Plex Sans', 'Readex Pro Variable', 'Pixelify Sans Variable'];
+// JetBrains Mono loads with the first code or command on screen, so an empty app has only the interface font.
+const FAMILIES = ['Mona Sans Variable'];
 for (const width of [1280, 360]) {
   test(`shell ${width}px: local fonts, rail on the left, no sideways scroll`, async ({ page }, info) => {
     const external: string[] = [];
@@ -19,7 +18,7 @@ for (const width of [1280, 360]) {
       await document.fonts.ready;
       const faces = [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/["']/g, ''));
       return families.filter((f) => !faces.includes(f));
-    }, width === 360 ? FAMILIES.filter((f) => f !== 'Pixelify Sans Variable') : FAMILIES);
+    }, FAMILIES);
     expect(loaded, 'fonts not loaded').toEqual([]);
 
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -54,7 +53,7 @@ test('Stop all bots is reachable by keyboard right after Commands, the title bar
   expect(await stop.evaluate((el) => getComputedStyle(el).outlineWidth)).toBe('2px');
 });
 
-test('Commands has a visible gold focus ring from the keyboard and opens the palette', async ({ page }) => {
+test('Commands has a visible focus ring from the keyboard and opens the palette', async ({ page }) => {
   // Below 1024 px the title bar keeps Commands; wider, the rail's search takes its place.
   await page.setViewportSize({ width: 900, height: 800 });
   await page.goto('/');

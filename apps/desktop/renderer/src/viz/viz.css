@@ -1,30 +1,30 @@
 /* Interactive visuals in a reply (composer, 2026-12-19): charts, dashboards, tables, HTML frames. */
+
 .viz-chart {
   margin: 0;
   display: flex;
   flex-direction: column;
   gap: var(--s-2);
   padding: var(--s-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-m);
-  background: var(--surface);
+  border-radius: var(--r-card);
+  background: var(--raise);
   min-inline-size: 0;
 }
 
 .viz-title,
 .viz-dash-title {
   margin: 0;
-  font: 600 14px/1.4 var(--f-body);
-  color: var(--canopus);
+  font: 560 var(--t-ui)/20px var(--font);
+  color: var(--ink);
 }
 
 .viz-plot {
   position: relative;
-  border-radius: var(--radius-s);
+  border-radius: var(--r-row);
 }
 
 .viz-plot:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
+  outline: var(--focus-width) solid var(--ink);
   outline-offset: 2px;
 }
 
@@ -46,29 +46,29 @@
 }
 
 .viz-axis {
-  stroke: var(--muted);
+  stroke: var(--mute);
   stroke-width: 1;
 }
 
 .viz-cursor {
-  stroke: var(--muted);
+  stroke: var(--mute);
   stroke-dasharray: 3 3;
 }
 
 .viz-brush {
-  fill: var(--gold);
+  fill: var(--ink);
   fill-opacity: 0.15;
-  stroke: var(--gold);
+  stroke: var(--ink);
 }
 
 .viz-tick,
 .viz-axis-label {
-  fill: var(--muted);
-  font: 400 11px/1 var(--f-num, var(--f-body));
+  fill: var(--mute);
+  font: 500 var(--t-small)/1 var(--font);
 }
 
 .viz-axis-label {
-  font-weight: 600;
+  font-weight: 560;
 }
 
 .viz-tip {
@@ -76,12 +76,13 @@
   inset-block-start: var(--s-2);
   inline-size: 160px;
   padding: var(--s-2);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-s);
-  background: var(--raised);
+  border: 0;
+  border-radius: var(--r-card);
+  background: var(--pop);
   pointer-events: none;
-  font: 400 12px/1.4 var(--f-body);
-  color: var(--canopus);
+  font: 400 var(--t-small)/18px var(--font);
+  color: var(--ink);
+  box-shadow: var(--shadow-pop);
 }
 
 .viz-tip p {
@@ -89,7 +90,7 @@
 }
 
 .viz-tip-title {
-  font-weight: 600;
+  font-weight: 560;
   overflow-wrap: anywhere;
 }
 
@@ -125,15 +126,15 @@
   min-block-size: 28px;
   padding-inline: var(--s-2);
   border: 1px solid var(--line);
-  border-radius: var(--radius-s);
+  border-radius: var(--r-row);
   background: none;
-  color: var(--canopus);
-  font: 400 12px/1.4 var(--f-body);
+  color: var(--ink);
+  font: 400 var(--t-small)/18px var(--font);
   cursor: pointer;
 }
 
 .viz-legend-item[aria-pressed='false'] {
-  color: var(--muted);
+  color: var(--mute);
   text-decoration: line-through;
 }
 
@@ -143,7 +144,7 @@
 
 .viz-legend-item:focus-visible,
 .viz-sort:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
+  outline: var(--focus-width) solid var(--ink);
   outline-offset: 2px;
 }
 
@@ -153,8 +154,8 @@
 
 .viz-data summary {
   cursor: pointer;
-  font: 400 12px/1.4 var(--f-body);
-  color: var(--muted);
+  font: 400 var(--t-small)/18px var(--font);
+  color: var(--mute);
 }
 
 .viz-table-wrap {
@@ -168,13 +169,13 @@
 
 .viz-table {
   border-collapse: collapse;
-  font: 400 13px/1.5 var(--f-body);
-  color: var(--canopus);
+  font: 400 var(--t-small)/18px var(--font);
+  color: var(--ink);
 }
 
 .viz-table-caption {
   text-align: start;
-  font-weight: 600;
+  font-weight: 560;
   padding-block-end: var(--s-1);
 }
 
@@ -199,7 +200,7 @@
 .viz-table thead th {
   position: sticky;
   inset-block-start: 0;
-  background: var(--surface);
+  background: var(--bg);
 }
 
 .viz-sort {
@@ -210,13 +211,13 @@
   border: 0;
   background: none;
   color: inherit;
-  font: 600 13px/1.5 var(--f-body);
+  font: 500 var(--t-small)/18px var(--font);
   cursor: pointer;
 }
 
 .viz-sort-mark {
-  color: var(--muted);
-  font-size: 10px;
+  color: var(--mute);
+  font-size: var(--t-small);
 }
 
 .viz-dash {
@@ -224,8 +225,8 @@
   flex-direction: column;
   gap: var(--s-3);
   padding: var(--s-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-m);
+  border-radius: var(--r-card);
+  background: var(--raise);
 }
 
 .viz-kpis {
@@ -242,33 +243,33 @@
   flex-direction: column;
   gap: 2px;
   padding: var(--s-2) var(--s-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-s);
-  background: var(--surface);
+  border-radius: var(--r-card);
+  background: var(--raise);
 }
 
 .viz-kpi-label {
-  font: 400 12px/1.4 var(--f-body);
-  color: var(--muted);
+  font: 400 var(--t-small)/18px var(--font);
+  color: var(--mute);
 }
 
 .viz-kpi-value {
-  font: 600 20px/1.2 var(--f-num, var(--f-body));
-  color: var(--canopus);
+  font: 620 var(--t-lead)/24px var(--font);
+  font-stretch: var(--wide);
+  color: var(--ink);
 }
 
 .viz-kpi-change {
-  font: 600 12px/1.4 var(--f-body);
-  color: var(--muted);
+  font: 500 var(--t-small)/18px var(--font);
+  color: var(--mute);
   align-self: flex-start;
 }
 
 .viz-kpi-change[data-tone='up'] {
-  color: var(--oasis);
+  color: var(--ink-2);
 }
 
 .viz-kpi-change[data-tone='down'] {
-  color: var(--rose);
+  color: var(--ink-2);
 }
 
 .viz-dash-charts {
@@ -282,8 +283,8 @@
   flex-direction: column;
   gap: var(--s-2);
   padding: var(--s-2) var(--s-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-m);
+  border-radius: var(--r-card);
+  background: var(--raise);
 }
 
 .viz-html-bar {
@@ -301,7 +302,7 @@
   inline-size: 100%;
   block-size: 420px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-s);
+  border-radius: var(--r-row);
   /* A bot's page expects a light page under it, as a browser gives it. */
   background: white;
 }
@@ -311,7 +312,7 @@
   margin: 0;
   max-block-size: 240px;
   overflow: auto;
-  font: 400 12px/1.5 var(--f-mono, monospace);
+  font: 400 var(--t-small)/1.5 var(--mono);
 }
 
 .viz-html p,
@@ -350,6 +351,6 @@
 }
 
 .msg-file-link:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
+  outline: var(--focus-width) solid var(--ink);
   outline-offset: 2px;
 }

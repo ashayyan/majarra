@@ -5,22 +5,14 @@ import { DataTable } from './DataTable';
 import { formatValue, niceTicks, type ChartSpec } from './spec';
 import './viz.css';
 
-/** Series colours: the app's own art palette, in an order that keeps neighbours apart. */
-export const SERIES_COLORS = [
-  'var(--art-sky)',
-  'var(--art-gold)',
-  'var(--art-oasis)',
-  'var(--art-rose)',
-  'var(--art-ember)',
-  'var(--art-sky-hi)',
-  'var(--art-gold-lo)',
-  'var(--art-oasis-hi)',
-  'var(--art-rose-hi)',
-  'var(--art-canopus)',
-  'var(--art-sand)',
-  'var(--art-ember-hi)',
-] as const;
-export const colorOf = (i: number): string => SERIES_COLORS[i % SERIES_COLORS.length] ?? 'var(--art-sky)';
+/**
+ * Series colours: the six chart tokens in their checked order (test/tokens.test.ts), so neighbours stay
+ * apart for everyone. A chart with more series takes the same six again, lighter: the legend, the
+ * tooltip and the table name each one, so no series rests on colour alone.
+ */
+const BASE = ['var(--c-1)', 'var(--c-2)', 'var(--c-3)', 'var(--c-4)', 'var(--c-5)', 'var(--c-6)'] as const;
+export const SERIES_COLORS: readonly string[] = [...BASE, ...BASE.map((c) => `color-mix(in oklab, ${c} 55%, var(--ink))`)];
+export const colorOf = (i: number): string => SERIES_COLORS[i % SERIES_COLORS.length] ?? BASE[0];
 
 const W = 640;
 const M = { top: 16, right: 16, bottom: 40, left: 56 };
@@ -342,7 +334,7 @@ export function Chart({ spec, compact = false }: { spec: ChartSpec; compact?: bo
           </button>
         ))}
         {zoom && (
-          <button type="button" className="btn btn-ghost btn-small" onClick={() => setZoom(null)}>
+          <button type="button" className="btn btn-small" onClick={() => setZoom(null)}>
             {t('vizZoomReset')}
           </button>
         )}

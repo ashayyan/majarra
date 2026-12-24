@@ -1,8 +1,4 @@
-/* P11-F7: the gallery of apps on the Connected apps screen. Tokens only, logical sides only.
-   Motion is the one exception STYLE §5a allows: tiles fade and rise in a short stagger on first
-   open (under 400 ms in all), a hover lift with a logo tint, and a fade when the filter changes.
-   Opacity and transform only; under reduced motion (OS or in-app) nothing moves and nothing hides.
-   The brand colour comes from the tile itself (--brand), never from this file. */
+/* P11-F7: the gallery of apps on the Connected apps screen. Tokens only, logical sides only. Motion is the one exception STYLE §5a allows: tiles fade and rise in a short stagger on first open (under 400 ms in all), a hover lift with a logo tint, and a fade when the filter changes. Opacity and transform only; under reduced motion (OS or in-app) nothing moves and nothing hides. */
 
 .gallery {
   display: flex;
@@ -13,35 +9,7 @@
 .gallery-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s-2);
-}
-
-.gallery-chip {
-  min-block-size: var(--control-h);
-  padding-block: 0;
-  padding-inline: var(--s-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-s);
-  background: transparent;
-  color: var(--sand);
-  font: 400 13px/1 var(--f-body);
-  cursor: pointer;
-}
-
-.gallery-chip:hover {
-  background: var(--raised);
-}
-
-.gallery-chip[aria-pressed='true'] {
-  border-color: var(--control);
-  background: var(--raised);
-  color: var(--canopus);
-  font-weight: 500;
-}
-
-.gallery-chip:focus-visible {
-  outline: var(--focus-width) solid var(--gold);
-  outline-offset: 2px;
+  gap: var(--s-1);
 }
 
 .gallery-groups {
@@ -58,8 +26,8 @@
 
 .gallery-group-title {
   margin: 0;
-  font: 600 15px/22px var(--f-display);
-  color: var(--canopus);
+  font: 560 var(--t-ui)/20px var(--font);
+  color: var(--ink);
 }
 
 .gallery-grid {
@@ -77,15 +45,13 @@
   gap: var(--s-2);
   min-block-size: 132px;
   padding: var(--s-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-m);
-  background: var(--surface);
+  border-radius: var(--r-card);
+  background: var(--raise);
 }
 
-/* Not available yet: a dashed edge as well as the words, so the state is never colour alone. */
 .gallery-tile[data-state='unavailable'] {
-  border-style: dashed;
   background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 
 .gallery-logo {
@@ -95,9 +61,9 @@
   flex: none;
   inline-size: 32px;
   block-size: 32px;
-  border-radius: var(--radius-s);
-  background: var(--raised);
-  color: var(--sand);
+  border-radius: var(--r-row);
+  background: var(--hover);
+  color: var(--ink-2);
 }
 
 .gallery-logo svg {
@@ -110,13 +76,13 @@
   position: absolute;
   inset: 0;
   margin: auto;
-  color: color-mix(in oklab, var(--brand) 80%, var(--canopus));
+  color: color-mix(in oklab, var(--brand) 80%, var(--ink));
   opacity: 0;
 }
 
 .gallery-letter {
-  font: 600 13px/1 var(--f-display);
-  color: var(--sand);
+  font: 500 var(--t-small)/1 var(--font);
+  color: var(--ink-2);
 }
 
 .gallery-words {
@@ -131,21 +97,21 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s-2);
-  font: 500 14px/20px var(--f-body);
-  color: var(--canopus);
+  font: 500 var(--t-ui)/20px var(--font);
+  color: var(--ink);
 }
 
 .gallery-checked {
   padding-inline: var(--s-1);
-  border-radius: var(--radius-s);
-  background: var(--raised);
-  color: var(--sand);
-  font: 400 12px/16px var(--f-body);
+  border-radius: var(--r-row);
+  background: var(--hover);
+  color: var(--ink-2);
+  font: 400 var(--t-small)/18px var(--font);
 }
 
 .gallery-purpose {
-  font: 400 13px/18px var(--f-body);
-  color: var(--sand);
+  font: 400 var(--t-small)/18px var(--font);
+  color: var(--ink-2);
 }
 
 .gallery-action {
@@ -155,8 +121,8 @@
 }
 
 .gallery-unavailable {
-  font: 400 12px/16px var(--f-body);
-  color: var(--muted);
+  font: 400 var(--t-small)/18px var(--font);
+  color: var(--mute);
 }
 
 .gallery-error {
@@ -165,11 +131,11 @@
 
 /* Motion (STYLE §5a). */
 .gallery[data-motion='move'] .gallery-tile {
-  transition: transform 120ms cubic-bezier(0.2, 0, 0, 1);
+  transition: transform 120ms var(--ease-out);
 }
 
 .gallery[data-motion='move'] .gallery-logo-tint {
-  transition: opacity 120ms cubic-bezier(0.2, 0, 0, 1);
+  transition: opacity 120ms var(--ease-out);
 }
 
 .gallery[data-motion='move'] .gallery-tile:hover,
@@ -183,7 +149,7 @@
 }
 
 .gallery[data-motion='move'] .gallery-groups[data-intro='true'] .gallery-tile {
-  animation: gallery-rise 220ms cubic-bezier(0.2, 0, 0, 1) both;
+  animation: gallery-rise 220ms var(--ease-out) both;
   animation-delay: calc(var(--i, 0) * 12ms);
 }
 

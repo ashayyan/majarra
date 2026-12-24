@@ -68,7 +68,7 @@ export function LearnedSection({ bridge, onOpenSkills }: { bridge: MajarraBridge
       <section className="phone learned-settings" aria-label={t('learnTitle')}>
         <div className="catalogue-sync">
           <p className="sand small">{t('learnLoadFailed')}</p>
-          <button type="button" className="btn btn-ghost" onClick={() => void retry()}>
+          <button type="button" className="btn" onClick={() => void retry()}>
             {t('connRetry')}
           </button>
         </div>
@@ -155,7 +155,7 @@ export function LearnedSection({ bridge, onOpenSkills }: { bridge: MajarraBridge
       {skillsElsewhere > 0 && onOpenSkills && (
         <p className="field-hint learned-skills-elsewhere">
           {fillTemplate(t('learnSkillsElsewhere'), { count: String(skillsElsewhere) })}{' '}
-          <button type="button" className="btn btn-ghost btn-small" onClick={onOpenSkills}>
+          <button type="button" className="btn btn-small" onClick={onOpenSkills}>
             {t('skillsOpenPopup')}
           </button>
         </p>
@@ -261,15 +261,15 @@ function LearnedCard({
             </details>
           )}
           <div className="fact-actions">
-            <button type="button" className="btn btn-ghost btn-small" disabled={busy} aria-describedby={textId} onClick={() => onKeep()}>
+            <button type="button" className="btn btn-small" disabled={busy} aria-describedby={textId} onClick={() => onKeep()}>
               {t('learnKeep')}
             </button>
             {proposal.action !== 'archive' && (
-              <button ref={editButton} type="button" className="btn btn-ghost btn-small" disabled={busy} aria-describedby={textId} onClick={onEdit}>
+              <button ref={editButton} type="button" className="btn btn-small" disabled={busy} aria-describedby={textId} onClick={onEdit}>
                 {t('learnEdit')}
               </button>
             )}
-            <button type="button" className="btn btn-ghost btn-small" disabled={busy} aria-describedby={textId} onClick={onDiscard}>
+            <button type="button" className="btn btn-small" disabled={busy} aria-describedby={textId} onClick={onDiscard}>
               {t('learnDiscard')}
             </button>
           </div>
@@ -346,10 +346,10 @@ function LearnedEditor({
         {t(blank ? 'learnTextProblem' : 'learnEditHint')}
       </p>
       <div className="fact-actions">
-        <button type="submit" className="btn btn-ghost btn-small" disabled={busy}>
+        <button type="submit" className="btn btn-small" disabled={busy}>
           {t('learnKeepEdited')}
         </button>
-        <button type="button" className="btn btn-ghost btn-small" onClick={onCancel}>
+        <button type="button" className="btn btn-small" onClick={onCancel}>
           {t('learnCancel')}
         </button>
       </div>

@@ -21,7 +21,7 @@ function link(a: Spot, b: Spot): Pixel[] {
   for (let i = 2; i < steps - 1; i += 2) {
     const x = Math.round(x0 + ((x1 - x0) * i) / steps);
     const y = Math.round(y0 + ((y1 - y0) * i) / steps);
-    out.push({ x, y, fill: 'var(--muted)', o: 0.55 });
+    out.push({ x, y, fill: 'var(--mute)', o: 0.55 });
   }
   return out;
 }

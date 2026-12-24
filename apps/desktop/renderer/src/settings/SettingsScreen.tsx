@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import type { MajarraBridge } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
-import { PixelIcon } from '../sprites';
+import { LineIcon } from '../icons/LineIcon';
 import { GroupTabs } from '../states/GroupTabs';
 import { useCalendarSetting } from '../usage/calendar';
 import { setMotionStill, useMotionStill } from '../motion/motionSetting';
@@ -156,8 +156,8 @@ export function SettingsScreen({
           </h2>
           <p className="sand small">{t('settingsIntro')}</p>
         </div>
-        <button type="button" className="btn btn-ghost connections-back" onClick={onClose} aria-keyshortcuts="Escape">
-          <PixelIcon name="chevron" scale={2} className="connections-back-mark" />
+        <button type="button" className="btn connections-back" onClick={onClose} aria-keyshortcuts="Escape">
+          <LineIcon name="chevron" className="connections-back-mark" />
           {t('connBack')}
         </button>
       </header>

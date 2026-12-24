@@ -225,7 +225,7 @@ export function SkillsSection({
           {onOpenSkills ? (
             <p className="skills-elsewhere muted small">
               {t('skillsLiveInPopup')}{' '}
-              <button type="button" className="btn btn-ghost btn-small" onClick={onOpenSkills}>
+              <button type="button" className="btn btn-small" onClick={onOpenSkills}>
                 {t('skillsOpenPopup')}
               </button>
             </p>
@@ -235,7 +235,7 @@ export function SkillsSection({
             {list.state === 'error' && (
               <p className="muted small">
                 {t('skillsListError')}{' '}
-                <button type="button" className="btn btn-ghost btn-small" onClick={() => setReload((n) => n + 1)}>
+                <button type="button" className="btn btn-small" onClick={() => setReload((n) => n + 1)}>
                   {t('retry')}
                 </button>
               </p>
@@ -256,17 +256,17 @@ export function SkillsSection({
                       {skill.idle !== 'active' && <span className="muted small">{t(skill.idle === 'due' ? 'skillIdleDue' : 'skillIdleStale')}</span>}
                     </div>
                     <div className="skills-actions">
-                      <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={() => void edit(skill)}>
+                      <button type="button" className="btn btn-small" disabled={busy} onClick={() => void edit(skill)}>
                         {t('skillEdit')}
                       </button>
                       {skill.version > 1 && bridge.channels.includes('skills.undo') && (
-                        <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={() => void undo(skill)}>
+                        <button type="button" className="btn btn-small" disabled={busy} onClick={() => void undo(skill)}>
                           {t('skillUndo')}
                         </button>
                       )}
                       <button
                         type="button"
-                        className="btn btn-ghost btn-small"
+                        className="btn btn-small"
                         disabled={busy}
                         onClick={() => {
                           setProblem(null);
@@ -284,7 +284,7 @@ export function SkillsSection({
           )}
           <button
             type="button"
-            className="btn btn-ghost btn-small"
+            className="btn btn-small"
             disabled={busy}
             onClick={() => {
               setProblem(null);
@@ -294,7 +294,7 @@ export function SkillsSection({
             {t('skillNew')}
           </button>
           {onRecord && onTry && bridge.channels.includes('recording.start') && (
-            <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={() => void record()}>
+            <button type="button" className="btn btn-small" disabled={busy} onClick={() => void record()}>
               {t('skillRecord')}
             </button>
           )}
@@ -325,7 +325,7 @@ export function SkillsSection({
                     <div className="skills-actions">
                       <button
                         type="button"
-                        className="btn btn-ghost btn-small"
+                        className="btn btn-small"
                         disabled={busy}
                         aria-label={fillTemplate(t('skillRestoreLabel'), { name: skill.name })}
                         onClick={() => void restore(skill)}
@@ -362,7 +362,7 @@ export function SkillsSection({
             <button type="submit" className="btn btn-primary btn-small" disabled={busy || view.instructions.trim() === ''}>
               {t('skillDraft')}
             </button>
-            <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={back}>
+            <button type="button" className="btn btn-small" disabled={busy} onClick={back}>
               {t('memoryCancel')}
             </button>
           </div>
@@ -416,7 +416,7 @@ export function SkillsSection({
             {view.recorded && recordedHere !== null && recordedHere.tried && onRoutine && (
               <button
                 type="button"
-                className="btn btn-ghost btn-small"
+                className="btn btn-small"
                 disabled={busy}
                 onClick={() => {
                   setRecordedDraft({ ...recordedHere, name: view.name, description: view.description, body: view.body });
@@ -427,11 +427,11 @@ export function SkillsSection({
               </button>
             )}
             {view.recorded && recordedHere !== null && onTry && (
-              <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={() => tryIt(view)}>
+              <button type="button" className="btn btn-small" disabled={busy} onClick={() => tryIt(view)}>
                 {t('skillTry')}
               </button>
             )}
-            <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={back}>
+            <button type="button" className="btn btn-small" disabled={busy} onClick={back}>
               {t('memoryCancel')}
             </button>
           </div>
@@ -442,10 +442,10 @@ export function SkillsSection({
         <div className="skills-confirm" role="group" aria-label={t('skillRemove')}>
           <p>{fillTemplate(t('skillRemoveQuestion'), { name: view.name })}</p>
           <div className="skills-actions">
-            <button type="button" className="btn btn-ember btn-small" disabled={busy} onClick={() => void remove(view.name)}>
+            <button type="button" className="btn btn-bad-fill btn-small" disabled={busy} onClick={() => void remove(view.name)}>
               {t('skillRemove')}
             </button>
-            <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={back}>
+            <button type="button" className="btn btn-small" disabled={busy} onClick={back}>
               {t('skillKeep')}
             </button>
           </div>
