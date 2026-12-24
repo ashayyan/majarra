@@ -56,7 +56,8 @@ describe('work panel in a chat', () => {
     expect(isOpen()).toBe(false);
     await user.click(screen.getByRole('button', { name: en.workPanel }));
     expect(isOpen()).toBe(true);
-    expect(within(panel()).getAllByRole('tab').map((tab) => tab.textContent)).toEqual([en.workTabPlan]);
+    // The sample chat filled the sample board, so that is beside it too.
+    await waitFor(() => expect(within(panel()).getAllByRole('tab').map((tab) => tab.textContent)).toEqual([en.workTabPlan, en.workTabBoard]));
     expect(within(panel()).getByRole('button', { name: en.runPanelLogbook })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: new RegExp(`^${en.chatNew}(?! with| in)`) }));
     expect(screen.queryByRole('button', { name: en.workPanel })).toBeNull();
