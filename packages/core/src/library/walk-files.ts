@@ -1,5 +1,6 @@
 import { lstat, readdir } from 'node:fs/promises';
 import path from 'node:path';
+import { OTHER_CHATS } from '../workspace-tools/path-guard.js';
 
 export interface FoundFile {
   readonly path: string;
@@ -16,9 +17,6 @@ export interface WalkOptions {
   readonly signal?: AbortSignal;
 }
 
-/** Folders in the bots' workspace that hold other chats' copies and notes. */
-const OTHERS = new Set(['worktrees', 'handovers']);
-
 /**
  * The files in a folder and below it. Links are not followed, and hidden entries, `node_modules`
  * and the folders where the bots' workspace keeps other chats' files are left out.
@@ -34,7 +32,7 @@ export async function walkFiles(root: string, { max, named, signal }: WalkOption
       if (entry.name.startsWith('.') || entry.name === 'node_modules') continue;
       const rel = folder === '' ? entry.name : `${folder}/${entry.name}`;
       if (entry.isDirectory()) {
-        if (folder !== '' || !OTHERS.has(entry.name)) folders.push(rel);
+        if (folder !== '' || !OTHER_CHATS.has(entry.name)) folders.push(rel);
         continue;
       }
       if (!entry.isFile() || (named && !named.test(entry.name))) continue;

@@ -31,7 +31,12 @@ export interface PathGuard {
 export interface PathGuardDeps {
   readonly platform?: NodeJS.Platform;
   readonly realpath?: (p: string) => Promise<string>;
+  /** Names at the top of the folder that count as outside it, in lower case. */
+  readonly without?: ReadonlySet<string>;
 }
+
+/** Folders in the bots' workspace that hold other chats' copies and notes. */
+export const OTHER_CHATS: ReadonlySet<string> = new Set(['worktrees', 'handovers']);
 
 /** Links that lead to links to nothing, followed by hand before giving up. */
 const LINKS_MAX = 40;
@@ -54,6 +59,9 @@ function windowsNameProblem(asked: string): PathProblem | null {
 }
 
 const codeOf = (error: unknown): unknown => (error as NodeJS.ErrnoException | null)?.code;
+
+/** The bots' workspace as one chat may use it. */
+export const createWorkspaceGuard = (root: string): PathGuard => createPathGuard(root, { without: OTHER_CHATS });
 
 export function createPathGuard(root: string, deps: PathGuardDeps = {}): PathGuard {
   const win = (deps.platform ?? process.platform) === 'win32';
@@ -101,7 +109,7 @@ export function createPathGuard(root: string, deps: PathGuardDeps = {}): PathGua
     const [home, found] = await Promise.all([follow(declared), follow(full)]);
     if (home === null || found === null) return 'unreadable';
     const rel = under(home.real, found.real);
-    if (rel === null) {
+    if (rel === null || deps.without?.has((rel.split(p.sep)[0] ?? '').toLowerCase())) {
       if (win && UNC.test(found.real)) return 'network_path';
       return { path: { real: found.real, shown: found.real, inside: false, exists: found.exists }, resolved: found.real };
     }

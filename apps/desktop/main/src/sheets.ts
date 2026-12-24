@@ -9,6 +9,7 @@ import {
   type BookNow,
   type BookStep,
   createPathGuard,
+  createWorkspaceGuard,
   type DeskFile,
   type DeskList,
   type DeskProblem,
@@ -315,7 +316,7 @@ export class SheetService {
 
   async botWrite(threadId: string, { path: asked, sheets, replace }: { readonly path: string; readonly sheets: readonly DeskSheet[]; readonly replace: boolean }): Promise<({ readonly ok: true } & DeskFile) | DeskProblem> {
     const folder = this.#folder(threadId);
-    const guard = createPathGuard(folder);
+    const guard = this.#guard(folder);
     const placed = await guard.place(asked);
     if (!placed.ok) return refuse('bad_op', 'That is not a path a file can have.');
     const { path: to } = placed;
@@ -372,9 +373,14 @@ export class SheetService {
     return folder;
   }
 
+  /** What a chat may use in its folder: in the shared one, not the copies and notes of the others. */
+  #guard(folder: string): PathGuard {
+    return folder === this.#deps.workDir ? createWorkspaceGuard(folder) : createPathGuard(folder);
+  }
+
   /** Runs work on the book a bot named. `own`: its file is in the chat's folder. */
   async #withTarget<T extends object>(threadId: string, target: SheetTarget, work: (book: Book, own: boolean) => Promise<T | DeskProblem>): Promise<T | DeskProblem> {
-    const guard = createPathGuard(this.#folder(threadId));
+    const guard = this.#guard(this.#folder(threadId));
     const inside = async (place: SheetPlace | null): Promise<boolean> => {
       const placed = place && (await guard.place(place.path));
       return placed?.ok === true && placed.path.inside;
@@ -406,7 +412,7 @@ export class SheetService {
   }
 
   async #csv(folder: string, asked: string): Promise<{ name: string; bytes: Uint8Array } | DeskProblem> {
-    const placed = await createPathGuard(folder).place(asked);
+    const placed = await this.#guard(folder).place(asked);
     if (!placed.ok || !placed.path.inside) return refuse('outside', `${asked} is outside the folder of this chat.`);
     const kind = sheetKindOf(placed.path.real);
     if (kind !== 'csv' && kind !== 'tsv') return refuse('not_supported', `${asked} is not a .csv or .tsv file.`);

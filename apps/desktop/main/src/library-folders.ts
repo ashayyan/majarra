@@ -1,6 +1,6 @@
 import { lstat, readdir, realpath, rename } from 'node:fs/promises';
 import path from 'node:path';
-import { createPathGuard, type FolderStore } from '@majarra/core';
+import { createPathGuard, OTHER_CHATS, type FolderStore } from '@majarra/core';
 import type { FOLDER_PROBLEMS, IpcRequest, LibraryResponses } from '@majarra/shared';
 import { fileViewFormatOf } from './composer.js';
 
@@ -38,8 +38,6 @@ const ENTRIES_MAX = 1_000;
 const ADDED_MAX = 98;
 const WORDS = { add: 'Add a folder to look through', button: 'Add folder' };
 const CHAT = /^chat:(.+)$/;
-/** Folders in the workspace that hold other chats' copies and notes. */
-const OTHERS = new Set(['worktrees', 'handovers']);
 const BAD_NAME = /[<>:"/\\|?*\p{Cc}]|^\.|[. ]$|^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/iu;
 
 const no = (problem: FolderProblem) => ({ ok: false as const, problem });
@@ -89,7 +87,7 @@ export class LibraryFolders {
     if (found === null) return no('unreadable');
     const top = (await this.#isWork(placed.home)) && placed.home === placed.real;
     const shown = found
-      .filter((e) => (e.isDirectory() || e.isFile()) && !e.name.startsWith('.') && !(top && OTHERS.has(e.name)))
+      .filter((e) => (e.isDirectory() || e.isFile()) && !e.name.startsWith('.') && !(top && OTHER_CHATS.has(e.name)))
       .toSorted((a, b) => Number(b.isDirectory()) - Number(a.isDirectory()) || a.name.localeCompare(b.name, 'en', { numeric: true }));
     const entries = await Promise.all(
       shown.slice(0, ENTRIES_MAX).map(async (e) => {
@@ -127,7 +125,7 @@ export class LibraryFolders {
     if (!exists) return 'gone';
     if (!samePath(path.resolve(home, asked), real)) return 'outside';
     const parts = path.relative(home, real).split(path.sep);
-    return parts.some((part) => part.startsWith('.')) || (OTHERS.has(parts[0] ?? '') && (await this.#isWork(home))) ? 'gone' : { home, real };
+    return parts.some((part) => part.startsWith('.')) || (OTHER_CHATS.has(parts[0] ?? '') && (await this.#isWork(home))) ? 'gone' : { home, real };
   }
 
   /** The chat whose folder a root is, or null. */

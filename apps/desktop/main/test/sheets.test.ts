@@ -302,6 +302,26 @@ describe('a bot on a file in the folder of its chat', () => {
     expect(await tool('write', { path: 'b.xlsx', sheets: [{ name: 'One', csv: '../documents/x.csv' }] })).toMatchObject({ isError: true });
   });
 
+  it("leaves another chat's copy in the shared folder alone", async () => {
+    const theirs = path.join(at.work, 'worktrees', 'other');
+    await disk.mkdir(theirs, { recursive: true });
+    await disk.writeFile(path.join(theirs, 'x.xlsx'), workbook(START));
+    await disk.writeFile(path.join(theirs, 'x.csv'), 'a,b');
+    const sheet = { name: 'One', rows: [[1]] };
+    for (const [name, args] of [
+      ['read', { path: 'worktrees/other/x.xlsx', sheet: 'One' }],
+      ['edit', { path: 'worktrees/other/x.xlsx', ops: [set({ B1: 1 })] }],
+      ['write', { path: 'worktrees/other/x.xlsx', replace: true, sheets: [sheet] }],
+      ['write', { path: 'worktrees/other/new.xlsx', sheets: [sheet] }],
+      ['write', { path: 'mine.xlsx', sheets: [{ name: 'One', csv: 'worktrees/other/x.csv' }] }],
+    ] as const)
+      expect(await tool(name, args), name).toMatchObject({ isError: true, text: expect.stringMatching(/outside|in the folder of this chat/) as string });
+    expect(onDisk(path.join(theirs, 'x.xlsx'))[0]).toEqual(['Rent', 900]);
+    // The chat that works in that copy does.
+    at.folder = theirs;
+    expect(await tool('edit', { path: 'x.xlsx', ops: [set({ B1: 1 })] })).toMatchObject({ isError: false });
+  });
+
   it('edits the file at once and leaves what the person typed in place', async () => {
     const { file, book } = await budget();
     await type(book, { B1: 950 });

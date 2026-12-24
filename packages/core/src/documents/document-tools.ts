@@ -29,7 +29,7 @@ import { floorFor } from '../policy/approval-policy.js';
 import { patternRedactor } from '../secrets/redact.js';
 import { openDatabase } from '../store/db.js';
 import { runMigrations } from '../store/migrations.js';
-import { createPathGuard } from '../workspace-tools/path-guard.js';
+import { createPathGuard, createWorkspaceGuard, type PlacedPath } from '../workspace-tools/path-guard.js';
 import { documentHtml } from './html.js';
 import { inspectDocument } from './inspect.js';
 import { PICTURE_BYTES_MAX, readPicture, type Picture, type Pictures } from './picture.js';
@@ -298,11 +298,25 @@ export class DocumentTools {
     const { path: at, replace = false, ...spec } = parsed.data;
     const words = wordsOf(spec);
     const threadId = context.threadId ?? null;
+    const base = await realpath(this.#dir).catch(() => null);
+    if (base === null) return failed(notWritten('there is no workspace folder').text);
+    if ((await this.#ofChat(base, at, threadId)) === null) return failed(notWritten('the path must be inside the workspace').text);
     const put = await this.#put({ path: at, words, folder: this.#pictureFolder(threadId), replace }, signal);
     if (!put.ok) return failed(put.text);
     this.#record(put, words, threadId === null ? null : this.#botOf(threadId), threadId);
     const count = words.slides ? `${String(words.slides.length)} slides` : `${String(words.blocks?.length ?? 0)} blocks`;
     return { text: `Wrote ${at} (${count}, ${String(put.bytes.length)} bytes). It opens; prove the step with {"kind": "document", "path": "${at}"}.`, isError: false };
+  }
+
+  /** A place in the workspace, unless it is in the copy or the notes of another chat. */
+  async #ofChat(base: string, at: string, threadId: string | null): Promise<PlacedPath | null> {
+    const own = await realpath(this.#pictureFolder(threadId)).catch(() => base);
+    const guards = [createWorkspaceGuard(base), ...(own !== base && inside(base, own) ? [createPathGuard(own)] : [])];
+    for (const guard of guards) {
+      const placed = await guard.place(path.resolve(base, at));
+      if (placed.ok && placed.path.inside) return placed.path;
+    }
+    return null;
   }
 
   #pictureFolder(threadId: string | null): string {
@@ -393,7 +407,7 @@ export class DocumentTools {
 
   /** The pictures the words name, all inside `folder`; or why one is not taken. */
   async #pictures(words: DocumentWords, folder: string): Promise<Pictures | string> {
-    const guard = createPathGuard(folder);
+    const guard = folder === this.#dir ? createWorkspaceGuard(folder) : createPathGuard(folder);
     const pictures = new Map<string, Picture>();
     let total = 0;
     for (const at of picturesIn(words)) {
@@ -445,8 +459,10 @@ export class DocumentTools {
     try {
       const pictures = await this.#pictures(words, folder);
       if (typeof pictures === 'string') return notWritten(pictures);
-      await mkdir(path.dirname(full), { recursive: true });
       // A folder on the way that links out of the workspace would put the file elsewhere.
+      const to = await createPathGuard(base).place(path.dirname(full));
+      if (!to.ok || !to.path.inside) return notWritten('the path must be inside the workspace');
+      await mkdir(to.path.real, { recursive: true });
       const real = path.join(await realpath(path.dirname(full)), path.basename(full));
       if (!inside(base, real)) return notWritten('the path must be inside the workspace');
       if (!replace && (await exists(full))) return taken;
@@ -510,9 +526,9 @@ export class DocumentTools {
     for (const folder of new Set([this.#dir, this.#pictureFolder(threadId)])) {
       const root = await realpath(folder).catch(() => null);
       if (root === null) continue;
-      const placed = await createPathGuard(root).place(at);
-      if (!placed.ok || !placed.path.inside || !placed.path.exists) continue;
-      const { real } = placed.path;
+      const placed = folder === this.#dir ? await this.#ofChat(root, at, threadId) : await createPathGuard(root).place(at).then((p) => (p.ok && p.path.inside ? p.path : null));
+      if (!placed?.exists) continue;
+      const { real } = placed;
       if (floorFor({ tool: 'Read', engineRisk: 'low', input: { file_path: real } }, [root]) !== 'credential' && (await lstat(real)).isFile()) return real;
     }
     return null;

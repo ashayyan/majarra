@@ -269,6 +269,32 @@ describe('documents in the library', () => {
     for (const at of ['../out.docx', path.join(root, 'out.docx'), 'gone.docx', 'broken.pdf', 'notes.txt']) expect((await read(t, at)).isError, at).toBe(true);
   });
 
+  it("leaves another chat's copy and notes in the workspace alone, and works in this chat's own", async () => {
+    const own = path.join(work, 'worktrees', threadId);
+    const theirs = ['worktrees/other/theirs.docx', 'handovers/other/theirs.docx'];
+    await mkdir(own, { recursive: true });
+    for (const at of theirs) {
+      await mkdir(path.dirname(path.join(work, at)), { recursive: true });
+      await writeFile(path.join(work, at), writeDocx({ title: 'Theirs', blocks: say }));
+    }
+    await writeFile(path.join(work, 'worktrees', 'other', 'map.png'), png(40, 30));
+    for (const folder of [own, work]) {
+      const t = tools({ folderFor: () => folder });
+      for (const at of theirs) {
+        const before = await readFile(path.join(work, at));
+        expect(await read(t, at)).toMatchObject({ isError: true });
+        expect(await write(t, { path: at, title: 'Mine', blocks: say, replace: true })).toMatchObject({ isError: true });
+        expect(await readFile(path.join(work, at))).toEqual(before);
+      }
+      expect(await write(t, { path: 'a.docx', title: 'Mine', blocks: [{ kind: 'image', path: 'worktrees/other/map.png', alt: 'Map' }] })).toMatchObject({ isError: true });
+    }
+    const t = tools({ folderFor: () => own });
+    const at = `worktrees/${threadId}/plan.docx`;
+    expect(await write(t, { path: at, title: 'Plan', blocks: say })).toMatchObject({ isError: false });
+    expect(await read(t, at)).toMatchObject({ isError: false });
+    expect(await read(t, 'plan.docx')).toMatchObject({ isError: false });
+  });
+
   it('prints words for a preview and changes no file', async () => {
     const printPdf = vi.fn<(html: string) => Promise<Uint8Array>>(() => Promise.resolve(new Uint8Array(writePdf({ title: 'printed', blocks: say }))));
     const t = tools({ printPdf });
