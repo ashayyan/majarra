@@ -2270,7 +2270,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         if (typeof around === 'string') {
           // The page that holds the message, with about half of it after the message.
           const at = all.findIndex((m) => m.id === around);
-          if (at >= 0) end = Math.min(all.length, at + 1 + Math.floor(Number(limit) / 2));
+          if (at < 0) return botError('NOT_FOUND');
+          end = Math.min(all.length, at + 1 + Math.floor(Number(limit) / 2));
         }
         const start = typeof limit === 'number' ? Math.max(0, end - limit) : 0;
         const failed = before === undefined ? runErrors.get(threadId) : undefined;
@@ -2280,13 +2281,14 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         };
       }
       case 'thread.setModel': {
-        // P8-F2 /model: like main, only a plain chat; a model id or null for the default.
+        // P8-F2 /model: like main, any chat but a room's or a helper's; a model id or null for the default.
         const { engine, effort, ...rest } = payload as Record<string, unknown>;
         if (!hasKeys(rest, ['threadId', 'model'])) return badSecret(channel);
         const { threadId, model } = rest as { threadId: unknown; model: unknown };
         if (model !== null && (typeof model !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:[\]-]{0,99}$/.test(model))) return badSecret(channel);
         const thread = threads.find((t) => t.id === threadId);
-        if (!thread || thread.botId !== undefined || thread.roomId !== undefined) return botError('NOT_FOUND');
+        if (!thread) return botError('NOT_FOUND');
+        if (thread.roomId !== undefined || thread.parentThreadId !== undefined) return botError('CHAT_NOT_ALLOWED');
         if (model === null) delete (thread as { model?: string }).model;
         else Object.assign(thread, { model });
         // Left out: as it was. null: the bot's own.

@@ -61,8 +61,8 @@ function wholeApp(): Partial<HandlerContext> {
 }
 
 describe('the new channels', () => {
-  it('are 79, and each answers not ready yet with and without the parts it will use', async () => {
-    expect(new Set(NEW_CHANNELS).size).toBe(79);
+  it('are 80, and each answers not ready yet with and without the parts it will use', async () => {
+    expect(new Set(NEW_CHANNELS).size).toBe(80);
     for (const ctx of [{}, wholeApp()]) {
       const handlers = createDefaultHandlers({ appVersion: '0.0.0', ...ctx }) as unknown as Record<string, (p: unknown) => Promise<unknown>>;
       for (const channel of NEW_CHANNELS) await expect(handlers[channel]?.({}), channel).rejects.toBeInstanceOf(NotImplementedError);

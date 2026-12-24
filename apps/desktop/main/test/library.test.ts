@@ -290,7 +290,7 @@ describe('the channels', () => {
 
   it('go to the spreadsheets each by its own name', async () => {
     const answer = (name: string) => () => Promise.resolve(name);
-    const names = ['create', 'rows', 'edit', 'undo', 'view', 'values', 'save', 'resolve', 'close'];
+    const names = ['create', 'rows', 'edit', 'undo', 'view', 'values', 'find', 'save', 'resolve', 'close'];
     const sheets = { ...Object.fromEntries(names.map((n) => [n, answer(n)])), exportTable: answer('export') } as unknown as SheetService;
     const handlers = sheetHandlers(notYet, { sheets }) as unknown as Record<string, () => Promise<unknown>>;
     for (const channel of Object.keys(sheetRequestSchemas)) expect(await handlers[channel]?.()).toBe(channel.slice('sheets.'.length));

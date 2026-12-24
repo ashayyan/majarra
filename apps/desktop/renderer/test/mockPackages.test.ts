@@ -10,7 +10,7 @@ import { filesChangedPayloadSchema, sheetResponseSchemas } from '../../../../pac
 import { teamLiveSchema } from '../../../../packages/shared/src/team-live';
 import type { BridgeChannel, MajarraBridge } from '../src/bridge';
 import type { FeatureBridgeRequests } from '../src/featureRequests';
-import { createMockBridge, SAMPLE_THREADS } from '../src/mockBridge';
+import { createMockBridge, SAMPLE_BOTS, SAMPLE_THREADS } from '../src/mockBridge';
 import type { MockPush } from '../src/mock/packages';
 
 const ID = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
@@ -141,7 +141,7 @@ describe('the mock bridge and the channels of packages 1 to 6', () => {
   it('an old channel takes the field it grew', async () => {
     const god = { scope: { kind: 'chat', threadId }, minutes: 60, untilJobEnd: true, cap: 10, currency: 'USD', phrase: 'I take the risk' };
     const target = { kind: 'machine', machineId: ID };
-    const bridge = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual', messages: { [threadId]: ['a', 'b', 'c', 'd', 'e'].map((text, i) => ({ role: i % 2 ? ('assistant' as const) : ('user' as const), text })) } });
+    const bridge = createMockBridge({ threads: SAMPLE_THREADS, bots: SAMPLE_BOTS, reply: 'manual', messages: { [threadId]: ['a', 'b', 'c', 'd', 'e'].map((text, i) => ({ role: i % 2 ? ('assistant' as const) : ('user' as const), text })) } });
     const of = async (channel: BridgeChannel, payload: unknown) => {
       const { ok, data } = await ask(bridge, channel, payload);
       expect(ok, channel).toBe(true);
@@ -154,6 +154,9 @@ describe('the mock bridge and the channels of packages 1 to 6', () => {
     expect(bridge.sent).toEqual([{ threadId, text: 'Hi', research: true }]);
     expect(await of('thread.setModel', { threadId, model: null, engine: 'codex', effort: 'high' })).toMatchObject({ engine: 'codex', effort: 'high' });
     expect(await of('thread.setModel', { threadId, model: null, engine: null })).not.toHaveProperty('engine');
+    const own = (await of('thread.create', { title: 'With a bot', botId: SAMPLE_BOTS[0]?.id })) as { id: string };
+    expect(await of('thread.setModel', { threadId: own.id, model: 'gpt-5-codex', engine: 'codex' })).toMatchObject({ model: 'gpt-5-codex', engine: 'codex' });
+    expect(await ask(bridge, 'thread.get', { threadId, limit: 2, around: ID })).toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
     expect(await of('approval.listPending', { threadId, family: true })).toEqual({ approvals: [] });
     const page = (await of('thread.get', { threadId, limit: 2, around: `${threadId}-m1` })) as { messages: { text: string }[] };
     expect(page).toMatchObject({ messages: [{ text: 'b' }, { text: 'c' }], hasMore: true, newer: true });
