@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import type { Machine } from '@majarra/shared';
-import { terminalEnv } from '../coding/terminal-manager.js';
+import { commandEnv } from '../coding/command-env.js';
 import { hasExited, killTree } from '../engines/process-tree.js';
 import { leashed } from './leash.js';
 import { machineLaunch } from './machine-command.js';
@@ -8,7 +8,7 @@ import { machineLaunch } from './machine-command.js';
 /**
  * Starts one of Majarra's own programs on a machine and gives back what it printed. The program
  * and its arguments arrive as they are: no shell there reads them. It runs on the leash, so at the
- * time limit, past the size limit and on Stop it ends there too, with everything it started.
+ * time limit, past the size limit and on Stop it ends there too, with what it started.
  */
 
 export interface MachineRunOptions {
@@ -124,7 +124,7 @@ export class MachineExec {
       const there = cwd === undefined || machine.kind === 'wsl' ? machine : { ...machine, workdir: cwd };
       const start = machineLaunch(there, held.program, held.args, cwd);
       return (this.#deps.spawn ?? spawn)(start.command, [...start.args], {
-        env: terminalEnv(),
+        env: commandEnv(),
         detached: process.platform !== 'win32',
         windowsHide: true,
         stdio: ['pipe', 'pipe', 'pipe'],

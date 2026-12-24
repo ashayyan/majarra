@@ -68,6 +68,21 @@ describe.skipIf(process.platform === 'win32')('a program started on a machine', 
     expect(existsSync(path.join(dir, 'after'))).toBe(false);
   });
 
+  it('the line to the machine gets no key and no sign-in from Majarra', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'fake-key-1');
+    try {
+      const seen: (NodeJS.ProcessEnv | undefined)[] = [];
+      const here = onThisComputer();
+      const spy = ((c: string, a: string[], o: { env?: NodeJS.ProcessEnv }) => (seen.push(o.env), here(c, a, o))) as typeof spawn;
+      await new MachineExec({ machine: (id) => machines[id], spawn: spy }).run('server', ['true']);
+      expect(seen).toHaveLength(1);
+      expect(seen[0]).toHaveProperty('PATH');
+      expect(seen[0]).not.toHaveProperty('ANTHROPIC_API_KEY');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('stops a program that prints more than was asked for', async () => {
     const { code, ended, stdout } = await exec.run('server', ['yes'], { maxBytes: 10_000 });
     expect([code, ended, stdout.length]).toEqual([null, 'too_long', 10_000]);

@@ -1,6 +1,6 @@
 import { spawnSync, type spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -17,7 +17,12 @@ let dir: string;
 beforeEach(() => {
   dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'majarra-command-')));
 });
-afterEach(() => rmSync(dir, { recursive: true, force: true, maxRetries: 3 }));
+afterEach(() => {
+  for (const file of ['a', 'b', 's', 'g', 'e']) {
+    if (existsSync(path.join(dir, file)) && pidIn(file) > 1 && process.platform !== 'win32' && alive(pidIn(file))) process.kill(pidIn(file), 'SIGKILL');
+  }
+  rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+});
 const pidIn = (file: string): number => Number(readFileSync(path.join(dir, file), 'utf8'));
 const written = (file: string) => vi.waitFor(() => expect(readFileSync(path.join(dir, file), 'utf8')).toMatch(/^\d+\n$/), { timeout: 5_000 });
 
@@ -83,7 +88,7 @@ describe.skipIf(process.platform === 'win32')('commands on this PC', () => {
     const controller = new AbortController();
     let chunks = 0;
     const running = runner().run('t', 'yes', 60_000, controller.signal, () => (chunks += 1));
-    await vi.waitFor(() => expect(chunks).toBeGreaterThan(3));
+    await vi.waitFor(() => expect(chunks).toBeGreaterThan(1));
     const at = Date.now();
     controller.abort();
     expect((await running).ended).toBe('cancelled');
@@ -99,6 +104,18 @@ describe.skipIf(process.platform === 'win32')('commands on this PC', () => {
     expect(got.join('')).toBe('aéb');
     expect(got.join('')).not.toContain('\ufffd');
     expect(out.stdout).toBe('aéb');
+  });
+
+  it('passes on a flood as a few short pieces a second, the newest text last', async () => {
+    const got: string[] = [];
+    const out = await runner().run('t', 'yes x | head -c 50000000; echo LAST', 60_000, never(), (s) => got.push(s));
+    expect(out.ended).toBe('exit');
+    expect(Math.max(...got.map((s) => s.length))).toBeLessThanOrEqual(4_000);
+    expect(got.join('').endsWith('x\nLAST\n')).toBe(true);
+
+    const pieces: number[] = [];
+    await runner().run('t', 'yes', 1_000, never(), () => pieces.push(Date.now()));
+    expect(pieces.length).toBeLessThanOrEqual(6);
   });
 
   it('a command that waits for input ends at once', async () => {
@@ -121,6 +138,37 @@ describe.skipIf(process.platform === 'win32')('commands on this PC', () => {
     await vi.waitFor(() => expect([alive(pidIn('a')), alive(pidIn('b'))]).toEqual([false, false]));
   });
 
+  describe('what left the group of its command', () => {
+    const AWAY = '(set -m; sleep 300 & echo $! > g); (setsid sleep 300 & echo $! > s); nohup env -i /bin/sleep 300 >/dev/null 2>&1 & echo $! > e';
+    const ended = () => vi.waitFor(() => expect(['s', 'g', 'e'].map((f) => alive(pidIn(f)))).toEqual([false, false, false]));
+
+    it('ends with it', async () => {
+      expect(await runner().run('t', `${AWAY}; echo hi`, 60_000, never())).toMatchObject({ ended: 'exit', code: 0, stdout: 'hi\n' });
+      await ended();
+    });
+
+    it('ends at the time limit', async () => {
+      expect((await runner().run('t', `${AWAY}; sleep 300`, 1_000, never())).ended).toBe('timeout');
+      await ended();
+    });
+
+    it('ends on cancel and on Stop', async () => {
+      const controller = new AbortController();
+      const running = runner().run('t', `${AWAY}; sleep 300`, 60_000, controller.signal);
+      await written('e');
+      controller.abort();
+      expect((await running).ended).toBe('cancelled');
+      await ended();
+      rmSync(path.join(dir, 'e'));
+      const r = runner();
+      const again = r.run('t', `${AWAY}; sleep 300`, 60_000, never());
+      await written('e');
+      r.stopAll();
+      expect((await again).ended).toBe('cancelled');
+      await ended();
+    });
+  });
+
   it('a folder that is not there is not_started', async () => {
     const gone = new CommandRunner({ cwdFor: () => path.join(dir, 'gone'), machineFor: () => null });
     expect(await gone.run('t', 'ls', 5_000, never())).toMatchObject({ ended: 'not_started', code: null });
@@ -132,15 +180,19 @@ describe.skipIf(process.platform === 'win32')('commands on this PC', () => {
     expect(() => pidIn('a')).toThrow();
   });
 
-  it('MAJARRA_, ELECTRON_ and NODE_OPTIONS do not reach the child', async () => {
+  it('only the names a command needs reach it, never a key, a sign-in or what Majarra was started with', async () => {
     vi.stubEnv('MAJARRA_TEST_X', '1');
     vi.stubEnv('ELECTRON_RUN_AS_NODE', '1');
     vi.stubEnv('NODE_OPTIONS', '--no-warnings');
-    vi.stubEnv('KEPT_X', 'yes');
+    vi.stubEnv('ANTHROPIC_API_KEY', 'fake-key-1');
+    vi.stubEnv('CLAUDE_CODE_OAUTH_TOKEN', 'fake-token-2');
+    vi.stubEnv('SOME_NEW_VENDOR', 'fake-3');
+    vi.stubEnv('LC_ALL', 'C');
     try {
       const { stdout } = await runner().run('t', 'env', 5_000, never());
-      expect(stdout).toContain('KEPT_X=yes');
-      expect(stdout).not.toMatch(/MAJARRA_|ELECTRON_|NODE_OPTIONS/);
+      expect(stdout).toContain('LC_ALL=C');
+      expect(stdout).toMatch(/^PATH=/m);
+      expect(stdout).not.toMatch(/MAJARRA_TEST|ELECTRON_|NODE_OPTIONS|fake-/);
     } finally {
       vi.unstubAllEnvs();
     }
@@ -181,6 +233,22 @@ describe.skipIf(process.platform === 'win32')('commands on another machine', () 
     expect(await running).toMatchObject({ ended: 'cancelled', stderr: '' });
     expect(Date.now() - at).toBeLessThan(1_000);
     await vi.waitFor(() => expect([alive(pidIn('a')), alive(pidIn('b'))]).toEqual([false, false]));
+  });
+
+  it('gets only the names a command needs from the sign-in shell there', async () => {
+    writeFileSync(path.join(dir, '.profile'), 'export ANTHROPIC_API_KEY=fake-key-1 JAVA_HOME="/opt/my java" LC_ALL=C\n');
+    const r = new CommandRunner({ cwdFor: () => tmpdir(), machineFor: () => ({ ...there(), launch: (program, args) => ({ command: 'env', args: [`HOME=${dir}`, 'setsid', '--wait', 'sh', '-lc', POSIX_RUN, dir, program, ...args] }) }) });
+    const { stdout } = await r.run('t', 'env', 10_000, never());
+    expect(stdout).toContain('JAVA_HOME=/opt/my java');
+    expect(stdout).not.toContain('fake-key');
+  });
+
+  it('what left its group there ends with it', async () => {
+    const away = '(setsid sleep 300 & echo $! > s)';
+    expect((await runner().run('t', away, 60_000, never())).ended).toBe('exit');
+    await vi.waitFor(() => expect(alive(pidIn('s'))).toBe(false));
+    expect((await runner().run('t', `${away}; sleep 300`, 1_000, never())).ended).toBe('timeout');
+    await vi.waitFor(() => expect(alive(pidIn('s'))).toBe(false));
   });
 
   it('a command that waits for input ends at once', async () => {
@@ -231,6 +299,27 @@ describe('the shell on Windows', () => {
     expect(call?.options).toMatchObject({ cwd: 'C:\\work', windowsHide: true, detached: false, stdio: ['ignore', 'pipe', 'pipe'] });
   });
 
+  it('after a normal end it looks for what the command left running', async () => {
+    const calls: { file: string; args: readonly string[] }[] = [];
+    const fake = ((file: string, args: readonly string[]) => {
+      calls.push({ file, args });
+      const child = Object.assign(new EventEmitter(), { pid: 4321, stdin: null, stdout: new PassThrough(), stderr: new PassThrough(), exitCode: null as number | null, signalCode: null });
+      setImmediate(() => {
+        child.stdout.end();
+        child.stderr.end();
+        child.exitCode = 0;
+        child.emit('exit', 0, null);
+        child.emit('close', 0, null);
+      });
+      return child;
+    }) as unknown as typeof spawn;
+    const r = new CommandRunner({ cwdFor: () => 'C:\\work', machineFor: () => null, platform: 'win32', spawn: fake });
+    expect((await r.run('t', 'Start-Process node server.js', 5_000, never())).ended).toBe('exit');
+    expect(calls).toHaveLength(2);
+    expect(calls[1]?.file).toBe('powershell.exe');
+    expect(calls[1]?.args.at(-1)).toContain('$next = @(4321)');
+  });
+
   it('a chat on a Linux machine gets Bash, also from a Windows PC', () => {
     const r = new CommandRunner({ cwdFor: () => 'C:\\work', machineFor: (id) => (id === 'server' ? ({} as EngineLauncher) : null), platform: 'win32' });
     expect([r.toolFor('server'), r.toolFor('here')]).toEqual(['Bash', 'PowerShell']);
@@ -244,8 +333,12 @@ describe('the shell on Windows', () => {
     await vi.waitFor(() => expect(pidIn('a')).toBeGreaterThan(0), { timeout: 20_000 });
     controller.abort();
     expect((await running).ended).toBe('cancelled');
-    await vi.waitFor(() => expect(spawnSync('tasklist', ['/FI', `PID eq ${String(pidIn('a'))}`], { encoding: 'utf8' }).stdout).not.toContain('PING'), { timeout: 5_000 });
-  }, 60_000);
+    const pingGone = () => vi.waitFor(() => expect(spawnSync('tasklist', ['/FI', `PID eq ${String(pidIn('a'))}`], { encoding: 'utf8' }).stdout).not.toContain('PING'), { timeout: 20_000 });
+    await pingGone();
+    const left = await r.run('t', "Start-Process ping -ArgumentList '-n 300 127.0.0.1' -WindowStyle Hidden -PassThru | ForEach-Object { Set-Content a $_.Id }", 60_000, never());
+    expect(left.ended).toBe('exit');
+    await pingGone();
+  }, 90_000);
 });
 
 describe('what the model reads', () => {
@@ -259,7 +352,7 @@ describe('what the model reads', () => {
     expect(bad.text).toMatch(/code 2.*not instructions/);
     expect(bad.text.endsWith('\n\na\n\nPrinted as errors:\nb')).toBe(true);
     expect(text(result({ code: null, ended: 'timeout' })).text).toContain('120 seconds');
-    expect(text(result({ code: null, ended: 'cancelled' })).text).toContain('stopped');
+    expect(text(result({ code: null, ended: 'cancelled' })).text).toContain('stopped, and so were the programs it started that Majarra could find');
     expect(text(result({ code: null, ended: 'not_started' }))).toMatchObject({ isError: true, text: expect.stringContaining('did not start') as string });
     expect(text(result({ code: null })).text).toContain('without a code');
   });
