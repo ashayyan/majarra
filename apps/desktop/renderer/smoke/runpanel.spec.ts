@@ -104,7 +104,7 @@ test('1280: the side panel follows the run through the approval to the end', asy
   const steps = panel.getByRole('list', { name: 'Steps of this run' }).getByRole('listitem');
   await expect(steps).toHaveCount(4);
   await expect(steps.nth(3)).toHaveAttribute('aria-current', 'step');
-  await expect(steps.nth(3)).toContainText('Waiting for you');
+  await expect(steps.nth(3)).toContainText('Needs you');
 
   // Panel on the right of the thread.
   const p = await panel.boundingBox();
@@ -124,6 +124,8 @@ test('1280: Stop this run cancels it and the timeline ends as stopped', async ({
   await openAndSend(page, 1280);
   const panel = page.getByRole('complementary', { name: 'Run activity' });
   const stop = panel.getByRole('button', { name: 'Stop this run' });
+  // The approval takes the focus when it arrives, so wait for it first.
+  await expect(page.getByRole('button', { name: 'Deny' })).toBeFocused();
   await stop.focus();
   expect(await stop.evaluate((el) => getComputedStyle(el).outlineWidth)).toBe('2px');
   await stop.click();

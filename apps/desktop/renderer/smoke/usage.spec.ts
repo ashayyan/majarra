@@ -203,7 +203,9 @@ test('usage: leads with the limits, then money, then the days and their runs', a
 
   const chart = page.locator('.usage-activity').getByRole('figure');
   await expect(chart.locator('.day-chart-day')).toHaveCount(30);
-  await expect(chart.locator('.day-chart-day[aria-pressed="true"]')).toHaveCount(1);
+  // The plot is one control; a thin column is never a target of its own (WCAG 2.5.8).
+  await expect(chart.getByRole('slider')).toHaveCount(1);
+  await expect(chart.locator('.day-chart-day[data-picked]')).toHaveCount(1);
   const table = page.locator('.usage-table--runs');
   await expect(table.locator('tbody tr')).toHaveCount(3);
   await expect(table.getByText(BOT.name).first()).toBeVisible();
@@ -233,28 +235,32 @@ test('360 px: nothing widens the page, and a limit reads under its name, over it
   expect(bar && text && text.y + text.height <= bar.y).toBe(true);
 });
 
-test('keyboard: Tab reaches the chart once, its numbers show, arrows and Enter pick a day, Esc goes back to the chat', async ({ page }) => {
+test('keyboard: Tab reaches the chart once, its numbers show, the arrows pick a day, Esc goes back to the chat', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Open usage' }).click();
   const days = page.locator('.usage-activity .day-chart-day');
   await expect(days).toHaveCount(30);
   const today = days.last();
+  const plot = page.locator('.usage-activity').getByRole('slider');
   await expect(page.getByRole('heading', { level: 2, name: 'Usage' })).toBeFocused();
   // Count the stops rather than hard-code them; the 14 days of the money chart are one of them.
   let stops = 0;
-  while (stops < 25 && !(await today.evaluate((el) => el === document.activeElement))) {
+  while (stops < 25 && !(await plot.evaluate((el) => el === document.activeElement))) {
     await page.keyboard.press('Tab');
     stops += 1;
   }
-  await expect(today).toBeFocused();
-  await expect(today.locator('.day-chart-tip')).toBeVisible();
+  await expect(plot).toBeFocused();
+  await expect(plot).toHaveAttribute('aria-valuetext', /^Today, /);
   expect(await today.locator('.day-chart-slot').evaluate((el) => getComputedStyle(el).outlineWidth)).toBe('2px');
+  await expect(today.locator('.day-chart-tip')).toBeVisible();
   await page.keyboard.press('ArrowLeft');
   const before = days.nth(28);
-  await expect(before).toBeFocused();
+  await expect(plot).toBeFocused();
+  await expect(before.locator('.day-chart-tip')).toBeVisible();
   await expect(today.locator('.day-chart-tip')).toBeHidden();
-  await page.keyboard.press('Enter');
-  await expect(before).toHaveAttribute('aria-pressed', 'true');
+  // Walking to a day picks it: its runs show below, and the plot says the day.
+  await expect(before).toHaveAttribute('data-picked', 'true');
+  await expect(plot).toHaveAttribute('aria-valuenow', '29');
   await page.keyboard.press('Escape');
   await expect(page.locator('.usage')).toHaveCount(0);
   await expect(page.getByRole('textbox', { name: 'Your message' })).toBeFocused();
