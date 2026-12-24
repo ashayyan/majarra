@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { App } from '../src/App';
 import { createMockBridge, SAMPLE_BOTS, SAMPLE_THREADS } from '../src/mockBridge';
 import type { BridgeChannel, MajarraBridge } from '../src/bridge';
+import en from '../src/i18n/en.json';
 
 /** GU-2 (Grok Bot 1.10.0 parity): hide a bot from the rail and bring it back. */
 
@@ -25,10 +26,10 @@ describe('hidden bots (GU-2)', () => {
     const { user, region, invoke } = renderShell();
     await user.click(await within(region()).findByRole('button', { name: 'General, Idle: edit' }));
     const sheet = await screen.findByRole('dialog');
-    await user.click(within(sheet).getByRole('button', { name: 'Hide from the galaxy' }));
+    await user.click(within(sheet).getByRole('button', { name: en.botHide }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(within(region()).queryByRole('button', { name: 'General, Idle: edit' })).toBeNull();
-    // The count still counts every bot: a hidden bot is still a planet in your sky.
+    // The count still counts every bot: a hidden bot is still one of the 8.
     expect(within(region()).getByLabelText('2 of 8 planets in your sky')).toBeInTheDocument();
     const toggle = within(region()).getByRole('button', { name: 'Hidden bots (1)' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -46,7 +47,7 @@ describe('hidden bots (GU-2)', () => {
   it('stays hidden after the app opens again', async () => {
     const first = renderShell();
     await first.user.click(await within(first.region()).findByRole('button', { name: /^Researcher/ }));
-    await first.user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Hide from the galaxy' }));
+    await first.user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: en.botHide }));
     await waitFor(() => expect(within(first.region()).queryByRole('button', { name: /^Researcher/ })).toBeNull());
     first.view.unmount();
     const again = renderShell();

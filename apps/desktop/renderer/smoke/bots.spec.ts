@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expectNoAxeViolations } from './axe';
+import en from '../src/i18n/en.json' with { type: 'json' };
 
 // P2-F2: the bot editor against the real renderer build, with the preload stubbed at the
 // window.majarra boundary (as memory.spec.ts does). The stub keeps main's bot rules (P2-B1): at
@@ -97,7 +98,7 @@ async function stubPreload(page: Page, bots = START): Promise<void> {
   );
 }
 
-type Stub = { bots: { name: string; avatar: string; approvalLevel: string }[]; calls: { channel: string; payload: unknown }[] };
+type Stub = { bots: { name: string; avatar: string; approvalLevel: string; rolePrompt: string }[]; calls: { channel: string; payload: unknown }[] };
 const stub = (page: Page) => page.evaluate(() => (window as unknown as { botStub: Stub }).botStub);
 const palette = async (page: Page, query: string) => {
   await page.keyboard.press('Control+KeyK');
@@ -118,7 +119,7 @@ test('keyboard only: create, name taken, edit, delete', async ({ page }) => {
 
   // Create from the palette.
   await palette(page, 'New bot');
-  const dialog = page.getByRole('dialog', { name: 'Name a new planet' });
+  const dialog = page.getByRole('dialog', { name: en.botEditorNew });
   await expect(dialog).toBeVisible();
   const name = dialog.getByRole('textbox', { name: 'Name' });
   await expect(name).toBeFocused();
@@ -131,22 +132,27 @@ test('keyboard only: create, name taken, edit, delete', async ({ page }) => {
   await page.keyboard.press('ArrowRight');
   await expect(dialog.getByRole('radio', { name: 'Ember' })).toBeFocused();
   await expect(dialog.getByRole('radio', { name: 'Ember' })).toHaveAttribute('aria-checked', 'true');
+  // Then the words it can be drafted from, the pack button and the role (Draft it waits for words).
   await page.keyboard.press('Tab');
+  await expect(dialog.getByRole('textbox', { name: en.botDescribeLabel })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(dialog.getByRole('button', { name: en.botPackImportOpen })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(dialog.getByRole('textbox', { name: en.botRoleLabel })).toBeFocused();
   await page.keyboard.type('Translate with care.');
-  await page.keyboard.press('Shift+Tab');
-  await page.keyboard.press('Shift+Tab');
+  await name.focus();
   await page.keyboard.press('Enter');
   await expect(dialog).toHaveCount(0);
   await expect(region.getByRole('button', { name: /^Translator, / })).toBeVisible();
-  await expect(region.getByRole('status')).toHaveText("Created Translator. It's a planet in your sky now.");
+  await expect(region.getByRole('status')).toHaveText(en.botCreated.replace('{name}', 'Translator'));
   await expect(region.getByText('4 of 8')).toBeVisible();
-  expect((await stub(page)).bots.at(-1)).toMatchObject({ name: 'Translator', avatar: 'ember' });
+  expect((await stub(page)).bots.at(-1)).toMatchObject({ name: 'Translator', avatar: 'ember', rolePrompt: 'Translate with care.' });
 
   // The same name, in another case, is refused inline.
   await palette(page, 'New bot');
   await page.keyboard.type('general');
   await page.keyboard.press('Enter');
-  const again = page.getByRole('dialog', { name: 'Name a new planet' });
+  const again = page.getByRole('dialog', { name: en.botEditorNew });
   await expect(again.getByText('You already have a bot called “general”. Pick another name.')).toBeVisible();
   await expect(again.getByRole('textbox', { name: 'Name' })).toBeFocused();
   await expect(again.getByRole('textbox', { name: 'Name' })).toHaveAttribute('aria-invalid', 'true');
@@ -183,7 +189,7 @@ test('keyboard only: create, name taken, edit, delete', async ({ page }) => {
   await page.keyboard.press('Enter');
   await expect(del).toHaveCount(0);
   await expect(region.getByRole('button', { name: /^Live translator, / })).toHaveCount(0);
-  await expect(region.getByRole('status')).toHaveText('Live translator is gone from your sky.');
+  await expect(region.getByRole('status')).toHaveText(en.botRemoved.replace('{name}', 'Live translator'));
   await expect(region.getByRole('button', { name: 'New bot' })).toBeFocused();
 });
 
@@ -211,14 +217,14 @@ test('limit: at 8 bots New bot is disabled and the editor explains, in Suhail’
   await expect(region.getByText('8 of 8')).toBeVisible();
   const add = region.getByRole('button', { name: 'New bot' });
   await expect(add).toHaveAttribute('aria-disabled', 'true');
-  await expect(region.getByText('Your sky holds 8 planets, the most it can.', { exact: false })).toBeVisible();
+  await expect(region.getByText(en.botsFull)).toBeVisible();
   // Reachable, but does nothing (Playwright, like assistive tech, treats it as disabled).
   await add.focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
   await palette(page, 'new bot');
-  const dialog = page.getByRole('dialog', { name: 'Name a new planet' });
+  const dialog = page.getByRole('dialog', { name: en.botEditorNew });
   await expect(dialog.getByRole('alert')).toContainText('Delete a bot to make room for another.');
   await page.keyboard.type('Ninth');
   await page.keyboard.press('Enter');
@@ -231,7 +237,7 @@ test('reduced motion: the sheet and the new planet hold still', async ({ page })
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
   await botsRegion(page, 'Bots').getByRole('button', { name: 'New bot' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Name a new planet' });
+  const dialog = page.getByRole('dialog', { name: en.botEditorNew });
   await expect(dialog).toHaveAttribute('data-motion', 'still');
   expect(await dialog.evaluate((el) => getComputedStyle(el).animationName)).toBe('none');
   expect(await dialog.locator('.bot-hero-planet').evaluate((el) => getComputedStyle(el).animationName)).toBe('none');
@@ -242,7 +248,7 @@ test('360px: the sheet takes the window, no sideways scroll, Tab stays inside it
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto('/');
   await botsRegion(page, 'Bots').getByRole('button', { name: 'New bot' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Name a new planet' });
+  const dialog = page.getByRole('dialog', { name: en.botEditorNew });
   // The sheet slides in, so its box is measured by layout; then it rests against the edge.
   expect(await dialog.evaluate((el) => (el as HTMLElement).offsetWidth)).toBe(360);
   await expect.poll(async () => (await dialog.boundingBox())?.x).toBe(0);
@@ -253,26 +259,34 @@ test('360px: the sheet takes the window, no sideways scroll, Tab stays inside it
   }
 });
 
-// UX-13 (DESIGN.md §5): three groups, then one "More options" fold; nothing chosen inside it is
-// lost when it closes and opens again, and the bot is created with it.
-test('the editor: three groups, More options folded, a choice survives fold and unfold', async ({ page }) => {
+// The page: what it does, runs on, when to ask, then one "More options" fold; nothing chosen inside
+// it is lost when it closes and opens again, and the bot is created with it. A cap in dollars shows
+// only once the bot runs on a key.
+test('the editor: three parts, More options folded, a cap only on a key', async ({ page }) => {
   await stubPreload(page);
   await page.goto('/');
   await botsRegion(page, 'Bots').getByRole('button', { name: 'New bot' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Name a new planet' });
-  await expect(dialog.getByRole('heading', { level: 3 })).toHaveText(['Name and planet', 'What it does', 'Runs on']);
-  const cap = dialog.getByRole('radio', { name: 'Daily cap' });
-  await expect(cap).toBeHidden();
-  const more = dialog.getByText('More options: budget, backups, tone');
+  const dialog = page.getByRole('dialog', { name: en.botEditorNew });
+  await expect(dialog.getByRole('heading', { level: 3 })).toHaveText([en.botGroupStart, en.botGroupWhat, en.botGroupRuns, en.botApprovalLabel]);
+  const brief = dialog.getByRole('radio', { name: en.toneBrief });
+  await expect(brief).toBeHidden();
+  const more = dialog.getByText(en.botMoreOptions, { exact: true });
   await more.click();
+  await brief.check();
+  await more.click();
+  await expect(brief).toBeHidden();
+  await more.click();
+  await expect(brief).toBeChecked();
+
+  const cap = dialog.getByRole('radio', { name: en.botBudgetCap });
+  await expect(cap).toHaveCount(0);
+  await expect(dialog.getByText(en.botPlanCovers)).toBeVisible();
+  await dialog.getByRole('radio', { name: 'OpenAI API' }).check();
+  await expect(dialog.getByText(en.botPlanCovers)).toHaveCount(0);
   await cap.check();
-  await dialog.getByRole('textbox', { name: 'US dollars a day' }).fill('2');
-  await more.click();
-  await expect(cap).toBeHidden();
-  await more.click();
-  await expect(cap).toBeChecked();
+  await dialog.getByRole('textbox', { name: en.botBudgetAmount }).fill('2');
   await dialog.getByRole('textbox', { name: 'Name' }).fill('Budgeted');
   await dialog.getByRole('button', { name: 'Create bot' }).click();
   await expect(dialog).toHaveCount(0);
-  expect((await stub(page)).bots.at(-1)).toMatchObject({ name: 'Budgeted', budgetDaily: 2 });
+  expect((await stub(page)).bots.at(-1)).toMatchObject({ name: 'Budgeted', engine: 'openai', budgetDaily: 2, tone: 'brief' });
 });

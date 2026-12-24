@@ -55,6 +55,20 @@ export function pickedModel(d: Pick<BotDraft, 'model' | 'modelOther'>): string |
 /** Whether a bot on this engine may have a light model (API engines only). */
 export const isApiEngineChoice = (engine: BotEngineChoice): boolean => (API_ENGINE_IDS as readonly string[]).includes(engine);
 
+/** Model servers on this PC: free, whatever they answer. */
+const FREE_ENGINES: readonly BotEngineChoice[] = ['ollama', 'lmstudio'];
+/**
+ * Whether a run on this engine can cost the person money: a model API is billed to their key, and
+ * OpenCode may be signed in with one (Majarra can't tell). Every other tool runs on a plan, which
+ * has its own limits, and a model on this PC is free.
+ */
+export const spendsMoney = (engine: BotEngineChoice): boolean => engine === 'opencode' || (isApiEngineChoice(engine) && !FREE_ENGINES.includes(engine));
+/** Whether this bot may spend money, on its own engine or on a backup. Only then does a daily cap mean money. */
+export const botSpendsMoney = (d: { engine: BotEngineChoice; fallbacks: readonly { engine: BotEngineChoice }[] }): boolean =>
+  spendsMoney(d.engine) || d.fallbacks.some((f) => spendsMoney(f.engine));
+/** A tool that runs on a plan the person pays for by the month, with limits of its own. Devin bills in its own units. */
+export const runsOnPlan = (engine: BotEngineChoice): boolean => !isApiEngineChoice(engine) && engine !== 'opencode' && engine !== 'devin';
+
 /** Same rule as the Claude argv builder and the shared schema: never starts with '-'. */
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:\-[\]/]*$/;
 /** Same characters the shared name schema refuses: C0/C1 controls and bidi embeddings/overrides/isolates. */
@@ -170,8 +184,11 @@ export function fromSuggestion(s: BotSuggestion): BotDraft {
 /** The draft on another engine: a Claude alias does not carry over, so the model goes back to the default. */
 export function withEngine(d: BotDraft, engine: BotEngineChoice): BotDraft {
   // A light model is only for API engines: a subscription CLI is never rerouted.
-  return { ...d, engine, model: modelChoicesFor(engine).includes(d.model) ? d.model : 'default', lightModel: isApiEngineChoice(engine) ? d.lightModel : '' };
+  return settleCap({ ...d, engine, model: modelChoicesFor(engine).includes(d.model) ? d.model : 'default', lightModel: isApiEngineChoice(engine) ? d.lightModel : '' });
 }
+
+/** A bot that spends no money has no field for a daily cap, so a cap that can't be read must not stay behind it. */
+export const settleCap = (d: BotDraft): BotDraft => (!d.noCap && !botSpendsMoney(d) && parseBudget(d.budget) === null ? { ...d, noCap: true, budget: '' } : d);
 
 /**
  * P3-B12: whether the editor offers "use a backup at once when its plan is out of room": only a

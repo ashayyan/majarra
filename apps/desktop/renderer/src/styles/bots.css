@@ -1,6 +1,8 @@
-/* P2-F2 bot editor: naming a planet in your sky. The sheet, head, foot and confirm question are the memory panel's (memory.css); this adds the planet being named, the picker, the fields and the rail's bot buttons. Logical sides only. */
+/* Bots: the editor page that bots, rooms and routines are written on (bots/EditorSheet.tsx), then the
+   bot's own parts: its planet and name, the picker, the engines, backups and packs. The sheet, fields,
+   buttons and rows are the kit's (ui.css). Logical sides only. */
 
-/* ---------- Rail: count, New bot, each bot's row and its speech bubble ---------- */
+/* ---------- The hidden bots' entrance ---------- */
 
 /* Reduced motion (OS or in-app) keeps them still. */
 @media (prefers-reduced-motion: no-preference) {
@@ -24,49 +26,339 @@
   font-size: var(--t-small);
 }
 
-/* ---------- The sheet ---------- */
+/* ---------- An editor page ----------
+   One dialog, nearly as tall as the window. Its parts read down the page: a name on the start side,
+   the fields beside it, a rule between two parts. */
 
-.bot-sheet {
-  inline-size: min(600px, 100vw);
+.editor {
+  inset-block-start: 4vh;
+  inline-size: min(800px, 100vw - 24px);
+  max-block-size: 92vh;
 }
 
-.bot-form {
+.editor-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s-3);
+  padding-block: var(--s-3);
+  padding-inline: var(--s-6) var(--s-3);
+}
+
+.editor-title {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ink-2);
+  font: 560 var(--t-ui)/20px var(--font);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.editor-aside {
+  flex: none;
+  margin: 0;
+  color: var(--mute);
+  font-size: var(--t-small);
+}
+
+.editor-form {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
   min-block-size: 0;
 }
 
-.bot-body {
+.editor-body {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: var(--s-5);
+  gap: var(--s-6);
   min-block-size: 0;
+  padding-block: var(--s-2) var(--s-6);
+  padding-inline: var(--s-6);
   overflow-y: auto;
-  padding-block: var(--s-2) var(--s-5);
-  padding-inline: var(--s-5);
+  scroll-padding-block: var(--s-5);
 }
 
 /* The body scrolls; its parts keep their height instead of shrinking to fit. */
-.bot-body > * {
+.editor-body > * {
   flex: none;
 }
 
-/* ---------- The planet being named ---------- */
+.editor-part {
+  display: grid;
+  grid-template-columns: 152px minmax(0, 1fr);
+  gap: var(--s-4) var(--s-5);
+  padding-block-start: var(--s-5);
+  border-block-start: 1px solid var(--line);
+}
+
+.editor-part-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.editor-part h3 {
+  margin: 0;
+  color: var(--ink);
+  font: 620 var(--t-lead)/24px var(--font);
+  font-stretch: var(--wide);
+}
+
+.editor-part-fields,
+.editor-more-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+  min-inline-size: 0;
+}
+
+/* A legend is not a flex child, so it keeps its own distance. */
+.editor legend {
+  margin-block-end: 6px;
+  padding: 0;
+}
+
+/* Under a field: its hint, and the count once the end is near. */
+.editor-under {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-4);
+}
+
+.editor-under .field-count {
+  flex: none;
+}
+
+.editor-add {
+  align-self: flex-start;
+}
+
+.editor-money {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-2);
+  color: var(--ink-2);
+}
+
+.editor-money .field {
+  inline-size: 7rem;
+}
+
+/* The name is the title of the page: typed at that size, on a line in the bot's own colour. */
+.editor-name {
+  inline-size: calc(100% + 2 * var(--s-2));
+  min-inline-size: 0;
+  min-block-size: 50px;
+  margin-inline: calc(-1 * var(--s-2));
+  padding-block: 4px;
+  padding-inline: var(--s-2);
+  color: var(--ink);
+  font: 620 var(--t-view)/38px var(--font);
+  font-stretch: var(--wide);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--r-row);
+  caret-color: var(--hue);
+  transition: border-color var(--dur-hover);
+}
+
+.editor-name:hover,
+.editor-name:placeholder-shown {
+  border-color: var(--control);
+}
+
+.editor-name::placeholder {
+  color: var(--mute);
+  font-weight: 500;
+  opacity: 1;
+}
+
+.editor-name:focus-visible {
+  border-color: transparent;
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: -1px;
+}
+
+.editor-name[aria-invalid='true'] {
+  border-color: var(--bad);
+}
+
+/* The fold: one row that opens the rest. */
+.editor-more {
+  padding-block-start: var(--s-4);
+  border-block-start: 1px solid var(--line);
+}
+
+.editor-more > summary {
+  inline-size: auto;
+  margin-inline: calc(-1 * var(--s-2));
+  list-style: none;
+  cursor: pointer;
+}
+
+.editor-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.editor-more-mark {
+  color: var(--mute);
+  transition: transform var(--dur-menu) var(--ease-out);
+}
+
+.editor-more[open] .editor-more-mark {
+  transform: rotate(90deg);
+}
+
+.editor-more-body {
+  padding-block-start: var(--s-4);
+  padding-inline-start: 176px;
+}
+
+.editor-foot {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding-block: var(--s-3);
+  padding-inline: var(--s-6);
+  border-block-start: 1px solid var(--line);
+}
+
+.editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.confirm .editor-actions {
+  margin-block-start: var(--s-2);
+}
+
+/* ---------- Answers ----------
+   One of a few: the pick has an edge as well as a lighter fill, so it never rests on shade alone.
+   The radio itself is out of sight; the keyboard and screen readers have it. */
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.choice {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-block-size: var(--control-h);
+  padding-block: 5px;
+  padding-inline: 11px;
+  color: var(--ink-2);
+  font: 500 var(--t-ui)/20px var(--font);
+  background: var(--raise);
+  border-radius: var(--r-row);
+  cursor: pointer;
+  transition:
+    background var(--dur-hover),
+    color var(--dur-hover);
+}
+
+.choice > input {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  opacity: 0;
+}
+
+.choice:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+
+.choice:has(input:checked) {
+  color: var(--ink);
+  background: var(--press);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+
+.choice:has(input:focus-visible) {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: 2px;
+}
+
+.choice-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  /* The rows' words line up with the fields above them. */
+  margin-inline: calc(-1 * var(--s-3));
+}
+
+.choice-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+  padding-block: 10px;
+  padding-inline: var(--s-3);
+  color: var(--ink);
+  border-radius: var(--r-row);
+  cursor: pointer;
+  transition: background var(--dur-hover);
+}
+
+.choice-row:hover,
+.choice-row:has(input:checked) {
+  background: var(--raise);
+}
+
+.choice-row:has(input:focus-visible) {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: -2px;
+}
+
+.choice-row > input {
+  margin-block-start: 1px;
+}
+
+.choice-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.choice-row-label {
+  font: 560 var(--t-ui)/20px var(--font);
+}
+
+.choice-row-hint {
+  max-inline-size: 64ch;
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  line-height: 18px;
+  text-wrap: pretty;
+}
+
+/* ---------- The bot itself: its planet, its name, the picker ---------- */
 
 .bot-hero {
   display: grid;
-  justify-items: center;
-  gap: var(--s-1);
-  padding-block: var(--s-3) var(--s-4);
-  padding-inline: var(--s-5);
-  overflow: hidden;
-  background: var(--raise);
-  border-radius: var(--r-card);
+  grid-template-columns: 152px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s-4) var(--s-5);
+  padding-block-end: var(--s-2);
 }
 
+/* The planet's glow reaches past its box, so the box may be a little larger than its column. */
 .bot-hero-planet {
+  margin: -8px;
   line-height: 0;
   animation: bot-arrive var(--dur-enter) var(--ease-out) both;
 }
@@ -86,138 +378,165 @@
   }
 }
 
-.bot-hero-name {
-  max-inline-size: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: 620 var(--t-head)/28px var(--font);
-  font-stretch: var(--wide);
-  color: var(--ink);
+.bot-hero-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  min-inline-size: 0;
 }
 
-.bot-hero-name[data-empty] {
-  color: var(--mute);
-  font-weight: 560;
+.planet-pick,
+.planet-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
 }
 
-.bot-count {
-  margin: 0;
-  margin-block-start: calc(-1 * var(--s-3));
-  font-size: var(--t-small);
-  color: var(--ink-2);
+.planet-pick {
+  gap: var(--s-1) var(--s-3);
+  margin-inline-start: -5px;
 }
 
-/* ---------- Fields ---------- */
-
-/* A legend sits outside the flex gap; the hint under it keeps the same rhythm. */
-.bot-choices > .field-hint {
-  margin-block-start: calc(-1 * var(--s-2));
+.planet-choice {
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  transition:
+    transform var(--dur-spring) var(--ease-spring),
+    background var(--dur-hover);
 }
 
-.bot-input--name {
-  font: 620 var(--t-lead)/24px var(--font);
-  font-stretch: var(--wide);
+.planet-choice:hover {
+  background: var(--raise);
 }
 
-.bot-describe-input:focus-visible {
+.planet-choice:active {
+  transform: scale(0.92);
+}
+
+.planet-choice[aria-checked='true'] {
+  background: var(--hover);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+
+.planet-choice:focus-visible {
   outline: var(--focus-width) solid var(--ink);
   outline-offset: 2px;
 }
 
-/* P12-B10: the words a new bot is drafted from, set apart above the form they fill. */
-.bot-describe {
-  padding: var(--s-3);
-  border-radius: var(--r-card);
-  background: var(--raise);
-}
+/* ---------- Its parts ---------- */
 
 .bot-describe-input {
   min-block-size: 64px;
 }
 
-.bot-draft-button {
-  flex-shrink: 0;
-}
-
-/* P12-B14: the app's templates, one button each, before the box for a shared pack. */
-.bot-templates {
+.bot-engines {
   display: flex;
   flex-direction: column;
-  gap: var(--s-2);
+  gap: var(--s-4);
 }
 
-.bot-template-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: var(--s-2);
+.bot-engine-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* A plan has limits where a key has money. */
+.plan-room {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.plan-room-line {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.bot-kept-cap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-4);
+}
+
+.bot-kept-cap p {
+  flex: 1 1 20rem;
+  margin: 0;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+.bot-warning {
+  margin: 0;
+}
+
+/* P3-B7: up to two backups, each an engine and an optional model on one line. */
+.bot-fallbacks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.bot-template {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  inline-size: 100%;
-  block-size: 100%;
-  text-align: start;
-  white-space: normal;
+.bot-fallback {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--s-2);
 }
 
-.bot-template-name {
-  font-weight: 560;
-}
+/* ---------- P12-B13: bots from a template or a pack someone shared ---------- */
 
-/* P12-B13: bots someone shared, as a pack: pasted, checked, read, then added. */
-.bot-pack {
-  align-items: flex-start;
-}
-
+.bot-pack,
 .bot-pack-body {
   display: flex;
   flex-direction: column;
-  gap: var(--s-2);
-  inline-size: 100%;
-  padding: var(--s-3);
-  border-radius: var(--r-card);
-  background: var(--raise);
+  gap: var(--s-4);
+}
+
+.bot-templates {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  margin-inline: calc(-1 * var(--s-2));
 }
 
 .bot-pack-text {
-  min-block-size: 64px;
   font: 400 var(--t-small)/1.5 var(--mono);
 }
 
-.bot-pack-text:focus-visible,
-.bot-pack-file input:focus-visible {
+.bot-pack-file {
+  position: relative;
+}
+
+.bot-pack-file:has(input:focus-visible) {
   outline: var(--focus-width) solid var(--ink);
   outline-offset: 2px;
-}
-
-.bot-pack-file {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
-  min-inline-size: 0;
-}
-
-.bot-pack-file input {
-  max-inline-size: 100%;
 }
 
 .bot-pack-preview {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: var(--s-2);
-  padding-block-start: var(--s-2);
+  padding-block-start: var(--s-4);
   border-block-start: 1px solid var(--line);
 }
 
 .bot-pack-title {
   margin: 0;
-  font: 560 var(--t-ui)/20px var(--font);
+  font: 600 var(--t-ui)/20px var(--font);
   overflow-wrap: anywhere;
 }
 
@@ -228,7 +547,7 @@
 .bot-pack-bots {
   display: flex;
   flex-direction: column;
-  gap: var(--s-2);
+  gap: var(--s-1);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -236,264 +555,19 @@
 
 .bot-pack-bot {
   display: grid;
-  grid-template-columns: auto 1fr;
-  column-gap: var(--s-2);
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
+  column-gap: var(--s-2);
+}
+
+.bot-pack-name,
+.bot-pack-about {
+  display: block;
+  overflow-wrap: anywhere;
 }
 
 .bot-pack-name {
   font-weight: 560;
-  overflow-wrap: anywhere;
-}
-
-.bot-pack-about {
-  grid-column: 2;
-  overflow-wrap: anywhere;
-}
-
-.bot-subfield {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-  padding-inline-start: var(--s-4);
-  border-inline-start: 1px solid var(--line);
-}
-
-/* P3-B7: up to two backups, each an engine and an optional model. */
-.bot-fallbacks {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--s-2);
-}
-
-.bot-fallback-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  align-self: stretch;
-}
-
-.bot-fallback {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--s-2);
-  padding-inline-start: var(--s-4);
-  border-inline-start: 1px solid var(--line);
-}
-
-.bot-fallback-part {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
-  min-width: 10rem;
-  flex: 1;
-}
-
-/* ---------- Planet picker ---------- */
-
-.planet-picker {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--s-1);
-}
-
-.planet-choice {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--s-1);
-  min-inline-size: 0;
-  padding: var(--s-2) var(--s-1);
-  color: var(--ink-2);
-  font: 500 var(--t-small)/18px var(--font);
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--r-row);
-  cursor: pointer;
-}
-
-.planet-choice:hover {
-  background: var(--hover);
-}
-
-.planet-choice[aria-checked='true'] {
-  color: var(--ink);
-  background: var(--hover);
-  border-color: var(--line);
-}
-
-.planet-choice:focus-visible {
-  outline: var(--focus-width) solid var(--ink);
-  outline-offset: 2px;
-}
-
-/* The engine picker: tools, model APIs and local models, each with its own row of chips. */
-.bot-engine-group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
-}
-
-.bot-engine-group-label {
-  margin: 0;
-  font-weight: 560;
-}
-
-/* ---------- Radio chips and the approval rows ---------- */
-
-.approval-choice {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  min-block-size: 40px;
-  padding-block: var(--s-1);
-  padding-inline: var(--s-3);
-  color: var(--ink);
-  background: transparent;
-  border: 1px solid var(--line);
-  cursor: pointer;
-  border-radius: var(--r-row);
-}
-
-.approval-choice:hover {
-  border-color: var(--mute);
-}
-
-.approval-choice:has(input:checked) {
-  background: var(--hover);
-  border-color: var(--ink);
-}
-
-.approval-choice:has(input:focus-visible) {
-  outline: var(--focus-width) solid var(--ink);
-  outline-offset: 2px;
-}
-
-.approval-choice input {
-  appearance: none;
-  flex: none;
-  inline-size: 16px;
-  block-size: 16px;
-  margin: 0;
-  background: var(--raise);
-  border: 1px solid var(--control);
-  border-radius: var(--r-row);
-  cursor: pointer;
-}
-
-.approval-choice input:checked {
-  background: var(--ink);
-  border-color: var(--ink);
-}
-
-.approval-choice input:focus-visible {
-  outline: none;
-}
-
-.approval-choices {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-}
-
-.approval-choice {
-  align-items: flex-start;
-  padding-block: var(--s-3);
-}
-
-.approval-choice input {
-  margin-block-start: 4px;
-}
-
-.approval-choice-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.approval-choice-label {
-  font: 560 var(--t-ui)/20px var(--font);
-}
-
-.approval-choice-hint {
-  font-size: var(--t-ui);
-  line-height: 1.5;
-  color: var(--ink-2);
-}
-
-.approval-choice[data-level='just_do_it']:has(input:checked) {
-  border-color: var(--bad);
-}
-
-.approval-choice[data-level='just_do_it'] input:checked {
-  background: var(--bad);
-  border-color: var(--bad);
-  box-shadow: inset 0 0 0 3px var(--bad), inset 0 0 0 8px var(--bg);
-}
-
-.bot-warning {
-  margin: 0;
-  padding-block: var(--s-3);
-  padding-inline: var(--s-4);
-  font-size: var(--t-ui);
-  color: var(--ink);
-  background: var(--raise);
-  border: 1px solid var(--bad);
-  border-inline-start-width: var(--border-card);
-  border-radius: var(--r-row);
-}
-
-.bot-budget-row {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  justify-content: flex-start;
-  max-inline-size: 12rem;
-}
-
-.bot-budget-unit {
-  font: 620 var(--t-lead)/1 var(--font);
-  font-stretch: var(--wide);
-  color: var(--ink);
-}
-
-.bot-input--money {
-  inline-size: 8rem;
-}
-
-/* ---------- Foot ---------- */
-
-.bot-foot {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-}
-
-.bot-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-2);
-}
-
-.bot-actions-more {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-  margin-inline-start: auto;
-}
-
-.bot-delete {
-  color: var(--bad);
-}
-
-.bot-confirm {
-  margin-block-start: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -502,61 +576,80 @@
   }
 }
 
-@media (max-width: 599.98px) {
-  .bot-body {
+/* A narrow window: the page is the whole window, and a part's name stands over its fields. */
+@media (max-width: 760px) {
+  .editor {
+    inset-block: 0;
+    inline-size: 100vw;
+    max-block-size: none;
+    border-radius: 0;
+  }
+
+  .editor-head {
+    padding-inline: var(--s-4) var(--s-2);
+  }
+
+  .editor-body {
+    gap: var(--s-5);
     padding-inline: var(--s-4);
-    gap: var(--s-4);
+  }
+
+  .editor-foot {
+    padding-inline: var(--s-4);
+  }
+
+  .editor-part {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .editor-more-body {
+    padding-inline-start: 0;
+  }
+
+  .editor-name {
+    font-size: var(--t-head);
+    line-height: 28px;
   }
 
   .bot-hero {
-    padding-inline: var(--s-3);
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: 0;
   }
 
-  .bot-hero-name {
-    font-size: var(--t-head);
+  .bot-hero-fields {
+    inline-size: 100%;
   }
 
-  .bot-actions-more {
-    margin-inline-start: 0;
+  .planet-pick {
+    flex-direction: column;
+    align-items: stretch;
+    margin-inline: -5px;
   }
-}
 
-/* ---------- UX-13 ---------- */
+  .planet-pick > :not(.planet-picker) {
+    text-align: center;
+  }
 
-.bot-group,
-.bot-more-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-5);
-}
+  .planet-picker {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    justify-items: center;
+    gap: 0;
+  }
 
-.bot-group + .bot-group,
-.bot-more {
-  border-block-start: 1px solid var(--line);
-  padding-block-start: var(--s-4);
-}
+  .planet-choice {
+    inline-size: min(44px, 100%);
+    block-size: auto;
+    aspect-ratio: 1;
+  }
 
-.bot-group-title {
-  margin: 0;
-  font: 560 var(--t-ui)/20px var(--font);
-  color: var(--ink);
-}
+  .bot-fallback {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
 
-.bot-more-summary {
-  display: flex;
-  align-items: center;
-  min-block-size: var(--control-h);
-  font: 560 var(--t-ui)/20px var(--font);
-  color: var(--ink-2);
-  cursor: pointer;
-}
-
-.bot-more[open] > .bot-more-summary {
-  color: var(--ink);
-  margin-block-end: var(--s-4);
-}
-
-.bot-more-summary:focus-visible {
-  outline: var(--focus-width) solid var(--ink);
-  outline-offset: 2px;
+  .bot-fallback > :nth-child(2) {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
 }
