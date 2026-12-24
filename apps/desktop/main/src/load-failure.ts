@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { Logger } from './log.js';
+import { LOOK } from './look.js';
 import { STARTUP_STRINGS } from './startup-strings.js';
 import { contentTypeFor, resolveAssetPath } from './protocol.js';
 import { APP_ORIGIN, CONTENT_SECURITY_POLICY } from './security.js';
@@ -13,9 +14,9 @@ export const LOAD_ERROR_PATH = '/__majarra/load-error.html';
 export const LOAD_ERROR_URL = `${APP_ORIGIN}${LOAD_ERROR_PATH}`;
 
 const STYLE =
-  'html,body{margin:0;height:100%;background:#0b0b1a;color:#f2efe6;font-family:"Segoe UI",Tahoma,sans-serif}' +
+  `html,body{margin:0;height:100%;background:${LOOK.bg};color:${LOOK.ink};font-family:"Segoe UI",Tahoma,sans-serif}` +
   'main{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:12px;height:100%;padding:24px;box-sizing:border-box;text-align:center}' +
-  'h1{font-size:24px;margin:0}p{font-size:16px;line-height:1.6;margin:0;max-width:32em}';
+  `h1{font-size:22px;font-weight:620;margin:0}p{font-size:15.5px;line-height:24px;margin:0;max-width:32em;color:${LOOK.ink2}}`;
 
 /** Shown instead of a blank window when the renderer cannot load. No script, no remote assets. */
 export const LOAD_ERROR_HTML =

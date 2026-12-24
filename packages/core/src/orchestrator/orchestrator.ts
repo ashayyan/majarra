@@ -1122,6 +1122,15 @@ export class Orchestrator {
     return this.#chains.size;
   }
 
+  /** The threads with an approval waiting on the person now, each once (the tray says so by its icon). */
+  waitingThreadIds(): string[] {
+    const waiting = new Set<string>();
+    for (const [runId, run] of this.#live) {
+      if (!run.controller.signal.aborted && this.#policy.pendingFor(runId).length > 0) waiting.add(run.threadId);
+    }
+    return [...waiting];
+  }
+
   /**
    * Kill switch (P1-B7, AC4): abort every live run, have the engine kill every process tree it
    * keeps (mid-turn, warm and prewarmed sessions) and drop background jobs. Runs end as

@@ -8,6 +8,7 @@ import {
   ipcMain,
   Menu,
   nativeImage,
+  nativeTheme,
   Notification,
   powerMonitor,
   powerSaveBlocker,
@@ -213,7 +214,8 @@ import { createBackgroundMode, loginItemKind, startsInBackground, type Backgroun
 import { openBackgroundSettings } from './background-settings.js';
 import { createDueWakeKeeper } from './due-wake.js';
 import { openRoutinePause } from './routine-pause.js';
-import { suhailPng } from './tray-icon.js';
+import { TRAY_SCALES, trayPng } from './tray-icon.js';
+import type { Mark } from './icon-art.js';
 import { APP_USER_MODEL_ID, appIconPng, windowIconSource } from './app-icon.js';
 import {
   ProfileCodexState,
@@ -399,6 +401,13 @@ function windowIcon(): { icon?: NativeImage } {
   return {};
 }
 
+/** A tray mark as one image holding every scale, so Windows never stretches it. */
+function trayImage(mark: Mark): NativeImage {
+  const image = nativeImage.createEmpty();
+  for (const { scaleFactor, size } of TRAY_SCALES) image.addRepresentation({ scaleFactor, width: size, height: size, buffer: trayPng(mark, size) });
+  return image;
+}
+
 async function createMainWindow(
   root: string,
   log: Logger,
@@ -463,6 +472,9 @@ async function createMainWindow(
     // Already handled by did-fail-load above.
   }
 }
+
+// The app is dark only, so the window's own title bar, menus and dialogs are too.
+nativeTheme.themeSource = 'dark';
 
 // The taskbar and pinned icon follow the installer shortcut, which carries the same id.
 if (process.platform === 'win32') app.setAppUserModelId(APP_USER_MODEL_ID);
@@ -972,6 +984,10 @@ if (!app.requestSingleInstanceLock()) {
     let orchestratorRef: Orchestrator | null = null;
     // Set once the job runner exists; God mode asks it whether a chat has a goal job going.
     let jobsRef: JobRunner | null = null;
+    let trayRef: BackgroundMode | null = null;
+    const sendRunEvent = createRunEventSender(windows, {
+      onDrop: (issues) => log({ event: 'run-event-dropped', issues }),
+    });
     // P12-B5: built further down; runs can end (resumed jobs) before it exists.
     let askBarRef: AskBar | null = null;
     // P12-I1: built after the ask bar; a run Slack started posts its answer when it ends.
@@ -1212,9 +1228,11 @@ if (!app.requestSingleInstanceLock()) {
               });
             },
           })), worktrees),
-      onEvent: createRunEventSender(windows, {
-        onDrop: (issues) => log({ event: 'run-event-dropped', issues }),
-      }),
+      onEvent: (payload) => {
+        sendRunEvent(payload);
+        // A question and the end of a run change the tray's icon at once, not at its next look.
+        if (payload.event.type !== 'text_delta') setImmediate(() => trayRef?.refresh());
+      },
       background,
       context,
       onRunEnded: ({ threadId, runId }) => {
@@ -1412,13 +1430,15 @@ if (!app.requestSingleInstanceLock()) {
         if (!__MAJARRA_E2E__) app.setLoginItemSettings(settings);
       },
       where: { kind: loginKind, execPath: process.execPath, defaultApp: Boolean(process.defaultApp), entry: process.argv[1] },
-      makeTray: () => {
-        const icon = nativeImage.createFromBuffer(suhailPng(1), { scaleFactor: 1 });
-        icon.addRepresentation({ scaleFactor: 2, buffer: suhailPng(2) });
-        return new Tray(icon);
-      },
+      makeTray: () => new Tray(trayImage('rest')),
+      trayImage,
       buildMenu: (items) => Menu.buildFromTemplate(items),
-      activity: () => ({ chats: orchestrator.busyThreadCount, routines: scheduler.activeCount }),
+      activity: () => ({
+        chats: orchestrator.busyThreadCount,
+        routines: scheduler.activeCount,
+        // An approval in a live run, or a plan that stopped to ask: a chat counts once.
+        waiting: new Set([...orchestrator.waitingThreadIds(), ...(jobsRef?.store.unfinished() ?? []).filter((j) => j.status === 'blocked').map((j) => j.threadId)]).size,
+      }),
       routines: routinePause,
       showWindow: focusWindow,
       quit: () => app.quit(),
@@ -1429,6 +1449,7 @@ if (!app.requestSingleInstanceLock()) {
       log: (entry) => log({ ...entry }),
     });
     backgroundMode.start();
+    trayRef = backgroundMode;
     dueWake.check();
     // The tray's "running now" and the wake keeper look again every 10 seconds.
     loopInterval(() => {
@@ -1480,6 +1501,7 @@ if (!app.requestSingleInstanceLock()) {
           jobUpdated(view);
           jobAlert(view);
         }
+        trayRef?.refresh();
         log({ event: 'job-change', status: job.status, items: job.items.length });
       },
     });
