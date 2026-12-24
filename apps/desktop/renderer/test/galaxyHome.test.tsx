@@ -52,6 +52,14 @@ describe('the sky on Home', () => {
     expect(names).toEqual([MEMORY, 'General, Idle', 'Researcher, Working', `Computer operator, ${translate('botStateWaiting')}`]);
   });
 
+  it('gives a name two lines before it cuts one', () => {
+    const { container, rerender } = renderHome();
+    expect(container.querySelector('.galaxy-sky')).not.toHaveAttribute('data-lines');
+    const long = BOTS.map((b, i) => (i === 1 ? { ...b, name: 'Numbers and invoices for the studio' } : b));
+    rerender(<GalaxyHome bots={long} rooms={[]} threads={[]} handoffs={[]} onOpenBot={vi.fn()} onOpenThread={vi.fn()} onChatBot={vi.fn()} onEditBot={vi.fn()} onChatRoom={vi.fn()} />);
+    expect(container.querySelector('.galaxy-sky')).toHaveAttribute('data-lines', '2');
+  });
+
   it('tells a screen reader who waits for you and who works', () => {
     renderHome();
     const said = screen.getByText('Computer operator is waiting for your approval. Researcher is working.');
@@ -275,8 +283,10 @@ describe('P2-F1 galaxy home in the shell', () => {
     );
     const bot = SAMPLE_BOTS[0];
     if (!bot) throw new Error('no sample bot');
+    // The sample's first bot wears a badge, said after its state.
+    const worn = translate('galaxyBadge').replace('{badge}', translate('rewardBadgeComet'));
     const main = screen.getByRole('main');
-    await within(main).findByRole('button', { name: `${bot.name}, Idle` });
+    await within(main).findByRole('button', { name: `${bot.name}, Idle, ${worn}` });
     act(() => {
       emit({
         threadId: '00000000-0000-4000-8000-000000000001',
@@ -284,7 +294,7 @@ describe('P2-F1 galaxy home in the shell', () => {
         event: { type: 'text_delta', text: 'hi', runId: 'run-1', seq: 0 },
       });
     });
-    expect(within(main).getByRole('button', { name: `${bot.name}, Working` })).toBeInTheDocument();
+    expect(within(main).getByRole('button', { name: `${bot.name}, Working, ${worn}` })).toBeInTheDocument();
     act(() => {
       emit({
         threadId: '00000000-0000-4000-8000-000000000001',
@@ -292,7 +302,7 @@ describe('P2-F1 galaxy home in the shell', () => {
         event: { type: 'approval_request', approvalId: 'a', toolCallId: 'c', tool: 'Bash', summary: 'ls', risk: 'low', runId: 'run-1', seq: 1 },
       });
     });
-    expect(within(main).getByRole('button', { name: `${bot.name}, ${translate('botStateWaiting')}` })).toBeInTheDocument();
+    expect(within(main).getByRole('button', { name: `${bot.name}, ${translate('botStateWaiting')}, ${worn}` })).toBeInTheDocument();
     // The rail reads the same live state.
     expect(within(screen.getByRole('navigation')).getAllByText(translate('botStateWaiting')).length).toBeGreaterThan(0);
   });

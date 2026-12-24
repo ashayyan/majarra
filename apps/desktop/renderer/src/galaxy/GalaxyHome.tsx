@@ -33,6 +33,7 @@ import {
   COMET_STEPS,
   cometAt,
   linkLine,
+  nameLines,
   nextStepIn,
   ORBIT_LEAN,
   PLANET_RISE,
@@ -143,7 +144,11 @@ export function GalaxyHome({
   const [width, setWidth] = useState(FALLBACK_WIDTH);
   const windowHeight = useWindowHeight();
   const count = bots.length;
-  const g = useMemo(() => skyGeometry(width, skyHeight(width, windowHeight, count), count), [width, windowHeight, count]);
+  const names = bots.map((b) => b.name).join('\n');
+  const g = useMemo(() => {
+    const one = skyGeometry(width, skyHeight(width, windowHeight, count), count);
+    return nameLines(names.split('\n'), one.words) === 1 ? one : skyGeometry(width, skyHeight(width, windowHeight, count, 2), count, 2);
+  }, [width, windowHeight, count, names]);
   const stars = useMemo(() => skyStars(g, FADE), [g]);
 
   useLayoutEffect(() => {
@@ -332,6 +337,7 @@ export function GalaxyHome({
       <div
         ref={skyRef}
         className="galaxy-sky"
+        data-lines={g.lines === 2 ? 2 : undefined}
         style={{ blockSize: g.height, '--words': `${g.words}px` } as CSSProperties}
         onPointerEnter={() => setPointerIn(true)}
         onPointerLeave={() => setPointerIn(false)}
@@ -426,7 +432,7 @@ export function GalaxyHome({
                     className="galaxy-planet-art"
                     skin={look?.skins[bot.id] as PlanetSkin | undefined}
                   />
-                  {look?.badges[bot.id] && <Badge id={look.badges[bot.id] as BadgeId} className="galaxy-badge" />}
+                  {look?.badges[bot.id] && <Badge id={look.badges[bot.id] as BadgeId} size={16} className="galaxy-badge" />}
                   <span className="galaxy-words">
                     <span className="galaxy-planet-name">
                       <bdi>{bot.name}</bdi>
@@ -479,7 +485,7 @@ export function GalaxyHome({
         {menuBot && menuAt && (
           <div
             className="galaxy-at menu galaxy-menu"
-            style={at({ x: Math.min(Math.max(menuAt.x, MENU_HALF), g.width - MENU_HALF), y: Math.round(menuAt.y + PLANET_RISE * g.planet + WORDS_HEIGHT + 4) })}
+            style={at({ x: Math.min(Math.max(menuAt.x, MENU_HALF), g.width - MENU_HALF), y: Math.round(menuAt.y + PLANET_RISE * g.planet + WORDS_HEIGHT[g.lines] + 4) })}
           >
             <p className="galaxy-menu-head" id={`${listId}-menu`}>
               <bdi className="galaxy-menu-name">{menuBot.name}</bdi>

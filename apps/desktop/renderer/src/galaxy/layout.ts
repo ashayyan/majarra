@@ -17,8 +17,10 @@ export const COMET_STEP_MS = 250;
 /** The orbits lean a little, as if seen from off to one side. */
 export const ORBIT_LEAN = -0.09;
 
-/** The two lines under a planet, its name and its state: galaxy.css has the same. */
-export const WORDS_HEIGHT = 38;
+/** How many lines a name may take under its planet. */
+export type NameLines = 1 | 2;
+/** The words under a planet: its name on one line of 20 px or two of 16, and its state. galaxy.css has the same. */
+export const WORDS_HEIGHT: Readonly<Record<NameLines, number>> = { 1: 38, 2: 50 };
 /** What a planet fills of its square, from the middle: ring and moons to the sides, light above, words below. */
 export const PLANET_SIDE = 0.5;
 export const PLANET_RISE = 0.37;
@@ -49,6 +51,7 @@ export interface SkyGeometry {
   planet: number;
   /** How wide a name may be before it is cut. */
   words: number;
+  lines: NameLines;
   /** The sun's disc. */
   sun: number;
   cx: number;
@@ -123,14 +126,16 @@ interface Try {
   count: number;
   planet: number;
   words: number;
+  lines: NameLines;
   spread: number;
   order: readonly number[];
 }
 
-function build({ width, height, count, planet, words, spread, order }: Try): SkyGeometry {
+function build({ width, height, count, planet, words, lines, spread, order }: Try): SkyGeometry {
+  const tall = WORDS_HEIGHT[lines];
   const sun = planet >= 64 ? 30 : 22;
   const top = AIR + PLANET_RISE * planet;
-  const bottom = height - AIR - WORDS_HEIGHT - PLANET_RISE * planet;
+  const bottom = height - AIR - tall - PLANET_RISE * planet;
   const reach = Math.max(20, (bottom - top) / 2);
   const cos = Math.cos(ORBIT_LEAN);
   const sin = Math.sin(ORBIT_LEAN);
@@ -143,7 +148,7 @@ function build({ width, height, count, planet, words, spread, order }: Try): Sky
   const ry = Math.sqrt(Math.max(0, reach * reach - (rx * sin) ** 2)) / cos;
   // The innermost planet passes under "You" and over the sun with its words clear of both.
   const inner = sizeOn(0);
-  const clearSun = Math.max(sun / 2 + YOU_GAP + YOU_HEIGHT + PLANET_RISE * inner, PLANET_RISE * inner + WORDS_HEIGHT + sun / 2) + AIR;
+  const clearSun = Math.max(sun / 2 + YOU_GAP + YOU_HEIGHT + PLANET_RISE * inner, PLANET_RISE * inner + tall + sun / 2) + AIR;
   const ryIn = Math.min(ry, clearSun + rx * 0.02);
   const rxIn = Math.min(rx, Math.max(rx * 0.45, ryIn));
   const rings = Array.from({ length: outer + 1 }, (_, k): Ring => {
@@ -155,6 +160,7 @@ function build({ width, height, count, planet, words, spread, order }: Try): Sky
     height,
     planet,
     words,
+    lines,
     sun,
     cx: width / 2,
     cy: (top + bottom) / 2,
@@ -170,6 +176,7 @@ function build({ width, height, count, planet, words, spread, order }: Try): Sky
 /** Whether nothing in this sky ever comes nearer than AIR to anything else, a whole turn long. */
 function neverTouches(g: SkyGeometry): boolean {
   const n = g.slots.length;
+  const tall = WORDS_HEIGHT[g.lines];
   const xs: number[] = [];
   const ys: number[] = [];
   const words: number[] = [];
@@ -184,11 +191,11 @@ function neverTouches(g: SkyGeometry): boolean {
       const side = PLANET_SIDE * slot.size;
       const rise = PLANET_RISE * slot.size;
       const from = y + rise;
-      if (y - rise < 0 || from + WORDS_HEIGHT > g.height) return false;
+      if (y - rise < 0 || from + tall > g.height) return false;
       // The sun, and "You" under it.
       const dx = Math.abs(x - g.cx);
       if (dx < side + disc && y + rise > g.cy - disc && y - rise < g.cy + you) return false;
-      if (Math.abs(at - g.cx) < half + YOU_HALF + AIR && from + WORDS_HEIGHT > g.cy - disc && from < g.cy + you) return false;
+      if (Math.abs(at - g.cx) < half + YOU_HALF + AIR && from + tall > g.cy - disc && from < g.cy + you) return false;
       for (let j = 0; j < i; j++) {
         const other = g.slots[j] as Slot;
         const ox = xs[j] as number;
@@ -198,9 +205,9 @@ function neverTouches(g: SkyGeometry): boolean {
         const orise = PLANET_RISE * other.size;
         const ofrom = oy + orise;
         if (Math.abs(x - ox) < side + oside + AIR && Math.abs(y - oy) < rise + orise + AIR) return false;
-        if (Math.abs(at - oat) < g.words + AIR && Math.abs(from - ofrom) < WORDS_HEIGHT + AIR) return false;
-        if (Math.abs(x - oat) < side + half + AIR && y + rise + AIR > ofrom && y - rise - AIR < ofrom + WORDS_HEIGHT) return false;
-        if (Math.abs(ox - at) < oside + half + AIR && oy + orise + AIR > from && oy - orise - AIR < from + WORDS_HEIGHT) return false;
+        if (Math.abs(at - oat) < g.words + AIR && Math.abs(from - ofrom) < tall + AIR) return false;
+        if (Math.abs(x - oat) < side + half + AIR && y + rise + AIR > ofrom && y - rise - AIR < ofrom + tall) return false;
+        if (Math.abs(ox - at) < oside + half + AIR && oy + orise + AIR > from && oy - orise - AIR < from + tall) return false;
       }
       xs[i] = x;
       ys[i] = y;
@@ -211,13 +218,13 @@ function neverTouches(g: SkyGeometry): boolean {
 }
 
 /** The roomiest sky of this size in which nothing ever touches, or null when there is none. */
-function fit(width: number, height: number, count: number): SkyGeometry | null {
+function fit(width: number, height: number, count: number, lines: NameLines): SkyGeometry | null {
   for (const [planet, words] of FITS) {
     if (planet > height * 0.25 || words > width / 2) continue;
     for (const spread of SPREADS) {
       if (planet > CLOSE_FROM && spread < 0.4) continue;
       for (const order of orders(count)) {
-        const g = build({ width, height, count, planet, words, spread, order });
+        const g = build({ width, height, count, planet, words, lines, spread, order });
         if (!neverTouches(g)) continue;
         // Few bots leave air between them: their names may be wider than planets this big need.
         const wider = WIDER.filter((w) => w > words && w <= width / 2).map((w) => ({ ...g, words: w }));
@@ -228,19 +235,29 @@ function fit(width: number, height: number, count: number): SkyGeometry | null {
   return null;
 }
 
-export function skyGeometry(width: number, height: number, count: number): SkyGeometry {
+/** The sky for this many bots; with `lines` 2 it leaves room for names on two lines, where that fits. */
+export function skyGeometry(width: number, height: number, count: number, lines: NameLines = 1): SkyGeometry {
   const w = Math.max(240, width);
   const h = Math.max(200, height);
   const [planet, words] = FITS[FITS.length - 1] as readonly [number, number];
-  return fit(w, h, count) ?? build({ width: w, height: h, count, planet, words, spread: 0, order: orders(count)[0] ?? [] });
+  return (
+    fit(w, h, count, lines) ??
+    (lines === 2 ? skyGeometry(width, height, count) : build({ width: w, height: h, count, planet, words, lines, spread: 0, order: orders(count)[0] ?? [] }))
+  );
 }
 
+/** What a letter of a name takes on average (14 px, half bold), a little on the safe side. */
+const LETTER = 7.6;
+
+/** Two lines once a name is longer than one line has room for. */
+export const nameLines = (names: readonly string[], words: number): NameLines => (names.some((n) => n.length * LETTER > words) ? 2 : 1);
+
 /** Home's sky is half the window, 430 px at most (340 when narrow); a crowded or narrow one gets the height its names need. */
-export function skyHeight(width: number, windowHeight: number, count: number): number {
+export function skyHeight(width: number, windowHeight: number, count: number, lines: NameLines = 1): number {
   const w = Math.max(240, width);
   let height = Math.round(Math.min(w < 620 ? 340 : 430, Math.max(240, windowHeight / 2)));
   while (height < 480) {
-    const g = fit(w, height, count);
+    const g = fit(w, height, count, lines);
     if (g && g.planet >= COMFORTABLE) return height;
     height += 20;
   }

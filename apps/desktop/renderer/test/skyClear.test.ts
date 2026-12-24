@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bodyAt, ORBIT_STEP_MS, ORBIT_STEPS, skyGeometry, skyHeight, wordsShift, type SkyGeometry, type Slot } from '../src/galaxy/layout';
+import { bodyAt, nameLines, ORBIT_STEP_MS, ORBIT_STEPS, skyGeometry, skyHeight, wordsShift, type SkyGeometry, type Slot } from '../src/galaxy/layout';
 import { sheet } from './styleSheet';
 
 /**
@@ -26,13 +26,15 @@ const touch = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.top 
 const DRAWN = { side: 0.49, rise: 0.36 };
 /** The words start this far down the square, and are a 20 px line over an 18 px one. */
 const WORDS = { from: 0.37, height: 38 };
+/** A long name takes two lines of 16 px instead. */
+const LONG_HEIGHT = 50;
 
 function boxesOf(g: SkyGeometry, slot: Slot, i: number, x: number, y: number): [Box, Box] {
   const at = x + wordsShift(g, x);
   const from = WORDS.from * slot.size;
   return [
     box(`planet ${i}`, x, y, DRAWN.side * slot.size, DRAWN.rise * slot.size, DRAWN.rise * slot.size),
-    box(`words ${i}`, at, y, g.words / 2, -from, from + WORDS.height),
+    box(`words ${i}`, at, y, g.words / 2, -from, from + (g.lines === 2 ? LONG_HEIGHT : WORDS.height)),
   ];
 }
 
@@ -77,6 +79,26 @@ describe('the sky never covers a name', () => {
     }
   });
 
+  it('gives long names two lines in a tight sky, still clear of everything', () => {
+    for (const window of [360, 390, 640, 1000, 1440]) {
+      const width = surface(window);
+      for (let count = 1; count <= 8; count++) {
+        for (const height of [360, 844]) {
+          const g = skyGeometry(width, skyHeight(width, height, count, 2), count, 2);
+          expect(g.lines, `${count} bots, ${window} by ${height}`).toBe(2);
+          for (const slot of g.slots) expect(slot.size).toBeGreaterThanOrEqual(40);
+          expect(firstClash(g), `${count} bots, ${window} by ${height}`).toBeNull();
+        }
+      }
+    }
+  });
+
+  it('gives two lines only to a sky with a name that one line would cut', () => {
+    expect(nameLines(['General', 'Researcher'], 84)).toBe(1);
+    expect(nameLines(['General', 'Computer operator'], 84)).toBe(2);
+    expect(nameLines(['General', 'Computer operator'], 150)).toBe(1);
+  });
+
   it('holds beside a panel and at every width between', () => {
     for (let width = 320; width <= 1700; width += 23) {
       for (const count of [3, 8]) {
@@ -104,6 +126,7 @@ describe('the sky never covers a name', () => {
     expect(css).toMatch(/\.galaxy-words\s*{[^}]*inset-block-start: 87%/);
     expect(css).toMatch(/\.galaxy-planet-name\s*{[^}]*\/20px/);
     expect(css).toMatch(/\.galaxy-planet-state\s*{[^}]*\/18px/);
+    expect(css).toMatch(/\.galaxy-sky\[data-lines='2'\] \.galaxy-planet-name\s*{[^}]*-webkit-line-clamp: 2;[^}]*line-height: 16px/);
     expect(css).toMatch(/\.galaxy-sun-name\s*{[^}]*inset-block-start: calc\(100% \+ 6px\)[^}]*\/20px/);
   });
 

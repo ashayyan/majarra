@@ -195,6 +195,18 @@
   color: var(--ink);
 }
 
+/* A name too long for one line, where the sky keeps room for two (layout.ts). */
+.galaxy-sky[data-lines='2'] .galaxy-planet-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 16px;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+  white-space: normal;
+}
+
 .galaxy-planet-state {
   font: 400 var(--t-small)/18px var(--font);
   color: var(--ink-2);
@@ -345,11 +357,16 @@
 
 /* ---------- Season rewards ---------- */
 
-/* Beside the body, which is two thirds of its square. */
+/* On the rim of the body, whose edge is a third of the square from the middle: up and to the end side, clear
+   of the words. Its own piece of night behind it, so its lines never run into the planet. */
 .galaxy-badge {
   position: absolute;
-  inset-block-start: 6%;
-  inset-inline-end: 6%;
+  inset-block-end: calc(50% + var(--planet) * 0.24 - 8px);
+  inset-inline-start: calc(50% + var(--planet) * 0.24 - 8px);
+  inline-size: 20px;
+  block-size: 20px;
+  border-radius: 50%;
+  background: var(--bg);
   color: var(--ink);
   pointer-events: none;
 }

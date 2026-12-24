@@ -29,6 +29,12 @@ describe('P2-F1 galaxy styles', () => {
     expect(inset).toBeLessThan(1 / 6);
   });
 
+  it('tucks a bot’s mark against its planet, whose edge is a third of the square from the middle', () => {
+    const rule = rulesOf(css, '.galaxy-badge');
+    const [across, up] = ['inset-inline-start', 'inset-block-end'].map((side) => Number(new RegExp(`${side}:\\s*calc\\(50% \\+ var\\(--planet\\) \\* ([\\d.]+)`).exec(rule)?.[1]));
+    expect(Math.hypot(across ?? 0, up ?? 0)).toBeCloseTo(1 / 3, 1);
+  });
+
   it('paints no gradient of its own: light comes from the planets', () => {
     expect(css).not.toMatch(/gradient\(/);
   });
