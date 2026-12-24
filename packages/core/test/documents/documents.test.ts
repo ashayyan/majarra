@@ -14,6 +14,7 @@ import {
   DocumentTools,
   EvidenceChecker,
   inspectDocument,
+  newWorkbook,
   pdfUnsupported,
   readZip,
   writeDocx,
@@ -100,6 +101,14 @@ describe('P12-O1 writing', () => {
     const pdf = writePdf({ title: 'x', blocks: BLOCKS });
     expect(inspectDocument(pdf.subarray(0, pdf.length - 40), 'pdf').ok).toBe(false);
     expect(inspectDocument(Buffer.from('%PDF-1.4 nothing'), 'pdf').ok).toBe(false);
+  });
+
+  it('reads the cells of an Excel file as they show', () => {
+    const made = newWorkbook([{ name: 'Costs', header: ['Item', 'Price'], rows: [['Rent', 1200.5]], columns: [{}, { format: 'number' }] }]);
+    const check = inspectDocument(made, 'xlsx');
+    expect(check.ok && documentHolds(check.text, 'Rent 1,200.50')).toBe(true);
+    expect(inspectDocument(Buffer.from('Item,Price'), 'xlsx')).toEqual({ ok: false, detail: 'it is not a readable Excel file' });
+    expect(inspectDocument(writeDocx({ title: 'x', blocks: BLOCKS }), 'xlsm').ok).toBe(false);
   });
 });
 

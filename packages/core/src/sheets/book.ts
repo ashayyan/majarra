@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import type { SheetBookView, SheetCell, SheetOp, SheetResponses } from '@majarra/shared';
-import { type Area, boxesMeet, cellName, inBox, parseCell, sameName } from './address.js';
+import type { CellIn, SheetBookView, SheetCell, SheetOp, SheetResponses } from '@majarra/shared';
+import { type Area, type Box, boxesMeet, cellName, inBox, parseCell, sameName } from './address.js';
 import { FormulaReader, LOOP, type SheetCalc, UNREADABLE } from './calc-text.js';
 import { badOp, type Refused, type ValueOf } from './change.js';
 import { applyOp, contentOf } from './edit.js';
@@ -41,6 +41,22 @@ interface View {
   readonly sheet: string;
   readonly filters: readonly Filter[];
   readonly rows: readonly number[];
+}
+
+/** The unsaved edits of a book, and the cells that wait for a choice, to be made again after a restart. */
+export interface SheetDraft {
+  readonly ops: readonly SheetOp[];
+  readonly clashes: readonly { readonly sheet: string; readonly at: string; readonly mine: CellIn }[];
+}
+
+/** A cell for a reader that is not the grid. A date is `v: '2026-01-05'`. */
+export interface ReadCell {
+  readonly t: string;
+  readonly v: string | number | boolean | null;
+  /** Its formula, without the equals sign. */
+  readonly f?: string;
+  /** Only Excel can bring its result up to date. */
+  readonly stale: boolean;
 }
 
 export type Edited = { readonly ok: true; readonly touched: number } | Refused;
@@ -497,6 +513,46 @@ export class SheetBook {
   /** The unsaved edits, to be made again after a restart, or null when they cannot be told as edits. */
   pending(): SheetOp[] | null {
     return this.unsaved()?.flatMap((e) => e.steps.map((s) => s.op)) ?? null;
+  }
+
+  /** What to keep of the unsaved edits, or null when they cannot be told as edits. */
+  draft(): SheetDraft | null {
+    const ops = this.pending();
+    return ops && { ops, clashes: this.#state.clashes.map(({ sheet, r, c, mine }) => ({ sheet, at: cellName(r, c), mine })) };
+  }
+
+  /** Makes the edits of a draft again, as one edit of the person's. */
+  restore({ ops, clashes }: SheetDraft): Edited {
+    const made: Edited = ops.length > 0 ? this.edit(ops, null) : { ok: true, touched: 0 };
+    if (!made.ok) return made;
+    const open = clashes.flatMap(({ sheet, at, mine }) => {
+      const place = parseCell(at);
+      return place && this.#state.book.sheet(sheet) ? [{ sheet, ...place, mine }] : [];
+    });
+    if (open.length > 0) this.push(null, null, [], { book: this.#state.book, clashes: open });
+    return { ok: true, touched: made.touched + open.length };
+  }
+
+  /** The cells of a box, a row each, with every result worked out; null when there is no such sheet. */
+  cells(name: string, box: Box): (ReadCell | null)[][] | null {
+    this.settle();
+    const { book } = this.#state;
+    const sheet = book.sheet(name);
+    if (!sheet) return null;
+    const out: (ReadCell | null)[][] = [];
+    for (let r = box.r1; r <= Math.min(box.r2, sheet.size.rows); r++) {
+      const row = sheet.row(r);
+      out.push(
+        Array.from({ length: Math.min(box.c2, sheet.size.cols) - box.c1 + 1 }, (_, i): ReadCell | null => {
+          const cell = row?.cell(box.c1 + i);
+          if (!cell) return null;
+          const result = this.resultOf(sheet.name, r, cell);
+          const day = typeof result.v === 'number' && !book.date1904 && book.styles.look(cell.s).date ? isoDate(result.v) : null;
+          return { t: this.shownAt(sheet.name, r, cell), v: day ?? result.v, ...(cell.f === null ? {} : { f: shownFormula(cell.f) }), stale: result.stale };
+        }),
+      );
+    }
+    return out;
   }
 
   /** The file as it is now, with every result worked out. */
