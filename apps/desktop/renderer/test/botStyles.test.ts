@@ -24,11 +24,22 @@ describe('editor page and bot editor styles', () => {
     for (const sel of ['.planet-choice:focus-visible', '.choice:has(input:focus-visible)', '.choice-row:has(input:focus-visible)', '.bot-pack-file:has(input:focus-visible)', '.editor-name:focus-visible']) expectFocusRing(css, sel);
   });
 
-  it('marks a pick with an edge as well as a fill, so it never rests on shade alone', () => {
-    for (const sel of ['.choice:has(input:checked)', ".planet-choice[aria-checked='true']"]) {
-      expect(rule(sel), sel).toMatch(/background:/);
-      expect(rule(sel), sel).toMatch(/box-shadow:\s*inset 0 0 0 1\.5px var\(--ink\)/);
-    }
+  it('marks a pick with a check as well as a fill, so it never rests on shade alone', () => {
+    expect(rule('.choice:has(input:checked)')).toMatch(/background:\s*var\(--press\)/);
+    expect(rule('.choice:has(input:checked)')).not.toMatch(/box-shadow|outline|border/);
+    expect(rule('.choice-check')).toMatch(/opacity:\s*0/);
+    expect(rule('.choice:has(input:checked) .choice-check')).toMatch(/opacity:\s*1/);
+    // The same room picked or not, so nothing beside it moves.
+    const sides = (sel: string) => (/padding-inline:\s*([\d px]+);/.exec(rule(sel))?.[1] ?? '').split(' ').map((v) => Number.parseInt(v));
+    const [start = 0, end = start] = sides('.choice');
+    const [pickedStart = 0, pickedEnd = pickedStart] = sides('.choice:has(input:checked)');
+    expect(pickedStart + pickedEnd).toBe(start + end);
+    // A planet has no room for a check beside it, so its pick has an edge.
+    expect(rule(".planet-choice[aria-checked='true']")).toMatch(/box-shadow:\s*inset 0 0 0 1\.5px var\(--ink\)/);
+  });
+
+  it('something to put right keeps its red edge under the pointer, empty and with the focus', () => {
+    expect(css).toMatch(/\.editor-name\[aria-invalid='true'\]:is\(:hover, :placeholder-shown, :focus-visible, \*\)\s*{\s*border-color:\s*var\(--bad\)/);
   });
 
   it('keeps the radio under its answer, so a pointer and a screen reader find it where it is drawn', () => {

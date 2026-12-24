@@ -47,7 +47,7 @@
 
 /* The window is the box, so it is what lights up while the words have the keyboard. */
 .ask-bar:has(.ask-bar-input:focus-visible) {
-  box-shadow: inset 0 0 0 var(--focus-width) var(--control);
+  box-shadow: inset 0 0 0 var(--focus-width) var(--hue);
 }
 
 /* ---------- P12-F1: what the bar read as it opened, one line, removable ---------- */

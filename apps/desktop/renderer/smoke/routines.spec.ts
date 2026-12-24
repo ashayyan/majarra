@@ -167,7 +167,7 @@ test('keyboard only: create a routine from one sentence; it shows on the routine
   const when = dialog.getByRole('textbox', { name: 'When it runs' });
   await expect(when).toBeFocused();
   await page.keyboard.type('after dinner');
-  await expect(dialog.getByText("I couldn't read that as a time. Try one like these:")).toBeVisible();
+  await expect(dialog.getByText(en.routineScheduleNotUnderstood)).toBeVisible();
   const examples = dialog.getByRole('group', { name: 'Examples you can pick' }).getByRole('button');
   await expect(examples).toHaveText(['every day at 9am', 'every weekday at 7pm', 'every 2 hours']);
   await page.keyboard.press('Tab');
@@ -237,7 +237,7 @@ test('a sentence echoes, More options sets the thread mode; a fired notice expla
   );
   const notices = page.getByRole('region', { name: 'Routine notices' });
   await expect(notices).toContainText("Server check didn't run.");
-  await expect(notices).toContainText('Its bot reached its daily cap.');
+  await expect(notices).toContainText(en.routineFiredBudget);
   await notices.getByRole('button', { name: 'Dismiss Server check' }).click();
   await expect(notices).toHaveCount(0);
 });

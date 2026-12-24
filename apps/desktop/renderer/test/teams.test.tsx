@@ -35,6 +35,8 @@ describe('model team: draft and words', () => {
     // A cap is money, so it goes with the key it was for.
     expect(withEngine({ ...role, engine: 'openai', cap: '2' }, 'gemini').cap).toBe('2');
     expect(withEngine({ ...role, engine: 'openai', cap: 'lots' }, 'codex').cap).toBe('');
+    // A role on OpenCode stops at its cap by the cost OpenCode reports.
+    expect(withEngine({ ...role, engine: 'openai', cap: '2' }, 'opencode').cap).toBe('2');
   });
 
   it('reads caps and refuses what main would refuse', () => {
@@ -169,6 +171,20 @@ describe('model team screen', () => {
     await user.click(first.getByRole('button', { name: en.botCapRemove }));
     expect(first.queryByText(kept)).toBeNull();
     expect((await openRole(user, 2)).getByRole('textbox', { name: en.teamCap })).toHaveValue('2');
+  });
+
+  it('a changed draft can start over, with no team saved yet too', async () => {
+    const { user } = setup();
+    const over = () => screen.queryByRole('button', { name: en.teamStartOver });
+    expect(over()).toBeNull();
+    await user.type(screen.getByRole('textbox', { name: en.teamName }), 'Wrong');
+    await user.click(screen.getByRole('button', { name: en.teamAdd }));
+    expect(rolesShown()).toHaveLength(4);
+    await user.click(over() as HTMLElement);
+    expect(rolesShown()).toHaveLength(3);
+    expect(screen.getByRole('textbox', { name: en.teamName })).toHaveValue('');
+    expect(screen.getByRole('textbox', { name: en.teamName })).toHaveFocus();
+    expect(over()).toBeNull();
   });
 
   it('delete asks first, and Escape only backs out of the question', async () => {

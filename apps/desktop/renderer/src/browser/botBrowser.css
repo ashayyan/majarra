@@ -30,11 +30,30 @@
 .bb-tabs {
   display: flex;
   flex: none;
+  align-items: center;
   gap: 2px;
   min-inline-size: 0;
   padding: 6px 6px 0;
+}
+
+.bb-tab-list {
+  display: flex;
+  flex: 0 1 auto;
+  gap: 2px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
   overflow-x: auto;
+  border-radius: var(--r-row);
   scrollbar-width: none;
+  list-style: none;
+}
+
+/* The strip clips what is past its edge, so its rings are drawn inside. */
+.bb-tab-list:focus-visible,
+.bb-tab-list :focus-visible {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: calc(-1 * var(--focus-width));
 }
 
 .bb-tab {
@@ -57,7 +76,7 @@
   background: none;
 }
 
-.bb-tab > [role='tab'] {
+.bb-tab-name {
   flex: 1 1 auto;
   min-inline-size: 0;
   min-block-size: 30px;
@@ -71,14 +90,17 @@
   background: transparent;
   border: 0;
   border-radius: inherit;
+}
+
+span.bb-tab-name {
+  line-height: 30px;
+}
+
+button.bb-tab-name:enabled {
   cursor: pointer;
 }
 
-.bb-tab > [role='tab']:disabled {
-  cursor: default;
-}
-
-.bb-tab > [role='tab']:hover:enabled {
+button.bb-tab-name:hover:enabled {
   color: var(--ink);
 }
 
@@ -86,10 +108,6 @@
 .bb-tab-new {
   inline-size: 26px;
   min-block-size: 26px;
-}
-
-.bb-tab-new {
-  align-self: center;
 }
 
 .bb-bar {

@@ -75,7 +75,7 @@ describe('focus', () => {
       '.ask-bar-input:focus-visible': '.ask-bar:has(.ask-bar-input:focus-visible)',
       '.plus-search-input': '.plus-search:focus-within',
       '.chip input:focus-visible': '.chip:has(input:focus-visible)',
-      '.day-chart-day': '.day-chart-day:focus-visible > .day-chart-slot',
+      '.day-chart-days': '.day-chart-days:focus-visible > [data-at] > .day-chart-slot',
     };
     for (const [file, css] of sheets) {
       for (const [, selectors = '', body = ''] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {

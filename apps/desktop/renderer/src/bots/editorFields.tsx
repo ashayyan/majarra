@@ -109,15 +109,15 @@ export function CapField({
               aria-describedby={describe(error !== null && `${id}-error`, `${id}-hint`)}
               onChange={(e) => onAmount(e.target.value)}
             />
-            <p id={`${id}-hint`} className="field-hint">
-              {amountHint}
-            </p>
           </div>
           {error !== null && (
             <p id={`${id}-error`} className="field-error">
               {error}
             </p>
           )}
+          <p id={`${id}-hint`} className="field-hint">
+            {amountHint}
+          </p>
         </div>
       )}
     </fieldset>
@@ -130,7 +130,7 @@ export const capWords = (typed: string): string => {
   return Number.isInteger(n) ? String(n) : n.toFixed(2);
 };
 
-/** A cap from before still holds where only plans run now, so it is said, and can go. */
+/** A cap saved from before, on something Majarra can no longer cap: said as it is, and it can go. */
 export function KeptCap({ text, onRemove }: { text: string; onRemove: () => void }) {
   const t = useT();
   return (

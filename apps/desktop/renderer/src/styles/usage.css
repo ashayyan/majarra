@@ -186,7 +186,9 @@
 .usage-activity,
 .usage-runs,
 .usage-bots,
+.usage-money-bots,
 .usage-savings,
+.plan-tokens,
 .plan-value {
   display: flex;
   flex-direction: column;
@@ -196,6 +198,10 @@
 
 .usage-activity {
   gap: var(--s-5);
+}
+
+.usage-money-bots {
+  margin-block-start: var(--s-4);
 }
 
 .usage-controls {
@@ -211,6 +217,10 @@
   align-items: center;
   gap: var(--s-3);
   color: var(--ink);
+}
+
+.usage-lead .usage-retry {
+  margin-block-start: var(--s-2);
 }
 
 /* ---------- Days as columns ---------- */
@@ -238,7 +248,6 @@
   font-size: var(--t-small);
   line-height: 1;
   text-align: end;
-  font-variant-numeric: tabular-nums;
 }
 
 .day-chart-days {
@@ -247,24 +256,22 @@
   margin-block-start: 6px;
   /* One faint line where the scale ends. */
   border-block-start: 1px solid var(--line);
+  outline: none;
+  cursor: default;
+  /* A finger on the chart still scrolls the page. */
+  touch-action: pan-y;
+}
+
+.day-chart-days:has([data-picked]) {
+  cursor: pointer;
 }
 
 .day-chart-day {
   position: relative;
   display: block;
   min-inline-size: 0;
-  margin: 0;
-  padding: 0 0 26px;
-  color: inherit;
-  font: inherit;
+  padding-block-end: 26px;
   text-align: center;
-  background: transparent;
-  border: 0;
-  outline: none;
-}
-
-button.day-chart-day {
-  cursor: pointer;
 }
 
 .day-chart-slot {
@@ -278,11 +285,11 @@ button.day-chart-day {
 }
 
 .day-chart-day:hover > .day-chart-slot,
-.day-chart-day[aria-pressed='true'] > .day-chart-slot {
+.day-chart-day[data-picked] > .day-chart-slot {
   background: var(--hover);
 }
 
-.day-chart-day:focus-visible > .day-chart-slot {
+.day-chart-days:focus-visible > [data-at] > .day-chart-slot {
   outline: var(--focus-width) solid var(--ink);
   outline-offset: 1px;
 }
@@ -369,7 +376,7 @@ button.day-chart-day {
   inset-inline: auto 0;
 }
 
-.day-chart-day[aria-pressed='true'] > .day-chart-label {
+.day-chart-day[data-picked] > .day-chart-label {
   color: var(--ink);
 }
 
@@ -402,7 +409,7 @@ button.day-chart-day {
 
 /* The pointer leads; without one, the day the keyboard is on. */
 .day-chart-day[data-shown] > .day-chart-tip,
-.day-chart-days:not(:has([data-shown])) > .day-chart-day:focus-visible > .day-chart-tip {
+.day-chart-days:focus-visible:not(:has([data-shown])) > [data-at] > .day-chart-tip {
   display: flex;
 }
 
@@ -415,7 +422,6 @@ button.day-chart-day {
   display: flex;
   justify-content: space-between;
   gap: var(--s-4);
-  font-variant-numeric: tabular-nums;
 }
 
 .day-chart-tip-row > :last-child {
@@ -486,7 +492,6 @@ button.day-chart-day {
   border-collapse: collapse;
   font-size: var(--t-ui);
   line-height: 20px;
-  font-variant-numeric: tabular-nums;
 }
 
 .usage-table :is(th, td) {
@@ -507,6 +512,12 @@ button.day-chart-day {
   font-size: var(--t-small);
   line-height: 18px;
   vertical-align: bottom;
+}
+
+/* The one place digits line up under each other. The font's tabular figures slash the zero, so
+   nothing that reads on its own uses them. */
+.usage-table td.num {
+  font-variant-numeric: tabular-nums;
 }
 
 .usage-table .num {
@@ -567,7 +578,8 @@ button.day-chart-day {
   gap: var(--s-3);
 }
 
-.usage-runs-head h4 {
+.usage-runs-head h4,
+.usage-h4 {
   margin: 0;
   color: var(--ink);
   font: 600 var(--t-ui)/20px var(--font);
@@ -639,9 +651,22 @@ button.day-chart-day {
 }
 
 .usage-empty + .usage-savings,
-.usage-savings + .plan-value {
+.usage-savings + .plan-tokens {
   padding-block-start: 28px;
   border-block-start: 1px solid var(--line);
+}
+
+/* Each plan's name heads its own models. */
+.plan-tokens-plan > th {
+  padding-block-start: var(--s-4);
+  color: var(--ink);
+  font-weight: 560;
+}
+
+.plan-tokens-plan span {
+  margin-inline-start: var(--s-2);
+  color: var(--ink-2);
+  font-weight: 400;
 }
 
 /* Figures roll up in tabular digits so nothing reflows; all at rest under reduced motion. */

@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { LearnProposalView, MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
+import { EmptyNote, LoadError } from '../states/Blocks';
 import { RowMenu } from '../states/RowMenu';
 import { discardProposal, getLearnState, keepProposal, LEARN_PROBLEM_WORDS } from '../settings/learn';
 import {
@@ -209,19 +210,14 @@ export function LearnedSkills({ bridge, botId, onUse, onAdd }: LearnedSkillsProp
   if (data === 'error') {
     return (
       <div className="skills-pane">
-        <p role="alert" className="skills-note skills-note-alert">
-          {t('skillsListError')}
-        </p>
-        <button
-          type="button"
-          className="btn btn-small"
-          onClick={() => {
+        <LoadError
+          onRetry={() => {
             setData('loading');
             setReload((n) => n + 1);
           }}
         >
-          {t('retry')}
-        </button>
+          {t('skillsListError')}
+        </LoadError>
       </div>
     );
   }
@@ -278,12 +274,16 @@ export function LearnedSkills({ bridge, botId, onUse, onAdd }: LearnedSkillsProp
           {t('skillsSavedTitle')}
         </h3>
         {data.skills.length === 0 ? (
-          <>
-            <p className="connections-empty">{t('skillsLearnedEmpty')}</p>
-            <button type="button" className="btn skills-first" onClick={onAdd}>
-              {t('skillsAddFirst')}
-            </button>
-          </>
+          <EmptyNote
+            icon="spark"
+            action={
+              <button type="button" className="btn" onClick={onAdd}>
+                {t('skillsAddFirst')}
+              </button>
+            }
+          >
+            {t('skillsLearnedEmpty')}
+          </EmptyNote>
         ) : (
           <ul className="app-rows">
             {data.skills.map((s) => {
@@ -362,7 +362,7 @@ export function LearnedSkills({ bridge, botId, onUse, onAdd }: LearnedSkillsProp
                   </div>
                   <div className="app-end">
                     {onUse ? (
-                      <button type="button" className="btn btn-small" aria-label={fillTemplate(t('skillsUseLabel'), { name: s.name })} onClick={() => onUse(s.name)}>
+                      <button type="button" className="btn btn-small" aria-label={fillTemplate(t('actionNamed'), { action: t('skillsUse'), name: s.name })} onClick={() => onUse(s.name)}>
                         {t('skillsUse')}
                       </button>
                     ) : (

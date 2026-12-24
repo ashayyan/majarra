@@ -16,7 +16,7 @@ describe('P12-B1 ask bar styles', () => {
   });
 
   it('the window is the box, so it shows the focus; tokens only, nothing moves', () => {
-    expect(rule('.ask-bar:has(.ask-bar-input:focus-visible)')).toMatch(/box-shadow:\s*inset 0 0 0 var\(--focus-width\) var\(--control\)/);
+    expect(rule('.ask-bar:has(.ask-bar-input:focus-visible)')).toMatch(/box-shadow:\s*inset 0 0 0 var\(--focus-width\) var\(--hue\)/);
     expectFocusRing(css, '.ask-bar-bot select:focus-visible');
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b/i);
     expect(css).not.toMatch(/transition:|animation:/);

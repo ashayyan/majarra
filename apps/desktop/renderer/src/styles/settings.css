@@ -438,26 +438,17 @@
   max-inline-size: 60ch;
 }
 
+/* A button under its field keeps its own width, at the start of the column. */
+.phone .connections-field > .btn {
+  align-self: flex-start;
+}
+
 /* ---------- Updates ---------- */
 
 .update-actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--s-2);
-}
-
-/* ---------- Your own server (P10-B5): the install command and the key and routine lists ---------- */
-
-.own-server-command {
-  display: block;
-  margin-block-start: var(--s-1);
-  padding: 6px 10px;
-  color: var(--ink);
-  font: 400 var(--t-small)/18px var(--mono);
-  background: var(--raise);
-  border-radius: var(--r-small);
-  overflow-wrap: anywhere;
-  user-select: all;
 }
 
 /* ---------- A narrow window: the names become one row that scrolls, above the group ---------- */

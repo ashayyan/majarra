@@ -2,17 +2,20 @@ import { useId, useLayoutEffect, useRef, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useT } from '../i18n';
 import { Keys } from '../palette/CommandPalette';
+import { keepTab } from '../states/keepTab';
 import { isSheetToggle, SHEET } from './keymap';
 import { SLASH_COMMANDS } from '../chat/slash';
 
 /**
  * P7-F3: the keyboard shortcuts sheet (Ctrl+/). A modal dialog that only reads: one list per group,
  * each row the action and its key caps. It remembers
- * what had focus when it mounted and gives focus back on close. Esc or Ctrl+/ closes it.
+ * what had focus when it mounted and gives focus back on close. Esc or Ctrl+/ closes it. The lists
+ * are a tab stop of their own, so the arrow and page keys scroll them in a short window.
  */
 export function ShortcutsSheet({ onClose }: { onClose: () => void }) {
   const t = useT();
   const titleId = useId();
+  const root = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLElement | null>(null);
 
@@ -32,8 +35,7 @@ export function ShortcutsSheet({ onClose }: { onClose: () => void }) {
       e.preventDefault();
       close();
     } else if (e.key === 'Tab' && !e.ctrlKey) {
-      // The close button is the sheet's only tab stop.
-      e.preventDefault();
+      keepTab(e, root.current);
     } else {
       return;
     }
@@ -44,7 +46,7 @@ export function ShortcutsSheet({ onClose }: { onClose: () => void }) {
   return createPortal(
     <div className="palette-layer">
       <div className="palette-backdrop" onClick={close} />
-      <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="palette shortcuts" onKeyDown={onKeyDown}>
+      <div ref={root} role="dialog" aria-modal="true" aria-labelledby={titleId} className="palette shortcuts" onKeyDown={onKeyDown}>
         <div className="palette-panel shortcuts-panel">
           <div className="shortcuts-head">
             <h2 id={titleId} className="shortcuts-title">
@@ -54,7 +56,7 @@ export function ShortcutsSheet({ onClose }: { onClose: () => void }) {
               {t('shortcutsClose')}
             </button>
           </div>
-          <div className="shortcuts-body">
+          <div className="shortcuts-body" role="region" aria-labelledby={titleId} tabIndex={0}>
             {SHEET.map((group) => (
               <section key={group.title} className="shortcuts-group">
                 <h3 className="shortcuts-group-title" aria-hidden="true">

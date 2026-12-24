@@ -1,11 +1,5 @@
-/* Skills: the pop-up (a .sheet in the middle, in ui.css) and the parts it shares with the skills
+/* Skills: the pop-up (.dialog-tall, in states.css) and the parts it shares with the skills
    under Memory. A skill is a plain row (.app-row, in ui.css). */
-
-.skills-dialog {
-  inset-block-start: 8vh;
-  inline-size: min(680px, 100vw - 24px);
-  max-block-size: 84vh;
-}
 
 .skills-tabs {
   flex: none;
@@ -21,11 +15,6 @@
 
 .skills-pane > .btn {
   align-self: flex-start;
-}
-
-.skills-first {
-  align-self: flex-start;
-  margin-block-start: var(--s-1);
 }
 
 .skills-pane .app-row {

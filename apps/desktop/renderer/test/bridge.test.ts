@@ -11,6 +11,7 @@ import {
   type MajarraBridge,
   type RoutineSummary,
 } from '../src/bridge';
+import { clockWords } from '../src/i18n/clock';
 import { createMockBridge, SAMPLE_BOTS, SAMPLE_MEMORY, SAMPLE_THREADS, type MockMemoryFact } from '../src/mockBridge';
 
 /** The value, or a failed test when it is missing. */
@@ -916,7 +917,7 @@ describe('routines (P5-B1)', () => {
       ok: true,
       data: {
         schedule: { kind: 'cron', expr: '30 7 * * 0-4' },
-        echo: 'Every workday (Sunday to Thursday) at 7:30',
+        echo: `Every workday (Sunday to Thursday) at ${clockWords(7, 30)}`,
         nextRuns: ['2026-12-13T07:30:00.000Z', '2026-12-14T07:30:00.000Z', '2026-12-15T07:30:00.000Z'],
       },
     });

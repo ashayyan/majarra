@@ -16,25 +16,14 @@ export const KEYED_ENGINES: readonly string[] = Object.freeze([
   'groq',
   'openrouter',
 ]);
-/**
- * P3-B6: OpenCode may run on a key billed per run or on a plan sign-in, and Majarra can't tell
- * which. A cost it reports is a key's bill; a run with none has no price to show.
- */
-export const MIXED_ENGINES: readonly string[] = Object.freeze(['opencode', 'devin']);
 
 export type Payer = 'key' | 'plan' | 'local';
 
-/** Who pays for a run; `costed` says whether the run reported a cost. */
-export function payerOf(engine: string, costed: boolean): Payer {
-  if (LOCAL_ENGINES.includes(engine)) return 'local';
-  if (KEYED_ENGINES.includes(engine)) return 'key';
-  return costed && MIXED_ENGINES.includes(engine) ? 'key' : 'plan';
-}
-
 /**
- * Whether what a chat's runs cost is shown: only when every engine that answers in it runs on a
- * key, so a room with one member on a plan never puts a price on that plan. Undefined: none is known.
+ * Who pays for a run. As in main's own rule, every engine that is neither a key's nor this PC's
+ * runs on a plan, OpenCode and Devin too: a cost such a tool reports is not a bill.
  */
-export function showsMoney(engines: readonly string[], costed: boolean): boolean | undefined {
-  return engines.length === 0 ? undefined : engines.every((engine) => payerOf(engine, costed) === 'key');
+export function payerOf(engine: string): Payer {
+  if (LOCAL_ENGINES.includes(engine)) return 'local';
+  return KEYED_ENGINES.includes(engine) ? 'key' : 'plan';
 }

@@ -91,11 +91,13 @@ describe('command palette: dialog and combobox roles', () => {
     expect(combo()).toHaveAttribute('aria-controls', listbox.id);
     expect(combo()).toHaveAttribute('aria-autocomplete', 'list');
     expect(combo()).toHaveAccessibleName('Commands');
+    // On the field itself: a name taken from hidden text alone counts as none for some checkers.
+    expect(combo()).toHaveAttribute('aria-label', 'Commands');
     expect(activeOption()).toHaveTextContent('New chat');
     expect(activeOption()).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('groups actions and conversations, each group named', async () => {
+  it('groups actions and chats, each group named', async () => {
     await openPalette();
     const listbox = screen.getByRole('listbox');
     const actions = within(listbox).getByRole('group', { name: 'Actions' });

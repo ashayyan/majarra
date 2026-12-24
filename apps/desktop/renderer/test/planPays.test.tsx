@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event';
 import { App } from '../src/App';
 import en from '../src/i18n/en.json';
 import { createMockBridge, SAMPLE_BOTS, SAMPLE_THREADS, type MockBridgeOptions } from '../src/mockBridge';
-import { showsMoney } from '../src/usage/engineKinds';
 
 const bot = (engine: string) => ({ ...(SAMPLE_BOTS[0] as (typeof SAMPLE_BOTS)[number]), engine: engine as 'claude' });
 const job = (threadId: string) => ({
@@ -54,12 +53,5 @@ describe('a plan pays: the work panel shows no money', () => {
     const said = await used({ bots: [keyed] }, keyed.id);
     expect(said.run).toContain('$0.019');
     expect(said.job).toContain('$0.50');
-  });
-
-  it('a room shows money only when every member runs on a key', () => {
-    expect(showsMoney(['openai', 'gemini'], true)).toBe(true);
-    expect(showsMoney(['claude', 'ollama'], true)).toBe(false);
-    expect(showsMoney(['claude', 'openai'], true)).toBe(false);
-    expect(showsMoney([], true)).toBeUndefined();
   });
 });

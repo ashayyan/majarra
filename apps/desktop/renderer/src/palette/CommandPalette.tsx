@@ -207,7 +207,7 @@ export function CommandPalette({ commands, onClose }: CommandPaletteProps) {
               dir="auto"
               autoComplete="off"
               spellCheck={false}
-              aria-labelledby={titleId}
+              aria-label={t('paletteTitle')}
               aria-describedby={statusId}
               aria-expanded="true"
               aria-controls={listId}

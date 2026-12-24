@@ -47,6 +47,18 @@ describe('P11-B2 phone reader', () => {
 });
 
 describe('P11-B2 your phone section', () => {
+  it('copies the topic through the preload, and says so when it could not', async () => {
+    const user = userEvent.setup();
+    const copyText = vi.fn<(text: string) => Promise<boolean>>(async () => true);
+    renderPhone({ ...createMockBridge({ phone: SETTINGS }), copyText });
+    await user.click(await screen.findByRole('button', { name: en.phoneCopy }));
+    expect(await screen.findByText(en.phoneCopied)).toBeInTheDocument();
+    expect(copyText).toHaveBeenCalledWith(SETTINGS.topic);
+    copyText.mockResolvedValue(false);
+    await user.click(screen.getByRole('button', { name: en.phoneCopy }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(en.phoneCopyFailed);
+  });
+
   it('shows the topic, turns pushes on and sends a test', async () => {
     const user = userEvent.setup();
     const bridge = createMockBridge({ phone: SETTINGS });

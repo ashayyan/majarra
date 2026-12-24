@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { CodePanel, useWorktree } from '../src/code/CodePanel';
 import { DiffView } from '../src/code/DiffView';
@@ -99,6 +99,34 @@ describe('CodePanel (P7-F1)', () => {
     await user.selectOptions(screen.getByRole('combobox', { name: en.codeShow }), 'mock-worktree-run-1');
     await waitFor(() => expect(screen.queryByText('docs/notes.md')).not.toBeInTheDocument());
     expect(invoked(spy, 'worktree.diff').at(-1)).toEqual(['worktree.diff', { threadId: THREAD, runId: 'mock-worktree-run-1' }]);
+  });
+
+  it('offers side by side only where both halves can be read', async () => {
+    let width = 440;
+    let told: () => void = () => undefined;
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(cb: () => void) {
+        told = cb;
+      }
+      observe() {}
+      disconnect() {}
+    });
+    const measured = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => width);
+    try {
+      const { user } = await withCopy();
+      expect(screen.queryByRole('button', { name: en.codeSplit })).toBeNull();
+      width = 700;
+      act(() => told());
+      await user.click(screen.getByRole('button', { name: en.codeSplit }));
+      expect(document.querySelector('.diff')).toHaveAttribute('data-layout', 'split');
+      // The panel got narrow again: one column, never half a change.
+      width = 440;
+      act(() => told());
+      expect(document.querySelector('.diff')).toHaveAttribute('data-layout', 'unified');
+    } finally {
+      measured.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 
   it('commits on the chat’s branch', async () => {

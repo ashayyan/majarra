@@ -116,7 +116,7 @@ test('keyboard only: create, name taken, edit, delete', async ({ page }) => {
   await stubPreload(page);
   await page.goto('/');
   const region = botsRegion(page, 'Bots');
-  await expect(region.getByLabel('3 of 8 bots')).toBeVisible();
+  await expect(region.getByLabel(en.botsCountLabel.replace('{count}', '3').replace('{max}', '8'))).toBeVisible();
 
   // Create from the palette.
   await palette(page, 'New bot');
@@ -285,7 +285,13 @@ test('the editor: three parts, More options folded, a cap only on a key', async 
   const cap = dialog.getByRole('radio', { name: en.botBudgetCap });
   await expect(cap).toHaveCount(0);
   await expect(dialog.getByText(en.botPlanCovers)).toBeVisible();
+  // Not signed in, so it waits under More engines; once picked, the fold says so.
+  const engines = dialog.getByText(en.botEngineMore, { exact: true });
+  await expect(dialog.getByRole('radio', { name: 'OpenAI API' })).toBeHidden();
+  await engines.click();
   await dialog.getByRole('radio', { name: 'OpenAI API' }).check();
+  await engines.click();
+  await expect(dialog.getByText(en.botEngineMorePicked.replace('{engine}', 'OpenAI API'))).toBeVisible();
   await expect(dialog.getByText(en.botPlanCovers)).toHaveCount(0);
   await cap.check();
   await dialog.getByRole('textbox', { name: en.botBudgetAmount }).fill('2');

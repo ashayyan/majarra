@@ -10,6 +10,23 @@ import { rulesOf, sheet } from './styleSheet';
 const ui = sheet('ui.css');
 const SWITCH = "input[role='switch']";
 
+describe('settings buttons', () => {
+  it('are named with the words they show, so speaking the words presses them', async () => {
+    const bridge = createMockBridge({ botSessions: [{ site: 'mail.example.com', cookies: 12 }, { site: 'shop.example.com', cookies: 4 }] });
+    render(<SettingsScreen bridge={bridge} onClose={() => {}} />);
+    await screen.findByText('mail.example.com');
+    const wrong = [...document.querySelectorAll('.settings-screen button[aria-label]')]
+      .filter((b) => (b.textContent ?? '').trim() !== '' && !(b.getAttribute('aria-label') ?? '').toLowerCase().includes((b.textContent ?? '').trim().toLowerCase()))
+      .map((b) => `${b.textContent}: ${b.getAttribute('aria-label')}`);
+    expect(wrong).toEqual([]);
+    expect(document.querySelector('.bot-sessions-row button')).toHaveAccessibleName(en.botSessSignOutOf.replace('{site}', 'mail.example.com'));
+  });
+
+  it('under a field keep their own width', () => {
+    expect(rulesOf(sheet('settings.css'), '.phone .connections-field > .btn')).toMatch(/align-self:\s*flex-start/);
+  });
+});
+
 describe('UX-12 settings rows', () => {
   it('draws the switch at the end of its row, filled when on', () => {
     expect(rulesOf(ui, `.settings-screen :is(.phone-check, .memory-check) > ${SWITCH}`)).toMatch(/order:\s*2/);

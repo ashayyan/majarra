@@ -171,7 +171,6 @@
 
 .logbook-time {
   color: var(--mute);
-  font-variant-numeric: tabular-nums;
   line-height: 20px;
 }
 

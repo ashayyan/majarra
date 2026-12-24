@@ -8,7 +8,7 @@ import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBr
 import { fetchRecentRuns, readUsageDay, readUsageRun, type UsageRun } from '../src/usage/api';
 import type { UsagePlanView } from '../src/usage/plans';
 import { sampleUsage } from '../src/usage/sampleUsage';
-import { runSpeed } from '../src/usage/format';
+import { formatDayLong, runSpeed } from '../src/usage/format';
 import { formatRate } from '../src/chat/speed';
 import { UsageScreen } from '../src/usage/UsageScreen';
 import en from '../src/i18n/en.json';
@@ -87,7 +87,7 @@ describe('UsageScreen', () => {
     renderScreen(sampleBridge());
     const runs = await screen.findByRole('table', { name: 'Runs on Fri 11 Dec' });
     const heads = within(runs).getAllByRole('columnheader').map((h) => h.textContent);
-    expect(heads).toEqual(['Time', 'Conversation', 'Model', 'Input', 'Output', 'Cache', 'Paid by']);
+    expect(heads).toEqual(['Time', 'Chat', 'Model', 'Input', 'Output', 'Cache', 'Paid by']);
     const rows = within(runs).getAllByRole('row').slice(1);
     expect(rows).toHaveLength(3);
     // Newest first; the thread title is the row header.
@@ -165,6 +165,19 @@ describe('UsageScreen', () => {
     expect(screen.getByText(en.usageLeadLoading)).toBeInTheDocument();
   });
 
+  it('says a day had no runs when one is picked that had none', async () => {
+    const user = userEvent.setup();
+    renderScreen(sampleBridge());
+    const figure = await screen.findByRole('figure', { name: 'Tokens per day, last 30 days' });
+    const quiet = sampleUsage(IDS, NOW).series?.(30).filter((d) => d.runs === 0 && d.failedRuns === 0).at(-1);
+    if (!quiet) throw new Error('no quiet day in the sample');
+    await user.click(figure.querySelector(`[data-day="${quiet.day}"]`) as HTMLElement);
+    const day = formatDayLong(quiet.day);
+    const part = screen.getByRole('region', { name: `Runs on ${day}` });
+    expect(within(part).getByText(en.usageRunsNone.replace('{day}', day))).toBeInTheDocument();
+    expect(within(part).queryByRole('table')).toBeNull();
+  });
+
   it('puts money after the plans, and before what the bots did', async () => {
     renderScreen(sampleBridge());
     const money = await screen.findByRole('heading', { name: en.usageMoneyTitle });
@@ -220,9 +233,7 @@ describe('UsageScreen', () => {
     await screen.findByRole('heading', { name: 'Tokens by bot, last 30 days', hidden: true });
     await waitFor(() => expect(container.querySelector('.usage-table--bots')).not.toBeNull());
     await screen.findByRole('figure', { name: 'API key spending, last 14 days' });
-    // Plan value: wait for its figures to finish rolling up.
-    await screen.findByText("At API prices this month's usage would cost ≈$581.60.", undefined, { timeout: 3000 });
-    await screen.findByText('At API prices this month\'s usage would cost ≈$32.50.', undefined, { timeout: 3000 });
+    await screen.findByRole('region', { name: en.planTokensRegion, hidden: true });
     for (const el of container.querySelectorAll('[datetime]')) el.removeAttribute('datetime');
     for (const attr of ['id', 'aria-labelledby', 'aria-describedby', 'aria-controls']) {
       for (const el of container.querySelectorAll(`[${attr}]`)) el.setAttribute(attr, 'x');

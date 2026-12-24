@@ -3,9 +3,11 @@ import { CONNECTION_NAME_MAX, OWN_SECTION_URLS, type ConnectionView, type Majarr
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
+import { EmptyNote, LoadError } from '../states/Blocks';
 import { GroupTabs } from '../states/GroupTabs';
 import { Skeleton } from '../states/Skeleton';
-import { SuhailNote } from '../states/SuhailNote';
+import { useLandFocus } from '../states/useLandFocus';
+import { ViewHead } from '../states/ViewHead';
 import { CONNECTION_URL_MAX, connect, connectErrorKey, isConnectionUrl, listConnections, revokeAllConnections, revokeConnection } from './api';
 import { AppSearch } from './AppSearch';
 import { CatalogueSection } from './CatalogueSection';
@@ -16,7 +18,6 @@ import { LocalServersSection } from './LocalServersSection';
 import { GmailClientSection } from './GmailClientSection';
 import { GithubClientSection } from './GithubClientSection';
 import { SlackClientSection } from './SlackClientSection';
-import { BackButton } from '../states/BackButton';
 
 interface ConnectionsScreenProps {
   bridge: MajarraBridge;
@@ -97,6 +98,8 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
   const alive = useRef(true);
   const section = useRef<HTMLElement>(null);
   const lastConfirming = useRef<string | null>(null);
+  // Connect, on an app that needs no sign-in, is gone as soon as it is pressed.
+  useLandFocus(section);
 
   useEffect(() => {
     alive.current = true;
@@ -244,15 +247,7 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
 
   return (
     <section className="connections" aria-labelledby={ids.title} onKeyDown={onKeyDown} ref={section}>
-      <header className="view-head">
-        <div>
-          <h2 id={ids.title} ref={heading} tabIndex={-1}>
-            {t('connTitle')}
-          </h2>
-          <p>{t('connIntro')}</p>
-        </div>
-        <BackButton onClick={onClose} />
-      </header>
+      <ViewHead titleId={ids.title} title={t('connTitle')} intro={t('connIntro')} headingRef={heading} onBack={onClose} />
 
       <p className="connections-notice" role="status" aria-live="polite">
         {notice}
@@ -277,21 +272,11 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
               )}
 
               {list.status === 'error' && (
-                <SuhailNote
-                  action={
-                    <button type="button" className="btn" onClick={reload}>
-                      {t('connRetry')}
-                    </button>
-                  }
-                >
-                  {t(list.code === 'SECRET_STORE_UNAVAILABLE' ? 'connErrNoVault' : 'connListFailed')}
-                </SuhailNote>
+                <LoadError onRetry={reload}>{t(list.code === 'SECRET_STORE_UNAVAILABLE' ? 'connErrNoVault' : 'connListFailed')}</LoadError>
               )}
 
               {list.status === 'ready' && items.length === 0 && query === '' && (
-                <p className="connections-empty" data-empty="true">
-                  {t('connEmpty')}
-                </p>
+                <EmptyNote icon="apps">{t('connEmpty')}</EmptyNote>
               )}
 
               <ConnectedApps

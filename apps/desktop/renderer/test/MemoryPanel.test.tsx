@@ -98,7 +98,7 @@ describe('P2-F3 memory panel: view', () => {
     render(<Harness bridge={bridge} />);
     await user.click(screen.getByRole('button', { name: 'opener' }));
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent("I couldn't read the memory. Try again.");
+    expect(alert).toHaveTextContent("I couldn't read the memory.");
     expect(within(alert).getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 });
@@ -401,7 +401,7 @@ describe('memory panel: Remembered and Skills', () => {
   it('keeps a half-written skill when switching to Remembered and back', async () => {
     const { dialog, user } = await openPanel();
     await user.click(within(dialog).getByRole('tab', { name: 'Skills' }));
-    await user.click(await within(dialog).findByRole('button', { name: 'New skill' }));
+    await user.click(await within(dialog).findByRole('button', { name: /^New skill/ }));
     const box = within(dialog).getByRole('textbox', { name: 'How do you do this task? Write it in your own words.' });
     await user.type(box, 'Check the inbox first');
     await user.click(within(dialog).getByRole('tab', { name: 'Remembered' }));

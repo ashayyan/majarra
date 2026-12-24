@@ -67,7 +67,7 @@
 }
 
 .palette-input:focus-visible {
-  outline: var(--focus-width) solid var(--control);
+  outline: var(--focus-width) solid var(--ink);
   outline-offset: -2px;
 }
 
@@ -228,6 +228,12 @@
   overflow-y: auto;
   columns: 2 300px;
   column-gap: var(--s-7);
+}
+
+.shortcuts-body:focus-visible {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: -2px;
+  border-radius: var(--r-row);
 }
 
 .shortcuts-group {

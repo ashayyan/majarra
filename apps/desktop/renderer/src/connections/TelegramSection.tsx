@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { listBots, listRooms, type BotSummary, type MajarraBridge, type RoomSummary, type TelegramView } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
+import { LoadError } from '../states/Blocks';
 import { SetupFold } from './SetupFold';
 import { Skeleton } from '../states/Skeleton';
 import {
@@ -103,19 +104,14 @@ export function TelegramSection({ bridge }: { bridge: MajarraBridge }) {
   if (load.status === 'error') {
     return (
       <section className="phone" aria-label={t('telegramTitle')}>
-        <div className="catalogue-sync">
-          <p className="sand small">{t('telegramLoadFailed')}</p>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              setLoad({ status: 'loading' });
-              void getTelegram(bridge).then(show);
-            }}
-          >
-            {t('connRetry')}
-          </button>
-        </div>
+        <LoadError
+          onRetry={() => {
+            setLoad({ status: 'loading' });
+            void getTelegram(bridge).then(show);
+          }}
+        >
+          {t('telegramLoadFailed')}
+        </LoadError>
       </section>
     );
   }

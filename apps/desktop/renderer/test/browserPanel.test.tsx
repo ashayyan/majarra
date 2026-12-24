@@ -5,7 +5,7 @@
  * judges it.
  */
 import { Profiler } from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readBrowserView, toPlace } from '../src/browser/api';
 import { BROWSER_POLL_MS, BrowserPanel } from '../src/browser/BrowserPanel';
@@ -48,6 +48,10 @@ function show(browser?: BrowserView, botId: string | null = BOT) {
   );
   return { bridge, ...view };
 }
+
+const tabList = () => screen.getByRole('list', { name: en.botBrowserTabs });
+const pages = () => within(tabList()).getAllByRole('listitem');
+const closeNamed = (name: string) => en.botBrowserCloseNamed.replace('{name}', name);
 
 const settle = async () => {
   await act(async () => {
@@ -98,13 +102,16 @@ describe('BrowserPanel', () => {
     expect(screen.getByRole('region', { name: en.browserTitle })).toBeTruthy();
     expect(screen.getByRole('textbox', { name: en.botBrowserAddress })).toHaveValue('https://shop.example.com/cart');
     expect(screen.getByRole('textbox', { name: en.botBrowserAddress })).toHaveAttribute('readonly');
-    expect(screen.getByRole('tab', { name: 'Your cart' })).toHaveAttribute('aria-selected', 'true');
+    expect(pages()[0]).toHaveTextContent('Your cart');
+    expect(pages()[0]).toHaveAttribute('aria-current', 'page');
     expect(screen.getByText(en.botBrowserDriving)).toBeTruthy();
     expect(screen.getByText(en.botBrowserOwn)).toBeTruthy();
     expect(screen.getByRole('status').textContent).toContain(en.browserBotHas);
     // While the bot drives, the person's bar does nothing.
     expect(screen.getByRole('button', { name: en.botBrowserBack })).toBeDisabled();
-    expect(screen.getByRole('tab', { name: 'Your cart' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Your cart' })).toBeNull();
+    // With nothing to press in it, the strip itself takes the keyboard, so every tab can be scrolled to.
+    expect(screen.getByRole('list', { name: en.botBrowserTabs })).toHaveAttribute('tabindex', '0');
     expect(screen.queryByRole('button', { name: en.botBrowserPaste })).toBeNull();
     expect(bridge.browserPlace()).toMatchObject({ visible: true });
   });
@@ -173,7 +180,7 @@ describe('BrowserPanel', () => {
     const { container } = show({ ...OPEN, control: 'person' });
     await settle();
     expect(container.textContent).not.toMatch(/[←→↻×+·]/);
-    for (const name of [en.botBrowserBack, en.botBrowserForward, en.botBrowserReload, en.botBrowserNewTab, en.botBrowserCloseTab]) {
+    for (const name of [en.botBrowserBack, en.botBrowserForward, en.botBrowserReload, en.botBrowserNewTab, closeNamed('Your cart')]) {
       expect(screen.getByRole('button', { name }).querySelector('svg')).not.toBeNull();
     }
     expect([...container.querySelectorAll('.btn-primary')].map((b) => b.textContent)).toEqual([en.browserHandBack]);
@@ -200,14 +207,16 @@ describe('BrowserPanel', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: en.botBrowserNewTab }));
     await settle();
-    expect(screen.getAllByRole('tab')).toHaveLength(2);
-    expect(screen.getByRole('tab', { name: en.botBrowserEmptyTab })).toHaveAttribute('aria-selected', 'true');
-    fireEvent.click(screen.getByRole('tab', { name: 'Your cart' }));
+    expect(pages()).toHaveLength(2);
+    expect(screen.getByRole('button', { name: en.botBrowserEmptyTab })).toHaveAttribute('aria-current', 'page');
+    fireEvent.click(screen.getByRole('button', { name: 'Your cart' }));
     await settle();
-    expect(screen.getByRole('tab', { name: 'Your cart' })).toHaveAttribute('aria-selected', 'true');
-    fireEvent.click(screen.getAllByRole('button', { name: en.botBrowserCloseTab })[1] as HTMLElement);
+    expect(screen.getByRole('button', { name: 'Your cart' })).toHaveAttribute('aria-current', 'page');
+    // Each close button says which tab it closes, and the new tab button is outside the list.
+    expect(within(tabList()).queryByRole('button', { name: en.botBrowserNewTab })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: closeNamed(en.botBrowserEmptyTab) }));
     await settle();
-    expect(screen.getAllByRole('tab')).toHaveLength(1);
+    expect(pages()).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: en.botBrowserPaste }));
     await settle();
     const acts = calls.filter(([c]) => c === 'browser.act').map(([, p]) => p);
@@ -228,7 +237,8 @@ describe('BrowserPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: en.botBrowserNewTab }));
     await settle();
     expect(screen.getByRole('alert').textContent).toBe(en.botBrowserTabLimit);
-    expect(screen.getAllByRole('tab')).toHaveLength(8);
+    expect(pages()).toHaveLength(8);
+    expect(tabList()).not.toHaveAttribute('tabindex');
   });
 
   it('shows the shared browser for a chat with no bot, and names no bot in its calls', async () => {

@@ -4,7 +4,7 @@ import type { TodayUsage } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
 import { GroupTabs } from '../states/GroupTabs';
 import { Skeleton } from '../states/Skeleton';
-import { ActivityBlock } from './ActivityBlock';
+import { ActivityBlock, readRuns } from './ActivityBlock';
 import { fetchUsageSeries, USAGE_RANGE_DEFAULT, type UsageRange, type UsageSeriesDayView } from './api';
 import { BotUsage } from './BotUsage';
 import { CalendarContext, useCalendarSetting } from './calendar';
@@ -12,7 +12,7 @@ import { todayKey } from './format';
 import { limitLead } from './limits';
 import { MoneyBlock } from './MoneyBlock';
 import { PlanLimits, readLimits } from './PlanLimits';
-import { PlanValueBlock } from './PlanValueBlock';
+import { PlanTokensBlock } from './PlanTokensBlock';
 import { TokenSavingsBlock } from './TokenSavingsBlock';
 import { useLedger } from './useLedger';
 import { BackButton } from '../states/BackButton';
@@ -45,6 +45,8 @@ export function UsageScreen({ bridge, today, onClose }: UsageScreenProps) {
   const [calendar] = useCalendarSetting();
   const limits = useLedger(bridge, readLimits);
   const recent = useLedger(bridge, readRecent);
+  // One read of the runs, for the day's list and for each bot's share of a key's cost.
+  const runs = useLedger(bridge, readRuns);
   const [range, setRange] = useState<UsageRange>(USAGE_RANGE_DEFAULT);
   const heading = useRef<HTMLHeadingElement>(null);
   // Opened from the header or the palette: start reading at the screen's title.
@@ -58,17 +60,20 @@ export function UsageScreen({ bridge, today, onClose }: UsageScreenProps) {
   };
 
   const view = limits.state.status === 'ready' ? limits.state.value : null;
-  const lead = view ? limitLead(view.limits, view.at, calendar) : null;
+  const failed = limits.state.status === 'error' || (view !== null && view.missing !== null);
+  // With a part unread, "no plans yet" or "nothing reported" would be a guess.
+  const known = view !== null && (view.missing === null || view.limits.some((l) => l.percent !== null));
+  const lead = known ? limitLead(view.limits, view.at, calendar) : null;
   const days = recent.state.status === 'ready' ? recent.state.value : null;
   const quiet = days !== null && days.every((d) => d.runs === 0 && d.tokens === 0);
 
   const panels: Readonly<Record<UsageGroup, ReactNode>> = {
-    activity: <ActivityBlock bridge={bridge} range={range} onRange={setRange} />,
+    activity: <ActivityBlock bridge={bridge} range={range} onRange={setRange} runs={runs} />,
     bots: <BotUsage bridge={bridge} days={range} />,
     savings: (
       <>
         <TokenSavingsBlock bridge={bridge} />
-        <PlanValueBlock bridge={bridge} today={today} />
+        <PlanTokensBlock bridge={bridge} />
       </>
     ),
   };
@@ -82,13 +87,16 @@ export function UsageScreen({ bridge, today, onClose }: UsageScreenProps) {
         <header className="view-head">
           <div className="usage-lead" aria-live="polite">
             <p className="usage-lead-title">
-              {lead?.title ?? t(limits.state.status === 'error' ? 'usagePlansError' : 'usageLeadLoading')}
+              {lead?.title ?? t(failed ? 'usagePlansError' : 'usageLeadLoading')}
             </p>
             {lead && <p>{lead.line}</p>}
-            {limits.state.status === 'error' && (
-              <button type="button" className="btn" onClick={limits.reload}>
-                {t('usageRetry')}
-              </button>
+            {failed && (
+              <div className="usage-retry">
+                {lead && <p>{t(view?.missing === 'accounts' ? 'usageAccountsUnread' : 'usagePlansUnread')}</p>}
+                <button type="button" className="btn" onClick={limits.reload}>
+                  {t('usageRetry')}
+                </button>
+              </div>
             )}
           </div>
           <BackButton onClick={onClose} />
@@ -97,7 +105,7 @@ export function UsageScreen({ bridge, today, onClose }: UsageScreenProps) {
         {limits.state.status === 'loading' && <Skeleton variant="list" />}
         {view && <PlanLimits view={view} units={today.planUnits ?? []} />}
 
-        <MoneyBlock bridge={bridge} keys={view?.keys ?? []} today={today} todayDay={days?.at(-1)?.day ?? todayKey()} />
+        <MoneyBlock bridge={bridge} keys={view?.keys ?? []} today={today} todayDay={days?.at(-1)?.day ?? todayKey()} runs={runs} />
 
         {quiet ? (
           <>

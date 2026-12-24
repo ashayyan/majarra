@@ -4,6 +4,7 @@ import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
 import { LineIcon, type LineIconName } from '../icons/LineIcon';
 import { RowMenu } from '../states/RowMenu';
+import { EmptyNote, LoadError } from '../states/Blocks';
 import {
   draftSkill,
   getSkillBody,
@@ -228,14 +229,9 @@ export function SkillsSection({
             <>
               {list.state === 'loading' && <p className="connections-empty">{t('skillsLoading')}</p>}
               {list.state === 'error' && (
-                <div className="catalogue-sync">
-                  <p className="connections-empty">{t('skillsListError')}</p>
-                  <button type="button" className="btn btn-small" onClick={() => setReload((n) => n + 1)}>
-                    {t('retry')}
-                  </button>
-                </div>
+                <LoadError onRetry={() => setReload((n) => n + 1)}>{t('skillsListError')}</LoadError>
               )}
-              {list.state === 'ready' && shown.length === 0 && <p className="connections-empty">{t('skillsEmpty')}</p>}
+              {list.state === 'ready' && shown.length === 0 && <EmptyNote icon="spark">{t('skillsEmpty')}</EmptyNote>}
               {shown.length > 0 && (
                 <ul className="app-rows" aria-label={t('skillsTitle')}>
                   {shown.map((skill) => (
@@ -475,10 +471,10 @@ export function SkillsSection({
 function StartRow({ icon, label, hint, disabled, onPress }: { icon: LineIconName; label: string; hint: string; disabled?: boolean; onPress: () => void }) {
   const hintId = useId();
   return (
-    <button type="button" className="row" aria-label={label} aria-describedby={hintId} disabled={disabled} onClick={onPress}>
+    <button type="button" className="row" aria-describedby={hintId} disabled={disabled} onClick={onPress}>
       <LineIcon name={icon} />
       <span className="row-text">
-        <b>{label}</b>
+        <b>{label}</b>{' '}
         <small id={hintId}>{hint}</small>
       </span>
     </button>

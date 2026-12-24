@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useId, useReducer, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { BOT_ENGINE_CHOICES, type BotAvatar, type BotEngineChoice, type BotSummary, type MajarraBridge } from '../bridge';
+import { AddBotButton } from '../bots/AddBotButton';
 import { BotTitle } from '../bots/BotTitle';
-import { spendsMoney } from '../bots/draft';
+import { capsRole } from '../bots/draft';
 import { capWords, describe, EditorConfirm, KeptCap, NameField } from '../bots/editorFields';
-import { Choice, EditorPart } from '../bots/EditorSheet';
+import { Choice, ChoiceCheck, EditorPart } from '../bots/EditorSheet';
 import { EngineOptions } from '../bots/engineGroups';
 import { engineName } from '../bots/engineNames';
 import { formatCost } from '../chat/replyMeta';
@@ -12,6 +13,9 @@ import { useT, type MessageKey } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
 import { useCountUp } from '../motion/useCountUp';
 import { Planet } from '../planets/Planet';
+import { EmptyNote } from '../states/Blocks';
+import { SuhailNote } from '../states/SuhailNote';
+import { ViewHead } from '../states/ViewHead';
 import { deleteTeam, estimateTeam, exportTeamPack, importTeamPack, listTeams, runTeam, saveTeam, teamRuns } from './api';
 import {
   TEAM_CAP_MAX_USD,
@@ -44,7 +48,6 @@ import {
   type TeamRunStatus,
   type TeamRunView,
 } from './model';
-import { BackButton } from '../states/BackButton';
 
 /**
  * Model teams (owner, 2026-12-17): the person's own orchestrator mode, on one page. The roles stand
@@ -91,6 +94,8 @@ const ERROR_TEXT: Readonly<Record<string, MessageKey>> = {
   PACK_INVALID: 'teamImportInvalid',
   PACK_SECRET: 'teamImportSecret',
 };
+/** What went well; anything else a note says is something to put right. */
+const GOOD_NEWS: readonly MessageKey[] = ['teamSavedNote', 'teamCopied'];
 /** How long the estimate waits after the last change before it asks main. */
 const ESTIMATE_DELAY_MS = 300;
 /** How often a running team's progress is read again. */
@@ -119,10 +124,13 @@ export function TeamScreen({
   bots,
   onClose,
   onStarted,
+  onAddBot,
 }: {
   bridge: MajarraBridge;
   bots: readonly BotSummary[];
   onClose: () => void;
+  /** With no bots at all: the way to the first one. */
+  onAddBot?: () => void;
   /** The roles' chats in order; the owner opens the first. */
   onStarted: (threadIds: readonly string[]) => void;
 }) {
@@ -244,7 +252,9 @@ export function TeamScreen({
     setOpenRole(null);
     setAsking(false);
   };
-  const startNew = () => show(starterDraft(firstBot?.id ?? '', firstBot?.engine ?? 'claude'), true);
+  const starter = starterDraft(firstBot?.id ?? '', firstBot?.engine ?? 'claude');
+  const startNew = () => show(starter, true);
+  const touched = goal !== '' || JSON.stringify(draft) !== JSON.stringify(starter);
 
   /** Focus on the first thing to put right; a role's own problem opens that role. */
   const toProblem = () => {
@@ -253,7 +263,7 @@ export function TeamScreen({
     else if (role >= 0) {
       setOpenRole(role);
       focusOn(roleProblems(draft.roles[role] as TeamRoleDraft)[0] ?? 'kind');
-    }
+    } else if (problems.includes('botMissing')) focusOn('bot');
   };
   const fail = (code: string, fallback: MessageKey) => setNote(ERROR_TEXT[code] ?? fallback);
 
@@ -342,7 +352,7 @@ export function TeamScreen({
     }
   };
   const importPack = async () => {
-    if (pack === null || busy) return;
+    if (pack === null || busy || pack.text.trim() === '') return;
     setBusy('other');
     const result = await importTeamPack(bridge, pack.text, draft.botId || (firstBot?.id ?? ''));
     if (!alive.current) return;
@@ -384,21 +394,12 @@ export function TeamScreen({
 
   const frame = (actions: ReactNode, body: ReactNode) => (
     <section ref={page} className="view team-screen" aria-labelledby={`${id}-title`} onKeyDown={onKeyDown}>
-      <header className="view-head">
-        <div>
-          <h2 id={`${id}-title`} data-focus="title" tabIndex={-1}>
-            {t('teamTitle')}
-          </h2>
-          <p>{t('teamIntro')}</p>
-        </div>
-        <BackButton onClick={onClose} />
-        {actions && <div className="editor-actions">{actions}</div>}
-      </header>
+      <ViewHead titleId={`${id}-title`} title={t('teamTitle')} intro={t('teamIntro')} onBack={onClose} actions={actions} />
       {body}
     </section>
   );
 
-  if (bots.length === 0) return frame(null, <p className="team-says">{t('teamNeedBots')}</p>);
+  if (bots.length === 0) return frame(null, <EmptyNote icon="person" action={onAddBot && <AddBotButton onPress={onAddBot} />}>{t('teamNeedBots')}</EmptyNote>);
 
   const live = running ? runs.find((r) => r.status === 'running') : undefined;
   const role = openRole === null ? undefined : draft.roles[openRole];
@@ -424,7 +425,7 @@ export function TeamScreen({
             {t('teamCopy')}
           </button>
         ) : (
-          <button type="button" className="btn btn-small" disabled={busy || pack.text.trim() === ''} onClick={() => void importPack()}>
+          <button type="button" className="btn btn-small" aria-disabled={busy || pack.text.trim() === '' || undefined} onClick={() => void importPack()}>
             {t('teamImportGo')}
           </button>
         )}
@@ -436,7 +437,7 @@ export function TeamScreen({
             setPack(null);
           }}
         >
-          {t('memoryClose')}
+          {t(pack.mode === 'import' ? 'botCancel' : 'memoryClose')}
         </button>
       </div>
     </div>
@@ -547,25 +548,33 @@ export function TeamScreen({
 
         <EditorPart id={`${id}-bot`} title={t('teamBot')}>
           <div className="field-group" role="radiogroup" aria-labelledby={`${id}-bot`} aria-describedby={describe(botError !== null && `${id}-bot-error`, `${id}-bot-hint`)}>
-            <p id={`${id}-bot-hint`} className="field-hint">
-              {t('teamBotHint')}
-            </p>
-            <div className="choices">
-              {bots.map((b) => (
-                <label key={b.id} className="choice choice-bot">
-                  <input type="radio" name={`${id}-bot`} checked={draft.botId === b.id} onChange={() => change((d) => ({ ...d, botId: b.id }))} />
-                  <Planet color={b.avatar} size={28} reducedMotion />
-                  <span className="choice-bot-name" dir="auto">
-                    {b.name}
-                  </span>
-                </label>
-              ))}
-            </div>
             {botError !== null && (
               <p id={`${id}-bot-error`} className="field-error">
                 {botError}
               </p>
             )}
+            <p id={`${id}-bot-hint`} className="field-hint">
+              {t('teamBotHint')}
+            </p>
+            <div className="choices">
+              {bots.map((b, index) => (
+                <label key={b.id} className="choice choice-bot">
+                  <input
+                    type="radio"
+                    name={`${id}-bot`}
+                    checked={draft.botId === b.id}
+                    data-focus={index === 0 ? 'bot' : undefined}
+                    aria-invalid={botError !== null || undefined}
+                    onChange={() => change((d) => ({ ...d, botId: b.id }))}
+                  />
+                  <Planet color={b.avatar} size={28} reducedMotion />
+                  <span className="choice-bot-name" dir="auto">
+                    {b.name}
+                  </span>
+                  <ChoiceCheck />
+                </label>
+              ))}
+            </div>
           </div>
         </EditorPart>
 
@@ -589,27 +598,47 @@ export function TeamScreen({
                 setNote(null);
               }}
             />
-            <p id={`${id}-goal-hint`} className="field-hint">
-              {t('teamGoalHint')}
-            </p>
             {goalError !== null && (
               <p id={`${id}-goal-error`} className="field-error">
                 {goalError}
               </p>
             )}
+            <p id={`${id}-goal-hint`} className="field-hint">
+              {t('teamGoalHint')}
+            </p>
           </div>
           <TeamTotal t={t} estimate={roles === null ? null : estimate} broken={roles === null} />
           <div className="editor-actions">
-            <button type="submit" className="btn btn-primary" disabled={busy}>
+            <button type="submit" className="btn btn-primary" aria-disabled={busy || undefined}>
               {doing === 'run' ? t('teamRunning') : t(draft.id !== null && !dirty ? 'teamRunSaved' : 'teamRun')}
             </button>
-            <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => void save()}>
+            <button type="button" className="btn" aria-disabled={busy || undefined} onClick={() => void save()}>
               {doing === 'save' ? t('teamSaving') : t('teamSave')}
             </button>
+            {/* With teams saved, New team above does this. */}
+            {teams.length === 0 && draft.id === null && touched && (
+              <button
+                type="button"
+                className="btn btn-quiet"
+                onClick={() => {
+                  setGoal('');
+                  startNew();
+                  focusOn('name');
+                }}
+              >
+                {t('teamStartOver')}
+              </button>
+            )}
           </div>
-          <p role="status" className="team-says">
-            {note ? t(note) : ''}
-          </p>
+          {note !== null && !GOOD_NEWS.includes(note) ? (
+            <SuhailNote>
+              <p className="suhail-note-text">{t(note)}</p>
+            </SuhailNote>
+          ) : (
+            <p role="status" className="team-says">
+              {note ? t(note) : ''}
+            </p>
+          )}
         </EditorPart>
 
         {draft.id !== null && (
@@ -638,8 +667,9 @@ export function TeamScreen({
                     type="button"
                     className="btn btn-bad btn-small"
                     data-focus="delete"
-                    disabled={busy}
+                    aria-disabled={busy || undefined}
                     onClick={() => {
+                      if (busy) return;
                       focusOn('keep');
                       setAsking(true);
                     }}
@@ -806,7 +836,7 @@ function RolePanel({
       ) : (
         <p className="field-hint">{t('teamEffortNone')}</p>
       )}
-      {spendsMoney(role.engine) ? (
+      {capsRole(role.engine) ? (
         <div className="field-group team-cap">
           <label className="field-label" htmlFor={`${id}-cap`}>
             {t('teamCap')}
@@ -822,10 +852,10 @@ function RolePanel({
             aria-describedby={describe(wrong.includes('capInvalid') && `${id}-capInvalid`, `${id}-cap-hint`)}
             onChange={(e) => onChange((r) => ({ ...r, cap: e.target.value }))}
           />
+          {error('capInvalid')}
           <p id={`${id}-cap-hint`} className="field-hint">
             {t('teamCapHint')}
           </p>
-          {error('capInvalid')}
         </div>
       ) : (
         cap > 0 && <KeptCap text={fillTemplate(t('teamCapKept'), { amount: capWords(String(cap)) })} onRemove={() => onChange((r) => ({ ...r, cap: '' }))} />

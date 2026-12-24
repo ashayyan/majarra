@@ -37,7 +37,7 @@ interface Hover {
 /**
  * An interactive chart from a bot's ```majarra-chart block, drawn as SVG with no library: a
  * tooltip follows the pointer or the arrow keys, each legend entry shows or hides its series,
- * and a line or area chart zooms to a range dragged across it. The data is also offered as a
+ * and a line or area chart zooms to a range dragged across it or by its two buttons. The data is also offered as a
  * sortable table, so nothing is only in the picture.
  */
 export function Chart({ spec, compact = false }: { spec: ChartSpec; compact?: boolean }) {
@@ -63,6 +63,8 @@ export function Chart({ spec, compact = false }: { spec: ChartSpec; compact?: bo
   const [hover, setHover] = useState<Hover | null>(null);
   const [zoom, setZoom] = useState<[number, number] | null>(null);
   const [brush, setBrush] = useState<{ from: number; to: number } | null>(null);
+  /** The value read last, which the zoom buttons keep in sight. */
+  const readAt = useRef<number | null>(null);
   const fmt = formatValue;
 
   const pie = spec.type === 'pie';
@@ -162,7 +164,10 @@ export function Chart({ spec, compact = false }: { spec: ChartSpec; compact?: bo
       setHover(bestD < 40 ** 2 ? best : null);
       return;
     }
-    if (!pie && count > 0) setHover({ index: indexAt(x), keys: false });
+    if (!pie && count > 0) {
+      readAt.current = indexAt(x);
+      setHover({ index: readAt.current, keys: false });
+    }
   };
   const zoomLike = spec.type === 'line' || spec.type === 'area';
   const zoomable = zoomLike && count > 2;
@@ -180,6 +185,16 @@ export function Chart({ spec, compact = false }: { spec: ChartSpec; compact?: bo
       if (b > a) setZoom([a, b]);
     }
     setBrush(null);
+  };
+
+  /** Half or twice as much of the chart, around the value read last: the same zoom without a drag. */
+  const zoomBy = (factor: 0.5 | 2) => {
+    const next = Math.max(2, Math.ceil(span * factor));
+    if (next >= count) return setZoom(null);
+    const middle = readAt.current ?? Math.floor((z0 + z1) / 2);
+    const from = Math.min(count - next, Math.max(0, Math.min(z1, Math.max(z0, middle)) - Math.floor(next / 2)));
+    setHover(null);
+    setZoom([from, from + next - 1]);
   };
 
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -204,6 +219,7 @@ export function Chart({ spec, compact = false }: { spec: ChartSpec; compact?: bo
     if (to === null) return;
     e.preventDefault();
     const point = points[to];
+    if (zoomLike) readAt.current = to;
     setHover(point ? { index: point.index, point: point.point, keys: true } : { index: to, keys: true });
   };
 
@@ -278,7 +294,7 @@ export function Chart({ spec, compact = false }: { spec: ChartSpec; compact?: bo
           role="group"
           tabIndex={0}
           aria-label={description}
-          aria-describedby={zoomable && !zoom ? `${titleId}-help` : undefined}
+          aria-describedby={zoomable ? `${titleId}-help` : undefined}
           onKeyDown={onKey}
           onBlur={() => setHover((h) => (h?.keys ? null : h))}
         >
@@ -423,15 +439,33 @@ export function Chart({ spec, compact = false }: { spec: ChartSpec; compact?: bo
           </summary>
           <DataTable {...chartTable(spec, slices)} />
         </details>
-        {zoomable && !zoom && (
-          <p id={`${titleId}-help`} className={compact ? 'sr-only' : 'viz-help'}>
-            {t('vizZoomHint')}
-          </p>
+        {zoomable && (
+          <div className="viz-zoom">
+            <button type="button" className="btn btn-icon" aria-label={t('vizZoomIn')} title={t('vizZoomIn')} aria-disabled={span <= 2} onClick={() => span > 2 && zoomBy(0.5)}>
+              <LineIcon name="plus" size={14} />
+            </button>
+            <button type="button" className="btn btn-icon" aria-label={t('vizZoomOut')} title={t('vizZoomOut')} aria-disabled={!zoom} onClick={() => zoom && zoomBy(2)}>
+              <LineIcon name="minus" size={14} />
+            </button>
+            {zoom && (
+              <button
+                type="button"
+                className="btn btn-small btn-quiet viz-unzoom"
+                onClick={() => {
+                  setZoom(null);
+                  // This button goes with the zoom; the chart it changed takes the focus.
+                  plotRef.current?.focus();
+                }}
+              >
+                {t('vizZoomReset')}
+              </button>
+            )}
+          </div>
         )}
-        {zoom && (
-          <button type="button" className="btn btn-small viz-unzoom" onClick={() => setZoom(null)}>
-            {t('vizZoomReset')}
-          </button>
+        {zoomable && (
+          <p id={`${titleId}-help`} aria-live="polite" className={compact ? 'sr-only' : 'viz-help'}>
+            {zoom ? fillTemplate(t('vizZoomRange'), { from: spec.labels[z0] ?? '', to: spec.labels[z1] ?? '' }) : t('vizZoomHint')}
+          </p>
         )}
       </div>
     </figure>

@@ -5,14 +5,13 @@ import { budgetUse, fillTemplate, formatTokens, formatUsd, type TodayUsage } fro
 import { useT } from '../i18n';
 import { DayChart, type ChartDay } from './DayChart';
 import { useDayCalendar } from './calendar';
-import { formatCount, formatDayCost, formatDayLong, markEstimate, niceCeil, weekChange } from './format';
+import { cents, formatCount, formatDayLong, lastDays, markEstimate, niceCeil, weekChange } from './format';
 import { LimitGroup, LimitRow } from './PlanLimits';
 import { NEAR_PERCENT } from './limits';
 import { fetchMoney, MONEY_DAYS, type MoneyRow, type MoneyView } from './money';
-import { useLedger } from './useLedger';
-
-/** To the cent, so a column lines up; less than a cent still shows as something. */
-const cents = (usd: number): string => (usd > 0 && usd < 0.01 ? formatDayCost(usd) : formatUsd(usd));
+import { MoneyByBot } from './MoneyByBot';
+import { useLedger, type Ledger } from './useLedger';
+import type { UsageRunView } from './api';
 
 /** The sixth colour is for everything past the fifth provider, so a hue never repeats. */
 const COLORS = 6;
@@ -39,15 +38,6 @@ function fold(rows: readonly MoneyRow[], at: number, name: string): (MoneyRow & 
   ];
 }
 
-/** The last `count` local days, oldest first, ending on `today`. */
-function lastDays(today: string, count: number): string[] {
-  const [y, m, d] = today.split('-').map(Number);
-  return Array.from({ length: count }, (_, i) => {
-    const at = new Date(y ?? 1970, (m ?? 1) - 1, (d ?? 1) - (count - 1 - i), 12);
-    return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
-  });
-}
-
 /**
  * Money, only for engines that run on the person's own API key: what they spent, each key's own
  * cap, and the last 14 days by provider. Someone on plans alone never sees this section.
@@ -57,18 +47,23 @@ export function MoneyBlock({
   keys,
   today,
   todayDay,
+  runs,
 }: {
   bridge: MajarraBridge;
   keys: readonly AccountView[];
   today: TodayUsage;
   todayDay: string;
+  /** The runs of the most recent chats: each names its engine and its bot. */
+  runs: Ledger<readonly UsageRunView[]>;
 }) {
   const t = useT();
   const titleId = useId();
   const { state, reload } = useLedger(bridge, readMoney);
   const money = state.status === 'ready' ? state.value.money : null;
   if (money === null && keys.length === 0 && today.capUsd === null) return null;
-  const cap = budgetUse(today);
+  // Main never counts a plan's runs toward the cap, so neither do these bars: a key's spending only.
+  const cap = state.status === 'ready' ? budgetUse({ ...today, costUsd: money?.today ?? 0 }) : null;
+  const week = today.capUsd === null ? null : { used: money?.week ?? 0, cap: today.capUsd * 7 };
 
   return (
     <section className="view-part usage-money" aria-labelledby={titleId}>
@@ -89,7 +84,7 @@ export function MoneyBlock({
       )}
       {money && <MoneyFigures money={money} />}
       <div className="limits">
-        {cap !== null && today.capUsd !== null && (
+        {cap !== null && today.capUsd !== null && week !== null && (
           <LimitGroup name={t('budgetLabel')} detail={t('usageCapAll')}>
             <LimitRow
               label={t('kpiToday')}
@@ -98,13 +93,26 @@ export function MoneyBlock({
               near={cap.nearCap}
               text={fillTemplate(t('budgetUsed'), { percent: String(cap.percent), cap: formatUsd(today.capUsd) })}
             />
+            <LimitRow
+              label={t('usageMoneyWeekShort')}
+              meterLabel={fillTemplate(t('usageLimitMeter'), { plan: t('budgetLabel'), window: t('usageMoneyWeekShort') })}
+              percent={week.cap > 0 ? Math.min(100, Math.round((week.used / week.cap) * 100)) : 0}
+              near={false}
+              text={fillTemplate(t('usageCapWeek'), { used: formatUsd(week.used), cap: formatUsd(week.cap) })}
+            />
           </LimitGroup>
         )}
         {keys.map((a) => (
           <KeyRow key={a.accountId} account={a} />
         ))}
       </div>
-      {state.status === 'ready' && (money ? <MoneyDays money={money} todayDay={todayDay} /> : <p className="usage-part-line">{t('usageMoneyNone')}</p>)}
+      {state.status === 'ready' && !money && <p className="usage-part-line">{t('usageMoneyNone')}</p>}
+      {state.status === 'ready' && money && (
+        <>
+          <MoneyDays money={money} todayDay={todayDay} />
+          <MoneyByBot bridge={bridge} runs={runs} todayDay={todayDay} />
+        </>
+      )}
       {today.capUsd === null && <p className="usage-part-line">{t('usageCapNone')}</p>}
     </section>
   );

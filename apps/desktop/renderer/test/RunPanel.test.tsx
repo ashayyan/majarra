@@ -75,8 +75,8 @@ describe('UX-4 run panel: timeline from the run events', () => {
     expect(live).toHaveLength(4);
     expect(live[0]).toHaveTextContent(/Thinking.*Done/);
     expect(live[1]).toHaveTextContent(/Writing the reply.*Done/);
-    expect(live[2]).toHaveTextContent(/shell.*dir.*Waiting for you/);
-    expect(live[3]).toHaveTextContent(/Your approval.*dir.*Waiting for you/);
+    expect(live[2]).toHaveTextContent(/Running a command.*dir.*Needs you/);
+    expect(live[3]).toHaveTextContent(/Your approval.*dir.*Needs you/);
     // Suhail stands on the active step: the gate.
     expect(live[3]).toHaveAttribute('aria-current', 'step');
 
@@ -86,7 +86,7 @@ describe('UX-4 run panel: timeline from the run events', () => {
     emit(bridge, { seq: 5, type: 'result', status: 'completed' });
 
     const done = steps();
-    expect(done[2]).toHaveTextContent(/shell.*Done/);
+    expect(done[2]).toHaveTextContent(/Ran a command.*Done/);
     expect(done[3]).toHaveTextContent(/Your approval.*Allowed/);
     expect(done.at(-1)).toHaveTextContent('Finished');
     expect(done.some((li) => li.hasAttribute('aria-current'))).toBe(false);
@@ -110,7 +110,7 @@ describe('UX-4 run panel: timeline from the run events', () => {
     expect(status).toHaveAttribute('aria-live', 'polite');
 
     emit(bridge, { seq: 0, type: 'tool_call', toolCallId: 'tc-1', name: 'Read', input: { file_path: 'a.md' } });
-    expect(status).toHaveTextContent('Read: Running');
+    expect(status).toHaveTextContent('Reading a file: Running');
     emit(bridge, { seq: 1, type: 'text_delta', text: 'a' });
     await nextFrame();
     expect(status).toHaveTextContent('Writing the reply: In progress');
@@ -205,7 +205,7 @@ function renderSnapshot(state: ChatState) {
 
 describe('UX-4 run panel: status in words', () => {
   it.each([
-    [null, ['Thinking', 'Done', 'Waiting for you'], 'Running'],
+    [null, ['Thinking', 'Done', 'Needs you'], 'Running'],
     ['approved', ['Allowed', 'Finished'], 'Finished'],
     ['denied', ['Denied'], 'Finished'],
   ] as const)('decision %s', (decision, words, state) => {
@@ -215,7 +215,7 @@ describe('UX-4 run panel: status in words', () => {
     expect(within(aside).getByTestId('run-state')).toHaveTextContent(state);
   });
 
-  it('shows step times as tabular numbers and the run time once it ends', () => {
+  it('shows step times and the run time once it ends', () => {
     renderSnapshot(scripted('approved'));
     const aside = panel();
     expect(aside).toHaveTextContent('0.5 s');
@@ -235,7 +235,7 @@ describe('UX-4 run panel: status in words', () => {
 
   it.each([
     [true, 0.4, false],
-    [undefined, 0.4, true],
+    [undefined, 0.4, false],
     [false, 0.4, true],
     [undefined, null, false],
     [false, null, true],
@@ -250,6 +250,23 @@ describe('UX-4 run panel: status in words', () => {
     expect(within(group).queryByText(en.runPanelCost) !== null).toBe(shown);
     expect((group.textContent ?? '').includes('$')).toBe(shown && costUsd !== null);
     expect(group).toHaveTextContent(en.runPanelPlanUse);
+  });
+
+  it("a tool's step is said in plain words; its own name and the whole of its target are one press away", async () => {
+    renderSnapshot(scripted('approved'));
+    const aside = panel();
+    const user = userEvent.setup();
+    const step = within(aside).getByRole('button', { name: /^Ran a command/ });
+    expect(step).toHaveAttribute('aria-expanded', 'false');
+    expect(aside).not.toHaveTextContent('shell');
+    step.focus();
+    await user.keyboard('{Enter}');
+    expect(step).toHaveAttribute('aria-expanded', 'true');
+    const detail = document.getElementById(step.getAttribute('aria-controls') ?? '');
+    expect(detail).toHaveTextContent('shell');
+    expect(detail).toHaveTextContent('dir');
+    await user.keyboard('{Enter}');
+    expect(aside).not.toHaveTextContent('shell');
   });
 
   it('says so in words when nothing has run in the chat', () => {

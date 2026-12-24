@@ -3,10 +3,11 @@ import type { BotSummary, RoomSummary, RoutineRunStatus, RoutineSummary } from '
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
+import { EmptyNote } from '../states/Blocks';
+import { ViewHead } from '../states/ViewHead';
 import { RoutineMark, type RoutineTarget } from './RoutineMark';
-import { EVENT_SOURCE_TEXT, formatDay, formatTime, formatWhen } from './schedule';
+import { EVENT_SOURCE_TEXT, formatDay, formatThere, formatTime, formatWhen } from './schedule';
 import { useMinute } from '../shell/useMinute';
-import { BackButton } from '../states/BackButton';
 
 /** Last outcomes a row marks: a failed run, a missed time, a limit that held it back. */
 const LAST_MARK: Partial<Record<RoutineRunStatus, { key: MessageKey; bad?: true }>> = {
@@ -85,9 +86,7 @@ export function RoutinesScreen({ routines, bots, rooms, onEdit, open, status, on
     const mark = routine.lastStatus ? LAST_MARK[routine.lastStatus] : undefined;
     // The day is the heading and the time stands at the start; a run within the hour says how soon.
     const soon = at !== null && at - now < HOUR;
-    const event = at === null && routine.enabled && routine.schedule.kind === 'event' ? routine.schedule : null;
-    const rest =
-      at !== null ? !soon && `${t('routineNextWord')} ${formatWhen(at, now)}` : !routine.enabled ? t('routinePaused') : !event && t('routineNoNextRun');
+    const there = at === null || routine.schedule.kind !== 'cron' ? null : formatThere(at, routine.timezone);
     return (
       <li key={routine.id}>
         <button
@@ -99,30 +98,40 @@ export function RoutinesScreen({ routines, bots, rooms, onEdit, open, status, on
           title={routine.name}
           onClick={() => onEdit(routine)}
         >
-          {/* The row's name is its own words in the order they show, then what only a reader needs. */}
-          {/* The time is kept without one too, so every planet and name stands in one line down the page. */}
+          {/* Kept without a time too, so every planet and name stands in one line down the page. */}
           <span className="routine-row-time">{at !== null && formatTime(at)}</span>{' '}
           <RoutineMark target={target} enabled={routine.enabled} size={42} />
           <span className="row-text">
             <span dir="auto">{routine.name}</span>{' '}
             <span>
               <bdi>{bot?.name ?? room?.name ?? t('routineTargetMissing')}</bdi>
-              {soon && `, ${formatWhen(at, now)}`}
-              {event && (
+              {at !== null ? (
+                <>
+                  {soon && `, ${formatWhen(at, now)}`}
+                  {there !== null && `, ${there}`}
+                </>
+              ) : !routine.enabled ? (
+                <span className="sr-only">, {t('routinePaused')}</span>
+              ) : routine.schedule.kind === 'event' ? (
                 <>
                   {'. '}
-                  {fillTemplate(t('routineOnEvent'), { source: t(EVENT_SOURCE_TEXT[event.source]), name: event.name })}
+                  {fillTemplate(t('routineOnEvent'), { source: t(EVENT_SOURCE_TEXT[routine.schedule.source]), name: routine.schedule.name })}
                 </>
+              ) : (
+                <span className="sr-only">, {t('routineNoNextRun')}</span>
               )}
             </span>
-          </span>{' '}
+          </span>
           {mark && (
-            <span className="routine-row-mark" data-bad={mark.bad}>
-              {mark.bad && <LineIcon name="warning" size={16} />}
-              <span>{t(mark.key)}</span>
-            </span>
+            <>
+              {' '}
+              <span className="routine-row-mark" data-bad={mark.bad}>
+                {mark.bad && <LineIcon name="warning" size={16} />}
+                <span>{t(mark.key)}</span>
+              </span>
+            </>
           )}{' '}
-          {rest && <span className="sr-only">{rest}</span>}
+          <span className="sr-only">{t('routineEdit')}</span>
         </button>
       </li>
     );
@@ -138,15 +147,14 @@ export function RoutinesScreen({ routines, bots, rooms, onEdit, open, status, on
         onClose();
       }}
     >
-      <header className="view-head">
-        <div>
-          <h2 id={id} ref={heading} tabIndex={-1}>
-            {t('routinesNav')}
-          </h2>
-          <p>{t('routinesIntro')}</p>
-        </div>
-        <BackButton onClick={onClose} />
-        <button
+      <ViewHead
+        titleId={id}
+        headingRef={heading}
+        title={t('routinesNav')}
+        intro={t('routinesIntro')}
+        onBack={onClose}
+        actions={
+          <button
             type="button"
             className="btn btn-primary"
             data-routine-add=""
@@ -157,16 +165,14 @@ export function RoutinesScreen({ routines, bots, rooms, onEdit, open, status, on
             <LineIcon name="plus" size={16} />
             {t('routineNew')}
           </button>
-      </header>
+        }
+      />
       <div className="view-body">
         <p role="status" className="routines-status">
           {status}
         </p>
         {routines.length === 0 ? (
-          <div className="routines-none">
-            <LineIcon name="time" size={28} className="empty-mark" />
-            <p>{t('routinesEmpty')}</p>
-          </div>
+          <EmptyNote icon="time">{t('routinesEmpty')}</EmptyNote>
         ) : (
           groupsOf(routines, now, t).map((group) => (
             <section key={group.key} className="routine-day" aria-labelledby={`${id}-${group.key}`}>

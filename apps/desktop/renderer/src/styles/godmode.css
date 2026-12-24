@@ -38,6 +38,12 @@
   text-wrap: pretty;
 }
 
+/* What does not apply to this chat, said with what does. */
+.god-aside {
+  margin: var(--s-2) 0 0;
+  color: var(--mute);
+}
+
 .god-facts {
   margin-block-start: var(--s-6);
 }

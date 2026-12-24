@@ -58,11 +58,16 @@ export const isApiEngineChoice = (engine: BotEngineChoice): boolean => (API_ENGI
 /** Model servers on this PC: free, whatever they answer. */
 const FREE_ENGINES: readonly BotEngineChoice[] = ['ollama', 'lmstudio'];
 /**
- * Whether a run on this engine can cost the person money: a model API is billed to their key, and
- * OpenCode may be signed in with one (Majarra can't tell). Every other tool runs on a plan, which
- * has its own limits, and a model on this PC is free.
+ * Whether Majarra pays for a run on this engine with the person's key: a model API, and only then
+ * does a daily cap hold. Every tool with a sign-in of its own is never capped, and a model on this
+ * PC is free.
  */
-export const spendsMoney = (engine: BotEngineChoice): boolean => engine === 'opencode' || (isApiEngineChoice(engine) && !FREE_ENGINES.includes(engine));
+export const spendsMoney = (engine: BotEngineChoice): boolean => isApiEngineChoice(engine) && !FREE_ENGINES.includes(engine);
+/** A role in a model team stops at its own cap by the cost its tool reports, so OpenCode can have one there. */
+export const capsRole = (engine: BotEngineChoice): boolean => engine === 'opencode' || spendsMoney(engine);
+/** OpenCode may be signed in with a paid account. Majarra can't tell and can't cap it, so the person is told. */
+export const usesOpenCode = (d: { engine: BotEngineChoice; fallbacks: readonly { engine: BotEngineChoice }[] }): boolean =>
+  d.engine === 'opencode' || d.fallbacks.some((f) => f.engine === 'opencode');
 /** Whether this bot may spend money, on its own engine or on a backup. Only then does a daily cap mean money. */
 export const botSpendsMoney = (d: { engine: BotEngineChoice; fallbacks: readonly { engine: BotEngineChoice }[] }): boolean =>
   spendsMoney(d.engine) || d.fallbacks.some((f) => spendsMoney(f.engine));

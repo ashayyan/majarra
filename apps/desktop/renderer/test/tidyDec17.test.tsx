@@ -19,9 +19,9 @@ describe('skills in one place', () => {
     wrap(<SkillsSection bridge={createMockBridge()} botId={null} onOpenSkills={onOpenSkills} />);
     const section = screen.getByRole('region', { name: en.skillsTitle });
     expect(within(section).queryByRole('list', { name: en.skillsTitle })).toBeNull();
-    await userEvent.setup().click(within(section).getByRole('button', { name: en.skillsOpenPopup }));
+    await userEvent.setup().click(within(section).getByRole('button', { name: new RegExp(`^${en.skillsOpenPopup}`) }));
     expect(onOpenSkills).toHaveBeenCalledOnce();
-    expect(within(section).getByRole('button', { name: en.skillNew })).toBeInTheDocument();
+    expect(within(section).getByRole('button', { name: new RegExp(`^${en.skillNew}`) })).toBeInTheDocument();
   });
 
   it('What Majarra learned leaves suggested skills to the pop-up and says how many wait there', async () => {
@@ -32,7 +32,7 @@ describe('skills in one place', () => {
     const section = await screen.findByRole('region', { name: en.learnTitle });
     expect(await within(section).findByText(en.learnSkillsElsewhere.replace('{count}', '1'), { exact: false })).toBeInTheDocument();
     expect(within(section).getAllByTestId('learned-card')).toHaveLength(2);
-    await userEvent.setup().click(within(section).getByRole('button', { name: en.skillsOpenPopup }));
+    await userEvent.setup().click(within(section).getByRole('button', { name: new RegExp(`^${en.skillsOpenPopup}`) }));
     expect(onOpenSkills).toHaveBeenCalledOnce();
   });
 

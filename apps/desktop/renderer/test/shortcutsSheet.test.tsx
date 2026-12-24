@@ -76,6 +76,24 @@ describe('P7-F3 shortcuts sheet', () => {
     expect(screen.getByRole('dialog', { name: en.shortcutsTitle })).toBeInTheDocument();
   });
 
+  it('its lists are a stop of their own, so the keyboard can scroll them, and Tab stays inside', async () => {
+    const user = userEvent.setup();
+    render(<ShortcutsSheet onClose={() => undefined} />);
+    const lists = within(screen.getByRole('dialog', { name: en.shortcutsTitle })).getByRole('region', { name: en.shortcutsTitle });
+    const close = screen.getByRole('button', { name: en.shortcutsClose });
+    expect(lists).toContainElement(screen.getByRole('list', { name: en.slashSheetTitle }));
+    expect(close).toHaveFocus();
+    await user.tab();
+    expect(lists).toHaveFocus();
+    // Only Tab, Esc and Ctrl+/ are the sheet's: the page and arrow keys stay the browser's own scroll.
+    expect(fireEvent.keyDown(lists, { key: 'PageDown', code: 'PageDown' })).toBe(true);
+    expect(fireEvent.keyDown(lists, { key: 'ArrowDown', code: 'ArrowDown' })).toBe(true);
+    await user.tab();
+    expect(close).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(lists).toHaveFocus();
+  });
+
   it('renders standalone with every group (no app needed)', () => {
     render(
       <ShortcutsSheet onClose={() => undefined} />,

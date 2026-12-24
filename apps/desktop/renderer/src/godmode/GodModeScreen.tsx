@@ -10,6 +10,7 @@ import { createPortal } from 'react-dom';
 import type { BridgeRequests, GodModeCurrency, GodModeWindow, MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { APP_LANG, useT, type MessageKey } from '../i18n';
+import { clockTime } from '../i18n/clock';
 import { keepTab } from '../states/keepTab';
 import { GOD_MODE_CAP_MAX, GOD_MODE_CURRENCIES, GOD_MODE_WINDOWS, enableGodMode, getGodMode, godPhraseMatches } from './api';
 
@@ -101,7 +102,8 @@ export function GodModeScreen({ bridge, threadId, botId, onClose, onEnabled }: G
   };
 
   const what: MessageKey = scope === 'bot' && botId !== null ? (untilJobEnd ? 'godSumBotJob' : 'godSumBot') : untilJobEnd ? 'godSumChatJob' : 'godSumChat';
-  const until = new Date(now + minutes * 60_000).toLocaleTimeString(APP_LANG, { hour: 'numeric', minute: '2-digit' });
+  const until = clockTime(now + minutes * 60_000);
+  const spends = capNumber === 0 ? t('godSumNoMoney') : paymentReady ? fillTemplate(t('godSumMoney'), { amount: money(capNumber) }) : t('godSumNoPayment');
 
   // On the document, not in the chat: the warning covers the whole window whatever it opens from.
   return createPortal(
@@ -120,20 +122,19 @@ export function GodModeScreen({ bridge, threadId, botId, onClose, onEnabled }: G
             {t('godTitle')}
           </h1>
           <p className="god-lead">{t('godLead')}</p>
+          {botId === null && <p className="god-aside">{t('godPcNote')}</p>}
           <Facts id={`${id}-may`} heading="godMayTitle" items={MAY} />
           <Facts id={`${id}-risks`} heading="godRiskTitle" items={RISKS} />
           <Facts id={`${id}-floors`} heading="godFloorTitle" items={FLOORS} />
         </div>
 
         <form className="god-form" aria-labelledby={`${id}-title`} onSubmit={turnOn}>
-          {botId !== null ? (
+          {botId !== null && (
             <fieldset className="god-field">
               <legend>{t('godScope')}</legend>
               <Choice name={`${id}-scope`} label={t('godScopeChat')} on={scope === 'chat'} onPick={() => setScope('chat')} />
               <Choice name={`${id}-scope`} label={t('godScopeBot')} on={scope === 'bot'} onPick={() => setScope('bot')} />
             </fieldset>
-          ) : (
-            <p className="field-hint">{t('godPcNote')}</p>
           )}
           <fieldset className="god-field">
             <legend>{t('godWindow')}</legend>
@@ -180,7 +181,7 @@ export function GodModeScreen({ bridge, threadId, botId, onClose, onEnabled }: G
           </div>
 
           <p id={`${id}-sum`} className="god-sum">
-            {fillTemplate(t(what), { time: until })} {capOk && (capNumber > 0 ? fillTemplate(t('godSumMoney'), { amount: money(capNumber) }) : t('godSumNoMoney'))}
+            {fillTemplate(t(what), { time: until })} {capOk && spends}
           </p>
 
           <label className="field-group">

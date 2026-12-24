@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { GITHUB_CLIENT_ID_MAX, GITHUB_CLIENT_ID_PATTERN, type GithubClientView, type MajarraBridge } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
+import { LoadError } from '../states/Blocks';
 import { SetupFold } from './SetupFold';
 import { AppLogo } from './gallery/AppLogo';
 import { ownAppName } from './gallery/galleryModel';
@@ -128,19 +129,14 @@ export function GithubClientSection({
   if (load.status === 'error') {
     return (
       <section className="phone" aria-label={t('githubTitle')}>
-        <div className="catalogue-sync">
-          <p className="sand small">{t('githubLoadFailed')}</p>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              setLoad({ status: 'loading' });
-              void getGithubClient(bridge).then(show);
-            }}
-          >
-            {t('connRetry')}
-          </button>
-        </div>
+        <LoadError
+          onRetry={() => {
+            setLoad({ status: 'loading' });
+            void getGithubClient(bridge).then(show);
+          }}
+        >
+          {t('githubLoadFailed')}
+        </LoadError>
       </section>
     );
   }

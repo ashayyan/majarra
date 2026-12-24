@@ -15,18 +15,21 @@ import {
   type RoutineSummary,
   type WorkWeek,
 } from '../bridge';
+import { AddBotButton } from '../bots/AddBotButton';
 import { BotTitle } from '../bots/BotTitle';
-import { botSpendsMoney, parseBudget } from '../bots/draft';
+import { botSpendsMoney, parseBudget, usesOpenCode } from '../bots/draft';
 import { CapField, capWords, describe, EditorConfirm, KeptCap } from '../bots/editorFields';
-import { Choice, ChoiceRow, EditorPart, EditorSheet, FieldCount, useSheetFocus } from '../bots/EditorSheet';
+import { Choice, ChoiceCheck, ChoiceRow, EditorPart, EditorSheet, FieldCount, useSheetFocus } from '../bots/EditorSheet';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
+import { withClock } from '../i18n/clock';
 import { LineIcon } from '../icons/LineIcon';
 import { Planet } from '../planets/Planet';
+import { EmptyNote } from '../states/Blocks';
 import { SuhailNote } from '../states/SuhailNote';
 import { createRoutine, deleteRoutine, parseSchedule, previewSchedule, runRoutineNow, updateRoutine, type ParsedSchedule } from './api';
 import { RoutineForecastLine } from './RoutineForecastLine';
-import { EVENT_SOURCE_TEXT, formatWhen, isTimeZone, parseMinutes, systemTimeZone, timeZoneChoices } from './schedule';
+import { EVENT_SOURCE_TEXT, formatThere, formatWhen, isTimeZone, parseMinutes, placeOf, systemTimeZone, timeZoneChoices } from './schedule';
 
 /** C0/C1 controls and bidi embedding, override and isolate marks, as main refuses them (routine.ts). */
 // eslint-disable-next-line no-control-regex
@@ -34,6 +37,9 @@ const UNSAFE_NAME_CHARS = /[\u0000-\u001f\u007f-\u009f‪-‮⁦-⁩]/;
 
 /** How long the sentence, a cron or an interval rests before main reads it (ms). */
 export const PARSE_DEBOUNCE_MS = 400;
+
+/** The words main reads as the work days: only then does it matter which days those are. */
+const SAYS_WORK_DAYS = /\b(?:week|work|working|business) ?days?\b/i;
 
 /** An event name to show as the example (a name, not words to translate). */
 const EVENT_EXAMPLE = 'deploy-done';
@@ -255,6 +261,8 @@ interface RoutineEditorProps {
   rooms: readonly RoomSummary[];
   onDone: (done: RoutineEditorDone) => void;
   onClose: () => void;
+  /** With no bot or room at all: the way to the first bot (the page closes first). */
+  onAddBot?: () => void;
   /** Run now went through: the list re-reads (its last run changed). */
   onRan?: () => void;
   /** Injectable clock for the next-run preview (tests). */
@@ -286,7 +294,7 @@ const RUN_NOW_TEXT: Readonly<Record<string, MessageKey>> = {
  * cron, an interval or an event can be set directly under the sentence. A money cap is there only
  * when a bot it wakes runs on a key. Deleting asks first.
  */
-export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, onRan, now = Date.now, start }: RoutineEditorProps) {
+export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, onAddBot, onRan, now = Date.now, start }: RoutineEditorProps) {
   const t = useT();
   const id = useId();
   const { sheet, opener, focusOn, giveBack } = useSheetFocus(routine?.schedule.kind === 'event' ? 'event' : 'sentence', '[data-routine-add]');
@@ -509,13 +517,24 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
   const at = now();
   // The echo and the next times are main's answer for exactly this ask.
   const runs = parse.status === 'ok' ? parse.parsed.nextRuns : [];
-  const echo = parse.status === 'ok' ? parse.parsed.echo : null;
+  // A time of day is read in the routine's own zone; where that is not this computer's, both clocks are said.
+  const elsewhere = runs.some((run) => formatThere(run, draft.timezone) !== null);
+  const said = parse.status === 'ok' ? withClock(parse.parsed.echo) : null;
+  const echo = said !== null && elsewhere && parse.status === 'ok' && parse.parsed.schedule.kind === 'cron' ? fillTemplate(t('routineEchoThere'), { echo: said, place: placeOf(draft.timezone) }) : said;
+  const workDays = draft.mode === 'sentence' && SAYS_WORK_DAYS.test(draft.sentence);
   const reading = parse.status === 'pending';
   // Nothing typed yet on a stored routine: what is told back is the time it has now.
   const keepsTime = !creating && ask?.kind === 'preview' && draft.mode === 'sentence';
   const count = (used: number, max: number) => fillTemplate(t('fieldCount'), { count: String(used), max: String(max) });
   // Main offers examples for words it could not read; a new page offers them before the first word.
   const examples = draft.mode === 'sentence' && (problems.schedule === 'scheduleNotUnderstood' || (creating && draft.sentence.trim() === ''));
+
+  // Right under the field it is about: the sentence, or the one set directly.
+  const whenError = scheduleError !== null && (
+    <p id={`${id}-when-error`} className="field-error">
+      {scheduleError}
+    </p>
+  );
 
   const target = (key: string, name: string, mark: ReactNode) => (
     <label key={key} className="choice choice-bot">
@@ -531,6 +550,7 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
       <span className="choice-bot-name" dir="auto">
         {name}
       </span>
+      <ChoiceCheck />
     </label>
   );
 
@@ -608,6 +628,7 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
                   aria-describedby={describe(scheduleError !== null && `${id}-when-error`, `${id}-when-hint`, `${id}-echo`)}
                   onChange={(e) => set('sentence', e.target.value)}
                 />
+                {whenError}
                 <p id={`${id}-when-hint`} className="field-hint">
                   {t(keepsTime ? 'routineScheduleKeepHint' : 'routineScheduleHint')}
                 </p>
@@ -622,11 +643,6 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
                   </button>
                 </div>
               </>
-            )}
-            {scheduleError !== null && (
-              <p id={`${id}-when-error`} className="field-error">
-                {scheduleError}
-              </p>
             )}
             {examples && (
               <div className="routine-examples" role="group" aria-label={t('routineExamplesLabel')}>
@@ -666,13 +682,17 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
               <div className="routine-next">
                 {runs.length > 0 ? (
                   <>
-                    <p className="field-hint">{t('routineNextRuns')}</p>
+                    <p className="field-hint">{t(elsewhere ? 'routineNextRunsHere' : 'routineNextRuns')}</p>
                     <ol className="routine-next-list">
-                      {runs.map((run) => (
-                        <li key={run} className="routine-next-item">
-                          {formatWhen(run, at)}
-                        </li>
-                      ))}
+                      {runs.map((run) => {
+                        const there = formatThere(run, draft.timezone);
+                        return (
+                          <li key={run} className="routine-next-item">
+                            {formatWhen(run, at)}
+                            {there !== null && ` (${there})`}
+                          </li>
+                        );
+                      })}
                     </ol>
                   </>
                 ) : (
@@ -681,6 +701,21 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
               </div>
             )}
           </div>
+
+          {/* Which days "weekday" means, where the answer to it is read. */}
+          {workDays && (
+            <fieldset className="field-group">
+              <legend className="field-label">{t('routineWorkWeekLabel')}</legend>
+              <div className="choices">
+                <Choice name={`${id}-week`} checked={draft.workWeek === 'sun_thu'} onChange={() => set('workWeek', 'sun_thu')}>
+                  {t('routineWorkWeekSunThu')}
+                </Choice>
+                <Choice name={`${id}-week`} checked={draft.workWeek === 'mon_fri'} onChange={() => set('workWeek', 'mon_fri')}>
+                  {t('routineWorkWeekMonFri')}
+                </Choice>
+              </div>
+            </fieldset>
+          )}
 
           <details className="editor-fold routine-time" open={timeOpen} onToggle={(e) => setTimeOpen(e.currentTarget.open)}>
             <summary className="row">
@@ -697,14 +732,14 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
                   <Choice name={`${id}-mode`} checked={draft.mode === 'sentence'} onChange={() => setMode('sentence')}>
                     {t('routineModeSentence')}
                   </Choice>
-                  <Choice name={`${id}-mode`} checked={draft.mode === 'cron'} onChange={() => setMode('cron')}>
-                    {t('routineModeCron')}
-                  </Choice>
                   <Choice name={`${id}-mode`} checked={draft.mode === 'interval'} onChange={() => setMode('interval')}>
                     {t('routineModeInterval')}
                   </Choice>
                   <Choice name={`${id}-mode`} checked={draft.mode === 'event'} onChange={() => setMode('event')}>
                     {t('routineModeEvent')}
+                  </Choice>
+                  <Choice name={`${id}-mode`} checked={draft.mode === 'cron'} onChange={() => setMode('cron')}>
+                    {t('routineModeCron')}
                   </Choice>
                 </div>
               </fieldset>
@@ -748,6 +783,7 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
                       onChange={(e) => set('eventName', e.target.value)}
                     />
                   </div>
+                  {whenError}
                   <p id={`${id}-event-hint`} className="field-hint">
                     {t('routineEventHint')}
                   </p>
@@ -771,6 +807,7 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
                     aria-describedby={describe(scheduleError !== null && `${id}-when-error`, `${id}-cron-hint`, `${id}-echo`)}
                     onChange={(e) => set('cron', e.target.value)}
                   />
+                  {whenError}
                   <p id={`${id}-cron-hint`} className="field-hint">
                     {t('routineCronHint')}
                   </p>
@@ -792,6 +829,7 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
                     aria-describedby={describe(scheduleError !== null && `${id}-when-error`, `${id}-minutes-hint`, `${id}-echo`)}
                     onChange={(e) => set('minutes', e.target.value)}
                   />
+                  {whenError}
                   <p id={`${id}-minutes-hint`} className="field-hint">
                     {t('routineMinutesHint')}
                   </p>
@@ -805,18 +843,6 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
                   {zones}
                 </select>
               </div>
-              <fieldset className="field-group">
-                <legend className="field-label">{t('routineWorkWeekLabel')}</legend>
-                <p className="field-hint">{t('routineWorkWeekHint')}</p>
-                <div className="choices">
-                  <Choice name={`${id}-week`} checked={draft.workWeek === 'sun_thu'} onChange={() => set('workWeek', 'sun_thu')}>
-                    {t('routineWorkWeekSunThu')}
-                  </Choice>
-                  <Choice name={`${id}-week`} checked={draft.workWeek === 'mon_fri'} onChange={() => set('workWeek', 'mon_fri')}>
-                    {t('routineWorkWeekMonFri')}
-                  </Choice>
-                </div>
-              </fieldset>
             </div>
           </details>
         </div>
@@ -824,11 +850,29 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
 
       <EditorPart id={`${id}-who`} title={t('routineTargetLabel')}>
         {targets.size === 0 ? (
-          <SuhailNote tone="notice">
-            <p className="suhail-note-text">{t('routineNeedsTarget')}</p>
-          </SuhailNote>
+          <EmptyNote
+            icon="person"
+            action={
+              onAddBot && (
+                <AddBotButton
+                  onPress={() => {
+                    onClose();
+                    onAddBot();
+                  }}
+                />
+              )
+            }
+          >
+            {t('routineNeedsTarget')}
+          </EmptyNote>
         ) : (
           <div role="group" aria-labelledby={`${id}-who`} aria-describedby={describe(targetError !== null && `${id}-who-error`, `${id}-who-hint`)} className="field-group">
+            {/* A group's error stands at its top, where the focus lands. */}
+            {targetError !== null && (
+              <p id={`${id}-who-error`} className="field-error">
+                {targetError}
+              </p>
+            )}
             <p id={`${id}-who-hint`} className="field-hint">
               {t('routineTargetHint')}
             </p>
@@ -841,11 +885,6 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
               <div className="choices" role="group" aria-label={t('roomsNav')}>
                 {rooms.map((r) => target(`room:${r.id}`, r.name, <LineIcon name="room" />))}
               </div>
-            )}
-            {targetError !== null && (
-              <p id={`${id}-who-error`} className="field-error">
-                {targetError}
-              </p>
             )}
           </div>
         )}
@@ -933,6 +972,8 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
             <input type="checkbox" role="switch" checked={draft.notify} onChange={(e) => set('notify', e.target.checked)} />
           </label>
         </div>
+        {wakes.some(usesOpenCode) && <p className="field-hint">{t('openCodeSpending')}</p>}
+        {/* A cap saved before its bots left their key does nothing now: said, and it can go. */}
         {!money && !draft.noCap && (
           <KeptCap
             text={fillTemplate(t('routineCapKept'), { amount: capWords(draft.cap) })}

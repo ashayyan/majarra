@@ -22,6 +22,8 @@ export interface LimitsView {
   settings: AccountSettingsView | null;
   /** Bot names by the engine each one is set to; null when the bots could not be read. */
   bots: ReadonlyMap<string, readonly string[]> | null;
+  /** What could not be read while the rest could: the accounts, or what the tools last reported. */
+  missing: 'accounts' | 'plans' | null;
 }
 
 /** Accounts, what each tool last reported, and which bots run on it. Null when neither can be read. */
@@ -43,6 +45,7 @@ export async function readLimits(bridge: MajarraBridge): Promise<LimitsView | nu
     accountCount: list.length,
     settings: accounts.ok ? accounts.value.settings : null,
     bots: bots.ok ? byEngine : null,
+    missing: !accounts.ok ? 'accounts' : plans === null ? 'plans' : null,
   };
 }
 
@@ -133,7 +136,7 @@ export function PlanLimits({ view, units }: { view: LimitsView; units: readonly 
               meterLabel={fillTemplate(t('usageLimitMeter'), { plan: limit.name, window: label })}
               percent={limit.state === 'signedOut' ? null : limit.percent}
               near={limit.state === 'near' || limit.state === 'full'}
-              text={limitText(limit, now, calendar)}
+              text={view.missing === 'plans' && limit.state === 'unknown' ? t('usageLimitUnread') : limitText(limit, now, calendar)}
             />
             {mine.length > 0 && (
               <p className="limit-units" data-plan-units>

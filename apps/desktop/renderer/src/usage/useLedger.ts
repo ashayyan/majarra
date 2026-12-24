@@ -3,6 +3,11 @@ import { onUsageUpdated, type MajarraBridge } from '../bridge';
 
 export type LedgerState<T> = { status: 'loading' } | { status: 'error' } | { status: 'ready'; value: T };
 
+export interface Ledger<T> {
+  state: LedgerState<T>;
+  reload: () => void;
+}
+
 /**
  * One read of the ledger, repeated after every usage.updated push. The numbers on screen stay until
  * the new ones land, and an answer older than the newest request is dropped. `read` resolves null
@@ -11,7 +16,7 @@ export type LedgerState<T> = { status: 'loading' } | { status: 'error' } | { sta
 export function useLedger<T>(
   bridge: MajarraBridge,
   read: (bridge: MajarraBridge) => Promise<T | null>,
-): { state: LedgerState<T>; reload: () => void } {
+): Ledger<T> {
   const [state, setState] = useState<LedgerState<T>>({ status: 'loading' });
   const latest = useRef(0);
 

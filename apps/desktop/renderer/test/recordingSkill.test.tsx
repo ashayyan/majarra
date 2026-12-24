@@ -27,7 +27,7 @@ describe('P12-S2 a recording becomes a draft skill that is tried before it is sa
       <SkillsSection bridge={bridge} botId="bot-1" onRecord={onRecord} onTry={vi.fn<(d: string) => void>()} />,
     );
     await screen.findByText(/No skills yet/);
-    await user.click(screen.getByRole('button', { name: 'Record steps' }));
+    await user.click(screen.getByRole('button', { name: /^Record steps/ }));
     expect(calls(invoke, 'recording.start')).toHaveLength(1);
     expect(onRecord).toHaveBeenCalledTimes(1);
     expect(recordedDraft()).toEqual({ phase: 'recording', botId: 'bot-1' });
@@ -39,7 +39,7 @@ describe('P12-S2 a recording becomes a draft skill that is tried before it is sa
       <SkillsSection bridge={bridge} botId={null} onRecord={vi.fn<() => void>()} />,
     );
     await screen.findByText(/No skills yet/);
-    expect(screen.queryByRole('button', { name: 'Record steps' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Record steps/ })).not.toBeInTheDocument();
   });
 
   it('stops, drafts, keeps Save shut until the person tries it, then saves it', async () => {

@@ -116,7 +116,7 @@ describe('PlanValueBlock', () => {
 
   it('fetches nothing until Refresh prices is pressed, shows a living progress, then what changed', async () => {
     const user = userEvent.setup();
-    const { bridge, invoke } = watched({ delayMs: { 'usage.refreshPrices': 50 } });
+    const { bridge, invoke } = watched({ delayMs: { 'usage.refreshPrices': 500 } });
     const { container } = renderBlock(bridge, { reduced: false });
     await screen.findByText('Claude Code');
     expect(invoke.mock.calls.some(([c]) => c === 'usage.refreshPrices')).toBe(false);

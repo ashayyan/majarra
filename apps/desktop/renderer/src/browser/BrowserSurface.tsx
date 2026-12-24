@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type Ref } from 'react';
 import type { BrowserAction, BrowserView } from '../bridge';
+import { fillTemplate } from '../galaxy/model';
 import { LineIcon } from '../icons/LineIcon';
 import { useT, type MessageKey } from '../i18n';
 import './botBrowser.css';
@@ -47,7 +48,7 @@ export function BrowserSurface({ view, busy, problem, frame, act, onTake, onHand
     if (asking) keep.current?.focus();
   }, [asking]);
   // The page on screen has its tab in view, however many there are.
-  const strip = useRef<HTMLDivElement>(null);
+  const strip = useRef<HTMLUListElement>(null);
   const activeTab = view.tabs.find((tab) => tab.active)?.id;
   useEffect(() => {
     const tab = strip.current?.querySelector<HTMLElement>("[data-active='true']");
@@ -69,33 +70,47 @@ export function BrowserSurface({ view, busy, problem, frame, act, onTake, onHand
   return (
     <section className="browser-panel" aria-label={t('browserTitle')} data-control={view.control}>
       <div className="browser-window">
-        <div ref={strip} className="bb-tabs" role="tablist" aria-label={t('botBrowserTabs')}>
-          {view.tabs.map((tab) => (
-            <div key={tab.id} role="presentation" className="bb-tab" data-active={tab.active}>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab.active}
-                disabled={!person || busy}
-                title={tab.url === '' || tab.url === BLANK ? undefined : tab.url}
-                onClick={() => void act('switchTab', { tabId: tab.id })}
-              >
-                <bdi dir="auto">{tabLabel(tab, t('botBrowserEmptyTab'))}</bdi>
-              </button>
-              {person && (
-                <button
-                  type="button"
-                  className="btn btn-icon bb-tab-close"
-                  aria-label={t('botBrowserCloseTab')}
-                  title={t('botBrowserCloseTab')}
-                  disabled={busy}
-                  onClick={() => void act('closeTab', { tabId: tab.id })}
-                >
-                  <LineIcon name="close" size={12} />
-                </button>
-              )}
-            </div>
-          ))}
+        <div className="bb-tabs">
+          {/* A plain list: main draws the page, so there is no tab panel here for a tab to open. While
+              the bot drives there is nothing to press, so the list itself takes the keyboard to scroll. */}
+          <ul ref={strip} className="bb-tab-list" aria-label={t('botBrowserTabs')} tabIndex={person ? undefined : 0}>
+            {view.tabs.map((tab) => {
+              const name = tabLabel(tab, t('botBrowserEmptyTab'));
+              const address = tab.url === '' || tab.url === BLANK ? undefined : tab.url;
+              return (
+                <li key={tab.id} className="bb-tab" data-active={tab.active} aria-current={!person && tab.active ? 'page' : undefined}>
+                  {person ? (
+                    <button
+                      type="button"
+                      className="bb-tab-name"
+                      aria-current={tab.active ? 'page' : undefined}
+                      disabled={busy}
+                      title={address}
+                      onClick={() => void act('switchTab', { tabId: tab.id })}
+                    >
+                      <bdi dir="auto">{name}</bdi>
+                    </button>
+                  ) : (
+                    <span className="bb-tab-name" title={address}>
+                      <bdi dir="auto">{name}</bdi>
+                    </span>
+                  )}
+                  {person && (
+                    <button
+                      type="button"
+                      className="btn btn-icon bb-tab-close"
+                      aria-label={fillTemplate(t('botBrowserCloseNamed'), { name })}
+                      title={t('botBrowserCloseTab')}
+                      disabled={busy}
+                      onClick={() => void act('closeTab', { tabId: tab.id })}
+                    >
+                      <LineIcon name="close" size={12} />
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
           {person && (
             <button
               type="button"

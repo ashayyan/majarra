@@ -11,6 +11,7 @@ import { readTokenSavings, readUsageThread } from '../src/usage/api';
 import { BotUsage } from '../src/usage/BotUsage';
 import { TokenSavingsBlock } from '../src/usage/TokenSavingsBlock';
 import { sampleUsage } from '../src/usage/sampleUsage';
+import { fillTemplate } from '../src/galaxy/model';
 import en from '../src/i18n/en.json';
 
 const NOW = new Date(2026, 11, 11, 18, 30);
@@ -112,7 +113,7 @@ describe('cache share per conversation', () => {
     const retry = await screen.findByRole('button', { name: en.usageRetry });
     failing = false;
     await userEvent.click(retry);
-    await waitFor(() => expect(screen.getByText('No conversation used tokens in the last 30 days.')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(fillTemplate(en.usageThreadsEmpty, { period: '30 days' }))).toBeTruthy());
   });
 
   it('names the threads region', async () => {

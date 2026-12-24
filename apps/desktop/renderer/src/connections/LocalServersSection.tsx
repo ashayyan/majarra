@@ -12,6 +12,7 @@ import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
 import { RowMenu } from '../states/RowMenu';
+import { EmptyNote, LoadError } from '../states/Blocks';
 import { Skeleton } from '../states/Skeleton';
 import {
   addLocal,
@@ -215,21 +216,16 @@ export function LocalServersSection({ bridge }: { bridge: MajarraBridge }) {
 
       {load.status === 'loading' && <Skeleton variant="list" />}
       {load.status === 'error' && (
-        <div className="catalogue-sync">
-          <p className="sand small">{t('localListFailed')}</p>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              setLoad({ status: 'loading' });
-              void fetchList();
-            }}
-          >
-            {t('connRetry')}
-          </button>
-        </div>
+        <LoadError
+          onRetry={() => {
+            setLoad({ status: 'loading' });
+            void fetchList();
+          }}
+        >
+          {t('localListFailed')}
+        </LoadError>
       )}
-      {load.status === 'ready' && items.length === 0 && <p className="connections-empty">{t('localEmpty')}</p>}
+      {load.status === 'ready' && items.length === 0 && <EmptyNote icon="server">{t('localEmpty')}</EmptyNote>}
 
       {items.length > 0 && (
         <ul className="app-rows" aria-label={t('localListLabel')}>

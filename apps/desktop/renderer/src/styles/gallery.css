@@ -14,7 +14,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--s-1);
-  margin-inline: -10px;
 }
 
 .gallery-count {
@@ -44,7 +43,8 @@
 .gallery-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
-  gap: 2px var(--s-4);
+  /* The fill of a row reaches 8px past its words on both sides, so this leaves 32px between two fills. */
+  gap: 2px var(--s-7);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -75,11 +75,11 @@ button.gallery-row {
   cursor: pointer;
 }
 
-button.gallery-row:hover {
+button.gallery-row:not([aria-disabled='true']):hover {
   background: var(--raise);
 }
 
-button.gallery-row:disabled {
+button.gallery-row[aria-disabled='true'] {
   cursor: default;
   opacity: 0.55;
 }
@@ -140,13 +140,11 @@ button.gallery-row:disabled {
   font: 400 var(--t-small)/18px var(--font);
 }
 
-/* One line, so every row is the same height; the whole sentence is the button's description. */
+/* What the app is for, whole: a second line where the first is too short for it. */
 .gallery-purpose {
-  overflow: hidden;
   color: var(--mute);
   font: 400 var(--t-small)/18px var(--font);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  text-wrap: pretty;
 }
 
 .gallery-end {

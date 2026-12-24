@@ -19,11 +19,11 @@
   gap: var(--s-2) 14px;
 }
 
-.job .job-orbit {
-  inline-size: 36px;
-  block-size: 36px;
-  margin-block: 4px;
-  margin-inline: 4px 2px;
+/* The bot's own planet beside the goal. Its body is two thirds of the box: the air is its glow's. */
+.job-planet {
+  flex: none;
+  margin-block: -6px;
+  margin-inline: -8px -4px;
 }
 
 .job-headline {
@@ -137,24 +137,11 @@ summary.job-item-head:hover {
 }
 
 .job-item-title {
-  display: flex;
   grid-column: 2;
-  gap: 6px;
   min-inline-size: 0;
   color: var(--ink);
   font: 500 var(--t-ui)/20px var(--font);
   overflow-wrap: anywhere;
-}
-
-.job-item-title > bdi {
-  min-inline-size: 0;
-}
-
-/* The number the status line and the bot's questions use. */
-.job-item-number {
-  flex: none;
-  color: var(--mute);
-  font-variant-numeric: tabular-nums;
 }
 
 /* Done steps step back, so the eye lands on the one being worked. */
@@ -324,6 +311,15 @@ summary:hover > .job-item-chevron {
   color: var(--ink-2);
 }
 
+/* The tokens, and how long it worked at the end of the line, where the steps have their state. */
+.job-foot .job-usage {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--s-3);
+  max-inline-size: none;
+}
+
 /* ---------- The one question ---------- */
 
 .job-ask {
@@ -490,19 +486,31 @@ summary:hover > .job-item-chevron {
 }
 
 .job-connect-choices {
-  gap: var(--s-1);
+  gap: var(--s-2);
 }
 
+/* The app's name, where it lives and who checked it; the button always at the end of the row. */
 .job-connect-choice {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--s-1) var(--s-3);
 }
 
 .job-connect-choice .app-words {
-  flex: 1 1 9rem;
-  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.job-connect-choice .catalogue-tier {
+  justify-self: start;
+  padding: 0;
+  color: var(--ink-2);
+  font-weight: 400;
+  background: none;
+}
+
+.job-connect-choice > .connections-error {
+  grid-column: 1 / -1;
 }
 
 /* ---------- In the composer and its menu: goal mode, and the helper limits ---------- */
@@ -544,16 +552,8 @@ summary:hover > .job-item-chevron {
   font-weight: 400;
 }
 
-.chat-helpers-input {
-  font-variant-numeric: tabular-nums;
-}
-
 .chat-helpers-actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--s-2);
-}
-
-.chat-helpers-actions > [type='submit'] {
-  margin-inline-start: auto;
 }

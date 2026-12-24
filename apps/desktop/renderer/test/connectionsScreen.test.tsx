@@ -179,7 +179,7 @@ describe('P6-F1 connections screen', () => {
     expect(second?.dataset.status).toBe('needs_sign_in');
     expect(second?.querySelector('.connection-tag')).toHaveTextContent('Needs sign-in');
     // Only an ended sign-in offers to sign in again.
-    const again = 'Sign in again';
+    const again = `${en.connReconnect}, Linear`;
     expect(within(first as HTMLElement).queryByRole('button', { name: again })).toBeNull();
     expect(within(second as HTMLElement).getByRole('button', { name: again })).toBeInTheDocument();
   });
@@ -256,7 +256,7 @@ describe('P6-F1 connections screen', () => {
     });
     renderScreen(bridge);
     await waitFor(() => expect(rows()).toHaveLength(1));
-    await userEvent.click(screen.getByRole('button', { name: 'Sign in again' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in again, Linear' }));
     expect(calls.at(-1)).toEqual(['connection.connect', { serverUrl: LINEAR.serverUrl, name: 'Linear' }]);
     await waitFor(() => expect(rows()[0]?.dataset.status).toBe('connected'));
   });

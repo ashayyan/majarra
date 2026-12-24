@@ -143,7 +143,7 @@ describe("a new chat's mode and model", () => {
     expect(thread?.model).toBeUndefined();
   });
 
-  it('says what a run on the picked model really cost lately, and reads it only for a plain chat (P3-F1)', async () => {
+  it("a plain chat runs on the plan, so its model shows no dollars, whatever the tool reported (P3-F1)", async () => {
     const engines = () => [
       { engine: 'claude', model: 'claude-sonnet-4-5', runs: 3, costedRuns: 3, costUsd: 0.3, costEstimated: false },
       { engine: 'claude', model: 'claude-opus-4-5', runs: 1, costedRuns: 1, costUsd: 0.9, costEstimated: false },
@@ -152,12 +152,9 @@ describe("a new chat's mode and model", () => {
     render(<ChatView bridge={bridge} threadId={null} />);
     openPicks();
     const model = screen.getByRole('combobox', { name: en.chatModelLabel });
-    await waitFor(() => expect(model).toHaveAccessibleDescription('About $0.30 a run, the average of 4 runs in the last 30 days.'));
-    const user = userEvent.setup();
-    await user.selectOptions(model, 'sonnet');
-    expect(model).toHaveAccessibleDescription('About $0.10 a run, the average of 3 runs in the last 30 days.');
-    await user.selectOptions(model, 'haiku');
-    expect(model).toHaveAccessibleDescription(en.runCostNone);
+    await waitFor(() => expect(model).toHaveAccessibleDescription(en.runCostPlan));
+    await userEvent.setup().selectOptions(model, 'sonnet');
+    expect(model).toHaveAccessibleDescription(en.runCostPlan);
   });
 
   it("a bot's chat reads no cost: its model is the bot's", async () => {

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { RoutinesScreen } from '../src/routines/RoutinesScreen';
 import { SAMPLE_BOTS, SAMPLE_ROOMS, SAMPLE_ROUTINES } from '../src/mockBridge';
 import type { RoutineSummary } from '../src/bridge';
+import { clockWords } from '../src/i18n/clock';
 import en from '../src/i18n/en.json';
 
 /** P5-F4: the next runs by day (docs/superpowers/specs, Screens). */
@@ -12,7 +13,7 @@ const [MORNING, WEEKLY, SERVERS] = SAMPLE_ROUTINES as unknown as [RoutineSummary
 const NOW = new Date(2026, 11, 11, 8, 0).getTime();
 const on = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute).toISOString();
 
-const LIST: RoutineSummary[] = [
+const ALL: RoutineSummary[] = [
   { ...MORNING, id: 'morning', name: 'Morning summary', nextRunAt: on(12, 9) },
   { ...WEEKLY, id: 'weekly', name: 'Weekly launch report', nextRunAt: on(17, 16, 30) },
   { ...MORNING, id: 'sweep', name: 'Inbox sweep', nextRunAt: on(11, 8, 12) },
@@ -22,6 +23,8 @@ const LIST: RoutineSummary[] = [
   { ...MORNING, id: 'old', name: 'Old report', nextRunAt: null, botId: 'gone' },
   { ...SERVERS, id: 'servers', name: 'Server check', nextRunAt: on(11, 9) },
 ];
+/** In this computer's own zone, so one clock says it all. */
+const LIST = ALL.map((r) => ({ ...r, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }));
 
 function show(over: Partial<Parameters<typeof RoutinesScreen>[0]> = {}) {
   const onEdit = vi.fn();
@@ -29,7 +32,7 @@ function show(over: Partial<Parameters<typeof RoutinesScreen>[0]> = {}) {
   render(<RoutinesScreen routines={LIST} bots={SAMPLE_BOTS} rooms={SAMPLE_ROOMS} onEdit={onEdit} open={null} status="" onClose={onClose} {...over} />);
   return { onEdit, onClose, user: userEvent.setup() };
 }
-const rowOf = (name: string) => screen.getByRole('button', { name: (words) => words.includes(name) });
+const rowOf = (name: string) => screen.getByTitle(name);
 
 describe('the routines page', () => {
   beforeEach(() => {
@@ -52,25 +55,28 @@ describe('the routines page', () => {
     ]);
     const tomorrow = screen.getByRole('list', { name: en.routineDayTomorrow });
     expect(within(tomorrow).getAllByRole('button').map((b) => b.getAttribute('title'))).toEqual(['Early check', 'Morning summary']);
-    expect(rowOf('Morning summary')).toHaveTextContent('9:00');
-    // Every routine stands once, under one of them.
-    const rows = screen.getAllByRole('list').flatMap((list) => within(list).getAllByRole('button'));
-    expect(rows.map((b) => b.getAttribute('title')).sort()).toEqual(LIST.map((r) => r.name).sort());
+    expect(rowOf('Morning summary')).toHaveTextContent(clockWords(9, 0));
+    expect(screen.getAllByRole('button', { name: new RegExp(` ${en.routineEdit}$`) })).toHaveLength(LIST.length);
   });
 
-  it('a row says whom it wakes, when, and how the last run went, without colour alone', () => {
+  it('a row is named by what stands in it: when, what, whom it wakes and how the last run went', () => {
     show();
-    expect(rowOf('Morning summary')).toHaveAccessibleName('9:00 Morning summary Researcher Next run: tomorrow at 9:00');
-    expect(rowOf('Inbox sweep')).toHaveAccessibleName('8:12 Inbox sweep Researcher, in 12 minutes');
-    expect(rowOf('Weekly launch report')).toHaveAccessibleName(`16:30 Weekly launch report Starter team ${en.routineLastFailed} Next run: Thursday at 16:30`);
+    expect(rowOf('Morning summary')).toHaveAccessibleName(`${clockWords(9, 0)} Morning summary Researcher ${en.routineEdit}`);
+    expect(rowOf('Inbox sweep')).toHaveAccessibleName(`${clockWords(8, 12)} Inbox sweep Researcher, in 12 minutes ${en.routineEdit}`);
+    expect(rowOf('Weekly launch report')).toHaveAccessibleName(`${clockWords(16, 30)} Weekly launch report Starter team ${en.routineLastFailed} ${en.routineEdit}`);
     expect(rowOf('Weekly launch report').querySelector('.routine-row-mark svg')).not.toBeNull();
     expect(rowOf('Early check')).toHaveAccessibleName(expect.stringContaining(en.routineLastCapped));
     expect(rowOf('Month end')).toHaveAccessibleName(expect.stringContaining(en.routineLastMissed));
-    expect(rowOf('New orders')).toHaveAccessibleName('New orders Researcher. Each time Slack sends the "new-order" event');
-    expect(rowOf('Old report')).toHaveAccessibleName(`Old report ${en.routineTargetMissing} ${en.routineNoNextRun}`);
+    expect(rowOf('New orders')).toHaveAccessibleName(`New orders Researcher. Each time Slack sends the "new-order" event ${en.routineEdit}`);
+    expect(rowOf('Old report')).toHaveAccessibleName(`Old report ${en.routineTargetMissing}, ${en.routineNoNextRun} ${en.routineEdit}`);
     // Paused beats a next time main still holds.
-    expect(rowOf('Server check')).toHaveAccessibleName(`Server check Computer operator ${en.routinePaused}`);
+    expect(rowOf('Server check')).toHaveAccessibleName(`Server check Computer operator, ${en.routinePaused} ${en.routineEdit}`);
     expect(rowOf('Server check')).toHaveAttribute('data-enabled', 'false');
+  });
+
+  it("a routine in another zone says its own time too", () => {
+    show({ routines: [{ ...MORNING, id: 'far', name: 'Far away', nextRunAt: '2026-12-12T06:00:00.000Z', timezone: 'Asia/Riyadh', schedule: { kind: 'cron', expr: '0 9 * * *' } }] });
+    expect(rowOf('Far away')).toHaveTextContent(`Researcher, ${clockWords(9, 0)} in Riyadh`);
   });
 
   it('reads from its title, opens a routine or a new one, and Escape goes back', async () => {

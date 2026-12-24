@@ -198,7 +198,7 @@ describe('room notices', () => {
     await screen.findByText(/A message with no @name goes to/);
     await user.click(box());
     await user.keyboard('hello{Enter}');
-    expect(await screen.findByText(/Researcher reached its daily cap \(\$1\.00\), so your message wasn't sent to anyone in the room/)).toBeInTheDocument();
+    expect(await screen.findByText(en.budgetReachedBeforeRoom.replaceAll('{name}', 'Researcher').replace('{cap}', '$1.00'))).toBeInTheDocument();
   });
 
   it('a mid-run budget stop ends that member only; the next still answers', async () => {
@@ -213,7 +213,7 @@ describe('room notices', () => {
       bridge.emit({ threadId: THREAD.id, botId: RESEARCHER.id, event: { type: 'text_delta', text: 'part', runId: 'a', seq: 0 } });
       bridge.emit({ threadId: THREAD.id, botId: RESEARCHER.id, event: { type: 'result', status: 'cancelled', stop, runId: 'a', seq: 1 } });
     });
-    expect(await screen.findByText(/I stopped Researcher here: it reached its daily cap \(\$2\.00\)/)).toBeInTheDocument();
+    expect(await screen.findByText(en.budgetReachedDuringRoom.replaceAll('{name}', 'Researcher').replace('{cap}', '$2.00'))).toBeInTheDocument();
     await waitFor(() => expect(document.querySelector('.run-line-text')).toHaveTextContent('General is answering…'));
   });
 });

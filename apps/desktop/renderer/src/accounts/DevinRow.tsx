@@ -104,9 +104,15 @@ export function DevinRow({ bridge, hasAccount, full, onChanged, say }: DevinRowP
       <AccountLogo engine="devin" />
       <div className="app-words">
         <span className="connection-name">{name}</span>
-        <span className="app-state" data-devin-health={health ?? undefined}>
-          {health !== null ? t(DEVIN_HEALTH_WORDS[health]) : t(hasKey ? 'subsDevinCost' : 'subsDevinHow')}
-        </span>
+        {/* What it costs and where the token goes are said before the token is pasted, not after. */}
+        <span className="app-state">{t('subsDevinCost')}</span>
+        {!hasKey && <span className="app-state">{t('subsDevinHow')}</span>}
+        {!hasKey && <span className="app-state">{t('subsDevinVault')}</span>}
+        {health !== null && (
+          <span className="app-state" data-devin-health={health}>
+            {t(DEVIN_HEALTH_WORDS[health])}
+          </span>
+        )}
         {hasKey && note !== undefined && <span className="app-state">{t(note)}</span>}
       </div>
       <div className="app-end">
@@ -114,18 +120,18 @@ export function DevinRow({ bridge, hasAccount, full, onChanged, say }: DevinRowP
           {t(words[state])}
         </span>
         {(state === 'not_added' || state === 'refused') && (
-          <button type="button" className="btn btn-small" disabled={busy !== null} aria-label={t('subsDevinPasteNamed')} onClick={() => void paste()}>
+          <button type="button" className="btn btn-small" disabled={busy !== null} aria-label={fillTemplate(t('actionNamed'), { action: t('devinPasteToken'), name })} onClick={() => void paste()}>
             {t('devinPasteToken')}
           </button>
         )}
         {state === 'unknown' && (
-          <button type="button" className="btn btn-small" aria-label={fillTemplate(t('subsCheckAgainNamed'), { name })} onClick={() => void check()}>
+          <button type="button" className="btn btn-small" aria-label={fillTemplate(t('actionNamed'), { action: t('subsCheckAgain'), name })} onClick={() => void check()}>
             {t('subsCheckAgain')}
           </button>
         )}
         {hasKey && (
           <RowMenu
-            label={fillTemplate(t('moreFor'), { name })}
+            label={fillTemplate(t('subsMenuFor'), { name })}
             items={[
               { id: 'check', label: t('subsCheckAgain'), icon: 'refresh', disabled: busy !== null, run: () => void check() },
               ...(state === 'refused' ? [] : [{ id: 'paste', label: t('subsDevinReplace'), icon: 'key' as const, disabled: busy !== null, run: () => void paste() }]),

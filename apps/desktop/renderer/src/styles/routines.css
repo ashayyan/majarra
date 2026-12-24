@@ -49,11 +49,13 @@
 
 .routine-row-time {
   flex: none;
-  inline-size: 44px;
+  /* As wide as "10:30 PM", so either way of writing a time lines up. */
+  inline-size: 74px;
   color: var(--ink);
   font: 560 var(--t-ui)/20px var(--font);
   font-variant-numeric: tabular-nums;
   text-align: end;
+  white-space: nowrap;
 }
 
 .routine-row .routine-mark {
@@ -71,22 +73,6 @@
 
 .routine-row-mark[data-bad] {
   color: var(--bad);
-}
-
-.routines-none {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--s-4);
-  padding-block-start: var(--s-5);
-  color: var(--ink-2);
-  border-block-start: 1px solid var(--line);
-}
-
-.routines-none p {
-  max-inline-size: 52ch;
-  margin: 0;
-  padding-block-start: 3px;
-  text-wrap: pretty;
 }
 
 /* ---------- The editor: the sentence, beside the bots it wakes ---------- */
@@ -201,7 +187,6 @@
 
 .routine-next-item {
   color: var(--ink-2);
-  font-variant-numeric: tabular-nums;
 }
 
 .routine-time-body {
@@ -217,7 +202,7 @@
   gap: var(--s-3);
 }
 
-.routine-event > .field-hint {
+.routine-event > :is(.field-hint, .field-error) {
   grid-column: 1 / -1;
 }
 
@@ -278,10 +263,16 @@
   /* The last run's word goes under the name instead of squeezing it. */
   .routine-row-mark {
     flex-basis: 100%;
-    padding-inline-start: 110px;
+    /* The time, the planet and the space after each. */
+    padding-inline-start: calc(74px + 42px + 2 * var(--s-3));
   }
 
   .routine-row .row-text {
     flex: 1 1 0;
+  }
+
+  /* Who and when wrap here: cut short, the time in the other zone would be lost. */
+  .routine-row .row-text > span:last-child {
+    white-space: normal;
   }
 }

@@ -21,8 +21,8 @@ describe('usage styles', () => {
   });
 
   it('marks the picked day with a band behind it, not another bar colour', () => {
-    expect(css).toMatch(/\.day-chart-day\[aria-pressed='true'\] > \.day-chart-slot \{\s*background:\s*var\(--hover\)/);
-    expect(rule(".day-chart-day[aria-pressed='true'] > .day-chart-label")).toMatch(/color:\s*var\(--ink\)/);
+    expect(css).toMatch(/\.day-chart-day\[data-picked\] > \.day-chart-slot \{\s*background:\s*var\(--hover\)/);
+    expect(rule(".day-chart-day[data-picked] > .day-chart-label")).toMatch(/color:\s*var\(--ink\)/);
   });
 
   it('eases, and does not move at all under reduced motion', () => {
@@ -32,12 +32,13 @@ describe('usage styles', () => {
     expect(rule(".day-chart-plot[data-motion='still'] .day-chart-bar")).toMatch(/animation:\s*none/);
   });
 
-  it('lines up figures that stack in a column', () => {
-    for (const sel of ['.usage-table', '.day-chart-scale', '.day-chart-tip-row']) expect(rule(sel), sel).toMatch(/font-variant-numeric:\s*tabular-nums/);
+  it('lines up the figures of a column, and only those: the tabular zero is a slashed one', () => {
+    expect(rule('.usage-table td.num')).toMatch(/font-variant-numeric:\s*tabular-nums/);
+    expect(css.match(/tabular-nums/g)).toHaveLength(1);
   });
 
   it('shows the focus on a day of the chart', () => {
-    expectFocusRing(css, '.day-chart-day:focus-visible > .day-chart-slot');
+    expectFocusRing(css, '.day-chart-days:focus-visible > [data-at] > .day-chart-slot');
   });
 
   it('puts the numbers under the bar in a narrow column, so they never lie over it', () => {

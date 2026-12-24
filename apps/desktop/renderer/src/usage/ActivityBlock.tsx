@@ -2,7 +2,8 @@ import { useCallback, useId, useState } from 'react';
 import type { MajarraBridge } from '../bridge';
 import { formatRate } from '../chat/speed';
 import { fillTemplate } from '../galaxy/model';
-import { useT, type MessageKey } from '../i18n';
+import { translate, useT, type MessageKey } from '../i18n';
+import { pluralKey } from '../i18n/plural';
 import { LineIcon } from '../icons/LineIcon';
 import { DayChart, type ChartDay } from './DayChart';
 import {
@@ -35,7 +36,7 @@ import {
   trendTakeaway,
   type TrendMeasure,
 } from './format';
-import { useLedger } from './useLedger';
+import { useLedger, type Ledger } from './useLedger';
 
 /** Each measure keeps its own colour, so switching never repaints one as another. */
 const MEASURES: readonly { measure: TrendMeasure; label: MessageKey; color: number }[] = [
@@ -54,19 +55,20 @@ interface ActivityBlockProps {
   bridge: MajarraBridge;
   range: UsageRange;
   onRange: (range: UsageRange) => void;
+  /** The runs of the most recent chats, read once for the whole screen. */
+  runs: Ledger<readonly UsageRunView[]>;
 }
 
 /**
  * What the bots did, day by day: tokens, the share read from the cache, or failed runs, and under
  * the chart the runs of the day picked in it. No money here; that is the API keys' section.
  */
-export function ActivityBlock({ bridge, range, onRange }: ActivityBlockProps) {
+export function ActivityBlock({ bridge, range, onRange, runs }: ActivityBlockProps) {
   const t = useT();
   const [measure, setMeasure] = useState<TrendMeasure>('tokens');
   const [picked, setPicked] = useState<string | null>(null);
   const read = useCallback((b: MajarraBridge) => fetchUsageSeries(b, range), [range]);
   const { state, reload } = useLedger(bridge, read);
-  const runs = useLedger(bridge, readRuns);
   const days = state.status === 'ready' ? state.value : [];
   // Main sends the days oldest first, today last: its clock decides which day is today.
   const at = days.findIndex((d) => d.day === picked);
@@ -123,7 +125,7 @@ export function ActivityBlock({ bridge, range, onRange }: ActivityBlockProps) {
   );
 }
 
-const readRuns = (bridge: MajarraBridge) => fetchRecentRuns(bridge);
+export const readRuns = (bridge: MajarraBridge) => fetchRecentRuns(bridge);
 
 function ActivityChart({
   days,
@@ -232,6 +234,16 @@ interface DayRunsProps {
   last: boolean;
 }
 
+/** The picked day in one line: "82,778 tokens in 3 runs, 62% read from the cache, 1 failed." */
+function daySum(day: UsageSeriesDayView): string {
+  const parts = [
+    fillTemplate(translate(pluralKey(day.runs, { one: 'usageDaySumOne', other: 'usageDaySum' })), { tokens: formatCount(day.tokens), runs: formatCount(day.runs) }),
+    ...(day.cacheShare === null ? [] : [fillTemplate(translate('usageDayCache'), { share: formatShare(day.cacheShare) })]),
+    ...(day.failedRuns > 0 ? [fillTemplate(translate('usageDayFailed'), { n: formatCount(day.failedRuns) })] : []),
+  ];
+  return `${parts.join(', ')}.`;
+}
+
 function DayRuns({ day, runs, failed, onRetry, onStep, first, last }: DayRunsProps) {
   const t = useT();
   const calendar = useDayCalendar();
@@ -250,6 +262,7 @@ function DayRuns({ day, runs, failed, onRetry, onStep, first, last }: DayRunsPro
           </button>
         </span>
       </div>
+      {day.runs > 0 && <p className="usage-part-line">{daySum(day)}</p>}
       {failed ? (
         <div className="usage-retry" role="alert">
           <p>{t('usageRunsError')}</p>
@@ -356,7 +369,7 @@ function RunRow({ run }: { run: UsageRunView }) {
 /** Who pays: a key's run shows its cost, a plan's run says so, and a model on this PC is free. */
 function PaidCell({ run }: { run: UsageRunView }) {
   const t = useT();
-  const payer = payerOf(run.engine, run.costStatus !== 'unknown');
+  const payer = payerOf(run.engine);
   const units = run.planUnits.length > 0 ? planUnitsText(run.planUnits) : null;
   if (payer !== 'key') {
     return (
