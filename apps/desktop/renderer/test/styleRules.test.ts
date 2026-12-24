@@ -72,10 +72,10 @@ describe('focus', () => {
   it('a control that hides its own ring shows the focus on what holds it', () => {
     const HELD: Readonly<Record<string, string>> = {
       '.chat-box:focus-visible': '.chat-composer:focus-within',
+      '.ask-bar-input:focus-visible': '.ask-bar:has(.ask-bar-input:focus-visible)',
       '.plus-search-input': '.plus-search:focus-within',
       '.chip input:focus-visible': '.chip:has(input:focus-visible)',
-      '.member-choice input:focus-visible': '.member-choice:has(input:focus-visible)',
-      '.approval-choice input:focus-visible': '.approval-choice:has(input:focus-visible)',
+      '.day-chart-day': '.day-chart-day:focus-visible > .day-chart-slot',
     };
     for (const [file, css] of sheets) {
       for (const [, selectors = '', body = ''] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {

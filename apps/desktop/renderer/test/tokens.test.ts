@@ -129,21 +129,22 @@ describe('one place for the look', () => {
 describe('sun yellow means "this needs you"', () => {
   // A new place that uses it is a decision: add it here with the reason it needs the person.
   const NEEDS_YOU: Readonly<Record<string, RegExp>> = {
-    'browser/botBrowser.css': /^\.bb-badge\[data-control='person'\]$/, // you hold the browser; the bot waits for it back
+    'browser/botBrowser.css': /^(?:\.browser-panel\[data-control='person'\] \.browser-window|\.bb-badge\[data-control='person'\])$/, // you hold the browser; the bot waits for it back
     'planets/planets.css': /^\.planet\[data-state='waiting'\]/, // the eclipse
     'styles/accounts.css': /^\.account-card\[data-near\]/, // a limit about to run out
     'styles/approval.css': /^\.approval-card$/, // the bot asks; settled cards go grey
     'styles/askbar.css': /^\.ask-bar-state-(?:approval|blocked)$/,
     'styles/chat.css': /^\.run-line\[data-phase='waiting'\]/,
+    'styles/connections.css': /^\.connection-tag\[data-status='needs_keys'\]$/, // a program that waits for a value only you have
     'styles/galaxy.css': /^\.galaxy-planet\[data-state='waiting'\]/,
-    'styles/jobs.css': /^(?:\.job-item\[data-state='jobItemWaiting'\] \.job-item-mark|\.job-ask|\.job-ask-title|\.browser-panel\[data-control='person'\])$/, // and the browser while you drive it
-    'styles/logbook.css': /^\.logbook-road-step\[data-kind='approval'\]/,
+    'styles/gallery.css': /^\.gallery-item\[data-state='needs_sign_in'\] \.gallery-end$/, // a sign-in that ended
+    'styles/jobs.css': /^(?:\.job-item\[data-state='jobItemNeedsYou'\] \.job-item-state|\.job-ask|\.job-ask-title)$/, // the step and the question that wait for you
+    'styles/logbook.css': /^\.logbook-now-step\[data-kind='approval'\]/,
     'styles/notices.css': /^\.update-notice-edge$/, // an update waits for your yes
     'styles/runpanel.css': /^\.run-step-status\[data-status='waiting'\]$/,
     'styles/shell.css': /^\[data-state='waiting'\]|\[data-needs-you\]/,
-    'styles/skills.css': /^\.skills-row-proposed$/, // a skill a bot proposes, waiting for your yes
+    'styles/skills.css': /^\.skills-ask \.skills-name::after$/, // a skill a bot proposes, waiting for your yes
     'styles/ui.css': /^\.work-mark\[data-state='waiting'\]|data-needs-you|data-near|needs-you|needs_sign_in/, // the shared pieces, each asked for by name
-    'styles/usage.css': /^\.usage-plans-item\[data-full='true'\]$/, // a plan with nothing left
   };
   it('is used only where something waits for the person', () => {
     const found: string[] = [];

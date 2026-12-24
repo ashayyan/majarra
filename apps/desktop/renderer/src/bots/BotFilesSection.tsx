@@ -50,7 +50,7 @@ export function BotFilesSection({ bridge, botId }: { bridge: MajarraBridge; botI
   const full = files !== null && files.length >= BOT_FILES_MAX;
 
   return (
-    <fieldset className="bot-field bot-files" aria-describedby={ids.hint}>
+    <fieldset className="field-group" aria-describedby={ids.hint}>
       <legend className="field-label" id={ids.label}>
         {t('botFilesLabel')}
       </legend>
@@ -92,10 +92,9 @@ export function BotFilesSection({ bridge, botId }: { bridge: MajarraBridge; botI
             ))}
           </ul>
         ))}
-      <div className="pc-add-row">
-        <button
+      <button
           type="button"
-          className="btn btn-small"
+          className="btn btn-small editor-add"
           aria-disabled={busy || full || undefined}
           onClick={() => {
             if (full) {
@@ -107,7 +106,6 @@ export function BotFilesSection({ bridge, botId }: { bridge: MajarraBridge; botI
         >
           {t('botFilesAdd')}
         </button>
-      </div>
       {notes.length > 0 && (
         <ul className="field-error bot-files-notes" role="alert">
           {notes.map((n, i) => (

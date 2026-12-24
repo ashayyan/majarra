@@ -58,8 +58,8 @@ describe('P2-F2 rail shows the bots main has', () => {
     const { rail, user } = await renderShell({ mock: { bots: [] } });
     const add = await within(rail).findByRole('button', { name: 'Add your first bot' });
     await user.click(add);
-    expect(screen.getByRole('dialog', { name: 'Name a new planet' })).toBeInTheDocument();
-    expect(within(screen.getByRole('dialog')).getByText('0 of 8 planets in your sky')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: en.botEditorNew })).toBeInTheDocument();
+    expect(within(screen.getByRole('dialog')).getByText(en.botsCountOf.replace('{count}', '0').replace('{max}', '8'))).toBeInTheDocument();
   });
 });
 
@@ -75,7 +75,7 @@ describe('P2-F2 create, edit and delete from the rail', () => {
     const region = botsRegion(rail);
     expect(await within(region).findByRole('button', { name: 'Writer, Idle: edit' })).toBeInTheDocument();
     expect(within(region).getByText('4 of 8')).toBeInTheDocument();
-    expect(within(region).getByRole('status')).toHaveTextContent("Created Writer. It's a planet in your sky now.");
+    expect(within(region).getByRole('status')).toHaveTextContent(en.botCreated.replace('{name}', 'Writer'));
     expect(add).toHaveFocus();
   });
 
@@ -102,7 +102,7 @@ describe('P2-F2 create, edit and delete from the rail', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Delete it' }));
     await waitFor(() => expect(within(rail).queryByRole('button', { name: /^Researcher, .*: edit$/ })).toBeNull());
     expect(within(botsRegion(rail)).getByRole('status')).toHaveTextContent(
-      'Researcher is gone from your sky. Its chats stay in your list.',
+      en.botDeleted.replace('{name}', 'Researcher'),
     );
     expect(within(rail).getByRole('button', { name: /Research notes/ })).toBeInTheDocument();
     expect(within(rail).getByRole('button', { name: 'New bot' })).toHaveFocus();
@@ -115,7 +115,7 @@ describe('P2-F2 create, edit and delete from the rail', () => {
     await user.keyboard('{Tab}{Enter}');
     const first = await within(rail).findByRole('button', { name: 'Add your first bot' });
     await waitFor(() => expect(first).toHaveFocus());
-    expect(within(botsRegion(rail)).getByRole('status')).toHaveTextContent('General is gone from your sky.');
+    expect(within(botsRegion(rail)).getByRole('status')).toHaveTextContent(en.botRemoved.replace('{name}', 'General'));
   });
 
   it('at 8 bots New bot is disabled and says why', async () => {
@@ -123,7 +123,7 @@ describe('P2-F2 create, edit and delete from the rail', () => {
     const add = await within(rail).findByRole('button', { name: 'New bot' });
     expect(add).toHaveAttribute('aria-disabled', 'true');
     expect(add).toHaveAccessibleDescription(
-      'Your sky holds 8 planets, the most it can. Delete a bot to make room for another.',
+      en.botsFull,
     );
     await user.click(add);
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -164,10 +164,10 @@ describe('P2-F2 palette rows', () => {
     ctrlK();
     const bots = within(screen.getByRole('group', { name: 'Bots' })).getAllByRole('option');
     expect(bots.map((o) => o.textContent)).toEqual(
-      SAMPLE_BOTS.flatMap((b) => [`Edit ${b.name}`, `New chat with ${b.name}`]),
+      SAMPLE_BOTS.flatMap((b) => [`New chat with ${b.name}`, `Edit ${b.name}`]),
     );
     await user.type(within(screen.getByRole('dialog')).getByRole('combobox'), 'new bot{Enter}');
-    expect(screen.getByRole('dialog', { name: 'Name a new planet' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: en.botEditorNew })).toBeInTheDocument();
     await user.keyboard('{Escape}');
 
     ctrlK();

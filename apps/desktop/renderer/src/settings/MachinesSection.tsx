@@ -8,6 +8,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { MajarraBridge } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
+import { LineIcon } from '../icons/LineIcon';
 import { Skeleton } from '../states/Skeleton';
 import {
   DOCKER_NAME,
@@ -49,8 +50,8 @@ const ADD_ERRORS: Record<string, MessageKey> = {
 /** What sits under a machine's name: where it is, never a secret (there are none to show). */
 function where(m: MachineView): string {
   if (m.kind === 'wsl') return m.distro;
-  if (m.kind === 'ssh') return `${m.user}@${m.host}:${String(m.port)} · ${m.workdir}`;
-  return `${m.context !== null ? `${m.context} · ` : ''}${m.container} · ${m.workdir}`;
+  if (m.kind === 'ssh') return `${m.user}@${m.host}:${String(m.port)}, ${m.workdir}`;
+  return `${m.context !== null ? `${m.context}, ` : ''}${m.container}, ${m.workdir}`;
 }
 
 const isAbsolutePosix = (v: string): boolean => v.startsWith('/') && !v.split('/').includes('..');
@@ -263,15 +264,8 @@ export function MachinesSection({ bridge }: { bridge: MajarraBridge }) {
             <li key={row.id} className="machine-row" data-machine={row.id}>
               <div className="machine-row-words">
                 <span className="machine-name">{row.name}</span>
-                <span className="sand small">
-                  {t(row.kind)}
-                  {row.where !== null && (
-                    <>
-                      {' · '}
-                      <span>{row.where}</span>
-                    </>
-                  )}
-                </span>
+                <span className="sand small">{t(row.kind)}</span>
+                {row.where !== null && <span className="machine-where">{row.where}</span>}
               </div>
               <div className="phone-topic-row">
                 <button type="button" className="btn btn-small" disabled={c === 'checking'} onClick={() => void check(row.id)}>
@@ -353,8 +347,10 @@ export function MachinesSection({ bridge }: { bridge: MajarraBridge }) {
           )}
           {form.kind === 'ssh' && (
             <>
-              {field('host', 'machineHost')}
-              {field('port', 'machinePort')}
+              <div className="machine-pair">
+                {field('host', 'machineHost')}
+                {field('port', 'machinePort')}
+              </div>
               {field('user', 'machineUser')}
               <fieldset className="bot-field">
                 <legend className="field-label">{t('machineOs')}</legend>
@@ -370,9 +366,12 @@ export function MachinesSection({ bridge }: { bridge: MajarraBridge }) {
               </fieldset>
               {field('keyFile', 'machineKeyFile', 'machineKeyFileHint')}
               {field('workdir', 'machineFolder', 'machineFolderHintSsh')}
-              <details className="machine-help">
-                <summary>{t('machineHelpSshTitle')}</summary>
-                <ol className="sand small">
+              <details className="setup-fold machine-help">
+                <summary>
+                  <LineIcon name="chevron" size={16} className="setup-fold-mark" />
+                  {t('machineHelpSshTitle')}
+                </summary>
+                <ol className="phone-steps">
                   <li>{t('machineHelpSsh1')}</li>
                   <li>{t('machineHelpSsh2')}</li>
                   <li>{t('machineHelpSsh3')}</li>

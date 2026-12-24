@@ -10,6 +10,8 @@ interface GroupTabsProps<G extends string> {
   /** The group shown, when the screen chooses it (a tile that opens another group); else kept here. */
   selected?: G;
   onSelect?: (group: G) => void;
+  /** The names stand in a list beside the panel, for a screen with many groups. Up and down walk it too. */
+  side?: boolean;
 }
 
 /**
@@ -17,7 +19,7 @@ interface GroupTabsProps<G extends string> {
  * Home and End jump to the ends. Every group stays mounted, so a draft in one survives a visit to
  * another.
  */
-export function GroupTabs<G extends string>({ groups, names, label, panels, selected, onSelect }: GroupTabsProps<G>) {
+export function GroupTabs<G extends string>({ groups, names, label, panels, selected, onSelect, side = false }: GroupTabsProps<G>) {
   const t = useT();
   const id = useId();
   const tabs = useRef(new Map<G, HTMLButtonElement>());
@@ -26,6 +28,8 @@ export function GroupTabs<G extends string>({ groups, names, label, panels, sele
   const setGroup = (next: G) => {
     setOwn(next);
     onSelect?.(next);
+    // On a narrow window the names are one row that scrolls: the chosen one comes into it.
+    if (side) tabs.current.get(next)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   };
 
   const onTabKey = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -35,6 +39,7 @@ export function GroupTabs<G extends string>({ groups, names, label, panels, sele
     const to: Record<string, number> = {
       ArrowRight: (at + 1) % count,
       ArrowLeft: (at - 1 + count) % count,
+      ...(side ? { ArrowDown: (at + 1) % count, ArrowUp: (at - 1 + count) % count } : {}),
       Home: 0,
       End: count - 1,
     };
@@ -46,42 +51,58 @@ export function GroupTabs<G extends string>({ groups, names, label, panels, sele
     tabs.current.get(next)?.focus();
   };
 
-  return (
-    <>
-      <div role="tablist" aria-label={label} className="group-tabs" onKeyDown={onTabKey}>
-        {groups.map((g) => (
-          <button
-            key={g}
-            ref={(node) => {
-              if (node) tabs.current.set(g, node);
-              else tabs.current.delete(g);
-            }}
-            type="button"
-            role="tab"
-            id={`${id}-tab-${g}`}
-            className="group-tab"
-            aria-selected={group === g}
-            aria-controls={`${id}-${g}`}
-            tabIndex={group === g ? 0 : -1}
-            onClick={() => setGroup(g)}
-          >
-            {t(names[g])}
-          </button>
-        ))}
-      </div>
+  const list = (
+    <div
+      role="tablist"
+      aria-label={label}
+      aria-orientation={side ? 'vertical' : undefined}
+      className={side ? 'group-list' : 'group-tabs'}
+      onKeyDown={onTabKey}
+    >
       {groups.map((g) => (
-        <div
+        <button
           key={g}
-          id={`${id}-${g}`}
-          role="tabpanel"
-          aria-labelledby={`${id}-tab-${g}`}
-          className="group-panel"
-          data-group={g}
-          hidden={group !== g}
+          ref={(node) => {
+            if (node) tabs.current.set(g, node);
+            else tabs.current.delete(g);
+          }}
+          type="button"
+          role="tab"
+          id={`${id}-tab-${g}`}
+          className="group-tab"
+          aria-selected={group === g}
+          aria-controls={`${id}-${g}`}
+          tabIndex={group === g ? 0 : -1}
+          onClick={() => setGroup(g)}
         >
-          {panels[g]}
-        </div>
+          {t(names[g])}
+        </button>
       ))}
+    </div>
+  );
+  const shown = groups.map((g) => (
+    <div
+      key={g}
+      id={`${id}-${g}`}
+      role="tabpanel"
+      aria-labelledby={`${id}-tab-${g}`}
+      className="group-panel"
+      data-group={g}
+      hidden={group !== g}
+    >
+      {panels[g]}
+    </div>
+  ));
+
+  return side ? (
+    <div className="group-side">
+      {list}
+      <div className="group-main">{shown}</div>
+    </div>
+  ) : (
+    <>
+      {list}
+      {shown}
     </>
   );
 }

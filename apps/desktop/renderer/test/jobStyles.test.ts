@@ -31,8 +31,24 @@ describe('P11-F1 job panel styles', () => {
     expect(css).not.toMatch(/transition:/);
   });
 
+  it('sits in the work panel without a frame of its own, and sets no card inside another', () => {
+    expect(rule('.job')).not.toMatch(/background|border|padding/);
+    expect(rule('.job-prepared')).not.toMatch(/background/);
+  });
+
+  it('steps the sub-steps in, and fits its layout to its own width, not the window', () => {
+    expect(rule('.job')).toMatch(/container-type:\s*inline-size/);
+    expect(css).not.toMatch(/@media \((?:max|min)-width/);
+  });
+
+  it('draws the goal toggle and the helper limits', () => {
+    for (const selector of ['.chat-helpers', '.chat-helpers-fields', '.chat-helpers-actions']) expect(rule(selector), selector).not.toBe('');
+  });
+
   it('marks only the item that waits for the person in sun yellow', () => {
-    expect(rule(".job-item[data-state='jobItemWaiting'] .job-item-mark")).toMatch(/var\(--sun\)/);
-    expect(rule(".job-item[data-state='jobItemCurrent'] .job-item-mark")).not.toMatch(/var\(--sun\)/);
+    // The kit's work mark is sun yellow in its waiting state only, and the panel leaves it alone.
+    expect(rulesOf(sheet('ui.css'), ".work-mark[data-state='waiting']")).toMatch(/var\(--sun\)/);
+    expect(rule(".job-item[data-state='jobItemNeedsYou'] .job-item-state")).toMatch(/var\(--sun\)/);
+    expect(rule(".job-item[data-state='jobItemCurrent'] .job-item-state")).not.toMatch(/var\(--sun\)/);
   });
 });

@@ -77,7 +77,7 @@ describe('P10-B5 own-server section', () => {
     const user = userEvent.setup();
     const bridge = createMockBridge({ bots, routines: [...SAMPLE_ROUTINES], ownServer: { ...VIEW, routines: [] } });
     renderOwnServer(bridge);
-    await user.click(await screen.findByRole('button', { name: 'Send' }));
+    await user.click(await screen.findByRole('button', { name: 'Send the OpenAI key' }));
     await waitFor(() => expect(bridge.ownServerView().keysThere).toEqual(['openai']));
     expect(await screen.findByText('Key sent.')).toBeTruthy();
 
@@ -88,8 +88,12 @@ describe('P10-B5 own-server section', () => {
     await user.selectOptions(select, API_ROUTINE);
     await user.click(screen.getByRole('button', { name: 'Copy' }));
     await waitFor(() => expect(bridge.ownServerView().routines).toHaveLength(1));
-    await user.click(await screen.findByRole('button', { name: 'Run now' }));
+    await user.click(await screen.findByRole('button', { name: /^Run .+ now$/ }));
     await waitFor(() => expect(bridge.ownServerView().routines[0]?.lastStatus).toBe('running'));
+    // What was sent can be taken back from the row's menu.
+    await user.click(screen.getByRole('button', { name: 'More for OpenAI' }));
+    await user.click(screen.getByRole('menuitem', { name: en.ownServerRemoveKey }));
+    await waitFor(() => expect(bridge.ownServerView().keysThere).toEqual([]));
 
     await user.click(screen.getByRole('button', { name: 'Remove this server' }));
     await waitFor(() => expect(bridge.ownServerView().server).toBeNull());

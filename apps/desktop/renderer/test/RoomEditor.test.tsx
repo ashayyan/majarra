@@ -2,15 +2,17 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { capOf, RoomEditor, roomDraftFor, roomPatch, roomProblems, toggleMember, type RoomEditorDone } from '../src/rooms/RoomEditor';
+import { capOf, RoomEditor, roomDraftFor, roomPatch, roomProblems, settleRoomCap, toggleMember, type RoomEditorDone } from '../src/rooms/RoomEditor';
 import { createMockBridge, SAMPLE_BOTS, SAMPLE_ROOMS, type MockBridgeOptions } from '../src/mockBridge';
-import type { BridgeChannel, MajarraBridge, RoomSummary } from '../src/bridge';
+import type { BotSummary, BridgeChannel, MajarraBridge, RoomSummary } from '../src/bridge';
 import en from '../src/i18n/en.json';
 
 const [GENERAL, RESEARCHER, OPERATOR] = SAMPLE_BOTS.map((b) => b.id) as [string, string, string];
 const STARTER = SAMPLE_ROOMS[0] as RoomSummary;
+/** The same bots with the first one on a key: only then is there money to cap. */
+const KEYED: readonly BotSummary[] = SAMPLE_BOTS.map((b, i) => (i === 0 ? { ...b, engine: 'openai' as const } : b));
 
-function Harness(props: { bridge: MajarraBridge; room: RoomSummary | null; onDone: (d: RoomEditorDone) => void; onNewChat: (r: RoomSummary) => void }) {
+function Harness(props: { bridge: MajarraBridge; bots: readonly BotSummary[]; room: RoomSummary | null; onDone: (d: RoomEditorDone) => void; onNewChat: (r: RoomSummary) => void }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -21,7 +23,7 @@ function Harness(props: { bridge: MajarraBridge; room: RoomSummary | null; onDon
         <RoomEditor
           bridge={props.bridge}
           room={props.room}
-          bots={SAMPLE_BOTS}
+          bots={props.bots}
           onDone={props.onDone}
           onClose={() => setOpen(false)}
           onNewChat={props.onNewChat}
@@ -31,14 +33,14 @@ function Harness(props: { bridge: MajarraBridge; room: RoomSummary | null; onDon
   );
 }
 
-async function openEditor(opts: { room?: RoomSummary | null; mock?: MockBridgeOptions } = {}) {
+async function openEditor(opts: { room?: RoomSummary | null; mock?: MockBridgeOptions; bots?: readonly BotSummary[] } = {}) {
   const mock = createMockBridge(opts.mock);
   const invoke = vi.fn((channel: BridgeChannel, payload: unknown) => mock.invoke(channel, payload as never));
   const bridge: MajarraBridge = { channels: mock.channels, invoke: invoke as MajarraBridge['invoke'] };
   const onDone = vi.fn<(d: RoomEditorDone) => void>();
   const onNewChat = vi.fn<(r: RoomSummary) => void>();
   const user = userEvent.setup();
-  render(<Harness bridge={bridge} room={opts.room ?? null} onDone={onDone} onNewChat={onNewChat} />);
+  render(<Harness bridge={bridge} bots={opts.bots ?? SAMPLE_BOTS} room={opts.room ?? null} onDone={onDone} onNewChat={onNewChat} />);
   await user.click(screen.getByRole('button', { name: 'opener' }));
   const dialog = screen.getByRole('dialog');
   const calls = (channel: BridgeChannel) => invoke.mock.calls.filter(([c]) => c === channel).map(([, p]) => p);
@@ -97,26 +99,25 @@ describe('room draft rules', () => {
 });
 
 describe('RoomEditor (P2-F2)', () => {
-  it('creates a room: name, members as planets, a crowned lead', async () => {
+  it('creates a room: name, members in a row in the order picked, the lead chosen in the row', async () => {
     const { user, dialog, onDone, calls } = await openEditor();
-    expect(dialog).toHaveAccessibleName('Draw a new constellation');
+    expect(dialog).toHaveAccessibleName(en.roomEditorNew);
     expect(within(dialog).getByRole('textbox', { name: 'Name' })).toHaveFocus();
     await user.keyboard('Launch crew');
-    expect(within(dialog).getByText('No planets picked yet. Pick the bots below.')).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('checkbox', { name: 'Researcher' }));
+    expect(within(dialog).getByText(en.roomSkyEmpty)).toBeInTheDocument();
+    // Picked last first: the row keeps the order they were picked in, not the order of the list.
     await user.click(within(dialog).getByRole('checkbox', { name: 'Computer operator' }));
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Researcher' }));
+    expect(within(dialog).getByText('2 of your bots; Computer operator leads.')).toBeInTheDocument();
+    const row = within(dialog).getByRole('group', { name: en.roomLeadLabel });
+    expect(within(row).getAllByRole('radio').map((r) => r.closest('label')?.textContent)).toEqual(['Computer operator', 'Researcher']);
+    expect(row.querySelectorAll('.planet')).toHaveLength(2);
+    expect(row).toHaveAccessibleDescription(en.roomLeadHint);
+    // The lead is one of the members; press the other.
+    await user.click(within(row).getByRole('radio', { name: 'Researcher' }));
     expect(within(dialog).getByText('2 of your bots; Researcher leads.')).toBeInTheDocument();
-    expect(dialog.querySelectorAll('.room-hero .room-sky-star')).toHaveLength(2);
-    // The lead is one of the members; pick the other.
-    const leads = within(dialog).getByRole('group', { name: 'Lead' });
-    expect(within(leads).getAllByRole('radio').map((r) => r.closest('label')?.textContent)).toEqual([
-      'Researcher',
-      'Computer operator',
-    ]);
-    await user.click(within(leads).getByRole('radio', { name: 'Computer operator' }));
-    expect(dialog.querySelector('.room-hero .room-sky-star[data-lead] .room-sky-name')).toHaveTextContent('Computer operator');
     await user.click(within(dialog).getByRole('button', { name: 'Create room' }));
-    expect(calls('room.create')).toEqual([{ name: 'Launch crew', memberIds: [RESEARCHER, OPERATOR], leadBotId: OPERATOR }]);
+    expect(calls('room.create')).toEqual([{ name: 'Launch crew', memberIds: [OPERATOR, RESEARCHER], leadBotId: RESEARCHER }]);
     expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ kind: 'created' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('button', { name: 'opener' })).toHaveFocus();
@@ -124,7 +125,7 @@ describe('RoomEditor (P2-F2)', () => {
 
   it('says what is missing without calling main', async () => {
     const { user, dialog, calls } = await openEditor({});
-    expect(dialog).toHaveAccessibleName('Draw a new constellation');
+    expect(dialog).toHaveAccessibleName(en.roomEditorNew);
     await user.click(within(dialog).getByRole('button', { name: 'Create room' }));
     expect(within(dialog).getByText('Give the room a name first.')).toBeInTheDocument();
     expect(within(dialog).getByText('Pick at least one bot for the room.')).toBeInTheDocument();
@@ -156,7 +157,7 @@ describe('RoomEditor (P2-F2)', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Delete room' }));
     const question = within(dialog).getByRole('group', { name: `Delete ${STARTER.name}?` });
     expect(question).toHaveTextContent('they stay in your list with every message and keep working');
-    expect(question).toHaveTextContent('Its bots stay in your sky.');
+    expect(question).toHaveTextContent('Its bots stay too.');
     expect(within(question).getByRole('button', { name: 'Keep it' })).toHaveFocus();
     fireEvent.keyDown(question, { key: 'Escape' });
     expect(within(dialog).getByRole('button', { name: 'Delete room' })).toHaveFocus();
@@ -165,9 +166,10 @@ describe('RoomEditor (P2-F2)', () => {
     expect(onDone).toHaveBeenCalledWith({ kind: 'deleted', room: STARTER, archived: false });
   });
 
-  it('creates a room with a daily cap, the same control as a bot budget', async () => {
-    const { user, dialog, calls } = await openEditor();
+  it('with a bot on a key it takes a daily cap, the same control as a bot has', async () => {
+    const { user, dialog, calls } = await openEditor({ bots: KEYED });
     await user.keyboard('Capped');
+    expect(within(dialog).queryByRole('group', { name: en.roomCapLabel })).toBeNull();
     await user.click(within(dialog).getByRole('checkbox', { name: 'General' }));
     const cap = within(dialog).getByRole('group', { name: "Room's daily cap" });
     expect(within(cap).getByRole('radio', { name: 'No cap' })).toBeChecked();
@@ -182,7 +184,7 @@ describe('RoomEditor (P2-F2)', () => {
   });
 
   it('a cap out of range is said inline and nothing is sent', async () => {
-    const { user, dialog, calls } = await openEditor({ room: STARTER });
+    const { user, dialog, calls } = await openEditor({ room: STARTER, bots: KEYED });
     const cap = within(dialog).getByRole('group', { name: "Room's daily cap" });
     await user.click(within(cap).getByRole('radio', { name: en.botBudgetCap }));
     await user.keyboard('5000');
@@ -200,12 +202,46 @@ describe('RoomEditor (P2-F2)', () => {
 
   it('a capped room opens with its amount, and No cap clears it', async () => {
     const room = { ...STARTER, capDaily: 4 };
-    const { user, dialog, calls } = await openEditor({ room, mock: { rooms: [room] } });
+    const { user, dialog, calls } = await openEditor({ room, bots: KEYED, mock: { rooms: [room] } });
     expect(within(dialog).getByRole('radio', { name: 'Daily cap' })).toBeChecked();
     expect(within(dialog).getByRole('textbox', { name: 'US dollars a day' })).toHaveValue('4');
     await user.click(within(dialog).getByRole('radio', { name: 'No cap' }));
     await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
     expect(calls('room.update')).toEqual([{ roomId: STARTER.id, capDaily: null }]);
+  });
+
+  it('a room whose bots all run on plans has no money cap to set', async () => {
+    const { dialog } = await openEditor({ room: STARTER });
+    expect(within(dialog).queryByRole('radio', { name: en.botBudgetCap })).toBeNull();
+    expect(within(dialog).queryByText(/\$/)).toBeNull();
+  });
+
+  it('a cap from before is kept there, said in words, and goes only when the person removes it', async () => {
+    const room = { ...STARTER, capDaily: 4 };
+    const { user, dialog, calls } = await openEditor({ room, mock: { rooms: [room] } });
+    expect(within(dialog).getByText(en.roomCapKept.replace('{amount}', '4'))).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: en.botCapRemove }));
+    expect(within(dialog).queryByRole('button', { name: en.botCapRemove })).toBeNull();
+    expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    expect(calls('room.update')).toEqual([{ roomId: STARTER.id, capDaily: null }]);
+  });
+
+  it('a half-typed cap leaves with the last bot that spends money', () => {
+    const draft = { name: 'ok', memberIds: ['x'], leadId: 'x', noCap: false, cap: 'two' };
+    expect(settleRoomCap(draft, false)).toMatchObject({ noCap: true, cap: '' });
+    expect(settleRoomCap(draft, true)).toEqual(draft);
+    expect(settleRoomCap({ ...draft, cap: '2' }, false)).toMatchObject({ noCap: false, cap: '2' });
+  });
+
+  it('with no bots it says to add one first, and cannot be created', async () => {
+    const { user, dialog, calls } = await openEditor({ bots: [] });
+    expect(within(dialog).getByText(en.roomNeedsBots)).toBeInTheDocument();
+    const create = within(dialog).getByRole('button', { name: en.roomCreate });
+    expect(create).toHaveAttribute('aria-disabled', 'true');
+    await user.type(within(dialog).getByRole('textbox', { name: en.roomNameLabel }), 'Empty');
+    await user.click(create);
+    expect(calls('room.create')).toEqual([]);
   });
 
   it('starts a new chat in the room from the editor', async () => {

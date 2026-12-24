@@ -11,23 +11,28 @@ import {
   scheduleAskKey,
   scheduleAskOf,
   scheduleOf,
+  settleRoutineCap,
   type ParseState,
   type RoutineEditorDone,
   type RoutineStart,
 } from '../src/routines/RoutineEditor';
 import { createMockBridge, SAMPLE_BOTS, SAMPLE_ROOMS, SAMPLE_ROUTINES, type MockBridgeOptions } from '../src/mockBridge';
-import type { BridgeChannel, MajarraBridge, RoutineSummary } from '../src/bridge';
+import type { BotSummary, BridgeChannel, MajarraBridge, RoutineSummary } from '../src/bridge';
 import en from '../src/i18n/en.json';
 
 const [GENERAL, RESEARCHER] = SAMPLE_BOTS.map((b) => b.id) as [string, string, string];
 const STARTER = SAMPLE_ROOMS[0]?.id ?? '';
 const MORNING = SAMPLE_ROUTINES[0] as RoutineSummary;
+/** The same bots with the first one on a key: only then is there money to cap. */
+const KEYED: readonly BotSummary[] = SAMPLE_BOTS.map((b, i) => (i === 0 ? { ...b, engine: 'openai' as const } : b));
+
 // Friday 11 December 2026, 08:00 on the computer's clock.
 const NOW = new Date(2026, 11, 11, 8, 0).getTime();
 
 function Harness(props: {
   bridge: MajarraBridge;
   routine: RoutineSummary | null;
+  bots: readonly BotSummary[];
   onDone: (d: RoutineEditorDone) => void;
   start?: RoutineStart;
 }) {
@@ -41,7 +46,7 @@ function Harness(props: {
         <RoutineEditor
           bridge={props.bridge}
           routine={props.routine}
-          bots={SAMPLE_BOTS}
+          bots={props.bots}
           rooms={SAMPLE_ROOMS}
           onDone={props.onDone}
           onClose={() => setOpen(false)}
@@ -53,7 +58,7 @@ function Harness(props: {
   );
 }
 
-async function openEditor(opts: { routine?: RoutineSummary | null; mock?: MockBridgeOptions; start?: RoutineStart } = {}) {
+async function openEditor(opts: { routine?: RoutineSummary | null; mock?: MockBridgeOptions; start?: RoutineStart; bots?: readonly BotSummary[] } = {}) {
   const mock = createMockBridge({ routines: SAMPLE_ROUTINES, reply: 'manual', scheduleNow: () => NOW, ...opts.mock });
   const invoke = vi.fn((channel: BridgeChannel, payload: unknown) => mock.invoke(channel, payload as never));
   const bridge: MajarraBridge = { channels: mock.channels, invoke: invoke as MajarraBridge['invoke'] };
@@ -63,6 +68,7 @@ async function openEditor(opts: { routine?: RoutineSummary | null; mock?: MockBr
     <Harness
       bridge={bridge}
       routine={opts.routine ?? null}
+      bots={opts.bots ?? SAMPLE_BOTS}
       onDone={onDone}
       {...(opts.start ? { start: opts.start } : {})}
     />,
@@ -106,7 +112,7 @@ describe('routine draft rules', () => {
     expect(routineProblems({ ...full, name: 'a‮b' }, OK_PARSE('every day at 9'), null, TARGETS)).toEqual({ name: 'nameUnsafe' });
   });
 
-  it('a stored routine keeps its schedule while the sentence is empty; Advanced writes it directly', () => {
+  it('a stored routine keeps its schedule while the sentence is empty; a cron or an interval is written directly', () => {
     const draft = routineDraftFor(MORNING);
     expect(draft).toMatchObject({ name: MORNING.name, target: `bot:${RESEARCHER}`, cron: '0 9 * * *', noCap: false, cap: '0.5', mode: 'sentence', sentence: '' });
     expect(scheduleOf(draft, { status: 'idle' }, MORNING.schedule)).toEqual({ schedule: MORNING.schedule });
@@ -138,6 +144,12 @@ describe('routine draft rules', () => {
     expect(routineCapOf({ ...d, noCap: false, cap: '1000.01' })).toBeUndefined();
   });
 
+  it('a half-typed cap is dropped once nothing it wakes spends money', () => {
+    const d = { ...routineDraftFor(null), noCap: false, cap: 'lots' };
+    expect(settleRoutineCap(d, false)).toMatchObject({ noCap: true, cap: '' });
+    expect(settleRoutineCap(d, true)).toEqual(d);
+  });
+
   it('patches only what changed; a new target replaces the old one', () => {
     const draft = routineDraftFor(MORNING);
     expect(routinePatch(MORNING, draft, MORNING.schedule)).toBeNull();
@@ -154,8 +166,9 @@ describe('routine draft rules', () => {
 describe('RoutineEditor', () => {
   it('reads the sentence live and tells it back with the next 3 runs', async () => {
     const { user, dialog, calls } = await openEditor();
-    expect(within(dialog).getByRole('textbox', { name: 'Name' })).toHaveFocus();
-    await user.type(within(dialog).getByRole('textbox', { name: 'When it runs' }), 'every day at 9am');
+    // The page starts from the one sentence.
+    expect(within(dialog).getByRole('textbox', { name: 'When it runs' })).toHaveFocus();
+    await user.keyboard('every day at 9am');
     expect(within(dialog).getByText('Reading the time…')).toBeInTheDocument();
     const echo = await within(dialog).findByText('Every day at 9:00 AM', {}, { timeout: 2000 });
     expect(echo.closest('[role="status"]')).toHaveTextContent('Understood: Every day at 9:00 AM');
@@ -177,7 +190,10 @@ describe('RoutineEditor', () => {
     const echo = 'Every 2 hours';
     const { user, dialog } = await openEditor({});
     const box = within(dialog).getByRole('textbox', { name: label });
+    // Offered before the first word too, then gone while main reads what was typed.
+    expect(within(dialog).getByRole('group', { name: group })).toBeInTheDocument();
     await user.type(box, 'whenever');
+    expect(within(dialog).queryByRole('group', { name: group })).toBeNull();
     const picks = await within(dialog).findByRole('group', { name: group }, { timeout: 2000 });
     expect(box).toHaveAttribute('aria-invalid', 'true');
     expect(within(picks).getAllByRole('button').map((b) => b.textContent)).toEqual([...examples]);
@@ -193,9 +209,9 @@ describe('RoutineEditor', () => {
     expect(await within(dialog).findByText(/I understood it, but it can't run/, {}, { timeout: 2000 })).toBeInTheDocument();
   });
 
-  it('creates with every field, Advanced included', async () => {
-    const { user, dialog, calls, onDone } = await openEditor();
-    await user.keyboard('Morning summary');
+  it('creates with every field, the folds included', async () => {
+    const { user, dialog, calls, onDone } = await openEditor({ bots: KEYED });
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Morning summary');
     await user.click(within(dialog).getByRole('radio', { name: 'General' }));
     // This test walks every field, so it pastes the two long texts: typing them a key at a time
     // pushed it past the 5 s limit on the slower Windows runner, so it also gets a longer limit.
@@ -206,10 +222,11 @@ describe('RoutineEditor', () => {
     await user.paste('every weekday at 7pm');
     await within(dialog).findByText('Every workday (Sunday to Thursday) at 7:00 PM', {}, { timeout: 2000 });
 
-    const toggle = within(dialog).getByRole('button', { name: 'Advanced' });
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await user.click(within(dialog).getByText(en.routineTimeAnother));
+    const more = within(dialog).getByText(en.botMoreOptions);
+    expect(more.closest('details')).not.toHaveAttribute('open');
+    await user.click(more);
+    expect(more.closest('details')).toHaveAttribute('open');
     await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Time zone' }), 'Asia/Riyadh');
     await user.click(within(dialog).getByRole('radio', { name: /^Skip it/ }));
     expect(within(dialog).getByText(/If a time passes while it's off, it's skipped until the next one\./)).toBeInTheDocument();
@@ -254,32 +271,32 @@ describe('RoutineEditor', () => {
     expect(calls('routine.create')).toEqual([expect.objectContaining({ name: 'reorder-coffee-beans', botId: GENERAL, prompt })]);
   });
 
-  it('refuses a broken draft without a call, focusing the first problem; a bad cap opens Advanced', async () => {
-    const { user, dialog, calls } = await openEditor();
+  it('refuses a broken draft without a call, focusing the first problem; a bad cap opens its fold', async () => {
+    const { user, dialog, calls } = await openEditor({ bots: KEYED });
     await user.click(within(dialog).getByRole('button', { name: 'Create routine' }));
     expect(within(dialog).getByText('Give the routine a name first.')).toBeInTheDocument();
     expect(within(dialog).getByText('Pick a bot or a room for the routine to send to.')).toBeInTheDocument();
     expect(within(dialog).getByText('Write the message it sends each time.')).toBeInTheDocument();
     expect(within(dialog).getByText('Write when it runs, in one sentence.')).toBeInTheDocument();
-    expect(within(dialog).getByRole('textbox', { name: 'Name' })).toHaveFocus();
+    expect(within(dialog).getByRole('textbox', { name: 'When it runs' })).toHaveFocus();
 
-    await user.keyboard('Report');
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Report');
     await user.click(within(dialog).getByRole('radio', { name: 'Starter team' }));
     await user.type(within(dialog).getByRole('textbox', { name: 'The message' }), 'Status?');
     await user.type(within(dialog).getByRole('textbox', { name: 'When it runs' }), 'every 30 minutes');
-    await user.click(within(dialog).getByRole('button', { name: 'Advanced' }));
+    await user.click(within(dialog).getByText(en.botMoreOptions));
     await user.click(within(dialog).getByRole('radio', { name: 'Daily cap' }));
     await user.keyboard('lots');
-    await user.click(within(dialog).getByRole('button', { name: 'Advanced' }));
+    await user.click(within(dialog).getByText(en.botMoreOptions));
     await user.click(within(dialog).getByRole('button', { name: 'Create routine' }));
     await waitFor(() => expect(within(dialog).getByRole('textbox', { name: 'US dollars a day' })).toHaveFocus());
     expect(within(dialog).getByText('Write an amount from 0 to 1000, like 2 or 2.5.')).toBeInTheDocument();
     expect(calls('routine.create')).toEqual([]);
   });
 
-  it('Advanced: a cron or an interval directly, told back in words', async () => {
+  it('a cron or an interval directly, told back in words', async () => {
     const { user, dialog } = await openEditor();
-    await user.click(within(dialog).getByRole('button', { name: 'Advanced' }));
+    await user.click(within(dialog).getByText(en.routineTimeAnother));
     await user.click(within(dialog).getByRole('radio', { name: 'A cron' }));
     const cron = within(dialog).getByRole('textbox', { name: 'Cron (5 fields)' });
     expect(cron).toHaveFocus();
@@ -300,9 +317,9 @@ describe('RoutineEditor', () => {
     expect(within(dialog).getByRole('textbox', { name: 'When it runs' })).toHaveFocus();
   });
 
-  it('Advanced: a routine that starts when an event comes in (P12-S6)', async () => {
+  it('a routine that starts when an event comes in (P12-S6)', async () => {
     const { user, dialog, calls } = await openEditor();
-    await user.click(within(dialog).getByRole('button', { name: 'Advanced' }));
+    await user.click(within(dialog).getByText(en.routineTimeAnother));
     await user.click(within(dialog).getByRole('radio', { name: 'When an event comes in' }));
     expect(within(dialog).getByRole('combobox', { name: 'Where the event comes from' })).toHaveFocus();
     await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Where the event comes from' }), 'github');
@@ -330,6 +347,37 @@ describe('RoutineEditor', () => {
     expect(calls('routine.update')).toEqual([{ routineId: MORNING.id, enabled: false }]);
   });
 
+  it('a cap shows only when a bot it wakes runs on a key; one from before is kept on a plan and can go', async () => {
+    const { user, dialog, calls } = await openEditor({ routine: MORNING, bots: KEYED });
+    const cap = () => within(dialog).queryByRole('group', { name: en.routineCapLabel });
+    expect(within(dialog).getByText(en.routineCapKept.replace('{amount}', '0.50'))).toBeInTheDocument();
+    expect(cap()).toBeNull();
+    // General runs on a key, so its cap is a field again; a room counts through its bots.
+    await user.click(within(dialog).getByRole('radio', { name: 'General' }));
+    expect(cap()).not.toBeNull();
+    expect(within(dialog).queryByText(en.routineCapKept.replace('{amount}', '0.50'))).toBeNull();
+    await user.click(within(dialog).getByRole('radio', { name: 'Starter team' }));
+    expect(cap()).not.toBeNull();
+    await user.click(within(dialog).getByRole('radio', { name: 'Researcher' }));
+    await user.click(within(dialog).getByRole('button', { name: en.botCapRemove }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(calls('routine.update')).toEqual([{ routineId: MORNING.id, capDaily: null }]));
+  });
+
+  it('a routine that starts on an event opens with the event in sight', async () => {
+    const event: RoutineSummary = { ...MORNING, schedule: { kind: 'event', source: 'github', name: 'deploy-done' } };
+    const { dialog } = await openEditor({ routine: event, mock: { routines: [event] } });
+    expect(within(dialog).getByRole('combobox', { name: en.routineEventSourceLabel })).toHaveFocus();
+    expect(within(dialog).getByRole('textbox', { name: en.routineEventNameLabel }).closest('details')).toHaveAttribute('open');
+  });
+
+  it('with no bot or room it says to add one first, and cannot be created', async () => {
+    const mock = createMockBridge({ routines: [] });
+    render(<RoutineEditor bridge={mock} routine={null} bots={[]} rooms={[]} onDone={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.getByText(en.routineNeedsTarget)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: en.routineCreate })).toHaveAttribute('aria-disabled', 'true');
+  });
+
   it('delete asks first; Keep it backs out, Delete it deletes', async () => {
     const { user, dialog, calls, onDone } = await openEditor({ routine: MORNING });
     await user.click(within(dialog).getByRole('button', { name: 'Delete routine' }));
@@ -351,7 +399,7 @@ describe('RoutineEditor', () => {
 
   it('ROUTINE_LIMIT keeps the form and says what to do', async () => {
     const { user, dialog } = await openEditor({ mock: { fail: { 'routine.create': 'ROUTINE_LIMIT' } } });
-    await user.keyboard('One more');
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'One more');
     await user.click(within(dialog).getByRole('radio', { name: 'General' }));
     await user.type(within(dialog).getByRole('textbox', { name: 'The message' }), 'hi');
     await user.type(within(dialog).getByRole('textbox', { name: 'When it runs' }), 'every hour');

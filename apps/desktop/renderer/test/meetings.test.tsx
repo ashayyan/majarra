@@ -60,21 +60,29 @@ describe('P12-J3/J4 meetings screen', () => {
   it('lists series, opens one with its decisions and open actions, and reads a summary', async () => {
     const { user } = setup();
     expect(await screen.findByText('Weekly marketing')).toBeTruthy();
-    expect(screen.getByText(fillTemplate(en.meetSeriesLine, { n: '2', day: '2026-12-08' }))).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Open Weekly marketing' }));
+    expect(screen.getByText(fillTemplate(en.meetSeriesLine, { n: '2' }))).toBeTruthy();
+    expect(screen.getByText('Last on 8 Dec 2026')).toBeTruthy();
+    expect(screen.getByText('1 meeting')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: /^Weekly marketing/ }));
     expect(await screen.findByRole('heading', { name: 'Weekly marketing' })).toBeTruthy();
     expect(screen.getByText('Launch on Jan 24')).toBeTruthy();
-    expect(screen.getByText('Decided 2026-12-08 · replaced: Launch on Jan 10')).toBeTruthy();
-    expect(screen.getByText('Owner: Ahmed · Due 2026-12-05 · Set 2026-12-01')).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Read Weekly sync' }));
+    expect(screen.getByText('Decided 8 Dec 2026')).toBeTruthy();
+    expect(screen.getByText('Replaced: Launch on Jan 10')).toBeTruthy();
+    for (const words of ['Owner: Ahmed', 'Due 5 Dec 2026', 'Set 1 Dec 2026']) expect(screen.getByText(words)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: /^Weekly sync/ }));
     expect(await screen.findByRole('heading', { name: 'Weekly sync' })).toBeTruthy();
     expect(screen.getByText(/Planned the launch\./)).toBeTruthy();
+    expect(screen.getByText('Weekly marketing, 1 Dec 2026')).toBeTruthy();
+    // Back goes up one level at a time, and says where to.
+    await user.click(screen.getByRole('button', { name: 'Weekly marketing' }));
+    await user.click(await screen.findByRole('button', { name: en.meetBackToList }));
+    expect(await screen.findByRole('heading', { name: en.meetTitle })).toHaveFocus();
   });
 
   it('forgets a meeting only on the second press, then a whole series', async () => {
     const { user, mock } = setup();
-    await user.click(await screen.findByRole('button', { name: 'Open Weekly marketing' }));
-    await user.click(await screen.findByRole('button', { name: 'Read Launch review' }));
+    await user.click(await screen.findByRole('button', { name: /^Weekly marketing/ }));
+    await user.click(await screen.findByRole('button', { name: /^Launch review/ }));
     await user.click(await screen.findByRole('button', { name: 'Forget this meeting' }));
     expect(mock.meetingsKept()).toHaveLength(3);
     await user.click(screen.getByRole('button', { name: 'Press again to forget this meeting' }));
@@ -88,13 +96,29 @@ describe('P12-J3/J4 meetings screen', () => {
 
   it('Escape goes back a level, then closes', async () => {
     const { user, onClose } = setup();
-    await user.click(await screen.findByRole('button', { name: 'Open Board' }));
+    await user.click(await screen.findByRole('button', { name: /^Board/ }));
     await screen.findByRole('heading', { name: 'Board' });
     await user.keyboard('{Escape}');
     expect(await screen.findByRole('heading', { name: 'Meetings' })).toBeTruthy();
     expect(onClose).not.toHaveBeenCalled();
     await user.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('says it is reading, and a failure can be tried again and never reads as empty', async () => {
+    const mock = createMockBridge({ meetings: [BOARD] });
+    let fail = true;
+    const bridge: MajarraBridge = {
+      channels: mock.channels,
+      invoke: ((channel: BridgeChannel, payload: never) => (fail ? Promise.reject(new Error('no')) : mock.invoke(channel, payload))) as MajarraBridge['invoke'],
+    };
+    render(<MeetingsScreen bridge={bridge} onClose={vi.fn()} />);
+    expect(screen.getByText(en.meetLoading)).toBeTruthy();
+    expect(await screen.findByText(en.meetLoadFailed)).toBeTruthy();
+    expect(screen.queryByText(en.meetNone)).toBeNull();
+    fail = false;
+    await userEvent.setup().click(screen.getByRole('button', { name: en.docTryAgain }));
+    expect(await screen.findByRole('button', { name: /^Board/ })).toBeTruthy();
   });
 
   it('says so when nothing is recorded', async () => {

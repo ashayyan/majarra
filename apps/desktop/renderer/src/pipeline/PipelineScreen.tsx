@@ -3,6 +3,8 @@ import type { BotSummary, MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
+import { describe } from '../bots/editorFields';
+import { Planet } from '../planets/Planet';
 import {
   PIPELINE_GOAL_MAX,
   PIPELINE_STEPS_MAX,
@@ -91,15 +93,14 @@ export function PipelineScreen({
   };
 
   const head = (
-    <header className="connections-head">
-      <div className="connections-head-words">
-        <h2 id={ids.title} className="connections-title" ref={heading} tabIndex={-1}>
+    <header className="view-head">
+      <div>
+        <h2 id={ids.title} ref={heading} tabIndex={-1}>
           {t('pipeTitle')}
         </h2>
-        <p className="sand small">{t('pipeIntro')}</p>
+        <p>{t('pipeIntro')}</p>
       </div>
-      <button type="button" className="btn connections-back" onClick={onClose} aria-keyshortcuts="Escape">
-        <LineIcon name="chevron" className="connections-back-mark" />
+      <button type="button" className="btn btn-quiet" onClick={onClose} aria-keyshortcuts="Escape">
         {t('connBack')}
       </button>
     </header>
@@ -107,15 +108,15 @@ export function PipelineScreen({
 
   if (bots.length < PIPELINE_STEPS_MIN) {
     return (
-      <section className="connections pipeline-screen" aria-labelledby={ids.title} onKeyDown={onKeyDown}>
+      <section className="view pipeline-screen" aria-labelledby={ids.title} onKeyDown={onKeyDown}>
         {head}
-        <p className="sand">{t('pipeNeedBots')}</p>
+        <p>{t('pipeNeedBots')}</p>
       </section>
     );
   }
 
   return (
-    <section className="connections pipeline-screen" aria-labelledby={ids.title} onKeyDown={onKeyDown}>
+    <section className="view pipeline-screen" aria-labelledby={ids.title} onKeyDown={onKeyDown}>
       {head}
       <form
         className="pipeline-form"
@@ -125,59 +126,65 @@ export function PipelineScreen({
           void start();
         }}
       >
-        <div className="bot-field">
+        <div className="field-group">
           <label htmlFor={ids.name} className="field-label">
             {t('pipeName')}
           </label>
           <input
             id={ids.name}
-            className="bot-input"
+            className="field"
             dir="auto"
             maxLength={PIPELINE_TITLE_MAX}
             value={draft.title}
+            autoComplete="off"
             aria-invalid={shown.includes('nameBlank') || undefined}
+            aria-describedby={describe(shown.includes('nameBlank') && `${ids.name}-error`)}
             onChange={(e) => change((d) => ({ ...d, title: e.target.value }))}
           />
-          {shown.includes('nameBlank') && <p className="field-error">{t(PROBLEM_TEXT.nameBlank)}</p>}
+          {shown.includes('nameBlank') && <p id={`${ids.name}-error`} className="field-error">{t(PROBLEM_TEXT.nameBlank)}</p>}
         </div>
 
-        <div className="bot-field">
+        <div className="field-group">
           <label htmlFor={ids.goal} className="field-label">
             {t('pipeGoal')}
           </label>
           <textarea
             id={ids.goal}
-            className="bot-input bot-role"
+            className="field"
             dir="auto"
             rows={4}
             maxLength={PIPELINE_GOAL_MAX}
             value={draft.goal}
-            aria-describedby={ids.goalHint}
+            aria-describedby={describe(shown.includes('goalBlank') && `${ids.goal}-error`, ids.goalHint)}
             aria-invalid={shown.includes('goalBlank') || undefined}
             onChange={(e) => change((d) => ({ ...d, goal: e.target.value }))}
           />
           <p id={ids.goalHint} className="field-hint">
             {t('pipeGoalHint')}
           </p>
-          {shown.includes('goalBlank') && <p className="field-error">{t(PROBLEM_TEXT.goalBlank)}</p>}
+          {shown.includes('goalBlank') && <p id={`${ids.goal}-error`} className="field-error">{t(PROBLEM_TEXT.goalBlank)}</p>}
         </div>
 
-        <fieldset className="pipeline-steps" aria-describedby={ids.review}>
+        <fieldset className="field-group pipeline-steps" aria-describedby={describe(shown.includes('stepEmpty') && `${ids.steps}-error`, ids.review)}>
           <legend className="field-label">{t('pipeSteps')}</legend>
-          <ol className="pipeline-step-list">
+          <ol>
             {draft.steps.map((botId, index) => {
+              const picked = bots.find((b) => b.id === botId);
               const label = fillTemplate(t('pipeStep'), { n: String(index + 1) });
               return (
                 <li key={index} className="pipeline-step">
-                  <label className="pipeline-step-label">
+                  <label>
                     <span>{label}</span>
+                    <span className="pipeline-seat" aria-hidden="true">
+                      {picked && <Planet color={picked.avatar} size={44} reducedMotion />}
+                    </span>
                     <select
-                      className="bot-input"
+                      className="field"
                       value={botId}
                       aria-invalid={(shown.includes('stepEmpty') && botId === '') || undefined}
                       onChange={(e) => {
-                        const picked = e.target.value;
-                        change((d) => ({ ...d, steps: d.steps.map((id, i) => (i === index ? picked : id)) }));
+                        const next = e.target.value;
+                        change((d) => ({ ...d, steps: d.steps.map((id, i) => (i === index ? next : id)) }));
                       }}
                     >
                       <option value="">{t('pipePick')}</option>
@@ -191,10 +198,12 @@ export function PipelineScreen({
                   {draft.steps.length > PIPELINE_STEPS_MIN && (
                     <button
                       type="button"
-                      className="btn pipeline-remove"
+                      className="btn btn-icon"
+                      aria-label={fillTemplate(t('pipeRemove'), { n: String(index + 1) })}
+                      title={fillTemplate(t('pipeRemove'), { n: String(index + 1) })}
                       onClick={() => change((d) => ({ ...d, steps: d.steps.filter((_, i) => i !== index) }))}
                     >
-                      {fillTemplate(t('pipeRemove'), { n: String(index + 1) })}
+                      <LineIcon name="close" />
                     </button>
                   )}
                 </li>
@@ -202,24 +211,25 @@ export function PipelineScreen({
             })}
           </ol>
           {draft.steps.length < PIPELINE_STEPS_MAX && (
-            <button type="button" className="btn" onClick={() => change((d) => ({ ...d, steps: [...d.steps, ''] }))}>
+            <button type="button" className="btn btn-small editor-add" onClick={() => change((d) => ({ ...d, steps: [...d.steps, ''] }))}>
+              <LineIcon name="plus" size={16} />
               {t('pipeAdd')}
             </button>
           )}
           <p id={ids.review} className="field-hint">
             {t('pipeReviewNote')}
           </p>
-          {shown.includes('stepEmpty') && <p className="field-error">{t(PROBLEM_TEXT.stepEmpty)}</p>}
+          {shown.includes('stepEmpty') && <p id={`${ids.steps}-error`} className="field-error">{t(PROBLEM_TEXT.stepEmpty)}</p>}
         </fieldset>
 
-        <div className="pipeline-actions">
+        <div className="editor-actions">
           <button type="submit" className="btn btn-primary" disabled={busy} aria-describedby={note ? ids.note : undefined}>
             {busy ? t('pipeStarting') : t('pipeStart')}
           </button>
+          <p id={ids.note} role="status" className="field-error">
+            {note ? t(note) : ''}
+          </p>
         </div>
-        <p id={ids.note} role="status" className="field-error pipeline-note">
-          {note ? t(note) : ''}
-        </p>
       </form>
     </section>
   );

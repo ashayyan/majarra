@@ -1,6 +1,7 @@
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import { useT } from '../i18n';
 import { fillTemplate } from '../galaxy/model';
+import { LineIcon } from '../icons/LineIcon';
 import { compareCells, toNumber } from '../fileview/csv';
 import type { CellAlign } from '../messages/markdown';
 import './viz.css';
@@ -41,41 +42,41 @@ export function DataTable({ columns, rows, caption, align, renderCell }: DataTab
   const cellAlign = (c: number): CellAlign => align?.[c] ?? (numeric[c] ? 'end' : null);
   return (
     <div className="viz-table-wrap">
-      <table className="viz-table" aria-labelledby={caption ? captionId : undefined}>
-        {caption && (
-          <caption id={captionId} className="viz-table-caption" dir="auto">
-            {caption}
-          </caption>
-        )}
-        <thead>
-          <tr>
-            {columns.map((col, c) => {
-              const state = sort?.column === c ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none';
-              return (
-                <th key={c} scope="col" aria-sort={state} data-align={cellAlign(c) ?? undefined}>
-                  <button type="button" className="viz-sort" onClick={() => next(c)} title={fillTemplate(t('vizSortBy'), { column: col })}>
-                    <bdi dir="auto">{renderCell ? renderCell(col) : col}</bdi>
-                    <span aria-hidden="true" className="viz-sort-mark">
-                      {state === 'ascending' ? '▲' : state === 'descending' ? '▼' : '↕'}
-                    </span>
-                  </button>
-                </th>
-              );
-            })}
-          </tr>
-        </thead>
-        <tbody>
-          {shown.map((row, r) => (
-            <tr key={r}>
-              {columns.map((_, c) => (
-                <td key={c} dir="auto" data-align={cellAlign(c) ?? undefined}>
-                  {renderCell ? renderCell(row[c] ?? '') : (row[c] ?? '')}
-                </td>
-              ))}
+      <div className="viz-table-scroll">
+        <table className="viz-table" aria-labelledby={caption ? captionId : undefined}>
+          {caption && (
+            <caption id={captionId} className="viz-table-caption" dir="auto">
+              {caption}
+            </caption>
+          )}
+          <thead>
+            <tr>
+              {columns.map((col, c) => {
+                const state = sort?.column === c ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none';
+                return (
+                  <th key={c} scope="col" aria-sort={state} data-align={cellAlign(c) ?? undefined}>
+                    <button type="button" className="viz-sort" onClick={() => next(c)} title={fillTemplate(t('vizSortBy'), { column: col })}>
+                      <bdi dir="auto">{renderCell ? renderCell(col) : col}</bdi>
+                      <LineIcon name="down" size={12} className="viz-sort-mark" />
+                    </button>
+                  </th>
+                );
+              })}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {shown.map((row, r) => (
+              <tr key={r}>
+                {columns.map((_, c) => (
+                  <td key={c} dir="auto" data-align={cellAlign(c) ?? undefined}>
+                    {renderCell ? renderCell(row[c] ?? '') : (row[c] ?? '')}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       {sorted.length > TABLE_PAGE && (
         <button type="button" className="btn btn-small" onClick={() => setAll((a) => !a)}>
           {all ? t('vizTableFewer') : fillTemplate(t('vizTableAll'), { count: String(sorted.length) })}

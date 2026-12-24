@@ -122,7 +122,7 @@ test('AC9 / Phase 2 exit: the 3-bot team answers one task with a visible per-bot
   const costChips = replies(page).locator('.reply-chip[data-kind="cost"] bdi');
   await expect(costChips).toHaveText([cost, cost, cost]);
 
-  // On the usage screen: today's run table names each member and what its run cost.
+  // On the usage screen: today's run table names each member, and says its plan paid: no price there.
   await page.getByRole('navigation').getByTitle(say('usageOpen'), { exact: true }).click();
   const table = chat(page).locator('table.usage-table--runs');
   await expect(table).toBeVisible();
@@ -131,10 +131,10 @@ test('AC9 / Phase 2 exit: the 3-bot team answers one task with a visible per-bot
   const breakdown = await rows.evaluateAll((trs) =>
     trs.map((tr) => [
       tr.querySelector('.usage-thread-meta')?.textContent ?? '',
-      tr.querySelectorAll('td.num')[4]?.textContent ?? '',
+      tr.querySelector('.usage-paid')?.textContent ?? '',
     ]),
   );
-  expect(breakdown.sort()).toEqual(members.map((name) => [name, cost]).sort());
+  expect(breakdown.sort()).toEqual(members.map((name) => [name, say('usagePaidPlan')]).sort());
 
   const runs = await readRuns(launched);
   expect(runs.map((r) => [r.botName, r.costUsd])).toEqual(members.map((name) => [name, COSTED_TURN_USD]));

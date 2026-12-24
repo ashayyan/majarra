@@ -514,14 +514,6 @@
   border-radius: 0;
 }
 
-/* What floats over a view hangs from here: under the title bar's menus, over the view. */
-.content-float {
-  position: relative;
-  z-index: 3;
-  flex: none;
-  block-size: 0;
-}
-
 .content-body {
   display: flex;
   flex: 1 1 auto;
@@ -870,10 +862,6 @@ span.chat-head-mark {
 }
 
 .work-host > .browser-panel {
-  flex: 1 0 auto;
-}
-
-.work-host > .browser-panel > .browser-frame {
   flex: 1 0 auto;
 }
 

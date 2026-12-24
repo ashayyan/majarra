@@ -1,270 +1,349 @@
-/* Model teams (2026-12-17): saved teams beside the editor; a row per role; the estimate with a small
-   sky of the roles. Its motion (the planets turning) is in motion.css. Logical sides only. */
+/* Model teams (2026-12-17) and pipelines (P12-H4). A team's roles stand in a row in the order they
+   work; the open one has its settings under the row. Parts, answers and the name are the editor
+   page's (bots.css). Logical sides only. */
 
-.team-layout {
-  display: grid;
-  grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr);
-  gap: var(--s-5);
-  align-items: start;
+/* Nothing else on the page while one of these is open: the chat waits underneath. */
+.shell:is([data-view='team'], [data-view='pipeline']) .run-slot,
+.content:is([data-view='team'], [data-view='pipeline']) > :not(.team-screen, .pipeline-screen, .trophy-unlock) {
+  display: none;
 }
 
-@media (max-width: 720px) {
-  .team-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.team-screen .view-head > :first-child {
+  flex: 1 1 280px;
 }
 
-.team-list {
-  display: grid;
-  gap: var(--s-2);
-}
-
-.team-list ul,
-.team-role-list,
-.team-runs ol,
-.team-runs ul,
-.team-problems {
-  display: grid;
-  gap: var(--s-2);
+.team-saved ul {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.team-list-item {
-  inline-size: 100%;
-  justify-content: start;
+.team-chip {
+  max-inline-size: 24ch;
 }
 
-.team-list-item[aria-current='true'] {
-  border-inline-start: 1px solid var(--ink);
+.team-chip bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.team-saved .chip[aria-current='true'] {
+  color: var(--ink);
+  background: var(--press);
 }
 
 .team-form {
-  display: grid;
-  gap: var(--s-4);
-  max-inline-size: 48rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
 }
 
-.team-roles,
-.team-effort {
-  display: grid;
-  gap: var(--s-2);
-  border: 0;
+.team-form legend {
+  margin-block-end: 6px;
   padding: 0;
+}
+
+.team-says {
   margin: 0;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+.team-says:empty {
+  display: none;
+}
+
+/* ---------- The roles ---------- */
+
+.team-roles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.team-row {
+  display: flex;
+  margin: 0 calc(-1 * var(--s-2)) var(--s-1);
+  padding: 0;
+  list-style: none;
+}
+
+.team-row > li {
+  position: relative;
+  flex: 0 1 132px;
   min-inline-size: 0;
 }
 
+/* From one role to the next, where the glow of one ends and the other's begins. */
+.team-row > li + li::before {
+  position: absolute;
+  inset-block-start: 55px;
+  inset-inline-start: -10px;
+  inline-size: 20px;
+  block-size: 1px;
+  background: var(--control);
+  content: '';
+}
+
 .team-role {
-  display: grid;
-  gap: var(--s-2);
-  padding: var(--s-3);
+  /* Over the line to its neighbour, so an open role has a clean edge. */
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  inline-size: 100%;
+  padding-block: 8px var(--s-3);
+  padding-inline: 4px;
+  color: var(--ink-2);
+  font: 400 var(--t-small)/17px var(--font);
+  text-align: center;
+  background: transparent;
+  border: 0;
   border-radius: var(--r-card);
+  cursor: pointer;
+  transition:
+    background var(--dur-hover),
+    color var(--dur-hover);
+}
+
+.team-role:hover {
+  color: var(--ink);
   background: var(--raise);
 }
 
-.team-role-n {
-  color: var(--mute);
-  font-size: var(--t-small);
+.team-role[aria-expanded='true'] {
+  background: var(--raise);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
 }
 
-.team-role-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
-  gap: var(--s-2);
-}
-
-.team-cell {
-  display: grid;
-  gap: var(--s-1);
-}
-
-.team-effort {
-  grid-auto-flow: column;
-  justify-content: start;
-  align-items: center;
-  gap: var(--s-3);
-}
-
-.team-effort-option {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-1);
-}
-
-.team-estimate {
-  margin: 0;
+.team-role-name {
+  max-inline-size: 100%;
+  overflow: hidden;
   color: var(--ink);
+  font: 560 var(--t-ui)/20px var(--font);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.team-remove {
-  justify-self: start;
+.team-role-engine {
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
+
+.team-role-engine[data-bad] {
+  color: var(--bad);
+}
+
+/* An empty seat at the end of the row. */
+.team-seat {
+  display: grid;
+  place-items: center;
+  inline-size: 60px;
+  block-size: 60px;
+  margin: 18px;
+  color: var(--mute);
+  border: 1px dashed var(--control);
+  border-radius: 50%;
+}
+
+.team-role-add .team-role-name {
+  color: inherit;
+  font-weight: 500;
+}
+
+.team-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+  padding-block: var(--s-3) var(--s-4);
+  animation: view-in var(--dur-menu) var(--ease-out);
+}
+
+.team-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--s-4);
+}
+
+.team-cap .field {
+  inline-size: 7rem;
+}
+
+.team-panel-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-4);
+}
+
+/* ---------- The run ---------- */
 
 .team-total {
   display: flex;
-  align-items: center;
-  gap: var(--s-4);
-  padding: var(--s-3);
-  border-radius: var(--r-card);
-  background: var(--raise);
+  flex-direction: column;
+  gap: 2px;
 }
 
-.team-total-words {
-  display: grid;
-  gap: var(--s-1);
-}
-
-.team-total-words p {
+.team-total h4,
+.team-total-figure {
   margin: 0;
 }
 
 .team-total-figure {
-  font-size: var(--t-lead);
   color: var(--ink);
-}
-
-.team-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-}
-
-.team-note:empty {
-  display: none;
-}
-
-.team-pack {
-  padding: var(--s-3);
-  border-radius: var(--r-card);
-  background: var(--raise);
+  font: 560 var(--t-lead)/24px var(--font);
+  font-variant-numeric: tabular-nums;
 }
 
 .team-pack-text {
-  font-family: var(--mono);
-  font-size: var(--t-small);
+  font: 400 var(--t-small)/1.5 var(--mono);
+}
+
+.team-runs,
+.team-runs ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .team-runs {
-  display: grid;
-  gap: var(--s-2);
-}
-
-.team-run {
-  padding: var(--s-2) var(--s-3);
-  border-inline-start: 1px solid var(--line);
-}
-
-.team-run[data-status='done'] {
-  border-inline-start-color: var(--ink-2);
-}
-
-.team-run[data-status='cap'],
-.team-run[data-status='budget'],
-.team-run[data-status='error'] {
-  border-inline-start-color: var(--bad);
+  gap: var(--s-5);
 }
 
 .team-run-status {
-  margin: 0 0 var(--s-1);
-  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 var(--s-2);
+  color: var(--ink);
+  font: 600 var(--t-ui)/20px var(--font);
+}
+
+.team-run-status[data-bad] {
+  color: var(--bad);
+}
+
+.team-run-status time {
+  font-weight: 400;
 }
 
 .team-run-role {
   display: grid;
-  gap: 2px;
+  grid-template-columns: 128px minmax(0, 1fr);
+  gap: 0 var(--s-4);
+  color: var(--ink-2);
+}
+
+.team-run-role > :not(:first-child) {
+  grid-column: 2;
 }
 
 .team-run-name {
-  font-weight: 600;
+  overflow: hidden;
+  color: var(--ink);
+  text-overflow: ellipsis;
 }
 
 .team-cap-stop {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--s-2);
-  color: var(--bad);
+  gap: var(--s-2) var(--s-3);
+  margin-block-start: var(--s-1);
 }
 
-/* The team's small sky. Each arm turns about the sun; at rest it sits at its start angle. */
-.team-orbit {
-  position: relative;
-  flex: none;
-  inline-size: 104px;
-  block-size: 104px;
-}
+/* ---------- A pipeline of bots, picked in order ---------- */
 
-.team-orbit-sun {
-  position: absolute;
-  inset-block-start: calc(50% - 7px);
-  inset-inline-start: calc(50% - 7px);
-  inline-size: 14px;
-  block-size: 14px;
-  border-radius: 50%;
-  background: var(--ink);
-}
-
-.team-orbit-arm {
-  position: absolute;
-  inset: 0;
-  transform: rotate(var(--start));
-}
-
-.team-orbit-planet {
-  position: absolute;
-  inset-block-start: calc(50% - 5px);
-  inset-inline-start: calc(50% + var(--reach) - 5px);
-  inline-size: 10px;
-  block-size: 10px;
-  border-radius: 50%;
-  background: var(--color);
-}
-
-/* ---------- Kept with this screen ---------- */
-
-/* P12-H4: a pipeline of bots, picked in order. */
 .pipeline-form {
-  display: grid;
-  gap: var(--s-4);
-  max-inline-size: 40rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
 }
 
-.pipeline-steps {
-  display: grid;
-  gap: var(--s-2);
-  border: 0;
+.pipeline-steps legend {
+  margin-block-end: 6px;
   padding: 0;
-  margin: 0;
 }
 
-.pipeline-step-list {
-  display: grid;
-  gap: var(--s-2);
-  margin: 0;
+.pipeline-steps ol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  margin: 0 0 var(--s-2);
   padding: 0;
   list-style: none;
 }
 
 .pipeline-step {
   display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: var(--s-2);
+  align-items: center;
+  gap: var(--s-3);
 }
 
-.pipeline-step-label {
-  display: grid;
-  gap: var(--s-1);
-  flex: 1 1 14rem;
-}
-
-.pipeline-actions {
+.pipeline-step > label {
   display: flex;
-  gap: var(--s-2);
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--s-3);
+  min-inline-size: 0;
 }
 
-.pipeline-note:empty {
-  display: none;
+.pipeline-step > label > span:first-child {
+  flex: none;
+  /* One width, so the bots line up down the list. */
+  min-inline-size: 3rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Room for the planet of the step's bot, before one is picked too. */
+.pipeline-seat {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+}
+
+.pipeline-seat:empty::before {
+  inline-size: 28px;
+  block-size: 28px;
+  border: 1px dashed var(--control);
+  border-radius: 50%;
+  content: '';
+}
+
+@media (max-width: 760px) {
+  .team-row {
+    flex-wrap: wrap;
+  }
+
+  .team-row > li {
+    flex-basis: 33.3%;
+  }
+
+  /* The first of a new line has nobody before it to be joined to. */
+  .team-row > li:nth-child(3n + 1)::before {
+    content: none;
+  }
+
+  .team-run-role {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .team-run-role > :not(:first-child) {
+    grid-column: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .team-panel {
+    animation: none;
+  }
 }

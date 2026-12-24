@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { SettingsScreen } from '../src/settings/SettingsScreen';
 import { createMockBridge } from '../src/mockBridge';
 import en from '../src/i18n/en.json';
@@ -20,12 +20,17 @@ describe('UX-12 settings rows', () => {
     expect(rulesOf(ui, SWITCH)).not.toMatch(/outline/);
   });
 
-  it('names every on/off setting in the General tab as a switch', async () => {
+  it('names every on/off setting as a switch, in the groups where people turn things on and off', async () => {
     render(<SettingsScreen bridge={createMockBridge()} onClose={() => {}} />);
-    const panel = screen.getByRole('tabpanel');
-    for (const name of [en.usageHijri, en.backgroundKeepWorking, en.briefOn]) {
-      expect(await within(panel).findByRole('switch', { name })).toBeInTheDocument();
+    for (const [group, names] of [
+      [en.settingsGroupGeneral, [en.usageHijri, en.settingsReduceMotion, en.backgroundKeepWorking]],
+      [en.settingsGroupNotify, [en.notifyJobs, en.briefOn]],
+      [en.settingsGroupAsk, [en.askBarEnabled, en.voiceLabel]],
+    ] as const) {
+      fireEvent.click(screen.getByRole('tab', { name: group }));
+      const panel = screen.getByRole('tabpanel', { name: group });
+      for (const name of names) expect(await within(panel).findByRole('switch', { name })).toBeInTheDocument();
+      expect(within(panel).queryAllByRole('checkbox')).toEqual([]);
     }
-    expect(within(panel).queryAllByRole('checkbox')).toEqual([]);
   });
 });

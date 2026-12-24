@@ -1,5 +1,7 @@
 import { useId, useState, type MouseEvent } from 'react';
+import { AccountLogo } from '../accounts/AccountLogo';
 import { useT, type MessageKey } from '../i18n';
+import { LineIcon } from '../icons/LineIcon';
 import type { EngineDetectResult, EngineInfo } from './detect';
 
 export type ConnectStatus =
@@ -24,49 +26,26 @@ interface EngineConnectProps {
    */
   onCopy?: ((text: string) => Promise<boolean>) | undefined;
   /**
-   * Dec 17 tidy-up: on the main screen, "installed but not signed in" is a slim one-line banner
-   * with the steps folded, so it never pushes a waiting approval card out of view.
+   * On the main screen this is a strip above the chat: raised, and with the sign-in steps folded,
+   * so it never pushes a waiting approval out of view. In the welcome it lies on the page.
    */
   slim?: boolean | undefined;
 }
 
 /**
- * Connect screen card for one engine (P1-F4a). Sign-in always happens in the vendor's own CLI:
- * this card shows the command to type and never has a password or token field.
+ * One engine's way in (P1-F4a): its name, how it stands, and what to press, then only what that
+ * state needs. Sign-in always happens in the vendor's own CLI: this shows the command to type and
+ * never has a password or token field.
  */
 export function EngineConnect({ engine, status, onRecheck, onOpenInstall, onCopy, slim }: EngineConnectProps) {
-  const titleId = useId();
-  const tone =
-    status.kind === 'detected'
-      ? status.result.state === 'ready'
-        ? 'ok'
-        : status.result.state === 'unsupported_version'
-          ? 'warn'
-          : 'todo'
-      : status.kind === 'error'
-        ? 'warn'
-        : 'idle';
-
-  return (
-    <section
-      className="card engine-connect"
-      data-tone={tone}
-      data-slim={(slim && status.kind === 'detected' && status.result.state === 'signed_out') || undefined}
-      aria-labelledby={titleId}
-    >
-      <h3 id={titleId} className="engine-name">
-        <span>
-          {engine.name}
-        </span>
-      </h3>
-      <EngineBody engine={engine} status={status} onRecheck={onRecheck} onOpenInstall={onOpenInstall} onCopy={onCopy} slim={slim} />
-    </section>
-  );
-}
-
-function EngineBody({ engine, status, onRecheck, onOpenInstall, onCopy, slim }: EngineConnectProps) {
   const t = useT();
+  const titleId = useId();
   const [openFailed, setOpenFailed] = useState(false);
+  const found = status.kind === 'detected' ? status.result : null;
+  const state = found?.state;
+  const ready = state === 'ready';
+  const version = found?.version;
+
   const onInstallClick = onOpenInstall
     ? (event: MouseEvent<HTMLAnchorElement>) => {
         // The preload hook opens the browser, so the link itself opens no window.
@@ -74,111 +53,88 @@ function EngineBody({ engine, status, onRecheck, onOpenInstall, onCopy, slim }: 
         void onOpenInstall().then((opened) => setOpenFailed(!opened));
       }
     : undefined;
-  const recheck = (
-    <button type="button" className="btn" onClick={onRecheck}>
-      {t('engineRecheck')}
-    </button>
-  );
 
-  if (status.kind === 'checking') {
-    return (
-      <p role="status" className="engine-state">
-        {t('engineChecking')}
-      </p>
-    );
-  }
-  if (status.kind === 'error') {
-    return (
-      <>
-        <p role="alert" className="engine-state">
-          {t('engineCheckFailed')}
-        </p>
-        <div className="engine-actions">{recheck}</div>
-      </>
-    );
-  }
-
-  const { state, version } = status.result;
-  switch (state) {
-    case 'ready':
-      return (
-        <>
-          <p className="engine-state">{t('engineReady')}</p>
-          {version && <Version version={version} />}
-        </>
-      );
-    case 'not_installed':
-      return (
-        <>
-          <p className="engine-state">{t('engineNotInstalled')}</p>
-          <p className="sand">{t('engineNotInstalledHint')}</p>
+  return (
+    <section className="engine-connect" data-state={state ?? status.kind} data-slim={slim || undefined} aria-labelledby={titleId}>
+      <div className="engine-top">
+        <AccountLogo engine={engine.id} />
+        <div className="engine-words">
+          <h3 id={titleId} className="engine-name">
+            {engine.name}
+          </h3>
+          <p className="engine-state" role={status.kind === 'checking' ? 'status' : status.kind === 'error' ? 'alert' : undefined}>
+            {t(state ? STATE_WORDS[state] : status.kind === 'error' ? 'engineCheckFailed' : 'engineChecking')}
+          </p>
+          {(state === 'unsupported_version' || (ready && version)) && <Version version={version} />}
+        </div>
+        {status.kind !== 'checking' && !ready && (
           <div className="engine-actions">
-            <a
-              className="btn btn-primary engine-link"
-              href={engine.installUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={onInstallClick}
-            >
-              {t('engineInstall')}
-            </a>
-            {recheck}
+            {state === 'not_installed' && (
+              <a className="btn btn-primary btn-small engine-link" href={engine.installUrl} target="_blank" rel="noopener noreferrer" onClick={onInstallClick}>
+                {t('engineInstall')}
+              </a>
+            )}
+            <button type="button" className="btn btn-small" onClick={onRecheck}>
+              {t('engineRecheck')}
+            </button>
           </div>
-          {openFailed && (
-            <div role="alert" className="engine-open-failed">
-              <p className="sand">{t('engineOpenFailed')}</p>
-              <CopyCommand command={engine.installUrl} onCopy={onCopy} copyLabel="engineCopyLink" done="engineLinkCopied" failed="engineLinkCopyFailed" />
-            </div>
-          )}
-        </>
-      );
-    case 'signed_out':
-      if (slim) {
-        return (
-          <>
-            <p className="engine-state">{t('engineSignedOut')}</p>
-            {recheck}
-            <details className="engine-how">
-              <summary>{t('engineHowSignIn')}</summary>
-              <ol className="engine-steps">
-                <li>{t('engineStepOpenTerminal')}</li>
-                <li>
-                  {t('engineStepRunCommand')}
-                  <CopyCommand command={engine.signInCommand} onCopy={onCopy} />
-                </li>
-                <li>{t('engineStepSignIn')}</li>
-              </ol>
-              <p className="muted small">{t('engineNoPassword')}</p>
-            </details>
-          </>
-        );
-      }
-      return (
-        <>
-          <p className="engine-state">{t('engineSignedOut')}</p>
-          <ol className="engine-steps">
-            <li>{t('engineStepOpenTerminal')}</li>
-            <li>
-              {t('engineStepRunCommand')}
-              <CopyCommand command={engine.signInCommand} onCopy={onCopy} />
-            </li>
-            <li>{t('engineStepSignIn')}</li>
-          </ol>
-          <p className="muted small">{t('engineNoPassword')}</p>
-          <div className="engine-actions">{recheck}</div>
-        </>
-      );
-    case 'unsupported_version':
-      return (
-        <>
-          <p className="engine-state">{t('engineOldVersion')}</p>
-          <Version version={version} />
-          <p className="sand">{t('engineUpdateHint')}</p>
+        )}
+      </div>
+      {state === 'not_installed' &&
+        (openFailed ? (
+          <div role="alert" className="engine-more">
+            <p>{t('engineOpenFailed')}</p>
+            <CopyCommand command={engine.installUrl} onCopy={onCopy} copyLabel="engineCopyLink" done="engineLinkCopied" failed="engineLinkCopyFailed" />
+          </div>
+        ) : (
+          <p className="engine-more">{t('engineNotInstalledHint')}</p>
+        ))}
+      {state === 'signed_out' &&
+        (slim ? (
+          <details className="engine-more engine-how">
+            <summary>
+              <LineIcon name="chevron" size={14} className="setup-fold-mark" />
+              {t('engineHowSignIn')}
+            </summary>
+            <SignInSteps engine={engine} onCopy={onCopy} />
+          </details>
+        ) : (
+          <div className="engine-more">
+            <SignInSteps engine={engine} onCopy={onCopy} />
+          </div>
+        ))}
+      {state === 'unsupported_version' && (
+        <div className="engine-more">
+          <p>{t('engineUpdateHint')}</p>
           <CopyCommand command={engine.updateCommand} onCopy={onCopy} />
-          <div className="engine-actions">{recheck}</div>
-        </>
-      );
-  }
+        </div>
+      )}
+    </section>
+  );
+}
+
+const STATE_WORDS = {
+  ready: 'engineReady',
+  not_installed: 'engineNotInstalled',
+  signed_out: 'engineSignedOut',
+  unsupported_version: 'engineOldVersion',
+} as const satisfies Record<EngineDetectResult['state'], MessageKey>;
+
+function SignInSteps({ engine, onCopy }: Pick<EngineConnectProps, 'engine' | 'onCopy'>) {
+  const t = useT();
+  return (
+    <>
+      <ol className="engine-steps">
+        <li>{t('engineStepOpenTerminal')}</li>
+        <li>
+          {t('engineStepRunCommand')}
+          <CopyCommand command={engine.signInCommand} onCopy={onCopy} />
+        </li>
+        <li>{t('engineStepSignIn')}</li>
+      </ol>
+      <p className="field-hint">{t('engineNoPassword')}</p>
+    </>
+  );
 }
 
 function Version({ version }: { version?: string | undefined }) {
@@ -186,15 +142,7 @@ function Version({ version }: { version?: string | undefined }) {
   return (
     <dl className="engine-version">
       <dt>{t('engineVersion')}</dt>
-      <dd>
-        {version ? (
-          <bdi className="num-small" dir="ltr">
-            {version}
-          </bdi>
-        ) : (
-          t('engineVersionUnknown')
-        )}
-      </dd>
+      <dd>{version ? <bdi dir="ltr">{version}</bdi> : t('engineVersionUnknown')}</dd>
     </dl>
   );
 }
@@ -231,13 +179,13 @@ function CopyCommand({
 
   return (
     <div className="engine-command">
-      <code>
-        {command}
-      </code>
-      <button type="button" className="btn" aria-describedby={statusId} onClick={onCopy}>
-        {t(copyLabel)}
-      </button>
-      <span id={statusId} role="status" className="muted small engine-copy-status">
+      <div className="engine-command-line">
+        <code>{command}</code>
+        <button type="button" className="btn btn-small btn-quiet" aria-describedby={statusId} onClick={onCopy}>
+          {t(copyLabel)}
+        </button>
+      </div>
+      <span id={statusId} role="status" className="field-hint engine-copy-status">
         {copy === 'done' ? t(done) : copy === 'failed' ? t(failed) : null}
       </span>
     </div>

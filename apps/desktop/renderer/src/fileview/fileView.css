@@ -1,7 +1,93 @@
-/* The file viewer (composer, 2026-12-19), in the work panel's Files tab: a grid for CSV, an editor
-   for text and Chromium's own PDF viewer. Logical sides only. */
+/* The file viewer: the file's name with Save and Close, then the file itself as large as the place
+   allows. A table for CSV, an editor for text, Chromium's own viewer for a PDF. It fills the work
+   panel's Files tab. Logical sides only. */
 
 .fv {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-inline-size: 0;
+  min-block-size: 0;
+  color: var(--ink);
+  container-type: inline-size;
+}
+
+.fv[tabindex='-1']:focus {
+  outline: none;
+}
+
+/* ---------- The head ---------- */
+
+.fv-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--s-2) var(--s-3);
+}
+
+.fv-icon {
+  flex: none;
+  margin-block-start: 2px;
+  color: var(--mute);
+}
+
+.fv-head-text {
+  flex: 1 1 6rem;
+  min-inline-size: 0;
+}
+
+.fv-title {
+  margin: 0;
+  font: 600 var(--t-read)/22px var(--font);
+  overflow-wrap: anywhere;
+}
+
+.fv-meta,
+.fv-note,
+.fv-at {
+  margin: 0;
+  color: var(--mute);
+  font: 400 var(--t-small)/18px var(--font);
+}
+
+.fv-status,
+.fv-problem {
+  max-inline-size: 60ch;
+  margin: 0;
+  color: var(--ink-2);
+  font: 400 var(--t-ui)/21px var(--font);
+  text-wrap: pretty;
+}
+
+.fv-problem {
+  color: var(--bad);
+}
+
+.fv-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+}
+
+.fv-head > .fv-actions {
+  margin-inline-end: -11px;
+}
+
+.fv-confirm {
+  gap: var(--s-3);
+}
+
+.fv-confirm > p {
+  margin: 0;
+  font: 400 var(--t-ui)/21px var(--font);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- The file ---------- */
+
+.fv-body,
+.fv-grid {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -10,172 +96,156 @@
   min-block-size: 0;
 }
 
-.fv[tabindex='-1']:focus {
-  outline: none;
-}
-
-.fv-head {
+.fv-looks {
   display: flex;
-  align-items: center;
-  gap: var(--s-2);
-}
-
-.fv-head-text {
-  flex: 1;
-  min-inline-size: 0;
-}
-
-.fv-title {
-  margin: 0;
-  font: 560 var(--t-ui)/20px var(--font);
-  overflow-wrap: anywhere;
-}
-
-.fv-meta,
-.fv-status,
-.fv-confirm p {
-  margin: 0;
-}
-
-.fv-confirm {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-2);
-  padding: var(--s-2) var(--s-3);
-  background: var(--hover);
-  border-radius: var(--r-row);
-}
-
-.fv-confirm p {
-  flex: 1 1 240px;
-}
-
-.fv-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-  flex: 1;
-  min-block-size: 0;
-}
-
-.fv-problem {
-  margin: 0;
-  color: var(--bad);
+  gap: 2px;
 }
 
 .fv-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--s-1);
+  gap: 0 var(--s-5);
 }
 
-.fv-at {
-  margin-inline-start: auto;
+.fv-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-inline-size: 0;
+}
+
+.fv-tools > .fv-at {
+  min-inline-size: 3.4rem;
 }
 
 .fv-check {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-1);
-}
-
-.fv-grid {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-  flex: 1;
-  min-block-size: 0;
+  align-self: flex-start;
+  color: var(--ink-2);
+  font: 400 var(--t-ui)/20px var(--font);
 }
 
 .fv-grid-scroll {
-  flex: 1;
-  min-block-size: 0;
+  flex: 1 1 auto;
+  min-block-size: 8rem;
   overflow: auto;
-  border: 1px solid var(--line);
-  border-radius: var(--r-row);
+  background: var(--raise);
+  border-radius: var(--r-card);
 }
 
 .fv-table {
-  border-collapse: collapse;
-  font: 400 var(--t-small)/18px var(--font);
+  min-inline-size: 100%;
+  font: 400 var(--t-ui)/20px var(--font);
+  border-spacing: 0;
 }
 
-.fv-table td,
-.fv-table th {
+:where(.fv-table) :is(td, th) {
   padding: 0;
-  border: 1px solid var(--line);
+  border-block-end: 1px solid var(--line);
 }
 
-.fv-rownum {
+th.fv-rownum {
   position: sticky;
   inset-inline-start: 0;
-  min-inline-size: 3rem;
-  padding-inline: var(--s-1);
-  background: var(--hover);
+  z-index: 1;
+  min-inline-size: 2.6rem;
+  padding-inline: var(--s-2);
   color: var(--mute);
-  font-weight: 400;
-  text-align: center;
+  font: 400 var(--t-small)/18px var(--font);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  background: var(--raise);
 }
 
-.fv-table tr[data-header] .fv-cell {
-  font-weight: 560;
+/* The names of the columns stay in sight. */
+.fv-table tr[data-header] > * {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  background: var(--raise);
 }
 
-.fv-table td[data-selected] {
-  outline: 2px solid var(--ink);
-  outline-offset: -2px;
+.fv-table tr[data-header] > .fv-rownum {
+  z-index: 3;
 }
 
 .fv-cell {
-  inline-size: 10rem;
-  min-block-size: 28px;
-  padding-inline: var(--s-1);
-  border: 0;
-  background: transparent;
-  color: var(--ink);
+  display: block;
+  field-sizing: content;
+  inline-size: 100%;
+  min-inline-size: 5rem;
+  max-inline-size: 22rem;
+  min-block-size: 32px;
+  padding-inline: 10px;
+  color: var(--ink-2);
   font: inherit;
+  text-overflow: ellipsis;
+  background: transparent;
+  border: 0;
+}
+
+.fv-table td[data-number] > .fv-cell {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.fv-table tr[data-header] .fv-cell {
+  color: var(--ink);
+  font-weight: 560;
+}
+
+.fv-cell:hover {
+  background: var(--hover);
+}
+
+/* The cell the tools work on, and the one being typed in. */
+.fv-table td[data-selected] > .fv-cell {
+  color: var(--ink);
+  background: var(--hover);
 }
 
 .fv-cell:focus {
   outline: var(--focus-width) solid var(--ink);
   outline-offset: calc(-1 * var(--focus-width));
-  background: var(--hover);
 }
 
 .fv-editor,
 .fv-pdf-text {
-  flex: 1;
-  min-block-size: 0;
+  flex: 1 1 auto;
+  min-block-size: 12rem;
   margin: 0;
-  padding: var(--s-2);
-  border: 1px solid var(--line);
-  border-radius: var(--r-row);
-  background: var(--bg);
-  color: var(--ink);
-  font: 400 var(--t-small)/1.5 var(--mono);
-  white-space: pre-wrap;
+  padding: 14px;
   overflow: auto;
+  color: var(--ink);
+  font: 400 var(--t-small)/20px var(--mono);
+  white-space: pre-wrap;
+  background: var(--raise);
+  border: 0;
+  border-radius: var(--r-card);
   resize: none;
+  overflow-wrap: anywhere;
 }
 
-.fv-editor:focus-visible,
-.fv-pdf-text:focus-visible {
+.fv-pdf-text {
+  font: 400 var(--t-ui)/22px var(--font);
+}
+
+:is(.fv-editor, .fv-pdf-text, .fv-preview):focus-visible {
   outline: var(--focus-width) solid var(--ink);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 .fv-pdf {
-  flex: 1;
-  min-block-size: 0;
+  flex: 1 1 auto;
   inline-size: 100%;
-  border: 1px solid var(--line);
-  border-radius: var(--r-row);
+  min-block-size: 16rem;
+  background: var(--raise);
+  border: 0;
+  border-radius: var(--r-small);
 }
 
 .fv-preview {
-  flex: 1;
+  flex: 1 1 auto;
   min-block-size: 0;
   overflow: auto;
 }

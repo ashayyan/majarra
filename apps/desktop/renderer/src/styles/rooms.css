@@ -1,6 +1,7 @@
-/* P2-F2 rooms: constellations. the room editor reuses the bot editor's sheet and fields (bots.css, memory.css). Who spoke wears its planet's colour; the @mention list is the palette's listbox in miniature. Logical sides only. */
+/* Rooms (P2-F2): the strip of members over a room's chat, then the row of members at the top of the
+   room editor, which is written on the editor page (bots.css). Logical sides only. */
 
-/* ---------- The constellation ---------- */
+/* ---------- Over a room's chat ---------- */
 
 .room-sky {
   --lift: 12px;
@@ -12,11 +13,6 @@
   flex-wrap: wrap;
   row-gap: var(--s-3);
   padding-block-start: var(--lift);
-}
-
-.room-sky[data-size='hero'] {
-  --lift: 20px;
-  --link: 40px;
 }
 
 .room-sky[data-size='head'] {
@@ -33,7 +29,6 @@
   min-inline-size: 0;
 }
 
-/* Every other star sits higher, so the row reads as a constellation. */
 .room-sky-star[data-lift] {
   transform: translateY(calc(-1 * var(--lift)));
 }
@@ -46,25 +41,7 @@
   margin-block-end: -8px;
 }
 
-.room-sky[data-size='hero'] .room-sky-crown {
-  block-size: 21px;
-  margin-block-end: -12px;
-}
-
-.room-sky-name {
-  max-inline-size: 8rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: 560 var(--t-ui)/20px var(--font);
-  color: var(--ink-2);
-}
-
-.room-sky-star[data-lead] .room-sky-name {
-  color: var(--ink);
-}
-
-.room-sky-link {
+.room-sky-star[data-lead] .room-sky-link {
   position: relative;
   display: flex;
   align-items: center;
@@ -73,10 +50,6 @@
   inline-size: var(--link);
   block-size: 48px;
   margin-block-end: 0;
-}
-
-.room-sky[data-size='hero'] .room-sky-link {
-  block-size: 72px;
 }
 
 .room-sky-link i {
@@ -111,182 +84,168 @@
   transform: translateY(calc(-0.25 * var(--lift)));
 }
 
-/* ---------- Editor: the constellation being drawn ---------- */
+/* ---------- The members at the top of the editor ----------
+   In the order they were picked, joined by a thin line. The lead has the crown; pressing another
+   planet moves it. */
 
-.room-sheet .bot-body {
-  gap: var(--s-5);
-}
-
-.room-hero {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--s-3);
-  padding-block: var(--s-4);
-  padding-inline: var(--s-4);
-  overflow: hidden;
-  background: var(--raise);
-  border-radius: var(--r-card);
-}
-
-.room-hero-sky {
-  animation: room-draw 240ms var(--ease-out) both;
-}
-
-.room-sheet[data-motion='still'] .room-hero-sky {
-  animation: none;
-}
-
-@keyframes room-draw {
-  from {
-    clip-path: inset(0 100% 0 0);
-  }
-  to {
-    clip-path: inset(0 0 0 0);
-  }
-}
-
-.room-hero-empty {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  block-size: 92px;
-}
-
-.room-hero-empty .room-sky-link {
-  --lift: 0px;
-  --link: 64px;
-  --dot: 3px;
-  block-size: 8px;
-}
-
-.room-hero-dot {
-  inline-size: 8px;
-  block-size: 8px;
-  background: var(--mute);
-  border-radius: 50%;
-}
-
-.room-hero-name {
-  max-inline-size: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: 620 var(--t-head)/28px var(--font);
-  font-stretch: var(--wide);
-  color: var(--ink);
-}
-
-.room-hero-name[data-empty] {
-  color: var(--mute);
-  font-weight: 560;
-}
-
-/* ---------- Members ---------- */
-
-.member-picker {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
-  gap: var(--s-2);
-}
-
-.member-choice {
-  position: relative;
+.room-top {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--s-1);
+  /* As tall with nobody in it as with one row, so the first pick does not move the list below. */
+  min-block-size: 212px;
+  text-align: center;
+}
+
+.room-line {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
   min-inline-size: 0;
-  padding-block: var(--s-3) var(--s-2);
-  padding-inline: var(--s-2);
+  max-inline-size: 100%;
+  margin: 0 0 var(--s-2);
+  padding: 0;
+  border: 0;
+}
+
+.room-member {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 124px;
+  align-items: center;
+  min-inline-size: 84px;
+  padding-block: 22px var(--s-2);
+  padding-inline: 2px;
   color: var(--ink-2);
-  background: transparent;
-  border: 1px solid var(--line);
+  line-height: 0;
+  border-radius: var(--r-card);
   cursor: pointer;
-  border-radius: var(--r-row);
+  transition:
+    background var(--dur-hover),
+    color var(--dur-hover);
+  animation: room-join var(--dur-enter) var(--ease-out) both;
 }
 
-.member-choice:hover {
-  border-color: var(--mute);
-}
-
-.member-choice[data-picked] {
-  color: var(--ink);
-  background: var(--hover);
-  border-color: var(--ink);
-}
-
-.member-choice:has(input:focus-visible) {
-  outline: var(--focus-width) solid var(--ink);
-  outline-offset: 2px;
-}
-
-.member-choice input {
-  appearance: none;
+.room-member > input {
   position: absolute;
-  inset-block-start: var(--s-2);
-  inset-inline-start: var(--s-2);
-  inline-size: 16px;
-  block-size: 16px;
-  margin: 0;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  opacity: 0;
+}
+
+/* From one member to the next, where the glow of one ends and the other's begins. */
+.room-member + .room-member::before {
+  position: absolute;
+  inset-block-start: 74px;
+  inset-inline-start: 0;
+  inline-size: 20px;
+  block-size: 1px;
+  margin-inline-start: -10px;
+  background: var(--control);
+  content: '';
+}
+
+.room-member:hover {
+  color: var(--ink);
   background: var(--raise);
-  border: 1px solid var(--control);
-  border-radius: var(--r-row);
-  cursor: pointer;
 }
 
-.member-choice input:checked {
-  background: var(--ink);
-  border-color: var(--ink);
+.room-member:has(input:checked) {
+  color: var(--ink);
 }
 
-.member-choice input:focus-visible {
-  outline: none;
+.room-member:has(input:focus-visible) {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: -2px;
 }
 
-.member-choice-name {
+.room-member-crown {
+  position: absolute;
+  inset-block-start: 10px;
+  inset-inline: 0;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    opacity var(--dur-hover),
+    transform var(--dur-spring) var(--ease-spring);
+}
+
+.room-member:has(input:checked) .room-member-crown {
+  opacity: 1;
+  transform: none;
+}
+
+.room-member-name {
+  display: -webkit-box;
   max-inline-size: 100%;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: 560 var(--t-ui)/20px var(--font);
+  font: 560 var(--t-ui)/18px var(--font);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
-/* The lead: the crown shows on the chosen one only. */
-.lead-choice-crown {
-  display: inline-flex;
-  visibility: hidden;
+/* A seat waiting for a bot. */
+.room-seat {
+  inline-size: 60px;
+  block-size: 60px;
+  margin-block: 26px;
+  margin-inline: 22px;
+  border: 1px dashed var(--control);
+  border-radius: 50%;
 }
 
-.lead-choice:has(input:checked) .lead-choice-crown {
-  visibility: visible;
+.room-says {
+  margin: 0;
+  color: var(--ink);
 }
 
-/* ---------- Run panel: whose turn ---------- */
+.room-bot {
+  align-items: center;
+}
 
-/* Small windows: shorter links and names, so a starter room (three planets) stays on one line. */
-@media (max-width: 599.98px) {
-  .room-sky[data-size='hero'] {
-    --link: 12px;
-    column-gap: 0;
+.room-bot > input {
+  margin-block-start: 0;
+}
+
+@keyframes room-join {
+  from {
+    transform: scale(0.9);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@media (max-width: 760px) {
+  .room-line {
+    flex-wrap: wrap;
+    inline-size: 100%;
   }
 
-  .room-sky[data-size='hero'] .room-sky-name {
-    max-inline-size: 5.5rem;
+  .room-member-name {
+    font-size: var(--t-small);
   }
 
-  .room-hero-name {
-    font-size: var(--t-head);
+  .room-member {
+    flex-basis: 25%;
   }
 
-  .member-picker {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .room-seat {
+    margin-inline: 14px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .room-hero-sky {
+  .room-member {
     animation: none;
   }
 }

@@ -37,6 +37,10 @@ const RUNS_PER_DAY = [2, 0, 3, 1, 4, 0, 0, 2, 5, 3, 1, 6, 4, 3] as const;
 
 const MODELS = ['claude-sonnet-4-5', 'claude-opus-4-5', 'claude-sonnet-4-5', 'claude-sonnet-4-5'] as const;
 
+/** The sample's API keys, and a model for each. */
+const KEYED = ['openai', 'gemini'] as const;
+const KEYED_MODELS = ['gpt-5.2', 'gemini-3-pro'] as const;
+
 /** A small fixed-seed generator: the same sample on every load. */
 function random(seed: number): () => number {
   let s = seed;
@@ -75,6 +79,8 @@ export function sampleUsage(threadIds: readonly string[], now: Date = new Date()
       const read = background ? 0 : between(r, 4_000, 42_000);
       const write = background ? 0 : between(r, 0, 3_600);
       const cancelled = n % 13 === 0;
+      // Every third run is on an API key, so the money section has something to show.
+      const keyed = !background && !cancelled && n % 3 === 0;
       const cost = costOf(input, output, read, write) / (background ? 4 : 1);
       const reconciliation = cancelled ? 'otel_only' : n % 11 === 0 ? 'mismatch' : n % 5 === 0 ? 'result_only' : 'match';
       const run: UsageRun = {
@@ -82,8 +88,8 @@ export function sampleUsage(threadIds: readonly string[], now: Date = new Date()
         startedAt: at.toISOString(),
         endedAt: new Date(at.getTime() + between(r, 4, 90) * 1000).toISOString(),
         status: cancelled ? 'cancelled' : 'done',
-        engine: 'claude',
-        model: background ? 'claude-haiku-4-5' : cancelled ? null : (MODELS[n % MODELS.length] ?? null),
+        engine: keyed ? KEYED[n % 2] ?? 'openai' : 'claude',
+        model: keyed ? KEYED_MODELS[n % 2] ?? null : background ? 'claude-haiku-4-5' : cancelled ? null : (MODELS[n % MODELS.length] ?? null),
         purpose: background ? 'background' : 'foreground',
         botId: botIds.length === 0 || n % 4 === 0 ? null : (botIds[n % botIds.length] ?? null),
         inputTokens: input,
@@ -202,7 +208,7 @@ export function sampleUsage(threadIds: readonly string[], now: Date = new Date()
   // P3-B12: one plan with room and one that hit its limit, as their tools last reported.
   const at = now.getTime();
   const plans = (): UsagePlanView[] => [
-    { engine: 'claude', usedPercent: 41, windowMins: 300, resetsAt: at + 120 * 60_000, reportedAt: at - 20 * 60_000, limitedAt: null, limitedUntil: null, full: false },
+    { engine: 'claude', usedPercent: 62, windowMins: 300, resetsAt: at + 120 * 60_000, reportedAt: at - 20 * 60_000, limitedAt: null, limitedUntil: null, full: false },
     { engine: 'codex', usedPercent: 100, windowMins: 300, resetsAt: at + 70 * 60_000, reportedAt: at - 50 * 60_000, limitedAt: at - 50 * 60_000, limitedUntil: at + 70 * 60_000, full: true },
   ];
 

@@ -1,17 +1,16 @@
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type SyntheticEvent } from 'react';
 import { onUsageUpdated, type MajarraBridge } from '../bridge';
-import { budgetUse, BUDGET_CELLS, fillTemplate, formatTokens, formatUsd } from '../galaxy/model';
+import { fillTemplate, formatTokens } from '../galaxy/model';
 import { useT } from '../i18n';
 import { fetchThreadUsage, USAGE_BOT_DAYS, type UsageBotRowView, type UsageThreadView, type UsageWeekView } from './api';
-import { botShares, cacheShareOf, formatCount, formatDayCost, formatDayLong, formatShare, markEstimate, periodWord, weekChange } from './format';
+import { botShares, cacheShareOf, formatCount, formatDayLong, formatShare, periodWord, weekChange } from './format';
 import { useDayCalendar } from './calendar';
 import { useBotUsage } from './useBotUsage';
 
 /**
- * P12-O4: per-bot usage and a weekly meter, under the day bars. P5-F1: over the dashboard's
- * chosen range (`days`, two weeks when none is given). The figures are the ledger's own
- * rollup (usage.bots, usage.week), so the rows add up to the bars over the same days. Bot names
- * are user data, shown as they are.
+ * P12-O4: tokens per bot over the chosen range, and this week beside the one before. The figures are
+ * the ledger's own rollup (usage.bots, usage.week), so the rows add up to the chart over the same
+ * days. No money: the ledger's sums mix plans and API keys. Bot names are user data, shown as is.
  */
 export function BotUsage({ bridge, days = USAGE_BOT_DAYS }: { bridge: MajarraBridge; days?: number }) {
   const t = useT();
@@ -23,10 +22,14 @@ export function BotUsage({ bridge, days = USAGE_BOT_DAYS }: { bridge: MajarraBri
       <h3 id={titleId} className="usage-h3">
         {fillTemplate(t('usageBotsTitle'), { period })}
       </h3>
-      {state.status === 'loading' && <p className="sand small">{t('usageLoading')}</p>}
+      {state.status === 'loading' && (
+        <p role="status" className="usage-part-line">
+          {t('usageLoading')}
+        </p>
+      )}
       {state.status === 'error' && (
-        <div className="usage-bots-error">
-          <p className="sand small">{t('usageBotsError')}</p>
+        <div className="usage-retry" role="alert">
+          <p>{t('usageBotsError')}</p>
           <button type="button" className="btn" onClick={reload}>
             {t('usageRetry')}
           </button>
@@ -34,8 +37,8 @@ export function BotUsage({ bridge, days = USAGE_BOT_DAYS }: { bridge: MajarraBri
       )}
       {state.status === 'ready' && (
         <>
-          <WeekMeter week={state.week} />
           <BotTable bots={state.bots} period={period} />
+          <WeekLine week={state.week} />
           {/* P9-F1: folded, so the screen grows only for someone who asks; read on opening. */}
           <ThreadCache bridge={bridge} days={days} period={period} />
         </>
@@ -44,90 +47,51 @@ export function BotUsage({ bridge, days = USAGE_BOT_DAYS }: { bridge: MajarraBri
   );
 }
 
-function WeekMeter({ week }: { week: UsageWeekView }) {
+/** This week in two sentences: how much ran, and how that compares with the week before. */
+function WeekLine({ week }: { week: UsageWeekView }) {
   const t = useT();
   const calendar = useDayCalendar();
-  const labelId = useId();
-  const change = weekChange(week.costUsd, week.previousCostUsd);
-  const before = formatDayCost(week.previousCostUsd);
+  const change = weekChange(week.tokens, week.previousTokens);
+  const before = formatTokens(week.previousTokens);
   const compared =
     change.kind === 'first'
-      ? t('usageWeekFirst')
+      ? t('usageWeekTokensFirst')
       : change.kind === 'same'
-        ? fillTemplate(t('usageWeekSame'), { cost: before })
-        : fillTemplate(t(change.kind === 'up' ? 'usageWeekUp' : 'usageWeekDown'), { percent: String(change.percent), cost: before });
-  const use = week.capUsd === null ? null : budgetUse({ tokens: week.tokens, costUsd: week.costUsd, capUsd: week.capUsd });
-  const capSaid =
-    use && week.capUsd !== null ? fillTemplate(t('usageWeekCap'), { percent: String(use.percent), cap: formatUsd(week.capUsd) }) : null;
+        ? fillTemplate(t('usageWeekTokensSame'), { tokens: before })
+        : fillTemplate(t(change.kind === 'up' ? 'usageWeekTokensUp' : 'usageWeekTokensDown'), { percent: String(change.percent), tokens: before });
   return (
-    <div role="group" aria-labelledby={labelId} className="usage-week" data-change={change.kind}>
-      <span id={labelId} className="usage-stat-label">
-        {t('usageWeekTitle')}
-      </span>
-      <p className="usage-week-range sand small">
-        {fillTemplate(t('usageWeekRange'), { from: formatDayLong(week.from, calendar), to: formatDayLong(week.to, calendar) })}
-      </p>
-      <div className="usage-week-figures">
-        <data className="figure" value={String(week.costUsd)}>
-          {markEstimate(formatUsd(week.costUsd), week.costEstimated)}
-        </data>
-        <span className="sand small">
-          {fillTemplate(t('usageWeekTokens'), { tokens: formatTokens(week.tokens), runs: formatCount(week.runs) })}
-        </span>
-      </div>
-      <p className="usage-week-compare small">{compared}</p>
-      {use && capSaid ? (
-        <>
-          <div
-            role="meter"
-            className="usage-cap-bar"
-            aria-label={t('usageWeekTitle')}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={use.percent}
-            aria-valuetext={capSaid}
-            data-near-cap={use.nearCap ? 'true' : undefined}
-          >
-            {Array.from({ length: BUDGET_CELLS }, (_, i) => (
-              <span key={i} className="usage-cap-cell" data-cell={i < use.cells ? 'on' : 'off'} />
-            ))}
-          </div>
-          <span className="usage-cap-caption" aria-hidden="true">
-            {capSaid}
-          </span>
-        </>
-      ) : (
-        <p className="sand small">{t('usageWeekCapNone')}</p>
-      )}
-      {week.uncostedRuns > 0 && (
-        <p className="sand small" data-uncosted={week.uncostedRuns}>
-          {fillTemplate(t('usageWeekUncosted'), { n: formatCount(week.uncostedRuns) })}
-        </p>
-      )}
-    </div>
+    <p className="usage-part-line usage-week" data-change={change.kind}>
+      {fillTemplate(t('usageWeekTokens'), {
+        from: formatDayLong(week.from, calendar),
+        to: formatDayLong(week.to, calendar),
+        tokens: formatTokens(week.tokens),
+        runs: formatCount(week.runs),
+      })}{' '}
+      {compared}
+    </p>
   );
 }
 
 function BotTable({ bots, period }: { bots: readonly UsageBotRowView[]; period: string }) {
   const t = useT();
   if (bots.length === 0) {
-    return <p className="sand small">{fillTemplate(t('usageBotsEmpty'), { period })}</p>;
+    return <p className="usage-part-line">{fillTemplate(t('usageBotsEmpty'), { period })}</p>;
   }
-  const shares = botShares(bots);
+  const rows = [...bots].sort((a, b) => b.tokens - a.tokens);
+  const shares = botShares(rows);
+  const nameOf = (b: UsageBotRowView) => (b.botId === null ? t('usageBotsPlain') : (b.botName ?? t('usageBotsGone')));
   return (
     <div className="usage-table-wrap" role="region" aria-label={t('usageBotsRegion')} tabIndex={0}>
       <table className="usage-table usage-table--bots">
         <thead>
           <tr>
             <th scope="col">{t('usageBotsBot')}</th>
-            <th scope="col" className="num">
-              {t('usageColRuns')}
-            </th>
+            <th scope="col">{t('usageBotsShare')}</th>
             <th scope="col" className="num">
               {t('usageColTokens')}
             </th>
             <th scope="col" className="num">
-              {t('usageBotsCostShare')}
+              {t('usageColRuns')}
             </th>
             <th scope="col" className="num">
               {t('usageColCacheShare')}
@@ -135,33 +99,21 @@ function BotTable({ bots, period }: { bots: readonly UsageBotRowView[]; period: 
           </tr>
         </thead>
         <tbody>
-          {bots.map((b, i) => {
+          {rows.map((b, i) => {
             const share = shares[i] ?? 0;
-            const name = b.botId === null ? t('usageBotsPlain') : (b.botName ?? t('usageBotsGone'));
             return (
               <tr key={b.botId ?? ''} data-bot={b.botId ?? 'none'}>
                 <th scope="row">
-                  <bdi>{name}</bdi>
+                  <bdi title={nameOf(b)}>{nameOf(b)}</bdi>
                 </th>
-                <td className="num">
-                  {formatCount(b.runs)}
-                </td>
-                <td className="num">
-                  {formatCount(b.tokens)}
-                </td>
-                <td className="num">
-                  {markEstimate(formatDayCost(b.costUsd), b.costEstimated)}
-                  {b.uncostedRuns > 0 && (
-                    <span className="usage-bots-uncosted sand small">
-                      {fillTemplate(t('usageBotsUncosted'), { n: formatCount(b.uncostedRuns) })}
-                    </span>
-                  )}
-                  {/* Tidy-up: the share sits under the cost, so the table has five columns and fits a narrow window. */}
-                  <span className="usage-bots-share-line">
-                    <span className="usage-bots-share" style={{ '--share': `${share}%` } as CSSProperties} aria-hidden="true" />
-                    <span className="usage-bots-share-text">{`${share}%`}</span>
+                <td className="usage-share">
+                  <span className="usage-share-line">
+                    <span className="usage-share-bar" style={{ '--used': share / 100 } as CSSProperties} aria-hidden="true" />
+                    {`${share}%`}
                   </span>
                 </td>
+                <td className="num">{formatCount(b.tokens)}</td>
+                <td className="num">{formatCount(b.runs)}</td>
                 <CacheCell share={cacheShareOf(b)} />
               </tr>
             );
@@ -172,19 +124,12 @@ function BotTable({ bots, period }: { bots: readonly UsageBotRowView[]; period: 
   );
 }
 
-/** P9-F1: a cache share cell; no input at all is a dash, never 0%. */
+/** P9-F1: a cache share cell; no input at all says so, never 0%. */
 function CacheCell({ share }: { share: number | null }) {
   const t = useT();
   return (
     <td className="num" data-cache-share>
-      {share === null ? (
-        <>
-          <span aria-hidden="true">{t('usageNoValueMark')}</span>
-          <span className="sr-only">{t('usageNotReported')}</span>
-        </>
-      ) : (
-        <span>{formatShare(share)}</span>
-      )}
+      {share === null ? t('usageNoValue') : formatShare(share)}
     </td>
   );
 }
@@ -226,15 +171,15 @@ function ThreadCache({ bridge, days, period }: { bridge: MajarraBridge; days: nu
   };
 
   return (
-    <details className="usage-numbers usage-threads" onToggle={onToggle}>
+    <details className="usage-more usage-threads" onToggle={onToggle}>
       <summary>{t('usageThreadsSummary')}</summary>
       {open && (
         <>
-          <p className="sand small">{fillTemplate(t('usageThreadsHint'), { period })}</p>
-          {(state.status === 'loading' || state.status === 'idle') && <p className="sand small">{t('usageLoading')}</p>}
+          <p className="usage-part-line">{fillTemplate(t('usageThreadsHint'), { period })}</p>
+          {(state.status === 'loading' || state.status === 'idle') && <p className="usage-part-line">{t('usageLoading')}</p>}
           {state.status === 'error' && (
-            <div className="usage-bots-error">
-              <p className="sand small">{t('usageThreadsError')}</p>
+            <div className="usage-retry" role="alert">
+              <p>{t('usageThreadsError')}</p>
               <button
                 type="button"
                 className="btn"
@@ -249,7 +194,7 @@ function ThreadCache({ bridge, days, period }: { bridge: MajarraBridge; days: nu
           )}
           {state.status === 'ready' &&
             (state.threads.length === 0 ? (
-              <p className="sand small">{fillTemplate(t('usageThreadsEmpty'), { period })}</p>
+              <p className="usage-part-line">{fillTemplate(t('usageThreadsEmpty'), { period })}</p>
             ) : (
               <div className="usage-table-wrap" role="region" aria-label={t('usageThreadsRegion')} tabIndex={0}>
                 <table className="usage-table usage-table--threads">

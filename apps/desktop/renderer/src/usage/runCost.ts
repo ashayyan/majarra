@@ -1,4 +1,5 @@
 import type { UsageEngineView } from './api';
+import { KEYED_ENGINES, LOCAL_ENGINES, MIXED_ENGINES } from './engineKinds';
 
 /**
  * P3-F1: what a run on an engine and model really cost, from the ledger's last 30 days
@@ -13,16 +14,6 @@ export type RunCost =
   | { readonly kind: 'unpriced' }
   | { readonly kind: 'none'; readonly api: boolean };
 
-/** Engines whose model runs on this PC (cost 0, like core's local providers). */
-const LOCAL_ENGINES: readonly string[] = ['ollama', 'lmstudio'];
-/** Engines that call a model's API with the person's key, billed per run. */
-const KEYED_ENGINES: readonly string[] = ['anthropic', 'openai', 'gemini', 'deepseek', 'xai', 'mistral', 'groq', 'openrouter'];
-/**
- * P3-B6: OpenCode may run on a key billed per run or on a plan sign-in, and Majarra can't tell
- * which, so runs with no cost have no price to show, never "your plan covers it". Devin bills in
- * its own units (ACUs), never dollars here, so the same holds for it.
- */
-const MIXED_ENGINES: readonly string[] = ['opencode', 'devin'];
 /** Claude Code's own names, which point at the newest model of each line. */
 const CLAUDE_ALIASES: readonly string[] = ['opus', 'sonnet', 'haiku'];
 

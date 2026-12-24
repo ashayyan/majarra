@@ -1,4 +1,5 @@
 import { useT } from '../i18n';
+import { LineIcon } from '../icons/LineIcon';
 
 /**
  * Agents (owner, 2026-12-19): Goal mode, one press away in the composer next to the "+" menu (mode
@@ -11,7 +12,8 @@ export function GoalToggle({ on, onChange, disabled = false }: { on: boolean; on
   return (
     <button
       type="button"
-      className="btn chat-goal-toggle"
+      className="chip chat-goal-toggle"
+      data-hue
       aria-pressed={on}
       aria-disabled={disabled}
       data-on={on || undefined}
@@ -20,6 +22,7 @@ export function GoalToggle({ on, onChange, disabled = false }: { on: boolean; on
         if (!disabled) onChange(!on);
       }}
     >
+      <LineIcon name="goal" size={16} />
       {t('agentsGoalMode')}
     </button>
   );

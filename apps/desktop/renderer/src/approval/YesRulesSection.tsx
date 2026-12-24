@@ -423,34 +423,47 @@ function AskFirstForm({
         void submit();
       }}
     >
-      <label htmlFor={kindId}>{t('askRuleKindLabel')}</label>
-      <select id={kindId} value={kind} onChange={(e) => setKind(e.target.value as AllowScopeKind)}>
-        {(['command', 'host', 'tool'] as const).map((k) => (
-          <option key={k} value={k}>
-            {t(KIND_LABEL[k])}
-          </option>
-        ))}
-      </select>
-      <label htmlFor={valueId}>{t(VALUE_LABEL[kind])}</label>
-      <input
-        id={valueId}
-        type="text"
-        dir="auto"
-        value={value}
-        maxLength={VALUE_MAX}
-        placeholder={kind === 'command' ? t('askRulePlaceholderCommand') : kind === 'host' ? t('askRulePlaceholderHost') : undefined}
-        onChange={(e) => setValue(e.target.value)}
-      />
-      <label htmlFor={botId}>{t('askRuleBotLabel')}</label>
-      <select id={botId} value={bot} onChange={(e) => setBot(e.target.value)}>
-        <option value={ALLOW_ANY}>{t('askRuleEveryBot')}</option>
-        <option value={NO_BOT}>{t('allowRuleNoBot')}</option>
-        {bots.map((b) => (
-          <option key={b.id} value={b.id}>
-            {b.name}
-          </option>
-        ))}
-      </select>
+      <div className="ask-rule-form-part">
+        <label htmlFor={kindId} className="field-label">
+          {t('askRuleKindLabel')}
+        </label>
+        <select id={kindId} className="field" value={kind} onChange={(e) => setKind(e.target.value as AllowScopeKind)}>
+          {(['command', 'host', 'tool'] as const).map((k) => (
+            <option key={k} value={k}>
+              {t(KIND_LABEL[k])}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="ask-rule-form-part">
+        <label htmlFor={valueId} className="field-label">
+          {t(VALUE_LABEL[kind])}
+        </label>
+        <input
+          id={valueId}
+          type="text"
+          className="field"
+          dir="auto"
+          value={value}
+          maxLength={VALUE_MAX}
+          placeholder={kind === 'command' ? t('askRulePlaceholderCommand') : kind === 'host' ? t('askRulePlaceholderHost') : undefined}
+          onChange={(e) => setValue(e.target.value)}
+        />
+      </div>
+      <div className="ask-rule-form-part">
+        <label htmlFor={botId} className="field-label">
+          {t('askRuleBotLabel')}
+        </label>
+        <select id={botId} className="field" value={bot} onChange={(e) => setBot(e.target.value)}>
+          <option value={ALLOW_ANY}>{t('askRuleEveryBot')}</option>
+          <option value={NO_BOT}>{t('allowRuleNoBot')}</option>
+          {bots.map((b) => (
+            <option key={b.id} value={b.id}>
+              {b.name}
+            </option>
+          ))}
+        </select>
+      </div>
       <button type="submit" className="btn" aria-disabled={busy || undefined}>
         {t('askRuleAdd')}
       </button>

@@ -43,7 +43,7 @@ export function openInstallVia(bridge: MajarraBridge, engine: EngineInfo): (() =
 
 /**
  * Connect screen in the main area (P1-F4b). Asks main for engine.detect on mount and on
- * "check again", and shows the P1-F4a card until the engine is ready, then steps aside.
+ * "check again", and shows a strip with the way in until the engine is ready, then steps aside.
  * aria-busy marks when an answer is pending, so tests and screenshots can wait for it.
  * Claude Code only for now; Codex joins with P3.
  */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { expectEasedMotion, expectFocusRing, expectLogicalSides, read, rulesOf, sheet } from './styleSheet';
+import { expectEasedMotion, expectLogicalSides, read, rulesOf, sheet } from './styleSheet';
 
 const css = sheet('routines.css');
 const rule = (selector: string) => rulesOf(css, selector);
@@ -28,12 +28,14 @@ describe('P5-F4 routine styles', () => {
     expect(stack).toMatch(/overflow-y:\s*auto/);
   });
 
-  it('shows the focus on its own control', () => {
-    expectFocusRing(css, '.routine-advanced-toggle:focus-visible');
+  it('says a paused or failed routine in words beside the dimmed mark; colours only through the tokens', () => {
+    expect(rule(".routine-mark[data-enabled='false']")).toMatch(/opacity/);
+    expect(rule('.routine-row-mark[data-bad]')).toMatch(/color:\s*var\(--bad\)/);
+    expect(css).not.toMatch(/#[0-9a-f]{3,8}\b/i);
   });
 
-  it('dims a paused routine; colours only through the tokens', () => {
-    expect(rule(".routine-mark[data-enabled='false']")).toMatch(/opacity/);
-    expect(css).not.toMatch(/#[0-9a-f]{3,8}\b/i);
+  it('a day is a rule and a heading, never a card', () => {
+    expect(rule('.routine-day')).toMatch(/border-block-start:\s*1px solid var\(--line\)/);
+    expect(rule('.routine-day')).not.toMatch(/background|border-radius|box-shadow/);
   });
 });

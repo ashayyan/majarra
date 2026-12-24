@@ -1,195 +1,83 @@
-/* What the open chat's run did and is doing, in the work panel's Plan tab. Logical properties only. */
+/* What the open chat's run did and is doing, in the work panel: how it stands and its clock, the
+   steps one line each, and last what it used. No frame of its own, no cards: the panel is the frame.
+   Logical sides only; it follows its own width (320px and up). */
 
 .run-panel {
   display: flex;
   flex-direction: column;
   gap: var(--s-4);
   min-inline-size: 0;
+  max-inline-size: 45rem;
 }
 
 .run-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--s-3);
-  min-block-size: 24px;
+  gap: var(--s-2) var(--s-3);
+}
+
+.run-headline {
+  display: flex;
+  flex: 1 1 8rem;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--s-2);
+  min-inline-size: 0;
 }
 
 .run-title {
   margin: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  font: 560 var(--t-ui)/20px var(--font);
-  color: var(--ink-2);
+  color: var(--ink);
+  font: 600 var(--t-read)/22px var(--font);
 }
 
 .run-state {
   margin: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font: 560 var(--t-ui)/20px var(--font);
   color: var(--ink-2);
-}
-
-.run-state-mark {
-  inline-size: 8px;
-  block-size: 8px;
-  background: currentColor;
-  border-radius: 50%;
-}
-
-.run-state[data-state='live'],
-.run-state[data-state='completed'] {
-  color: var(--ink-2);
-}
-
-.run-state[data-state='live'] .run-state-mark {
-  animation: msg-blink 1.2s var(--ease-in-out) infinite;
+  font: 400 var(--t-ui)/20px var(--font);
 }
 
 .run-state[data-state='error'] {
   color: var(--bad);
 }
 
-.run-state[data-state='cancelled'] {
+.run-elapsed {
+  margin-inline-start: 2px;
   color: var(--mute);
+  font-variant-numeric: tabular-nums;
 }
 
-/* ---------- Time and usage ---------- */
-
-.run-usage {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-3);
-}
-
-.run-meters {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--s-2);
-}
-
-.run-meter {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
-  padding-block: var(--s-2);
-  padding-inline: var(--s-3);
-  background: var(--raise);
-  min-inline-size: 0;
-  border-radius: var(--r-card);
-}
-
-.run-meter-label {
-  font-size: var(--t-small);
-  line-height: 1.2;
-  color: var(--ink-2);
-}
-
-.run-meter-value {
-  color: var(--ink);
-  block-size: 24px;
-  white-space: nowrap;
-}
-
-.run-meter-none {
-  font-size: var(--t-small);
-  line-height: 18px;
-  color: var(--mute);
-}
-
-.run-usage-list {
-  margin: 0;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: var(--s-4);
-  row-gap: var(--s-1);
-}
-
-.run-usage-list > div {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: var(--s-2);
-  padding-block-end: 2px;
-}
-
-.run-usage-list dt {
-  font-size: var(--t-small);
-  color: var(--ink-2);
-}
-
-.run-usage-list dd {
-  margin: 0;
-  font-size: var(--t-ui);
-  color: var(--ink);
-}
-
-.run-usage-list .run-usage-none {
-  font-size: var(--t-small);
-  color: var(--mute);
-}
-
-.run-stop {
-  justify-content: center;
-  inline-size: 100%;
-}
-
-.run-stop[aria-disabled='true'] {
-  color: var(--mute);
-}
-
-.run-stop[aria-disabled='true'] .stop-glyph {
-  background: var(--mute);
-}
-
-/* ---------- The orbit of steps ---------- */
+/* ---------- The steps ---------- */
 
 .run-steps {
-  position: relative;
-  list-style: none;
-  margin: 0;
-  padding: 0;
   display: flex;
   flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .run-step {
-  position: relative;
-  content-visibility: auto;
-  contain-intrinsic-block-size: auto 64px;
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr);
+  grid-template-columns: 18px minmax(0, 1fr) auto auto;
+  align-items: center;
   column-gap: var(--s-3);
-  padding-block: var(--s-2);
+  min-block-size: 32px;
+  padding-block: 6px;
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 32px;
 }
 
-/* Suhail's halo spills past the row: the active step is never contained. */
+/* The ring of the step under way turns past its box, so that row is never contained. */
 .run-step[aria-current='step'] {
   content-visibility: visible;
-}
-
-/* The active step gets a raised band behind its words (not behind the spine). */
-.run-step[aria-current='step']::after {
-  content: '';
-  position: absolute;
-  inset-block: 2px;
-  inset-inline: 40px 0;
-  z-index: -1;
-  background: var(--raise);
-  border-radius: var(--r-row);
-}
-
-.run-steps {
-  isolation: isolate;
 }
 
 .run-step-node {
   display: grid;
   place-items: center;
-  block-size: 24px;
 }
 
 .step-node {
@@ -200,216 +88,149 @@
   color: var(--bad);
 }
 
-.run-step-body {
+/* Its name, then what it was about in the code font, on one line. */
+.run-step-line {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
+  align-items: baseline;
+  gap: var(--s-2);
   min-inline-size: 0;
+  margin: 0;
+  color: var(--ink-2);
+  font: 400 var(--t-ui)/20px var(--font);
+  white-space: nowrap;
 }
 
-.run-step[aria-current='step'] .step-node {
-  color: var(--mute);
-}
-
-.step-node--bad {
-  color: var(--bad);
-}
-
-.run-step-body {
-  padding-inline-end: var(--s-2);
+.run-step[aria-current='step'] .run-step-line {
+  color: var(--ink);
+  font-weight: 500;
 }
 
 .run-step-title {
-  margin: 0;
+  flex: none;
   max-inline-size: 100%;
-  font: 560 var(--t-ui)/20px var(--font);
-  color: var(--ink);
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.run-step-tool {
-  font-family: var(--font);
 }
 
 .run-step-target {
-  max-inline-size: 100%;
-  font-size: var(--t-small);
-  line-height: 1.5;
-  color: var(--ink-2);
+  flex: 0 1 auto;
+  min-inline-size: 0;
   overflow: hidden;
+  color: var(--mute);
+  font: 400 var(--t-small)/20px var(--mono);
   text-overflow: ellipsis;
+}
+
+.run-step-status,
+.run-step-time {
+  color: var(--mute);
+  font: 400 var(--t-small)/20px var(--font);
   white-space: nowrap;
 }
 
-.run-step-meta {
-  margin: 0;
-  align-self: stretch;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--s-2);
-  font-size: var(--t-small);
-  line-height: 1.5;
+.run-step-time {
+  grid-column: 4;
+  min-inline-size: 3.6em;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
 }
 
-.run-step-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 560;
-  color: var(--ink-2);
-}
-
-.run-step-mark {
-  inline-size: 8px;
-  block-size: 8px;
-  background: currentColor;
-  border-radius: 50%;
+/* No time yet: the status takes its place at the end. */
+.run-step-status:last-child {
+  grid-column: 3 / -1;
 }
 
 .run-step-status[data-status='waiting'] {
   color: var(--sun);
 }
 
-.run-step-status[data-status='waiting'] .run-step-mark {
-  background: transparent;
-  box-shadow: inset 0 0 0 2px currentColor;
-}
-
-.run-step-status[data-status='running'] .run-step-mark,
-.run-step-status[data-status='active'] .run-step-mark {
-  animation: msg-blink 1s var(--ease-in-out) infinite;
-}
-
-.run-step-status[data-status='done'],
-.run-step-status[data-status='approved'] {
-  color: var(--ink-2);
-}
-
-.run-step-status[data-status='denied'],
-.run-step-status[data-status='stopped'] {
+.run-step-status:is([data-status='denied'], [data-status='stopped']) {
   color: var(--bad);
 }
 
-.run-step-status[data-status='expired'] {
-  color: var(--mute);
+/* How the run ended closes the list. */
+.run-step[data-kind='end'] .run-step-line {
+  color: var(--ink);
+  font-weight: 500;
 }
 
-.run-step-time {
-  color: var(--mute);
-  white-space: nowrap;
-}
-
-/* How the run ended: the last stop on the orbit. */
-.run-step[data-kind='end'] .run-step-title {
-  font-size: var(--t-read);
-  font-weight: 600;
-  color: var(--ink-2);
-}
-
-.run-step[data-kind='end'][data-status='error'] .run-step-title {
+.run-step[data-kind='end'][data-status='error'] .run-step-line {
   color: var(--bad);
-}
-
-.run-step[data-kind='end'][data-status='cancelled'] .run-step-title {
-  color: var(--ink-2);
 }
 
 .run-step-why {
+  grid-column: 2 / -1;
   margin: 0;
-  font-size: var(--t-small);
-  line-height: 1.5;
+  color: var(--ink-2);
+  font: 400 var(--t-small)/18px var(--font);
+}
+
+/* ---------- What it used ---------- */
+
+.run-usage dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--s-4);
+  margin: 0;
+}
+
+.run-usage dl > div {
+  display: flex;
+  gap: 5px;
+}
+
+.run-usage :is(dt, dd) {
+  margin: 0;
+  color: var(--mute);
+  font: 400 var(--t-small)/18px var(--font);
+}
+
+.run-usage dd {
   color: var(--ink-2);
 }
-
-.run-panel *:focus-visible {
-  outline: var(--focus-width) solid var(--ink);
-  outline-offset: 2px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .run-state-mark,
-  .run-step-mark {
-    animation: none;
-  }
-}
-
-/* P3-B11: an estimated cost says so beside the figure. */
-.run-usage-list .run-usage-note {
-  font-size: var(--t-small);
-  color: var(--mute);
-}
-
-/* ---------- Kept with this screen ---------- */
 
 .run-logbook {
-  margin-inline-start: calc(var(--s-2) * -1);
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-2);
   align-self: flex-start;
-  min-block-size: 36px;
-  padding-inline: var(--s-2);
-  font: 560 var(--t-ui)/20px var(--font);
-  color: var(--ink-2);
-  background: transparent;
-  border: 0;
-  cursor: pointer;
+  margin-inline-start: -11px;
   text-align: start;
-  border-radius: var(--r-row);
 }
 
-.run-logbook:hover {
-  color: var(--ink);
-  background: var(--raise);
-}
-
-.run-logbook:focus-visible {
-  outline: var(--focus-width) solid var(--ink);
-  outline-offset: 2px;
-}
+/* ---------- A room: whose turn it is ---------- */
 
 .run-turns {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
-  padding-block: var(--s-2);
-  padding-inline: var(--s-3);
-  background: var(--raise);
-  border-radius: var(--r-card);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--s-1) var(--s-3);
 }
 
 .run-turns-label {
   margin: 0;
-  font-size: var(--t-small);
-  font-weight: 400;
-  line-height: 1.2;
-  color: var(--ink-2);
+  color: var(--mute);
+  font: 400 var(--t-small)/20px var(--font);
 }
 
 .run-turn-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s-1) var(--s-3);
+  gap: 0 var(--s-3);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .run-turn {
   display: flex;
   align-items: center;
-  gap: var(--s-2);
+  gap: 7px;
   min-inline-size: 0;
-  font: 560 var(--t-ui)/20px var(--font);
   color: var(--ink-2);
+  font: 400 var(--t-ui)/20px var(--font);
 }
 
 .run-turn[data-now] {
   color: var(--ink);
+  font-weight: 560;
 }
 
 .run-turn-name {
@@ -418,12 +239,17 @@
   white-space: nowrap;
 }
 
+.run-panel *:focus-visible {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: 2px;
+}
+
 .run-empty {
+  max-inline-size: 34ch;
   margin: 0;
-  max-inline-size: 44ch;
+  color: var(--mute);
+  font: 400 var(--t-ui)/21px var(--font);
   text-wrap: pretty;
-  font: 400 var(--t-ui)/20px var(--font);
-  color: var(--ink-2);
 }
 
 /* Under a job's plan the tab is not empty, so the words would only repeat it. */

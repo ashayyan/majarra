@@ -11,7 +11,7 @@ import type { JobItemView, JobView, MajarraBridge, ThreadSummary } from '../src/
 import { ChatView } from '../src/chat/ChatView';
 import { fillTemplate, formatUsd } from '../src/galaxy/model';
 import { answerJob, cancelJob, getJob, getSiteWarnings, readJobView, startJob } from '../src/jobs/api';
-import { jobRate, jobUsageText, problemKey, readBudget } from '../src/jobs/JobPanel';
+import { JobPanel, jobRate, jobUsageText, problemKey, readBudget } from '../src/jobs/JobPanel';
 import { formatLatency } from '../src/chat/replyMeta';
 import { formatRate } from '../src/chat/speed';
 import { formatCount } from '../src/usage/format';
@@ -273,7 +273,7 @@ describe('job panel states', () => {
   it('a step waiting for mail says what it waits for and that the wait uses no bot time (P12-D1)', async () => {
     open(mock([view({ items: [item(0, { title: 'Ask the venue', evidence: { kind: 'mail', from: '@venue.test', subject: 'confirmed' }, waiting: true })] })]));
     await panel();
-    expect(steps()[0]).toHaveTextContent(fillTemplate(en.jobEvidenceMail, { value: '@venue.test · confirmed' }));
+    expect(steps()[0]).toHaveTextContent(fillTemplate(en.jobEvidenceMail, { value: '@venue.test, confirmed' }));
     expect(steps()[0]).toHaveTextContent(en.jobItemWaiting);
   });
 
@@ -296,7 +296,8 @@ describe('job panel states', () => {
     expect(ask).toHaveTextContent(en.jobPurchaseShown);
     expect(ask).toHaveTextContent('Cart: example.com, 1 year, $12.00');
     expect(ask).toHaveTextContent(en.jobBlockPayment);
-    expect(steps()[1]).toHaveTextContent(en.jobItemWaiting);
+    expect(steps()[1]).toHaveTextContent(en.jobItemNeedsYou);
+    expect(steps()[1]).not.toHaveTextContent(en.jobItemWaiting);
     // No card or password field anywhere: the payment is the person's, in their own browser.
     expect(within(ask).queryByRole('textbox')).toBeNull();
     expect(card.querySelector('input[type="password"]')).toBeNull();
@@ -501,6 +502,68 @@ describe('job panel states', () => {
   });
 });
 
+describe('job panel shape', () => {
+  it('leads with the goal, then the question, then the steps, and what it used last', async () => {
+    const usage = { inputTokens: 12_400, outputTokens: 3_000, workMs: 60_000, runs: 3 };
+    open(mock([view({ status: 'blocked', usage, block: { kind: 'decision', question: 'Blue or green?', position: 1 } })]));
+    const card = await panel();
+    const goal = within(card).getByRole('heading', { name: 'Build and deploy a one-page site' });
+    const ask = within(card).getByRole('form', { name: en.jobQuestionHeading });
+    const list = within(card).getByRole('list', { name: en.jobStepsLabel });
+    const spend = card.querySelector('.job-spend') as HTMLElement;
+    for (const [a, b] of [[goal, ask], [ask, list], [list, spend]] as const) {
+      expect(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
+  it('a step shows its number and the one thing worth knowing; the rest is one press away', async () => {
+    open(mock([view()]));
+    await panel();
+    const [first, second, third] = steps() as [HTMLElement, HTMLElement, HTMLElement];
+    // Done: its proof is in sight, what was asked of it is folded.
+    expect(within(first).getByText('site/index.html (2.1 KB)').closest('details')).toBeNull();
+    expect(within(first).getByText('site/index.html').closest('details')).not.toHaveAttribute('open');
+    expect(first).toHaveTextContent(/^1 Write the landing page/);
+    // Trying again: why the last try failed is in sight, the number of tries is folded.
+    expect(within(second).getByText('The page answered 404').closest('details')).toBeNull();
+    expect(second.querySelector('.job-item-attempts')?.closest('details')).not.toBeNull();
+    // Not started: nothing under the title until it is opened.
+    expect(third.querySelector('.job-item-body')).toHaveTextContent('');
+    expect(third.querySelector('summary')).toHaveTextContent('Run the tests');
+    // Each state has a mark of its own shape.
+    expect([first, second, third].map((li) => li.querySelector('.job-item-mark')?.getAttribute('data-state'))).toEqual(['done', 'working', 'open']);
+  });
+
+  it('folds a long goal behind a button that says whether it is open', async () => {
+    const goal = `Plan the launch. ${'Check every page twice. '.repeat(20)}`.trim();
+    open(mock([view({ goal })]));
+    const card = await panel();
+    const heading = card.querySelector('.job-goal');
+    expect(heading).toHaveTextContent(goal);
+    expect(heading).toHaveAttribute('data-folded');
+    const user = userEvent.setup();
+    const more = within(card).getByRole('button', { name: en.jobGoalMore });
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    await user.click(more);
+    expect(heading).not.toHaveAttribute('data-folded');
+    expect(within(card).getByRole('button', { name: en.jobGoalLess })).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('a bot on a plan shows no money, except against a limit the person set', () => {
+    const show = (job: JobView, plan: boolean) => {
+      const state = { job, busy: false, problem: null, start: vi.fn(), cancel: vi.fn(), answer: vi.fn() } as unknown as Parameters<typeof JobPanel>[0]['state'];
+      const { container, unmount } = render(<JobPanel state={state} formOpen={false} onFormClose={() => undefined} draft="" plan={plan} />);
+      const text = container.textContent ?? '';
+      unmount();
+      return text;
+    };
+    const free = view({ budgetUsd: null, spentUsd: 0.4, helpers: HELPERS });
+    expect(show(free, false)).toContain('$');
+    expect(show(free, true)).not.toContain('$');
+    expect(show(view({ helpers: [] }), true)).toContain(fillTemplate(en.jobSpent, { spent: formatUsd(1.25), budget: formatUsd(5) }));
+  });
+});
+
 describe('job actions', () => {
   it('Stop sends job.cancel and the panel says it stopped', async () => {
     const bridge = mock([view()]);
@@ -611,7 +674,7 @@ describe('a job blocked on a sign-in', () => {
     expect(card).toHaveTextContent(fillTemplate(en.jobSpent, { spent: formatUsd(1.25), budget: formatUsd(5) }));
     const [first, second] = steps();
     expect(first).toHaveTextContent(en.jobItemDone);
-    expect(second).toHaveTextContent(en.jobItemWaiting);
+    expect(second).toHaveTextContent(en.jobItemNeedsYou);
     expect(within(card).getByRole('button', { name: en.jobContinue })).toBeVisible();
     expect(within(card).getByRole('button', { name: en.jobStop })).toBeVisible();
   });
@@ -665,7 +728,7 @@ describe('job usage (P11-F4)', () => {
     expect(card.querySelector('.job-usage')).toBeNull();
     act(() => bridge.setJob(view({ usage: USED, updatedAt: LATER })));
     const used = fillTemplate(en.jobUsage, { input: formatCount(12_400), output: formatCount(3_000), time: formatLatency(60_000) });
-    await waitFor(() => expect(card).toHaveTextContent(`${used} · ${fillTemplate(en.chipSpeed, { n: formatRate(50) })}`));
+    await waitFor(() => expect(card).toHaveTextContent(`${used}, ${fillTemplate(en.chipSpeed, { n: formatRate(50) })}`));
   });
 
   it('shows what a job without a budget has spent, small amounts included, and nothing before it spends', async () => {
@@ -708,7 +771,7 @@ describe('job usage (P11-F4)', () => {
     const short = view({ usage: { inputTokens: 900, outputTokens: 40, workMs: 500, runs: 1 } });
     const text = jobUsageText(short, (k) => en[k]);
     expect(text).toBe(fillTemplate(en.jobUsage, { input: formatCount(900), output: formatCount(40), time: formatLatency(500) }));
-    expect(text).not.toContain(' · ');
+    expect(jobUsageText(view({ usage: USED }), (k) => en[k])).not.toContain('·');
   });
 });
 

@@ -39,7 +39,7 @@ describe('rooms in the rail', () => {
     const { rail, user, calls } = await renderShell({});
     const region = await roomsRegion(rail);
     await user.click(await within(region).findByRole('button', { name: 'New room' }));
-    const dialog = screen.getByRole('dialog', { name: 'Draw a new constellation' });
+    const dialog = screen.getByRole('dialog', { name: en.roomEditorNew });
     await user.keyboard('Small team');
     await user.click(await within(dialog).findByRole('checkbox', { name: 'General' }));
     await user.click(within(dialog).getByRole('button', { name: 'Create room' }));
@@ -70,6 +70,6 @@ describe('rooms in the rail', () => {
     await user.clear(input);
     await user.type(input, STARTER.name);
     const rooms = within(screen.getByRole('group', { name: 'Rooms' })).getAllByRole('option');
-    expect(rooms.map((o) => o.textContent)).toEqual([`Edit ${STARTER.name}`, `New chat in ${STARTER.name}`]);
+    expect(rooms.map((o) => o.textContent)).toEqual([`New chat in ${STARTER.name}`, `Edit ${STARTER.name}`]);
   });
 });

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { PHONE_SERVER_MAX, type MajarraBridge, type PhoneSettingsView } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
+import { SetupFold } from './SetupFold';
 import { Skeleton } from '../states/Skeleton';
 import { getPhone, isPhoneServer, setPhone, testPhone } from './phoneApi';
 
@@ -152,13 +153,12 @@ export function PhoneSection({ bridge }: { bridge: MajarraBridge }) {
         <p className="sand small">{t('phoneIntro')}</p>
       </div>
 
-      <details className="setup-steps" open={!settings.enabled}>
-        <summary>{t('setupSteps')}</summary>
+      <SetupFold done={settings.enabled}>
         <ol className="phone-steps">
           <li>{t('phoneStepInstall')}</li>
           <li>{t('phoneStepSubscribe')}</li>
         </ol>
-      </details>
+      </SetupFold>
 
       <div className="connections-field">
         <label className="field-label" htmlFor={ids.topic}>

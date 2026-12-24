@@ -105,6 +105,15 @@ export function formatWhen(at: number, now: number): string {
   return t('routineWhenDate', { date: (sameYear ? DATE : DATE_YEAR).format(new Date(at)), time });
 }
 
+/** The day a run falls on, as a heading: "Today", "Tomorrow", "Sunday", "Thursday 31 Dec". A time just past counts as today. */
+export function formatDay(at: number, now: number): string {
+  const days = Math.round((localDay(at) - localDay(now)) / DAY);
+  if (days <= 0) return translate('routineDayToday');
+  if (days === 1) return translate('routineDayTomorrow');
+  const day = new Date(at);
+  return days < 7 ? WEEKDAY.format(day) : `${WEEKDAY.format(day)} ${DATE.format(day)}`;
+}
+
 /** The cron that a parsed schedule shows in Advanced, or '' for an interval or a one-shot. */
 export const cronOf = (schedule: RoutineSchedule | null): string => (schedule?.kind === 'cron' ? schedule.expr : '');
 

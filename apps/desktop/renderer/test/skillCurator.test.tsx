@@ -96,12 +96,20 @@ describe('skills list: stale marks, undo and the archive (P8-B4)', () => {
   it('undo goes back one version, and is offered only after a change', async () => {
     const { user, invoke } = skills(null, { skills: SEED });
     const list = await screen.findByRole('list', { name: 'Skills' });
-    const undo = within(list).getAllByRole('button', { name: 'Undo last change' });
-    expect(undo).toHaveLength(1);
-    await user.click(within(list).getByRole('button', { name: 'Undo last change' }));
+    let offered = 0;
+    for (const more of within(list).getAllByRole('button', { name: /^More for / })) {
+      await user.click(more);
+      offered += within(list).queryAllByRole('menuitem', { name: 'Undo last change' }).length;
+      await user.keyboard('{Escape}');
+    }
+    expect(offered).toBe(1);
+    await user.click(within(list).getByRole('button', { name: 'More for invoice' }));
+    await user.click(within(list).getByRole('menuitem', { name: 'Undo last change' }));
     expect(called(invoke, 'skills.undo')[0]?.[1]).toEqual({ name: 'invoice', botId: null });
     expect(await screen.findByText('invoice is back to version 1.')).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Undo last change' })).toBeNull());
+    await user.click(screen.getByRole('button', { name: 'More for invoice' }));
+    expect(screen.queryByRole('menuitem', { name: 'Undo last change' })).toBeNull();
+    expect(screen.getByRole('menuitem', { name: 'Remove' })).toBeInTheDocument();
   });
 
   it('lists archived skills behind a disclosure and brings one back', async () => {

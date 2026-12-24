@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { GOOGLE_MCP_URLS, OWN_SECTION_URLS, type BridgeChannel, type ConnectionView, type MajarraBridge } from '../src/bridge';
+import { AppSearch } from '../src/connections/AppSearch';
 import { ConnectionsScreen } from '../src/connections/ConnectionsScreen';
 import { GALLERY_APPS, GALLERY_CATEGORIES, type GalleryApp } from '../src/connections/gallery/galleryApps';
 import { filterApps, fold, lettermark, tileState, tileUrl, tintable, statusByUrl } from '../src/connections/gallery/galleryModel';
@@ -52,17 +54,28 @@ function renderGallery(
   const onConnect = vi.fn();
   const onOpenOwn = vi.fn();
   const bridge = opts.bridge ?? fakeBridge().bridge;
-  const utils = render(
-    <ReducedMotionProvider reduced={opts.reduced ?? false}>
+  // The search box stands over the connected apps and the gallery alike, so the screen holds its words.
+  function Searched() {
+    const [query, setQuery] = useState('');
+    return (
+      <>
+        <AppSearch label={en.galSearchLabel} placeholder={en.galSearchPlaceholder} value={query} onChange={setQuery} />
         <GallerySection
           bridge={bridge}
+          query={query}
           connections={opts.connections ?? []}
           pending={opts.pending ?? null}
           error={opts.error ?? null}
           onConnect={onConnect}
           onOpenOwn={onOpenOwn}
         />
-      </ReducedMotionProvider>,
+      </>
+    );
+  }
+  const utils = render(
+    <ReducedMotionProvider reduced={opts.reduced ?? false}>
+      <Searched />
+    </ReducedMotionProvider>,
   );
   return { ...utils, onConnect, onOpenOwn };
 }
@@ -183,7 +196,7 @@ describe('the gallery on screen', () => {
     const chips = within(screen.getByRole('group', { name: en.galCategoriesLabel })).getAllByRole('button');
     expect(chips[0]).toHaveTextContent(en.galAll);
     expect(chips[0]).toHaveAttribute('aria-pressed', 'true');
-    // Dec 17 tidy-up: All, six kinds, then More; More shows every kind and says Fewer.
+    // All, the first kinds, then More, on one line; More shows every kind and says Fewer.
     expect(chips.length).toBe(GALLERY_CHIPS_SHOWN + 2);
     const more = chips.at(-1);
     expect(more).toHaveTextContent(en.galMoreKinds);
@@ -214,6 +227,7 @@ describe('the gallery on screen', () => {
 
   it('shows one kind of app when its chip is pressed', () => {
     renderGallery();
+    fireEvent.click(screen.getByRole('button', { name: en.galMoreKinds }));
     const chip = screen.getByRole('button', { name: en.galCatDesign });
     fireEvent.click(chip);
     expect(chip).toHaveAttribute('aria-pressed', 'true');
@@ -238,15 +252,33 @@ describe('the gallery on screen', () => {
     expect(within(tile('linear')).getByRole('button', { name: 'Sign in to Linear again' })).toHaveTextContent(en.connReconnect);
   });
 
-  it('is honest about apps with no server: no button, just Not available yet', () => {
+  it('is honest about apps with no server: no button, only their names in one line that says Not available yet', () => {
     renderGallery();
     const none = GALLERY_APPS.filter((a) => a.connect.kind === 'none');
     expect(none.length).toBeGreaterThan(10);
     for (const app of none) {
       const el = tile(app.id);
       expect(el).toHaveAttribute('data-state', 'unavailable');
+      expect(el).toHaveTextContent(app.name);
+      expect(el).toHaveAttribute('title', expect.stringContaining(en.galUnavailableWhy));
       expect(within(el).queryByRole('button')).toBeNull();
-      expect(within(el).getByText(en.galUnavailable)).toBeInTheDocument();
+      const line = must(el.closest('ul'), 'the line');
+      expect(line).toHaveAccessibleName(en.galUnavailable);
+      // One line for the kind, never a row each.
+      expect(line.querySelector('[data-kind="none"]')).not.toBeNull();
+    }
+  });
+
+  it('is rows, not cards: the row is the button, named for what it does and described by what the app is for', () => {
+    renderGallery();
+    const row = within(tile('figma')).getByRole('button', { name: 'Connect Figma' });
+    expect(row).toHaveAccessibleDescription(en.galAppFigma);
+    expect(row).toHaveTextContent(en.connConnect);
+    expect(within(tile('gmail')).getByRole('button', { name: 'Set up Gmail' })).toHaveTextContent(en.galSetUp);
+    const css = read('src/styles/gallery.css').replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const rule of ['.gallery-row', '.gallery-item']) {
+      const body = css.match(new RegExp(`(?:^|\\n)\\${rule} \\{([^}]*)\\}`))?.[1] ?? '';
+      expect(body, rule).not.toMatch(/background:\s*var|box-shadow|border:\s*1px/);
     }
   });
 
@@ -294,6 +326,20 @@ describe('the gallery on screen', () => {
   });
 });
 
+describe('the search box over both lists', () => {
+  it('leaves the matching connected apps and the matching gallery apps', async () => {
+    const mock = createMockBridge();
+    await mock.invoke('connection.connect', { serverUrl: 'https://mcp.notion.com/mcp', name: 'Notion' });
+    await mock.invoke('connection.connect', { serverUrl: 'https://mcp.linear.app/mcp', name: 'Linear' });
+    render(<ConnectionsScreen bridge={mock} onClose={vi.fn()} />);
+    const mine = await screen.findByRole('list', { name: en.connListLabel });
+    expect(mine.querySelectorAll('[data-connection]')).toHaveLength(2);
+    fireEvent.change(screen.getByRole('searchbox', { name: en.galSearchLabel }), { target: { value: 'notion' } });
+    expect([...mine.querySelectorAll('[data-connection] bdi')].map((n) => n.textContent)).toEqual(['Notion']);
+    expect(tiles().map((el) => el.dataset.app)).toEqual(['notion']);
+  });
+});
+
 describe('gallery motion (STYLE §5a)', () => {
   it('rises once on first open, then never again when filtering', () => {
     vi.useFakeTimers();
@@ -308,7 +354,7 @@ describe('gallery motion (STYLE §5a)', () => {
         vi.advanceTimersByTime(500);
       });
       expect(groups()).not.toHaveAttribute('data-intro');
-      fireEvent.click(screen.getByRole('button', { name: en.galCatCode }));
+      fireEvent.click(screen.getByRole('button', { name: en.galCatMail }));
       expect(groups()).not.toHaveAttribute('data-intro');
     } finally {
       vi.useRealTimers();
@@ -370,12 +416,14 @@ describe('gallery styles', () => {
 });
 
 describe('the gallery on the Connected apps screen', () => {
-  it('comes first on Your apps, and Set up opens the own sign-ins', async () => {
+  it('comes after the search and before the address on Your apps, and Set up opens the own sign-ins', async () => {
     render(
       <ConnectionsScreen bridge={createMockBridge()} onClose={vi.fn()} />,
     );
     const panel = must(document.querySelector<HTMLElement>('[data-group="apps"]'), 'apps panel');
-    expect(panel.firstElementChild).toHaveClass('gallery');
+    expect(within(panel.firstElementChild as HTMLElement).getByRole('searchbox', { name: en.galSearchLabel })).toBeInTheDocument();
+    expect(panel.lastElementChild).toHaveClass('connections-add-fold');
+    expect(panel.lastElementChild?.previousElementSibling).toHaveClass('gallery');
     fireEvent.click(within(panel).getByRole('button', { name: 'Set up GitHub' }));
     await waitFor(() => expect(screen.getByRole('tab', { name: en.connGroupOwn })).toHaveAttribute('aria-selected', 'true'));
     expect(document.querySelector('[data-group="own"]')).not.toHaveAttribute('hidden');

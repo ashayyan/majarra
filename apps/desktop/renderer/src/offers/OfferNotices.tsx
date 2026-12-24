@@ -56,7 +56,7 @@ interface OfferNoticesProps {
 }
 
 /**
- * P12-G1: what is coming that Majarra offers to take, said by Suhail beside the other notices.
+ * P12-G1: what is coming that Majarra offers to take, one row beside the other notices.
  * Take it puts a draft in a new chat for the person to read, change and send; Not now sets it
  * aside for good, and Later (Dec 17 tidy-up) for two hours, after which it is offered again while it
  * is still open. None runs anything; Take it and Not now close it, so it is not offered again.
@@ -100,11 +100,13 @@ export function OfferNotices({ bridge, onTake }: OfferNoticesProps) {
         return (
           <div key={offer.key} className="offer-notice" data-source={offer.source}>
             <SuhailNote
+              tone="notice"
+              icon={offer.source === 'mail' ? 'mail' : 'calendar'}
               action={
-                <span className="offer-notice-actions">
+                <span className="notice-actions">
                   <button
                     type="button"
-                    className="btn btn-primary btn-small"
+                    className="btn btn-small"
                     aria-label={fillTemplate(t('offerTakeLabel'), { name: offer.title })}
                     onClick={() => close(offer, true)}
                   >
@@ -112,7 +114,7 @@ export function OfferNotices({ bridge, onTake }: OfferNoticesProps) {
                   </button>
                   <button
                     type="button"
-                    className="btn btn-small"
+                    className="btn btn-quiet btn-small"
                     aria-label={fillTemplate(t('offerNotNowLabel'), { name: offer.title })}
                     onClick={() => close(offer, false)}
                   >
@@ -120,7 +122,7 @@ export function OfferNotices({ bridge, onTake }: OfferNoticesProps) {
                   </button>
                   <button
                     type="button"
-                    className="btn btn-small"
+                    className="btn btn-quiet btn-small"
                     aria-label={fillTemplate(t('offerLaterLabel'), { name: offer.title })}
                     onClick={() => later(offer)}
                   >

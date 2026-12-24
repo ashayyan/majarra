@@ -75,29 +75,34 @@ describe('UX-11 rows of a list', () => {
     return { onPin, onEdit };
   }
 
-  it('a fact row has one text action (Edit) and Always read as a named pin icon (F14)', () => {
+  it('a fact row has one visible action (Edit) and a named menu with Always read and Forget (F14)', async () => {
+    const user = userEvent.setup();
     renderFact(false);
     const row = screen.getByRole('listitem');
     const buttons = within(row).getAllByRole('button');
-    expect(buttons.map((b) => b.textContent?.trim())).toEqual(['', 'Edit']);
-    const pin = within(row).getByRole('button', { name: 'Always read' });
-    expect(pin).toHaveAttribute('title', 'Always read');
-    expect(pin).toHaveAttribute('aria-pressed', 'false');
-    expect(pin).toHaveAttribute('data-row-hover');
-    expect(pin.closest('.list-row')).not.toBeNull();
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual(['Edit', '']);
+    const more = within(row).getByRole('button', { name: /^More for / });
+    expect(more).toHaveAttribute('aria-haspopup', 'menu');
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    expect(within(row).queryByText('Always read')).toBeNull();
+    await user.click(more);
+    expect(within(row).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Always read', 'Forget']);
   });
 
-  it('keyboard reaches the pin and presses it', async () => {
+  it('keyboard reaches Edit, then the menu, and presses Always read there', async () => {
     const user = userEvent.setup();
     const { onPin, onEdit } = renderFact(true);
-    await user.tab();
-    expect(screen.getByRole('button', { name: 'Always read' })).toHaveFocus();
-    expect(screen.getByRole('button', { name: 'Always read' })).toHaveAttribute('aria-pressed', 'true');
-    await user.keyboard('{Enter}');
-    expect(onPin).toHaveBeenCalledOnce();
+    // A pinned fact says so in words, not only in the menu.
+    expect(screen.getByText('Always read')).toBeInTheDocument();
     await user.tab();
     expect(screen.getByRole('button', { name: 'Edit' })).toHaveFocus();
     await user.keyboard('{Enter}');
     expect(onEdit).toHaveBeenCalledOnce();
+    await user.tab();
+    expect(screen.getByRole('button', { name: /^More for / })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('menuitem', { name: 'Stop always reading' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(onPin).toHaveBeenCalledOnce();
   });
 });

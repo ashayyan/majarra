@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
-import type { MajarraBridge } from '../bridge';
+import type { BridgeChannel, MajarraBridge } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
 import { GroupTabs } from '../states/GroupTabs';
@@ -18,30 +18,36 @@ import { BackgroundSection } from './BackgroundSection';
 import { BotSessionsSection } from './BotSessionsSection';
 import { VoiceSection } from './VoiceSection';
 import { ModelApisSection } from './ModelApisSection';
-import { DevinSection } from './DevinSection';
 import { MachinesSection } from './MachinesSection';
 import { UpdatesSection } from './UpdatesSection';
 import { LearnedSection } from './LearnedSection';
 import { AccountsSection } from '../accounts/AccountsSection';
 
-export const SETTINGS_GROUPS = ['general', 'bots', 'accounts', 'reach', 'advanced'] as const;
+export const SETTINGS_GROUPS = ['general', 'notify', 'ask', 'bots', 'learn', 'accounts', 'reach', 'machines'] as const;
 export type SettingsGroup = (typeof SETTINGS_GROUPS)[number];
 
 const GROUP_NAME: Readonly<Record<SettingsGroup, MessageKey>> = {
   general: 'settingsGroupGeneral',
+  notify: 'settingsGroupNotify',
+  ask: 'settingsGroupAsk',
   bots: 'settingsGroupBots',
+  learn: 'settingsGroupLearn',
   accounts: 'settingsGroupAccounts',
   reach: 'settingsGroupReach',
-  advanced: 'settingsGroupAdvanced',
+  machines: 'settingsGroupMachines',
+};
+
+/** Groups made only of parts that hide themselves where main has no such setting: without one, no name in the list. */
+const NEEDS_ONE_OF: Readonly<Partial<Record<SettingsGroup, readonly BridgeChannel[]>>> = {
+  notify: ['settings.getNotifications', 'brief.get'],
+  ask: ['askBar.get', 'voice.status'],
+  learn: ['learn.list'],
 };
 
 /**
- * P12-F3: one place for how Majarra behaves, in five groups so personal and technical settings
- * do not mix: General (dates and motion, notifications, background, brief, ask bar, voice), Bots and
- * safety (what needs a yes, what they learned, bots talking to each other, sites they stay signed
- * in to), Accounts (the AI accounts in order, their limits and switching), Phone and chat apps
- * (phone, Slack, Telegram) and Advanced (model APIs, machines, your own server, updates). Each
- * section saves on its own; Esc goes back to the conversation.
+ * P12-F3: one place for how Majarra behaves. The groups stand in a list beside the one that is open,
+ * from what everybody sets to what few people do. Each part saves on its own; Esc goes back to the
+ * conversation.
  */
 export function SettingsScreen({
   bridge,
@@ -64,6 +70,8 @@ export function SettingsScreen({
   const motionStill = useMotionStill();
   const [calendar, setCalendar] = useCalendarSetting();
   const heading = useRef<HTMLHeadingElement>(null);
+  const screen = useRef<HTMLElement>(null);
+  const groups = SETTINGS_GROUPS.filter((g) => NEEDS_ONE_OF[g]?.some((c) => bridge.channels.includes(c)) ?? true);
 
   useEffect(() => {
     heading.current?.focus();
@@ -112,9 +120,18 @@ export function SettingsScreen({
             {t('settingsReduceMotionHint')}
           </p>
         </section>
-        <NotificationsSection bridge={bridge} />
         <BackgroundSection bridge={bridge} />
+        <UpdatesSection bridge={bridge} />
+      </>
+    ),
+    notify: (
+      <>
+        <NotificationsSection bridge={bridge} />
         <BriefSection bridge={bridge} {...(onShowBrief ? { onShown: onShowBrief } : {})} />
+      </>
+    ),
+    ask: (
+      <>
         <AskBarSection bridge={bridge} />
         <VoiceSection bridge={bridge} />
       </>
@@ -122,13 +139,18 @@ export function SettingsScreen({
     bots: (
       <>
         <YesRulesSection bridge={bridge} />
-        <LearnedSection bridge={bridge} {...(onOpenSkills ? { onOpenSkills } : {})} />
         <BotToBotSection bridge={bridge} />
         <BotSessionsSection bridge={bridge} />
       </>
     ),
-    // Accounts and handover (owner, 2026-12-17): the order, limits and switches.
-    accounts: <AccountsSection bridge={bridge} />,
+    learn: <LearnedSection bridge={bridge} {...(onOpenSkills ? { onOpenSkills } : {})} />,
+    // Plans sign in first (owner, 2026-12-17); keys paid by use stay folded at the end (owner, 2026-12-19).
+    accounts: (
+      <>
+        <AccountsSection bridge={bridge} />
+        <ModelApisSection bridge={bridge} />
+      </>
+    ),
     reach: (
       <>
         <PhoneSection bridge={bridge} />
@@ -136,19 +158,16 @@ export function SettingsScreen({
         <TelegramSection bridge={bridge} />
       </>
     ),
-    advanced: (
+    machines: (
       <>
-        <ModelApisSection bridge={bridge} />
-        <DevinSection bridge={bridge} />
         <MachinesSection bridge={bridge} />
         <OwnServerSection bridge={bridge} />
-        <UpdatesSection bridge={bridge} />
       </>
     ),
   };
 
   return (
-    <section className="connections settings-screen" aria-labelledby={titleId} onKeyDown={onKeyDown}>
+    <section ref={screen} className="connections settings-screen" aria-labelledby={titleId} onKeyDown={onKeyDown}>
       <header className="connections-head">
         <div className="connections-head-words">
           <h2 id={titleId} className="connections-title" ref={heading} tabIndex={-1}>
@@ -162,7 +181,15 @@ export function SettingsScreen({
         </button>
       </header>
 
-      <GroupTabs groups={SETTINGS_GROUPS} names={GROUP_NAME} label={t('settingsGroups')} panels={panels} />
+      <GroupTabs
+        side
+        groups={groups}
+        names={GROUP_NAME}
+        label={t('settingsGroups')}
+        panels={panels}
+        // Chosen from far down a long group, the next one starts at its top.
+        onSelect={() => screen.current?.scrollIntoView?.({ block: 'start' })}
+      />
     </section>
   );
 }

@@ -72,10 +72,13 @@ describe('the routines screen', () => {
     const { rail, user, calls } = await renderShell({ mock: { routines: [] } });
     const region = await routinesRegion(rail);
     await user.click(await within(region).findByRole('button', { name: en.routineNew }));
-    const dialog = screen.getByRole('dialog', { name: 'Set a new comet going' });
-    await user.keyboard('Evening summary');
+    const dialog = screen.getByRole('dialog', { name: en.routineEditorNew });
+    // Pasted, not typed a key at a time: the whole app draws again on each one.
+    await user.click(within(dialog).getByRole('textbox', { name: 'Name' }));
+    await user.paste('Evening summary');
     await user.click(within(dialog).getByRole('radio', { name: 'Researcher' }));
-    await user.type(within(dialog).getByRole('textbox', { name: 'The message' }), 'Summarise my day');
+    await user.click(within(dialog).getByRole('textbox', { name: 'The message' }));
+    await user.paste('Summarise my day');
     await user.type(within(dialog).getByRole('textbox', { name: en.routineScheduleLabel }), 'every day at 9am');
     await waitFor(() => expect(within(dialog).getByText(en.routineUnderstood)).toBeInTheDocument(), { timeout: 3000 });
     await user.click(within(dialog).getByRole('button', { name: 'Create routine' }));

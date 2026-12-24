@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import en from '../src/i18n/en.json' with { type: 'json' };
 
 // P5-F2: the first-run welcome against the real renderer build, with the preload stubbed at the
 // window.majarra boundary (as memory.spec.ts does). The stub keeps main's rules: the onboarding
@@ -97,17 +98,17 @@ const state = (page: Page) =>
   page.evaluate(() => (window as unknown as { onboardingStub: { state: () => unknown } }).onboardingStub.state());
 
 const WORDS = {
-    dialog: 'Welcome to Majarra',
+    dialog: en.onbLabel,
     progress: (n: number) => `Step ${n} of 4`,
-    titles: ['Suhail will guide you', 'Connect your engine', 'Your team', 'Your first message'],
-    start: 'Start',
-    next: 'Next',
-    finish: 'Start writing',
-    starter: 'Tidy my Downloads folder and send me a summary',
-    copy: 'Copy the command',
+    titles: [en.onbMeetTitle, en.onbEngineTitle, en.onbTeamTitle, en.onbMessageTitle],
+    start: en.onbStart,
+    next: en.onbNext,
+    finish: en.onbFinish,
+    starter: en.onbStarter,
+    copy: en.engineCopy,
     rename: 'Rename Researcher',
-    keep: 'Keep going',
-    skipIt: 'Skip it',
+    keep: en.onbSkipNo,
+    skipIt: en.onbSkipYes,
     composer: 'Your message',
   } as const;
 
@@ -129,7 +130,7 @@ test('a fresh profile walks the four steps by keyboard, then lands in the compos
     }
     if (i === 2) {
       await expect(dialog.getByRole('button', { name: WORDS.rename })).toBeVisible();
-      // The room's name is user data: isolated from the label so the colon stays with the label.
+      // The room's name is the person's own words: isolated from what is said about it.
       await expect(dialog.locator('.onb-room bdi')).toHaveText(ROOM);
       for (const name of TEAM.map((b) => b.name)) {
         await expect(dialog.locator('bdi.onb-bot-name', { hasText: name })).toHaveCount(1);
@@ -176,7 +177,7 @@ test('closed mid-way it resumes there; Escape asks, Skip it ends it', async ({ p
   expect(await state(page)).toEqual({ done: true, step: 'team' });
 });
 
-test('360 px with reduced motion: one column, no sideways scroll, Suhail holds still', async ({ page }) => {
+test('360 px with reduced motion: one column, no sideways scroll, the sky holds still', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await stubPreload(page);
   await page.setViewportSize({ width: 360, height: 800 });
@@ -184,12 +185,18 @@ test('360 px with reduced motion: one column, no sideways scroll, Suhail holds s
   const dialog = page.getByRole('dialog', { name: WORDS.dialog });
   await expect(dialog).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  const motion = await page.locator('.onb-riser').evaluate((el) => getComputedStyle(el).animationName);
-  expect(motion).toBe('none');
-  await dialog.getByRole('button', { name: 'Start' }).click();
-  await expect(dialog.getByText('Step 2 of 4')).toBeVisible();
-  const transition = await page.locator('.onb-star').evaluate((el) => getComputedStyle(el).transitionDuration);
-  expect(transition).toMatch(/^0s/);
+  await dialog.getByRole('button', { name: WORDS.start }).click();
+  await expect(dialog.getByText(WORDS.progress(2))).toBeVisible();
+  await dialog.getByRole('button', { name: WORDS.next }).click();
+  // Three bots in the sky, each at its place from the first frame.
+  await expect(page.locator('.onb-planet')).toHaveCount(TEAM.length);
+  for (const part of ['.onb-planet-in', '.onb-title']) {
+    expect(await page.locator(part).first().evaluate((el) => getComputedStyle(el).animationName)).toBe('none');
+  }
+  const places = () => page.locator('.onb-planet').evaluateAll((els) => els.map((el) => getComputedStyle(el).transform));
+  const first = await places();
+  await page.waitForTimeout(1200);
+  expect(await places()).toEqual(first);
 });
 
 test("360 px: the last step's words and buttons keep equal inline margins", async ({ page }) => {
@@ -200,7 +207,7 @@ test("360 px: the last step's words and buttons keep equal inline margins", asyn
   await expect(dialog.getByRole('button', { name: WORDS.finish })).toBeVisible();
   const margins = await page.evaluate(() => {
     const width = document.documentElement.clientWidth;
-    return ['.onb-title', '.onb-starter', '.onb-nav'].map((sel) => {
+    return ['.onb-title', '.onb-starter', '.onb-step > .onb-aside'].map((sel) => {
       const r = document.querySelector(sel)?.getBoundingClientRect();
       return r ? [Math.round(r.left), Math.round(width - r.right)] : [-1, -2];
     });

@@ -57,7 +57,7 @@ export function ShortcutsSheet({ onClose }: { onClose: () => void }) {
           <div className="shortcuts-body">
             {SHEET.map((group) => (
               <section key={group.title} className="shortcuts-group">
-                <h3 className="palette-group-title" aria-hidden="true">
+                <h3 className="shortcuts-group-title" aria-hidden="true">
                   {t(group.title)}
                 </h3>
                 <ul aria-label={t(group.title)} className="shortcuts-list">
@@ -72,7 +72,7 @@ export function ShortcutsSheet({ onClose }: { onClose: () => void }) {
             ))}
             {/* Composer audit: the slash commands, which /help opens this sheet for. */}
             <section className="shortcuts-group">
-              <h3 className="palette-group-title" aria-hidden="true">
+              <h3 className="shortcuts-group-title" aria-hidden="true">
                 {t('slashSheetTitle')}
               </h3>
               <ul aria-label={t('slashSheetTitle')} className="shortcuts-list">
@@ -86,9 +86,11 @@ export function ShortcutsSheet({ onClose }: { onClose: () => void }) {
                 ))}
               </ul>
             </section>
-            <p className="shortcuts-note">{t('shortcutsSafe')}</p>
-            <p className="shortcuts-note">{t('shortcutsLayout')}</p>
           </div>
+          <footer className="shortcuts-foot">
+            <p>{t('shortcutsSafe')}</p>
+            <p>{t('shortcutsLayout')}</p>
+          </footer>
         </div>
       </div>
     </div>,

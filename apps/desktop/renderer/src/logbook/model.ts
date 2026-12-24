@@ -1,6 +1,6 @@
 /**
  * The logbook's data (P4-F1): which kinds a filter asks main for, entries grouped by local day,
- * live entries merged in at the top, each entry in plain words, and the "on the road now" steps
+ * live entries merged in at the top, each entry in plain words, and the steps happening now
  * read from run.event. Pure functions; LogbookScreen and useLogbook hold the state.
  *
  * Summaries come from main already redacted (P4-B3). They are machine text ("created:
@@ -127,7 +127,7 @@ const TAG: Readonly<Record<AuditKind, MessageKey>> = {
   run_stop: 'logTagStop',
   secret_put: 'logTagKey',
   secret_delete: 'logTagKey',
-  bot_change: 'logTagPlanet',
+  bot_change: 'logTagBot',
   room_change: 'logTagRoom',
   routine_change: 'logTagRoutine',
   routine_run: 'logTagRoutine',
@@ -142,7 +142,7 @@ const ICON: Readonly<Record<AuditKind, LineIconName>> = {
   secret_put: 'key',
   secret_delete: 'key',
   bot_change: 'planet',
-  room_change: 'stars',
+  room_change: 'room',
   routine_change: 'time',
   routine_run: 'time',
   job_change: 'resume',
@@ -425,5 +425,5 @@ export function liveStepReducer(
   }
 }
 
-/** At most this many runs show on the road at once; the rest wait their turn off screen. */
+/** At most this many runs show as happening now; the rest wait their turn off screen. */
 export const LIVE_MAX = 4;

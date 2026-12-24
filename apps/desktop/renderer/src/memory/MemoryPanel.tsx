@@ -7,7 +7,6 @@ import { SHORTCUTS } from '../keymap/keymap';
 import { Keys } from '../palette/CommandPalette';
 import { Planet } from '../planets/Planet';
 import { Sun } from '../planets/Sun';
-import { LineIcon } from '../icons/LineIcon';
 import { useReducedMotion } from '../motion/reducedMotion';
 import { Skeleton } from '../states/Skeleton';
 import { SuhailNote } from '../states/SuhailNote';
@@ -114,7 +113,9 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine, onOpe
   useEffect(() => {
     const key = focusNext.current;
     if (!key) return;
-    const target = sheet.current?.querySelector<HTMLElement>(`[data-focus="${CSS.escape(key)}"]`);
+    // `menu:<id>` is a row's own menu button, any other key a data-focus.
+    const wanted = key.startsWith('menu:') ? `[data-row-menu="${CSS.escape(key.slice(5))}"]` : `[data-focus="${CSS.escape(key)}"]`;
+    const target = sheet.current?.querySelector<HTMLElement>(wanted);
     if (!target) return;
     focusNext.current = null;
     target.focus();
@@ -246,7 +247,7 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine, onOpe
     setBusy(true);
     const result = await pinMemory(bridge, entry.fact.id, !entry.fact.pinned);
     setBusy(false);
-    focusNext.current = `pin:${entry.fact.id}`;
+    focusNext.current = `menu:${entry.fact.id}`;
     if (result.ok && result.value.fact !== null) {
       const fact = result.value.fact;
       setEntries((prev) => prev.map((e) => (e.fact.id === fact.id ? { ...e, fact } : e)));
@@ -415,14 +416,13 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine, onOpe
             </SuhailNote>
           )}
 
-          <div role="tablist" aria-label={t('memoryViews')} className="memory-views" onKeyDown={onViewKey}>
+          <div role="tablist" aria-label={t('memoryViews')} className="tabs memory-views" onKeyDown={onViewKey}>
             {VIEWS.map((v) => (
               <button
                 key={v}
                 type="button"
                 role="tab"
                 id={`${panelId}-view-${v}`}
-                className="memory-view-tab"
                 aria-selected={view === v}
                 aria-controls={`${panelId}-view-${v}-panel`}
                 tabIndex={view === v ? 0 : -1}
@@ -490,15 +490,6 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine, onOpe
               )}
             </form>
 
-            <MemoryImport
-              bridge={bridge}
-              scope={toScope(scope)}
-              onAdded={(added) => {
-                setStatus(fillTemplate(t('memoryImportAdded'), { count: String(added) }));
-                setListReload((n) => n + 1);
-              }}
-            />
-
             {note && (
               <SuhailNote>
                 <p className="suhail-note-text">{t(note)}</p>
@@ -507,6 +498,20 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine, onOpe
             <p role="status" className="memory-status">
               {status}
             </p>
+
+            <MemoryImport
+              bridge={bridge}
+              about={
+                list.state === 'ready' && entries.length > 0
+                  ? fillTemplate(t('memoryPinnedUsage'), { used: COUNT_FORMAT.format(pinnedUsed), max: COUNT_FORMAT.format(list.max) })
+                  : ''
+              }
+              scope={toScope(scope)}
+              onAdded={(added) => {
+                setStatus(fillTemplate(t('memoryImportAdded'), { count: String(added) }));
+                setListReload((n) => n + 1);
+              }}
+            />
 
             {list.state === 'loading' && (
               <div className="memory-loading">
@@ -527,14 +532,8 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine, onOpe
             )}
             {list.state === 'ready' && entries.length === 0 && (
               <div className="memory-empty">
-                <LineIcon name="memory" size={24} className="empty-mark" />
-                <p>{empty}</p>
+                                <p>{empty}</p>
               </div>
-            )}
-            {list.state === 'ready' && entries.length > 0 && (
-              <p className="memory-pinned num-small">
-                {fillTemplate(t('memoryPinnedUsage'), { used: COUNT_FORMAT.format(pinnedUsed), max: COUNT_FORMAT.format(list.max) })}
-              </p>
             )}
             {list.state === 'ready' && entries.length > 0 && (
               <ol className="memory-facts" aria-label={t('memoryList')}>
@@ -563,8 +562,8 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine, onOpe
                         setMode(null);
                       }}
                       onKeep={() => {
-                        focusNext.current = `forget:${id}`;
-                        setMode({ id, kind: 'edit' });
+                        focusNext.current = `menu:${id}`;
+                        setMode(null);
                       }}
                       onSave={(text) => void save(entry, text)}
                       onForget={() => void forget(entry)}

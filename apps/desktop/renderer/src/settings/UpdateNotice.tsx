@@ -7,11 +7,11 @@ import { getUpdateStatus, onUpdatesChanged, restartToUpdate, updateLater } from 
 
 /**
  * P5-B3, automatic updates (2026-12-17): once main has downloaded and checked a newer version,
- * Suhail says so in the window's corner, calmly: "Update ready, restart to finish", with
+ * the first row of the notices says so, calmly: "Update ready, restart to finish", with
  * Restart now and Later. Later hides it, and main installs the update when Majarra quits.
  *
- * Living motion (STYLE §5, motion.css): it rises in, Suhail twinkles, and a gold edge breathes
- * while it waits for the person, like an approval does. Still under reduced motion.
+ * It rises in, and the dot on its icon breathes while it waits for the person (motion.css). Still
+ * under reduced motion.
  */
 export function UpdateNotice({ bridge }: { bridge: MajarraBridge }) {
   const t = useT();
@@ -57,8 +57,10 @@ export function UpdateNotice({ bridge }: { bridge: MajarraBridge }) {
 
   return (
     <section className="update-notice" aria-labelledby={titleId} aria-busy={busy}>
-      <span className="update-notice-edge" aria-hidden="true" />
-      <LineIcon name="download" className="update-notice-mark" />
+      <span className="update-notice-mark">
+        <LineIcon name="download" />
+        <span className="update-notice-edge" aria-hidden="true" />
+      </span>
       <div className="update-notice-body">
         <p id={titleId} className="update-notice-title" role="status">
           {t('updatesNoticeTitle')}
@@ -67,15 +69,15 @@ export function UpdateNotice({ bridge }: { bridge: MajarraBridge }) {
           <bdi>{fillTemplate(t('updatesNoticeBody'), { version: status.latest ?? '' })}</bdi>
         </p>
         {failed && (
-          <p className="sand small" role="alert">
+          <p className="connections-error" role="alert">
             {t('updatesRestartFailed')}
           </p>
         )}
-        <span className="routine-notice-actions">
+        <span className="notice-actions">
           <button type="button" className="btn btn-primary btn-small" disabled={busy} onClick={() => void restart()}>
             {t('updatesRestart')}
           </button>
-          <button type="button" className="btn btn-small" disabled={busy} onClick={() => void later()}>
+          <button type="button" className="btn btn-quiet btn-small" disabled={busy} onClick={() => void later()}>
             {t('updatesLater')}
           </button>
         </span>

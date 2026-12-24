@@ -143,11 +143,11 @@ export function VoiceSection({ bridge }: { bridge: MajarraBridge }) {
           />
           <span>{name}</span>
         </label>
-        <p className="field-hint">
-          {t(words.hint)} · {size}
+        <p className="field-hint voice-model-hint">
+          {t(words.hint)}. {size}
         </p>
         {!model.available ? (
-          <p className="field-hint">{t('voiceNotAvailable')}</p>
+          <p className="field-hint voice-model-none">{t('voiceNotAvailable')}</p>
         ) : model.installed ? (
           <div className="voice-model-actions">
             <span className="field-hint">{t('voiceInstalled')}</span>
@@ -223,7 +223,7 @@ export function VoiceSection({ bridge }: { bridge: MajarraBridge }) {
             />
             <span>{t('voiceLabel')}</span>
           </label>
-          <p className="field-hint">{t('voiceModelsLabel')}</p>
+          <h4 className="settings-part">{t('voiceModelsLabel')}</h4>
           <ul className="voice-models">{voice.models.map(modelRow)}</ul>
           {setting.on && <p className="field-hint">{t(voice.ready ? 'voiceReadyHint' : 'voiceNeedsModelHint')}</p>}
         </>

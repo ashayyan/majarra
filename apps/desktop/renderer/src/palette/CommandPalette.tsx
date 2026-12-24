@@ -4,6 +4,8 @@ import { useT, type MessageKey } from '../i18n';
 import { fillTemplate } from '../galaxy/model';
 import { LineIcon, type LineIconName } from '../icons/LineIcon';
 import { PALETTE_KEYS, type Shortcut } from '../keymap/keymap';
+import { Planet } from '../planets/Planet';
+import type { PlanetColor } from '../planets/looks';
 import { filterCommands } from './fuzzy';
 import { BotTitle } from '../bots/BotTitle';
 
@@ -18,10 +20,19 @@ export type PaletteIcon =
   | 'usage'
   | 'logbook'
   | 'connections'
-  | 'planet'
-  | 'constellation'
-  | 'welcome'
-  | 'comet';
+  | 'sky'
+  | 'bot'
+  | 'edit'
+  | 'room'
+  | 'routine'
+  | 'document'
+  | 'meeting'
+  | 'skill'
+  | 'trophy'
+  | 'keys'
+  | 'pipeline'
+  | 'branch'
+  | 'welcome';
 
 export interface PaletteCommand {
   id: string;
@@ -34,8 +45,8 @@ export interface PaletteCommand {
   shortcut?: Shortcut | null;
   /** The kill switch wears the stop colour. */
   tone?: 'ember';
-  /** P2-F2: a bot's row. The label is template + name; the name shows isolated, the icon in its planet colour. */
-  bot?: { name: string; template: string; avatar: string };
+  /** P2-F2: a bot's row. The label is template + name; the name shows isolated. `planet` puts the bot itself beside the row. */
+  bot?: { name: string; template: string; planet?: PlanetColor };
   run: () => void;
 }
 
@@ -50,10 +61,19 @@ const ICONS: Readonly<Record<PaletteIcon, LineIconName>> = {
   usage: 'usage',
   logbook: 'logbook',
   connections: 'apps',
-  planet: 'planet',
-  constellation: 'room',
+  sky: 'orbit',
+  bot: 'planet',
+  edit: 'edit',
+  room: 'room',
+  routine: 'routine',
+  document: 'document',
+  meeting: 'calendar',
+  skill: 'spark',
+  trophy: 'trophy',
+  keys: 'key',
+  pipeline: 'plan',
+  branch: 'branch',
   welcome: 'help',
-  comet: 'routine',
 };
 
 const GROUPS: readonly { group: PaletteGroup; title: MessageKey }[] = [
@@ -178,6 +198,7 @@ export function CommandPalette({ commands, onClose }: CommandPaletteProps) {
             {t('paletteTitle')}
           </h2>
           <div className="palette-search">
+            <LineIcon name="search" className="palette-search-mark" />
             <input
               ref={inputRef}
               className="palette-input"
@@ -248,8 +269,8 @@ function Option({ id, command, selected, onPoint, onPick }: OptionProps) {
       onMouseDown={(e) => e.preventDefault()}
       onClick={onPick}
     >
-      <span className="palette-icon" data-icon={command.icon} data-planet={command.bot?.avatar} aria-hidden="true">
-        <LineIcon name={ICONS[command.icon]} />
+      <span className="palette-icon" data-icon={command.icon} aria-hidden="true">
+        {command.bot?.planet ? <Planet color={command.bot.planet} size={20} reducedMotion /> : <LineIcon name={ICONS[command.icon]} />}
       </span>
       <span className="palette-label">
         {command.bot ? (
@@ -265,7 +286,7 @@ function Option({ id, command, selected, onPoint, onPick }: OptionProps) {
   );
 }
 
-/** Key caps, in Pixelify Sans. */
+/** Key caps, one for each key to press. */
 export function Keys({ keys }: { keys: readonly string[] }) {
   return (
     <span className="keys">

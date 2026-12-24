@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import type { MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
+import { LineIcon } from '../icons/LineIcon';
 import { SuhailNote } from '../states/SuhailNote';
 import { applyMemoryImport, pickMemoryImport, type MemoryImportPreview, type MemoryScope } from './api';
 
@@ -14,6 +15,8 @@ const ORIGIN: Readonly<Record<MemoryImportPreview['origin'], MessageKey>> = {
 interface MemoryImportProps {
   bridge: MajarraBridge;
   scope: MemoryScope;
+  /** What stands beside the button, over the list: how full the always-read memory is. */
+  about: string;
   /** Called with how many facts were kept, so the list can reload. */
   onAdded: (added: number) => void;
 }
@@ -23,7 +26,7 @@ interface MemoryImportProps {
  * fact it found, ticks which to keep and only then are they added. Lines that read like orders to
  * an assistant were left out by main, and the count says so.
  */
-export function MemoryImport({ bridge, scope, onAdded }: MemoryImportProps) {
+export function MemoryImport({ bridge, scope, about, onAdded }: MemoryImportProps) {
   const t = useT();
   const headingId = useId();
   const [preview, setPreview] = useState<MemoryImportPreview | null>(null);
@@ -79,9 +82,13 @@ export function MemoryImport({ bridge, scope, onAdded }: MemoryImportProps) {
   if (!preview) {
     return (
       <div className="memory-import">
-        <button type="button" className="btn btn-small" aria-disabled={busy || undefined} onClick={() => void pick()}>
-          {t('memoryImportButton')}
-        </button>
+        <div className="memory-import-row">
+          <p className="field-hint">{about}</p>
+          <button type="button" className="btn btn-small btn-quiet" aria-disabled={busy || undefined} onClick={() => void pick()}>
+            <LineIcon name="upload" />
+            {t('memoryImportButton')}
+          </button>
+        </div>
         {note && (
           <SuhailNote>
             <p className="suhail-note-text">{t(note)}</p>

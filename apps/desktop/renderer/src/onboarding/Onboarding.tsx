@@ -1,14 +1,16 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { listRooms, ONBOARDING_STEPS, type BotSummary, type MajarraBridge, type OnboardingStep, type RoomSummary } from '../bridge';
-import { EngineConnect } from '../engines/EngineConnect';
+import { detectEngine } from '../engines/api';
+import { EngineConnect, type ConnectStatus } from '../engines/EngineConnect';
 import { openInstallVia, useEngineStatus } from '../engines/EngineGate';
 import { ENGINES } from '../engines/detect';
 import { fillTemplate } from '../galaxy/model';
-import { useT } from '../i18n';
+import { useT, type MessageKey } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
 import { Planet } from '../planets/Planet';
-import { Sun } from '../planets/Sun';
 import { useReducedMotion } from '../motion/reducedMotion';
+import { keepTab } from '../states/keepTab';
+import { OnboardingSky } from './OnboardingSky';
 import { roleLine } from './roleLine';
 
 export interface OnboardingProps {
@@ -31,13 +33,44 @@ export interface OnboardingProps {
 }
 
 const TOTAL = ONBOARDING_STEPS.length;
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), textarea, select, [tabindex]:not([tabindex="-1"])';
+
+const isReady = (status: ConnectStatus) => status.kind === 'detected' && status.result.state === 'ready';
+
+/** First messages to pick from: each one a job the starter team can do right away. */
+const STARTERS = ['onbStarter', 'onbStarterCompare', 'onbStarterRead', 'onbStarterOwn'] as const satisfies readonly MessageKey[];
 
 /**
- * First-run welcome (P5-F2, primary flow steps 1 to 3 and the first message). A full-window
- * night sky: Suhail climbs one waypoint per step over the dunes, so the sky itself is the
- * progress; the words sit beside it. Every step can be skipped (Escape asks first), the language
- * switch is always there, focus lands on each step's heading and Tab stays inside.
+ * Claude Code's sign-in as the welcome shows it. It is asked at the start, so the answer is there when
+ * the person reaches the step, and asked again quietly each time they come back to the window from
+ * the terminal: the steps they are reading only go once they are signed in.
+ */
+function useSignIn(bridge: MajarraBridge, watching: boolean) {
+  const { status: asked, check } = useEngineStatus(bridge);
+  const [signedIn, setSignedIn] = useState<ConnectStatus | null>(null);
+  const status = signedIn ?? asked;
+  const waiting = watching && !isReady(status);
+  useEffect(() => {
+    if (!waiting) return undefined;
+    let live = true;
+    const look = () => {
+      void detectEngine(bridge).then((next) => {
+        if (live && isReady(next)) setSignedIn(next);
+      });
+    };
+    window.addEventListener('focus', look);
+    return () => {
+      live = false;
+      window.removeEventListener('focus', look);
+    };
+  }, [bridge, waiting]);
+  return { status, check };
+}
+
+/**
+ * First-run welcome, over the whole window: the words on the start side, the live sky beside them.
+ * The sky is the progress: the person alone, then the first bot once a plan is signed in, then the
+ * team. Every step can be skipped (Escape asks first), focus lands on each step's heading and Tab
+ * stays inside.
  */
 export function Onboarding(props: OnboardingProps) {
   const { step, onStep, onSkip, covered = false } = props;
@@ -49,12 +82,22 @@ export function Onboarding(props: OnboardingProps) {
   const skipButton = useRef<HTMLButtonElement>(null);
   const keepButton = useRef<HTMLButtonElement>(null);
   const [asking, setAsking] = useState(false);
+  const [starter, setStarter] = useState<(typeof STARTERS)[number]>('onbStarter');
+  const { status, check } = useSignIn(props.bridge, step === 'engine');
+  const ready = isReady(status);
   const index = ONBOARDING_STEPS.indexOf(step);
 
   // Each step starts with its heading focused, so a screen reader reads where you are.
   useLayoutEffect(() => {
     heading.current?.focus();
   }, [step]);
+
+  // The steps to sign in give way to "Connected": focus that was on one of them goes to the heading.
+  const wasReady = useRef(ready);
+  useLayoutEffect(() => {
+    if (ready && !wasReady.current && step === 'engine' && !root.current?.contains(document.activeElement)) heading.current?.focus();
+    wasReady.current = ready;
+  }, [ready, step]);
 
   // The question takes focus to Keep going; backing out of it gives focus back to Skip.
   const asked = useRef(false);
@@ -88,23 +131,13 @@ export function Onboarding(props: OnboardingProps) {
       else ask();
       return;
     }
-    if (e.key !== 'Tab' || !root.current) return;
-    const items = [...root.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => !el.closest('[hidden]'));
-    const first = items[0];
-    const last = items[items.length - 1];
-    if (!first || !last) return;
-    const active = document.activeElement;
-    if (e.shiftKey && (active === first || active === heading.current)) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && active === last) {
-      e.preventDefault();
-      first.focus();
-    }
+    keepTab(e, root.current);
   };
 
   const progress = fillTemplate(t('onbProgress'), { n: String(index + 1), total: String(TOTAL) });
-  const sky = { '--at': index } as CSSProperties;
+  const toInstall = status.kind === 'detected' && status.result.state === 'not_installed';
+  const team = props.bots ?? [];
+  const inSky = step === 'meet' ? [] : step === 'engine' ? (ready ? team.slice(0, 1) : []) : team;
 
   return (
     <div className="onb-layer" inert={covered}>
@@ -114,73 +147,66 @@ export function Onboarding(props: OnboardingProps) {
         role="dialog"
         aria-modal="true"
         aria-labelledby={ids.label}
+        tabIndex={-1}
         data-step={step}
         data-motion={still ? 'still' : 'step'}
         onKeyDown={onKeyDown}
       >
+        <OnboardingSky step={step} bots={inSky} still={still} />
+
         <header className="onb-bar">
           <h1 id={ids.label} className="onb-hello">
             {t('onbLabel')}
           </h1>
-          <button ref={skipButton} type="button" className="btn onb-skip" aria-expanded={asking} onClick={ask}>
+          <button ref={skipButton} type="button" className="btn btn-quiet" aria-expanded={asking} onClick={ask}>
             {t('onbSkip')}
           </button>
+          {asking && (
+            <div className="onb-ask" role="group" aria-labelledby={ids.ask}>
+              <p id={ids.ask}>{t('onbSkipAsk')}</p>
+              <div className="onb-actions">
+                <button ref={keepButton} type="button" className="btn btn-primary" onClick={keepGoing}>
+                  {t('onbSkipNo')}
+                </button>
+                <button type="button" className="btn" onClick={onSkip}>
+                  {t('onbSkipYes')}
+                </button>
+              </div>
+            </div>
+          )}
         </header>
 
-        {asking && (
-          <div className="onb-ask" role="group" aria-labelledby={ids.ask}>
-            <p id={ids.ask}>{t('onbSkipAsk')}</p>
-            <div className="onb-actions">
-              <button ref={keepButton} type="button" className="btn btn-primary" onClick={keepGoing}>
-                {t('onbSkipNo')}
+        <section key={step} className="onb-step" aria-labelledby={ids.heading}>
+          <p id={ids.progress} className="onb-progress" aria-live="polite">
+            {progress}
+          </p>
+          <h2 id={ids.heading} ref={heading} tabIndex={-1} className="onb-title" aria-describedby={ids.progress}>
+            {t(TITLES[step])}
+          </h2>
+          {step === 'meet' && <MeetStep />}
+          {step === 'engine' && <EngineStep bridge={props.bridge} status={status} ready={ready} onCheck={check} />}
+          {step === 'team' && (
+            <TeamStep bridge={props.bridge} bots={props.bots} onRename={props.onRename} onOpenMemory={props.onOpenMemory} />
+          )}
+          {step === 'message' && <MessageStep heading={ids.heading} starter={starter} onStarter={setStarter} />}
+          <div className="onb-actions onb-nav">
+            {step === 'message' ? (
+              <button type="button" className="btn btn-primary" onClick={() => props.onFinish(starter === 'onbStarterOwn' ? '' : t(starter))}>
+                {t('onbFinish')}
               </button>
-              <button type="button" className="btn" onClick={onSkip}>
-                {t('onbSkipYes')}
+            ) : (
+              // While Claude Code is still to install, that button is the filled one.
+              <button type="button" className={step === 'engine' && toInstall ? 'btn' : 'btn btn-primary'} onClick={() => go(index + 1)}>
+                {t(step === 'meet' ? 'onbStart' : 'onbNext')}
               </button>
-            </div>
+            )}
+            {index > 0 && (
+              <button type="button" className="btn btn-quiet" onClick={() => go(index - 1)}>
+                {t('onbBack')}
+              </button>
+            )}
           </div>
-        )}
-
-        <div className="onb-body">
-          <div className="onb-sky" style={sky} aria-hidden="true">
-            <ol className="onb-path">
-              {ONBOARDING_STEPS.map((s, i) => (
-                <li key={s} className="onb-mark" data-state={i < index ? 'past' : i === index ? 'here' : 'ahead'} />
-              ))}
-            </ol>
-            <div className={step === 'meet' ? 'onb-star onb-star--rise' : 'onb-star'}>
-              <span className="onb-riser">
-                <Sun size={28} glow />
-              </span>
-            </div>
-          </div>
-
-          <section className="onb-step" aria-labelledby={ids.heading}>
-            <p id={ids.progress} className="onb-progress" aria-live="polite">
-              {progress}
-            </p>
-            <h2 id={ids.heading} ref={heading} tabIndex={-1} className="onb-title" aria-describedby={ids.progress}>
-              {t(TITLES[step])}
-            </h2>
-            <StepBody {...props} />
-            <div className="onb-actions onb-nav">
-              {step === 'message' ? (
-                <button type="button" className="btn btn-primary" onClick={() => props.onFinish(t('onbStarter'))}>
-                  {t('onbFinish')}
-                </button>
-              ) : (
-                <button type="button" className="btn btn-primary" onClick={() => go(index + 1)}>
-                  {t(step === 'meet' ? 'onbStart' : 'onbNext')}
-                </button>
-              )}
-              {index > 0 && (
-                <button type="button" className="btn" onClick={() => go(index - 1)}>
-                  {t('onbBack')}
-                </button>
-              )}
-            </div>
-          </section>
-        </div>
+        </section>
       </div>
     </div>
   );
@@ -193,55 +219,42 @@ const TITLES = {
   message: 'onbMessageTitle',
 } as const;
 
-function StepBody(props: OnboardingProps): ReactNode {
-  switch (props.step) {
-    case 'meet':
-      return <MeetStep />;
-    case 'engine':
-      return <EngineStep bridge={props.bridge} />;
-    case 'team':
-      return <TeamStep bridge={props.bridge} bots={props.bots} onRename={props.onRename} onOpenMemory={props.onOpenMemory} />;
-    case 'message':
-      return <MessageStep />;
-  }
-}
-
 function MeetStep() {
   const t = useT();
   return (
     <>
       <p className="onb-lead">{t('onbMeetBody')}</p>
-      <p className="sand">{t('onbMeetPlan')}</p>
+      <p className="onb-aside">{t('onbMeetPlan')}</p>
     </>
   );
 }
 
-function EngineStep({ bridge }: { bridge: MajarraBridge }) {
+function EngineStep({ bridge, status, ready, onCheck }: { bridge: MajarraBridge; status: ConnectStatus; ready: boolean; onCheck: () => void }) {
   const t = useT();
   const engine = ENGINES.claude;
-  const { status, check } = useEngineStatus(bridge);
-  const ready = status.kind === 'detected' && status.result.state === 'ready';
   return (
     <>
       <p className="onb-lead">{t('onbEngineBody')}</p>
       <div className="onb-engine" aria-busy={status.kind === 'checking'}>
-        <EngineConnect engine={engine} status={status} onRecheck={check} onOpenInstall={openInstallVia(bridge, engine)} />
+        <EngineConnect
+          engine={engine}
+          status={status}
+          onRecheck={onCheck}
+          onOpenInstall={openInstallVia(bridge, engine)}
+          // navigator.clipboard is denied in Electron, so Copy goes through the preload.
+          onCopy={typeof bridge.copyText === 'function' ? bridge.copyText.bind(bridge) : undefined}
+        />
       </div>
-      {ready ? (
-        <p className="onb-ok">{fillTemplate(t('onbEngineReady'), { engine: engine.name })}</p>
-      ) : (
-        status.kind !== 'checking' && <p className="muted small">{t('onbEngineLater')}</p>
+      {status.kind !== 'checking' && (
+        <p role="status" className="onb-aside">
+          {ready ? fillTemplate(t('onbEngineReady'), { engine: engine.name }) : t('onbEngineLater')}
+        </p>
       )}
     </>
   );
 }
 
-function TeamStep({
-  bridge,
-  bots,
-  onRename,
-  onOpenMemory,
-}: Pick<OnboardingProps, 'bridge' | 'bots' | 'onRename' | 'onOpenMemory'>) {
+function TeamStep({ bridge, bots, onRename, onOpenMemory }: Pick<OnboardingProps, 'bridge' | 'bots' | 'onRename' | 'onOpenMemory'>) {
   const t = useT();
   const listId = useId();
   const privacyId = useId();
@@ -256,17 +269,15 @@ function TeamStep({
     };
   }, [bridge]);
 
-  const roomLabel = t('onbTeamRoom');
-
   return (
     <>
       <p className="onb-lead">{t('onbTeamBody')}</p>
       {bots === null ? (
-        <p role="status" className="muted">
+        <p role="status" className="onb-aside">
           {t('onbTeamLoading')}
         </p>
       ) : bots.length === 0 ? (
-        <p className="sand">{t('onbTeamEmpty')}</p>
+        <p className="onb-aside">{t('onbTeamEmpty')}</p>
       ) : (
         <>
           <p id={listId} className="sr-only">
@@ -274,24 +285,24 @@ function TeamStep({
           </p>
           <ul className="onb-team" aria-labelledby={listId}>
             {bots.map((bot) => {
-              // P12-B12: the bot's own description first, else the role prompt's opening line.
+              // The bot's own description first, else the role prompt's opening line.
               const line = bot.description.trim() || roleLine(bot.rolePrompt);
               return (
                 <li key={bot.id} className="onb-bot">
-                  <Planet color={bot.avatar} id={bot.id} size={44} />
-                  <div className="onb-bot-text">
+                  <Planet color={bot.avatar} id={`welcome:${bot.id}`} size={36} />
+                  <span className="onb-bot-text">
                     <bdi className="onb-bot-name" dir="auto">
                       {bot.name}
                     </bdi>
                     {line && (
-                      <span className="onb-bot-role sand small" dir="auto">
+                      <span className="onb-bot-role" dir="auto">
                         {line}
                       </span>
                     )}
-                  </div>
+                  </span>
                   <button
                     type="button"
-                    className="btn onb-rename"
+                    className="btn btn-quiet btn-small"
                     aria-label={fillTemplate(t('onbRenameBot'), { name: bot.name })}
                     onClick={() => onRename(bot)}
                   >
@@ -300,28 +311,28 @@ function TeamStep({
                 </li>
               );
             })}
+            {room && (
+              <li className="onb-bot onb-room">
+                <span className="onb-room-mark">
+                  <LineIcon name="room" />
+                </span>
+                <span className="onb-bot-text">
+                  <bdi className="onb-room-name" dir="auto">
+                    {room.name}
+                  </bdi>
+                  <span className="onb-bot-role">{t('onbTeamRoom')}</span>
+                </span>
+              </li>
+            )}
           </ul>
-          {room && (
-            <p className="onb-room sand small">
-              <LineIcon name="room" />
-              {/* The label and the name are separate runs: the name is user data in either script,
-                  isolated so its direction never pulls the label's colon to its side. */}
-              <span className="onb-room-label">{roomLabel}</span>
-              <bdi className="onb-room-name" dir="auto">
-                {room.name}
-              </bdi>
-            </p>
-          )}
         </>
       )}
       <aside className="onb-privacy" aria-labelledby={privacyId}>
-        <h3 id={privacyId} className="onb-privacy-title">
-          {t('onbPrivacyTitle')}
-        </h3>
-        <p className="sand small">{t('onbPrivacy')}</p>
-        <p className="sand small">{t('onbMemory')}</p>
+        <h3 id={privacyId}>{t('onbPrivacyTitle')}</h3>
+        <p>{t('onbPrivacy')}</p>
+        <p>{t('onbMemory')}</p>
         {onOpenMemory && (
-          <button type="button" className="btn onb-memory" onClick={onOpenMemory}>
+          <button type="button" className="btn btn-small" onClick={onOpenMemory}>
             {t('onbOpenMemory')}
           </button>
         )}
@@ -330,15 +341,21 @@ function TeamStep({
   );
 }
 
-function MessageStep() {
+function MessageStep({ heading, starter, onStarter }: { heading: string; starter: MessageKey; onStarter: (starter: (typeof STARTERS)[number]) => void }) {
   const t = useT();
+  const name = useId();
   return (
     <>
       <p className="onb-lead">{t('onbMessageBody')}</p>
-      <blockquote className="onb-starter" dir="auto">
-        {t('onbStarter')}
-      </blockquote>
-      <p className="muted small">{t('onbMessageHint')}</p>
+      <div className="onb-starters" role="radiogroup" aria-labelledby={heading}>
+        {STARTERS.map((key) => (
+          <label key={key} className="onb-starter">
+            <input type="radio" name={name} checked={starter === key} onChange={() => onStarter(key)} />
+            <span>{t(key)}</span>
+          </label>
+        ))}
+      </div>
+      <p className="onb-aside">{t('onbMessageHint')}</p>
     </>
   );
 }

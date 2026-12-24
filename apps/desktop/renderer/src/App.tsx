@@ -336,9 +336,7 @@ export function App({
               onStopAll={onStopAll}
             />
             <StatusStrip bridge={bridge} onDraft={() => setMemoryOpen(true)} />
-            <div className="content-float">
-              {bridge && <TrophyUnlock trophies={trophies} paused={view === 'trophies'} onOpen={() => nav.show('trophies')} />}
-            </div>
+            {bridge && <TrophyUnlock trophies={trophies} paused={view === 'trophies'} onOpen={() => nav.show('trophies')} />}
             <div className="content-body">
               {bridge && view !== 'chat' && (
                 <Screens

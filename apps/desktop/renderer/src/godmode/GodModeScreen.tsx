@@ -1,14 +1,16 @@
 /**
- * God mode's warning (2026-12-17): a full-screen page, calm and serious, that says exactly what
- * the bot may do without asking, the risks in plain words and what stays even then. The person
- * picks this chat or its bot, a time window and a spending cap, and types the phrase; the button
- * stays off until the phrase is typed. Esc or Keep it off leaves with nothing changed.
+ * God mode's warning: the whole window, calm and serious. On one side, what the bot may do without
+ * asking, the risks in plain words and what stays even then. On the other, the decision: this chat
+ * or its bot, a time and a spending cap, one sentence that says exactly what those choices turn on,
+ * and the phrase to type. The button stays off until the phrase is typed. Esc or Keep it off leaves
+ * with nothing changed.
  */
-import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import type { BridgeRequests, GodModeCurrency, GodModeWindow, MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
-import { useT, type MessageKey } from '../i18n';
+import { APP_LANG, useT, type MessageKey } from '../i18n';
+import { keepTab } from '../states/keepTab';
 import { GOD_MODE_CAP_MAX, GOD_MODE_CURRENCIES, GOD_MODE_WINDOWS, enableGodMode, getGodMode, godPhraseMatches } from './api';
 
 const MAY: readonly MessageKey[] = ['godMay1', 'godMay2', 'godMay3', 'godMay4', 'godMay5', 'godMay6'];
@@ -29,6 +31,7 @@ export interface GodModeScreenProps {
 export function GodModeScreen({ bridge, threadId, botId, onClose, onEnabled }: GodModeScreenProps) {
   const t = useT();
   const id = useId();
+  const root = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [scope, setScope] = useState<'chat' | 'bot'>('chat');
   const [minutes, setMinutes] = useState<GodModeWindow>(60);
@@ -51,19 +54,30 @@ export function GodModeScreen({ bridge, threadId, botId, onClose, onEnabled }: G
     };
   }, [bridge]);
 
+  // The end is said as a time of day, so it is worked out again as the minutes pass.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(tick);
+  }, []);
+
   const capNumber = Number(cap);
   const capOk = cap.trim() !== '' && Number.isFinite(capNumber) && capNumber >= 0 && capNumber <= GOD_MODE_CAP_MAX;
   const ready = godPhraseMatches(phrase) && capOk && !busy;
+  const money = (amount: number) => new Intl.NumberFormat(APP_LANG, { style: 'currency', currency, trailingZeroDisplay: 'stripIfInteger' }).format(amount);
 
   const onKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
       onClose();
+      return;
     }
+    keepTab(e, root.current);
   };
 
-  const turnOn = () => {
+  const turnOn = (e: FormEvent) => {
+    e.preventDefault();
     if (!ready) return;
     setBusy(true);
     setFailed(false);
@@ -86,120 +100,132 @@ export function GodModeScreen({ bridge, threadId, botId, onClose, onEnabled }: G
     });
   };
 
-  return createPortal(
-    <div className="god-screen" role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} onKeyDown={onKey}>
-      <div className="god-screen-body">
-        <h1 id={`${id}-title`} ref={headingRef} tabIndex={-1} className="god-title">
-          {t('godTitle')}
-        </h1>
-        <p className="god-lead">{t('godLead')}</p>
+  const what: MessageKey = scope === 'bot' && botId !== null ? (untilJobEnd ? 'godSumBotJob' : 'godSumBot') : untilJobEnd ? 'godSumChatJob' : 'godSumChat';
+  const until = new Date(now + minutes * 60_000).toLocaleTimeString(APP_LANG, { hour: 'numeric', minute: '2-digit' });
 
-        <div className="god-columns">
-          <section className="god-section" aria-labelledby={`${id}-may`}>
-            <h2 id={`${id}-may`}>{t('godMayTitle')}</h2>
-            <ul>
-              {MAY.map((k) => (
-                <li key={k}>{t(k)}</li>
-              ))}
-            </ul>
-          </section>
-          <section className="god-section god-risks" aria-labelledby={`${id}-risks`}>
-            <h2 id={`${id}-risks`}>{t('godRiskTitle')}</h2>
-            <ul>
-              {RISKS.map((k) => (
-                <li key={k}>{t(k)}</li>
-              ))}
-            </ul>
-          </section>
-          <section className="god-section" aria-labelledby={`${id}-floors`}>
-            <h2 id={`${id}-floors`}>{t('godFloorTitle')}</h2>
-            <ul>
-              {FLOORS.map((k) => (
-                <li key={k}>{t(k)}</li>
-              ))}
-            </ul>
-          </section>
+  // On the document, not in the chat: the warning covers the whole window whatever it opens from.
+  return createPortal(
+    <div
+      ref={root}
+      className="god-screen"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={`${id}-title`}
+      tabIndex={-1}
+      onKeyDown={onKey}
+    >
+      <div className="god-screen-body">
+        <div className="god-read">
+          <h1 id={`${id}-title`} ref={headingRef} tabIndex={-1} className="god-title">
+            {t('godTitle')}
+          </h1>
+          <p className="god-lead">{t('godLead')}</p>
+          <Facts id={`${id}-may`} heading="godMayTitle" items={MAY} />
+          <Facts id={`${id}-risks`} heading="godRiskTitle" items={RISKS} />
+          <Facts id={`${id}-floors`} heading="godFloorTitle" items={FLOORS} />
         </div>
 
-        <div className="god-form">
-          {botId !== null && (
+        <form className="god-form" aria-labelledby={`${id}-title`} onSubmit={turnOn}>
+          {botId !== null ? (
             <fieldset className="god-field">
               <legend>{t('godScope')}</legend>
-              <label>
-                <input type="radio" name={`${id}-scope`} checked={scope === 'chat'} onChange={() => setScope('chat')} />
-                {t('godScopeChat')}
-              </label>
-              <label>
-                <input type="radio" name={`${id}-scope`} checked={scope === 'bot'} onChange={() => setScope('bot')} />
-                {t('godScopeBot')}
-              </label>
+              <Choice name={`${id}-scope`} label={t('godScopeChat')} on={scope === 'chat'} onPick={() => setScope('chat')} />
+              <Choice name={`${id}-scope`} label={t('godScopeBot')} on={scope === 'bot'} onPick={() => setScope('bot')} />
             </fieldset>
+          ) : (
+            <p className="field-hint">{t('godPcNote')}</p>
           )}
-          {botId === null && <p className="god-note">{t('godPcNote')}</p>}
           <fieldset className="god-field">
             <legend>{t('godWindow')}</legend>
             {GOD_MODE_WINDOWS.map((m) => (
-              <label key={m}>
-                <input type="radio" name={`${id}-window`} checked={minutes === m} onChange={() => setMinutes(m)} />
-                {t(WINDOW_LABEL[m])}
-              </label>
+              <Choice key={m} name={`${id}-window`} label={t(WINDOW_LABEL[m])} on={minutes === m} onPick={() => setMinutes(m)} />
             ))}
-            <label className="god-check">
+            <label className="god-choice god-until">
               <input type="checkbox" checked={untilJobEnd} onChange={(e) => setUntilJobEnd(e.target.checked)} />
               {t('godUntilJob')}
             </label>
           </fieldset>
-          <div className="god-field god-money">
-            <label>
-              <span>{t('godCap')}</span>
-              <input
-                type="number"
-                inputMode="decimal"
-                min={0}
-                max={GOD_MODE_CAP_MAX}
-                step="0.01"
-                value={cap}
-                aria-describedby={`${id}-cap-hint`}
-                aria-invalid={!capOk}
-                onChange={(e) => setCap(e.target.value)}
-              />
-            </label>
-            <label>
-              <span>{t('godCurrency')}</span>
-              <select value={currency} onChange={(e) => setCurrency(e.target.value as GodModeCurrency)}>
-                {GOD_MODE_CURRENCIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <p id={`${id}-cap-hint`} className="god-hint">
-              {t('godCapHint')}
+          <div className="god-field">
+            <div className="god-money">
+              <label className="field-group">
+                <span className="field-label">{t('godCap')}</span>
+                <input
+                  className="field"
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  max={GOD_MODE_CAP_MAX}
+                  step="0.01"
+                  value={cap}
+                  aria-describedby={`${id}-cap-hint`}
+                  aria-invalid={!capOk}
+                  onChange={(e) => setCap(e.target.value)}
+                />
+              </label>
+              <label className="field-group">
+                <span className="field-label">{t('godCurrency')}</span>
+                <select className="field" value={currency} onChange={(e) => setCurrency(e.target.value as GodModeCurrency)}>
+                  {GOD_MODE_CURRENCIES.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <p id={`${id}-cap-hint`} className={capOk ? 'field-hint' : 'field-error'}>
+              {capOk ? t('godCapHint') : fillTemplate(t('godCapBad'), { max: money(GOD_MODE_CAP_MAX) })}
             </p>
-            {!paymentReady && <p className="god-hint">{t('godNoPayment')}</p>}
+            {!paymentReady && <p className="field-hint">{t('godNoPayment')}</p>}
           </div>
-          <label className="god-field god-phrase">
-            <span>{fillTemplate(t('godPhraseLabel'), { phrase: t('godPhrase') })}</span>
-            <input type="text" autoComplete="off" spellCheck={false} value={phrase} onChange={(e) => setPhrase(e.target.value)} />
+
+          <p id={`${id}-sum`} className="god-sum">
+            {fillTemplate(t(what), { time: until })} {capOk && (capNumber > 0 ? fillTemplate(t('godSumMoney'), { amount: money(capNumber) }) : t('godSumNoMoney'))}
+          </p>
+
+          <label className="field-group">
+            <span className="field-label">{fillTemplate(t('godPhraseLabel'), { phrase: t('godPhrase') })}</span>
+            <input className="field" type="text" autoComplete="off" spellCheck={false} value={phrase} onChange={(e) => setPhrase(e.target.value)} />
           </label>
           {failed && (
-            <p className="god-failed" role="alert">
+            <p className="field-error" role="alert">
               {t('godFailed')}
             </p>
           )}
-        </div>
-
-        <div className="god-actions">
-          <button type="button" className="btn btn-bad-fill" disabled={!ready} onClick={turnOn}>
-            {t('godOn')}
-          </button>
-          <button type="button" className="btn" onClick={onClose}>
-            {t('godKeepOff')}
-          </button>
-        </div>
+          <div className="god-actions">
+            <button type="submit" className="btn btn-bad-fill" disabled={!ready} aria-describedby={`${id}-sum`}>
+              {t(busy ? 'godTurningOn' : 'godOn')}
+            </button>
+            <button type="button" className="btn" onClick={onClose}>
+              {t('godKeepOff')}
+            </button>
+          </div>
+        </form>
       </div>
     </div>,
     document.body,
+  );
+}
+
+function Facts({ id, heading, items }: { id: string; heading: MessageKey; items: readonly MessageKey[] }) {
+  const t = useT();
+  return (
+    <section className="god-facts" aria-labelledby={id}>
+      <h2 id={id}>{t(heading)}</h2>
+      <ul>
+        {items.map((k) => (
+          <li key={k}>{t(k)}</li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Choice({ name, label, on, onPick }: { name: string; label: string; on: boolean; onPick: () => void }) {
+  return (
+    <label className="god-choice">
+      <input type="radio" name={name} checked={on} onChange={onPick} />
+      {label}
+    </label>
   );
 }

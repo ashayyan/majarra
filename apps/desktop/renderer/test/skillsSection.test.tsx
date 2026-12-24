@@ -55,11 +55,13 @@ describe('P12-S3 skills: written instructions become a skill only when saved', (
     await user.click(screen.getByRole('button', { name: 'Draft the skill' }));
     await user.click(await screen.findByRole('button', { name: 'Save skill' }));
     await screen.findByRole('list', { name: 'Skills' });
-    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    await user.click(screen.getByRole('button', { name: /^More for / }));
+    await user.click(screen.getByRole('menuitem', { name: 'Remove' }));
     expect(screen.getByText(/Remove the skill greet\?/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Keep it' }));
     expect(screen.getByRole('list', { name: 'Skills' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    await user.click(screen.getByRole('button', { name: /^More for / }));
+    await user.click(screen.getByRole('menuitem', { name: 'Remove' }));
     await user.click(screen.getAllByRole('button', { name: 'Remove' })[0] as HTMLElement);
     expect(await screen.findByText('Removed the skill greet.')).toBeInTheDocument();
   });

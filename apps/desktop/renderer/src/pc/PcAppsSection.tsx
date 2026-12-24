@@ -88,10 +88,10 @@ export function PcAppsSection({ bridge, botId }: PcAppsSectionProps) {
       <p id={ids.hint} className="field-hint">
         {t('pcHint')}
       </p>
-      {pc?.ready === false && <p className="field-hint pc-not-ready">{t('pcNotReady')}</p>}
+      {pc?.ready === false && <p className="field-hint">{t('pcNotReady')}</p>}
       {apps !== null &&
         (apps.length === 0 ? (
-          <p className="pc-none muted small">{t('pcNone')}</p>
+          <p className="field-hint">{t('pcNone')}</p>
         ) : (
           <ul className="pc-app-list" aria-labelledby={ids.label}>
             {apps.map((app) => (
@@ -99,7 +99,7 @@ export function PcAppsSection({ bridge, botId }: PcAppsSectionProps) {
                 <span className="pc-app-name">{app}</span>
                 <button
                   type="button"
-                  className="btn btn-small"
+                  className="btn btn-quiet btn-small"
                   aria-label={`${t('pcRemove')} ${app}`}
                   aria-disabled={busy || undefined}
                   onClick={() => void (busy ? undefined : save(apps.filter((a) => a !== app)))}
@@ -111,7 +111,7 @@ export function PcAppsSection({ bridge, botId }: PcAppsSectionProps) {
           </ul>
         ))}
       <div className="pc-add">
-        <label htmlFor={ids.input} className="muted small">
+        <label htmlFor={ids.input} className="field-hint">
           {t('pcAddLabel')}
         </label>
         <div className="pc-add-row">
@@ -127,7 +127,7 @@ export function PcAppsSection({ bridge, botId }: PcAppsSectionProps) {
             onChange={(e) => setText(e.target.value)}
             onKeyDown={onKey}
           />
-          <button type="button" className="btn btn-small" aria-disabled={busy || undefined} onClick={() => void add()}>
+          <button type="button" className="btn" aria-disabled={busy || undefined} onClick={() => void add()}>
             {t('pcAdd')}
           </button>
         </div>

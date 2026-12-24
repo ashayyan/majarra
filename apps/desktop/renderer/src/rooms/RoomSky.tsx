@@ -15,15 +15,14 @@ export interface Speaker {
 interface RoomSkyProps {
   members: readonly Speaker[];
   leadId: string | null;
-  /** hero: the editor's picture, with names. head: the chat header's strip, planets only. */
-  size: 'hero' | 'head';
+  /** The chat header's strip: planets only, the names are in words beside it. */
+  size: 'head';
   className?: string;
 }
 
 /**
- * A room as a constellation (P2-F2, UX.md §2): its member planets joined by dotted lines,
- * every other one lifted half a planet so they read as stars rather than a row, the lead under a
- * gold crown. Decorative: the caller says the members and the lead in words.
+ * A room in the chat header: its members in order, joined by dotted lines, the lead under a crown.
+ * Decorative: the caller says the members and the lead in words.
  */
 export function RoomSky({ members, leadId, size, className }: RoomSkyProps) {
   return (
@@ -33,12 +32,7 @@ export function RoomSky({ members, leadId, size, className }: RoomSkyProps) {
           {i > 0 && <SkyLink rise={i % 2 === 1 ? 'up' : 'down'} />}
           <span className="room-sky-star" data-lead={m.id === leadId || undefined} data-lift={i % 2 === 1 || undefined}>
             <span className="room-sky-crown">{m.id === leadId && <LineIcon name="crown" />}</span>
-            <Planet color={m.avatar} size={size === 'hero' ? 72 : 34} reducedMotion />
-            {size === 'hero' && (
-              <span className="room-sky-name" dir="auto">
-                {m.name}
-              </span>
-            )}
+            <Planet color={m.avatar} size={34} id={m.id} reducedMotion />
           </span>
         </Fragment>
       ))}
@@ -47,7 +41,7 @@ export function RoomSky({ members, leadId, size, className }: RoomSkyProps) {
 }
 
 /** A dotted line between two stars: four dots stepping up or down to the next star. */
-export function SkyLink({ rise }: { rise: 'up' | 'down' | 'flat' }) {
+function SkyLink({ rise }: { rise: 'up' | 'down' }) {
   return (
     <span className="room-sky-link" data-rise={rise}>
       <i />
