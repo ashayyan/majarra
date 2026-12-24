@@ -1335,6 +1335,7 @@ look: z.enum(['plain', 'blue', 'green', 'red']).optional(),
 | `godMode.enable` | `target` (left out: this PC), minutes 720 and 4320 | session gains `target`, `status`, `waiting` |
 | `thread.list` | `archived?: boolean`: true lists the archived chats and no others, the last one put away on top | |
 | `thread.get` | `around` (with `limit`, not with `before`) | `newer?: true` |
+| `thread.get` (`lastRunError`), `run.event` (`error`) | | codes `TEAM_LIMIT` (a limit the person set stopped a role) and `TEAM_REFUSED` (an engine's terms did not let a role work) |
 | `thread.send` | `research?: true`, `secretOk?: true` | |
 | `thread.fork` | `text` may be left out: the fork keeps that message and sends nothing | `message` is null then |
 | `thread.setModel` | `engine?`, `effort?`: left out is unchanged, null is the bot's own | `ThreadSummary` |
