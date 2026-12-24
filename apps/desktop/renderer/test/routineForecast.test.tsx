@@ -40,7 +40,7 @@ describe('forecastText (P5-B2)', () => {
 
   it("the next run, the bot's budget, and an event routine", () => {
     const next = { ...over, passesAtRun: 1, cap: { source: 'bot' as const, capUsd: 1, spentUsd: 0.9 } };
-    expect(forecastText(next, tr())).toContain("its next run would pass the bot's $1.00 daily budget.");
+    expect(forecastText(next, tr())).toContain("its next run would pass the bot's $1.00 daily cap.");
     const event = { ...over, runsNext24h: null, runsLeftToday: null, overCap: false, passesAtRun: null };
     expect(forecastText(event, tr())).toBe('About $0.40 a run (last 30 days).');
   });

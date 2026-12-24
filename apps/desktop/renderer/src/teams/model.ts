@@ -4,8 +4,9 @@
  * estimate reads as. Never throws on what main sends: anything off is dropped.
  */
 import { BOT_ENGINE_CHOICES, type BotEngineChoice } from '../bridge';
-import { spendsMoney } from '../bots/draft';
+import { capsRole } from '../bots/draft';
 import { formatCost } from '../chat/replyMeta';
+import { clockTime } from '../i18n/clock';
 
 export const TEAM_ROLE_KINDS = Object.freeze(['planner', 'builder', 'reviewer', 'researcher', 'custom'] as const);
 export type TeamRoleKind = (typeof TEAM_ROLE_KINDS)[number];
@@ -134,9 +135,9 @@ export function draftOf(team: ModelTeamView): TeamDraft {
   };
 }
 
-/** A new engine keeps the effort only where that engine has it, and the cap only where a run costs money. */
+/** A new engine keeps the effort only where that engine has it, and the cap only where a run can cost money. */
 export function withEngine(role: TeamRoleDraft, engine: BotEngineChoice): TeamRoleDraft {
-  return { ...role, engine, cap: spendsMoney(engine) ? role.cap : '', effort: role.effort !== null && effortLevels(engine).includes(role.effort) ? role.effort : null };
+  return { ...role, engine, cap: capsRole(engine) ? role.cap : '', effort: role.effort !== null && effortLevels(engine).includes(role.effort) ? role.effort : null };
 }
 
 export function parseCap(text: string): number | null | 'bad' {
@@ -199,9 +200,12 @@ export function moneyRange(low: number, high: number): { low: string; high: stri
   return { low: formatCost(low), high: formatCost(high), same: formatCost(low) === formatCost(high) };
 }
 
-const STARTED = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+const STARTED = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
 /** When a run started, on the computer's clock: "17 Jan, 8:00". */
-export const startedAtWords = (iso: string): string => (Number.isNaN(Date.parse(iso)) ? '' : STARTED.format(new Date(iso)));
+export function startedAtWords(iso: string): string {
+  const at = Date.parse(iso);
+  return Number.isNaN(at) ? '' : `${STARTED.format(at)}, ${clockTime(at)}`;
+}
 
 /** Whole minutes, at least 1, for "about 6 minutes". */
 export const minutesOf = (seconds: number): number => Math.max(1, Math.round(seconds / 60));

@@ -161,7 +161,7 @@ test('keyboard only: create a routine from one sentence; it shows in the rail', 
   const when = dialog.getByRole('textbox', { name: 'When it runs' });
   await expect(when).toBeFocused();
   await page.keyboard.type('after dinner');
-  await expect(dialog.getByText("I couldn't read that as a time. Try one like these:")).toBeVisible();
+  await expect(dialog.getByText(en.routineScheduleNotUnderstood)).toBeVisible();
   const examples = dialog.getByRole('group', { name: 'Examples you can pick' }).getByRole('button');
   await expect(examples).toHaveText(['every day at 9am', 'every weekday at 7pm', 'every 2 hours']);
   await page.keyboard.press('Tab');

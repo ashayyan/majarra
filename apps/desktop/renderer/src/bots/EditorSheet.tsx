@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
+import { LineIcon } from '../icons/LineIcon';
 import { useReducedMotion } from '../motion/reducedMotion';
 import type { PlanetColor } from '../planets/looks';
 import { useHue } from '../planets/useHue';
@@ -161,7 +162,10 @@ export function EditorPart({ id, title, hint, children }: { id: string; title: s
   );
 }
 
-/** One of a few answers. The radio is there for the keyboard and for screen readers; the edge shows the pick. */
+/** The mark on a picked answer. It is always in the page and only seen on the pick, so nothing moves. */
+export const ChoiceCheck = () => <LineIcon name="check" size={14} className="choice-check" />;
+
+/** One of a few answers. The radio is there for the keyboard and for screen readers; the check shows the pick. */
 export function Choice({
   name,
   checked,
@@ -178,6 +182,7 @@ export function Choice({
   return (
     <label className="choice">
       <input type="radio" name={name} checked={checked} data-focus={focusKey} onChange={onChange} />
+      <ChoiceCheck />
       <span>{children}</span>
     </label>
   );

@@ -177,3 +177,10 @@
   padding-block-start: 1px;
   text-wrap: pretty;
 }
+
+/* Under the words, a quiet button starts where they do. */
+@media (max-width: 599.98px) {
+  .view-actions > .btn-quiet:first-child {
+    margin-inline-start: calc(-1 * var(--s-3) - 2px);
+  }
+}

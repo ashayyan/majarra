@@ -39,9 +39,11 @@ describe('the bot editor page', () => {
 
   it('folds the rest once, closed at first', () => {
     const dialog = open();
-    const folds = dialog.querySelectorAll('details');
-    expect(folds).toHaveLength(1);
-    const fold = folds[0];
+    // One fold for the engines not signed in, one for everything a bot works without.
+    const folds = [...dialog.querySelectorAll('details')];
+    expect(folds.map((f) => f.querySelector('summary .row-text > span')?.textContent)).toEqual([en.botEngineMore, en.botMoreOptions]);
+    for (const f of folds) expect(f).not.toHaveAttribute('open');
+    const fold = folds[1];
     expect(fold).not.toHaveAttribute('open');
     for (const label of [en.botToneLabel, en.botFallbackLabel]) expect(within(dialog).getByRole('group', { name: label }).closest('details')).toBe(fold);
     for (const label of [en.botGroupRuns, en.botApprovalLabel, en.botModelLabel]) expect(within(dialog).getByRole('group', { name: label }).closest('details')).toBeNull();

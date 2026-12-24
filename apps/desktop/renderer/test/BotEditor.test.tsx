@@ -183,18 +183,40 @@ describe('P2-F2 bot editor: create', () => {
   });
 
   it('sorts the engines into coding tools, model APIs and models on this PC', async () => {
-    const { dialog } = await openEditor({ mock: { installedEngines: ['copilot', 'opencode'] } });
+    const { dialog } = await openEditor({ mock: { installedEngines: ['copilot', 'opencode'], accounts: [] } });
     const engines = within(dialog).getByRole('group', { name: 'Runs on' });
     const names = (group: string) =>
       within(within(engines).getByRole('group', { name: group }))
         .getAllByRole('radio')
         .map((r) => r.closest('label')?.textContent);
     await within(engines).findByRole('radio', { name: 'OpenCode' });
-    expect(names('Coding tools on this PC')).toEqual(['Claude Code', 'Codex', 'GitHub Copilot', 'OpenCode']);
+    // The one the bot starts on stands over the fold; the rest are sorted under More engines.
+    expect(names('Coding tools on this PC')).toEqual(['Codex', 'GitHub Copilot', 'OpenCode']);
     expect(names('Model APIs, with your own key')).toContain('Anthropic API');
     expect(names('Model APIs, with your own key')).not.toContain('Ollama');
     expect(names('Models on this PC')).toEqual(['Ollama', 'LM Studio']);
     expect(names('Coding agents in the cloud')).toEqual(['Devin']);
+  });
+
+  it('shows the engines that are signed in, and folds the rest under More engines', async () => {
+    const plan = { planName: null, limitPercent: 100, capUsd: null, capTokens: null, ownProfile: false, needsSignIn: false, usage: { percent: null, source: 'none' as const, resetsAt: null, monthUsd: 0, monthTokens: 0 } };
+    const accounts = [
+      { ...plan, accountId: 'a1', kind: 'codex_plan' as const, engine: 'codex', company: 'OpenAI', label: 'Codex' },
+      { ...plan, accountId: 'a2', kind: 'api_key' as const, engine: 'groq', company: 'Groq', label: 'Groq', needsSignIn: true },
+    ];
+    const { user, dialog } = await openEditor({ mock: { accounts } });
+    const engines = within(dialog).getByRole('group', { name: en.botGroupRuns });
+    const folded = (name: string) => within(engines).getByRole('radio', { name }).closest('details');
+    await waitFor(() => expect(folded('Codex')).toBeNull());
+    expect(folded('Claude Code')).toBeNull();
+    // Signed out, so it waits with the rest.
+    expect(folded('Groq')).not.toBeNull();
+    expect(folded('Groq')).not.toHaveAttribute('open');
+    await user.click(within(engines).getByText(en.botEngineMore));
+    await user.click(within(engines).getByRole('radio', { name: 'Groq' }));
+    // The pick stays where it was pressed, and the fold says it when closed.
+    expect(within(engines).getByRole('radio', { name: 'Groq' })).toHaveFocus();
+    expect(within(engines).getByText(en.botEngineMorePicked.replace('{engine}', 'Groq'))).toBeInTheDocument();
   });
 
   it('a bot can run on Devin, which picks its own model, and says where Devin runs and who bills it', async () => {
@@ -242,7 +264,7 @@ describe('P2-F2 bot editor: create', () => {
   });
 
   it('names the engine choices and groups the tools on this computer', async () => {
-    const { dialog } = await openEditor({});
+    const { dialog } = await openEditor({ mock: { accounts: [] } });
     const engines = within(dialog).getByRole('group', { name: en.botGroupRuns });
     expect(within(engines).getByRole('radio', { name: 'Codex' })).toBeInTheDocument();
     expect(within(engines).getByRole('group', { name: en.botEngineGroupTools })).toBeInTheDocument();
@@ -498,6 +520,14 @@ describe('bot editor: a plan has limits, a key has money', () => {
     expect(within(dialog).getByTestId('run-cost')).toHaveTextContent('Free: it runs on this PC.');
     expect(cap(dialog)).toBeNull();
     expect(within(dialog).queryByTestId('plan-room')).toBeNull();
+  });
+
+  it('OpenCode has no cap to set, and says where its spending is limited', async () => {
+    const { user, dialog } = await openEditor({ mock: { installedEngines: ['opencode'] } });
+    expect(within(dialog).queryByText(en.openCodeSpending)).toBeNull();
+    await user.click(await within(dialog).findByRole('radio', { name: 'OpenCode' }));
+    expect(cap(dialog)).toBeNull();
+    expect(within(dialog).getByText(en.openCodeSpending)).toBeInTheDocument();
   });
 
   it('a backup on a key brings the cap with it, beside the backup', async () => {

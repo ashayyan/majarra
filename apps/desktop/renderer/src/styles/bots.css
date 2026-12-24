@@ -185,8 +185,13 @@
   outline-offset: -1px;
 }
 
-.editor-name[aria-invalid='true'] {
+/* Something to put right wins over every other edge, with the focus ring outside it. */
+.editor-name[aria-invalid='true']:is(:hover, :placeholder-shown, :focus-visible, *) {
   border-color: var(--bad);
+}
+
+.editor-name[aria-invalid='true']:focus-visible {
+  outline-offset: 2px;
 }
 
 /* The fold: one row that opens the rest. */
@@ -247,8 +252,9 @@
 }
 
 /* ---------- Answers ----------
-   One of a few: the pick has an edge as well as a lighter fill, so it never rests on shade alone.
-   The radio itself is out of sight; the keyboard and screen readers have it. */
+   One of a few: the pick has a check as well as a lighter fill, so it never rests on shade alone.
+   The room for the check is the same picked or not. The radio itself is out of sight; the keyboard
+   and screen readers have it. */
 
 .choices {
   display: flex;
@@ -263,7 +269,7 @@
   gap: var(--s-2);
   min-block-size: var(--control-h);
   padding-block: 5px;
-  padding-inline: 11px;
+  padding-inline: 19px;
   color: var(--ink-2);
   font: 500 var(--t-ui)/20px var(--font);
   background: var(--raise);
@@ -288,9 +294,25 @@
 }
 
 .choice:has(input:checked) {
+  padding-inline: 27px 11px;
   color: var(--ink);
   background: var(--press);
-  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+
+.choice-check {
+  position: absolute;
+  inset-block-start: calc(50% - 7px);
+  inset-inline-start: 8px;
+  color: var(--ink);
+  opacity: 0;
+}
+
+.choice:has(input:checked) .choice-check {
+  opacity: 1;
+}
+
+.choice:has(input[aria-invalid='true']) {
+  box-shadow: inset 0 0 0 1px var(--bad);
 }
 
 .choice:has(input:focus-visible) {
@@ -299,9 +321,15 @@
 }
 
 /* A bot or a room as an answer: its planet, then its name. */
-.choice-bot {
+.choice-bot,
+.choice-bot:has(input:checked) {
   max-inline-size: 100%;
   min-block-size: 40px;
+  padding-inline: 11px 28px;
+}
+
+.choice-bot .choice-check {
+  inset-inline: auto 8px;
 }
 
 .choice-bot .planet {
@@ -469,6 +497,13 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.bot-engine-more-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  padding-block: var(--s-3) var(--s-1);
 }
 
 /* A plan has limits where a key has money. */

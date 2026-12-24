@@ -85,8 +85,8 @@
 }
 
 /* ---------- The members at the top of the editor ----------
-   In the order they were picked, joined by a thin line. The lead has the crown; pressing another
-   planet moves it. */
+   In the order they were picked, joined by a thin line that runs from the edge of one to the edge
+   of the next. The lead has the crown; pressing another planet moves it. */
 
 .room-top {
   display: flex;
@@ -96,14 +96,17 @@
   /* As tall with nobody in it as with one row, so the first pick does not move the list below. */
   min-block-size: 212px;
   text-align: center;
+  container: room / inline-size;
 }
 
 .room-line {
   display: flex;
   align-items: flex-start;
   justify-content: center;
+  gap: var(--s-2) var(--join);
+  --join: 12px;
   min-inline-size: 0;
-  max-inline-size: 100%;
+  inline-size: 100%;
   margin: 0 0 var(--s-2);
   padding: 0;
   border: 0;
@@ -113,9 +116,9 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  flex: 0 1 124px;
+  flex: 0 1 112px;
   align-items: center;
-  min-inline-size: 84px;
+  min-inline-size: 0;
   padding-block: 22px var(--s-2);
   padding-inline: 2px;
   color: var(--ink-2);
@@ -136,14 +139,12 @@
   opacity: 0;
 }
 
-/* From one member to the next, where the glow of one ends and the other's begins. */
 .room-member + .room-member::before {
   position: absolute;
   inset-block-start: 74px;
-  inset-inline-start: 0;
-  inline-size: 20px;
+  inset-inline-start: calc(-1 * var(--join));
+  inline-size: var(--join);
   block-size: 1px;
-  margin-inline-start: -10px;
   background: var(--control);
   content: '';
 }
@@ -225,10 +226,11 @@
   }
 }
 
-@media (max-width: 760px) {
+/* Four to a line where there is less room. The first of a new line has nobody before it to be joined to. */
+@container room (max-width: 600px) {
   .room-line {
+    --join: 8px;
     flex-wrap: wrap;
-    inline-size: 100%;
   }
 
   .room-member-name {
@@ -236,11 +238,15 @@
   }
 
   .room-member {
-    flex-basis: 25%;
+    flex: 0 1 calc((100% - 3 * var(--join)) / 4);
+  }
+
+  .room-member:nth-of-type(4n + 1)::before {
+    content: none;
   }
 
   .room-seat {
-    margin-inline: 14px;
+    margin-inline: 10px;
   }
 }
 

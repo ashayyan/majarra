@@ -234,6 +234,21 @@ describe('RoomEditor (P2-F2)', () => {
     expect(settleRoomCap({ ...draft, cap: '2' }, false)).toMatchObject({ noCap: false, cap: '2' });
   });
 
+  it('a bot on OpenCode has no cap to set, and says where its spending is limited', async () => {
+    const { dialog } = await openEditor({ room: STARTER, bots: SAMPLE_BOTS.map((b) => ({ ...b, engine: 'opencode' as const })) });
+    expect(within(dialog).queryByRole('radio', { name: en.botBudgetCap })).toBeNull();
+    expect(within(dialog).getByText(en.openCodeSpending)).toBeInTheDocument();
+  });
+
+  it('with no bots it leads to the first one', async () => {
+    const onAddBot = vi.fn();
+    const onClose = vi.fn();
+    render(<RoomEditor bridge={createMockBridge()} room={null} bots={[]} onDone={vi.fn()} onClose={onClose} onAddBot={onAddBot} />);
+    await userEvent.setup().click(screen.getByRole('button', { name: en.roomAddBot }));
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(onAddBot).toHaveBeenCalledOnce();
+  });
+
   it('with no bots it says to add one first, and cannot be created', async () => {
     const { user, dialog, calls } = await openEditor({ bots: [] });
     expect(within(dialog).getByText(en.roomNeedsBots)).toBeInTheDocument();

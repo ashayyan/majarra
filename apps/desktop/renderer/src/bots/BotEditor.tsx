@@ -21,6 +21,7 @@ import {
 } from '../bridge';
 import { ENGINE_NAME } from './engineNames';
 import { CLOUD_AGENTS, ENGINE_GROUPS, EngineOptions, LOCAL_API_ENGINES } from './engineGroups';
+import { listAccounts } from '../accounts/api';
 import { installedEngines } from '../engines/api';
 import { PcAppsSection } from '../pc/PcAppsSection';
 import { BotFilesSection } from './BotFilesSection';
@@ -54,6 +55,7 @@ import {
   runsOnPlan,
   settleCap,
   spendsMoney,
+  usesOpenCode,
   withEngine,
   type BotDraft,
   type DraftProblem,
@@ -224,10 +226,15 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
   const plans = usePlans(bridge);
   /** P3-B6: engines offered only once installed that main found on PATH. */
   const [installed, setInstalled] = useState<readonly BotEngineChoice[]>([]);
+  /** The engines with an account that is signed in, or a key that is there: these are offered first. */
+  const [signedIn, setSignedIn] = useState<ReadonlySet<string>>(new Set());
   useEffect(() => {
     let live = true;
     void installedEngines(bridge).then((found) => {
       if (live) setInstalled(found);
+    });
+    void listAccounts(bridge).then((answer) => {
+      if (live && answer.ok) setSignedIn(new Set(answer.value.accounts.filter((a) => !a.needsSignIn).map((a) => a.engine)));
     });
     return () => {
       live = false;
@@ -240,6 +247,9 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
     ...draft.fallbacks.map((f) => f.engine),
   ]);
   const offered = BOT_ENGINE_CHOICES.filter((e) => !INSTALLED_ONLY_ENGINES.includes(e) || installed.includes(e) || inUse.has(e));
+  // The one it started on is always in sight; a pick under More engines stays there, so nothing moves under the pointer.
+  const ready = offered.filter((e) => signedIn.has(e) || e === (bot?.engine ?? 'claude'));
+  const more = offered.filter((e) => !ready.includes(e));
 
   const creating = bot === null;
   const full = creating && bots.length >= MAX_BOTS;
@@ -414,6 +424,11 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
 
   const count = (used: number, max: number) => fillTemplate(t('fieldCount'), { count: String(used), max: String(max) });
   const money = spendsMoney(draft.engine);
+  const engineChoice = (engine: BotEngineChoice) => (
+    <Choice key={engine} name={`${ids.title}-engine`} checked={draft.engine === engine} onChange={() => setEngine(engine)}>
+      {ENGINE_NAME[engine]}
+    </Choice>
+  );
 
   /** The daily cap: only a bot on a key has one, right where the key is picked (P2-B5). */
   const cap = (
@@ -640,25 +655,33 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
       {/* D26: the coding tool on this PC, or the model API, that runs the bot's turns. */}
       <EditorPart id={ids.groupRuns} title={t('botGroupRuns')}>
         <div role="group" aria-labelledby={ids.groupRuns} className="bot-engines">
-          {ENGINE_GROUPS.map((group) => {
-            const engines = offered.filter(group.has);
-            if (engines.length === 0) return null;
-            const labelId = `${ids.title}-engines-${group.key}`;
-            return (
-              <div key={group.key} className="bot-engine-group" role="group" aria-labelledby={labelId}>
-                <p id={labelId} className="field-hint">
-                  {t(group.label)}
-                </p>
-                <div className="choices">
-                  {engines.map((engine) => (
-                    <Choice key={engine} name={`${ids.title}-engine`} checked={draft.engine === engine} onChange={() => setEngine(engine)}>
-                      {ENGINE_NAME[engine]}
-                    </Choice>
-                  ))}
-                </div>
+          <div className="choices">{ready.map(engineChoice)}</div>
+          {more.length > 0 && (
+            <details className="editor-fold bot-engine-more">
+              <summary className="row">
+                <LineIcon name="chevron" size={16} className="editor-more-mark" />
+                <span className="row-text">
+                  <span>{t('botEngineMore')}</span>
+                  <span>{more.includes(draft.engine) ? fillTemplate(t('botEngineMorePicked'), { engine: ENGINE_NAME[draft.engine] }) : t('botEngineMoreHint')}</span>
+                </span>
+              </summary>
+              <div className="bot-engine-more-body">
+                {ENGINE_GROUPS.map((group) => {
+                  const engines = more.filter(group.has);
+                  if (engines.length === 0) return null;
+                  const labelId = `${ids.title}-engines-${group.key}`;
+                  return (
+                    <div key={group.key} className="bot-engine-group" role="group" aria-labelledby={labelId}>
+                      <p id={labelId} className="field-hint">
+                        {t(group.label)}
+                      </p>
+                      <div className="choices">{engines.map(engineChoice)}</div>
+                    </div>
+                  );
+                })}
               </div>
-            );
-          })}
+            </details>
+          )}
           {/* Devin works on Cognition's servers and bills in ACUs: said where the engine is picked. */}
           {draft.engine === 'devin' && (
             <p className="field-hint" data-engine-note="devin">
@@ -726,22 +749,23 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
               placeholder={t('botLightBlank')}
               data-focus="light-model"
               aria-invalid={lightError !== null || undefined}
-              aria-describedby={describe(ids.lightHint, lightError !== null ? ids.lightError : undefined)}
+              aria-describedby={describe(lightError !== null && ids.lightError, ids.lightHint)}
               onChange={(e) => set('lightModel', e.target.value)}
             />
-            <p id={ids.lightHint} className="field-hint">
-              {t('botLightHint')}
-            </p>
             {lightError !== null && (
               <p id={ids.lightError} className="field-error">
                 {lightError}
               </p>
             )}
+            <p id={ids.lightHint} className="field-hint">
+              {t('botLightHint')}
+            </p>
           </div>
         )}
 
         {money && cap}
-        {/* A cap from before still holds on a plan, so it is said, and can go. */}
+        {usesOpenCode(draft) && <p className="field-hint">{t('openCodeSpending')}</p>}
+        {/* A cap saved before the bot left its key does nothing now: said, and it can go. */}
         {!botSpendsMoney(draft) && !draft.noCap && (
           <KeptCap
             text={fillTemplate(t('botCapKept'), { amount: capWords(draft.budget) })}

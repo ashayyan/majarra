@@ -1,13 +1,15 @@
 import { useId, useState } from 'react';
 import { ROOM_CAP_MAX_USD, ROOM_NAME_MAX, type BotSummary, type MajarraBridge, type RoomSummary } from '../bridge';
+import { AddBotButton } from '../bots/AddBotButton';
 import { BotTitle } from '../bots/BotTitle';
-import { botSpendsMoney, parseBudget } from '../bots/draft';
+import { botSpendsMoney, parseBudget, usesOpenCode } from '../bots/draft';
 import { CapField, capWords, describe, EditorConfirm, KeptCap, NameField } from '../bots/editorFields';
 import { EditorPart, EditorSheet, useSheetFocus } from '../bots/EditorSheet';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
 import { Planet } from '../planets/Planet';
+import { EmptyNote } from '../states/Blocks';
 import { SuhailNote } from '../states/SuhailNote';
 import { createRoom, deleteRoom, updateRoom } from './api';
 
@@ -106,6 +108,8 @@ interface RoomEditorProps {
   bots: readonly BotSummary[];
   onDone: (done: RoomEditorDone) => void;
   onClose: () => void;
+  /** With no bots at all: the way to the first one (the page closes first). */
+  onAddBot?: () => void;
   /** Edit mode: start a new chat in this room (the page closes first). */
   onNewChat?: (room: RoomSummary) => void;
 }
@@ -116,7 +120,7 @@ interface RoomEditorProps {
  * the name, who is in the room, and a daily cap when a member runs on a key. Deleting a room with
  * chats archives it: they keep working.
  */
-export function RoomEditor({ bridge, room, bots, onDone, onClose, onNewChat }: RoomEditorProps) {
+export function RoomEditor({ bridge, room, bots, onDone, onClose, onAddBot, onNewChat }: RoomEditorProps) {
   const t = useT();
   const id = useId();
   const { sheet, opener, focusOn, giveBack } = useSheetFocus('name', '[data-room-add]');
@@ -289,9 +293,21 @@ export function RoomEditor({ bridge, room, bots, onDone, onClose, onNewChat }: R
 
       <EditorPart id={`${id}-members`} title={t('roomMembersLabel')}>
         {bots.length === 0 ? (
-          <SuhailNote tone="notice">
-            <p className="suhail-note-text">{t('roomNeedsBots')}</p>
-          </SuhailNote>
+          <EmptyNote
+            icon="person"
+            action={
+              onAddBot && (
+                <AddBotButton
+                  onPress={() => {
+                    onClose();
+                    onAddBot();
+                  }}
+                />
+              )
+            }
+          >
+            {t('roomNeedsBots')}
+          </EmptyNote>
         ) : (
           <div
             role="group"
@@ -299,14 +315,15 @@ export function RoomEditor({ bridge, room, bots, onDone, onClose, onNewChat }: R
             aria-describedby={describe(membersError !== null && `${id}-members-error`, `${id}-members-hint`)}
             className="field-group"
           >
-            <p id={`${id}-members-hint`} className="field-hint">
-              {t('roomMembersHint')}
-            </p>
+            {/* A group's error stands at its top, where the focus lands. */}
             {membersError !== null && (
               <p id={`${id}-members-error`} className="field-error">
                 {membersError}
               </p>
             )}
+            <p id={`${id}-members-hint`} className="field-hint">
+              {t('roomMembersHint')}
+            </p>
             <div className="choice-rows">
               {bots.map((bot) => (
                 <label key={bot.id} className="choice-row room-bot">
@@ -338,8 +355,9 @@ export function RoomEditor({ bridge, room, bots, onDone, onClose, onNewChat }: R
       </EditorPart>
 
       {/* P2-B7: the room's own daily cap. A room whose bots all run on plans has none to set. */}
-      {(money || !draft.noCap) && (
+      {(money || !draft.noCap || members.some(usesOpenCode)) && (
         <EditorPart id={`${id}-money`} title={t('botBudgetLabel')}>
+          {members.some(usesOpenCode) && <p className="field-hint">{t('openCodeSpending')}</p>}
           {money ? (
             <CapField
               legend={t('roomCapLabel')}
@@ -356,13 +374,15 @@ export function RoomEditor({ bridge, room, bots, onDone, onClose, onNewChat }: R
               onAmount={(cap) => change((d) => ({ ...d, cap }))}
             />
           ) : (
-            <KeptCap
-              text={fillTemplate(t('roomCapKept'), { amount: capWords(draft.cap) })}
-              onRemove={() => {
-                change((d) => ({ ...d, noCap: true, cap: '' }));
-                focusOn('name');
-              }}
-            />
+            !draft.noCap && (
+              <KeptCap
+                text={fillTemplate(t('roomCapKept'), { amount: capWords(draft.cap) })}
+                onRemove={() => {
+                  change((d) => ({ ...d, noCap: true, cap: '' }));
+                  focusOn('name');
+                }}
+              />
+            )
           )}
         </EditorPart>
       )}

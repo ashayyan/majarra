@@ -16,13 +16,6 @@
 /* ---------- The next runs, day by day ----------
    The day on the start side, its runs beside it, each with its time first. */
 
-.routines-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-2);
-}
-
 .routines-status {
   margin: 0;
   color: var(--ink-2);
@@ -56,7 +49,8 @@
 
 .routine-row-time {
   flex: none;
-  inline-size: 44px;
+  /* As wide as "10:30 PM", so either way of writing a time lines up. */
+  inline-size: 62px;
   color: var(--ink);
   font: 560 var(--t-ui)/20px var(--font);
   font-variant-numeric: tabular-nums;
@@ -78,22 +72,6 @@
 
 .routine-row-mark[data-bad] {
   color: var(--bad);
-}
-
-.routines-none {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--s-4);
-  padding-block-start: var(--s-5);
-  color: var(--ink-2);
-  border-block-start: 1px solid var(--line);
-}
-
-.routines-none p {
-  max-inline-size: 52ch;
-  margin: 0;
-  padding-block-start: 3px;
-  text-wrap: pretty;
 }
 
 /* ---------- The editor: the sentence, beside the bots it wakes ---------- */
@@ -208,7 +186,6 @@
 
 .routine-next-item {
   color: var(--ink-2);
-  font-variant-numeric: tabular-nums;
 }
 
 .routine-time-body {
@@ -224,7 +201,7 @@
   gap: var(--s-3);
 }
 
-.routine-event > .field-hint {
+.routine-event > :is(.field-hint, .field-error) {
   grid-column: 1 / -1;
 }
 
@@ -285,7 +262,7 @@
   /* The last run's word goes under the name instead of squeezing it. */
   .routine-row-mark {
     flex-basis: 100%;
-    padding-inline-start: 110px;
+    padding-inline-start: 128px;
   }
 
   .routine-row .row-text {

@@ -1,15 +1,11 @@
-/* Model teams (2026-12-17) and pipelines (P12-H4). A team's roles stand in a row in the order they
-   work; the open one has its settings under the row. Parts, answers and the name are the editor
-   page's (bots.css). Logical sides only. */
+/* Model teams (2026-12-17) and pipelines (P12-H4). The roles of a team, or the bots of a pipeline,
+   stand in a row in the order they work; the open one has its settings under the row. Parts, answers
+   and the name are the editor page's (bots.css). Logical sides only. */
 
 /* Nothing else on the page while one of these is open: the chat waits underneath. */
 .shell:is([data-view='team'], [data-view='pipeline']) .run-slot,
 .content:is([data-view='team'], [data-view='pipeline']) > :not(.team-screen, .pipeline-screen, .trophy-unlock) {
   display: none;
-}
-
-.team-screen .view-head > :first-child {
-  flex: 1 1 280px;
 }
 
 .team-saved ul {
@@ -60,10 +56,13 @@
   display: flex;
   flex-direction: column;
   gap: var(--s-2);
+  container: team / inline-size;
 }
 
 .team-row {
+  --join: 14px;
   display: flex;
+  gap: var(--s-2) var(--join);
   margin: 0 calc(-1 * var(--s-2)) var(--s-1);
   padding: 0;
   list-style: none;
@@ -71,24 +70,22 @@
 
 .team-row > li {
   position: relative;
-  flex: 0 1 132px;
+  flex: 0 1 118px;
   min-inline-size: 0;
 }
 
-/* From one role to the next, where the glow of one ends and the other's begins. */
+/* From the edge of one to the edge of the next. */
 .team-row > li + li::before {
   position: absolute;
   inset-block-start: 55px;
-  inset-inline-start: -10px;
-  inline-size: 20px;
+  inset-inline-start: calc(-1 * var(--join));
+  inline-size: var(--join);
   block-size: 1px;
   background: var(--control);
   content: '';
 }
 
 .team-role {
-  /* Over the line to its neighbour, so an open role has a clean edge. */
-  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -113,8 +110,8 @@
 }
 
 .team-role[aria-expanded='true'] {
-  background: var(--raise);
-  box-shadow: inset 0 0 0 1.5px var(--ink);
+  color: var(--ink);
+  background: var(--press);
 }
 
 .team-role-name {
@@ -135,6 +132,17 @@
 
 .team-role-engine[data-bad] {
   color: var(--bad);
+}
+
+/* The bot of a step is a name a person chose: it takes a second line before it is cut. */
+.team-role-bot {
+  display: -webkit-box;
+  max-inline-size: 100%;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 /* An empty seat at the end of the row. */
@@ -259,80 +267,22 @@
   margin-block-start: var(--s-1);
 }
 
-/* ---------- A pipeline of bots, picked in order ---------- */
-
-.pipeline-form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-5);
-}
-
-.pipeline-steps legend {
-  margin-block-end: 6px;
-  padding: 0;
-}
-
-.pipeline-steps ol {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-3);
-  margin: 0 0 var(--s-2);
-  padding: 0;
-  list-style: none;
-}
-
-.pipeline-step {
-  display: flex;
-  align-items: center;
-  gap: var(--s-3);
-}
-
-.pipeline-step > label {
-  display: flex;
-  flex: 1 1 auto;
-  align-items: center;
-  gap: var(--s-3);
-  min-inline-size: 0;
-}
-
-.pipeline-step > label > span:first-child {
-  flex: none;
-  /* One width, so the bots line up down the list. */
-  min-inline-size: 3rem;
-  font-variant-numeric: tabular-nums;
-}
-
-/* Room for the planet of the step's bot, before one is picked too. */
-.pipeline-seat {
-  display: grid;
-  flex: none;
-  place-items: center;
-  inline-size: 44px;
-  block-size: 44px;
-}
-
-.pipeline-seat:empty::before {
-  inline-size: 28px;
-  block-size: 28px;
-  border: 1px dashed var(--control);
-  border-radius: 50%;
-  content: '';
-}
-
-@media (max-width: 760px) {
+/* Three to a line where there is less room. The first of a new line has nobody before it to be joined to. */
+@container team (max-width: 640px) {
   .team-row {
     flex-wrap: wrap;
   }
 
   .team-row > li {
-    flex-basis: 33.3%;
+    flex: 0 1 calc((100% - 2 * var(--join)) / 3);
   }
 
-  /* The first of a new line has nobody before it to be joined to. */
   .team-row > li:nth-child(3n + 1)::before {
     content: none;
   }
+}
 
+@media (max-width: 760px) {
   .team-run-role {
     grid-template-columns: minmax(0, 1fr);
   }

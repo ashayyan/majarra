@@ -1,10 +1,15 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useReducer, useRef, useState, type KeyboardEvent } from 'react';
+import { AddBotButton } from '../bots/AddBotButton';
+import { describe, NameField } from '../bots/editorFields';
+import { ChoiceCheck, EditorPart } from '../bots/EditorSheet';
 import type { BotSummary, MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
-import { describe } from '../bots/editorFields';
 import { Planet } from '../planets/Planet';
+import { EmptyNote } from '../states/Blocks';
+import { SuhailNote } from '../states/SuhailNote';
+import { ViewHead } from '../states/ViewHead';
 import {
   PIPELINE_GOAL_MAX,
   PIPELINE_STEPS_MAX,
@@ -17,10 +22,12 @@ import {
 } from './api';
 
 /**
- * P12-H4: a pipeline of bots in order, such as pull, draft and review. The person names it,
- * writes the goal once and picks 2 to 5 bots. Each bot works in a chat of its own and hands its
- * answer to the next, so every step can be read before the last bot's answer reaches the person.
- * The last bot reviews and can send the work back. Starting opens the first step's chat.
+ * P12-H4: a pipeline of bots in order, such as pull, draft and review, on the page a model team
+ * uses. The bots stand in a row in the order they work, joined by a line; pressing one opens the
+ * bots to pick from under the row, and an empty seat at the end adds a step (2 to 5). Each bot works
+ * in a chat of its own and hands its answer to the next, so every step can be read before the last
+ * bot's answer reaches the person. The last bot reviews and can send the work back. Starting opens
+ * the first step's chat.
  */
 
 const PROBLEM_TEXT: Readonly<Record<PipelineProblem, MessageKey>> = {
@@ -39,17 +46,28 @@ export function PipelineScreen({
   bots,
   onClose,
   onStarted,
+  onAddBot,
 }: {
   bridge: MajarraBridge;
   bots: readonly BotSummary[];
   onClose: () => void;
   /** The steps' chats in order; the owner opens the first. */
   onStarted: (threadIds: readonly string[]) => void;
+  /** With fewer than two bots: the way to another one. */
+  onAddBot?: () => void;
 }) {
   const t = useT();
-  const ids = { title: useId(), name: useId(), goal: useId(), goalHint: useId(), steps: useId(), review: useId(), note: useId() };
-  const heading = useRef<HTMLHeadingElement>(null);
+  const id = useId();
+  const page = useRef<HTMLElement>(null);
+  const focusNext = useRef<string | null>('title');
+  const [, again] = useReducer((n: number) => n + 1, 0);
+  const focusOn = (key: string) => {
+    focusNext.current = key;
+    again();
+  };
   const [draft, setDraft] = useState<PipelineDraft>(() => ({ title: '', goal: '', steps: firstSteps(bots) }));
+  /** The step whose bot is being picked under the row; none at first. */
+  const [openStep, setOpenStep] = useState<number | null>(null);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<MessageKey | null>(null);
@@ -57,11 +75,19 @@ export function PipelineScreen({
 
   useEffect(() => {
     alive.current = true;
-    heading.current?.focus();
     return () => {
       alive.current = false;
     };
   }, []);
+
+  // Reading starts at the title; after that focus goes where the last action asked, once it is there.
+  useEffect(() => {
+    if (focusNext.current === null) return;
+    const target = page.current?.querySelector<HTMLElement>(`[data-focus="${focusNext.current}"]`);
+    if (!target) return;
+    focusNext.current = null;
+    target.focus();
+  });
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key !== 'Escape' || e.defaultPrevented) return;
@@ -74,12 +100,23 @@ export function PipelineScreen({
     setNote(null);
   };
   const problems = pipelineProblems(draft);
-  const shown = tried ? problems : [];
+  const says = (problem: PipelineProblem) => (tried && problems.includes(problem) ? t(PROBLEM_TEXT[problem]) : null);
+  const goalError = says('goalBlank');
+  const stepError = says('stepEmpty');
 
   const start = async () => {
     if (busy) return;
     setTried(true);
-    if (problems.length > 0) return;
+    if (problems.length > 0) {
+      // Focus on the first thing to put right; a step without a bot opens its bots.
+      const empty = draft.steps.indexOf('');
+      if (problems.includes('nameBlank')) focusOn('name');
+      else if (empty >= 0) {
+        setOpenStep(empty);
+        focusOn('pick');
+      } else focusOn('goal');
+      return;
+    }
     setBusy(true);
     setNote(null);
     const result = await startPipeline(bridge, draft);
@@ -92,145 +129,166 @@ export function PipelineScreen({
     setNote(result.code === 'NOT_FOUND' ? 'pipeGone' : 'pipeError');
   };
 
-  const head = (
-    <header className="view-head">
-      <div>
-        <h2 id={ids.title} ref={heading} tabIndex={-1}>
-          {t('pipeTitle')}
-        </h2>
-        <p>{t('pipeIntro')}</p>
-      </div>
-      <button type="button" className="btn btn-quiet" onClick={onClose} aria-keyshortcuts="Escape">
-        {t('connBack')}
-      </button>
-    </header>
-  );
+  const addStep = () => {
+    setOpenStep(draft.steps.length);
+    focusOn('pick');
+    change((d) => ({ ...d, steps: [...d.steps, ''] }));
+  };
+  const removeStep = (index: number) => {
+    setOpenStep(null);
+    focusOn(`step-${String(Math.max(0, index - 1))}`);
+    change((d) => ({ ...d, steps: d.steps.filter((_, i) => i !== index) }));
+  };
 
-  if (bots.length < PIPELINE_STEPS_MIN) {
-    return (
-      <section className="view pipeline-screen" aria-labelledby={ids.title} onKeyDown={onKeyDown}>
-        {head}
-        <p>{t('pipeNeedBots')}</p>
-      </section>
-    );
-  }
+  const stepName = (index: number) => fillTemplate(t('pipeStep'), { n: String(index + 1) });
+  const enough = bots.length >= PIPELINE_STEPS_MIN;
 
   return (
-    <section className="view pipeline-screen" aria-labelledby={ids.title} onKeyDown={onKeyDown}>
-      {head}
-      <form
-        className="pipeline-form"
-        noValidate
-        onSubmit={(e) => {
-          e.preventDefault();
-          void start();
-        }}
-      >
-        <div className="field-group">
-          <label htmlFor={ids.name} className="field-label">
-            {t('pipeName')}
-          </label>
-          <input
-            id={ids.name}
-            className="field"
-            dir="auto"
-            maxLength={PIPELINE_TITLE_MAX}
+    <section ref={page} className="view pipeline-screen" aria-labelledby={`${id}-title`} onKeyDown={onKeyDown}>
+      <ViewHead titleId={`${id}-title`} title={t('pipeTitle')} intro={t('pipeIntro')} onBack={onClose} />
+      {!enough ? (
+        <EmptyNote icon="person" action={onAddBot && <AddBotButton onPress={onAddBot} />}>
+          {t('pipeNeedBots')}
+        </EmptyNote>
+      ) : (
+        <form
+          className="team-form"
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            void start();
+          }}
+        >
+          <NameField
+            label={t('pipeName')}
+            placeholder={t('pipeTitle')}
             value={draft.title}
-            autoComplete="off"
-            aria-invalid={shown.includes('nameBlank') || undefined}
-            aria-describedby={describe(shown.includes('nameBlank') && `${ids.name}-error`)}
-            onChange={(e) => change((d) => ({ ...d, title: e.target.value }))}
+            max={PIPELINE_TITLE_MAX}
+            error={says('nameBlank')}
+            onChange={(title) => change((d) => ({ ...d, title }))}
           />
-          {shown.includes('nameBlank') && <p id={`${ids.name}-error`} className="field-error">{t(PROBLEM_TEXT.nameBlank)}</p>}
-        </div>
 
-        <div className="field-group">
-          <label htmlFor={ids.goal} className="field-label">
-            {t('pipeGoal')}
-          </label>
-          <textarea
-            id={ids.goal}
-            className="field"
-            dir="auto"
-            rows={4}
-            maxLength={PIPELINE_GOAL_MAX}
-            value={draft.goal}
-            aria-describedby={describe(shown.includes('goalBlank') && `${ids.goal}-error`, ids.goalHint)}
-            aria-invalid={shown.includes('goalBlank') || undefined}
-            onChange={(e) => change((d) => ({ ...d, goal: e.target.value }))}
-          />
-          <p id={ids.goalHint} className="field-hint">
-            {t('pipeGoalHint')}
-          </p>
-          {shown.includes('goalBlank') && <p id={`${ids.goal}-error`} className="field-error">{t(PROBLEM_TEXT.goalBlank)}</p>}
-        </div>
-
-        <fieldset className="field-group pipeline-steps" aria-describedby={describe(shown.includes('stepEmpty') && `${ids.steps}-error`, ids.review)}>
-          <legend className="field-label">{t('pipeSteps')}</legend>
-          <ol>
-            {draft.steps.map((botId, index) => {
-              const picked = bots.find((b) => b.id === botId);
-              const label = fillTemplate(t('pipeStep'), { n: String(index + 1) });
-              return (
-                <li key={index} className="pipeline-step">
-                  <label>
-                    <span>{label}</span>
-                    <span className="pipeline-seat" aria-hidden="true">
-                      {picked && <Planet color={picked.avatar} size={44} reducedMotion />}
-                    </span>
-                    <select
-                      className="field"
-                      value={botId}
-                      aria-invalid={(shown.includes('stepEmpty') && botId === '') || undefined}
-                      onChange={(e) => {
-                        const next = e.target.value;
-                        change((d) => ({ ...d, steps: d.steps.map((id, i) => (i === index ? next : id)) }));
-                      }}
-                    >
-                      <option value="">{t('pipePick')}</option>
-                      {bots.map((bot) => (
-                        <option key={bot.id} value={bot.id}>
-                          {bot.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  {draft.steps.length > PIPELINE_STEPS_MIN && (
+          <section className="team-roles" aria-labelledby={`${id}-steps`}>
+            <h3 id={`${id}-steps`} className="sr-only">
+              {t('pipeSteps')}
+            </h3>
+            <ol className="team-row" aria-describedby={`${id}-review`}>
+              {draft.steps.map((botId, index) => {
+                const picked = bots.find((b) => b.id === botId);
+                const wrong = stepError !== null && picked === undefined;
+                return (
+                  <li key={index}>
                     <button
                       type="button"
-                      className="btn btn-icon"
-                      aria-label={fillTemplate(t('pipeRemove'), { n: String(index + 1) })}
-                      title={fillTemplate(t('pipeRemove'), { n: String(index + 1) })}
-                      onClick={() => change((d) => ({ ...d, steps: d.steps.filter((_, i) => i !== index) }))}
+                      className="team-role"
+                      data-focus={`step-${String(index)}`}
+                      aria-expanded={openStep === index}
+                      aria-controls={openStep === index ? `${id}-pick` : undefined}
+                      onClick={() => setOpenStep(openStep === index ? null : index)}
                     >
-                      <LineIcon name="close" />
+                      {picked ? <Planet color={picked.avatar} size={96} /> : <span className="team-seat" aria-hidden="true" />}
+                      <span className="team-role-name">{stepName(index)}</span>{' '}
+                      <span className="team-role-engine team-role-bot" data-bad={wrong || undefined}>
+                        {picked ? <bdi>{picked.name}</bdi> : t('pipePick')}
+                      </span>
                     </button>
-                  )}
+                  </li>
+                );
+              })}
+              {draft.steps.length < PIPELINE_STEPS_MAX && (
+                <li>
+                  <button type="button" className="team-role team-role-add" onClick={addStep}>
+                    <span className="team-seat" aria-hidden="true">
+                      <LineIcon name="plus" />
+                    </span>
+                    <span className="team-role-name">{t('pipeAdd')}</span>
+                  </button>
                 </li>
-              );
-            })}
-          </ol>
-          {draft.steps.length < PIPELINE_STEPS_MAX && (
-            <button type="button" className="btn btn-small editor-add" onClick={() => change((d) => ({ ...d, steps: [...d.steps, ''] }))}>
-              <LineIcon name="plus" size={16} />
-              {t('pipeAdd')}
-            </button>
-          )}
-          <p id={ids.review} className="field-hint">
-            {t('pipeReviewNote')}
-          </p>
-          {shown.includes('stepEmpty') && <p id={`${ids.steps}-error`} className="field-error">{t(PROBLEM_TEXT.stepEmpty)}</p>}
-        </fieldset>
+              )}
+            </ol>
+            {openStep !== null && (
+              <div key={openStep} id={`${id}-pick`} className="team-panel">
+                <fieldset className="field-group" aria-describedby={describe(stepError !== null && draft.steps[openStep] === '' && `${id}-pick-error`)}>
+                  <legend className="field-label">{fillTemplate(t('pipeChoose'), { n: String(openStep + 1) })}</legend>
+                  {stepError !== null && draft.steps[openStep] === '' && (
+                    <p id={`${id}-pick-error`} className="field-error">
+                      {stepError}
+                    </p>
+                  )}
+                  <div className="choices">
+                    {bots.map((b, index) => (
+                      <label key={b.id} className="choice choice-bot">
+                        <input
+                          type="radio"
+                          name={`${id}-pick`}
+                          checked={draft.steps[openStep] === b.id}
+                          data-focus={(draft.steps[openStep] === '' ? index === 0 : draft.steps[openStep] === b.id) ? 'pick' : undefined}
+                          aria-invalid={(stepError !== null && draft.steps[openStep] === '') || undefined}
+                          onChange={() => change((d) => ({ ...d, steps: d.steps.map((x, i) => (i === openStep ? b.id : x)) }))}
+                        />
+                        <Planet color={b.avatar} size={28} reducedMotion />
+                        <span className="choice-bot-name" dir="auto">
+                          {b.name}
+                        </span>
+                        <ChoiceCheck />
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                {draft.steps.length > PIPELINE_STEPS_MIN && (
+                  <div className="editor-actions">
+                    <button type="button" className="btn btn-bad btn-small" onClick={() => removeStep(openStep)}>
+                      {fillTemplate(t('pipeRemove'), { n: String(openStep + 1) })}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+            <p id={`${id}-review`} className="field-hint">
+              {openStep === null && `${t('pipeStepsHint')} `}
+              {t('pipeReviewNote')}
+            </p>
+          </section>
 
-        <div className="editor-actions">
-          <button type="submit" className="btn btn-primary" disabled={busy} aria-describedby={note ? ids.note : undefined}>
-            {busy ? t('pipeStarting') : t('pipeStart')}
-          </button>
-          <p id={ids.note} role="status" className="field-error">
-            {note ? t(note) : ''}
-          </p>
-        </div>
-      </form>
+          <EditorPart id={`${id}-run`} title={t('teamGroupRun')}>
+            <div className="field-group">
+              <label htmlFor={`${id}-goal`} className="field-label">
+                {t('pipeGoal')}
+              </label>
+              <textarea
+                id={`${id}-goal`}
+                className="field"
+                dir="auto"
+                rows={4}
+                maxLength={PIPELINE_GOAL_MAX}
+                value={draft.goal}
+                data-focus="goal"
+                aria-invalid={goalError !== null || undefined}
+                aria-describedby={describe(goalError !== null && `${id}-goal-error`, `${id}-goal-hint`)}
+                onChange={(e) => change((d) => ({ ...d, goal: e.target.value }))}
+              />
+              {goalError !== null && (
+                <p id={`${id}-goal-error`} className="field-error">
+                  {goalError}
+                </p>
+              )}
+              <p id={`${id}-goal-hint`} className="field-hint">
+                {t('pipeGoalHint')}
+              </p>
+            </div>
+            <div className="editor-actions">
+              <button type="submit" className="btn btn-primary" aria-disabled={busy || undefined}>
+                {busy ? t('pipeStarting') : t('pipeStart')}
+              </button>
+            </div>
+            {note !== null && (
+              <SuhailNote>
+                <p className="suhail-note-text">{t(note)}</p>
+              </SuhailNote>
+            )}
+          </EditorPart>
+        </form>
+      )}
     </section>
   );
 }
