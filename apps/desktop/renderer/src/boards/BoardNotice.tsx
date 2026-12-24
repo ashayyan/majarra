@@ -6,7 +6,7 @@ import type { Notice } from './useDesk';
 export function BoardNotice({ notice, onClose }: { notice: Notice | null; onClose: () => void }) {
   const t = useT();
   return (
-    <div className="board-notice-place" role={notice?.bad ? 'alert' : 'status'}>
+    <div className="board-notice-place" role={notice?.bad ? 'alert' : undefined} aria-live={notice?.bad ? 'assertive' : 'polite'}>
       {notice && (
         <div className="board-notice">
           <p>{notice.words}</p>

@@ -21,7 +21,7 @@ function open(target?: BoardTarget, over: Partial<Record<BridgeChannel, unknown>
   render(<BoardsScreen bridge={bridge} onClose={onClose} open={target} bots={[]} onOpenThread={vi.fn()} onNewRoutine={vi.fn()} onDraft={vi.fn()} />);
   return { bridge, mock, answers, onClose, user: userEvent.setup() };
 }
-const tiles = () => screen.getAllByRole('article').map((a) => within(a).getByRole('heading').textContent);
+const tiles = () => [...document.querySelectorAll<HTMLElement>('[data-tile]')].map((a) => within(a).getByRole('heading').textContent);
 const undo = (name: string) => screen.getByRole('button', { name: words('boardUndoNamed', { step: name }) });
 
 afterEach(() => vi.unstubAllGlobals());

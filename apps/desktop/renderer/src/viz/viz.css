@@ -40,6 +40,7 @@
 }
 
 .viz-actions {
+  flex-wrap: nowrap;
   gap: 2px;
   justify-content: flex-end;
   margin-inline-start: auto;

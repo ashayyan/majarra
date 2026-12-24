@@ -279,7 +279,7 @@ describe('the view', () => {
     fireEvent(canvas(), wheel);
     expect(wheel.defaultPrevented).toBe(true);
     expect(zoom()).toBeLessThan(start);
-    await user.click(press('boardFit'));
+    await user.click(screen.getByRole('button', { name: new RegExp(words('boardFitNow', { zoom: '\\d+' })) }));
     expect(zoom()).toBe(start);
     expect(changes).toHaveLength(0);
   });

@@ -544,7 +544,7 @@ export function DiagramEditor({ diagram: newest, at: newestAt, rev, name, onChan
             )}
             <div className="dg-zooms">
               <DiagramTools tools={[{ id: 'out', name: 'vizZoomOut', icon: 'minus', keys: '-', off: !view.canZoomOut, run: view.zoomOut }]} />
-              <button type="button" className="btn btn-quiet btn-small dg-zoom" aria-label={t('boardFit')} title={`${t('boardFit')} (0)`} onClick={view.fit}>
+              <button type="button" className="btn btn-quiet btn-small dg-zoom" aria-label={fillTemplate(t('boardFitNow'), { zoom: String(Math.round(camera.z * 100)) })} title={`${t('boardFit')} (0)`} onClick={view.fit}>
                 {Math.round(camera.z * 100)}%
               </button>
               <DiagramTools tools={[{ id: 'in', name: 'vizZoomIn', icon: 'plus', keys: '+', off: !view.canZoomIn, run: view.zoomIn }]} />

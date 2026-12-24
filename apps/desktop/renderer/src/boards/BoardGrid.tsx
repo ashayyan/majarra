@@ -250,8 +250,9 @@ export function BoardGrid({ desk, tiles, onOpen, panel = false }: BoardGridProps
           const p = places.get(tile.id) ?? tile.place;
           const isPicked = picked?.id === tile.id;
           return (
-            <article
+            <div
               key={tile.id}
+              role="group"
               className="tile"
               aria-label={tile.name}
               data-tile={tile.id}
@@ -306,7 +307,7 @@ export function BoardGrid({ desk, tiles, onOpen, panel = false }: BoardGridProps
                   </button>
                 </div>
               )}
-            </article>
+            </div>
           );
         })}
       </div>

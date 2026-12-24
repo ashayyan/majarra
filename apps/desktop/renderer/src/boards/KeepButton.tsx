@@ -59,7 +59,7 @@ export function KeepButton({ bridge, threadId, tiles }: KeepButtonProps): ReactN
   const items = tiles.length === 1 ? saveItems(bridge, { ...first, name: first.name || t(KIND_NAMES[first.content.kind]) }, t, setSaid) : [];
   return (
     <div className="keep">
-      <span className="keep-said" role="status">
+      <span className="keep-said" aria-live="polite">
         {said ? t(said) : done?.words}
       </span>
       {done ? (

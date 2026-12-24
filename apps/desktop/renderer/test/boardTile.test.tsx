@@ -34,7 +34,7 @@ async function open(over: Partial<Record<BridgeChannel, unknown>> = {}) {
   await screen.findByRole('heading', { name: 'Shop at a glance' });
   return { mock, answers, on, copyText, user: userEvent.setup(), changes: () => calls.filter((c) => c.channel === 'board.change').map((c) => (c.payload as BridgeRequests['board.change']).changes) };
 }
-const tile = (name: string) => screen.getByRole('article', { name });
+const tile = (name: string) => screen.getByRole('group', { name });
 const at = (name: string) => (tile(name).closest('[data-tile]') as HTMLElement).dataset.place;
 const menu = async (user: ReturnType<typeof userEvent.setup>, name: string, item: keyof typeof en) => {
   await user.click(within(tile(name)).getByRole('button', { name: words('boardMoreFor', { name }) }));
@@ -212,19 +212,19 @@ describe('what a tile holds', () => {
   it('a tile that is removed goes at once, with Undo beside the words', async () => {
     const { user } = await open();
     await menu(user, 'To do', 'boardRemove');
-    expect(screen.queryByRole('article', { name: 'To do' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'To do' })).not.toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: en.boardUndo }));
-    expect(await screen.findByRole('article', { name: 'To do' })).toBeInTheDocument();
+    expect(await screen.findByRole('group', { name: 'To do' })).toBeInTheDocument();
   });
 
   it('opens at full size, and Escape goes back to the board', async () => {
     const { user, on } = await open();
     await menu(user, 'How an order moves', 'boardOpenTile');
     expect(await screen.findByRole('heading', { name: 'How an order moves' })).toHaveFocus();
-    expect(screen.queryByRole('article')).not.toBeInTheDocument();
+    expect(document.querySelector('[data-tile]')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Pack, / })).toBeInTheDocument();
     await user.keyboard('{Escape}');
-    expect(await screen.findByRole('article', { name: 'How an order moves' })).toBeInTheDocument();
+    expect(await screen.findByRole('group', { name: 'How an order moves' })).toBeInTheDocument();
     expect(on.close).not.toHaveBeenCalled();
   });
 
@@ -245,7 +245,7 @@ describe('what a tile holds', () => {
         ],
       }),
     );
-    const page = await screen.findByRole('article', { name: 'Game' });
+    const page = await screen.findByRole('group', { name: 'Game' });
     expect(page.querySelector('iframe')).toBeNull();
     await user.click(within(page).getByRole('button', { name: en.vizHtmlShow }));
     await waitFor(() => expect(page.querySelector('iframe')).toHaveAttribute('sandbox', 'allow-scripts'));

@@ -3,6 +3,7 @@ import type { MajarraBridge } from '../bridge';
 import { useT } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
 import { WorkPanelSlot } from '../shell/WorkPanel';
+import { useThisWorkPanel } from '../shell/workPanelStore';
 import { listBoards, onBoardChanged } from './api';
 import { BoardGrid } from './BoardGrid';
 import { BoardNotice } from './BoardNotice';
@@ -40,6 +41,7 @@ export function BoardTab({ bridge, threadId, onOpenBoard }: BoardTabProps): Reac
 
 function PanelBoard({ bridge, boardId, onOpenBoard }: { bridge: MajarraBridge; boardId: string } & Pick<BoardTabProps, 'onOpenBoard'>) {
   const t = useT();
+  const work = useThisWorkPanel();
   const desk = useDesk({ bridge, boardId });
   const { board } = desk;
   if (!board) return null;
@@ -48,7 +50,15 @@ function PanelBoard({ bridge, boardId, onOpenBoard }: { bridge: MajarraBridge; b
       <div className="board-panel-head">
         <h2 dir="auto">{board.name}</h2>
         {onOpenBoard && (
-          <button type="button" className="btn btn-small" onClick={() => onOpenBoard({ boardId })}>
+          <button
+            type="button"
+            className="btn btn-small"
+            onClick={() => {
+              // One board, one place: it is not shown beside itself.
+              work?.close();
+              onOpenBoard({ boardId });
+            }}
+          >
             <LineIcon name="external" size={16} />
             {t('boardOpenFull')}
           </button>
