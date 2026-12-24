@@ -708,7 +708,8 @@ export function JobPanel({ state, formOpen, onFormClose, draft, onOpenThread, pl
           <span className="job-planet" aria-hidden="true">
             <Planet
               color={bot.color}
-              id={bot.id}
+              // A turn of its own: planets that share an id share a state, and the bot's in the sidebar may differ.
+              id={bot.id === undefined ? undefined : `${bot.id}:job`}
               size={56}
               state={PLANET_STATE[job.status]}
               label={jobStatusText(job, t)}

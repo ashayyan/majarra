@@ -128,6 +128,11 @@
   background: var(--raise);
 }
 
+/* The row is painted only within itself, so the ring goes inside. */
+.run-step .run-step-toggle:focus-visible {
+  outline-offset: calc(-1 * var(--focus-width));
+}
+
 /* Opened: what it was about is under the line, whole, so the line does not say it twice. */
 .run-step-toggle[aria-expanded='true'] > .run-step-target {
   display: none;
@@ -138,7 +143,7 @@
   grid-column: 2 / -1;
   flex-direction: column;
   margin: 0;
-  padding-block: 2px var(--s-1);
+  padding-block: var(--s-2) var(--s-1);
   color: var(--mute);
   font: 400 var(--t-small)/18px var(--mono);
   overflow-wrap: anywhere;
@@ -178,7 +183,7 @@
 }
 
 /* No time yet: the status takes its place at the end. */
-.run-step-status:last-child {
+.run-step-status:not(:has(~ .run-step-time)) {
   grid-column: 3 / -1;
 }
 
