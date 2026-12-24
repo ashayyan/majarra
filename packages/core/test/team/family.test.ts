@@ -148,6 +148,20 @@ describe('the walk', () => {
     expect(family.descendants(top)).toEqual([{ threadId: role, kind: 'role', roleLabel: 'Maker' }]);
   });
 
+  it('gives the helpers under some chats that started since a time, with the role they work for', () => {
+    const [role, early, late, below] = [chat('Role'), chat('Early'), chat('Late'), chat('Below')];
+    helper(role, early);
+    helper(role, late);
+    helper(late, below);
+    db.prepare("UPDATE delegate_task SET created_at = '2020-01-01' WHERE child_thread_id = ?").run(early);
+    expect(family.helpersUnder([{ threadId: role, roleLabel: 'Builder' }], AT)).toEqual([
+      { threadId: late, kind: 'helper', roleLabel: 'Builder' },
+      { threadId: below, kind: 'helper', roleLabel: 'Builder' },
+    ]);
+    helper(below, role);
+    expect(family.helpersUnder([{ threadId: role, roleLabel: null }], AT)).toHaveLength(2);
+  });
+
   it('a cycle in the rows ends', () => {
     const [a, b, c] = [chat('A'), chat('B'), chat('C')];
     helper(a, b);

@@ -24,6 +24,7 @@ const ROLE_PARENT_SQL = `SELECT DISTINCT r.thread_id AS id FROM model_team_role_
   WHERE m.thread_id = ? AND r.thread_id IS NOT NULL`;
 const HANDOFF_PARENT_SQL = 'SELECT from_thread_id AS id FROM bot_handoff WHERE to_thread_id = ?';
 const HELPERS_SQL = 'SELECT child_thread_id AS id FROM delegate_task WHERE parent_thread_id = ? ORDER BY created_at, rowid';
+const HELPERS_SINCE_SQL = 'SELECT child_thread_id AS id FROM delegate_task WHERE parent_thread_id = ? AND created_at >= ? ORDER BY created_at, rowid';
 /** The newest team run first, so a role chat used again has the name it has now. */
 const ROLES_SQL = `SELECT m.thread_id AS id, m.role_json AS role FROM model_team_run r JOIN model_team_role_run m ON m.team_run_id = r.id
   WHERE r.thread_id = ? ORDER BY r.started_at DESC, r.rowid DESC, m.position`;
@@ -32,7 +33,7 @@ const HANDOFFS_SQL = 'SELECT to_thread_id AS id FROM bot_handoff WHERE from_thre
 const ROLE_SQL = 'SELECT 1 FROM model_team_role_run WHERE thread_id = ? LIMIT 1';
 
 /** Every query of the family, for the index test. */
-export const FAMILY_SQL: readonly string[] = [HELPER_PARENT_SQL, ROLE_PARENT_SQL, HANDOFF_PARENT_SQL, HELPERS_SQL, ROLES_SQL, HANDOFFS_SQL, ROLE_SQL];
+export const FAMILY_SQL: readonly string[] = [HELPER_PARENT_SQL, ROLE_PARENT_SQL, HANDOFF_PARENT_SQL, HELPERS_SQL, HELPERS_SINCE_SQL, ROLES_SQL, HANDOFFS_SQL, ROLE_SQL];
 
 function labelOf(roleJson: string): string | null {
   try {
@@ -48,6 +49,7 @@ export class ChatFamily {
   readonly #roleParent: StatementSync;
   readonly #handoffParent: StatementSync;
   readonly #helpers: StatementSync;
+  readonly #helpersSince: StatementSync;
   readonly #roles: StatementSync;
   readonly #handoffs: StatementSync;
   readonly #role: StatementSync;
@@ -57,6 +59,7 @@ export class ChatFamily {
     this.#roleParent = db.prepare(ROLE_PARENT_SQL);
     this.#handoffParent = db.prepare(HANDOFF_PARENT_SQL);
     this.#helpers = db.prepare(HELPERS_SQL);
+    this.#helpersSince = db.prepare(HELPERS_SINCE_SQL);
     this.#roles = db.prepare(ROLES_SQL);
     this.#handoffs = db.prepare(HANDOFFS_SQL);
     this.#role = db.prepare(ROLE_SQL);
@@ -122,6 +125,30 @@ export class ChatFamily {
         for (const child of this.#all(this.#helpers, id)) add(child, 'helper', roleLabel);
         if (options.handoffs !== false) for (const child of this.#all(this.#handoffs, id)) add(child, 'handoff', roleLabel);
       }
+      level = next;
+    }
+    return found;
+  }
+
+  /**
+   * The helpers under these chats that started since a time, all levels, nearest first, each with
+   * the role its chat works for. Unlike `descendants` it reads no team run, so it costs the same in
+   * a chat with a long past.
+   */
+  helpersUnder(chats: readonly Pick<FamilyMember, 'threadId' | 'roleLabel'>[], since: string): FamilyMember[] {
+    const seen = new Set(chats.map((c) => c.threadId));
+    const found: FamilyMember[] = [];
+    let level = chats;
+    for (let step = 0; step < FAMILY_STEPS_MAX && level.length > 0; step++) {
+      const next: FamilyMember[] = [];
+      for (const { threadId, roleLabel } of level) {
+        for (const { id } of this.#helpersSince.all(threadId, since) as { id: string }[]) {
+          if (seen.has(id)) continue;
+          seen.add(id);
+          next.push({ threadId: id, kind: 'helper', roleLabel });
+        }
+      }
+      found.push(...next);
       level = next;
     }
     return found;

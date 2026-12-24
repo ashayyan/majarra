@@ -31,6 +31,7 @@ import {
   aloneBrief,
   askBrief,
   askedBrief,
+  objection,
   readAsk,
   readSendBack,
   roleBrief,
@@ -211,7 +212,7 @@ class Slots {
 
 const RUN_END_SQL = 'SELECT status, error_code AS code, stopped_by AS stoppedBy, engine, model FROM run WHERE id = ?';
 const NEWEST_RUN_SQL = 'SELECT id, status, started_at AS startedAt FROM run WHERE thread_id = ? ORDER BY started_at DESC, rowid DESC LIMIT 1';
-const HELPER_SQL = `SELECT d.title, d.status, d.created_at AS createdAt, r.engine, r.model FROM delegate_task d LEFT JOIN run r ON r.id = d.run_id
+const HELPER_SQL = `SELECT d.title, d.status, r.engine, r.model FROM delegate_task d LEFT JOIN run r ON r.id = d.run_id
   WHERE d.child_thread_id = ?`;
 const HELPERS_SHOWN = 50;
 
@@ -318,12 +319,12 @@ export class TeamRunner {
     const roles = run === null ? [] : this.#rolesOf(run.id);
     const since = run?.startedAt ?? lastRun?.startedAt ?? '';
     const idOf = new Map(roles.map(({ role }) => [role.label, role.id]));
+    const working = [{ threadId: top, roleLabel: null }, ...roles.map(({ role, row }) => ({ threadId: row.threadId, roleLabel: role.label }))];
     const helpers = family
-      .descendants(top, { handoffs: false })
-      .filter((m) => m.kind === 'helper')
+      .helpersUnder(working, since)
       .flatMap((m): TeamLive['helpers'] => {
-        const row = this.#helper.get(m.threadId) as { title: string; status: string; createdAt: string; engine: string | null; model: string | null } | undefined;
-        if (row === undefined || row.createdAt < since) return [];
+        const row = this.#helper.get(m.threadId) as { title: string; status: string; engine: string | null; model: string | null } | undefined;
+        if (row === undefined) return [];
         const state = row.status === 'running' && this.#waits(m.threadId) ? 'needs_you' : (HELPER_STATE[row.status] ?? 'stopped');
         const engine = row.engine ?? threads.choice(m.threadId)?.engine ?? '';
         return [{ threadId: m.threadId, roleId: (m.roleLabel !== null && idOf.get(m.roleLabel)) || null, title: row.title, state, used: { engine, model: row.model } }];
@@ -366,9 +367,9 @@ export class TeamRunner {
   #begin(prepared: PreparedRun, turn: TeamTurn, signal: AbortSignal): Work {
     const { id, threadId, team, previous } = prepared;
     // A goal's step after a restart is the same step with a note about it.
-    const prompt = turn.text.replace(`\n\n${REDO_NOTE}`, '');
-    const goesOn = previous !== null && GOES_ON.has(previous.status) && previous.promptHash === promptHash(prompt) ? previous : null;
-    this.#rows.setPrompt(id, { runId: turn.runId, prompt, resumedFrom: goesOn?.id ?? null });
+    const asked = promptHash(turn.text.replace(`\n\n${REDO_NOTE}`, ''), turn.pictures);
+    const goesOn = previous !== null && GOES_ON.has(previous.status) && previous.promptHash === asked ? previous : null;
+    this.#rows.setPrompt(id, { runId: turn.runId, promptHash: asked, resumedFrom: goesOn?.id ?? null });
     const seats = prepared.seats.map((s): Seat => ({
       ...s,
       pick: { engine: s.role.engine, model: s.role.model, effort: s.role.effort, backups: s.role.backups, code: null },
@@ -451,7 +452,7 @@ export class TeamRunner {
       const ends = await Promise.all(todo.map((seat) => this.#part(work, seat)));
       if (work.signal.aborted) return { status: 'cancelled', reply: '', stoppedAt: null };
       // A step of a goal that needs the person: their answer starts it again.
-      const blocked = work.turn.phase === 'step' ? todo.find((s) => s.answer !== null && readSignal(s.answer).kind === 'blocked') : undefined;
+      const blocked = work.turn.phase === 'step' ? step.find((s) => s.answer !== null && readSignal(s.answer).kind === 'blocked') : undefined;
       if (blocked !== undefined) return { status: 'done', reply: blocked.answer ?? '', stoppedAt: blocked.role.label };
       const worst = WORST.find((status) => ends.some((e) => e.status === status));
       const index = ends.findIndex((e) => e.status === worst);
@@ -461,13 +462,14 @@ export class TeamRunner {
       if (only !== undefined && step.every((s) => s.answer === null)) return this.#stoppedAt(work, only, { status: 'cancelled', reply: '' });
       for (const seat of todo) seat.stopped = seat.answer === null;
 
-      const backs = todo.flatMap((seat) => {
+      // Every answer of the step counts, also one kept from a run that was cut short.
+      const backs = step.flatMap((seat) => {
         const back = seat.role.reviews === null || seat.answer === null ? null : this.#sendBackOf(work.seats, seat, seat.answer);
         return back === null ? [] : [{ seat, ...back }];
       });
       const over = backs.find((b) => b.seat.sentBack >= (b.seat.role.reviews?.sendBacks ?? 0));
       if (over !== undefined) {
-        const reply = [joined(over.targets), `## What ${over.seat.role.label} still asks for\n\n${over.notes}`].filter((t) => t !== '').join('\n\n');
+        const reply = [joined(over.targets), objection({ from: over.seat.role.label, text: over.notes })].filter((t) => t !== '').join('\n\n');
         return { status: 'sent_back_limit', reply, stoppedAt: over.seat.role.label };
       }
       if (backs.length === 0) {

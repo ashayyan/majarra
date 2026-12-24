@@ -190,6 +190,17 @@ export function readSendBack(reply: string, labels: readonly string[]): { to: st
   return { to, notes: notes === '' ? 'The reviewer sent it back without notes.' : notes };
 }
 
+const objectionHead = (from: string): string => `## What ${from} still asks for`;
+
+/** The end of a team's answer whose reviewer sent the work back as often as it may. */
+export const objection = ({ from, text }: ReviewNotes): string => `${objectionHead(from)}\n\n${text}`;
+
+/** What such an answer ends with; null when it has none. */
+export function readObjection(reply: string): ReviewNotes | null {
+  const last = [...reply.matchAll(new RegExp(`^${objectionHead('(.+)')}$`, 'gm'))].at(-1);
+  return last?.[1] === undefined ? null : { from: last[1], text: reply.slice(last.index + last[0].length).trim() };
+}
+
 /** Where a closing `majarra-ask` block starts in a reply, by line; -1 without one at its very end. */
 function askStart(lines: readonly string[]): number {
   const end = lines.findLastIndex((l) => l.trim() !== '');

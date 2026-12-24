@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { TEAM_ASKS_DEFAULT, type TEAM_STYLES, type TeamLiveState, type TeamRoleRun, type TeamRun } from '@majarra/shared';
+import type { EnginePicture } from '../engines/types.js';
 import { inSavepoint } from '../store/bots.js';
 
 /**
@@ -103,8 +104,11 @@ const parsed = (json: string | null): unknown => {
   }
 };
 
-/** What a team run was asked, as a hash: enough to see that the same words came again. */
-export const promptHash = (text: string): string => createHash('sha256').update(text).digest('hex');
+/** What a team run was asked, as a hash: enough to see that the same words came again, with the same pictures. */
+export function promptHash(text: string, pictures: readonly EnginePicture[] = []): string {
+  const sha = (data: string | Uint8Array): string => createHash('sha256').update(data).digest('hex');
+  return pictures.length === 0 ? sha(text) : sha([text, ...pictures.map((p) => sha(p.data))].map(sha).join());
+}
 
 export class TeamRows {
   readonly #db: DatabaseSync;
@@ -175,9 +179,9 @@ export class TeamRows {
       );
   }
 
-  /** The chat's run a team run answers, the words it was given and the run it goes on from. */
-  setPrompt(id: string, given: { runId: string; prompt: string; resumedFrom: string | null }): void {
-    this.#db.prepare('UPDATE model_team_run SET run_id = ?, prompt_hash = ?, resumed_from = ? WHERE id = ?').run(given.runId, promptHash(given.prompt), given.resumedFrom, id);
+  /** The chat's run a team run answers, what it was given (promptHash) and the run it goes on from. */
+  setPrompt(id: string, given: { runId: string; promptHash: string; resumedFrom: string | null }): void {
+    this.#db.prepare('UPDATE model_team_run SET run_id = ?, prompt_hash = ?, resumed_from = ? WHERE id = ?').run(given.runId, given.promptHash, given.resumedFrom, id);
   }
 
   addAsk(id: string): void {

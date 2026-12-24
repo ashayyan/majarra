@@ -5,7 +5,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { EngineErrorCode, EngineEvent, ModelTeam, TeamDraft, TeamLive, TeamRole } from '@majarra/shared';
 import { teamLiveSchema } from '@majarra/shared';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EngineRouter } from '../../src/engines/engine-router.js';
 import { FakeEngine, type FakeScript } from '../../src/engines/fake-engine.js';
 import type { EngineAdapter, EngineRunRequest } from '../../src/engines/types.js';
@@ -491,6 +491,64 @@ describe('TeamRunner', () => {
     expect(prompts('Builder')[0]).toContain('> the title');
   });
 
+  /** Two reviewers side by side: one sends the work back, the other does not get to its end. */
+  const twoReviewers = (): ModelTeam => {
+    const reviewer = (label: string): TeamRole => role({ kind: 'reviewer', label, stage: 1, reviews: { sendBacks: 2 } });
+    return teamOf([role({ kind: 'builder', stage: 0 }), reviewer('Strict'), reviewer('Style')]);
+  };
+  const strictOnce = ({ who, n }: Seen): string => (who === 'Strict' ? (n === 0 ? 'SEND BACK: the card number is in the log' : 'Good now') : who === 'Style' ? 'Style is fine' : `Builder ${String(n + 1)}`);
+
+  it('a send-back counts when the reviewer beside it failed and the same words come again', async () => {
+    const team = twoReviewers();
+    answer = (turn) => (turn.who === 'Style' && turn.n === 0 ? fails('INVALID_OUTPUT') : strictOnce(turn));
+    expect(await run(team)).toMatchObject({ status: 'error', stoppedAt: 'Style' });
+    answer = strictOnce;
+    expect(await run(team)).toMatchObject({ status: 'done', reply: expect.stringContaining('Good now') as string });
+    expect(newest().sentBack).toBe(1);
+    expect(prompts('Builder')).toHaveLength(2);
+    expect(prompts('Builder')[1]).toContain('> the card number is in the log');
+  });
+
+  it('a send-back counts when the person stopped the team before the other reviewer ended', async () => {
+    const team = twoReviewers();
+    answer = (turn) => (turn.who === 'Style' && turn.n === 0 ? forever : strictOnce(turn));
+    const stop = new AbortController();
+    const ending = run(team, {}, stop.signal);
+    await until(() => states()[1] === 'Strict done done' && prompts('Style').length === 1);
+    stop.abort();
+    expect(await ending).toMatchObject({ status: 'cancelled' });
+    expect(await run(team)).toMatchObject({ status: 'done' });
+    expect(newest().sentBack).toBe(1);
+    expect(prompts('Builder')).toHaveLength(2);
+  });
+
+  it('a question for the person that one role of a goal’s step had asked is asked when the same words come again', async () => {
+    const team = teamOf([role({ kind: 'builder', stage: 0 }), role({ kind: 'executor', stage: 0 })]);
+    const blocked = '```majarra-blocked\n{"kind":"decision","question":"Blue or green?"}\n```';
+    answer = ({ who }) => (who === 'Builder' ? blocked : forever);
+    const stop = new AbortController();
+    const ending = run(team, { phase: 'step' }, stop.signal);
+    await until(() => states()[0] === 'Builder done done' && prompts('Executor').length === 1);
+    stop.abort();
+    await ending;
+    answer = ({ who }) => `${who} done`;
+    expect(await run(team, { phase: 'step' })).toMatchObject({ status: 'done', reply: blocked, stoppedAt: 'Builder' });
+  });
+
+  it('the same words with another picture start from step 0, and with the same one go on', async () => {
+    const team = teamOf([role({ kind: 'researcher', stage: 0 }), role({ kind: 'builder', stage: 1 })]);
+    const picture = (n: number) => [{ data: new Uint8Array([n, 2]), mimeType: 'image/png' as const, name: 'a.png' }];
+    answer = ({ who, n, request }) => (who === 'Builder' && n === 0 ? fails('ENGINE_CRASHED') : `${who} on ${String(request.pictures?.[0]?.data[0])}`);
+    await run(team, { pictures: picture(7) });
+    await run(team, { pictures: picture(8) });
+    expect(prompts('Researcher')).toHaveLength(2);
+    expect(prompts('Builder')[1]).toContain('> Researcher on 8');
+    answer = ({ who }) => (who === 'Builder' ? fails('ENGINE_CRASHED') : 'facts');
+    await run(team, { text: 'Read it', pictures: picture(7) });
+    await run(team, { text: 'Read it', pictures: picture(7) });
+    expect(prompts('Researcher')).toHaveLength(3);
+  });
+
   it('cost of a reused role chat counts this run only', async () => {
     const team = teamOf([role({ kind: 'builder', stage: 0 })]);
     answer = () => say('one', 0, 0.4);
@@ -670,6 +728,31 @@ describe('TeamRunner', () => {
       ['Reviewer', 2, 'done'],
     ]);
     expect(runner.live(live?.roles[1]?.threadId ?? '')).toEqual(live);
+  });
+
+  it('live: shows the helpers its roles started in this run, and never walks the runs before it', async () => {
+    const team = teamOf([role({ kind: 'builder' })]);
+    await run(team);
+    const roleChat = rows.roles(newest().id)[0]?.threadId ?? '';
+    const helper = (parent: string, id: string, at: number): string => {
+      const child = threads.create({ title: id, botId }).id;
+      db.prepare(
+        "INSERT INTO delegate_task (id, parent_thread_id, child_thread_id, run_id, parent_run_id, title, status, created_at, updated_at) VALUES (?, ?, ?, NULL, NULL, ?, 'done', ?, ?)",
+      ).run(id, parent, child, id, new Date(at).toISOString(), new Date(at).toISOString());
+      return child;
+    };
+    helper(roleChat, 'Before', clock.at - 500);
+    await run(team, { text: 'Next' });
+    const now = helper(roleChat, 'Now', clock.at + 500);
+    helper(now, 'Under it', clock.at + 600);
+    helper(chat, 'Of the chat', clock.at + 700);
+    const walk = vi.spyOn(family, 'descendants');
+    expect(runner.live(chat)?.helpers.map((h) => [h.title, h.roleId === null])).toEqual([
+      ['Of the chat', true],
+      ['Now', false],
+      ['Under it', false],
+    ]);
+    expect(walk).not.toHaveBeenCalled();
   });
 
   it('live: a chat with helpers and no team shows its helpers', () => {
