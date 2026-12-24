@@ -33,6 +33,9 @@ describe('P12-G1 offer notices', () => {
     expect(within(region).getByText('Grant report due by Thursday')).toBeInTheDocument();
     expect(within(region).getAllByText("I'll put a draft in a new chat. Nothing runs until you send it.")).toHaveLength(2);
     expect(within(region).getByRole('button', { name: 'Take Weekly marketing sync' })).toBeInTheDocument();
+    // An offer is news, not an error, and none of several outranks the others.
+    expect(within(region).queryByRole('alert')).toBeNull();
+    expect(region.querySelector('.btn-primary')).toBeNull();
     expect(within(region).getByRole('button', { name: 'Not now for Grant report due by Thursday' })).toBeInTheDocument();
   });
 

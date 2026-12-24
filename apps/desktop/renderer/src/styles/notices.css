@@ -1,12 +1,12 @@
-/* Notices in the corner, the update notice and the morning brief. */
+/* Notices in the app's own frame, the update notice and the morning brief. */
 
 /* The fill moves by transform only (motion.css eases it). */
 .update-progress {
   block-size: 4px;
-  border-radius: 2px;
-  background: var(--hover);
-  overflow: hidden;
   margin-block: var(--s-2);
+  overflow: hidden;
+  background: var(--hover);
+  border-radius: 2px;
 }
 
 .update-progress-fill {
@@ -17,88 +17,140 @@
   transform-origin: left center;
 }
 
-.update-notice {
-  position: relative;
-  display: flex;
-  gap: var(--s-3);
-  align-items: flex-start;
-  padding: var(--s-3);
-  border-radius: var(--r-card);
-  background: var(--pop);
-  border: 0;
-  box-shadow: var(--shadow-pop);
-}
+/* ---------- Notices ----------
+   One tray for all of them, a row each between fine lines. It takes its own room in the shell, so it
+   never lies over a title or a control: at the foot of the sidebar, or under the view when the
+   sidebar is a drawer. */
 
-.update-notice-edge {
-  position: absolute;
-  inset: -1px;
-  border: 1px solid var(--sun);
-  border-radius: inherit;
-  pointer-events: none;
-}
-
-.update-notice-mark {
-  flex: none;
-}
-
-.update-notice-body {
-  display: grid;
-  gap: var(--s-2);
-  min-inline-size: 0;
-}
-
-.update-notice-title {
-  margin: 0;
-  font: 500 var(--t-ui)/22px var(--font);
-  color: var(--ink);
-}
-
-.update-notice .suhail-note-aside {
-  margin: 0;
-}
-
-/* Routine notices and goal-mode job notices (P11-B2) share one stack in the corner. */
 .app-notices {
-  position: fixed;
-  inset-block-end: var(--s-5);
-  inset-inline-end: var(--s-5);
-  z-index: 15;
+  container: notices / inline-size;
   display: flex;
   flex-direction: column;
-  gap: var(--s-2);
-  inline-size: min(400px, calc(100vw - 2 * var(--s-4)));
-  /* Six notices can be taller than a short window: the stack scrolls instead of leaving the top. */
+  min-inline-size: 0;
+  /* Six notices can be taller than a short window: the tray scrolls instead of leaving the top. */
   max-block-size: calc(100vh - 2 * var(--s-5));
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: var(--s-1);
+  background: var(--raise);
+  border-radius: var(--r-card);
 }
 
 .app-notices:empty {
   display: none;
 }
 
-.routine-notices {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
+.shell[data-side]:has(> .app-notices:not(:empty)) {
+  grid-template-rows: minmax(0, 1fr) auto;
 }
 
-.routine-notice {
-  animation: routine-notice-in 120ms var(--ease-out) both;
+.shell[data-side='column'] > :is(.content, .work-panel) {
+  grid-row: 1 / -1;
 }
 
-.routine-notice .suhail-note {
+.shell[data-side] > .app-notices {
+  grid-row: 2;
+  grid-column: 1;
+  max-block-size: min(44vh, 300px);
+  margin: 0 10px 10px;
+}
+
+.shell[data-side='drawer'] > .app-notices {
+  grid-column: 2 / -1;
+  max-block-size: min(34vh, 260px);
+  margin: 0 var(--s-2) var(--s-2);
+}
+
+/* The shell without a sidebar column of its own. Goes with it: the new shell always says data-side. */
+.shell:not([data-side]) > .app-notices {
+  position: fixed;
+  inset-block-end: var(--s-3);
+  inset-inline-end: var(--s-3);
+  z-index: 15;
+  inline-size: min(300px, calc(100vw - 2 * var(--s-3)));
+  max-block-size: 44vh;
   background: var(--pop);
   box-shadow: var(--shadow-pop);
-  border: 0;
-  border-radius: var(--r-card);
 }
 
+:is(.routine-notices, .offer-notices) {
+  display: flex;
+  flex-direction: column;
+}
+
+.app-notices > * + *,
+.routine-notice + .routine-notice,
+.offer-notice + .offer-notice {
+  border-block-start: 1px solid var(--line);
+}
+
+.update-notice,
+.app-notices .suhail-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: var(--s-3);
+  background: none;
+  border-radius: 0;
+}
+
+.update-notice-body,
+.app-notices .suhail-note-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--s-1);
+  min-inline-size: 0;
+}
+
+.app-notices :is(.suhail-note-text, .update-notice-title) {
+  margin: 0;
+  color: var(--ink);
+  font: 480 var(--t-ui)/20px var(--font);
+  overflow-wrap: anywhere;
+}
+
+.app-notices :is(.suhail-note-aside, .connections-error) {
+  margin: 0;
+  font-size: var(--t-small);
+  line-height: 18px;
+}
+
+.app-notices :is(.notice-actions, .routine-notice-actions) {
+  margin-block-start: 6px;
+}
+
+.notice-actions,
 .routine-notice-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s-2);
+  gap: var(--s-1);
+}
+
+.app-notices .btn-small {
+  padding-inline: 9px;
+}
+
+.update-notice-mark {
+  position: relative;
+  display: grid;
+  flex: none;
+  color: var(--ink-2);
+}
+
+/* It waits for your yes: the one dot of sun here. */
+.update-notice-edge {
+  position: absolute;
+  inset-block-start: -2px;
+  inset-inline-end: -3px;
+  inline-size: 7px;
+  block-size: 7px;
+  background: var(--sun);
+  border-radius: 50%;
+}
+
+.routine-notice,
+.offer-notice {
+  animation: routine-notice-in var(--dur-enter) var(--ease-out) both;
 }
 
 @keyframes routine-notice-in {
@@ -112,12 +164,23 @@
   }
 }
 
-@media (max-width: 599.98px) {
-  .app-notices {
-    inset-block-end: var(--s-3);
-    inset-inline: var(--s-3);
-    inline-size: auto;
-    max-block-size: calc(100vh - 2 * var(--s-3));
+/* Under the view there is room beside the words: what you can do stands at the end of the row. */
+@container notices (inline-size >= 520px) {
+  .app-notices :is(.update-notice-body, .suhail-note-body) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px var(--s-4);
+  }
+
+  .app-notices :is(.update-notice-body, .suhail-note-body) > * {
+    grid-column: 1;
+  }
+
+  .app-notices :is(.notice-actions, .routine-notice-actions) {
+    grid-row: 1 / span 3;
+    grid-column: 2;
+    align-self: center;
+    margin-block-start: 0;
   }
 }
 
@@ -125,83 +188,98 @@
   .routine-notice {
     animation: none;
   }
-}
 
-/* P12-G1: offers for what is coming, beside the routine and job notices. */
-.offer-notices {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-}
-
-.offer-notice {
-  animation: routine-notice-in 120ms var(--ease-out) both;
-}
-
-.offer-notice .suhail-note {
-  background: var(--pop);
-  box-shadow: var(--shadow-pop);
-  border: 0;
-  border-radius: var(--r-card);
-}
-
-.offer-notice-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-}
-
-@media (prefers-reduced-motion: reduce) {
   .offer-notice {
     animation: none;
   }
 }
 
-/* P12-G4: the morning brief, the first card on Home, in the page flow (UX-10). */
+/* ---------- The morning brief (P12-G4): first on Home, in the page flow (UX-10) ---------- */
+
 .brief-card {
   inline-size: 100%;
-  max-inline-size: 760px;
+  max-inline-size: 720px;
   margin-inline: auto;
   margin-block-end: var(--s-3);
+  background: var(--raise);
+  border-radius: var(--r-card);
 }
 
+.brief-head,
 .brief-card-folded {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--s-2);
-  padding: var(--s-1) var(--s-3);
-  border-radius: var(--r-card);
-  background: var(--raise);
-  box-sizing: border-box;
-}
-
-.brief-card-folded .brief-title {
-  margin: 0;
-}
-
-.brief-card .suhail-note {
-  background: var(--bg);
-  box-shadow: none;
+  gap: var(--s-1);
+  padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4);
 }
 
 .brief-title {
-  margin: 0 0 var(--s-2);
-  font-size: var(--t-ui);
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  margin: 0;
+  color: var(--ink);
+  font: 620 var(--t-ui)/20px var(--font);
+  font-stretch: var(--wide);
 }
 
-.brief-label {
-  margin: var(--s-2) 0 var(--s-1);
+/* A full morning is long: it scrolls in itself, so the sky and the composer stay on the window. */
+.brief-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  max-block-size: min(30vh, 260px);
+  padding: 0 var(--s-4) var(--s-4);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.brief-body p {
+  margin: 0;
+}
+
+.brief-part {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  gap: 0 var(--s-4);
+}
+
+.brief-label,
+.brief-none {
   color: var(--mute);
-  font-size: var(--t-small);
+}
+
+.brief-waiting {
+  color: var(--ink);
 }
 
 .brief-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
   margin: 0;
-  padding-inline-start: var(--s-4);
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.brief-first {
+  padding-inline-start: 1.3em;
+  list-style: decimal;
+}
+
+.brief-first li::marker {
+  color: var(--mute);
 }
 
 .brief-time {
+  margin-inline-end: 6px;
+  color: var(--ink-2);
   font-variant-numeric: tabular-nums;
-  color: var(--ink);
+}
+
+@media (max-width: 640px) {
+  .brief-part {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
 }

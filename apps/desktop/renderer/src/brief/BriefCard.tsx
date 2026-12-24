@@ -1,8 +1,7 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { BriefFirstView, BriefView, MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
-import { SuhailNote } from '../states/SuhailNote';
 import { formatRunTime } from '../usage/format';
 import { getBrief, onBriefMade } from './api';
 
@@ -133,7 +132,7 @@ export function BriefCard({ bridge, onPlan, reveal = false, onRevealed }: BriefC
         <h3 id={headingId} className="brief-title">
           {t('briefCardTitle')}
         </h3>
-        <button ref={toggle} type="button" className="btn btn-small" aria-expanded={false} onClick={() => fold(null)}>
+        <button ref={toggle} type="button" className="btn btn-quiet btn-small" aria-expanded={false} onClick={() => fold(null)}>
           {t('briefShow')}
         </button>
       </section>
@@ -142,27 +141,22 @@ export function BriefCard({ bridge, onPlan, reveal = false, onRevealed }: BriefC
   const nothing = !brief.calendar && !brief.mail && !brief.chat && !brief.notebook;
   return (
     <section ref={card} tabIndex={-1} className="brief-card" aria-labelledby={headingId}>
-      <SuhailNote
-        tone="notice"
-        action={
-          <span className="offer-notice-actions">
-            <button type="button" className="btn btn-small" onClick={() => onPlan(briefDraft(brief, t))}>
-              {t('briefPlan')}
-            </button>
-            <button ref={toggle} type="button" className="btn btn-small" aria-expanded onClick={() => fold(brief.madeAt)}>
-              {t('briefFold')}
-            </button>
-          </span>
-        }
-      >
+      <header className="brief-head">
         <h3 id={headingId} className="brief-title">
           {t('briefCardTitle')}
         </h3>
-        {nothing && <p className="suhail-note-aside">{t('briefNoApps')}</p>}
+        <button type="button" className="btn btn-small" onClick={() => onPlan(briefDraft(brief, t))}>
+          {t('briefPlan')}
+        </button>
+        <button ref={toggle} type="button" className="btn btn-quiet btn-small" aria-expanded onClick={() => fold(brief.madeAt)}>
+          {t('briefFold')}
+        </button>
+      </header>
+      <div className="brief-body">
+        {nothing && <p className="brief-none">{t('briefNoApps')}</p>}
         {brief.first.length > 0 && (
-          <>
-            <p className="brief-label">{t('briefFirst')}</p>
-            <ol className="brief-list">
+          <BriefPart heading="briefFirst">
+            <ol className="brief-list brief-first">
               {brief.first.map((f) => (
                 <li key={`${f.kind}-${f.title ?? ''}`}>
                   {firstLabel(f, brief, t)}
@@ -175,82 +169,70 @@ export function BriefCard({ bridge, onPlan, reveal = false, onRevealed }: BriefC
                 </li>
               ))}
             </ol>
-          </>
+          </BriefPart>
         )}
         {brief.calendar && (
-          <>
-            <p className="brief-label">{t('briefMeetings')}</p>
-            {brief.meetings.length === 0 ? (
-              <p className="suhail-note-aside">{t('briefNoMeetings')}</p>
-            ) : (
-              <ul className="brief-list">
-                {brief.meetings.map((m) => (
-                  <li key={`${m.at}-${m.title}`}>
-                    <span className="brief-time">
-                      {formatRunTime(m.at)}
-                    </span>{' '}
-                    <bdi>{m.title}</bdi>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
+          <BriefPart heading="briefMeetings" none={brief.meetings.length === 0 ? 'briefNoMeetings' : null}>
+            <ul className="brief-list">
+              {brief.meetings.map((m) => (
+                <li key={`${m.at}-${m.title}`}>
+                  <span className="brief-time">{formatRunTime(m.at)}</span> <bdi>{m.title}</bdi>
+                </li>
+              ))}
+            </ul>
+          </BriefPart>
         )}
         {brief.mail && (
-          <>
-            <p className="brief-label">{t('briefDeadlines')}</p>
-            {brief.deadlines.length === 0 ? (
-              <p className="suhail-note-aside">{t('briefNoDeadlines')}</p>
-            ) : (
-              <ul className="brief-list">
-                {brief.deadlines.map((d) => (
-                  <li key={d}>
-                    <bdi>{d}</bdi>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
+          <BriefPart heading="briefDeadlines" none={brief.deadlines.length === 0 ? 'briefNoDeadlines' : null}>
+            <ul className="brief-list">
+              {brief.deadlines.map((d) => (
+                <li key={d}>
+                  <bdi>{d}</bdi>
+                </li>
+              ))}
+            </ul>
+          </BriefPart>
         )}
         {brief.chat && (
-          <>
-            <p className="brief-label">{t('briefMessages')}</p>
-            {brief.messages.length === 0 ? (
-              <p className="suhail-note-aside">{t('briefNoMessages')}</p>
-            ) : (
-              <ul className="brief-list">
-                {brief.messages.map((m) => (
-                  <li key={`${m.where ?? ''}-${m.text}`}>
-                    {m.where !== null && (
-                      <>
-                        <bdi className="brief-time">#{m.where}</bdi>{' '}
-                      </>
-                    )}
-                    <bdi>{m.text}</bdi>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
+          <BriefPart heading="briefMessages" none={brief.messages.length === 0 ? 'briefNoMessages' : null}>
+            <ul className="brief-list">
+              {brief.messages.map((m) => (
+                <li key={`${m.where ?? ''}-${m.text}`}>
+                  {m.where !== null && (
+                    <>
+                      <bdi className="brief-time">#{m.where}</bdi>{' '}
+                    </>
+                  )}
+                  <bdi>{m.text}</bdi>
+                </li>
+              ))}
+            </ul>
+          </BriefPart>
         )}
         {brief.notebook && (
-          <>
-            <p className="brief-label">{t('briefNotes')}</p>
-            {brief.notes.length === 0 ? (
-              <p className="suhail-note-aside">{t('briefNoNotes')}</p>
-            ) : (
-              <ul className="brief-list">
-                {brief.notes.map((n) => (
-                  <li key={n}>
-                    <bdi>{n}</bdi>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
+          <BriefPart heading="briefNotes" none={brief.notes.length === 0 ? 'briefNoNotes' : null}>
+            <ul className="brief-list">
+              {brief.notes.map((n) => (
+                <li key={n}>
+                  <bdi>{n}</bdi>
+                </li>
+              ))}
+            </ul>
+          </BriefPart>
         )}
-        {brief.waiting > 0 && <p className="suhail-note-text">{fillTemplate(t('briefWaiting'), { count: String(brief.waiting) })}</p>}
-      </SuhailNote>
+        {brief.waiting > 0 && <p className="brief-waiting">{fillTemplate(t('briefWaiting'), { count: String(brief.waiting) })}</p>}
+      </div>
     </section>
+  );
+}
+
+/** One part of the brief: what it is on the start side, its lines beside it, or one line that says there are none. */
+function BriefPart({ heading, none = null, children }: { heading: MessageKey; none?: MessageKey | null; children: ReactNode }) {
+  const t = useT();
+  return (
+    <div className="brief-part">
+      <p className="brief-label">{t(heading)}</p>
+      {none !== null ? <p className="brief-none">{t(none)}</p> : children}
+    </div>
   );
 }
