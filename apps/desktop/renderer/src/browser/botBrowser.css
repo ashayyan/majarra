@@ -19,7 +19,7 @@
   min-inline-size: 0;
   background: var(--raise);
   /* The page has square corners, so the window's lower ones are nearly square too. */
-  border-radius: 12px 12px 4px 4px;
+  border-radius: var(--r-card) var(--r-card) 4px 4px;
 }
 
 /* You drive and the bot waits for it back. */

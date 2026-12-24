@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { CodePanel, useWorktree } from '../src/code/CodePanel';
+import { DiffView } from '../src/code/DiffView';
 import { ChatView } from '../src/chat/ChatView';
 import { readWorktree, splitRows, type DiffLine } from '../src/code/api';
 import { appCommands, type AppCommandInput } from '../src/palette/appCommands';
@@ -149,7 +150,31 @@ describe('CodePanel (P7-F1)', () => {
   it('says how many files and commits the copy has', async () => {
     await withCopy();
     expect(screen.getByRole('button', { name: 'Bring into main' })).toBeInTheDocument();
-    expect(screen.getByText('Files not committed: 2 · Commits on this branch: 0')).toBeInTheDocument();
+    expect(screen.getByText('Files not committed: 2. Commits on this branch: 0.')).toBeInTheDocument();
+  });
+
+  it('says under each file what happened to it, in words', async () => {
+    await withCopy();
+    const says = (path: string) => screen.getByText(path).closest('summary')?.querySelector('.diff-status')?.textContent;
+    expect(says('src/greet.ts')).toBe('Changed, 1 added, 1 removed');
+    expect(says('docs/notes.md')).toBe(en.codeStatusAdded);
+  });
+
+  it('folds a file away and back from the keyboard, and its lines can be scrolled to', async () => {
+    const { user } = await withCopy();
+    const file = screen.getByText('src/greet.ts').closest('details') as HTMLDetailsElement;
+    expect(file.open).toBe(true);
+    const lines = screen.getByRole('group', { name: 'src/greet.ts' });
+    expect(lines).toHaveAttribute('tabindex', '0');
+    await user.click(file.querySelector('summary') as HTMLElement);
+    expect(file.open).toBe(false);
+  });
+
+  it('starts a long list of files folded, so what to do next is not far below', () => {
+    const file = (n: number) => ({ path: `src/f${n}.ts`, oldPath: null, status: 'modified' as const, binary: false, hunks: [] });
+    const { container } = render(<DiffView layout="unified" diff={{ files: Array.from({ length: 7 }, (_, n) => file(n)), truncated: false, problem: null }} />);
+    expect(container.querySelectorAll('details')).toHaveLength(7);
+    expect(container.querySelectorAll('details[open]')).toHaveLength(0);
   });
 
   it('matches the snapshot', async () => {

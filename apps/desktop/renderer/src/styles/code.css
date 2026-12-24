@@ -1,15 +1,14 @@
-/* P7-F1: a chat's git copy and its diff, between the chat's header and its log. A raised card like the job panel. The diff is in a monospace face; Logical sides only; nothing is wider than the chat, so it holds at 360 px: a long line scrolls inside its own file box, never the window. */
+/* A chat's git copy in the work panel: where the work is, what changed file by file, then the steps
+   in the order they are used (commit, bring in, GitHub) and deleting the copy last. No frame of its
+   own. A long line scrolls inside its own file, never the panel. Logical sides only. */
 
 .code {
   display: flex;
   flex-direction: column;
-  gap: var(--s-3);
+  gap: var(--s-4);
   min-inline-size: 0;
-  padding-block: var(--s-3);
-  padding-inline: var(--s-4);
-  background: var(--hover);
-  border: 1px solid var(--line);
-  border-radius: var(--r-row);
+  max-inline-size: 60rem;
+  container-type: inline-size;
 }
 
 .code-head {
@@ -21,61 +20,82 @@
 }
 
 .code-title {
+  flex: 1 1 8rem;
+  min-inline-size: 0;
   margin: 0;
-  font: 560 var(--t-ui)/20px var(--font);
   color: var(--ink);
+  font: 600 var(--t-read)/22px var(--font);
+}
+
+.code-close {
+  margin-inline-end: -11px;
 }
 
 .code-intro,
-.code-state,
 .code-warn,
 .code-quiet,
 .code-note {
+  max-inline-size: 60ch;
   margin: 0;
   color: var(--ink-2);
+  font: 400 var(--t-ui)/21px var(--font);
   overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 .code-warn {
   color: var(--ink);
-  font-weight: 560;
 }
 
 .code-note:empty {
   display: none;
 }
 
-.code-note[data-tone='ok'] {
-  color: var(--ink-2);
-}
-
 .code-note[data-tone='problem'] {
   color: var(--bad);
+}
+
+/* ---------- Where the work is ---------- */
+
+.code-where {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font: 400 var(--t-small)/20px var(--font);
 }
 
 .code-facts {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s-2) var(--s-5);
+  gap: 0 var(--s-4);
   margin: 0;
 }
 
 .code-facts div {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
+  gap: 6px;
   min-inline-size: 0;
 }
 
-.code-facts dt {
+.code-facts dt,
+.code-state {
+  margin: 0;
   color: var(--mute);
+  text-wrap: pretty;
 }
 
 .code-facts dd {
+  min-inline-size: 0;
   margin: 0;
   color: var(--ink);
   overflow-wrap: anywhere;
 }
+
+.code-branch {
+  font-family: var(--mono);
+}
+
+/* ---------- What is shown ---------- */
 
 .code-controls,
 .code-actions,
@@ -83,33 +103,41 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--s-2) var(--s-3);
+  gap: var(--s-2);
+}
+
+.code-controls {
+  justify-content: space-between;
 }
 
 .code-pick {
   display: flex;
+  flex: 1 1 14rem;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s-2);
   min-inline-size: 0;
-  max-inline-size: 100%;
+  max-inline-size: 26rem;
+  color: var(--mute);
+  font: 400 var(--t-small)/20px var(--font);
 }
 
-.code-select,
-.code-input {
-  min-inline-size: 0;
-  max-inline-size: 100%;
-  padding-block: var(--s-1);
-  padding-inline: var(--s-2);
-  font: 400 var(--t-ui)/22px var(--font);
-  color: var(--ink);
-  background: var(--raise);
-  border: 1px solid var(--control);
-  border-radius: var(--r-row);
+.code-select {
+  flex: 1 1 10rem;
+  inline-size: auto;
+  min-block-size: 32px;
+  padding-block: 4px;
+  text-overflow: ellipsis;
 }
 
 .code-input {
-  flex: 1 1 12rem;
+  flex: 1 1 9rem;
+  inline-size: auto;
+}
+
+.field-group > .code-input {
+  flex: none;
+  inline-size: 100%;
 }
 
 .code-select:focus-visible,
@@ -120,69 +148,91 @@
 
 .code-layout {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-1);
-}
-
-.code-layout [aria-pressed='true'] {
-  color: var(--on-ink);
-  background: var(--ink);
+  gap: 2px;
 }
 
 .code-commit {
   display: flex;
   flex-direction: column;
-  gap: var(--s-1);
+  gap: var(--s-3);
 }
 
-.code-commit-label {
-  color: var(--ink-2);
+.code-commit > .code-commit-row {
+  margin-block-start: -6px;
 }
 
-.code-danger {
-  color: var(--bad);
-}
-
-/* ---------- The diff ---------- */
+/* ---------- The changes ---------- */
 
 .diff {
   display: flex;
   flex-direction: column;
-  gap: var(--s-2);
+  gap: var(--s-1);
   min-inline-size: 0;
   max-block-size: 60vh;
   overflow-y: auto;
 }
 
+/* The work panel scrolls as a whole: no second scroller inside it. */
+.work-host .diff {
+  max-block-size: none;
+  overflow-y: visible;
+}
+
 .diff-file {
   min-inline-size: 0;
-  background: var(--raise);
-  border: 1px solid var(--line);
-  border-radius: var(--r-row);
 }
 
 .diff-file-head {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-1) var(--s-3);
-  padding-block: var(--s-1);
-  padding-inline: var(--s-2);
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  gap: 0 var(--s-2);
+  align-items: center;
+  margin-inline: -8px;
+  padding-block: 6px;
+  padding-inline: 8px;
+  border-radius: var(--r-row);
   cursor: pointer;
-  color: var(--ink);
+  list-style: none;
 }
 
-.diff-file-head:focus-visible {
+.diff-file-head::-webkit-details-marker,
+.code-share-title::-webkit-details-marker {
+  display: none;
+}
+
+.diff-file-head:hover,
+.code-share-title:hover {
+  background: var(--raise);
+}
+
+.diff-file-head:focus-visible,
+.code-share-title:focus-visible,
+.diff-scroll:focus-visible {
   outline: var(--focus-width) solid var(--ink);
-  outline-offset: -4px;
+  outline-offset: -2px;
+}
+
+.code-chevron {
+  align-self: start;
+  margin-block: 3px;
+  color: var(--mute);
+}
+
+details[open] > summary > .code-chevron {
+  transform: rotate(90deg);
 }
 
 .diff-path {
-  font-family: var(--mono);
+  color: var(--ink);
+  font: 400 var(--t-small)/20px var(--mono);
   overflow-wrap: anywhere;
 }
 
 .diff-status {
+  grid-column: 2;
   color: var(--mute);
+  font: 400 var(--t-small)/18px var(--font);
+  overflow-wrap: anywhere;
 }
 
 .diff-file[data-status='added'] .diff-status {
@@ -193,142 +243,204 @@
   color: var(--bad);
 }
 
+.diff-file > .code-quiet {
+  padding: 2px 0 var(--s-2) 22px;
+  font-size: var(--t-small);
+}
+
 .diff-scroll {
+  margin-block: 2px var(--s-3);
+  padding-block: 10px;
   overflow-x: auto;
+  background: var(--raise);
+  border-radius: var(--r-card);
 }
 
 .diff-table {
-  border-collapse: collapse;
   inline-size: 100%;
-  font: 400 var(--t-small)/1.5 var(--mono);
-  color: var(--ink);
+  color: var(--ink-2);
+  font: 400 var(--t-small)/20px var(--mono);
+  border-collapse: collapse;
+  tab-size: 2;
 }
 
 .diff-table td {
-  padding-block: 0;
-  padding-inline: var(--s-1);
+  padding: 0;
   vertical-align: top;
 }
 
 .diff-hunk td {
-  padding-block: var(--s-1);
+  padding-block: 2px;
+  padding-inline: 14px;
   color: var(--mute);
-  background: var(--bg);
+  white-space: pre;
 }
 
-.diff-no {
+.diff-table tr:not(:first-child).diff-hunk td {
+  padding-block-start: 12px;
+}
+
+.diff-table .diff-no {
+  inline-size: 1%;
+  min-inline-size: 2ch;
+  padding-inline: 14px 0;
   color: var(--mute);
   text-align: end;
   user-select: none;
 }
 
-.diff-mark {
+.diff-no + .diff-no {
+  padding-inline-start: 8px;
+}
+
+.diff-table .diff-mark {
+  inline-size: 1%;
+  padding-inline: 10px 6px;
   user-select: none;
 }
 
-.diff-text {
+.diff-table .diff-text {
+  padding-inline-end: 14px;
   white-space: pre;
 }
 
-[data-kind='add'] .diff-text,
-.diff-text[data-kind='add'],
-.diff-mark[data-kind='add'] {
-  background: color-mix(in oklab, var(--add) 22%, transparent);
-}
-
-[data-kind='del'] .diff-text,
-.diff-text[data-kind='del'],
-.diff-mark[data-kind='del'] {
-  background: color-mix(in oklab, var(--bad) 22%, transparent);
-}
-
-.diff-mark[data-kind='add'] {
+/* The sign, the colour of the line and a light wash all say the same thing. */
+tr[data-kind='add'] > td,
+.diff-table td[data-kind='add'] {
   color: var(--add);
+  background: color-mix(in oklab, var(--add) 8%, transparent);
 }
 
-.diff-mark[data-kind='del'] {
+tr[data-kind='del'] > td,
+.diff-table td[data-kind='del'] {
   color: var(--bad);
+  background: color-mix(in oklab, var(--bad) 8%, transparent);
 }
 
-.diff-no[data-kind='empty'] {
-  background: var(--bg);
+/* In a narrow panel one line number is enough: the new one, the one the bot talks about. */
+@container (max-width: 460px) {
+  [data-layout='unified'] tr:not(.diff-hunk) > .diff-no:first-child {
+    display: none;
+  }
+
+  .diff-table .diff-no {
+    padding-inline-start: 12px;
+  }
 }
 
-/* P7-B4: send the branch to GitHub, or open a pull request; the approval card sits here. */
+/* ---------- GitHub, and deleting the copy ---------- */
+
 .code-share {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
   min-inline-size: 0;
   max-inline-size: 100%;
-  padding-block-start: var(--s-2);
-  border-block-start: 1px solid var(--mute);
+}
+
+.code-share-title > .code-chevron {
+  align-self: center;
 }
 
 .code-share-title {
-  margin: 0;
-  font: 560 var(--t-ui)/22px var(--font);
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-block-size: 32px;
+  margin-inline: -8px;
+  padding-inline: 8px;
   color: var(--ink);
-}
-
-.code-share-fold {
-  display: block;
-}
-
-.code-share-fold > summary {
+  font: 500 var(--t-ui)/20px var(--font);
+  border-radius: var(--r-row);
   cursor: pointer;
+  list-style: none;
 }
 
-.code-share-fold[open] > summary {
-  margin-block-end: var(--s-2);
+.code-share-fold > :not(summary) {
+  margin-block-start: var(--s-3);
+  margin-inline-start: 22px;
 }
 
-.code-share-fold > :not(summary) + :not(summary) {
-  margin-block-start: var(--s-2);
+.code-share-fold > .code-quiet {
+  margin-block-start: 2px;
+  font-size: var(--t-small);
+  line-height: 18px;
 }
 
 .code-end {
-  padding-block-start: var(--s-2);
-  border-block-start: 1px solid var(--line);
+  align-self: flex-start;
+  margin-inline-start: -11px;
+}
+
+.code .confirm {
+  gap: var(--s-3);
 }
 
 .code-textarea {
   flex: none;
   inline-size: 100%;
-  box-sizing: border-box;
-  resize: vertical;
 }
 
 .code-share .approval-meta bdi {
   overflow-wrap: anywhere;
 }
 
-/* P7-B6: the coding chat's terminal. */
+/* ---------- The terminal ---------- */
+
 .terminal {
   display: flex;
   flex-direction: column;
-  gap: var(--s-2);
+  gap: var(--s-3);
   min-inline-size: 0;
-  padding-block: var(--s-3);
-  padding-inline: var(--s-4);
-  background: var(--raise);
-  border-radius: var(--r-card);
+}
+
+.terminal > .code-intro {
+  color: var(--mute);
+  font-size: var(--t-small);
+  line-height: 18px;
+}
+
+.terminal > .code-head {
+  margin-block-end: -8px;
+}
+
+.terminal-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-3);
+}
+
+.terminal-state:has(> :only-child:empty) {
+  display: none;
 }
 
 .terminal-status {
   margin: 0;
   color: var(--ink-2);
+  font: 400 var(--t-ui)/20px var(--font);
 }
 
-.terminal-status:empty {
-  display: none;
+.terminal-status[data-tone='problem'] {
+  color: var(--bad);
 }
 
 .terminal-screen {
   block-size: 16rem;
   min-inline-size: 0;
-  padding: var(--s-1);
+  padding: 10px 4px 10px 12px;
   overflow: hidden;
   background: var(--raise);
-  border-radius: var(--r-row);
+  border-radius: var(--r-card);
+}
+
+.terminal-screen:focus-within {
+  outline: 1px solid var(--control);
+}
+
+.terminal-screen[hidden] {
+  display: none;
+}
+
+.terminal-screen .xterm-viewport {
+  scrollbar-color: var(--control) transparent;
+  scrollbar-width: thin;
 }
