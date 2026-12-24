@@ -27,7 +27,7 @@ export function HtmlVisual({ code }: { code: string }) {
   return (
     <div className="viz-html">
       <div className="viz-html-bar">
-        <span className="small">{t('vizHtmlTitle')}</span>
+        <span className="viz-title">{t('vizHtmlTitle')}</span>
         {frame && state.kind !== 'shown' && (
           <button type="button" className="btn btn-small" disabled={state.kind === 'busy'} onClick={() => void show()}>
             {t('vizHtmlShow')}
@@ -40,7 +40,7 @@ export function HtmlVisual({ code }: { code: string }) {
         )}
       </div>
       {state.kind === 'failed' && (
-        <p className="muted small" role="status">
+        <p className="viz-help" role="status">
           {t('vizHtmlFailed')}
         </p>
       )}
@@ -59,7 +59,7 @@ export function HtmlVisual({ code }: { code: string }) {
           <code>{code}</code>
         </pre>
       )}
-      <p className="muted small">{t('vizHtmlNote')}</p>
+      <p className="viz-help">{t('vizHtmlNote')}</p>
     </div>
   );
 }

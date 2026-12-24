@@ -1,6 +1,7 @@
-import { useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
 import { useT } from '../i18n';
 import { fillTemplate } from '../galaxy/model';
+import { LineIcon } from '../icons/LineIcon';
 import { DataTable } from './DataTable';
 import { formatValue, niceTicks, type ChartSpec } from './spec';
 import './viz.css';
@@ -14,8 +15,13 @@ const BASE = ['var(--c-1)', 'var(--c-2)', 'var(--c-3)', 'var(--c-4)', 'var(--c-5
 export const SERIES_COLORS: readonly string[] = [...BASE, ...BASE.map((c) => `color-mix(in oklab, ${c} 55%, var(--ink))`)];
 export const colorOf = (i: number): string => SERIES_COLORS[i % SERIES_COLORS.length] ?? BASE[0];
 
-const W = 640;
-const M = { top: 16, right: 16, bottom: 40, left: 56 };
+/** The width drawn before the chart knows its own (and where nothing has a size, as in a test). */
+const START_WIDTH = 640;
+/** About how wide a figure of the axis type is, to give the numbers their room. */
+const CHAR = 7;
+const LABEL_CHARS = 14;
+const BAR_MAX = 24;
+const GAP = 2;
 /** A drag shorter than this (in chart units) is a click, not a zoom. */
 const BRUSH_MIN = 8;
 
@@ -37,9 +43,21 @@ interface Hover {
 export function Chart({ spec, compact = false }: { spec: ChartSpec; compact?: boolean }) {
   const t = useT();
   const titleId = useId();
-  const H = compact ? 220 : 300;
-  const pw = W - M.left - M.right;
-  const ph = H - M.top - M.bottom;
+  // Drawn at the width it really has, so its text keeps the size of all other text in any column.
+  const [W, setW] = useState(START_WIDTH);
+  const plotRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = plotRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      if (el.clientWidth > 0) setW(Math.max(200, el.clientWidth));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const H = compact ? 200 : 260;
   const svgRef = useRef<SVGSVGElement>(null);
   const [hidden, setHidden] = useState<ReadonlySet<number>>(() => new Set());
   const [hover, setHover] = useState<Hover | null>(null);
@@ -101,6 +119,9 @@ export function Chart({ spec, compact = false }: { spec: ChartSpec; compact?: bo
   }, [scatter, shownSeries, spec.stacked, z0, z1]);
 
   const yTicks = niceTicks(domain.min, domain.max, compact ? 4 : 5);
+  const M = { top: 10, right: 12, bottom: 26, left: Math.max(...yTicks.map((v) => fmt(v).length)) * CHAR + 12 };
+  const pw = W - M.left - M.right;
+  const ph = H - M.top - M.bottom;
   const yLo = yTicks[0] ?? 0;
   const yHi = yTicks[yTicks.length - 1] ?? 1;
   const yOf = (v: number) => M.top + ph - ((v - yLo) / (yHi - yLo || 1)) * ph;
@@ -142,7 +163,8 @@ export function Chart({ spec, compact = false }: { spec: ChartSpec; compact?: bo
     }
     if (!pie && count > 0) setHover({ index: indexAt(x), keys: false });
   };
-  const zoomable = (spec.type === 'line' || spec.type === 'area') && count > 2;
+  const zoomLike = spec.type === 'line' || spec.type === 'area';
+  const zoomable = zoomLike && count > 2;
   const onDown = (e: ReactPointerEvent) => {
     if (!zoomable || e.button !== 0) return;
     const { x } = pointerX(e);
@@ -160,10 +182,13 @@ export function Chart({ spec, compact = false }: { spec: ChartSpec; compact?: bo
   };
 
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    const last = pie ? slices.length - 1 : scatter ? -1 : z1;
-    const first = pie ? 0 : z0;
-    if (scatter || last < first) return;
-    const at = hover?.index ?? (e.key === 'ArrowLeft' ? last + 1 : first - 1);
+    // A scatter's points are read from left to right.
+    const points = scatter ? shownSeries.flatMap(({ s, i }) => s.points.map((p, point) => ({ index: i, point, x: p[0] }))).sort((a, b) => a.x - b.x) : [];
+    const last = pie ? slices.length - 1 : scatter ? points.length - 1 : z1;
+    const first = pie || scatter ? 0 : z0;
+    if (last < first) return;
+    const on = hover && (scatter ? points.findIndex((p) => p.index === hover.index && p.point === hover.point) : hover.index);
+    const at = on ?? (e.key === 'ArrowLeft' ? last + 1 : first - 1);
     let to: number | null = null;
     if (e.key === 'ArrowRight' || e.key === 'ArrowDown') to = Math.min(last, at + 1);
     else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') to = Math.max(first, at - 1);
@@ -177,7 +202,8 @@ export function Chart({ spec, compact = false }: { spec: ChartSpec; compact?: bo
     }
     if (to === null) return;
     e.preventDefault();
-    setHover({ index: to, keys: true });
+    const point = points[to];
+    setHover(point ? { index: point.index, point: point.point, keys: true } : { index: to, keys: true });
   };
 
   const toggle = (i: number) =>
@@ -196,7 +222,7 @@ export function Chart({ spec, compact = false }: { spec: ChartSpec; compact?: bo
       const slice = slices[hover.index];
       const total = slices.reduce((sum, s, i) => sum + (hidden.has(i) ? 0 : s.value), 0) || 1;
       if (slice && !hidden.has(hover.index))
-        tip = { at: 0.5, title: slice.name, lines: [{ name: fmt(slice.value), value: `${fmt((slice.value / total) * 100)}%`, color: colorOf(hover.index) }] };
+        tip = { at: 0.5, title: slice.name, lines: [{ name: `${fmt((slice.value / total) * 100)}%`, value: fmt(slice.value), color: colorOf(hover.index) }] };
     } else if (scatter) {
       const s = spec.series[hover.index];
       const p = s?.points[hover.point ?? 0];
@@ -210,22 +236,36 @@ export function Chart({ spec, compact = false }: { spec: ChartSpec; compact?: bo
     }
   }
 
-  const labelStep = Math.max(1, Math.ceil(span / (compact ? 5 : 8)));
+  // As many labels as fit with air between them.
+  const labelWidth = Math.min(LABEL_CHARS, Math.max(1, ...spec.labels.map((l) => l.length))) * CHAR + 14;
+  const labelStep = Math.max(1, Math.ceil(span / Math.max(1, Math.floor(pw / labelWidth))));
+  const shorten = (label: string) => (label.length > LABEL_CHARS ? `${label.slice(0, LABEL_CHARS - 1)}…` : label);
+  /** A label at the edge turns inwards, so it is never cut. */
+  const anchorAt = (x: number, label: string) => (x + (label.length * CHAR) / 2 > W ? 'end' : x - (label.length * CHAR) / 2 < 0 ? 'start' : 'middle');
+  const pieTotal = slices.reduce((sum, s, i) => sum + (hidden.has(i) ? 0 : s.value), 0) || 1;
   const description = fillTemplate(t('vizChartLabel'), { title: spec.title || t('vizChartUntitled'), type: t(TYPE_KEYS[spec.type]) });
 
   return (
-    <figure className="viz-chart" data-compact={compact || undefined}>
+    <figure className="viz-chart" data-compact={compact || undefined} data-type={spec.type}>
       {spec.title && (
         <figcaption id={titleId} className="viz-title" dir="auto">
           {spec.title}
         </figcaption>
       )}
+      {/* What the numbers are, above them: never turned on its side. */}
+      {!pie && spec.yLabel && (
+        <p className="viz-axis-label" dir="auto">
+          {spec.yLabel}
+        </p>
+      )}
+      <div className="viz-body">
       <div
+        ref={plotRef}
         className="viz-plot"
         role="group"
         tabIndex={0}
         aria-label={description}
-        aria-describedby={zoomable ? `${titleId}-help` : undefined}
+        aria-describedby={zoomable && !zoom ? `${titleId}-help` : undefined}
         onKeyDown={onKey}
         onBlur={() => setHover((h) => (h?.keys ? null : h))}
       >
@@ -243,7 +283,7 @@ export function Chart({ spec, compact = false }: { spec: ChartSpec; compact?: bo
           data-zoomable={zoomable || undefined}
         >
           {pie ? (
-            <Pie slices={slices} hidden={hidden} active={hover?.index ?? null} height={H} onHover={(i) => setHover(i === null ? null : { index: i, keys: false })} />
+            <Pie slices={slices} hidden={hidden} active={hover?.index ?? null} width={W} height={H} onHover={(i) => setHover(i === null ? null : { index: i, keys: false })} />
           ) : (
             <>
               {yTicks.map((v) => (
@@ -256,14 +296,14 @@ export function Chart({ spec, compact = false }: { spec: ChartSpec; compact?: bo
               ))}
               {scatter
                 ? xTicks.map((v) => (
-                    <text key={`x${v}`} className="viz-tick" x={xOfValue(v)} y={M.top + ph + 18} textAnchor="middle">
+                    <text key={`x${v}`} className="viz-tick" x={xOfValue(v)} y={M.top + ph + 19} textAnchor={anchorAt(xOfValue(v), fmt(v))}>
                       {fmt(v)}
                     </text>
                   ))
                 : spec.labels.slice(z0, z1 + 1).map((label, k) =>
                     k % labelStep === 0 ? (
-                      <text key={`x${k}`} className="viz-tick" x={xOf(z0 + k)} y={M.top + ph + 18} textAnchor="middle">
-                        {label.length > 14 ? `${label.slice(0, 13)}…` : label}
+                      <text key={`x${k}`} className="viz-tick" x={anchorAt(xOf(z0 + k), shorten(label)) === 'end' ? W : xOf(z0 + k)} y={M.top + ph + 19} textAnchor={anchorAt(xOf(z0 + k), shorten(label))}>
+                        {shorten(label)}
                       </text>
                     ) : null,
                   )}
@@ -279,24 +319,14 @@ export function Chart({ spec, compact = false }: { spec: ChartSpec; compact?: bo
                       key={`${i}-${j}`}
                       cx={xOfValue(p[0])}
                       cy={yOf(p[1])}
+                      className="viz-mark"
                       r={hover?.index === i && hover.point === j ? 6 : 4}
                       fill={colorOf(i)}
-                      fillOpacity={0.8}
                     />
                   )),
                 )}
-              {hover && !scatter && <line className="viz-cursor" x1={xOf(hover.index)} x2={xOf(hover.index)} y1={M.top} y2={M.top + ph} />}
+              {hover && zoomLike && <line className="viz-cursor" x1={xOf(hover.index)} x2={xOf(hover.index)} y1={M.top} y2={M.top + ph} />}
               {brush && <rect className="viz-brush" x={Math.min(brush.from, brush.to)} y={M.top} width={Math.abs(brush.to - brush.from)} height={ph} />}
-              {spec.yLabel && (
-                <text className="viz-axis-label" x={12} y={M.top + ph / 2} transform={`rotate(-90 12 ${M.top + ph / 2})`} textAnchor="middle">
-                  {spec.yLabel}
-                </text>
-              )}
-              {spec.xLabel && (
-                <text className="viz-axis-label" x={M.left + pw / 2} y={H - 4} textAnchor="middle">
-                  {spec.xLabel}
-                </text>
-              )}
             </>
           )}
         </svg>
@@ -304,45 +334,63 @@ export function Chart({ spec, compact = false }: { spec: ChartSpec; compact?: bo
           <div
             className="viz-tip"
             role={hover?.keys ? 'status' : undefined}
-            style={{ insetInlineStart: `clamp(0px, calc(${(tip.at * 100).toFixed(2)}% - 80px), calc(100% - 160px))` }}
+            // Beside what it is about, on the side with more room; a pie's stands clear of its ring.
+            style={pie ? { insetInlineStart: 0 } : tip.at < 0.5 ? { insetInlineStart: `calc(${(tip.at * 100).toFixed(2)}% + 12px)` } : { insetInlineEnd: `calc(${((1 - tip.at) * 100).toFixed(2)}% + 12px)` }}
           >
             <p className="viz-tip-title" dir="auto">
               {tip.title}
             </p>
             {tip.lines.map((l, k) => (
               <p key={k} className="viz-tip-line">
-                <span className="viz-swatch" style={{ background: l.color }} aria-hidden="true" />
-                <bdi dir="auto">{l.name}</bdi>
-                <span className="viz-tip-value">
-                  {l.value}
-                </span>
+                <span className="viz-key" style={{ background: l.color }} aria-hidden="true" />
+                <strong className="viz-tip-value">{l.value}</strong> <bdi dir="auto">{l.name}</bdi>
               </p>
             ))}
           </div>
         )}
       </div>
-      {zoomable && (
-        <p id={`${titleId}-help`} className="muted small viz-help">
-          {t('vizZoomHint')}
+      {!pie && spec.xLabel && (
+        <p className="viz-axis-label viz-axis-label--x" dir="auto">
+          {spec.xLabel}
         </p>
       )}
-      <div className="viz-legend" role="group" aria-label={t('vizLegend')}>
-        {legend.map((name, i) => (
-          <button key={i} type="button" className="viz-legend-item" aria-pressed={!hidden.has(i)} onClick={() => toggle(i)}>
-            <span className="viz-swatch" style={{ background: colorOf(i) }} aria-hidden="true" />
-            <bdi dir="auto">{name}</bdi>
-          </button>
-        ))}
+      {/* One series is named by the title; more are named here, and each can be hidden. */}
+      {legend.length > 1 && (
+        <div className="viz-legend" role="group" aria-label={t('vizLegend')}>
+          {legend.map((name, i) => (
+            <button key={i} type="button" className="viz-legend-item" aria-pressed={!hidden.has(i)} onClick={() => toggle(i)}>
+              <span className="viz-swatch" style={{ background: colorOf(i) }} aria-hidden="true" />
+              <bdi dir="auto">{name}</bdi>
+              {pie && !hidden.has(i) && (
+                <>
+                  {' '}
+                  <span className="viz-share">{fmt(((slices[i]?.value ?? 0) / pieTotal) * 100)}%</span>
+                </>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+      </div>
+      <div className="viz-foot">
+      <details className="viz-data">
+        <summary>
+          <LineIcon name="chevron" size={14} />
+          {t('vizShowData')}
+        </summary>
+        <DataTable {...chartTable(spec, slices)} />
+      </details>
+        {zoomable && !zoom && (
+          <p id={`${titleId}-help`} className={compact ? 'sr-only' : 'viz-help'}>
+            {t('vizZoomHint')}
+          </p>
+        )}
         {zoom && (
-          <button type="button" className="btn btn-small" onClick={() => setZoom(null)}>
+          <button type="button" className="btn btn-small viz-unzoom" onClick={() => setZoom(null)}>
             {t('vizZoomReset')}
           </button>
         )}
       </div>
-      <details className="viz-data">
-        <summary>{t('vizShowData')}</summary>
-        <DataTable {...chartTable(spec, slices)} />
-      </details>
     </figure>
   );
 }
@@ -386,11 +434,16 @@ function Bars({
   active: number | null;
 }) {
   const rects: ReactElement[] = [];
-  const inner = band * 0.8;
+  const side = spec.stacked ? 1 : Math.max(1, shown.length);
+  // A bar is never a slab: it stops at BAR_MAX, and the air goes between the groups.
+  const each = Math.max(1, Math.min(BAR_MAX, (band * 0.72 - GAP * (side - 1)) / side));
+  const inner = each * side + GAP * (side - 1);
   for (let i = z0; i <= z1; i++) {
     const x0 = left + (i - z0) * band + (band - inner) / 2;
     let pos = 0;
     let neg = 0;
+    // In a stack only the outer end is round.
+    const outer = (v: number) => shown.filter((si) => Math.sign(spec.series[si]?.values[i] ?? 0) === Math.sign(v)).at(-1);
     shown.forEach((si, k) => {
       const v = spec.series[si]?.values[i];
       if (v === null || v === undefined) return;
@@ -408,20 +461,22 @@ function Bars({
       } else {
         from = 0;
         to = v;
-        w = inner / shown.length;
-        x = x0 + k * w;
+        w = each;
+        x = x0 + k * (each + GAP);
       }
-      const top = Math.min(yOf(from), yOf(to));
+      const up = v >= 0;
+      const inset = spec.stacked && from !== 0 ? GAP : 0;
+      const start = yOf(from) + (up ? -inset : inset);
+      const end = up ? Math.min(yOf(to), start - 1) : Math.max(yOf(to), start + 1);
+      const round = !spec.stacked || outer(v) === si ? Math.min(4, w / 2, Math.abs(start - end)) : 0;
+      const turn = up ? round : -round;
       rects.push(
-        <rect
+        <path
           key={`${si}-${i}`}
-          x={x}
-          y={top}
-          width={Math.max(1, w - 1)}
-          height={Math.max(1, Math.abs(yOf(from) - yOf(to)))}
+          className="viz-bar"
+          d={`M${x},${start}V${end + turn}Q${x},${end} ${x + round},${end}H${x + w - round}Q${x + w},${end} ${x + w},${end + turn}V${start}Z`}
           fill={colorOf(si)}
-          fillOpacity={active === null || active === i ? 1 : 0.55}
-          rx={2}
+          fillOpacity={active === null || active === i ? 1 : 0.45}
         />,
       );
     });
@@ -484,9 +539,9 @@ function Lines({
         const activeTop = active !== null && v != null ? (spec.stacked ? (below[active - z0] ?? v) : v) : null;
         return (
           <g key={si}>
-            {area && <path d={fill} fill={colorOf(si)} fillOpacity={0.18} />}
+            {area && <path d={fill} fill={colorOf(si)} fillOpacity={0.1} />}
             <path d={d} fill="none" stroke={colorOf(si)} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-            {active !== null && activeTop !== null && <circle cx={xOf(active)} cy={yOf(activeTop)} r={4.5} fill={colorOf(si)} />}
+            {active !== null && activeTop !== null && <circle cx={xOf(active)} cy={yOf(activeTop)} className="viz-mark" r={4} fill={colorOf(si)} />}
           </g>
         );
       })}
@@ -498,18 +553,20 @@ function Pie({
   slices,
   hidden,
   active,
+  width,
   height,
   onHover,
 }: {
   slices: readonly { name: string; value: number }[];
   hidden: ReadonlySet<number>;
   active: number | null;
+  width: number;
   height: number;
   onHover: (i: number | null) => void;
 }) {
   const total = slices.reduce((sum, s, i) => sum + (hidden.has(i) ? 0 : s.value), 0);
-  const r = height / 2 - 16;
-  const cx = W / 2;
+  const r = Math.min(width, height) / 2 - 4;
+  const cx = width / 2;
   const cy = height / 2;
   if (total <= 0) return null;
   // Where each slice starts and ends, in turn from twelve o'clock.
@@ -525,19 +582,15 @@ function Pie({
     <g>
       {arcs.map(({ i, a0, a1 }) => {
         const sweep = a1 - a0;
-        const grow = active === i ? 6 : 0;
-        const mid = (a0 + a1) / 2;
-        const ox = Math.cos(mid) * grow;
-        const oy = Math.sin(mid) * grow;
         const outer = r;
-        const inner = r * 0.55;
-        const pt = (a: number, rad: number) => `${(cx + ox + Math.cos(a) * rad).toFixed(2)},${(cy + oy + Math.sin(a) * rad).toFixed(2)}`;
+        const inner = r * 0.62;
+        const pt = (a: number, rad: number) => `${(cx + Math.cos(a) * rad).toFixed(2)},${(cy + Math.sin(a) * rad).toFixed(2)}`;
         const large = sweep > Math.PI ? 1 : 0;
         const d =
           sweep >= Math.PI * 2 - 1e-6
             ? `M${pt(0, outer)}A${outer},${outer} 0 1 1 ${pt(Math.PI, outer)}A${outer},${outer} 0 1 1 ${pt(0, outer)}M${pt(0, inner)}A${inner},${inner} 0 1 0 ${pt(Math.PI, inner)}A${inner},${inner} 0 1 0 ${pt(0, inner)}Z`
             : `M${pt(a0, outer)}A${outer},${outer} 0 ${large} 1 ${pt(a1, outer)}L${pt(a1, inner)}A${inner},${inner} 0 ${large} 0 ${pt(a0, inner)}Z`;
-        return <path key={i} d={d} fill={colorOf(i)} fillRule="evenodd" onPointerEnter={() => onHover(i)} onPointerLeave={() => onHover(null)} />;
+        return <path key={i} className="viz-mark" d={d} fill={colorOf(i)} fillOpacity={active === null || active === i ? 1 : 0.45} fillRule="evenodd" onPointerEnter={() => onHover(i)} onPointerLeave={() => onHover(null)} />;
       })}
     </g>
   );

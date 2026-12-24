@@ -101,6 +101,49 @@ describe('charts and dashboards in a reply', () => {
     expect(document.querySelector('.viz-chart')).toBeNull();
   });
 
+  it('names the series only where there are more than one, and a pie says each share', () => {
+    show(fence('majarra-chart', { type: 'line', title: 'Visits', labels: ['a', 'b', 'c'], series: [{ name: 'Web', data: [1, 2, 3] }] }));
+    expect(screen.queryByRole('group', { name: en.vizLegend })).toBeNull();
+    show(fence('majarra-chart', { type: 'pie', labels: ['Small', 'Large'], series: [{ name: 'share', data: [1, 3] }] }));
+    const legend = screen.getByRole('group', { name: en.vizLegend });
+    expect(within(legend).getByRole('button', { name: 'Small 25%' })).toBeInTheDocument();
+    expect(within(legend).getByRole('button', { name: 'Large 75%' })).toBeInTheDocument();
+  });
+
+  it('the arrow keys read a scatter from left to right', async () => {
+    const user = show(fence('majarra-chart', { type: 'scatter', x: { label: 'Minutes' }, y: { label: 'Price' }, series: [{ name: 'Portrait', data: [[80, 210], [40, 120]] }, { name: 'Wedding', data: [[60, 900]] }] }));
+    const plot = document.querySelector('.viz-plot') as HTMLElement;
+    plot.focus();
+    const reads: string[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      await user.keyboard('{ArrowRight}');
+      reads.push(screen.getByRole('status').textContent ?? '');
+    }
+    expect(reads[0]).toMatch(/Portrait.*40.*Minutes.*120/);
+    expect(reads[1]).toMatch(/Wedding.*60.*900/);
+    expect(reads[2]).toMatch(/Portrait.*80.*210/);
+  });
+
+  it('puts the value before its name, and the names of the axes in plain text', async () => {
+    const user = show(fence('majarra-chart', { ...chart, x: { label: 'Day' }, y: { label: 'People' } }));
+    expect([...document.querySelectorAll('.viz-axis-label')].map((e) => e.textContent)).toEqual(['People', 'Day']);
+    (document.querySelector('.viz-plot') as HTMLElement).focus();
+    await user.keyboard('{ArrowRight}');
+    expect([...document.querySelectorAll('.viz-tip-line')].map((e) => e.textContent)).toEqual(['3 Web', '1 App']);
+    // A line has a cursor; its marks stand clear of the lines they sit on.
+    expect(document.querySelector('.viz-cursor')).not.toBeNull();
+    expect(document.querySelectorAll('circle.viz-mark')).toHaveLength(2);
+  });
+
+  it('never draws a bar as a slab, and keeps its foot square on the line', () => {
+    show(fence('majarra-chart', { type: 'bar', labels: ['A'], series: [{ name: 'n', data: [5] }] }));
+    const d = document.querySelector('.viz-bar')?.getAttribute('d') ?? '';
+    const [, left] = /^M([\d.]+),/.exec(d) ?? [];
+    const right = /Q([\d.]+),[\d.]+ [\d.]+,[\d.]+V[\d.]+Z$/.exec(d)?.[1];
+    expect(Number(right) - Number(left)).toBe(24);
+    expect(d.match(/Q/g)).toHaveLength(2);
+  });
+
   it('pointer over a bar chart shows the values for that category', () => {
     show(fence('majarra-chart', { type: 'bar', labels: ['A', 'B'], series: [{ name: 'n', data: [1, 9] }] }));
     const svg = document.querySelector('.viz-svg') as SVGSVGElement;
