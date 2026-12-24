@@ -3,6 +3,8 @@
  * and Not now; saved skills with their state, Use, Edit, Turn off and Delete after a second press)
  * and Install (starters, write one, or a SKILL.md shown in full and kept only on the person's yes).
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -53,6 +55,12 @@ function setup(options: MockBridgeOptions = {}, props: { onUse?: (name: string) 
   return { bridge, invoke, onClose, onUse, called };
 }
 
+/** Opens a skill's menu and presses one of its items. */
+async function fromMenu(user: ReturnType<typeof userEvent.setup>, name: string, item: string) {
+  await user.click(within(rowOf(name)).getByRole('button', { name: fill(en.moreFor, { name }) }));
+  await user.click(within(rowOf(name)).getByRole('menuitem', { name: item }));
+}
+
 const rowOf = (name: string) => screen.getByText(name, { selector: '.skills-name' }).closest('li') as HTMLElement;
 
 describe('Skills pop-up: the dialog', () => {
@@ -99,11 +107,11 @@ describe('Skills pop-up: Learned tab', () => {
     expect(proposed.compareDocumentPosition(saved) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const learned = rowOf('expense-report');
     expect(within(learned).getByText(en.skillsStateLearned)).toBeInTheDocument();
-    expect(within(learned).getByText(/Used 3 times · last used 10 Dec 2026/)).toBeInTheDocument();
+    expect(within(learned).getByText('Used 3 times, last used 10 Dec 2026')).toBeInTheDocument();
     expect(within(rowOf('greet')).getByText(en.skillsStateUser)).toBeInTheDocument();
     expect(within(rowOf('greet')).getByText(en.skillsNotUsed)).toBeInTheDocument();
     // A turned-off skill is listed apart, with Turn on.
-    expect(within(rowOf('old-one')).getByRole('button', { name: en.skillsTurnOn })).toBeInTheDocument();
+    expect(within(rowOf('old-one')).getByRole('button', { name: fill(en.skillsTurnOnLabel, { name: 'old-one' }) })).toBeInTheDocument();
   });
 
   it('Approve keeps a suggestion and Not now drops it; nothing is kept without the press', async () => {
@@ -120,11 +128,17 @@ describe('Skills pop-up: Learned tab', () => {
     await waitFor(() => expect(screen.queryByRole('heading', { name: en.skillsProposedTitle })).toBeNull());
   });
 
-  it('Delete asks for a second press before removing', async () => {
+  it('Delete asks before removing; Esc keeps the skill and the dialog', async () => {
     const user = userEvent.setup();
-    const { called } = setup();
+    const { called, onClose } = setup();
     await screen.findByText('greet');
-    await user.click(within(rowOf('greet')).getByRole('button', { name: en.skillsDelete }));
+    await fromMenu(user, 'greet', en.skillsDelete);
+    expect(within(rowOf('greet')).getByRole('button', { name: en.skillsDeleteConfirm })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(onClose).not.toHaveBeenCalled();
+    expect(within(rowOf('greet')).queryByRole('alert')).toBeNull();
+    expect(within(rowOf('greet')).getByRole('button', { name: 'More for greet' })).toHaveFocus();
+    await fromMenu(user, 'greet', en.skillsDelete);
     expect(called('skills.remove')).toHaveLength(0);
     expect(within(rowOf('greet')).getByRole('alert')).toHaveTextContent(fill(en.skillsDeleteQuestion, { name: 'greet' }));
     await user.click(within(rowOf('greet')).getByRole('button', { name: en.skillsDeleteConfirm }));
@@ -136,11 +150,11 @@ describe('Skills pop-up: Learned tab', () => {
     const user = userEvent.setup();
     const { called } = setup();
     await screen.findByText('greet');
-    await user.click(within(rowOf('greet')).getByRole('button', { name: en.skillsTurnOff }));
+    await fromMenu(user, 'greet', en.skillsTurnOff);
     expect(called('skills.archive')).toEqual([['skills.archive', { name: 'greet', botId: null }]]);
     const off = await screen.findByRole('heading', { name: en.skillsOffTitle });
     await waitFor(() => expect(within(off.closest('section') as HTMLElement).getByText('greet')).toBeInTheDocument());
-    await user.click(within(rowOf('old-one')).getByRole('button', { name: en.skillsTurnOn }));
+    await user.click(within(rowOf('old-one')).getByRole('button', { name: fill(en.skillsTurnOnLabel, { name: 'old-one' }) }));
     expect(called('skills.unarchive')).toEqual([['skills.unarchive', { name: 'old-one', botId: null }]]);
   });
 
@@ -148,18 +162,36 @@ describe('Skills pop-up: Learned tab', () => {
     const user = userEvent.setup();
     const { called, onClose } = setup();
     await screen.findByText('greet');
-    await user.click(within(rowOf('greet')).getByRole('button', { name: en.skillsEditOne }));
+    await fromMenu(user, 'greet', en.skillsEditOne);
     const steps = await screen.findByLabelText(en.skillStepsLabel);
     expect(steps).toHaveValue('Say hello.');
     await user.keyboard('{Escape}');
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.queryByLabelText(en.skillStepsLabel)).toBeNull();
-    await user.click(within(rowOf('greet')).getByRole('button', { name: en.skillsEditOne }));
+    expect(within(rowOf('greet')).getByRole('button', { name: 'More for greet' })).toHaveFocus();
+    await fromMenu(user, 'greet', en.skillsEditOne);
     const box = await screen.findByLabelText(en.skillStepsLabel);
     await user.clear(box);
     await user.type(box, 'Say hello warmly.');
     await user.click(screen.getByRole('button', { name: en.skillsEditSave }));
     expect(called('skills.save')).toEqual([['skills.save', { name: 'greet', description: 'Greet a new client', body: 'Say hello warmly.', botId: null }]]);
+  });
+
+  it('is plain rows: one visible action, the rest in the menu', async () => {
+    setup();
+    await screen.findByText('greet');
+    const buttons = within(rowOf('greet')).getAllByRole('button');
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([fill(en.skillsUseLabel, { name: 'greet' }), 'More for greet']);
+    const css = readFileSync(resolve(process.cwd(), 'src/styles/skills.css'), 'utf8');
+    expect(css).not.toMatch(/--raise|--sun-wash|1px solid var\(--control\)/);
+  });
+
+  it('with no skill yet, leads to Install', async () => {
+    const user = userEvent.setup();
+    setup({ skills: [], learn: { proposals: [] } });
+    await user.click(await screen.findByRole('button', { name: en.skillsAddFirst }));
+    expect(screen.getByRole('tab', { name: en.skillsTabInstall })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: en.skillsTabInstall })).toHaveFocus();
   });
 
   it('Use in this chat hands the skill name to the composer with one press', async () => {

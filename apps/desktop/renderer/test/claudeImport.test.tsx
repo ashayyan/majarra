@@ -65,7 +65,7 @@ describe('Import from Claude Code (P8-B7)', () => {
     });
     expect(await screen.findByText(fill(en.skillImportDone, { skills: '1', facts: '1' }))).toBeInTheDocument();
     expect(await screen.findByText('weekly-report')).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: /In that folder/ })).toBeNull();
+    expect(screen.queryByRole('region', { name: /in that folder/ })).toBeNull();
   });
 
   it('says so when the folder holds nothing to bring in', async () => {
@@ -83,7 +83,7 @@ describe('Import from Claude Code (P8-B7)', () => {
     const { unmount } = show(closed.bridge);
     await user.click(await screen.findByRole('button', { name: en.skillImportButton }));
     expect(called(closed.invoke, 'skills.importPick')).toHaveLength(1);
-    expect(screen.queryByRole('region', { name: /In that folder/ })).toBeNull();
+    expect(screen.queryByRole('region', { name: /in that folder/ })).toBeNull();
     unmount();
 
     const open = bridgeFor({ claudeFolder: FOLDER });

@@ -23,7 +23,14 @@ describe('P2-F3 memory panel styles', () => {
   });
 
   it('shows the focus on the scopes and the two views', () => {
-    for (const sel of ['.scope-tab:focus-visible', '.memory-view-tab:focus-visible']) expectFocusRing(css, sel);
+    expectFocusRing(css, '.scope-tab:focus-visible');
+    // Remembered and Skills are the shared tabs, with the shared ring.
+    expect(read('src/memory/MemoryPanel.tsx')).toContain('className="tabs memory-views"');
+  });
+
+  it('lists what is remembered as plain rows, not boxes', () => {
+    for (const sel of ['.memory-facts', '.memory-empty p', '.fact-meta']) expect(rule(sel), sel).not.toMatch(/background|box-shadow|border:/);
+    expect(css).not.toMatch(/--raise/);
   });
 
   it('fills the chosen scope, and asks before forgetting in its own box with a red button', () => {

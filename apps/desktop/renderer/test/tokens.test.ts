@@ -143,7 +143,7 @@ describe('sun yellow means "this needs you"', () => {
     'styles/notices.css': /^\.update-notice-edge$/, // an update waits for your yes
     'styles/runpanel.css': /^\.run-step-status\[data-status='waiting'\]$/,
     'styles/shell.css': /^\[data-state='waiting'\]/,
-    'styles/skills.css': /^\.skills-row-proposed$/, // a skill a bot proposes, waiting for your yes
+    'styles/skills.css': /^\.skills-ask \.skills-name::after$/, // a skill a bot proposes, waiting for your yes
     'styles/ui.css': /^\.work-mark\[data-state='waiting'\]|data-needs-you|data-near|needs-you|needs_sign_in/, // the shared pieces, each asked for by name
   };
   it('is used only where something waits for the person', () => {

@@ -1,265 +1,202 @@
-/* Skills pop-up (STYLE v2): a level 2 dialog, a centred panel with the level 1 shadow over a
-   scrim. It eases in over 120 ms with opacity and transform only, and rests at once under reduced
-   motion. Logical sides only. */
-
-.skills-layer {
-  position: fixed;
-  inset: 0;
-  z-index: 20;
-  display: grid;
-  justify-items: center;
-  align-items: start;
-  padding-block-start: 8vh;
-  padding-inline: var(--s-4);
-}
-
-.skills-scrim {
-  position: fixed;
-  inset: 0;
-  background: var(--veil);
-}
+/* Skills: the pop-up (a .sheet in the middle, in ui.css) and the parts it shares with the skills
+   under Memory. A skill is a plain row (.app-row, in connections.css). */
 
 .skills-dialog {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  inline-size: min(720px, 100%);
-  max-block-size: min(720px, 84vh);
-  background: var(--bg);
-  color: var(--ink);
-  border: 0;
-  border-radius: var(--r-card);
-  box-shadow: var(--shadow-pop);
-  overflow: hidden;
-  animation: skills-in 120ms var(--ease-out) both;
-}
-
-.skills-dialog[data-motion='still'] {
-  animation: none;
-}
-
-@keyframes skills-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-.skills-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-3);
-  padding: var(--s-4) var(--s-5) var(--s-2);
-}
-
-.skills-title {
-  margin: 0;
-  font-size: var(--t-lead);
-  font-weight: 560;
+  inset-block-start: 8vh;
+  inline-size: min(680px, 100vw - 24px);
+  max-block-size: 84vh;
 }
 
 .skills-tabs {
-  display: flex;
-  gap: var(--s-4);
-  padding-inline: var(--s-5);
-  border-block-end: 1px solid var(--line);
+  flex: none;
+  margin: 0;
+  padding: 4px calc(var(--s-5) - 11px) var(--s-2);
 }
 
-.skills-tab {
-  padding-block: var(--s-2);
-  padding-inline: 0;
-  background: none;
-  border: 0;
-  border-block-end: 2px solid transparent;
+.skills-pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+}
+
+.skills-pane > .btn {
+  align-self: flex-start;
+}
+
+.skills-first {
+  align-self: flex-start;
+  margin-block-start: var(--s-1);
+}
+
+.skills-pane .app-row {
+  align-items: start;
+}
+
+.skills-pane .app-words > .app-state {
+  max-inline-size: 60ch;
+}
+
+.app-row[data-off] .connection-name {
+  color: var(--ink-2);
+}
+
+/* A skill a bot suggests: it is kept only when the person says yes. */
+.skills-ask .skills-name::after {
+  content: '';
+  display: inline-block;
+  inline-size: 6px;
+  block-size: 6px;
+  margin-inline-start: 7px;
+  vertical-align: 2px;
+  background: var(--sun);
+  border-radius: 50%;
+}
+
+.skills-question {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.skills-question p {
+  margin: 0;
+}
+
+/* ---------- The steps, read as text ---------- */
+
+.skills-steps {
+  margin-block-start: 0;
+}
+
+.skills-steps summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  min-block-size: 24px;
   color: var(--mute);
-  font: 500 var(--t-ui)/20px var(--font);
+  font: 500 var(--t-small)/18px var(--font);
+  list-style: none;
+  border-radius: var(--r-small);
   cursor: pointer;
 }
 
-.skills-tab[aria-selected='true'] {
-  color: var(--ink);
-  border-block-end-color: var(--ink);
+.skills-steps summary::-webkit-details-marker {
+  display: none;
 }
 
-.skills-tab:focus-visible,
-.skills-way:focus-visible,
+.skills-steps summary:hover {
+  color: var(--ink);
+}
+
 .skills-steps summary:focus-visible {
   outline: var(--focus-width) solid var(--ink);
   outline-offset: 2px;
 }
 
-.skills-panel {
-  overflow-y: auto;
-  padding: var(--s-4) var(--s-5) var(--s-5);
-}
-
-.skills-panel > div {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-3);
-}
-
-.skills-section-title {
-  margin: var(--s-2) 0;
-  font-size: var(--t-small);
-  font-weight: 500;
-  color: var(--mute);
-}
-
-.skills-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-}
-
-.skills-row {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--s-3);
-  padding: var(--s-3);
-  border-radius: var(--r-card);
-  background: var(--raise);
-}
-
-.skills-row-proposed {
-  background: var(--sun-wash);
-}
-
-.skills-row-off {
-  opacity: 0.8;
-}
-
-.skills-row-main {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-1) var(--s-2);
-  min-inline-size: 0;
-  flex: 1;
-}
-
-.skills-row-main > p,
-.skills-row-main > details,
-.skills-row-main > pre {
-  flex-basis: 100%;
-  margin: 0;
-}
-
-.skills-row-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-  flex: none;
-}
-
-.skills-name {
-  font-weight: 500;
-  font-variant-ligatures: none;
-}
-
-.skills-chip {
-  display: inline-flex;
-  align-items: center;
-  min-block-size: 24px;
-  padding-inline: var(--s-2);
-  background: var(--hover);
-  border-radius: var(--r-row);
-  font-size: var(--t-small);
-}
-
-.skills-line {
-  overflow-wrap: anywhere;
-}
-
 .skills-steps pre,
 .skills-full {
+  max-block-size: 240px;
   margin: var(--s-2) 0 0;
-  padding: var(--s-2) var(--s-3);
-  background: var(--hover);
-  border-radius: var(--r-row);
+  padding-inline-start: var(--s-4);
+  overflow-y: auto;
+  color: var(--ink-2);
+  font: 400 var(--t-ui)/22px var(--font);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font: 400 var(--t-small)/18px var(--font);
-  max-block-size: 240px;
-  overflow-y: auto;
+  border-inline-start: 1px solid var(--line);
 }
 
-.skills-steps summary {
-  cursor: pointer;
-  font-size: var(--t-small);
+/* ---------- Adding one ---------- */
+
+.skills-ways {
+  margin-inline: -10px;
+  margin-block: calc(-1 * var(--s-2));
+}
+
+.skills-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.skills-editing {
+  padding-block: var(--s-3);
+}
+
+/* A file's skill, laid open to read before it is kept: its words line up under the tick's name. */
+.skills-found > li > :not(.check) {
+  margin-block-start: var(--s-1);
+  margin-inline-start: 28px;
+}
+
+.skills-found > li + li {
+  margin-block-start: var(--s-5);
+}
+
+.skills-file {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.skills-when {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .skills-note-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--s-3);
+  gap: var(--s-2) var(--s-3);
 }
 
 .skills-note {
   margin: 0;
+  color: var(--ink-2);
 }
 
 .skills-note-alert {
   color: var(--bad);
 }
 
-.skills-ways {
-  display: inline-flex;
-  align-self: flex-start;
-  border: 1px solid var(--line);
-  border-radius: var(--r-row);
-  overflow: hidden;
-}
+/* ---------- Under Memory: ways to begin ---------- */
 
-.skills-way {
-  min-block-size: var(--control-h);
-  padding-inline: var(--s-3);
-  background: none;
-  border: 0;
-  color: var(--mute);
-  font: 500 var(--t-ui)/1 var(--font);
-  cursor: pointer;
-}
-
-.skills-way[aria-pressed='true'] {
-  background: var(--hover);
-  color: var(--ink);
-}
-
-.skills-form {
+.skills-section {
   display: flex;
   flex-direction: column;
-  gap: var(--s-2);
-  flex: 1;
+  gap: var(--s-3);
 }
 
-.skills-form label {
-  font-size: var(--t-small);
-  font-weight: 500;
+.skills-status {
+  margin: 0;
+  color: var(--ink-2);
 }
 
-.skills-form input,
-.skills-form textarea {
-  background: var(--bg);
-  color: var(--ink);
-  border: 1px solid var(--control);
-  border-radius: var(--r-row);
-  padding: var(--s-2);
-  font: 400 var(--t-ui)/22px var(--font);
+.skills-status:empty {
+  margin-block-start: calc(-1 * var(--s-3));
 }
 
-.skills-tick {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-2);
-  font-weight: 500;
+.skills-start,
+.skills-section .memory-import:not(.memory-import-open) {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-inline: calc(-1 * var(--s-2));
+}
+
+.skills-start + .memory-import:not(.memory-import-open) {
+  margin-block-start: calc(2px - var(--s-3));
+}
+
+@media (max-width: 760px) {
+  .skills-tabs {
+    padding-inline: calc(var(--s-4) - 11px);
+  }
+
+  .skills-pane .app-row:has(.app-end > .btn) .app-end {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+    margin-block-start: var(--s-2);
+  }
 }
