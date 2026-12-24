@@ -27,7 +27,7 @@ describe('the composer opens the skills pop-up', () => {
     const dialog = await screen.findByRole('dialog', { name: en.skillsPopupTitle });
     expect(bridge.sent).toEqual([]);
     expect(box).toHaveValue('');
-    await user.click(await within(dialog).findByRole('button', { name: `${en.skillsUse}, greet` }));
+    await user.click(await within(dialog).findByRole('button', { name: `${en.skillsUse}, Greet` }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(box).toHaveValue('/greet ');
     expect(box).toHaveFocus();

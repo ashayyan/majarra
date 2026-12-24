@@ -73,7 +73,7 @@ describe('App chat (P1-F1b)', () => {
     render(<App bridge={createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' })} />);
     const main = screen.getByRole('main');
     // P2-F1: a new chat with nothing sent is the galaxy home, the composer under it.
-    expect(within(main).getByRole('heading', { level: 2 })).toHaveTextContent(en.galaxyHomeTitle);
+    expect(within(main).getByRole('heading', { level: 2, name: en.galaxyHomeTitle })).toBeInTheDocument();
     expect(within(main).getByRole('list', { name: en.galaxySkyLabel })).toBeInTheDocument();
     expect(within(main).getByRole('textbox', { name: en.chatPromptLabel })).toBeInTheDocument();
   });
@@ -88,7 +88,7 @@ describe('App chat (P1-F1b)', () => {
     expect(within(main).getByRole('heading', { level: 2 })).toHaveTextContent('Fix CI on Windows runner');
     await user.click(within(main).getByRole('button', { name: en.chatMore }));
     await user.click(within(main).getByText(en.chatNew));
-    expect(within(main).getByRole('heading', { level: 2 })).toHaveTextContent(en.galaxyHomeTitle);
+    expect(within(main).getByRole('heading', { level: 2, name: en.galaxyHomeTitle })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Fix CI on Windows runner/ })).not.toHaveAttribute('aria-current');
   });
 

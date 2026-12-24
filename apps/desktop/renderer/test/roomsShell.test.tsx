@@ -54,7 +54,7 @@ describe('rooms in the rail', () => {
     await user.click(await within(region).findByRole('button', { name: `New chat in ${STARTER.name}` }));
     const main = screen.getByRole('main');
     expect(within(main).getByRole('heading', { level: 2 })).toHaveTextContent(`New chat in ${STARTER.name}`);
-    const box = within(main).getByRole('combobox', { name: 'Your message' });
+    const box = within(main).getByRole('textbox', { name: 'Your message' });
     await waitFor(() => expect(box).toHaveFocus());
     await user.keyboard('Plan the launch{Enter}');
     await waitFor(() => expect(calls('thread.create')).toEqual([{ title: 'Plan the launch', roomId: STARTER.id }]));

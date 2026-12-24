@@ -1056,3 +1056,10 @@ span.chat-head-mark {
     stroke: CanvasText;
   }
 }
+
+/* Little height or little width: a question that waits in the chat has the room to itself. */
+@media (max-height: 560px), (max-width: 480px) {
+  .shell:has(.chat-layer:not([hidden]) .approval-card:not([data-decision])) > .app-notices {
+    display: none;
+  }
+}

@@ -19,10 +19,10 @@ function blockAt(text: string, at: number): string {
 }
 
 describe('living motion styles', () => {
-  it('loads last, so its rules sit over the screens it moves', () => {
+  it('loads after every screen it moves; only forced colours comes after it', () => {
     const main = read('src/main.tsx');
     const styles = [...main.matchAll(/import '\.\/styles\/([a-z]+)\.css';/g)].map((m) => m[1]);
-    expect(styles.at(-1)).toBe('motion');
+    expect(styles.slice(-2)).toEqual(['motion', 'contrast']);
   });
 
   it('animates opacity and transform only', () => {

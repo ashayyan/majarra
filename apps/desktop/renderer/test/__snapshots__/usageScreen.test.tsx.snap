@@ -1626,6 +1626,27 @@ exports[`UsageScreen > matches the snapshot 1`] = `
           </table>
         </div>
       </section>
+      <div
+        class="price-refresh"
+      >
+        <button
+          aria-describedby="x"
+          class="btn btn-small"
+          type="button"
+        >
+          Refresh prices
+        </button>
+        <p
+          class="field-hint"
+          id="x"
+        >
+          Reads the latest price list from models.dev when you press it and says what changed for a million tokens. The estimates here use the list built into Majarra.
+        </p>
+        <p
+          class="usage-part-line"
+          role="status"
+        />
+      </div>
     </section>
     <div
       class="usage-groups"
@@ -1633,6 +1654,7 @@ exports[`UsageScreen > matches the snapshot 1`] = `
       <div
         aria-label="More about usage"
         class="group-tabs"
+        id="x"
         role="tablist"
       >
         <button

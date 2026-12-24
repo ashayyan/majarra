@@ -217,7 +217,7 @@
   }
 }
 
-/* Little height or little width: a question that waits in the chat has the room to itself. */
+/* Little height or little width: a notice is one sentence and its buttons, with less air. */
 @media (max-height: 560px), (max-width: 480px) {
   .notice-tray:not([data-open]) .offer-notice .suhail-note-aside {
     display: none;
@@ -225,10 +225,6 @@
 
   .shell > .app-notices :is(.suhail-note, .update-notice) {
     padding-block: var(--s-2);
-  }
-
-  .shell:has(.chat-layer:not([hidden]) .approval-card:not([data-decision])) > .app-notices {
-    display: none;
   }
 }
 

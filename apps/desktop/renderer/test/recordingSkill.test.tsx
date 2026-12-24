@@ -78,7 +78,7 @@ describe('P12-S2 a recording becomes a draft skill that is tried before it is sa
     expect(screen.queryByRole('button', { name: 'Save as a routine' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Save skill' }));
-    expect(await screen.findByText('Saved the skill reorder-coffee-beans.')).toBeInTheDocument();
+    expect(await screen.findByText('Saved the skill Reorder coffee beans.')).toBeInTheDocument();
     expect(calls(invoke, 'skills.save')).toHaveLength(1);
     expect(recordedDraft()).toBeNull();
   });
