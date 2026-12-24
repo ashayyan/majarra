@@ -21,32 +21,26 @@
   flex: none;
 }
 
-.ask-bar-input {
+/* The window is the box, so the message box wears no edge of its own here, and the window lights up
+   while the words have the keyboard. */
+.ask-bar .chat-composer {
   flex: 1 1 auto;
-  box-sizing: border-box;
-  inline-size: 100%;
-  min-block-size: 32px;
-  padding: var(--s-1) 6px;
-  overflow-wrap: anywhere;
-  color: var(--ink);
-  font: 400 var(--t-read)/24px var(--font);
+  padding: 0;
+  padding-inline-start: 6px;
   background: transparent;
   border: 0;
-  border-radius: var(--r-row);
-  resize: none;
+  border-radius: 0;
 }
 
-.ask-bar-input::placeholder {
-  color: var(--mute);
-  opacity: 1;
+.ask-bar .chat-composer:focus-within {
+  box-shadow: none;
 }
 
-.ask-bar-input:focus-visible {
-  outline: none;
+.ask-bar .chat-box {
+  flex: 1 0 auto;
 }
 
-/* The window is the box, so it is what lights up while the words have the keyboard. */
-.ask-bar:has(.ask-bar-input:focus-visible) {
+.ask-bar:has(.chat-box:focus-visible) {
   box-shadow: inset 0 0 0 var(--focus-width) var(--hue);
 }
 
@@ -58,7 +52,6 @@
   gap: var(--s-2);
   min-inline-size: 0;
   padding-block-end: var(--s-1);
-  padding-inline-start: 6px;
   color: var(--ink-2);
   font: 400 var(--t-small)/18px var(--font);
   border-block-end: 1px solid var(--line);
@@ -89,20 +82,6 @@
 .ask-bar-factcheck {
   flex: none;
   white-space: nowrap;
-}
-
-/* Files to send stand under the words, from the same edge. */
-.ask-bar .chat-attached {
-  padding-inline: 6px;
-}
-
-/* ---------- The tools under the words ---------- */
-
-.ask-bar-tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-1) var(--s-2);
 }
 
 /* P12-B4b: who answers. */
@@ -153,23 +132,6 @@
   pointer-events: none;
 }
 
-.ask-bar-end {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-1);
-  margin-inline-start: auto;
-}
-
-.ask-bar-end .mic {
-  flex-direction: row-reverse;
-}
-
-.ask-bar-send {
-  inline-size: var(--control-h);
-  padding: 0;
-  border-radius: 50%;
-}
-
 /* ---------- What is said under the box ---------- */
 
 .ask-bar-note,
@@ -204,9 +166,8 @@
 
 /* ---------- P12-B4: the answer. The words keep one line; the answer takes the rest ---------- */
 
-.ask-bar:has(.ask-bar-answer) .ask-bar-input {
+.ask-bar:has(.ask-bar-answer) .chat-composer {
   flex: none;
-  block-size: 32px;
 }
 
 .ask-bar:has(.ask-bar-answer) .ask-bar-hint:not(.ask-bar-failed) {

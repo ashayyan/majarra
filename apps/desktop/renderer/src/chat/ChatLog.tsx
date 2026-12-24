@@ -3,14 +3,16 @@ import { useT } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
 import { Message } from '../messages/Message';
 import { SpeakerTag, type Speaker } from '../rooms/RoomSky';
-import type { ApprovalEntry, ChatMessage, ChatState, ReplyMeta, ToolEntry } from './chatState';
+import type { ApprovalEntry, ChatMessage, ChatState, ToolEntry } from './chatState';
 import { LoadedClarify, LoadedTodo, type ClarifyState } from './ChatCards';
 import { isClarifyTool } from './clarify';
 import { LiveSpeed } from './LiveSpeed';
-import { ReplyChips } from './ReplyChips';
+import { MessageActions } from './MessageActions';
+import { FallbackNote } from './ReplyChips';
+import { Steps } from './Steps';
 import { isTodoTool, readTodos } from './todos';
 import type { ToolDetails } from './toolDetails';
-import { ToolRow, type ToolStatus } from './ToolRow';
+import type { GoalEnd } from './useGoalEnd';
 import { useVirtualLog } from './useVirtualLog';
 
 /** P8-F2: a line the app writes in the chat, e.g. after /model. Shown here only, never sent. */
@@ -22,28 +24,19 @@ export interface ChatNote {
   text: string;
 }
 
-/** One row of the log: a message, an approval card, or the reply streaming in. */
+/** One row of the log: a message, a settled approval, what a goal made, or the reply streaming in. */
 export type LogRow =
   | { key: string; kind: 'message'; message: ChatMessage }
   /** P8-F2: a line the app writes in the chat, e.g. after /model. Shown here only, never sent. */
   | { key: string; kind: 'note'; text: string }
   | { key: string; kind: 'approval'; approval: ApprovalEntry }
+  /** The end of the chat's goal, with what it made. */
+  | { key: string; kind: 'goal' }
   | { key: 'streaming'; kind: 'streaming' };
 
-/** A tool's status in words: its approval card, when it has one, says more than the run does. */
-function toolStatus(tool: ToolEntry, approvals: readonly ApprovalEntry[]): ToolStatus {
-  if (tool.denied) return 'denied';
-  const gate = approvals.find((a) => a.toolCallId === tool.toolCallId);
-  if (gate?.status === 'denied') return 'denied';
-  if (tool.state === 'running' && (gate?.status === 'pending' || gate?.status === 'sending')) return 'waiting';
-  return tool.state;
-}
-
-interface ReplyExtrasProps {
+interface ReplyCardsProps {
   tools: readonly ToolEntry[] | undefined;
-  meta: ReplyMeta | undefined;
   approvals: readonly ApprovalEntry[];
-  label: string;
   details: ToolDetails | undefined;
   /** P8-F2: where this reply's clarify cards stand, and how an answer goes out. */
   clarify: ClarifyState;
@@ -63,62 +56,52 @@ function latestTodo(tools: readonly ToolEntry[]): ToolEntry | null {
   return null;
 }
 
+/** The steps that are only steps: a list or a question the reply shows as a card is not counted twice. */
+function plainSteps(all: readonly ToolEntry[]): readonly ToolEntry[] {
+  const todo = latestTodo(all) !== null;
+  return all.filter((t) => !(todo && isTodoTool(t.name)) && !isClarifyTool(t.name));
+}
+
 /**
- * Tool rows and chips under a reply; kept out of the message article so streaming markup holds.
+ * Cards under a reply; kept out of the message article so streaming markup holds.
  * P8-F2: TodoWrite-style calls become one checklist card that changes in place, and questions with
- * choices (AskUserQuestion) a clarify card; what cannot be read stays a plain tool row.
+ * choices (AskUserQuestion) a clarify card; what cannot be read stays a plain step.
  */
-function ReplyExtras({ tools, meta, approvals, label, details, clarify, onAnswer }: ReplyExtrasProps) {
+function ReplyCards({ tools, approvals, details, clarify, onAnswer }: ReplyCardsProps) {
   const all = tools ?? [];
   const todo = latestTodo(all);
-  const todos = todo ? all.filter((t) => isTodoTool(t.name)) : [];
-  const asks = all.filter((t) => isClarifyTool(t.name));
-  const rest = all.filter((t) => !(todo && isTodoTool(t.name)) && !isClarifyTool(t.name));
-  const row = (tool: ToolEntry) => (
-    <li key={tool.toolCallId}>
-      <ToolRow
-        name={tool.name}
-        input={tool.input}
-        status={toolStatus(tool, approvals)}
-        target={tool.target}
-        storedId={tool.storedId}
-        details={details}
-        detailKey={tool.toolCallId}
-      />
-    </li>
-  );
-  const list = (items: readonly ToolEntry[]) => (
-    <ul className="tool-list" aria-label={label}>
-      {items.map(row)}
-    </ul>
-  );
+  const list = (items: readonly ToolEntry[]) => <Steps tools={items} approvals={approvals} details={details} />;
   return (
     <>
-      {todo && <LoadedTodo tool={todo} details={details} fallback={() => list(todos)} />}
-      {rest.length > 0 && list(rest)}
-      {asks.map((ask) => (
-        <LoadedClarify key={ask.toolCallId} tool={ask} details={details} state={clarify} onAnswer={onAnswer} fallback={() => list([ask])} />
-      ))}
-      {meta && <ReplyChips meta={meta} />}
+      {todo && <LoadedTodo tool={todo} details={details} fallback={() => list(all.filter((t) => isTodoTool(t.name)))} />}
+      {all
+        .filter((t) => isClarifyTool(t.name))
+        .map((ask) => (
+          <LoadedClarify key={ask.toolCallId} tool={ask} details={details} state={clarify} onAnswer={onAnswer} fallback={() => list([ask])} />
+        ))}
     </>
   );
 }
 
+const waitsForPerson = (a: ApprovalEntry) => a.status === 'pending' || a.status === 'sending';
+
 /**
- * Each card sits right after the reply of the run that asked; the reply id is its runId. A run that
+ * An approval that still waits is docked to the message box, not here; a settled one stays as a
+ * record. Each sits right after the reply of the run that asked; the reply id is its runId. A run that
  * left no reply (yet) puts it right after the prompt that started it (#35 MINOR), so it never drops
  * below later turns. One flat list of rows, so a card moving from the live reply to the stored one
  * keeps its state. Plain data: only the rows in the window become elements.
  */
-export function logRows(state: ChatState, notes: readonly ChatNote[]): LogRow[] {
+export function logRows(state: ChatState, notes: readonly ChatNote[], goalEnd: GoalEnd | null = null): LogRow[] {
   const shown = new Set<string>();
   const rows: LogRow[] = [];
   const replied = new Set(state.messages.filter((m) => m.role === 'assistant').map((m) => m.id));
   const streamingRun = state.run && (state.run.text || state.run.tools.length > 0) ? state.run.runId : null;
+  const approvals = state.approvals.filter((a) => !waitsForPerson(a));
   const approvalsByRun = new Map<string, ApprovalEntry[]>();
-  for (const a of state.approvals) approvalsByRun.set(a.runId, [...(approvalsByRun.get(a.runId) ?? []), a]);
+  for (const a of approvals) approvalsByRun.set(a.runId, [...(approvalsByRun.get(a.runId) ?? []), a]);
   const byPrompt = new Map<string, ApprovalEntry[]>();
-  for (const a of state.approvals) {
+  for (const a of approvals) {
     if (a.promptId) byPrompt.set(a.promptId, [...(byPrompt.get(a.promptId) ?? []), a]);
   }
   // P8-F2: this chat's /model lines, each after the message that was last when it was picked.
@@ -141,6 +124,7 @@ export function logRows(state: ChatState, notes: readonly ChatNote[]): LogRow[] 
       rows.push({ key: `approval-${a.approvalId}`, kind: 'approval', approval: a });
     }
     notesAfter(m.id);
+    if (goalEnd?.after === m.id) rows.push({ key: `goal-${goalEnd.jobId}`, kind: 'goal' });
   }
   if (state.run && (state.run.text || state.run.tools.length > 0)) {
     rows.push({ key: 'streaming', kind: 'streaming' });
@@ -148,7 +132,8 @@ export function logRows(state: ChatState, notes: readonly ChatNote[]): LogRow[] 
   // P7-B1: notes handed to the live run, under its reply as it streams.
   for (const n of state.run?.notes ?? []) rows.push({ key: n.id, kind: 'message', message: n });
   notesAfter(null);
-  for (const a of state.approvals) {
+  if (goalEnd?.after === null) rows.push({ key: `goal-${goalEnd.jobId}`, kind: 'goal' });
+  for (const a of approvals) {
     if (!shown.has(a.approvalId)) rows.push({ key: `approval-${a.approvalId}`, kind: 'approval', approval: a });
   }
   return rows;
@@ -168,20 +153,21 @@ export interface ChatLogProps {
   clarifyStateOf: (replyId: string) => ClarifyState;
   onAnswer: (text: string) => void;
   approval: (a: ApprovalEntry) => ReactNode;
+  /** What the chat's finished goal made. */
+  result: ReactNode;
+  /** Whether the person's own API key paid for a reply: only then does it say a price. */
+  money: (m: ChatMessage) => boolean;
   onOlder: (retry?: boolean) => void;
   /** The person jumped to the latest words. */
   onJump: () => void;
 }
 
 /** Everything said in a chat, oldest first. Only the rows in the window are built (P1.5-F2). */
-export function ChatLog({ ref, state, rows, room, speakerOf, details, editableId, onEdit, clarifyStateOf, onAnswer, approval, onOlder, onJump }: ChatLogProps) {
+export function ChatLog({ ref, state, rows, room, speakerOf, details, editableId, onEdit, clarifyStateOf, onAnswer, approval, result, money, onOlder, onJump }: ChatLogProps) {
   const t = useT();
   // The row holding focus stays mounted when it scrolls out of the window.
   const [focusKey, setFocusKey] = useState<string | null>(null);
-  // Cards still waiting on the person stay mounted, so one takes focus once and keeps its state.
-  const keep = state.approvals
-    .filter((a) => a.status === 'pending' || a.status === 'sending')
-    .map((a) => `approval-${a.approvalId}`);
+  const keep: string[] = [];
   if (focusKey) keep.push(focusKey);
   const {
     attach: attachLog,
@@ -194,14 +180,13 @@ export function ChatLog({ ref, state, rows, room, speakerOf, details, editableId
   useImperativeHandle(ref, () => ({ toEnd: logToEnd }), [logToEnd]);
   if (rows.length === 0) return null;
 
-  const stepsLabel = t('toolsLabel');
   // P1.5-F2: only the rows the window plans are built; the rest are spacers.
   const renderRow = (row: LogRow, index: number) => {
     const className =
       row.kind === 'message'
         ? `chat-row chat-row--${row.message.role}`
-        : row.kind === 'approval'
-          ? 'chat-row chat-row--approval'
+        : row.kind === 'approval' || row.kind === 'goal'
+          ? 'chat-row chat-row--card'
           : row.kind === 'note'
             ? 'chat-row chat-row--note'
             : 'chat-row chat-row--assistant';
@@ -211,47 +196,34 @@ export function ChatLog({ ref, state, rows, room, speakerOf, details, editableId
     } else if (row.kind === 'message') {
       const m = row.message;
       const editId = editableId(m);
+      const steps = plainSteps(m.tools ?? []);
       body = (
         <>
           {room && m.role === 'assistant' && <SpeakerTag speaker={speakerOf(m.botId)} />}
           {m.steering && <p className="muted small chat-steer-label">{t('chatSteerNote')}</p>}
+          {steps.length > 0 && <Steps tools={steps} approvals={state.approvals} details={details} ms={m.meta?.ms} />}
           {(m.text || m.role === 'user') && <Message role={m.role} text={m.text} />}
-          {editId !== undefined && (
-            <button type="button" className="btn chat-edit" aria-label={t('chatEditOne')} onClick={() => onEdit(m, editId)}>
-              {t('chatEdit')}
-            </button>
-          )}
           {m.role === 'assistant' && (
-            <ReplyExtras
-              tools={m.tools}
-              meta={m.meta}
-              approvals={state.approvals}
-              label={stepsLabel}
-              details={details}
-              clarify={clarifyStateOf(m.id)}
-              onAnswer={onAnswer}
-            />
+            <ReplyCards tools={m.tools} approvals={state.approvals} details={details} clarify={clarifyStateOf(m.id)} onAnswer={onAnswer} />
           )}
+          {m.meta && <FallbackNote meta={m.meta} />}
+          <MessageActions text={m.text} meta={m.meta} money={money(m)} onEdit={editId === undefined ? undefined : () => onEdit(m, editId)} />
         </>
       );
     } else if (row.kind === 'approval') {
       body = approval(row.approval);
+    } else if (row.kind === 'goal') {
+      body = result;
     } else {
       const run = state.run;
+      const steps = plainSteps(run?.tools ?? []);
       body = run && (
         <>
           {room && <SpeakerTag speaker={speakerOf(run.botId)} live />}
+          {steps.length > 0 && <Steps tools={steps} approvals={state.approvals} details={details} />}
           {run.text && <Message role="assistant" text={run.text} streaming />}
+          <ReplyCards tools={run.tools} approvals={state.approvals} details={details} clarify="waiting" onAnswer={onAnswer} />
           {run.text && <LiveSpeed text={run.text} firstTextAt={run.firstTextAt} />}
-          <ReplyExtras
-            tools={run.tools}
-            meta={undefined}
-            approvals={state.approvals}
-            label={stepsLabel}
-            details={details}
-            clarify="waiting"
-            onAnswer={onAnswer}
-          />
         </>
       );
     }

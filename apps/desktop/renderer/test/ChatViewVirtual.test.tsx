@@ -84,7 +84,7 @@ describe('ChatView virtualized log (P1.5-F2)', () => {
     });
     const user = userEvent.setup();
     render(<ChatView bridge={bridge} threadId={THREAD.id} />);
-    const toggle = await screen.findByRole('button', { name: /Bash/ });
+    const toggle = await screen.findByRole('button', { name: /Ran a command/ });
     expect(toggle).toHaveTextContent('pnpm test');
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(bridge.toolGets).toEqual([]);
@@ -132,7 +132,7 @@ describe('ChatView virtualized log (P1.5-F2)', () => {
     const log = await screen.findByRole('list', { name: en.chatMessages });
     Object.defineProperty(log, 'scrollHeight', { configurable: true, value: 5000 });
     Object.defineProperty(log, 'clientHeight', { configurable: true, value: 400 });
-    const toggle = await screen.findByRole('button', { name: /Bash/ });
+    const toggle = await screen.findByRole('button', { name: /Ran a command/ });
     // Any commit while pinned keeps the log at its end.
     view.rerender(<ChatView bridge={bridge} threadId={THREAD.id} title="t" />);
     expect(log.scrollTop).toBe(5000);

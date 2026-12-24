@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ChatView } from '../src/chat/ChatView';
+import { ReplyChips } from '../src/chat/ReplyChips';
 import { ToolRow } from '../src/chat/ToolRow';
 import type { ThreadSummary } from '../src/bridge';
 import { Message } from '../src/messages/Message';
@@ -33,7 +34,7 @@ async function sending() {
 }
 
 describe('reply chips', () => {
-  it('shows tokens, cost and time under a finished reply', async () => {
+  it('shows tokens and time under a finished reply, and no price: a chat with no bot runs on a plan', async () => {
     const { bridge } = await sending();
     emit(bridge, { type: 'text_delta', seq: 0, text: 'Hello' });
     emit(bridge, { type: 'usage', seq: 1, inputTokens: 1000, outputTokens: 234, costUsd: 0.0042 });
@@ -43,10 +44,21 @@ describe('reply chips', () => {
     emit(bridge, { type: 'result', seq: 2, status: 'completed' });
     const chips = screen.getByRole('list', { name: 'About this reply' });
     const items = within(chips).getAllByRole('listitem');
-    expect(items).toHaveLength(3);
+    expect(items).toHaveLength(2);
     expect(items[0]).toHaveTextContent('1.2K tokens');
-    expect(items[1]).toHaveTextContent('$0.004');
-    expect(items[2]?.textContent).toMatch(/\d(\.\d)? s/);
+    expect(items[1]?.textContent).toMatch(/\d(\.\d)? s/);
+    expect(chips).not.toHaveTextContent('$');
+  });
+
+  it('says the price of a reply only when the person\'s own key paid for it', () => {
+    const meta = { tokens: 1234, costUsd: 0.0042 };
+    const { rerender } = render(<ReplyChips meta={meta} money />);
+    expect(screen.getByRole('list')).toHaveTextContent('$0.004');
+    rerender(<ReplyChips meta={meta} money={false} />);
+    expect(screen.getByRole('list')).not.toHaveTextContent('$');
+    // A backup on a plan wrote it.
+    rerender(<ReplyChips meta={{ ...meta, answeredBy: { engine: 'claude', reason: 'NETWORK' } }} money />);
+    expect(screen.getByRole('list')).not.toHaveTextContent('$');
   });
 
   it('shows no chips for a stored reply the engine never measured', async () => {
@@ -85,9 +97,10 @@ describe('pixel caret', () => {
 });
 
 describe('tool row', () => {
-  it('starts collapsed with the tool, its target and its status in words', () => {
+  it('starts collapsed with what it does, its target and its status, in words', () => {
     render(<ToolRow name="Bash" input={{ command: 'pnpm test' }} status="running" />);
-    const toggle = screen.getByRole('button', { name: /Bash/ });
+    const toggle = screen.getByRole('button', { name: /^Running a command/ });
+    expect(toggle).not.toHaveTextContent('Bash');
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(toggle).toHaveTextContent('pnpm test');
     expect(toggle).toHaveTextContent('Running');
@@ -98,7 +111,7 @@ describe('tool row', () => {
   it('opens and closes from the keyboard', async () => {
     const user = userEvent.setup();
     render(<ToolRow name="Read" input={{ file_path: 'src/app.ts' }} status="done" />);
-    const toggle = screen.getByRole('button', { name: /Read/ });
+    const toggle = screen.getByRole('button', { name: /^Read a file/ });
     expect(toggle).toHaveTextContent(en.toolDone);
     await user.tab();
     expect(toggle).toHaveFocus();
@@ -107,6 +120,8 @@ describe('tool row', () => {
     const panel = document.getElementById(toggle.getAttribute('aria-controls') ?? '');
     expect(panel).toBeVisible();
     expect(panel).toHaveTextContent('"file_path": "src/app.ts"');
+    // The engine's own name for it is here, for whoever wants to know exactly.
+    expect(panel).toHaveTextContent(`${en.toolInput} Read`);
     await user.keyboard(' ');
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(panel).not.toBeVisible();
@@ -132,9 +147,9 @@ describe('tool rows and run state line in the thread', () => {
     expect(screen.getByRole('status')).toHaveTextContent('The bot is thinking');
 
     emit(bridge, { type: 'tool_call', seq: 0, toolCallId: 'tc-1', name: 'Bash', input: { command: 'dir' } });
-    expect(screen.getByRole('status')).toHaveTextContent('The bot is running Bash');
+    expect(screen.getByRole('status')).toHaveTextContent('Running a command…');
     const steps = screen.getByRole('list', { name: 'Steps the bot took' });
-    expect(within(steps).getByRole('button', { name: /Bash/ })).toHaveTextContent('Running');
+    expect(within(steps).getByRole('button', { name: /Running a command/ })).toHaveTextContent('Running');
 
     emit(bridge, {
       type: 'approval_request',
@@ -146,14 +161,14 @@ describe('tool rows and run state line in the thread', () => {
       risk: 'high',
     });
     expect(screen.getByRole('status')).toHaveTextContent('The bot is waiting for your approval');
-    expect(within(steps).getByRole('button', { name: /Bash/ })).toHaveTextContent(en.toolWaiting);
+    expect(within(steps).getByRole('button', { name: /Running a command/ })).toHaveTextContent(en.toolWaiting);
 
     emit(bridge, { type: 'text_delta', seq: 2, text: 'Done.' });
     await nextFrame();
     expect(screen.getByRole('status')).toHaveTextContent('The bot is writing');
     emit(bridge, { type: 'result', seq: 3, status: 'completed' });
     const stored = screen.getByRole('list', { name: 'Steps the bot took' });
-    expect(within(stored).getByRole('button', { name: /Bash/ })).toHaveTextContent('Done');
+    expect(within(stored).getByRole('button', { name: /Ran a command/ })).toHaveTextContent('Done');
     expect(screen.getByRole('status')).toHaveTextContent('Reply received');
   });
 

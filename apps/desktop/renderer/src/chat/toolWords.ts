@@ -6,8 +6,11 @@
 import { fillTemplate } from '../galaxy/model';
 import { translate, type MessageKey } from '../i18n';
 
-/** How a step is said: once it is over, while it runs, and as a thing ("You allowed a command"). */
-export type ToolTense = 'did' | 'doing' | 'thing';
+/**
+ * How a step is said: once it is over, while it runs, as a thing ("You allowed a command"), and as
+ * what it would do ("run this command"), which an approval asks and its button says.
+ */
+export type ToolTense = 'did' | 'doing' | 'thing' | 'do';
 
 type Act =
   | 'Command'
@@ -31,10 +34,14 @@ type Act =
   | 'Design'
   | 'AppLook'
   | 'AppSearch'
+  | 'AppSend'
   | 'App'
+  | 'Pay'
+  | 'Password'
+  | 'Launch'
   | 'Other';
 
-const PREFIX: Readonly<Record<ToolTense, string>> = { did: 'toolDid', doing: 'toolDoing', thing: 'toolThing' };
+const PREFIX: Readonly<Record<ToolTense, string>> = { did: 'toolDid', doing: 'toolDoing', thing: 'toolThing', do: 'toolDo' };
 
 /** The engines' own tools, by name without case or separators. */
 const OWN: Readonly<Record<string, Act>> = {
@@ -92,6 +99,9 @@ const OWN: Readonly<Record<string, Act>> = {
   sessionsearch: 'Chats',
   skill: 'Skill',
   generateimage: 'Picture',
+  payment: 'Pay',
+  password: 'Password',
+  applaunch: 'Launch',
 };
 
 /** Majarra's own tool groups on the bridge ("web_browser__click"). */
@@ -123,6 +133,7 @@ const APPS: Readonly<Record<string, string>> = {
 };
 
 const LOOK = /^(?:get|read|fetch|check|show|view|list|describe|retrieve)[_-]+(.+)$/i;
+const SEND = /^(?:send|reply|post|forward)(?:[_-].*)?$/i;
 const SEARCH = /^(?:search|find|query)(?:[_-].*)?$/i;
 
 const plainName = (name: string) => name.replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim();
@@ -158,7 +169,7 @@ function read(tool: string): { act: Act; name: string } {
   const seen = LOOK.exec(does);
   const thing = seen ? lookedAt(app, seen[1] ?? '') : null;
   if (thing) return { act: 'AppLook', name: thing };
-  return { act: SEARCH.test(does) ? 'AppSearch' : 'App', name: app };
+  return { act: SEARCH.test(does) ? 'AppSearch' : SEND.test(does) ? 'AppSend' : 'App', name: app };
 }
 
 /** The step in plain words. */
@@ -166,3 +177,6 @@ export function toolWords(tool: string, tense: ToolTense): string {
   const { act, name } = read(tool);
   return fillTemplate(translate(`${PREFIX[tense]}${act}` as MessageKey), { name });
 }
+
+/** Whether the step has words of its own; an unknown tool is only named. */
+export const toolKnown = (tool: string): boolean => read(tool).act !== 'Other';

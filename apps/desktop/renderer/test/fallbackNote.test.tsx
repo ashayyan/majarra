@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { engineName } from '../src/bots/engineNames';
 import { readRunEvent } from '../src/chat/api';
 import { chatReducer, initialChat, type RunEvent } from '../src/chat/chatState';
-import { ReplyChips } from '../src/chat/ReplyChips';
+import { FallbackNote } from '../src/chat/ReplyChips';
 
 const TID = '00000000-0000-4000-8000-000000000001';
 const result = { type: 'result', runId: 'r', seq: 2, status: 'completed' };
@@ -41,7 +41,7 @@ describe('P3-B7 a backup answered: the chat says so', () => {
 
   const show = (reason: 'AUTH_REQUIRED' | 'UNKNOWN', engine = 'openai') =>
     render(
-      <ReplyChips meta={{ answeredBy: { engine, reason } }} />,
+      <FallbackNote meta={{ answeredBy: { engine, reason } }} />,
     );
 
   it('names the backup and the reason, even with no chips', () => {
@@ -77,7 +77,7 @@ describe('P3-B12 a backup answered because the plan was out of room', () => {
 
   const showFull = (withUntil: boolean) =>
     render(
-      <ReplyChips meta={{ answeredBy: { engine: 'codex', reason: 'PLAN_FULL', from: 'claude', ...(withUntil && { until }) } }} />,
+      <FallbackNote meta={{ answeredBy: { engine: 'codex', reason: 'PLAN_FULL', from: 'claude', ...(withUntil && { until }) } }} />,
     );
 
   it("says which plan was out of room and until when,", () => {

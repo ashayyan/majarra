@@ -6,12 +6,14 @@ import { listPendingApprovals } from '../src/chat/api';
 import type { MajarraBridge, ThreadSummary } from '../src/bridge';
 import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
 import en from '../src/i18n/en.json';
+import { askOf, recordOf } from './helpers';
 
 // P1-F2c: pending approval cards come back after a thread switch or reload, and the two #35
 // MINORs (card anchor when its run left no reply; focus after a failed decision).
 
 const THREAD = SAMPLE_THREADS[0] as ThreadSummary;
-const CARD = { name: en.approvalTitle };
+const CARD = { name: askOf('shell') };
+const RECORD = (how: Parameters<typeof recordOf>[1]) => ({ name: recordOf('shell', how) });
 const STEP_MS = 5;
 
 const settle = (ms = STEP_MS * 10) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
@@ -56,12 +58,15 @@ describe('ChatView pending approvals after a thread switch (P1-F2c)', () => {
     expect(within(card).getByRole('region', { name: en.approvalCommand })).toHaveTextContent('dir');
     expect(screen.getByRole('status')).toHaveTextContent(en.runWaiting);
     expect(screen.getByRole('button', { name: en.chatQueue })).toHaveAttribute('aria-disabled', 'true'); // P7-B1: a new message would wait
-    // The card sits right after the prompt of its run.
-    expect(card.closest('li')?.previousElementSibling).toHaveTextContent('run the command dir');
+    // Docked to the message box, not somewhere in the chat.
+    expect(card.closest('.chat-dock')).toContainElement(screen.getByRole('textbox', { name: en.chatPromptLabel }));
 
     await settle(400); // past the card's key guard
     await user.click(within(card).getByRole('button', { name: en.approvalDeny }));
-    await waitFor(() => expect(card).toHaveAttribute('data-decision', 'denied'));
+    // The record sits right after the prompt of its run until the reply is in.
+    const record = await screen.findByRole('region', RECORD('approvalDenied'));
+    expect(record.closest('li')).not.toBeNull();
+    expect(screen.queryByRole('region', CARD)).toBeNull();
     expect(bridge.decisions).toEqual([{ approvalId: 'ap-shell', decision: 'deny' }]);
     // What the run says after the gate streams into the reopened view.
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(en.chatReplyDone));
@@ -125,8 +130,8 @@ describe('#35 MINORs', () => {
     act(() =>
       bridge.emit({ threadId: THREAD.id, event: { runId: 'run-2', seq: 1, type: 'result', status: 'completed' } }),
     );
-    const card = screen.getByRole('region', CARD);
-    const row = card.closest('li') as HTMLElement;
+    const record = screen.getByRole('region', RECORD('approvalExpired'));
+    const row = record.closest('li') as HTMLElement;
     expect(row.previousElementSibling).toHaveTextContent('first request');
     expect(row.nextElementSibling).toHaveTextContent('second request');
   });

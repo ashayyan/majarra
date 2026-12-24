@@ -165,6 +165,8 @@ export interface ChatMessage {
   botId?: string;
   /** P7-B1: the person's note handed to a run while it worked (read at its next step). */
   steering?: true;
+  /** When main stored it. A message sent or streamed in this view has none yet. */
+  at?: string;
 }
 
 /**

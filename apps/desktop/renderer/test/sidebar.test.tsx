@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { App } from '../src/App';
 import { createMockBridge, SAMPLE_BOTS, SAMPLE_ROOMS, SAMPLE_THREADS } from '../src/mockBridge';
 import { MORE_PLACES, SIDE_PLACES } from '../src/shell/sidePlaces';
-import { fakeWindow } from './helpers';
+import { askOf, fakeWindow } from './helpers';
 import en from '../src/i18n/en.json';
 
 let win: ReturnType<typeof fakeWindow> | null = null;
@@ -142,7 +142,7 @@ describe('sidebar: needs you', () => {
     const box = () => screen.getByRole('textbox', { name: en.chatPromptLabel });
     await waitFor(() => expect(screen.getByRole('main').querySelector('.chat')).toHaveAttribute('aria-busy', 'false'));
     act(() => bridge.emit(runEvent(thread.id, ask)));
-    await screen.findByRole('region', { name: en.approvalTitle });
+    await screen.findByRole('region', { name: askOf('Bash') });
     await user.type(box(), 'Half a thought');
     const row = within(within(side()).getByRole('list', { name: en.sideNeedsYou })).getByRole('button', { name: /Buy the domain/ });
     expect(row).toHaveAttribute('aria-current', 'true');

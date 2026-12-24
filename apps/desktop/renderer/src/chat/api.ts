@@ -202,7 +202,7 @@ export async function getThread(
     if (!isRecord(m) || !isId(m.id) || !isText(m.text)) return { ok: false, code: 'BAD_RESPONSE' };
     // Tool and system rows belong to P1-F2b; the chat view shows the conversation only.
     if (m.role !== 'user' && m.role !== 'assistant') continue;
-    const message: ChatMessage = { id: m.id, role: m.role, text: m.text };
+    const message: ChatMessage = { id: m.id, role: m.role, text: m.text, ...(isText(m.createdAt) && { at: m.createdAt }) };
     // P2-B2: who wrote a reply in a room.
     if (m.role === 'assistant' && isId(m.botId)) message.botId = m.botId;
     // P7-B1: a note the person handed a run while it worked.

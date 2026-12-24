@@ -2,6 +2,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { act } from '@testing-library/react';
 import { vi } from 'vitest';
+import { toolWords } from '../src/chat/toolWords';
+import en from '../src/i18n/en.json';
 
 // jsdom swaps the URL class, so resolve sources from the package root (vitest's cwd).
 export const readSrc = (rel: string) => readFileSync(join(process.cwd(), rel), 'utf8');
@@ -21,6 +23,13 @@ export function first(root: ParentNode): Element {
   if (!el) throw new Error('render produced nothing');
   return el;
 }
+
+/** An approval's name: who asks, and to do what. */
+export const askOf = (tool: string, who = en.approvalSomeone) => en.approvalTitle.replace('{name}', who).replace('{act}', toolWords(tool, 'do'));
+/** The settled record of one: "You allowed a command." */
+export const recordOf = (tool: string, how: 'approvalApproved' | 'approvalDenied' | 'approvalExpired') => en[how].replace('{what}', toolWords(tool, 'thing'));
+/** What its yes button says: the step itself. */
+export const yesTo = (tool: string) => toolWords(tool, 'do').replace(/^./, (c) => c.toUpperCase());
 
 /** Elements that carry a brand animation (STYLE.md §5). */
 export const animated = (root: ParentNode) => Array.from(root.querySelectorAll<HTMLElement | SVGElement>('.sprite-anim'));

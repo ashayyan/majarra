@@ -36,6 +36,18 @@ describe('a step in plain words', () => {
     expect(toolWords('mcp__vercel__get_deployment', 'thing')).toBe('a look at a Vercel deployment');
   });
 
+  it('says what a step would do, for the question and its button', () => {
+    expect(toolWords('Bash', 'do')).toBe('run this command');
+    expect(toolWords('Write', 'do')).toBe('change this file');
+    expect(toolWords('mcp__vercel__get_deployment', 'do')).toBe('check a Vercel deployment');
+    expect(toolWords('payment', 'do')).toBe('pay');
+  });
+
+  it('something sent through an app is called that', () => {
+    expect(toolWords('mcp__majarra__gmail__send_email', 'do')).toBe('send this with Gmail');
+    expect(toolWords('mcp__majarra__gmail__send_email', 'did')).toBe('Sent something with Gmail');
+  });
+
   it('never leaves a slot or an engine name behind', () => {
     for (const tool of ['', 'x', '__', 'mcp__', 'mcp__a', 'mcp__majarra__']) expect(toolWords(tool, 'did')).not.toMatch(/[{}]|mcp/);
   });

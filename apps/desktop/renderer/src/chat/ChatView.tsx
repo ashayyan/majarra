@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { MajarraBridge } from '../bridge';
 import { APP_LANG, useT, type MessageKey } from '../i18n';
+import { ApprovalRecord, approvalScope, type ApprovalCardDecision } from '../approval/ApprovalCard';
 import { OfferedApprovalCard } from '../approval/OfferedApprovalCard';
 import { riskClassFor } from '../approval/riskClass';
 import { createThread, decideApproval, forkThread, sendPrompt, type ApprovalDecision } from './api';
-import { QUEUED_ID, runPhase, SENT_ID, type ApprovalEntry, type CapFigures, type ChatMessage, type RunPhase } from './chatState';
+import { QUEUED_ID, runPhase, SENT_ID, type CapFigures, type ChatMessage, type RunPhase } from './chatState';
 import { activityView } from './activity';
 import { BrowserPanel } from '../browser/BrowserPanel';
 import type { RunPanelSnapshot } from '../runpanel/RunPanel';
 import { fillTemplate } from '../galaxy/model';
 import { useHue } from '../planets/useHue';
 import type { PlanetColor } from '../planets/looks';
+import { Planet } from '../planets/Planet';
 import { WorkMark } from '../states/WorkMark';
 import { Skeleton } from '../states/Skeleton';
 import { SuhailNote } from '../states/SuhailNote';
@@ -33,6 +35,12 @@ import { useMentions } from '../rooms/useMentions';
 import { useJob } from '../jobs/useJob';
 import { JobPanel } from '../jobs/JobPanel';
 import { Composer } from './Composer';
+import { GoalBar } from './GoalBar';
+import { JobAsk, yesNoBlock } from './JobAsk';
+import { ResultCard } from './ResultCard';
+import { toolWords } from './toolWords';
+import { useGoalEnd } from './useGoalEnd';
+import { usePayers } from './usePayers';
 import { HelperLimits } from './HelperLimits';
 import { isJobActive } from '../jobs/api';
 import { CodePanel, useWorktree } from '../code/CodePanel';
@@ -223,7 +231,9 @@ export function ChatView({
   const openPlan = useEffectEvent((key: string) => panel?.once(key, 'plan'));
   const plan = job.job;
   const planKey = plan && isJobActive(plan) ? `plan:${plan.threadId}` : null;
-  const askKey = plan?.status === 'blocked' && plan.block ? `ask:${plan.id}:${plan.block.question.slice(0, 80)}` : null;
+  // A yes or no is asked right over the message box; anything else is answered in the plan.
+  const yesNo = yesNoBlock(plan);
+  const askKey = plan?.status === 'blocked' && plan.block && !yesNo ? `ask:${plan.id}:${plan.block.question.slice(0, 80)}` : null;
   useEffect(() => {
     if (planKey) openPlan(planKey);
     if (askKey) openPlan(askKey);
@@ -250,6 +260,7 @@ export function ChatView({
   // Who pays for these runs: only a bot on the person's own API key shows money, here and in the job.
   const threadBotId = info?.botId ?? null;
   const chatBotId = bot?.id ?? threadBotId;
+  const keyed = usePayers(bridge, room !== undefined);
   const planPays = useChatPlan(bridge, {
     ready: state.threadId === null || info !== null || chat.createdId === state.threadId,
     engine: info?.engine ?? null,
@@ -341,7 +352,8 @@ export function ChatView({
   const queueing = running && !room && state.threadId !== null;
   const canQueue = live && queueing && state.load === 'ready' && draft.trim() !== '' && attach.files.length === 0;
   const queue = useQueue({ bridge, chat, draft, setDraft, canQueue, boxRef, toEnd: logToEnd });
-  const rows = logRows(state, settings.notes);
+  const goalEnd = useGoalEnd(plan, state.messages, state.load === 'ready' && !running);
+  const rows = logRows(state, settings.notes, goalEnd);
 
   /**
    * P7-B1: edit from here. The chat on screen keeps the words before the edited prompt and sends the
@@ -532,6 +544,13 @@ export function ChatView({
     [bridge, dispatch],
   );
 
+  /** The approval whose Always allow could not be saved: its record says so. */
+  const [notSaved, setNotSaved] = useState<string | null>(null);
+
+  const allowAlways = async (approvalId: string) => {
+    if ((await decide(approvalId, 'approve', true)) === false) setNotSaved(approvalId);
+  };
+
   const pickStarter = (text: string) => {
     setDraft(text);
     const box = boxRef.current;
@@ -572,7 +591,7 @@ export function ChatView({
       ? t('chatLoading')
       : phase
         ? phase.kind === 'tool'
-          ? fillTemplate(t('runTool'), { tool: phase.name })
+          ? `${toolWords(phase.name, 'doing')}…`
           : t(PHASE_COPY[phase.kind])
         : state.notice
           ? t(NOTICE_COPY[state.notice])
@@ -586,27 +605,37 @@ export function ChatView({
   const talksTo = room?.name ?? bot?.name ?? speakerOf(chatBotId)?.name;
   const placeholder = home && !state.threadId ? t('composerJob') : talksTo ? fillTemplate(t('composerMessage'), { name: talksTo }) : t('composerPlain');
 
-  const approvalRow = (a: ApprovalEntry) => {
-    const decision = a.status === 'approved' || a.status === 'denied' || a.status === 'expired' ? a.status : null;
-    return (
-      <OfferedApprovalCard
-        // A failed decision remounts the card: buttons live again. Focus goes back to Deny only
-        // if the person has not moved on (#35 MINOR); a card shown again never takes it.
-        key={a.failures}
-        bridge={bridge}
-        approvalId={a.approvalId}
-        onAlwaysAllow={() => decide(a.approvalId, 'approve', true)}
-        focus={a.failures === 0 && !a.restored ? 'take' : 'ifIdle'}
-        tool={a.tool}
-        command={a.summary}
-        risk={riskClassFor(a.tool)}
-        decision={decision}
-        busy={a.status === 'sending'}
-        onApprove={() => void decide(a.approvalId, 'approve')}
-        onDeny={() => void decide(a.approvalId, 'deny')}
-      />
-    );
-  };
+  // The question the bot waits on, docked to the message box: one at a time, oldest first.
+  const asked = state.approvals.find((a) => a.status === 'pending' || a.status === 'sending');
+  const asker = speakerOf(state.run?.botId ?? chatBotId);
+  const askerColor = room ? asker?.avatar : avatar;
+  const askerId = asker?.id ?? chatBotId;
+  const askerMark = askerColor && (
+    <span aria-hidden="true">
+      <Planet color={askerColor} {...(askerId && { id: askerId })} size={46} state="waiting" label={t('botStateWaiting')} />
+    </span>
+  );
+  const question = asked ? (
+    <OfferedApprovalCard
+      // A failed decision remounts the card: buttons live again. Focus goes back to Deny only
+      // if the person has not moved on (#35 MINOR); a card shown again never takes it.
+      key={`${asked.approvalId}-${asked.failures}`}
+      bridge={bridge}
+      approvalId={asked.approvalId}
+      who={asker?.name ?? bot?.name}
+      mark={askerMark}
+      onAlwaysAllow={() => void allowAlways(asked.approvalId)}
+      focus={asked.failures === 0 && !asked.restored ? 'take' : 'ifIdle'}
+      tool={asked.tool}
+      command={asked.summary}
+      risk={riskClassFor(asked.tool)}
+      busy={asked.status === 'sending'}
+      onApprove={() => void decide(asked.approvalId, 'approve')}
+      onDeny={() => void decide(asked.approvalId, 'deny')}
+    />
+  ) : (
+    yesNo && <JobAsk key={`${plan?.id}-${yesNo.question}`} block={yesNo} state={job} mark={askerMark} onAnswered={() => boxRef.current?.focus()} />
+  );
   /**
    * P8-F2: a reply's questions can be answered while it is the chat's last message and nothing is
    * running or waiting to go; a later message of the person's answered them.
@@ -625,6 +654,7 @@ export function ChatView({
   const onTab = (tab: WorkTab) => panel?.open === true && panel.tab === tab;
   const codeShown = panel ? onTab('changes') : codeOpen;
   const hideCode = () => (panel ? panel.close() : setCodeOpen(false));
+  const planOpen = onTab('plan');
   const closeFile = () => {
     setViewing(null);
     panel?.leave('files');
@@ -689,7 +719,7 @@ export function ChatView({
   };
   return (
     <MessageToolsContext.Provider value={messageTools}>
-    <section ref={chatHue} className="card chat" aria-labelledby={headingId} aria-busy={state.load === 'loading' || running}>
+    <section ref={chatHue} {...approvalScope} className="card chat" aria-labelledby={headingId} aria-busy={state.load === 'loading' || running}>
       {showHome && home ? (
         <h2 id={headingId} className="title chat-home-title">
           {home.title}
@@ -830,7 +860,11 @@ export function ChatView({
         onEdit={startEdit}
         clarifyStateOf={clarifyStateOf}
         onAnswer={answer}
-        approval={approvalRow}
+        approval={(a) => (
+          <ApprovalRecord tool={a.tool} command={a.summary} decision={a.status as ApprovalCardDecision} notSaved={notSaved === a.approvalId} />
+        )}
+        result={plan && <ResultCard bridge={bridge} job={plan} onSteps={panel ? () => panel.show('plan') : undefined} />}
+        money={(m) => (room ? keyed(m.botId) : planPays === false)}
         onOlder={chat.loadOlder}
         onJump={() => boxRef.current?.focus()}
       />
@@ -846,6 +880,11 @@ export function ChatView({
 
       <ChatNotes bridge={bridge} state={state} room={room !== undefined} nameOf={(id) => speakerOf(id)?.name ?? t('roomSpeakerGone')} />
 
+      <div className="chat-dock">
+      {panel && plan && isJobActive(plan) && (
+        <GoalBar job={plan} asked={yesNo !== null} open={planOpen} onToggle={() => (planOpen ? panel.close() : panel.show('plan'))} />
+      )}
+      {question}
       <Composer
         value={draft}
         onChange={(text, caret) => {
@@ -859,7 +898,8 @@ export function ChatView({
         placeholder={placeholder}
         boxRef={boxRef}
         boxProps={{ ...mentions.boxProps, ...slashMenu.boxProps }}
-        onKey={(e) => slashMenu.onKeyDown(e) || mentions.onKeyDown(e)}
+        // With a question docked above, Ctrl+Enter answers it; the words here stay.
+        onKey={(e) => (Boolean(question) && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) || slashMenu.onKeyDown(e) || mentions.onKeyDown(e)}
         onCaret={mentions.sync}
         plus={{ sections: plus.sections, onOpen: plus.onOpen }}
         goal={goalShown ? { on: goalOn, onChange: setGoalOn, disabled: job.busy } : undefined}
@@ -941,6 +981,7 @@ export function ChatView({
           </p>
         )}
       </Composer>
+      </div>
       {showHome && home?.below}
       {viewing && bridge && (
         <WorkPanelSlot tab="files">

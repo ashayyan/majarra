@@ -45,7 +45,7 @@ describe('todo card', () => {
     await waitFor(() => expect(within(card).getByText(en.todoCardProgress.replace('{done}', '2').replace('{total}', '3'))).toBeInTheDocument());
     expect(screen.getAllByRole('region', { name: en.todoCardTitle })).toHaveLength(1);
     expect(card.querySelectorAll('li[data-status="done"]')).toHaveLength(2);
-    expect(screen.queryByRole('button', { name: /TodoWrite/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Updat(?:ed|ing) its plan/ })).toBeNull();
     expect(screen.queryByText('TodoWrite')).toBeNull();
 
     emit(bridge, 'r1', { seq: 2, type: 'tool_call', toolCallId: 'b1', name: 'Bash', input: { command: 'ls' } });
@@ -53,7 +53,7 @@ describe('todo card', () => {
     // Other steps keep their rows; the card stays after the run ends.
     await waitFor(() => expect(screen.getByText(en.chatReplyDone)).toBeInTheDocument());
     expect(screen.getByRole('region', { name: en.todoCardTitle })).toBeInTheDocument();
-    expect(screen.getByText('Bash')).toBeInTheDocument();
+    expect(screen.getByText('Ran a command')).toBeInTheDocument();
   });
 });
 
@@ -85,7 +85,7 @@ describe('todo card', () => {
       messages: { [THREAD.id]: [{ role: 'user', text: 'go' }, { role: 'assistant', text: 'done', tools }] },
     });
     render(<ChatView bridge={bridge} threadId={THREAD.id} />);
-    expect(await screen.findByRole('button', { name: /TodoWrite/ })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Updated its plan/ })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: en.todoCardTitle })).toBeNull();
   });
 

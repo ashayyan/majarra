@@ -79,7 +79,7 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--s-3);
+  gap: var(--s-2);
   min-inline-size: 0;
   /* P1.5-F2: the virtualized log keeps its own anchor when pages come in front or rows get
      measured; the browser's anchoring would move it a second time. */
@@ -175,24 +175,23 @@
   }
 }
 
-.tool-detail-note {
-  margin: 0;
-  font-size: var(--t-small);
-  color: var(--mute);
-}
-
+/* The log scrolls over the whole width; its rows keep to the column the message box has. */
 .chat-row {
   display: flex;
   flex-direction: column;
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: 744px;
   min-inline-size: 0;
+  margin-inline: auto;
 }
 
 .chat-row--user {
   align-items: flex-end;
 }
 
-.chat-row--user .msg {
-  max-inline-size: min(100%, 36rem);
+.chat-row--card {
+  padding-block: var(--s-2);
 }
 
 .chat-notice:empty {
@@ -247,36 +246,23 @@
   gap: var(--s-2);
 }
 
-.chat-row--assistant {
-  gap: 0;
-}
+/* ---------- What the bot did: one line that opens ---------- */
 
-.tool-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  background: transparent;
-  min-inline-size: 0;
-  border-radius: var(--r-card);
-}
-
-.tool-row {
+.steps {
   min-inline-size: 0;
 }
 
+.steps-head,
 .tool-line {
-  display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+  display: flex;
   align-items: center;
-  column-gap: var(--s-2);
-  inline-size: 100%;
-  min-block-size: 36px;
-  padding-block: var(--s-1);
-  padding-inline: var(--s-2);
-  color: var(--ink);
+  gap: var(--s-2);
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  min-block-size: 32px;
+  margin-inline-start: -8px;
+  padding: 5px var(--s-2);
+  color: var(--mute);
   font: 400 var(--t-ui)/20px var(--font);
   text-align: start;
   background: transparent;
@@ -284,53 +270,113 @@
   border-radius: var(--r-row);
 }
 
+.steps-head,
 .tool-toggle {
   cursor: pointer;
+  transition: background var(--dur-hover), color var(--dur-hover);
 }
 
-.tool-toggle:hover,
-.tool-row[data-open] .tool-toggle {
-  background: var(--raise);
+.steps-head:hover,
+.tool-toggle:hover {
+  color: var(--ink-2);
+  background: var(--hover);
 }
 
+.steps-head:focus-visible,
 .tool-toggle:focus-visible {
   outline: var(--focus-width) solid var(--ink);
-  outline-offset: -4px;
+  outline-offset: -2px;
+}
+
+.steps-count {
+  flex: none;
+}
+
+.steps-chevron,
+.tool-chevron,
+.tool-icon {
+  flex: none;
+}
+
+.steps-chevron,
+.tool-chevron {
+  transition: transform var(--dur-menu) var(--ease-out);
+}
+
+.steps[data-open] > .steps-head .steps-chevron,
+.tool-row[data-open] .tool-chevron {
+  transform: rotate(90deg);
+}
+
+.steps-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--dur-panel) var(--ease-out);
+}
+
+.steps[data-open] > .steps-body {
+  grid-template-rows: 1fr;
+}
+
+.steps-in {
+  min-block-size: 0;
+  overflow: hidden;
+}
+
+.tool-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  padding-inline-start: var(--s-2);
+  min-inline-size: 0;
+}
+
+.steps .tool-list {
+  padding-block: 2px var(--s-2);
+  padding-inline-start: var(--s-4);
+}
+
+.tool-row {
+  min-inline-size: 0;
 }
 
 .tool-name {
-  font-weight: 560;
+  flex: none;
+  color: var(--ink-2);
   white-space: nowrap;
 }
 
 .tool-target {
-  display: block;
   min-inline-size: 0;
   overflow: hidden;
+  color: var(--ink-2);
+  font: 400 var(--t-small)/18px var(--mono);
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--ink-2);
-  font-family: var(--mono);
-  font-size: var(--t-small);
 }
 
-/* A one-line row with no target still keeps status at the end. */
-.tool-line > .tool-status {
-  grid-column: 4;
+/* The step it is on breathes. */
+.tool-name[data-live] {
+  color: var(--ink);
+  animation: step-live 1.8s var(--ease-in-out) infinite alternate;
+}
+
+.tool-name[data-motion='still'] {
+  animation: none;
+}
+
+@keyframes step-live {
+  to {
+    opacity: 0.55;
+  }
 }
 
 .tool-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--t-small);
-  font-weight: 560;
-  white-space: nowrap;
+  flex: none;
   color: var(--ink);
-}
-
-.tool-status[data-status='done'] {
-  color: var(--ink-2);
+  font-weight: 560;
+  font-size: var(--t-small);
+  white-space: nowrap;
 }
 
 .tool-status[data-status='denied'],
@@ -338,41 +384,11 @@
   color: var(--bad);
 }
 
-/* Status mark: filled when settled, hollow while it waits for you, blinking while it runs. */
-.tool-status-mark {
-  inline-size: 8px;
-  block-size: 8px;
-  background: currentColor;
-  border-radius: 50%;
-}
-
-.tool-status[data-status='waiting'] .tool-status-mark {
-  background: transparent;
-  box-shadow: inset 0 0 0 2px currentColor;
-}
-
-.tool-status[data-status='running'] .tool-status-mark {
-  animation: msg-blink 1s var(--ease-in-out) infinite;
-}
-
-.tool-status[data-motion='still'] .tool-status-mark {
-  animation: none;
-}
-
-.tool-chevron {
-  grid-column: 5;
-}
-
-.tool-row[data-open] .tool-chevron {
-  transform: rotate(90deg);
-}
-
 .tool-detail {
   display: flex;
   flex-direction: column;
   gap: var(--s-1);
-  padding: var(--s-2);
-  padding-block-start: 0;
+  padding: 2px 0 var(--s-2) var(--s-5);
 }
 
 .tool-detail[hidden] {
@@ -381,8 +397,13 @@
 
 .tool-detail-label {
   margin: 0;
-  font-size: var(--t-small);
   color: var(--mute);
+  font-size: var(--t-small);
+}
+
+.tool-detail-label code {
+  color: var(--ink-2);
+  font-family: var(--mono);
 }
 
 .tool-detail pre {
@@ -390,12 +411,12 @@
   max-block-size: 16rem;
   overflow: auto;
   padding: var(--s-2) var(--s-3);
-  font: 400 var(--t-small)/1.5 var(--mono);
   color: var(--ink);
-  background: var(--raise);
+  font: 400 var(--t-small)/1.5 var(--mono);
   text-align: start;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  background: var(--raise);
   border-radius: var(--r-row);
 }
 
@@ -404,40 +425,63 @@
   outline-offset: 2px;
 }
 
+/* ---------- What a reply took, and what can be done with a message ---------- */
+
+/* It keeps its room, so nothing moves when it shows. */
+.msg-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-block-size: 28px;
+  margin-inline: -6px;
+  opacity: 0;
+  transition: opacity var(--dur-hover);
+}
+
+.chat-row:hover > .msg-actions,
+.chat-row:last-child > .msg-actions,
+.msg-actions:focus-within,
+.msg-actions[data-said] {
+  opacity: 1;
+}
+
+/* No pointer to hover with: always there. */
+@media (hover: none) {
+  .msg-actions {
+    opacity: 1;
+  }
+}
+
+.msg-actions .btn-icon {
+  color: var(--mute);
+}
+
+.msg-actions-said {
+  color: var(--mute);
+  font: 400 var(--t-small)/18px var(--font);
+}
+
 .reply-chips {
-  list-style: none;
-  margin: 0;
-  padding-block: var(--s-2) 0;
-  padding-inline: var(--s-3);
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s-1) var(--s-4);
-  font: 400 var(--t-small)/18px var(--font);
-  color: var(--mute);
-}
-
-/* P3-B7: a backup wrote this reply; one quiet line above the chips. */
-.reply-fallback {
+  gap: 0 var(--s-3);
   margin: 0;
-  padding-block: var(--s-2) 0;
-  padding-inline: var(--s-3);
-  font: 400 var(--t-small)/18px var(--font);
+  padding: 0 6px;
+  list-style: none;
+}
+
+/* P3-B7: a backup wrote this reply; P11-F4: the speed while it streams. */
+.reply-chips,
+.reply-fallback,
+.live-speed {
   color: var(--mute);
+  font: 400 var(--t-small)/18px var(--font);
 }
 
-.reply-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-/* P11-F4: the live writing speed under a streaming reply; the same look as a finished chip. */
+.reply-fallback,
 .live-speed {
   margin: 0;
-  padding-block: var(--s-2) 0;
-  padding-inline: var(--s-3);
-  font: 400 var(--t-small)/18px var(--font);
-  color: var(--mute);
+  padding-block-start: var(--s-1);
 }
 
 /* ---------- UX-3: the run line ---------- */
@@ -519,13 +563,7 @@
   }
 }
 
-/* P7-B1: edit from here. The button sits under the prompt it edits; the note sits over the box. */
-.chat-row--user .chat-edit {
-  align-self: flex-end;
-  padding: 2px 8px;
-  font-size: var(--t-small);
-}
-
+/* P7-B1: edit from here. */
 .chat-editing {
   display: flex;
   align-items: center;

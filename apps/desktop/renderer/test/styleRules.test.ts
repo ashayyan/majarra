@@ -92,7 +92,6 @@ describe('focus', () => {
   it('a control that hides its own ring shows the focus on what holds it', () => {
     const HELD: Readonly<Record<string, string>> = {
       '.chat-box:focus-visible': '.chat-composer:focus-within',
-      '.ask-bar-input:focus-visible': '.ask-bar:has(.ask-bar-input:focus-visible)',
       '.plus-search-input': '.plus-search:focus-within',
       '.chip input:focus-visible': '.chip:has(input:focus-visible)',
       '.day-chart-days': '.day-chart-days:focus-visible > [data-at] > .day-chart-slot',

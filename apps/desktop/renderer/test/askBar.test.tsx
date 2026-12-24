@@ -33,6 +33,7 @@ import {
 } from '../src/askbar/answer';
 import type { RunEvent } from '../src/chat/chatState';
 import en from '../src/i18n/en.json';
+import { askOf, recordOf, yesTo } from './helpers';
 
 function bridgeWith(opts: MockBridgeOptions = {}, fail = false) {
   const mock = createMockBridge(opts);
@@ -430,7 +431,7 @@ describe('a job from the bar (P12-B5)', () => {
 
   it('with "keep going" ticked, starts a job and follows its state from job updates', async () => {
     const { mock, invoke, user } = renderBar();
-    await user.click(screen.getByRole('checkbox', { name: en.askBarJobLabel }));
+    await user.click(screen.getByRole('button', { name: en.agentsGoalMode }));
     await user.type(screen.getByRole('textbox', { name: en.askBarLabel }), 'Book a table for four{Enter}');
     expect(invoke).toHaveBeenCalledWith('askBar.ask', { text: 'Book a table for four', withItem: false, job: true });
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(en.askBarStatePlanning));
@@ -517,7 +518,9 @@ describe('fact-check from the bar (P12-B6)', () => {
 });
 
 describe('approvals in the bar (P12-B5)', () => {
-  const CARD = { name: en.approvalTitle };
+  const CARD = { name: askOf('shell', en.askBarBotDefault) };
+  const YES = { name: yesTo('shell') };
+  const record = (how: Parameters<typeof recordOf>[1]) => screen.findByRole('region', { name: recordOf('shell', how) });
   const renderBar = (decideCode?: string) => {
     const mock = createMockBridge({ reply: 'approval', stepMs: 20 });
     const invoke = vi.fn((channel: BridgeChannel, payload: unknown) =>
@@ -548,19 +551,33 @@ describe('approvals in the bar (P12-B5)', () => {
 
   it('Allow decides through main, keeps the card marked, and the answer goes on to done', async () => {
     const { card, invoke, user } = await waiting();
-    await user.click(within(card).getByRole('button', { name: en.approvalApprove }));
+    await user.click(within(card).getByRole('button', YES));
     expect(invoke).toHaveBeenCalledWith('approval.decide', { approvalId: 'ap-shell', decision: 'approve' });
-    await waitFor(() => expect(card).toHaveAttribute('data-decision', 'approved'));
+    expect(await record('approvalApproved')).toHaveAttribute('data-decision', 'approved');
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(en.askBarStateDone));
     expect(screen.getByRole('region', { name: en.askBarAnswerLabel })).toHaveTextContent('The command ran.');
     expect(screen.getByRole('textbox', { name: en.askBarLabel })).toHaveFocus();
+  });
+
+  it('Ctrl+Enter is the yes from the box too, and hands no draft over; Esc in the box hides the bar and decides nothing', async () => {
+    const { invoke, user } = await waiting();
+    const box = screen.getByRole('textbox', { name: en.askBarLabel });
+    await user.type(box, 'next thing');
+    await act(() => new Promise<void>((r) => setTimeout(r, 340)));
+    await user.keyboard('{Escape}');
+    expect(invoke).toHaveBeenCalledWith('askBar.close', {});
+    expect(invoke.mock.calls.filter(([c]) => c === 'approval.decide')).toHaveLength(0);
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    expect(invoke).toHaveBeenCalledWith('approval.decide', { approvalId: 'ap-shell', decision: 'approve' });
+    expect(invoke.mock.calls.filter(([c]) => c === 'askBar.submit')).toHaveLength(0);
+    expect(box).toHaveValue('next thing');
   });
 
   it('Deny stops the step', async () => {
     const { card, invoke, user } = await waiting();
     await user.click(within(card).getByRole('button', { name: en.approvalDeny }));
     expect(invoke).toHaveBeenCalledWith('approval.decide', { approvalId: 'ap-shell', decision: 'deny' });
-    await waitFor(() => expect(card).toHaveAttribute('data-decision', 'denied'));
+    expect(await record('approvalDenied')).toHaveAttribute('data-decision', 'denied');
     await waitFor(() => expect(screen.getByRole('region', { name: en.askBarAnswerLabel })).toHaveTextContent('The command did not run.'));
   });
 
@@ -569,7 +586,7 @@ describe('approvals in the bar (P12-B5)', () => {
     await user.click(within(card).getByRole('button', { name: en.approvalDeny }));
     const again = await screen.findByRole('region', CARD);
     expect(again).not.toHaveAttribute('data-decision');
-    await user.click(within(again).getByRole('button', { name: en.approvalApprove }));
+    await user.click(within(again).getByRole('button', YES));
     expect(invoke.mock.calls.filter(([c]) => c === 'approval.decide')).toHaveLength(2);
   });
 

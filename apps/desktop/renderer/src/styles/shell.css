@@ -624,7 +624,32 @@
   overflow-y: auto;
 }
 
-.chat-composer {
+/* The log reaches the edges of the main surface, over the body's own padding, so its scroll bar does. */
+.chat-layer .chat-log-wrap {
+  margin-inline: calc(-1 * var(--s-5));
+}
+
+.chat-layer .chat-log {
+  padding-inline: var(--s-5);
+}
+
+.shell--narrow .chat-log-wrap {
+  margin-inline: calc(-1 * var(--s-4));
+}
+
+.shell--narrow .chat-log {
+  padding-inline: var(--s-4);
+}
+
+/* Everything else in a chat keeps to the column of its words. */
+.chat-layer > .chat:not(:has(> .galaxy)) > :is(.run-line, .chat-dock, .chat-room, .chat-helpers, .chat-empty, .suhail-note, .chat-alert, .skeleton) {
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: 744px;
+  margin-inline: auto;
+}
+
+.chat-dock {
   margin-block-start: auto;
 }
 
