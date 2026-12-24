@@ -404,7 +404,7 @@ export class SheetBook {
           return laid;
         }
         shifts = afterSteps(shifts, next.steps);
-        const after: State = { book: next.by === null ? laid.book : this.pointedOut(laid, next.n), clashes: allMoved(next.after.clashes, back) };
+        const after: State = { book: next.by === null ? laid.book : this.pointedOut(laid, next.n), clashes: allMoved(next.after.clashes, shifts) };
         kept.push({ ...next, steps: laid.steps, before: state, after });
         state = after;
       }
@@ -600,7 +600,7 @@ export class SheetBook {
         return laid;
       }
       own = afterSteps(own, steps);
-      const open = allMoved(was.clashes, shifts);
+      const open = allMoved(was.clashes, own);
       const clashes = [...open.filter((x) => !laid.clashes.some((y) => sameName(y.sheet, x.sheet) && y.r === x.r && y.c === x.c)), ...laid.clashes];
       // Nothing of it is left to take back.
       if (laid.steps.length === 0 && clashes.length === state.clashes.length && clashes.every((x, i) => x.mine === state.clashes[i]?.mine)) continue;
