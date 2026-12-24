@@ -29,7 +29,7 @@ import type { BackgroundScheduler } from '../background/background-queue.js';
 import type { RecoveryContextSource } from '../context/context-budgeter.js';
 import { buildRecoveryPrompt } from '../engines/recovery-prompt.js';
 import { EngineInputError, type EngineAdapter, type EngineFallback, type EngineTimingMark, type HistoryTurn } from '../engines/types.js';
-import { checkEngineUse, isSubscriptionEngine } from '../engines/engine-policy.js';
+import { checkEngineUse, holdsAccess, isSubscriptionEngine } from '../engines/engine-policy.js';
 import { routeTurn, type LightRouteReason } from '../engines/light-router.js';
 import type { PlanRoomSource } from '../engines/plan-headroom.js';
 import type { AccountPick, AccountRouting } from '../accounts/account-switch.js';
@@ -319,6 +319,8 @@ interface ThreadRunConfig {
   readonly fresh?: true;
   /** Model teams: how hard the turn thinks (the chat's own pick); absent: the engine's default. */
   readonly effort?: TeamEffort;
+  /** A plan turn, set on a run's own config: the engine only reads and the policy lets nothing else through. */
+  readonly access?: 'read';
 }
 
 /** P3-B7 / P9-B8: the bot's light model, when its engine may still run it. Spread into a config. */
@@ -584,8 +586,11 @@ export class Orchestrator {
    *
    * `unattended` (P12-S8, a routine's firing): every run of this message, a room member's too,
    * holds each message it would send or post on its card until the person presses Send.
+   *
+   * `access: 'read'` (a plan): every run of this message only reads, on an engine that can be held
+   * to it, and the policy refuses every other call.
    */
-  send(input: { threadId: string; text: string; goal?: boolean; context?: UntrustedContext; unattended?: boolean }): StartedRun {
+  send(input: { threadId: string; text: string; goal?: boolean; context?: UntrustedContext; unattended?: boolean; access?: 'read' }): StartedRun {
     const { threadId } = input;
     if (this.#chains.has(threadId)) throw new ThreadBusyError();
     // Fix the configs before writing anything: a failing source then writes nothing.
@@ -822,7 +827,7 @@ export class Orchestrator {
 
   /** Write one run's row and drive it. Settles once the row has its final status. */
   #startRun(
-    input: { threadId: string; text: string; goal?: boolean; unattended?: boolean; attached?: boolean },
+    input: { threadId: string; text: string; goal?: boolean; unattended?: boolean; attached?: boolean; access?: 'read' },
     message: ThreadMessage,
     chosen: ThreadRunConfig,
     chain: AbortController,
@@ -831,8 +836,11 @@ export class Orchestrator {
     const { threadId } = input;
     // P3-B7 / P9-B8: a short turn, or one near the budget, may go to the bot's light model.
     const route = this.#route(input, chosen, guard);
-    const routed: ThreadRunConfig =
-      route.light === null || route.model === undefined ? chosen : { ...chosen, model: route.model, runModel: route.model };
+    const routed: ThreadRunConfig = {
+      ...chosen,
+      ...(route.light !== null && route.model !== undefined && { model: route.model, runModel: route.model }),
+      ...(input.access !== undefined && { access: input.access }),
+    };
     // P3-B12: a bot whose own plan is out of room may hand the turn to a backup with room now.
     const planned = this.#spreadPlans(input, routed) ?? routed;
     // Accounts (owner, 2026-12-17): the chat's account, and its handover after a switch.
@@ -897,6 +905,7 @@ export class Orchestrator {
       botId: config.member?.botId ?? null,
       // P12-S8: a routine's run sends nothing without the person's press.
       ...(input.unattended === true && { unattended: true }),
+      ...(config.access === 'read' && { planOnly: true as const }),
     });
     const frame: FrameHook = { flush: () => undefined };
     // Background jobs hold off while this reply is in flight (P1.5-B6).
@@ -1428,7 +1437,10 @@ export class Orchestrator {
     if (full === null) return null;
     const unattended = input.unattended === true;
     const index = config.fallbacks.findIndex(
-      (f) => checkEngineUse(f.engine, { unattended, model: f.model ?? null }) === null && outOfRoom(f.engine) === null,
+      (f) =>
+        checkEngineUse(f.engine, { unattended, model: f.model ?? null }) === null &&
+        (config.access === undefined || holdsAccess(f.engine)) &&
+        outOfRoom(f.engine) === null,
     );
     const backup = config.fallbacks[index];
     if (backup === undefined) return null;
@@ -1456,7 +1468,8 @@ export class Orchestrator {
         botId: config.member?.botId ?? config.botId,
         engine: this.#engineIdOf(config),
         unattended: input.unattended === true,
-        pinned: config.pinned === true,
+        // A plan stays on its engine: another one may not be held to reading.
+        pinned: config.pinned === true || config.access !== undefined,
       });
     } catch {
       return null;
@@ -1684,6 +1697,7 @@ export class Orchestrator {
       ...(effort !== undefined && { effort }),
       ...(recoveryPrompt !== undefined && { recoveryPrompt }),
       ...(this.#everyTool(threadId, config, level) && { askEveryTool: true }),
+      ...(config.access !== undefined && { access: config.access }),
       ...(engine !== undefined && { engine }),
       ...(config.account !== undefined && { account: config.account }),
       ...(config.fresh === true && { fresh: true }),

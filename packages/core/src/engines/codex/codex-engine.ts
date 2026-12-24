@@ -92,6 +92,8 @@ const CLIENT_VERSION = '0.0.0';
 const DEFAULT_APPROVAL: AskForApproval = 'on-request';
 const ASK_ALWAYS_APPROVAL: AskForApproval = 'untrusted';
 const SANDBOX: SandboxMode = 'workspace-write';
+/** A plan turn or a side question: Codex's own sandbox lets commands read and nothing more. */
+const READING_SANDBOX: SandboxMode = 'read-only';
 /** A goal run ends when Codex starts no next turn within this (EngineRunRequest.goal). */
 const GOAL_IDLE_MS = 30_000;
 /** A goal run ends, and the goal is paused, after this many of Codex's turns. */
@@ -661,8 +663,8 @@ export class CodexEngine implements EngineAdapter {
 
   /** The Majarra thread's Codex thread on `proc`: reused, resumed (thread/resume) or new. */
   async #threadFor(proc: AppServer, request: EngineRunRequest): Promise<CodexThread> {
-    const { threadId, instructions } = request;
-    const fingerprint = codexFingerprint(instructions);
+    const { threadId, instructions, access } = request;
+    const fingerprint = codexFingerprint(instructions, access);
     const existing = this.#threads.get(threadId);
     // P3-Q1: a fresh turn (another engine answered since) keeps only a thread that saw nothing yet.
     const stale = request.fresh === true && !(existing?.fresh ?? false);
@@ -674,7 +676,7 @@ export class CodexEngine implements EngineAdapter {
     const common = {
       cwd: this.#cwd,
       approvalPolicy: DEFAULT_APPROVAL,
-      sandbox: SANDBOX,
+      sandbox: access === undefined ? SANDBOX : READING_SANDBOX,
       developerInstructions: instructions ?? null,
     };
     const make = (codexThreadId: string, result: unknown, fresh: boolean): CodexThread => {
@@ -698,13 +700,14 @@ export class CodexEngine implements EngineAdapter {
         this.#state.deleteThread(threadId);
       }
     }
-    const result = await proc.rpc.request(METHOD.threadStart, { ...common, ephemeral: false });
+    const result = await proc.rpc.request(METHOD.threadStart, { ...common, ephemeral: access === 'none' });
     const thread = isRecord(result) && isRecord(result['thread']) ? result['thread'] : null;
     const id = thread && typeof thread['id'] === 'string' && thread['id'].length > 0 ? thread['id'] : null;
     if (id === null) {
       throw new SetupError({ type: 'error', code: 'INVALID_OUTPUT', message: 'Codex returned no thread id', retryable: false });
     }
-    this.#state.setThread(threadId, id, fingerprint);
+    // A side question is asked once: nothing of it is kept, by Codex or by us.
+    if (access !== 'none') this.#state.setThread(threadId, id, fingerprint);
     return make(id, result, true);
   }
 

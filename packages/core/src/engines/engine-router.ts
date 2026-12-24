@@ -1,4 +1,5 @@
 import type { EngineDetectResult, EngineErrorCode, EngineEvent, EngineInput } from '@majarra/shared';
+import { holdsAccess } from './engine-policy.js';
 import { EngineInputError, type EngineAdapter, type EngineRunRequest, type EngineWarmRequest } from './types.js';
 
 /** An engine, or how to build it the first time a turn needs it (so an unused CLI is never started). */
@@ -95,8 +96,14 @@ export class EngineRouter implements EngineAdapter {
     // P3-B7: the bot's engine first, then each backup in order.
     const chain: { engine: string; model?: string }[] = [
       { engine: request.engine ?? this.id, ...(request.model !== undefined && { model: request.model }) },
-      ...(request.fallbacks ?? []),
+      // A plan or a side question is never given to a backup that could act on its own.
+      ...(request.fallbacks ?? []).filter((f) => request.access === undefined || holdsAccess(f.engine)),
     ];
+    const first = chain[0]?.engine ?? this.id;
+    if (request.access !== undefined && !holdsAccess(first)) {
+      yield fail(request.runId, 0, 'UNKNOWN', `Engine ${first} cannot be kept from acting on its own`);
+      return;
+    }
     /** Events passed on so far: a backup's events are numbered after them. */
     let passed = 0;
     for (let i = 0; i < chain.length; i++) {

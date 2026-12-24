@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { EngineErrorCode, EngineEventBody } from '@majarra/shared';
 import type { CodexPlanSnapshot, CodexRateWindow } from './codex-state.js';
+import type { EngineAccess } from '../types.js';
 import type { TokenUsageBreakdown } from './protocol.js';
 
 /** Pure mapping from app-server messages to Majarra's engine events (P3-B1, ADR 0004). */
@@ -14,10 +15,10 @@ const MAX_ERROR = 2_000;
 const MAX_NAME = 200;
 const MAX_VERSION = 64;
 
-/** Stable hash of the role text: a different value starts a new Codex thread. */
-export function codexFingerprint(instructions: string | undefined): string {
+/** Stable hash of the role text and what the turn may touch: a different value starts a new Codex thread. */
+export function codexFingerprint(instructions: string | undefined, access?: EngineAccess): string {
   return createHash('sha256')
-    .update(instructions ?? '')
+    .update(access === undefined ? (instructions ?? '') : `${access}\u0000${instructions ?? ''}`)
     .digest('hex')
     .slice(0, 32);
 }

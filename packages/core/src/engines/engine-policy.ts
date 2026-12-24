@@ -72,6 +72,16 @@ export function isSubscriptionEngine(engine: string): boolean {
   return enginePolicy(engine) !== undefined && !(API_ENGINES as readonly string[]).includes(engine);
 }
 
+/**
+ * Whether Majarra can hold this engine to reading (`access` on a turn): Claude Code by its tool
+ * list, Codex by its own sandbox, a model behind an API because every tool it has is ours. An ACP
+ * agent or Devin has tools of its own that it may run without asking, so it is never given a plan
+ * or a side question.
+ */
+export function holdsAccess(engine: string): boolean {
+  return engine === 'claude' || engine === 'codex' || (API_ENGINES as readonly string[]).includes(engine);
+}
+
 /** Every subscription engine id, for SQL that leaves their runs out of money caps. */
 export function subscriptionEngines(): string[] {
   return [...Object.keys(NATIVE), ...Object.keys(ACP_BOT_ENGINES)].filter(isSubscriptionEngine);

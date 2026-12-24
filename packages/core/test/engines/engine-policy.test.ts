@@ -1,5 +1,6 @@
+import { API_ENGINES } from '@majarra/shared';
 import { describe, expect, it } from 'vitest';
-import { checkEngineUse, enginePolicy, isSubscriptionEngine, modelAllowed, subscriptionEngines } from '../../src/engines/engine-policy.js';
+import { ACP_BOT_ENGINES, checkEngineUse, enginePolicy, holdsAccess, isSubscriptionEngine, modelAllowed, subscriptionEngines } from '../../src/engines/engine-policy.js';
 import { ACP_AGENTS, type AcpAgentSpec } from '../../src/engines/acp/agents.js';
 
 describe('engine policy (P3-B9)', () => {
@@ -56,5 +57,10 @@ describe('engine policy (P3-B9)', () => {
     expect(copilot?.termsCheckedOn).toBe('2026-12-11');
     // The rest stay unchecked until their own terms rows land.
     expect(ACP_AGENTS.filter((a) => a.termsChecked).map((a) => a.id)).toEqual(['github-copilot-cli', 'antigravity', 'grok-build', 'cursor', 'opencode']);
+  });
+
+  it('trusts only the engines Majarra can hold to reading with a plan', () => {
+    for (const engine of ['claude', 'codex', ...API_ENGINES]) expect(holdsAccess(engine), engine).toBe(true);
+    for (const engine of [...Object.keys(ACP_BOT_ENGINES), 'devin', 'nobody']) expect(holdsAccess(engine), engine).toBe(false);
   });
 });

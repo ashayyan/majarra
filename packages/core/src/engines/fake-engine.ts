@@ -292,7 +292,7 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
  *
  * Session memory (P3-Q1): like a real engine, each thread's session remembers the turns it saw:
  * the request's history when the session starts, then each prompt and reply. It starts over from
- * the history when the model or instructions change or the request is `fresh`; the `recall`
+ * the history when the model, instructions or access change or the request is `fresh`; the `recall`
  * step says what it remembers, so a session that missed turns shows it.
  */
 export class FakeEngine implements EngineAdapter {
@@ -354,7 +354,7 @@ export class FakeEngine implements EngineAdapter {
     this.#busyThreads.add(request.threadId);
     const warm = this.#warmThreads.has(request.threadId);
     this.#warmThreads.add(request.threadId);
-    const fingerprint = JSON.stringify([request.model ?? null, request.instructions ?? null]);
+    const fingerprint = JSON.stringify([request.model ?? null, request.instructions ?? null, request.access ?? null]);
     const kept = this.#sessions.get(request.threadId);
     const seen: readonly HistoryTurn[] =
       kept !== undefined && kept.fingerprint === fingerprint && request.fresh !== true ? kept.seen : [...(request.history ?? [])];
