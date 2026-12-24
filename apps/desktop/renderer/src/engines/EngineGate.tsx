@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MajarraBridge } from '../bridge';
 import { useT } from '../i18n';
-import { detectEngine, openVendorPage } from './api';
-import { ENGINES, type EngineInfo } from './detect';
+import { detectEngine } from './api';
+import { ENGINES } from './detect';
 import { EngineConnect, type ConnectStatus } from './EngineConnect';
 
 /**
@@ -33,13 +33,6 @@ export function useEngineStatus(bridge: MajarraBridge): { status: ConnectStatus;
     ask();
   };
   return { status, check };
-}
-
-/** The install link opens through the preload hook when there is one (see EngineConnect). */
-export function openInstallVia(bridge: MajarraBridge, engine: EngineInfo): (() => Promise<boolean>) | undefined {
-  // Without a preload hook the link stays a plain target=_blank link: main's window-open
-  // handler (P1-B6) opens allowlisted https pages in the browser and denies the window.
-  return typeof bridge.openExternal === 'function' ? () => openVendorPage(bridge, engine.installUrl) : undefined;
 }
 
 /**
@@ -77,7 +70,6 @@ export function EngineGate({ bridge }: { bridge: MajarraBridge }) {
             check();
           }}
           slim
-          onOpenInstall={openInstallVia(bridge, engine)}
           // navigator.clipboard is denied in Electron, so Copy goes through the preload (PR #34).
           onCopy={typeof bridge.copyText === 'function' ? bridge.copyText.bind(bridge) : undefined}
         />

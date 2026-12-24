@@ -37,11 +37,10 @@ export function Sheet({ title, onClose, children, foot }: SheetProps) {
         aria-labelledby={id}
         className="sheet"
         onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing) return;
-          if (e.key === 'Tab') return keepTab(e, root.current);
           // No key pressed here is one for the page behind.
           e.stopPropagation();
-          if (e.key !== 'Escape') return;
+          keepTab(e, root.current);
+          if (e.key !== 'Escape' || e.nativeEvent.isComposing) return;
           e.preventDefault();
           onClose();
         }}

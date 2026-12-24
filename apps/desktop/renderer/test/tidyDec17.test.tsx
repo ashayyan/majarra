@@ -47,15 +47,15 @@ describe('skills in one place', () => {
 });
 
 describe('not signed in is a slim banner', () => {
-  it('keeps the name, the state and Check again on one line; the steps fold', () => {
+  it('keeps the name, the state, Sign in and Check again on one line, with no steps under them', () => {
     wrap(
-      <EngineConnect engine={ENGINES.claude} status={{ kind: 'detected', result: { state: 'signed_out' } as never }} onRecheck={() => {}} slim />,
+      <EngineConnect bridge={createMockBridge()} engine={ENGINES.claude} status={{ kind: 'detected', result: { state: 'signed_out' } as never }} onRecheck={() => {}} slim />,
     );
     const card = screen.getByRole('region', { name: 'Claude Code' });
     expect(card).toHaveAttribute('data-slim', 'true');
     expect(within(card).getByText(en.engineSignedOut)).toBeVisible();
     expect(within(card).getByRole('button', { name: en.engineRecheck })).toBeVisible();
-    expect(within(card).getByText(en.engineStepSignIn)).not.toBeVisible();
-    expect(within(card).getByText(en.engineHowSignIn).closest('details')).not.toHaveAttribute('open');
+    expect(within(card).getByRole('button', { name: `${en.accSignIn}, Claude Code` })).toBeVisible();
+    expect(within(card).queryByText(en.engineStepSignIn)).toBeNull();
   });
 });

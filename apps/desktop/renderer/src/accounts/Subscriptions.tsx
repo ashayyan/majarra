@@ -1,6 +1,8 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ACCOUNT_LABEL_MAX, type AccountKind, type AccountSignInState, type AccountView, type MajarraBridge } from '../bridge';
 import { engineName } from '../bots/engineNames';
+import { listTools, type ToolId } from '../engines/installTools';
+import { ToolInstall } from '../engines/ToolInstall';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
 import { RowMenu } from '../states/RowMenu';
@@ -40,6 +42,8 @@ export function Subscriptions({ bridge, accounts, full, onChanged, say, notice }
   const t = useT();
   const titleId = useId();
   const [status, setStatus] = useState<Record<string, SignInStatus>>({});
+  /** The tools that are not on this PC, for the rows with no account to ask about. */
+  const [missing, setMissing] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const alive = useRef(true);
   const checkedOnce = useRef(false);
@@ -57,12 +61,17 @@ export function Subscriptions({ bridge, accounts, full, onChanged, say, notice }
     setStatus((s) => ({ ...s, ...Object.fromEntries(r.value.map((x) => [x.accountId, x.state])) }));
   };
 
+  const lookForTools = useCallback(async () => {
+    const tools = await listTools(bridge);
+    if (alive.current) setMissing(new Set(tools.filter((tool) => tool.state === 'missing').map((tool) => tool.id)));
+  }, [bridge]);
   useEffect(() => {
     alive.current = true;
+    void lookForTools();
     return () => {
       alive.current = false;
     };
-  }, []);
+  }, [lookForTools]);
 
   // One check of every subscription when the list first shows; later only on Check again.
   useEffect(() => {
@@ -114,10 +123,10 @@ export function Subscriptions({ bridge, accounts, full, onChanged, say, notice }
           const engine = KIND_ENGINE[kind];
           const name = engineName(engine);
           const state: SignInStatus | 'not_added' =
-            account === null ? 'not_added' : (status[account.accountId] ?? (account.needsSignIn ? 'signed_out' : 'checking'));
+            account === null ? (missing.has(engine) ? 'not_installed' : 'not_added') : (status[account.accountId] ?? (account.needsSignIn ? 'signed_out' : 'checking'));
           const note = TERMS_NOTE[kind];
-          // The one thing to do next: a tool that is missing or gave no answer is asked again, else it is signed in to.
-          const next = state === 'signed_in' || state === 'checking' ? null : state === 'not_installed' || state === 'unknown' ? 'check' : 'sign_in';
+          // The one thing to do next: a missing tool is installed, one that gave no answer is asked again, else it is signed in to.
+          const next = state === 'signed_in' || state === 'checking' ? null : state === 'not_installed' ? 'install' : state === 'unknown' ? 'check' : 'sign_in';
           const signInBlocked = busy || (account === null && full);
           return (
             <li key={key} className="app-row" data-subscription={kind} data-sign-in={state}>
@@ -131,7 +140,6 @@ export function Subscriptions({ bridge, accounts, full, onChanged, say, notice }
                     </span>
                   )}
                 </span>
-                {state === 'not_installed' && <span className="app-state">{fillTemplate(t('subsInstallFirst'), { name })}</span>}
                 {note !== undefined && <span className="app-state">{t(note)}</span>}
               </div>
               <div className="app-end">
@@ -148,6 +156,19 @@ export function Subscriptions({ bridge, accounts, full, onChanged, say, notice }
                   >
                     {t('accSignIn')}
                   </button>
+                )}
+                {next === 'install' && (
+                  <ToolInstall
+                    bridge={bridge}
+                    engine={engine as ToolId}
+                    action="install"
+                    onDone={() => {
+                      void lookForTools();
+                      // The sheet signs in too, and adds the account when it does.
+                      if (account === null) onChanged();
+                      else void check(account.accountId);
+                    }}
+                  />
                 )}
                 {next === 'check' && account !== null && (
                   <button

@@ -28,6 +28,7 @@ exports[`EngineConnect (P1-F4a) > matches the snapshot for each state 1`] = `
       <h3
         class="engine-name"
         id="ID"
+        tabindex="-1"
       >
         Claude Code
       </h3>
@@ -70,6 +71,7 @@ exports[`EngineConnect (P1-F4a) > matches the snapshot for each state 2`] = `
       <h3
         class="engine-name"
         id="ID"
+        tabindex="-1"
       >
         Claude Code
       </h3>
@@ -122,6 +124,7 @@ exports[`EngineConnect (P1-F4a) > matches the snapshot for each state 3`] = `
       <h3
         class="engine-name"
         id="ID"
+        tabindex="-1"
       >
         Claude Code
       </h3>
@@ -134,14 +137,13 @@ exports[`EngineConnect (P1-F4a) > matches the snapshot for each state 3`] = `
     <div
       class="engine-actions"
     >
-      <a
-        class="btn btn-primary btn-small engine-link"
-        href="https://docs.claude.com/en/docs/claude-code/setup"
-        rel="noopener noreferrer"
-        target="_blank"
+      <button
+        aria-label="Install, Claude Code"
+        class="btn btn-primary btn-small"
+        type="button"
       >
-        Open the install page
-      </a>
+        Install
+      </button>
       <button
         class="btn btn-small"
         type="button"
@@ -153,7 +155,7 @@ exports[`EngineConnect (P1-F4a) > matches the snapshot for each state 3`] = `
   <p
     class="engine-more"
   >
-    Install it from its official page, then come back here.
+    Majarra can install it for you. You see the exact line before it runs.
   </p>
 </section>
 `;
@@ -186,6 +188,7 @@ exports[`EngineConnect (P1-F4a) > matches the snapshot for each state 4`] = `
       <h3
         class="engine-name"
         id="ID"
+        tabindex="-1"
       >
         Claude Code
       </h3>
@@ -199,6 +202,14 @@ exports[`EngineConnect (P1-F4a) > matches the snapshot for each state 4`] = `
       class="engine-actions"
     >
       <button
+        aria-disabled="false"
+        aria-label="Sign in, Claude Code"
+        class="btn btn-primary btn-small"
+        type="button"
+      >
+        Sign in
+      </button>
+      <button
         class="btn btn-small"
         type="button"
       >
@@ -206,51 +217,11 @@ exports[`EngineConnect (P1-F4a) > matches the snapshot for each state 4`] = `
       </button>
     </div>
   </div>
-  <div
-    class="engine-more"
+  <p
+    class="field-hint engine-more"
   >
-    <ol
-      class="engine-steps"
-    >
-      <li>
-        Open PowerShell.
-      </li>
-      <li>
-        Type this command and press Enter:
-        <div
-          class="engine-command"
-        >
-          <div
-            class="engine-command-line"
-          >
-            <code>
-              claude
-            </code>
-            <button
-              aria-describedby="ID"
-              class="btn btn-small btn-quiet"
-              type="button"
-            >
-              Copy the command
-            </button>
-          </div>
-          <span
-            class="field-hint engine-copy-status"
-            id="ID"
-            role="status"
-          />
-        </div>
-      </li>
-      <li>
-        Sign in on the page that opens in your browser, then come back here.
-      </li>
-    </ol>
-    <p
-      class="field-hint"
-    >
-      Majarra never asks for or stores your password.
-    </p>
-  </div>
+    Majarra never asks for or stores your password.
+  </p>
 </section>
 `;
 
@@ -282,6 +253,7 @@ exports[`EngineConnect (P1-F4a) > matches the snapshot for each state 5`] = `
       <h3
         class="engine-name"
         id="ID"
+        tabindex="-1"
       >
         Claude Code
       </h3>
@@ -337,6 +309,7 @@ exports[`EngineConnect (P1-F4a) > matches the snapshot for each state 6`] = `
       <h3
         class="engine-name"
         id="ID"
+        tabindex="-1"
       >
         Claude Code
       </h3>
@@ -364,41 +337,18 @@ exports[`EngineConnect (P1-F4a) > matches the snapshot for each state 6`] = `
       class="engine-actions"
     >
       <button
+        aria-label="Update, Claude Code"
+        class="btn btn-primary btn-small"
+        type="button"
+      >
+        Update
+      </button>
+      <button
         class="btn btn-small"
         type="button"
       >
         Check again
       </button>
-    </div>
-  </div>
-  <div
-    class="engine-more"
-  >
-    <p>
-      Update it with this command in PowerShell:
-    </p>
-    <div
-      class="engine-command"
-    >
-      <div
-        class="engine-command-line"
-      >
-        <code>
-          claude update
-        </code>
-        <button
-          aria-describedby="ID"
-          class="btn btn-small btn-quiet"
-          type="button"
-        >
-          Copy the command
-        </button>
-      </div>
-      <span
-        class="field-hint engine-copy-status"
-        id="ID"
-        role="status"
-      />
     </div>
   </div>
 </section>

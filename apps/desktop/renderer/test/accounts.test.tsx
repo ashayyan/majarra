@@ -335,8 +335,15 @@ describe('Subscriptions (owner, 2026-12-19)', () => {
     await screen.findByRole('heading', { name: en.subsTitle });
     expect(await within(row('claude_plan')).findByRole('button', { name: `${en.accSignIn}, Claude Code` })).toBeEnabled();
     expect(within(row('claude_plan')).getByText(en.subsSignedOut)).toHaveAttribute('data-tone', 'needs-you');
-    expect(within(row('codex_plan')).getByText(fill(en.subsInstallFirst, { name: 'Codex' }))).toBeVisible();
-    expect(within(row('codex_plan')).getByRole('button', { name: `${en.subsCheckAgain}, Codex` })).toBeEnabled();
+    expect(within(row('codex_plan')).getByText(en.subsNotInstalled)).toBeVisible();
+    expect(within(row('codex_plan')).getByRole('button', { name: `${en.modelInstall}, Codex` })).toBeEnabled();
+  });
+
+  it('a tool that is not on this PC is installed from its row before there is an account for it', async () => {
+    const user = renderSection(createMockBridge());
+    await screen.findByRole('heading', { name: en.subsTitle });
+    await user.click(await within(row('grok_plan')).findByRole('button', { name: `${en.modelInstall}, Grok Build` }));
+    expect(await within(await screen.findByRole('dialog')).findByText(/x\.ai/, { selector: 'code' })).toBeVisible();
   });
 
   it('connects Devin with a copied token, adds its account once, and never shows a sign-in for it', async () => {

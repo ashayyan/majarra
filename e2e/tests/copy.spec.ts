@@ -59,14 +59,16 @@ test('the Copy button on the sign-in card copies the command and says so', async
   await app.evaluate(({ ipcMain }) => {
     ipcMain.removeHandler('engine.detect');
     ipcMain.handle('engine.detect', async () => ({ ok: true, data: { state: 'signed_out', version: '2.1.0' } }));
+    // With no window to open for the sign-in, the card shows the command to type by hand.
+    ipcMain.removeHandler('accounts.signIn');
+    ipcMain.handle('accounts.signIn', async () => ({ ok: true, data: { opened: false, problem: 'no_terminal' } }));
   });
   await page.reload();
   await expect(page.getByTestId('engine-gate')).toHaveAttribute('aria-busy', 'false');
   await seedClipboard(SENTINEL);
 
   const card = page.getByTestId('engine-gate');
-  // Dec 17 tidy-up: on the main screen the steps fold under "How to sign in".
-  await card.getByText(say('engineHowSignIn')).click();
+  await card.getByRole('button', { name: say('accSignIn') }).click();
   await expect(card.locator('code', { hasText: SIGN_IN_COMMAND }).first()).toBeVisible();
   await card.getByRole('button', { name: say('engineCopy') }).click();
 

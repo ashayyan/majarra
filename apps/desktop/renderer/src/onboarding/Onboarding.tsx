@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { listRooms, ONBOARDING_STEPS, type BotSummary, type MajarraBridge, type OnboardingStep, type RoomSummary } from '../bridge';
 import { detectEngine } from '../engines/api';
 import { EngineConnect, type ConnectStatus } from '../engines/EngineConnect';
-import { openInstallVia, useEngineStatus } from '../engines/EngineGate';
+import { useEngineStatus } from '../engines/EngineGate';
 import { ENGINES } from '../engines/detect';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
@@ -135,7 +135,8 @@ export function Onboarding(props: OnboardingProps) {
   };
 
   const progress = fillTemplate(t('onbProgress'), { n: String(index + 1), total: String(TOTAL) });
-  const toInstall = status.kind === 'detected' && status.result.state === 'not_installed';
+  // Its own button is the filled one while the engine is not ready.
+  const toConnect = status.kind === 'detected' && !ready;
   const team = props.bots ?? [];
   const inSky = step === 'meet' ? [] : step === 'engine' ? (ready ? team.slice(0, 1) : []) : team;
 
@@ -195,8 +196,7 @@ export function Onboarding(props: OnboardingProps) {
                 {t('onbFinish')}
               </button>
             ) : (
-              // While Claude Code is still to install, that button is the filled one.
-              <button type="button" className={step === 'engine' && toInstall ? 'btn' : 'btn btn-primary'} onClick={() => go(index + 1)}>
+              <button type="button" className={step === 'engine' && toConnect ? 'btn' : 'btn btn-primary'} onClick={() => go(index + 1)}>
                 {t(step === 'meet' ? 'onbStart' : 'onbNext')}
               </button>
             )}
@@ -241,7 +241,6 @@ function EngineStep({ bridge, status, ready, onCheck }: { bridge: MajarraBridge;
           engine={engine}
           status={status}
           onRecheck={onCheck}
-          onOpenInstall={openInstallVia(bridge, engine)}
           // navigator.clipboard is denied in Electron, so Copy goes through the preload.
           onCopy={typeof bridge.copyText === 'function' ? bridge.copyText.bind(bridge) : undefined}
         />

@@ -12,32 +12,25 @@ export interface EngineDetectResult {
   readonly version?: string;
 }
 
-/** What the connect screen needs to send the person to the official install and sign-in. */
+/** What the connect screen names, and how to sign in by hand. */
 export interface EngineInfo {
   readonly id: 'claude' | 'codex';
   /** Product name, shown left to right. */
   readonly name: string;
-  /** The vendor's own install page. */
-  readonly installUrl: string;
   /** Typed in the person's own terminal; the vendor CLI runs its own sign-in. */
   readonly signInCommand: string;
-  readonly updateCommand: string;
 }
 
 export const ENGINES: Readonly<Record<EngineInfo['id'], EngineInfo>> = {
   claude: {
     id: 'claude',
     name: 'Claude Code',
-    installUrl: 'https://docs.claude.com/en/docs/claude-code/setup',
     signInCommand: 'claude',
-    updateCommand: 'claude update',
   },
   codex: {
     id: 'codex',
     name: 'Codex CLI',
-    installUrl: 'https://developers.openai.com/codex/cli',
     signInCommand: 'codex login',
-    updateCommand: 'npm install -g @openai/codex@latest',
   },
 };
 

@@ -3,25 +3,22 @@ import en from '../src/i18n/en.json' with { type: 'json' };
 
 // P1-F4b: the connect screen against engine.detect, with the IPC stubbed at the preload
 // boundary. A fake window.majarra answers engine.detect with each state, so the real
-// renderer build runs its real code path: bridge, detect, card, install link. By default the
-// stub has no openExternal hook, like today's preload (P1-B6): the install link is then a plain
-// target=_blank link that main's window-open handler sends to the browser.
+// renderer build runs its real code path: bridge, detect, card, install sheet. The vendor's page is
+// a plain target=_blank link that main's window-open handler sends to the browser.
 
 const STATES = ['not_installed', 'signed_out', 'ready', 'unsupported_version'] as const;
 type State = (typeof STATES)[number];
-const INSTALL_URL = 'https://docs.claude.com/en/docs/claude-code/setup';
+const INSTALL_URL = 'https://code.claude.com/docs/en/setup';
+const INSTALL_LINE = 'irm https://claude.ai/install.ps1 | iex';
 
 interface StubOptions {
   state: State;
   version?: string;
-  /** A preload openExternal hook that opens ('ok') or refuses. Absent: no hook, as today. */
-  openExternal?: 'ok' | 'refuse';
 }
 
 async function stubPreload(page: Page, options: StubOptions): Promise<void> {
-  await page.addInitScript((o: StubOptions) => {
+  await page.addInitScript((o: StubOptions & { line: string; page: string }) => {
     const calls: { channel: string; payload: unknown }[] = [];
-    const opened: string[] = [];
     const api: Record<string, unknown> = {
       channels: ['app.ping', 'engine.detect', 'thread.list', 'thread.create', 'thread.get', 'thread.send', 'approval.decide'],
       invoke: async (channel: string, payload: unknown) => {
@@ -30,20 +27,16 @@ async function stubPreload(page: Page, options: StubOptions): Promise<void> {
           return { ok: true, data: o.version ? { state: o.state, version: o.version } : { state: o.state } };
         }
         if (channel === 'thread.list') return { ok: true, data: [] };
+        if (channel === 'toolInstall.list') {
+          return { ok: true, data: { tools: [{ id: 'claude', name: 'Claude Code', state: 'missing', line: o.line, updateLine: 'claude update', needs: null, page: o.page }] } };
+        }
+        if (channel === 'toolInstall.start') return { ok: true, data: { ok: true } };
         return { ok: false, error: { code: 'NOT_IMPLEMENTED', message: 'stub' } };
       },
       onRunEvent: () => () => {},
     };
-    if (o.openExternal) {
-      api.openExternal = async (url: string) => {
-        opened.push(url);
-        return o.openExternal === 'ok' && url.startsWith('https://')
-          ? { ok: true, data: null }
-          : { ok: false, error: { code: 'FORBIDDEN_URL', message: 'stub' } };
-      };
-    }
-    Object.assign(window, { majarra: Object.freeze(api), __stub: { calls, opened } });
-  }, options);
+    Object.assign(window, { majarra: Object.freeze(api), __stub: { calls } });
+  }, { ...options, line: INSTALL_LINE, page: INSTALL_URL });
 }
 
 const gate = (page: Page) => page.getByTestId('engine-gate');
@@ -90,45 +83,28 @@ for (const width of [1280, 360]) {
   }
 }
 
-test('install link without a preload hook opens the vendor page as a new window for main to route', async ({
-  page,
-  context,
-}) => {
-  // Main's window-open handler turns this into shell.openExternal; here the page is stubbed.
-  await context.route('https://docs.claude.com/**', (route) => route.fulfill({ status: 200, body: 'vendor page' }));
-  await stubPreload(page, { state: 'not_installed' });
-  await page.goto('/');
-  const link = page.getByRole('link', { name: 'Open the install page' });
-  await expect(link).toHaveAttribute('target', '_blank');
-  await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
-  const [popup] = await Promise.all([page.waitForEvent('popup'), link.click()]);
-  expect(popup.url()).toBe(INSTALL_URL);
-  await expect(page.getByRole('alert')).toHaveCount(0);
-});
-
-test('install link with a preload hook opens the vendor page through it, not a window', async ({ page }) => {
-  await stubPreload(page, { state: 'not_installed', openExternal: 'ok' });
-  await page.goto('/');
-  const popups: string[] = [];
-  page.on('popup', (p) => popups.push(p.url()));
-  await page.getByRole('link', { name: 'Open the install page' }).click();
-  await expect
-    .poll(() => page.evaluate(() => (window as unknown as { __stub: { opened: string[] } }).__stub.opened))
-    .toEqual([INSTALL_URL]);
-  expect(popups).toEqual([]);
-  await expect(page.getByRole('alert')).toHaveCount(0);
-});
-
-test('when the preload hook refuses, the card shows the link to copy', async ({ page }) => {
-  await stubPreload(page, { state: 'not_installed', openExternal: 'refuse' });
-  await page.setViewportSize({ width: 360, height: 800 });
-  await page.goto('/');
-  await page.getByRole('link', { name: 'Open the install page' }).click();
-  await expect(page.getByRole('alert')).toContainText('Copy the link');
-  await expect(page.getByText(INSTALL_URL)).toBeVisible();
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect(overflow).toBeLessThanOrEqual(0);
-});
+for (const width of [1280, 360]) {
+  test(`install shows the line first, then starts exactly that line, ${width}px`, async ({ page, context }) => {
+    // Main's window-open handler turns the link into shell.openExternal; here the page is stubbed.
+    await context.route('https://code.claude.com/**', (route) => route.fulfill({ status: 200, body: 'vendor page' }));
+    await stubPreload(page, { state: 'not_installed' });
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/');
+    await card(page).getByRole('button', { name: en.modelInstall }).click();
+    const sheet = page.getByRole('dialog');
+    await expect(sheet.getByText(INSTALL_LINE)).toBeVisible();
+    const link = sheet.getByRole('link');
+    await expect(link).toHaveAttribute('rel', 'noreferrer noopener');
+    const [popup] = await Promise.all([page.waitForEvent('popup'), link.click()]);
+    expect(popup.url()).toBe(INSTALL_URL);
+    const started = () => page.evaluate(() => (window as unknown as { __stub: { calls: { channel: string; payload: unknown }[] } }).__stub.calls.filter((c) => c.channel === 'toolInstall.start').map((c) => c.payload));
+    expect(await started()).toEqual([]);
+    await sheet.getByRole('button', { name: en.modelInstall }).click();
+    await expect(sheet.getByText(en.modelInstallRunning)).toBeVisible();
+    expect(await started()).toEqual([{ id: 'claude', action: 'install', line: INSTALL_LINE }]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  });
+}
 
 test('check again asks main a second time and clears the card once ready', async ({ page }) => {
   await page.addInitScript(() => {

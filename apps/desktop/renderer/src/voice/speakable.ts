@@ -15,17 +15,17 @@ const wordsOf = (piece: Inline): string => (piece.kind === 'code' ? piece.text :
 
 function linesOf(block: Block): string[] {
   switch (block.kind) {
-    case 'code':
-    case 'table':
-      return [];
     case 'heading':
       return [block.text];
     case 'list':
       return block.items;
     case 'quote':
       return block.blocks.flatMap(linesOf);
-    default:
+    case 'paragraph':
       return [block.lines.join(' ')];
+    // Code, tables and formulas are for the eye.
+    default:
+      return [];
   }
 }
 

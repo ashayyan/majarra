@@ -105,7 +105,7 @@ const WORDS = {
     next: en.onbNext,
     finish: en.onbFinish,
     starter: en.onbStarter,
-    copy: en.engineCopy,
+    signIn: en.accSignIn,
     rename: 'Rename Researcher',
     keep: en.onbSkipNo,
     skipIt: en.onbSkipYes,
@@ -125,7 +125,7 @@ test('a fresh profile walks the four steps by keyboard, then lands in the compos
     await expect(dialog.getByText(WORDS.progress(i + 1))).toBeVisible();
     if (i === 1) {
       // The P1-F4 card: the command to copy, never a password field.
-      await expect(dialog.getByRole('button', { name: WORDS.copy })).toBeVisible();
+      await expect(dialog.getByRole('button', { name: WORDS.signIn })).toBeVisible();
       await expect(dialog.locator('input[type="password"]')).toHaveCount(0);
     }
     if (i === 2) {

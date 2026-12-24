@@ -80,52 +80,12 @@ describe('EngineGate (P1-F4b)', () => {
     expect(screen.getByRole('button', { name: en.engineRecheck })).toBeInTheDocument();
   });
 
-  it('opens the install page through the preload, not a new window', async () => {
-    const mock = createMockBridge({ detect: { state: 'not_installed' } });
-    const { user } = renderGate(mock);
-    const link = await screen.findByRole('link', { name: /Open the install page/ });
-    const opened = vi.spyOn(window, 'open');
-    await user.click(link);
-    expect(mock.opened).toEqual([claude.installUrl]);
-    expect(opened).not.toHaveBeenCalled();
-    expect(screen.queryByText(claude.installUrl)).toBeNull();
-  });
-
-  it('without a preload hook, leaves the install link to main (plain https target=_blank link)', async () => {
-    const invoke = vi.fn(async () => ({ ok: true, data: { state: 'not_installed' } }));
-    const { user } = renderGate({ channels: BRIDGE_CHANNELS, invoke });
-    const link = await screen.findByRole('link', { name: /Open the install page/ });
-    expect(link).toHaveAttribute('href', claude.installUrl);
-    expect(link).toHaveAttribute('target', '_blank');
-    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
-    let prevented: boolean | undefined;
-    const record = (e: MouseEvent) => {
-      prevented = e.defaultPrevented;
-      e.preventDefault(); // jsdom opens no windows; only record what React did.
-    };
-    document.addEventListener('click', record);
-    await user.click(link);
-    document.removeEventListener('click', record);
-    expect(prevented).toBe(false);
-    expect(screen.queryByRole('alert')).toBeNull();
-  });
-
-  it('shows the address to copy when the preload hook refuses', async () => {
-    const invoke = vi.fn(async () => ({ ok: true, data: { state: 'not_installed' } }));
-    const openExternal = vi.fn(async () => ({ ok: false, error: { code: 'FORBIDDEN_URL', message: 'no' } }));
-    const { user } = renderGate({ channels: BRIDGE_CHANNELS, invoke, openExternal });
-    await user.click(await screen.findByRole('link', { name: /Open the install page/ }));
-    expect(openExternal).toHaveBeenCalledWith(claude.installUrl);
-    expect(await screen.findByText(en.engineOpenFailed)).toBeInTheDocument();
-    const url = screen.getByText((_, el) => el?.tagName === 'CODE' && el.textContent === claude.installUrl);
-    expect(url.tagName).toBe('CODE');
-  });
-
   it('copies the sign-in command through the preload copyText, not navigator.clipboard', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-    const mock = createMockBridge({ detect: { state: 'signed_out' } });
+    const mock = createMockBridge({ detect: { state: 'signed_out' }, accountSignInProblem: 'no_terminal' });
     const { user } = renderGate(mock);
+    await user.click(await screen.findByRole('button', { name: `${en.accSignIn}, Claude Code` }));
     await user.click(await screen.findByRole('button', { name: en.engineCopy }));
     expect(mock.copied).toEqual([claude.signInCommand]);
     expect(writeText).not.toHaveBeenCalled();
@@ -136,6 +96,8 @@ describe('EngineGate (P1-F4b)', () => {
     const invoke = vi.fn(async () => ({ ok: true, data: { state: 'signed_out' } }));
     const copyText = vi.fn(async () => false);
     const { user } = renderGate({ channels: BRIDGE_CHANNELS, invoke, copyText });
+    // Main answers nothing it can sign in with, so the steps by hand show.
+    await user.click(await screen.findByRole('button', { name: `${en.accSignIn}, Claude Code` }));
     await user.click(await screen.findByRole('button', { name: en.engineCopy }));
     expect(copyText).toHaveBeenCalledWith(claude.signInCommand);
     expect(await screen.findByRole('status')).toHaveTextContent(en.engineCopyFailed);

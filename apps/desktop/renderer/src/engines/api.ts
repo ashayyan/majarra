@@ -1,5 +1,5 @@
 import { BOT_ENGINE_CHOICES, type BotEngineChoice, type MajarraBridge } from '../bridge';
-import { ENGINES, ENGINE_DETECT_STATES, type EngineDetectResult, type EngineDetectState } from './detect';
+import { ENGINE_DETECT_STATES, type EngineDetectResult, type EngineDetectState } from './detect';
 import type { ConnectStatus } from './EngineConnect';
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
@@ -49,36 +49,4 @@ export async function installedEngines(bridge: MajarraBridge): Promise<BotEngine
   const engines = answer.data.engines;
   if (!Array.isArray(engines)) return [];
   return BOT_ENGINE_CHOICES.filter((e) => engines.includes(e));
-}
-
-/** Exact https origins of the vendor pages the connect screen links to. Main checks again. */
-const ALLOWED_ORIGINS: ReadonlySet<string> = new Set(
-  Object.values(ENGINES).map((engine) => new URL(engine.installUrl).origin),
-);
-
-export function isAllowedVendorUrl(url: string): boolean {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return false;
-  }
-  return (
-    parsed.protocol === 'https:' && parsed.username === '' && parsed.password === '' && ALLOWED_ORIGINS.has(parsed.origin)
-  );
-}
-
-/**
- * Open a vendor page in the default browser through a preload openExternal hook.
- * Resolves false when the url is off the allowlist, there is no hook, or main refused or
- * failed; the caller then shows the address to copy.
- */
-export async function openVendorPage(bridge: MajarraBridge, url: string): Promise<boolean> {
-  if (!isAllowedVendorUrl(url) || typeof bridge.openExternal !== 'function') return false;
-  try {
-    const answer = await bridge.openExternal(url);
-    return isRecord(answer) && answer.ok === true;
-  } catch {
-    return false;
-  }
 }

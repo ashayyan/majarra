@@ -2,11 +2,9 @@ import { parseInline, parseMarkdown, type Block } from '../messages/markdown';
 
 const NUMBERS = /\[([1-9]\d{0,2}(?: ?, ?[1-9]\d{0,2}){0,20})\]/g;
 
-/** The words of a block, without its code. */
+/** The words of a block: none of code. */
 function wordsOf(block: Block): string[] {
   switch (block.kind) {
-    case 'code':
-      return [];
     case 'table':
       return [...block.headers, ...block.rows.flat()];
     case 'heading':
@@ -15,8 +13,10 @@ function wordsOf(block: Block): string[] {
       return block.items;
     case 'quote':
       return block.blocks.flatMap(wordsOf);
-    default:
+    case 'paragraph':
       return block.lines;
+    default:
+      return [];
   }
 }
 

@@ -299,3 +299,32 @@ a.source-title:focus-visible {
   font: 400 var(--t-small)/18px var(--font);
   overflow-wrap: anywhere;
 }
+
+/* ---------- Installing a tool ---------- */
+
+.install-line {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.install-line > code {
+  padding: var(--s-3);
+  color: var(--ink);
+  font: 400 var(--t-ui)/1.6 var(--mono);
+  overflow-wrap: anywhere;
+  background: var(--side);
+  border-radius: var(--r-row);
+  user-select: all;
+}
+
+.install-page {
+  overflow-wrap: anywhere;
+}
+
+.install-there {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  color: var(--ink);
+}

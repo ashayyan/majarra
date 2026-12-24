@@ -60,17 +60,6 @@
   gap: var(--s-2);
 }
 
-.engine-link {
-  display: inline-flex;
-  align-items: center;
-  text-decoration: none;
-}
-
-.engine-link:focus-visible {
-  outline: var(--focus-width) solid var(--ink);
-  outline-offset: 2px;
-}
-
 /* What this state needs next, under the name. */
 .engine-more {
   min-inline-size: 0;
@@ -80,7 +69,7 @@
   color: var(--ink-2);
 }
 
-.engine-connect[data-slim] .engine-more:not(.engine-how) {
+.engine-connect[data-slim] .engine-more {
   padding-block: var(--s-1);
 }
 
@@ -151,42 +140,8 @@
   margin-block-end: var(--s-4);
 }
 
-.engine-how > summary {
-  display: flex;
-  align-items: center;
-  gap: var(--s-1);
-  inline-size: fit-content;
-  min-block-size: 24px;
-  color: var(--mute);
-  font-size: var(--t-small);
-  list-style: none;
-  border-radius: var(--r-small);
-  cursor: pointer;
-}
-
-.engine-how > summary::-webkit-details-marker {
-  display: none;
-}
-
-.engine-how > summary:hover {
-  color: var(--ink);
-}
-
-.engine-how > summary:focus-visible {
-  outline: var(--focus-width) solid var(--ink);
-  outline-offset: 2px;
-}
-
-.engine-how[open] {
-  padding-block-end: var(--s-2);
-}
-
-.engine-how[open] > summary {
-  margin-block-end: var(--s-2);
-}
-
 @media (max-width: 599.98px) {
-  .engine-connect[data-state='not_installed'] .engine-actions {
+  .engine-connect .engine-actions {
     grid-column: 2 / -1;
   }
 
@@ -194,11 +149,7 @@
     padding-inline-start: 0;
   }
 
-  .engine-more:is(p, .engine-how) {
+  p.engine-more {
     padding-inline-start: calc(32px + var(--s-3));
-  }
-
-  .engine-how[open] {
-    padding-inline-start: 0;
   }
 }

@@ -105,12 +105,12 @@ describe('P5-F2 onboarding: shown once, resumable, skippable', () => {
 });
 
 describe('P5-F2 onboarding: the steps', () => {
-  it('step 2 reuses the connect card: signed out shows the command to copy and Check again, never a password field', async () => {
+  it('step 2 reuses the connect card: signed out has Sign in and Check again, never a password field', async () => {
     const { user, invoke } = await renderApp({ onboarding: { done: false, step: 'engine' }, detect: { state: 'signed_out' } });
     const dialog = await welcome();
     expect(await within(dialog).findByText(en.engineSignedOut)).toBeInTheDocument();
-    expect(within(dialog).getByText('claude', { selector: 'code' })).toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: en.engineCopy })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: `${en.accSignIn}, Claude Code` })).toHaveClass('btn-primary');
+    expect(within(dialog).getByText(en.engineNoPassword)).toBeInTheDocument();
     expect(dialog.querySelector('input[type="password"]')).toBeNull();
     const before = invoke.mock.calls.filter(([c]) => c === 'engine.detect').length;
     await user.click(within(dialog).getByRole('button', { name: en.engineRecheck }));
@@ -146,9 +146,10 @@ describe('P5-F2 onboarding: the steps', () => {
     expect(dialog.closest('[inert]')).not.toBeNull();
   });
 
-  it('step 2 copies the command through the preload', async () => {
-    const { user, mock } = await renderApp({ onboarding: { done: false, step: 'engine' }, detect: { state: 'signed_out' } });
+  it('step 2 copies the command through the preload when no window can be opened for the sign-in', async () => {
+    const { user, mock } = await renderApp({ onboarding: { done: false, step: 'engine' }, detect: { state: 'signed_out' }, accountSignInProblem: 'no_terminal' });
     const dialog = await welcome();
+    await user.click(await within(dialog).findByRole('button', { name: `${en.accSignIn}, Claude Code` }));
     await user.click(await within(dialog).findByRole('button', { name: en.engineCopy }));
     expect(await within(dialog).findByText(en.engineCopied)).toBeInTheDocument();
     expect(mock.copied).toEqual(['claude']);

@@ -8,6 +8,7 @@ import { ENGINE_DETECT_STATES as SHARED_STATES, engineDetectSchema } from '../..
 import { EngineConnect, type ConnectStatus } from '../src/engines/EngineConnect';
 import { ENGINES, ENGINE_DETECT_STATES, stubDetect, type EngineDetectState } from '../src/engines/detect';
 import en from '../src/i18n/en.json';
+import { createMockBridge } from '../src/mockBridge';
 
 const claude = ENGINES.claude;
 
@@ -17,9 +18,15 @@ function renderConnect(
 ) {
   const onRecheck = vi.fn();
   const utils = render(
-    <EngineConnect engine={claude} status={status} onRecheck={onRecheck} onCopy={onCopy} />,
+    <EngineConnect bridge={createMockBridge({ accountSignInProblem: 'no_terminal' })} engine={claude} status={status} onRecheck={onRecheck} onCopy={onCopy} />,
   );
-  return { ...utils, onRecheck, user: userEvent.setup() };
+  const user = userEvent.setup();
+  /** Sign in, on a PC where no window can be opened for it: the steps by hand show. */
+  const signIn = async () => {
+    await user.click(screen.getByRole('button', { name: `${en.accSignIn}, Claude Code` }));
+    await screen.findByRole('alert');
+  };
+  return { ...utils, onRecheck, user, signIn };
 }
 
 /** navigator.clipboard is always refused in Electron; the card must never touch it. */
@@ -54,22 +61,19 @@ describe('EngineConnect (P1-F4a)', () => {
     expect(within(card).getByText('Claude Code')).toBeInTheDocument();
   });
 
-  it('not_installed: says so and links to the official install page', async () => {
+  it('not_installed: says so and offers to install it', async () => {
     const { user, onRecheck } = renderConnect(detected('not_installed'));
     expect(screen.getByText(en.engineNotInstalled)).toBeInTheDocument();
-    const link = screen.getByRole('link', { name: /Open the install page/ });
-    expect(link).toHaveAttribute('href', claude.installUrl);
-    expect(link).toHaveAttribute('target', '_blank');
-    expect(link).toHaveAttribute('rel', expect.stringContaining('noopener'));
-    expect(claude.installUrl).toMatch(/^https:\/\//);
+    expect(screen.getByRole('button', { name: `${en.modelInstall}, Claude Code` })).toHaveClass('btn-primary');
     await user.click(screen.getByRole('button', { name: en.engineRecheck }));
     expect(onRecheck).toHaveBeenCalledTimes(1);
   });
 
-  it('signed_out: shows the terminal sign-in steps and copies through the preload', async () => {
+  it('signed_out: with no window to open, shows the terminal steps and copies through the preload', async () => {
     const writeText = spyClipboard();
     const onCopy = vi.fn(async () => true);
-    const { user } = renderConnect(detected('signed_out', '2.1.0'), onCopy);
+    const { user, signIn } = renderConnect(detected('signed_out', '2.1.0'), onCopy);
+    await signIn();
     expect(screen.getByText(en.engineSignedOut)).toBeInTheDocument();
     const steps = screen.getByRole('list');
     expect(within(steps).getAllByRole('listitem')).toHaveLength(3);
@@ -85,7 +89,8 @@ describe('EngineConnect (P1-F4a)', () => {
   it('signed_out: says to copy by hand when the preload answers false', async () => {
     const writeText = spyClipboard();
     const onCopy = vi.fn(async () => false);
-    const { user } = renderConnect(detected('signed_out'), onCopy);
+    const { user, signIn } = renderConnect(detected('signed_out'), onCopy);
+    await signIn();
     await user.click(screen.getByRole('button', { name: en.engineCopy }));
     expect(await screen.findByRole('status')).toHaveTextContent(en.engineCopyFailed);
     expect(writeText).not.toHaveBeenCalled();
@@ -95,33 +100,26 @@ describe('EngineConnect (P1-F4a)', () => {
     const onCopy = vi.fn(async () => {
       throw new Error('gone');
     });
-    const { user } = renderConnect(detected('signed_out'), onCopy);
+    const { user, signIn } = renderConnect(detected('signed_out'), onCopy);
+    await signIn();
     await user.click(screen.getByRole('button', { name: en.engineCopy }));
     expect(await screen.findByRole('status')).toHaveTextContent(en.engineCopyFailed);
   });
 
   it('signed_out: without a preload hook, says to copy by hand and never tries navigator.clipboard', async () => {
     const writeText = spyClipboard();
-    const { user } = renderConnect(detected('signed_out'));
+    const { user, signIn } = renderConnect(detected('signed_out'));
+    await signIn();
     await user.click(screen.getByRole('button', { name: en.engineCopy }));
     expect(await screen.findByRole('status')).toHaveTextContent(en.engineCopyFailed);
     expect(writeText).not.toHaveBeenCalled();
   });
 
-  it('unsupported_version: the update command copies through the same hook', async () => {
-    const onCopy = vi.fn(async () => true);
-    const { user } = renderConnect(detected('unsupported_version', '0.9.3'), onCopy);
-    await user.click(screen.getByRole('button', { name: en.engineCopy }));
-    expect(onCopy).toHaveBeenCalledWith(claude.updateCommand);
-    expect(await screen.findByRole('status')).toHaveTextContent(en.engineCopied);
-  });
-
-  it('unsupported_version: warns, shows the installed version and the update command', () => {
+  it('unsupported_version: warns, shows the installed version and offers the update', () => {
     renderConnect(detected('unsupported_version', '0.9.3'));
     expect(screen.getByText(en.engineOldVersion)).toBeInTheDocument();
     expect(screen.getByText('0.9.3')).toHaveAttribute('dir', 'ltr');
-    expect(screen.getByText(claude.updateCommand)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: en.engineCopy })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: `${en.modelUpdate}, Claude Code` })).toHaveClass('btn-primary');
   });
 
   it('unsupported_version without a version: says the version is unknown', () => {
@@ -152,7 +150,7 @@ describe('EngineConnect (P1-F4a)', () => {
   it('says in plain words that the person is not signed in', () => {
     renderConnect(detected('signed_out'));
     expect(screen.getByText('Installed, but you are not signed in yet.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Copy the command' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign in, Claude Code' })).toHaveClass('btn-primary');
   });
 
   const everyStatus: ConnectStatus[] = [
