@@ -36,7 +36,8 @@
   }
 
   .chat-dock .approval-words {
-    max-block-size: 34vh;
+    /* What is left once the title bar, the buttons and the message box have their room. */
+    max-block-size: max(72px, calc(100vh - 262px));
     overflow-y: auto;
   }
 

@@ -303,3 +303,20 @@ test('reduced motion: the panel and the view change at once', async ({ page }) =
   const seconds = await page.locator('.shell').evaluate((el) => Number.parseFloat(getComputedStyle(el).transitionDuration));
   expect(seconds).toBeLessThan(0.01);
 });
+
+for (const [width, height] of [[640, 360], [360, 640]] as const) {
+  test(`a question about a long command fits a ${width} by ${height} window with its buttons and the message box`, async ({ page }) => {
+    await openAndSend(page, width);
+    await page.setViewportSize({ width, height });
+    const card = page.locator('.chat-dock .approval-card');
+    await expect(card).toBeVisible();
+    // The layout is what is judged here, so the words stand in for a long command from main.
+    await card.locator('.approval-command').evaluate((el) => {
+      el.textContent = Array.from({ length: 30 }, (_, i) => `copy part-${i} to the server`).join('\n');
+    });
+    await expect(card.getByRole('button', { name: 'Deny' })).toBeInViewport({ ratio: 1 });
+    await expect(card.getByRole('button', { name: 'Run this command' })).toBeInViewport({ ratio: 1 });
+    const box = await page.locator('main .chat-composer').boundingBox();
+    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(height);
+  });
+}
