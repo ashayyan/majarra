@@ -1,5 +1,5 @@
 import { constants } from 'node:fs';
-import { lstat, open } from 'node:fs/promises';
+import { lstat, open, readlink, stat, type FileHandle } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import { imageFormatOf, sizeWords } from '../attachments/attachment-store.js';
@@ -114,6 +114,22 @@ function kindOf(bytes: Uint8Array): string {
 
 type Loaded = { readonly bytes: Buffer; readonly look: { readonly size: number; readonly mtimeMs: number } } | { readonly problem: string };
 
+/**
+ * Whether the open file is the one the guard placed. A folder on the way can be a link while the
+ * file is opened and itself again when the path is looked at, so the open file is asked, not only
+ * the path: Linux knows where it lies, and elsewhere it must be the very file at that path.
+ */
+async function isPlaced(file: FileHandle, place: PlacedPath, guard: PathGuard): Promise<boolean> {
+  if (!(await guard.still(place))) return false;
+  const lies = await readlink(`/proc/self/fd/${String(file.fd)}`).catch(() => null);
+  if (lies !== null) {
+    const found = await guard.place(lies);
+    return found.ok && found.path.real === place.real;
+  }
+  const [opened, there] = await Promise.all([file.stat({ bigint: true }), stat(place.real, { bigint: true })]);
+  return opened.dev === there.dev && opened.ino === there.ino;
+}
+
 /** The file's bytes, up to FILE_BYTES_MAX, from the very file the guard placed. */
 async function load(place: PlacedPath, guard: PathGuard): Promise<Loaded> {
   let look;
@@ -129,7 +145,7 @@ async function load(place: PlacedPath, guard: PathGuard): Promise<Loaded> {
     const file = await open(place.real, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
     try {
       look = await file.stat();
-      if (!look.isFile() || !(await guard.still(place))) return { problem: MOVED };
+      if (!look.isFile() || !(await isPlaced(file, place, guard))) return { problem: MOVED };
       const tooBig = { problem: `${place.shown} is ${sizeWords(look.size)}, and files over ${sizeWords(FILE_BYTES_MAX)} are not opened whole. Use a command to look at a part of it.` };
       if (look.size > FILE_BYTES_MAX) return tooBig;
       const chunks: Buffer[] = [];

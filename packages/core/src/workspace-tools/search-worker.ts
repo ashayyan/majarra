@@ -1,4 +1,4 @@
-import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { parentPort, workerData } from 'node:worker_threads';
 
@@ -109,6 +109,18 @@ function walk(folder: string, glob: string | null): { names: string[]; cut: bool
   return { names: found.map((f) => f.name), cut: entries > ENTRIES_MAX };
 }
 
+/**
+ * Whether the open file is the one at this path. A folder on the way can become a link after the
+ * walk, and be itself again a moment later: Linux knows where an open file lies, and elsewhere it
+ * must be the very file at that path.
+ */
+function liesAt(fd: number, file: string): boolean {
+  if (process.platform === 'linux') return readlinkSync(`/proc/self/fd/${String(fd)}`) === file;
+  const opened = fstatSync(fd, { bigint: true });
+  const there = statSync(file, { bigint: true });
+  return realpathSync.native(file) === file && opened.dev === there.dev && opened.ino === there.ino;
+}
+
 /** The file's bytes; null when it is a link, not a text file, or leads out of the folder. */
 function readText(home: string, name: string, max: number): string | 'too_big' | null {
   const file = path.join(home, name);
@@ -116,8 +128,7 @@ function readText(home: string, name: string, max: number): string | 'too_big' |
   try {
     fd = openSync(file, constants.O_RDONLY | NO_LINKS);
     const look = fstatSync(fd);
-    // A folder on the way that became a link after the walk.
-    if (!look.isFile() || realpathSync.native(file) !== file) return null;
+    if (!look.isFile() || !liesAt(fd, file)) return null;
     if (look.size > max) return 'too_big';
     const bytes = readFileSync(fd);
     return bytes.subarray(0, BINARY_PROBE).includes(0) ? null : bytes.toString('utf8');

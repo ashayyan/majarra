@@ -1,4 +1,4 @@
-import { chmod, lstat, mkdir, mkdtemp, open, readdir, readFile, realpath, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises';
+import { chmod, lstat, mkdir, mkdtemp, open, readdir, readFile, realpath, rename, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -126,6 +126,28 @@ describe('Read', () => {
   it.skipIf(onWindows)('a pipe is refused and does not wait for someone to write', async () => {
     execFileSync('mkfifo', [at('pipe')]);
     expect(await read('pipe')).toMatchObject({ isError: true, text: expect.stringContaining('not an ordinary file') as string });
+  });
+
+  it('a file reached through a folder that was a link for a moment is not read', async () => {
+    await mkdir(at('sub'));
+    await writeFile(at('sub/f.txt'), 'inside');
+    await writeFile(path.join(outside, 'f.txt'), 'outside words');
+    const file = await place('sub/f.txt');
+    await rename(at('sub'), at('kept'));
+    await linkFolder(outside, at('sub'));
+    // The folder is itself again when the path is looked at once more, while the open file is the other one.
+    const back: PathGuard = {
+      place: (asked) => guard.place(asked),
+      still: async (path_) => {
+        await rm(at('sub'), { recursive: true, force: true }).catch(() => undefined);
+        await rename(at('kept'), at('sub')).catch(() => undefined);
+        return guard.still(path_);
+      },
+    };
+    const out = await tools.run('Read', { file_path: 'sub/f.txt' }, file, { ...call(), guard: back });
+    expect(out.isError).toBe(true);
+    expect(out.text).not.toContain('outside words');
+    expect(out.text).toContain('leads somewhere else now');
   });
 
   it('a link swapped after approval is not read', async () => {
