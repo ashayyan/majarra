@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   engineInputSchema,
   type EngineDetectResult,
@@ -9,8 +10,10 @@ import {
 } from '@majarra/shared';
 import { listPriceUsd } from '../../ledger/prices.js';
 import { MCP_SERVER_NAME, type BridgeTools } from '../../mcp/mcp-bridge.js';
+import { riskFor } from '../../policy/approval-policy.js';
+import { WORKSPACE_READS, type WorkspaceTools } from '../../workspace-tools/workspace-tools.js';
 import { buildRecoveryPrompt } from '../recovery-prompt.js';
-import { EngineInputError, type EngineAdapter, type EngineRunRequest } from '../types.js';
+import { CANCEL_DEADLINE_MS, EngineInputError, type EngineAdapter, type EngineRunRequest } from '../types.js';
 import { providerEndpoint, providerUrlProblem, type ProviderPlace } from './provider-url.js';
 import { readSse } from './sse.js';
 
@@ -19,13 +22,17 @@ import { readSse } from './sse.js';
  * own key, or on a local server on this PC, with no agent CLI in between. The wire format is a
  * dialect (OpenAI Chat Completions, Anthropic Messages); the loop here is the same for all.
  *
- * What a model can do is only what Majarra's own bridge offers (BridgeTools: connected apps, the
+ * What a model can do is what Majarra's own bridge offers (BridgeTools: connected apps, the
  * browser, documents, skills, team), under the names Claude sees them by (`mcp__majarra__<tool>`),
- * so the approval policy judges a call here exactly as it would there. There is no shell and no
- * file tool of its own. Every tool call goes to the policy as an approval_request before it runs:
- * the policy lets the safe ones through at the bot's level and asks the person for the rest. The
- * model never sees a key, and the key goes only to the provider's own address
+ * and files and commands in the chat's folder (WorkspaceTools), under Claude Code's own names, so
+ * the approval policy judges a call here exactly as it would there. A read inside the folder runs
+ * at once, as it does in Claude Code. Every other call goes to the policy as an approval_request
+ * before it runs: the policy lets the safe ones through at the bot's level and asks the person for
+ * the rest. The model never sees a key, and the key goes only to the provider's own address
  * (providerUrlProblem), never through a redirect.
+ *
+ * A turn that uses up its tool steps, or takes the same step with the same result again and
+ * again, gets one last request without tools and ends with what the model says is done and left.
  *
  * A thread keeps its conversation in memory between turns (like a warm process, ADR 0001), so the
  * provider's prompt cache sees the same prefix. A new config (model, instructions) or a cancelled
@@ -102,8 +109,8 @@ export type RoundEnd =
       readonly model: string | null;
       /** See the assistant Turn's replay. Absent: the dialect rebuilds the reply from text and calls. */
       readonly replay?: readonly unknown[];
-      /** The provider stopped at its output or context limit: the reply is not whole. */
-      readonly cutOff?: boolean;
+      /** The reply is not whole: the provider stopped at its own limit for one reply, or the conversation fills the model's context. */
+      readonly cutOff?: 'reply' | 'context';
     }
   | { readonly kind: 'error'; readonly code: EngineErrorCode; readonly message: string; readonly retryable: boolean };
 
@@ -116,6 +123,8 @@ export interface DialectRequest {
   readonly system: string | undefined;
   readonly turns: readonly Turn[];
   readonly tools: readonly WireTool[];
+  /** The tools may no longer be used: the model is to answer in words. */
+  readonly toolsOff?: boolean;
 }
 
 /** One provider API's wire format. */
@@ -139,17 +148,32 @@ export interface ApiEngineOptions {
   readonly dialect: ApiDialect;
   /** What the model may call. Absent: no tools, text only. */
   readonly tools?: BridgeTools;
+  /** Files and commands in the chat's folder. Absent: the model has none. */
+  readonly workspace?: WorkspaceTools;
   /** Injected in tests to replay recorded streams. */
   readonly fetch?: typeof globalThis.fetch;
   /** Tool steps one turn may take before it stops. */
   readonly maxToolSteps?: number;
 }
 
-/** A tool result longer than this is cut before the model sees it. */
+/** A bridge tool's result longer than this is cut before the model sees it. */
 export const API_TOOL_RESULT_MAX = 20_000;
+/** Board tools cut rows themselves, and a diagram or a note must reach the model whole: it is sent back whole. */
+const WHOLE_RESULT = /^boards__/;
 export const API_MAX_TOOL_STEPS = 25;
-/** Tool arguments longer than this end the turn: no tool here takes that much. */
-export const API_TOOL_ARGS_MAX = 100_000;
+/** With files and commands: reading and changing code takes many small steps. */
+export const API_MAX_WORKSPACE_STEPS = 100;
+/** Tool arguments longer than this end the turn: a Write of 1,000,000 characters fits with its escapes. */
+export const API_TOOL_ARGS_MAX = 2_500_000;
+/** The same step with the same result, and no change between: how often until the model is told, and until its tools end. */
+const REPEATS_TOLD = 3;
+const REPEATS_MAX = 5;
+/** Inside a turn, a conversation past this many characters loses its oldest tool results… */
+const TURN_MAX_CHARS = 300_000;
+/** …down to this many, so the provider's cache holds for a while before the next cut. */
+const TURN_CUT_TO_CHARS = 200_000;
+/** The newest results always stay. */
+const RESULTS_KEPT = 10;
 /** A thread's kept conversation past this many characters starts over at the next turn. */
 const SESSION_MAX_CHARS = 400_000;
 const TEXT_DELTA_MAX = 64_000;
@@ -163,6 +187,17 @@ export type ApiHealth = 'ready' | 'no_key' | 'key_refused' | 'not_running' | 'un
 /** Words the model reads when the person says no to a step. */
 const DENIED =
   'The person declined this step, so it did not run. Do not try to reach the same result another way; say what you would need and stop.';
+
+/** The same, when the one who judged it says why or how to do it safely. */
+const DENIED_BECAUSE = 'This step was not allowed, so it did not run.';
+
+const WRITES_FILES: ReadonlySet<string> = new Set(['Write', 'Edit']);
+/** What the card shows of a step's command or path. */
+const SUMMARY_MAX = 4_000;
+
+const RESULT_LEFT_OUT = '[This result was left out to save room. Take the step again if you need it.]';
+const REPEATED = 'You have now taken the same step with the same result several times. Do something else, or tell the person what stops you.';
+const LAST_WORDS = 'No more tools can run in this turn. Tell the person what is done and what is left.';
 
 /** Words the model reads when a tool gave a picture this engine cannot pass on (P4-B4). */
 const PICTURE_NOT_SENT = 'The picture could not be shown to this model, so it was not sent. Use look instead, or tell the person what you cannot see.';
@@ -182,8 +217,29 @@ interface Session {
   readonly turns: readonly Turn[];
 }
 
+type Decision = Extract<EngineInput, { type: 'approval_decision' }>;
+
+/** What a tool call gave the model. */
+interface StepResult {
+  readonly text: string;
+  readonly isError: boolean;
+  /** It changed something, so a step taken again after it is not a repeat. */
+  readonly changed: boolean;
+}
+
+/** A call that is ready to be asked about and run. */
+interface ReadyCall {
+  /** The name and input the policy judges and the person sees. */
+  readonly name: string;
+  readonly input: Readonly<Record<string, unknown>>;
+  readonly risk: 'low' | 'medium' | 'high';
+  readonly summary: string;
+  readonly quiet: boolean;
+  run(signal: AbortSignal, onOutput: (text: string) => void): Promise<StepResult>;
+}
+
 interface Run {
-  pending: { readonly approvalId: string; readonly resolve: (decision: 'approve' | 'deny') => void } | null;
+  pending: { readonly approvalId: string; readonly resolve: (decision: Decision) => void } | null;
   /** P7-B1: notes the person sent while the turn works, given to the model before its next call. */
   notes: string[];
 }
@@ -193,17 +249,17 @@ export interface ToolName {
   readonly wire: string;
   /** Majarra's name for it, as Claude would show it and the policy judges it. */
   readonly full: string;
-  /** The bridge's own name, for BridgeTools.call. */
-  readonly bridge: string;
+  /** The bridge's own name, for BridgeTools.call; null for a workspace tool. */
+  readonly bridge: string | null;
 }
 
 export const cut = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max)}…` : text);
 export const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 export const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
 
-/** Function names the APIs accept: 1-64 of letters, digits, _ and -. Clashes get a number. */
-export function wireToolNames(bridgeNames: readonly string[]): ToolName[] {
-  const used = new Set<string>();
+/** Function names the APIs accept: 1-64 of letters, digits, _ and -. Clashes, also with a name in `taken`, get a number. */
+export function wireToolNames(bridgeNames: readonly string[], taken: Iterable<string> = []): ToolName[] {
+  const used = new Set<string>(taken);
   return bridgeNames.map((bridge) => {
     const base = bridge.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 60) || 'tool';
     let wire = base;
@@ -226,11 +282,56 @@ export function streamError(provider: string, message: string, code: EngineError
   return new ProviderError(code, `${provider} stopped: ${cut(message, ERROR_TEXT_MAX)}`, retryable);
 }
 
+/** What the model hears about a call its reply was cut off in. */
+const cutOffWords = (tool: string): string =>
+  WRITES_FILES.has(tool)
+    ? 'The file was too long to send at once. Write it in parts: the first part with Write, then each next part with Edit.'
+    : 'The call was too long to send at once, so it did not run. Send less at a time.';
+
+/** The arguments the model sent, or null when they are not one whole JSON object. */
+function readArgs(raw: string): Record<string, unknown> | null {
+  if (raw.trim() === '') return {};
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return isObject(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Swaps the oldest tool results for a line, once the conversation is too long to go on with. What the person said always stays. */
+function makeRoom(turns: Turn[]): void {
+  let over = JSON.stringify(turns).length - TURN_MAX_CHARS;
+  if (over <= 0) return;
+  over += TURN_MAX_CHARS - TURN_CUT_TO_CHARS;
+  let old = turns.reduce((n, t) => n + (t.role === 'tool' ? t.results.length : 0), 0) - RESULTS_KEPT;
+  for (const [i, turn] of turns.entries()) {
+    if (over <= 0 || old <= 0) return;
+    if (turn.role !== 'tool') continue;
+    const results = turn.results.map((result) => {
+      old -= 1;
+      if (old < 0 || over <= 0 || result.text.length <= RESULT_LEFT_OUT.length) return result;
+      over -= result.text.length - RESULT_LEFT_OUT.length;
+      return { ...result, text: RESULT_LEFT_OUT };
+    });
+    turns[i] = { role: 'tool', results };
+  }
+}
+
+/** Resolves when the signal fires, and `afterMs` later when given. */
+const onceAborted = (signal: AbortSignal, afterMs = 0): Promise<'cancelled'> =>
+  new Promise((resolve) => {
+    const end = (): void => void setTimeout(() => resolve('cancelled'), afterMs);
+    if (signal.aborted) end();
+    else signal.addEventListener('abort', end, { once: true });
+  });
+
 export class ApiEngine implements EngineAdapter {
   readonly id: string;
   readonly #provider: ApiProvider;
   readonly #dialect: ApiDialect;
   readonly #tools: BridgeTools | undefined;
+  readonly #workspace: WorkspaceTools | undefined;
   readonly #fetch: typeof globalThis.fetch;
   readonly #maxSteps: number;
   readonly #sessions = new Map<string, Session>();
@@ -243,8 +344,9 @@ export class ApiEngine implements EngineAdapter {
     this.#provider = options.provider;
     this.#dialect = options.dialect;
     this.#tools = options.tools;
+    this.#workspace = options.workspace;
     this.#fetch = options.fetch ?? globalThis.fetch;
-    this.#maxSteps = options.maxToolSteps ?? API_MAX_TOOL_STEPS;
+    this.#maxSteps = options.maxToolSteps ?? (options.workspace ? API_MAX_WORKSPACE_STEPS : API_MAX_TOOL_STEPS);
   }
 
   async detect(): Promise<EngineDetectResult> {
@@ -318,7 +420,7 @@ export class ApiEngine implements EngineAdapter {
     const pending = run.pending;
     if (pending?.approvalId !== value.approvalId) throw new EngineInputError('NOT_WAITING', 'The run is not waiting for that approval');
     run.pending = null;
-    pending.resolve(value.decision);
+    pending.resolve(value);
     return Promise.resolve();
   }
 
@@ -376,7 +478,8 @@ export class ApiEngine implements EngineAdapter {
       }
 
       const system = request.instructions !== undefined && request.instructions.length > 0 ? request.instructions : undefined;
-      const fingerprint = JSON.stringify([model, system ?? null]);
+      const { access } = request;
+      const fingerprint = JSON.stringify([model, system ?? null, access ?? null]);
       const warm = this.#sessions.get(request.threadId);
       let turns: Turn[];
       // P3-Q1: a fresh turn (another engine answered since) starts over from the history.
@@ -393,29 +496,21 @@ export class ApiEngine implements EngineAdapter {
       }
       this.#sessions.delete(request.threadId);
 
-      let names: ToolName[] = [];
-      let tools: WireTool[] = [];
-      if (this.#tools) {
-        try {
-          const listed = await this.#tools.list({ threadId: request.threadId });
-          names = wireToolNames(listed.map((t) => t.name));
-          tools = listed.map((t, i) => ({ name: names[i]?.wire ?? 'tool', description: t.description, inputSchema: t.inputSchema }));
-        } catch {
-          names = [];
-          tools = [];
-        }
-      }
-      const byWire = new Map(names.map((n) => [n.wire, n]));
+      const { tools, byWire } = await this.#offered(request.threadId, access);
 
       // Every tool call the model makes counts, run or not; past the limit none is shown or run.
       let steps = 0;
+      let toolsOff = false;
+      const taken = new Map<string, number>();
       for (;;) {
         if (controller.signal.aborted) {
           yield stamp({ type: 'result', status: 'cancelled' });
           return;
         }
+        makeRoom(turns);
         let end: RoundEnd | null = null;
-        for await (const item of this.#round({ provider, key, model, system, turns, tools, ...(reasoningEffort !== null && { reasoningEffort }) }, controller.signal)) {
+        const round = { provider, key, model, system, turns, tools, ...(reasoningEffort !== null && { reasoningEffort }), ...(toolsOff && { toolsOff }) };
+        for await (const item of this.#round(round, controller.signal)) {
           if ('kind' in item) end = item;
           else yield stamp(item);
         }
@@ -432,12 +527,24 @@ export class ApiEngine implements EngineAdapter {
           return;
         }
         if (end.usage) yield stamp(this.#usageBody(end.usage, request.model === undefined ? (end.model ?? model) : model));
-        if (end.cutOff === true) {
-          // Not a finished reply, and its tool calls may be cut: nothing runs and the thread starts over.
+        if (end.cutOff === 'context' || (end.cutOff === 'reply' && (end.calls.length === 0 || toolsOff))) {
+          // Not a finished reply, and no tool call to send again in parts: the thread starts over.
           yield fail('UNKNOWN', `${provider.id} cut the reply off at its length limit`, false);
           return;
         }
-        turns.push({ role: 'assistant', text: end.text, calls: end.calls, ...(end.replay !== undefined && { replay: end.replay }) });
+        if (toolsOff && end.calls.length > 0) {
+          // A model that calls a tool all the same gets none, and its call is not kept: nothing would answer it.
+          const said = end.text !== '' ? end.text : `I stopped after ${String(steps)} tool steps, before the work was done.`;
+          if (end.text === '') yield stamp({ type: 'text_delta', text: said });
+          end = { kind: 'done', text: said, calls: [], usage: null, model: null };
+        }
+        turns.push({
+          role: 'assistant',
+          text: end.text,
+          // Arguments that are no JSON object would make some servers refuse the next request.
+          calls: end.calls.map((c) => (readArgs(c.args) === null ? { ...c, args: '{}' } : c)),
+          ...(end.replay !== undefined && { replay: end.replay }),
+        });
         if (end.calls.length === 0 && run.notes.length > 0) {
           // P7-B1: a note came while this answer was written: the model answers it too, in this run.
           turns.push({ role: 'user', text: run.notes.splice(0).join('\n\n') });
@@ -455,78 +562,69 @@ export class ApiEngine implements EngineAdapter {
         }
 
         const results: { id: string; text: string; isError: boolean }[] = [];
-        for (const call of end.calls) {
+        for (const [i, call] of end.calls.entries()) {
           if (steps >= this.#maxSteps) {
-            yield fail('UNKNOWN', `Stopped after ${this.#maxSteps} tool steps in one turn`, false);
-            return;
+            results.push({ id: call.id, text: 'Error: this step did not run. The turn has used all its tool steps.', isError: true });
+            continue;
           }
           steps += 1;
-          const tool = byWire.get(call.name);
-          let args: unknown;
-          try {
-            args = call.args.trim() === '' ? {} : JSON.parse(call.args);
-          } catch {
-            args = undefined;
-          }
-          if (!tool || !isObject(args)) {
+          const cutOff = end.cutOff === 'reply' && i === end.calls.length - 1;
+          const ready = cutOff ? { problem: cutOffWords(call.name) } : await this.#prepare(request.threadId, byWire.get(call.name), call);
+          if ('problem' in ready) {
             // The call shows, so the person sees what the model tried; nothing runs and the model hears why.
-            const shown = tool?.full ?? (call.name.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 64) || 'unknown_tool');
-            yield stamp({ type: 'tool_call', toolCallId: call.id, name: shown, input: isObject(args) ? args : {} });
+            const shown = byWire.get(call.name)?.full ?? (call.name.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 64) || 'unknown_tool');
+            yield stamp({ type: 'tool_call', toolCallId: call.id, name: shown, input: cutOff ? {} : (readArgs(call.args) ?? {}) });
             request.onToolResult?.(call.id, 'error');
-            results.push({
-              id: call.id,
-              text: tool ? 'Error: the arguments were not a JSON object.' : `Error: there is no tool named ${cut(call.name, 64)}.`,
-              isError: true,
-            });
-            continue;
+          } else {
+            yield stamp({ type: 'tool_call', toolCallId: call.id, name: ready.name, input: ready.input });
           }
-          const approvalId = `${request.runId}:${call.id}`.slice(0, 128);
-          yield stamp({ type: 'tool_call', toolCallId: call.id, name: tool.full, input: args });
-          const decision = new Promise<'approve' | 'deny'>((resolve) => {
-            run.pending = { approvalId, resolve };
-          });
-          yield stamp({
-            type: 'approval_request',
-            approvalId,
-            toolCallId: call.id,
-            tool: tool.full,
-            summary: cut(`${tool.bridge} ${JSON.stringify(args)}`, 1_000),
-            risk: 'medium',
-          });
-          const answer = await Promise.race([
-            decision,
-            new Promise<'cancelled'>((resolve) => {
-              if (controller.signal.aborted) resolve('cancelled');
-              controller.signal.addEventListener('abort', () => resolve('cancelled'), { once: true });
-            }),
-          ]);
-          run.pending = null;
-          if (answer === 'cancelled') {
-            yield stamp({ type: 'result', status: 'cancelled' });
-            return;
+          let result: StepResult;
+          if ('problem' in ready) {
+            result = { text: `Error: ${ready.problem}`, isError: true, changed: false };
+          } else {
+            let decision: Decision | 'quiet' | 'cancelled' = 'quiet';
+            if (!ready.quiet || request.askEveryTool === true) {
+              const approvalId = `${request.runId}:${call.id}`.slice(0, 128);
+              const answered = new Promise<Decision>((resolve) => {
+                run.pending = { approvalId, resolve };
+              });
+              yield stamp({ type: 'approval_request', approvalId, toolCallId: call.id, tool: ready.name, summary: ready.summary, risk: ready.risk });
+              decision = await Promise.race([answered, onceAborted(controller.signal)]);
+              run.pending = null;
+            }
+            if (decision === 'cancelled') {
+              yield stamp({ type: 'result', status: 'cancelled' });
+              return;
+            }
+            if (decision !== 'quiet' && decision.decision === 'deny') {
+              result = { text: decision.note === undefined ? DENIED : `${DENIED_BECAUSE} ${decision.note}`, isError: true, changed: false };
+            } else {
+              // A tool that does not heed the signal must not hold the end of the turn up.
+              const out = await Promise.race([
+                ready.run(controller.signal, (chunk) => request.onToolOutput?.(call.id, chunk)).catch((): StepResult => ({ text: 'Error: the tool failed.', isError: true, changed: false })),
+                onceAborted(controller.signal, CANCEL_DEADLINE_MS - 50),
+              ]);
+              if (out !== 'cancelled') request.onToolResult?.(call.id, out.isError ? 'error' : 'done');
+              if (out === 'cancelled' || controller.signal.aborted) {
+                yield stamp({ type: 'result', status: 'cancelled' });
+                return;
+              }
+              result = out;
+            }
           }
-          if (answer === 'deny') {
-            results.push({ id: call.id, text: DENIED, isError: true });
-            continue;
-          }
-          let text: string;
-          let isError: boolean;
-          try {
-            const out = await this.#tools?.call(tool.bridge, args, controller.signal, { threadId: request.threadId });
-            // P4-B4: these engines carry text only, so a picture stays here and the model is told so.
-            text = `${out?.text ?? ''}${out?.image ? `\n${PICTURE_NOT_SENT}` : ''}`;
-            isError = out?.isError ?? true;
-          } catch {
-            text = 'Error: the tool failed.';
-            isError = true;
-          }
-          request.onToolResult?.(call.id, isError ? 'error' : 'done');
-          if (controller.signal.aborted) {
-            yield stamp({ type: 'result', status: 'cancelled' });
-            return;
-          }
-          results.push({ id: call.id, text: cut(text, API_TOOL_RESULT_MAX), isError });
+          if (result.changed) taken.clear();
+          const step = createHash('sha256').update(JSON.stringify([call.name, call.args, result.text])).digest('base64');
+          const times = (taken.get(step) ?? 0) + 1;
+          taken.set(step, times);
+          if (times >= REPEATS_MAX) toolsOff = true;
+          results.push({ id: call.id, text: times >= REPEATS_TOLD ? `${result.text}\n\n${REPEATED}` : result.text, isError: result.isError });
         }
+        const last = results.at(-1);
+        if (last && steps >= this.#maxSteps) {
+          toolsOff = true;
+          last.text += `\n\nThis turn has used all its ${String(this.#maxSteps)} tool steps.`;
+        }
+        if (last && toolsOff) last.text += `\n\n${LAST_WORDS}`;
         turns.push({ role: 'tool', results });
         // P7-B1: notes sent during these steps reach the model with their results.
         if (run.notes.length > 0) turns.push({ role: 'user', text: run.notes.splice(0).join('\n\n') });
@@ -538,6 +636,55 @@ export class ApiEngine implements EngineAdapter {
       this.#runs.delete(request.runId);
       if (!kept) this.#sessions.delete(request.threadId);
     }
+  }
+
+  /** The tools this turn may call: files and commands first, then the bridge's. A bridge that fails to list has none. */
+  async #offered(threadId: string, access: EngineRunRequest['access']): Promise<{ tools: WireTool[]; byWire: Map<string, ToolName> }> {
+    if (access === 'none') return { tools: [], byWire: new Map() };
+    const own = (this.#workspace?.list(threadId) ?? []).filter((t) => access !== 'read' || WORKSPACE_READS.has(t.name));
+    const bridge = await (this.#tools?.list({ threadId }) ?? Promise.resolve([])).catch(() => []);
+    const names = [
+      ...own.map(({ name }): ToolName => ({ wire: name, full: name, bridge: null })),
+      ...wireToolNames(bridge.map((t) => t.name), own.map((t) => t.name)),
+    ];
+    const tools = [...own, ...bridge].map((t, i) => ({ name: names[i]?.wire ?? 'tool', description: t.description, inputSchema: t.inputSchema }));
+    return { tools, byWire: new Map(names.map((n) => [n.wire, n])) };
+  }
+
+  async #prepare(threadId: string, tool: ToolName | undefined, call: WireCall): Promise<ReadyCall | { readonly problem: string }> {
+    if (!tool) return { problem: `there is no tool named ${cut(call.name, 64)}.` };
+    const args = readArgs(call.args);
+    if (args === null) return { problem: 'the arguments were not a JSON object.' };
+    if (tool.bridge === null) {
+      const prepared = await this.#workspace?.prepare(threadId, tool.full, args).catch(() => undefined);
+      if (prepared === undefined) return { problem: 'the tool failed.' };
+      if ('problem' in prepared) return prepared;
+      return {
+        ...prepared,
+        name: tool.full,
+        summary: cut(prepared.summary, SUMMARY_MAX),
+        run: async (signal, onOutput) => {
+          const { text, isError } = await prepared.run(signal, { onOutput });
+          return { text, isError, changed: prepared.changes && !isError };
+        },
+      };
+    }
+    const { bridge, full } = tool;
+    return {
+      name: full,
+      input: args,
+      risk: 'medium',
+      summary: cut(`${bridge} ${JSON.stringify(args)}`, 1_000),
+      quiet: false,
+      run: async (signal) => {
+        const out = await this.#tools?.call(bridge, args, signal, { threadId });
+        const isError = out?.isError ?? true;
+        // P4-B4: these engines carry text only, so a picture stays here and the model is told so.
+        const text = `${out?.text ?? ''}${out?.image ? `\n${PICTURE_NOT_SENT}` : ''}`;
+        const changed = !isError && riskFor({ tool: full, engineRisk: 'medium', input: args }, []) !== 'low';
+        return { text: WHOLE_RESULT.test(bridge) ? text : cut(text, API_TOOL_RESULT_MAX), isError, changed };
+      },
+    };
   }
 
   #usageBody(usage: ApiUsage, model: string): EngineEventBody {

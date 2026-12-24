@@ -1,10 +1,13 @@
 import type { BridgeTools } from '../../mcp/mcp-bridge.js';
+import type { WorkspaceTools } from '../../workspace-tools/workspace-tools.js';
 import { ApiEngine, type ApiProvider } from './api-engine.js';
 import { providerPreset } from './providers.js';
 
 export interface ApiBotEngineOptions {
-  /** Majarra's own bridge tools: the only things the model can do. Absent: none. */
+  /** Majarra's own bridge tools. Absent: none. */
   readonly tools?: BridgeTools;
+  /** Files and commands in the chat's folder. Absent: none. */
+  readonly workspace?: WorkspaceTools;
   /** The key from the vault, or null when none is saved. Never asked of a local server. */
   readonly apiKey: () => Promise<string | null>;
   /** The model picked in Settings, read at each run so a change takes effect at once; empty for none. */
@@ -35,6 +38,7 @@ export function createApiBotEngine(id: string, options: ApiBotEngineOptions): Ap
     provider,
     dialect: preset.dialect,
     ...(options.tools !== undefined && { tools: options.tools }),
+    ...(options.workspace !== undefined && { workspace: options.workspace }),
     ...(options.fetch !== undefined && { fetch: options.fetch }),
   });
 }

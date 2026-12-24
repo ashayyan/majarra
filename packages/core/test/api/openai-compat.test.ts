@@ -216,6 +216,32 @@ describe('OpenAiCompatEngine', () => {
     expect(log[1]?.body.messages.at(-1)?.content?.length).toBe(API_TOOL_RESULT_MAX + 1);
   });
 
+  it('gives a board tool\'s answer whole: a diagram must go back whole to be changed', async () => {
+    const log: FakeFetchLog[] = [];
+    const long = 'x'.repeat(API_TOOL_RESULT_MAX + 500);
+    const boards = new OpenAiCompatEngine({
+      id: 'api-openai',
+      provider: OPENAI,
+      tools: { list: async () => [{ name: 'boards__look', description: '', inputSchema: { type: 'object' } }], call: async () => ({ text: long, isError: false }) },
+      fetch: fakeFetch('openai', { log, reply: (body) => ({ lines: sse('openai', body.messages.at(-1)?.role === 'tool' ? [{ content: 'ok' }] : [{ toolCalls: [{ index: 0, id: 'c1', name: 'boards__look', args: '{}' }] }, { finish: 'tool_calls' }]) }) }),
+    });
+    await collect(boards, 'x', { onEvent: approveAll(boards) });
+    expect(log[1]?.body.messages.at(-1)?.content).toBe(long);
+  });
+
+  it('pressing the same key again and again is work, not a loop', async () => {
+    const pressed: unknown[] = [];
+    let n = 0;
+    const e: OpenAiCompatEngine = new OpenAiCompatEngine({
+      id: 'api-openai',
+      provider: OPENAI,
+      tools: { list: async () => [{ name: 'web_browser__press', description: '', inputSchema: { type: 'object' } }], call: async (_name, args) => (pressed.push(args), { text: 'Pressed.', isError: false }) },
+      fetch: fakeFetch('openai', { reply: () => ({ lines: sse('openai', n++ < 8 ? [{ toolCalls: [{ index: 0, id: `c${n}`, name: 'web_browser__press', args: '{"key":"Tab"}' }] }, { finish: 'tool_calls' }] : [{ content: 'ok' }]) }) }),
+    });
+    await collect(e, 'x', { onEvent: approveAll(e) });
+    expect(pressed).toHaveLength(8);
+  });
+
   it('says a picture from a tool did not reach this model, and never sends its data (P4-B4)', async () => {
     const log: FakeFetchLog[] = [];
     const e = new OpenAiCompatEngine({
@@ -298,7 +324,7 @@ describe('OpenAiCompatEngine', () => {
     });
     expect(calls).toHaveLength(2);
     expect(events.filter((ev) => ev.type === 'tool_call')).toHaveLength(2);
-    expect(events.at(-1)).toMatchObject({ type: 'error', message: 'Stopped after 2 tool steps in one turn' });
+    expect(events.slice(-2)).toMatchObject([{ type: 'text_delta', text: 'I stopped after 2 tool steps, before the work was done.' }, { type: 'result', status: 'completed' }]);
 
     const batch: { name: string; args: unknown }[] = [];
     const three = () => ({
@@ -315,16 +341,20 @@ describe('OpenAiCompatEngine', () => {
     });
     expect(batch).toHaveLength(2);
     expect(second.filter((ev) => ev.type === 'approval_request')).toHaveLength(2);
-    expect(second.at(-1)).toMatchObject({ type: 'error', code: 'UNKNOWN' });
+    expect(second.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
   });
 
-  it('stops a turn that keeps calling tools', async () => {
+  it('stops a turn that keeps calling tools, and offers none for its last words', async () => {
+    const log: FakeFetchLog[] = [];
     const e = engine('openai', {
+      log,
       maxToolSteps: 2,
       reply: () => ({ lines: sse('openai', [{ toolCalls: [{ index: 0, id: `c${Math.random()}`, name: 'nope', args: '{}' }] }, { finish: 'tool_calls' }]) }),
     });
     const events = await collect(e, 'x');
-    expect(events.at(-1)).toMatchObject({ type: 'error', code: 'UNKNOWN', message: 'Stopped after 2 tool steps in one turn' });
+    expect(events.filter((ev) => ev.type === 'tool_call')).toHaveLength(2);
+    expect(log.map((l) => l.body.tools !== undefined)).toEqual([true, true, false]);
+    expect(events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
   });
 
   it.each([
@@ -533,7 +563,27 @@ describe('OpenAiCompatEngine review fixes', () => {
     expect(JSON.stringify(events)).not.toContain('SIG_A');
   });
 
-  it('a reply stopped at the length limit is not a finished reply, runs no tool and is not kept', async () => {
+  it('a tool call cut off at the length limit never runs, and the model is told to send less', async () => {
+    const log: FakeFetchLog[] = [];
+    const calls: { name: string; args: unknown }[] = [];
+    let first = true;
+    const e = engine('openai', {
+      log,
+      calls,
+      reply: () => {
+        if (!first) return { lines: sse('openai', [{ content: 'Then not.' }]) };
+        first = false;
+        return { lines: sse('openai', [{ toolCalls: [{ index: 0, id: 'call_cut', name: 'documents__write', args: '{"name":"a.md","te' }] }, { finish: 'length' }]) };
+      },
+    });
+    const events = await collect(e, 'long');
+    expect(calls).toEqual([]);
+    expect(events.some((ev) => ev.type === 'approval_request')).toBe(false);
+    expect(log[1]?.body.messages.at(-1)?.content).toMatch(/^Error: The call was too long to send at once/);
+    expect(events.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
+  });
+
+  it('a reply stopped at the length limit is not a finished reply, and is not kept', async () => {
     const log: FakeFetchLog[] = [];
     const calls: { name: string; args: unknown }[] = [];
     let first = true;
@@ -544,7 +594,7 @@ describe('OpenAiCompatEngine review fixes', () => {
         if (!first) return { lines: sse('openai', [{ content: 'Fresh.' }]) };
         first = false;
         return {
-          lines: sse('openai', [{ content: 'The first half ' }, { toolCalls: [{ index: 0, id: 'call_cut', name: 'documents__write', args: '{"name":"a.md","te' }] }, { finish: 'length' }]),
+          lines: sse('openai', [{ content: 'The first half ' }, { finish: 'length' }]),
         };
       },
     });

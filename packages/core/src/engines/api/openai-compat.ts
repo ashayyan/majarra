@@ -90,7 +90,8 @@ export const OPENAI_CHAT_DIALECT: ApiDialect = {
     stream: true,
     stream_options: { include_usage: true },
     ...(request.reasoningEffort !== undefined && { reasoning_effort: request.reasoningEffort }),
-    ...(request.tools.length > 0 && {
+    // Left out rather than forbidden: a local server may not know `tool_choice`.
+    ...(request.tools.length > 0 && request.toolsOff !== true && {
       tools: request.tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.inputSchema } })),
     }),
   }),
@@ -156,7 +157,7 @@ export const OPENAI_CHAT_DIALECT: ApiDialect = {
     const calls: WireCall[] = [...drafts.entries()]
       .sort(([a], [b]) => a - b)
       .map(([index, d]) => ({ name: d.name, args: d.args, id: (d.id || `call_${index}`).slice(0, 120), ...(d.extra !== undefined && { extra: d.extra }) }));
-    yield { kind: 'done', text, calls, usage, model, ...(cutOff && { cutOff }) };
+    yield { kind: 'done', text, calls, usage, model, ...(cutOff && { cutOff: 'reply' as const }) };
   },
 };
 

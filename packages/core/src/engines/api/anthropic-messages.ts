@@ -23,8 +23,12 @@ import { openAiErrorDetail } from './openai-compat.js';
  */
 
 export const ANTHROPIC_VERSION = '2023-06-01';
-/** Room for one reply. The API needs a number; bots rarely write more in one step. */
+/** Room for one reply. The API needs a number, and refuses one above the model's own limit. */
 export const ANTHROPIC_MAX_TOKENS = 8_192;
+/** Room for a long file in one step, for the models whose limit allows it (32,000 or more on Anthropic's models page). */
+const LONG_MAX_TOKENS = 32_000;
+const LONG_REPLIES = /^claude-(?:(?:opus|sonnet|haiku|fable|mythos)-5|(?:opus|sonnet|haiku)-4)(?:-|$)/;
+const maxTokens = (model: string): number => (LONG_REPLIES.test(model) ? LONG_MAX_TOKENS : ANTHROPIC_MAX_TOKENS);
 
 const CACHE = { type: 'ephemeral' } as const;
 /** Reasoning kept to send back in one reply; past this the turn stops rather than grow without end. */
@@ -93,7 +97,7 @@ export const ANTHROPIC_MESSAGES_DIALECT: ApiDialect = {
   }),
   body: (request: DialectRequest) => ({
     model: request.model,
-    max_tokens: ANTHROPIC_MAX_TOKENS,
+    max_tokens: maxTokens(request.model),
     stream: true,
     ...(request.system !== undefined && { system: [{ type: 'text', text: request.system, cache_control: CACHE }] }),
     messages: messages(request.turns),
@@ -104,6 +108,8 @@ export const ANTHROPIC_MESSAGES_DIALECT: ApiDialect = {
         input_schema: t.inputSchema,
         ...(i === request.tools.length - 1 && { cache_control: CACHE }),
       })),
+      // The list stays, so what the cache holds still counts; the API also wants it while the turn has tool calls in it.
+      ...(request.toolsOff === true && { tool_choice: { type: 'none' } }),
     }),
   }),
   errorDetail: openAiErrorDetail,
@@ -213,8 +219,8 @@ export const ANTHROPIC_MESSAGES_DIALECT: ApiDialect = {
           return [];
         })
       : undefined;
-    const cutOff = stopReason === 'max_tokens' || stopReason === 'model_context_window_exceeded';
-    yield { kind: 'done', text, calls, usage: sawUsage ? usage : null, model, ...(replay !== undefined && { replay }), ...(cutOff && { cutOff }) };
+    const cutOff = stopReason === 'max_tokens' ? 'reply' : stopReason === 'model_context_window_exceeded' ? 'context' : null;
+    yield { kind: 'done', text, calls, usage: sawUsage ? usage : null, model, ...(replay !== undefined && { replay }), ...(cutOff !== null && { cutOff }) };
   },
 };
 

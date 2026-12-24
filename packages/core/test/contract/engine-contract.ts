@@ -43,6 +43,11 @@ export interface CollectOptions {
   signal?: AbortController;
   onEvent?: OnEvent;
   onToolResult?: (toolCallId: string, status: 'done' | 'error') => void;
+  /** EngineRunRequest.access, onToolOutput, onContext and pictures. */
+  access?: EngineRunRequest['access'];
+  onToolOutput?: EngineRunRequest['onToolOutput'];
+  onContext?: EngineRunRequest['onContext'];
+  pictures?: EngineRunRequest['pictures'];
 }
 
 export async function collect(engine: EngineAdapter, prompt: string, opts: CollectOptions = {}): Promise<EngineEvent[]> {
@@ -60,6 +65,10 @@ export async function collect(engine: EngineAdapter, prompt: string, opts: Colle
     ...(opts.fresh === true && { fresh: true }),
     ...(opts.goal === true && { goal: { objective: prompt } }),
     ...(opts.onToolResult !== undefined && { onToolResult: opts.onToolResult }),
+    ...(opts.access !== undefined && { access: opts.access }),
+    ...(opts.onToolOutput !== undefined && { onToolOutput: opts.onToolOutput }),
+    ...(opts.onContext !== undefined && { onContext: opts.onContext }),
+    ...(opts.pictures !== undefined && { pictures: opts.pictures }),
   };
   const events: EngineEvent[] = [];
   for await (const event of engine.start(request, controller.signal)) {

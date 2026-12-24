@@ -60,7 +60,7 @@ describe('AnthropicApiEngine', () => {
     expect(log[0]?.headers['x-api-key']).toBe('sk-ant-test');
     expect(log[0]?.headers['anthropic-version']).toBe(ANTHROPIC_VERSION);
     expect(log[0]?.headers['authorization']).toBeUndefined();
-    expect(log[0]?.body).toMatchObject({ model: 'claude-haiku-4-5', stream: true, max_tokens: 8192 });
+    expect(log[0]?.body).toMatchObject({ model: 'claude-haiku-4-5', stream: true, max_tokens: 32_000 });
     expect(JSON.stringify(events)).not.toContain('sk-ant-test');
     expect(events.filter((e) => e.type === 'text_delta').map((e) => (e as { text: string }).text).join('')).toBe('Hello! This is a short reply.');
     expect(JSON.stringify(events)).not.toContain('Say hello');
@@ -185,7 +185,10 @@ describe('AnthropicApiEngine review fixes', () => {
     expect(JSON.stringify(events)).not.toContain('opaque-data');
   });
 
-  it.each(['max_tokens', 'model_context_window_exceeded'])('a reply stopped by %s is not a finished reply and is not kept', async (stop) => {
+  it.each([
+    ['max_tokens', []],
+    ['model_context_window_exceeded', [{ tool: { id: 'toolu_cut', name: 'documents__write', json: ['{"name":"a.md","text":"x"}'] } }]],
+  ])('a reply stopped by %s is not a finished reply and is not kept', async (stop, tool) => {
     const log: AnthropicLog[] = [];
     const calls: { name: string; args: unknown }[] = [];
     let first = true;
@@ -195,7 +198,7 @@ describe('AnthropicApiEngine review fixes', () => {
       reply: () => {
         if (!first) return { lines: anthropicSse([{ text: 'Fresh.' }]) };
         first = false;
-        return { lines: anthropicSse([{ text: 'The first half of a long ' }, { tool: { id: 'toolu_cut', name: 'documents__write', json: ['{"name":"a.md","text":"x"}'] } }], { input: 10, output: 8192 }, undefined, stop) };
+        return { lines: anthropicSse([{ text: 'The first half of a long ' }, ...tool], { input: 10, output: 8192 }, undefined, stop) };
       },
     });
     const events = await collect(e, 'long', { threadId: 'cut' });

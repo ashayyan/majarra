@@ -26,4 +26,12 @@ export {
   type CommandResult,
   type CommandRunnerDeps,
 } from './command-runner.js';
+export {
+  createWorkspaceTools,
+  WORKSPACE_READS,
+  type PreparedCall,
+  type WorkspaceScope,
+  type WorkspaceTools,
+  type WorkspaceToolsDeps,
+} from './workspace-tools.js';
 export { leashed } from '../machines/leash.js';
