@@ -32,6 +32,19 @@ describe('EngineGate (P1-F4b)', () => {
     expect(invoke).toHaveBeenCalledWith('engine.detect', {});
   });
 
+  it('draws no strip while the first check runs: most days the engine is ready, and Home must not jump at every start', async () => {
+    let answer: (v: unknown) => void = () => {};
+    const invoke = vi.fn(() => new Promise((r) => (answer = r)));
+    const { user } = renderGate({ channels: BRIDGE_CHANNELS, invoke });
+    expect(screen.queryByRole('region', { name: claude.name })).toBeNull();
+    expect(screen.queryByRole('heading')).toBeNull();
+    answer({ ok: true, data: { state: 'signed_out' } });
+    // Asked by the person, the check shows on the strip they pressed.
+    await user.click(await screen.findByRole('button', { name: en.engineRecheck }));
+    expect(screen.getByRole('region', { name: claude.name })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(en.engineChecking);
+  });
+
   it('has a heading of the second level, under the name of the page', async () => {
     renderGate(createMockBridge({ detect: { state: 'not_installed' } }));
     expect(await screen.findByRole('heading', { level: 2, name: claude.name })).toBeInTheDocument();

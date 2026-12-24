@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MajarraBridge } from '../bridge';
+import { useT } from '../i18n';
 import { detectEngine, openVendorPage } from './api';
 import { ENGINES, type EngineInfo } from './detect';
 import { EngineConnect, type ConnectStatus } from './EngineConnect';
@@ -44,13 +45,25 @@ export function openInstallVia(bridge: MajarraBridge, engine: EngineInfo): (() =
 /**
  * Connect screen in the main area (P1-F4b). Asks main for engine.detect on mount and on
  * "check again", and shows a strip with the way in until the engine is ready, then steps aside.
+ * The first check draws nothing: most days the engine is ready, and a strip that comes and goes
+ * would make Home jump at every start. It is still said to a screen reader.
  * aria-busy marks when an answer is pending, so tests and screenshots can wait for it.
  * Claude Code only for now; Codex joins with P3.
  */
 export function EngineGate({ bridge }: { bridge: MajarraBridge }) {
   const engine = ENGINES.claude;
+  const t = useT();
   const { status, check } = useEngineStatus(bridge);
+  const [asked, setAsked] = useState(false);
   const ready = status.kind === 'detected' && status.result.state === 'ready';
+
+  if (status.kind === 'checking' && !asked) {
+    return (
+      <div className="sr-only" data-testid="engine-gate" aria-busy="true">
+        <p role="status">{t('engineChecking')}</p>
+      </div>
+    );
+  }
 
   return (
     <div className="engine-gate" data-testid="engine-gate" aria-busy={status.kind === 'checking'}>
@@ -58,7 +71,10 @@ export function EngineGate({ bridge }: { bridge: MajarraBridge }) {
         <EngineConnect
           engine={engine}
           status={status}
-          onRecheck={check}
+          onRecheck={() => {
+            setAsked(true);
+            check();
+          }}
           slim
           onOpenInstall={openInstallVia(bridge, engine)}
           // navigator.clipboard is denied in Electron, so Copy goes through the preload (PR #34).
