@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useT, type MessageKey } from './i18n';
+import { useT } from './i18n';
 import { Planet } from './planets/Planet';
 import { useHue } from './planets/useHue';
 import type { BotSummary, MajarraBridge, RoutineFired, ThreadSummary } from './bridge';
