@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../src/App';
-import { createMockBridge, SAMPLE_THREADS } from '../src/mockBridge';
+import { createMockBridge, SAMPLE_BOTS, SAMPLE_THREADS } from '../src/mockBridge';
 import type { JobView } from '../src/bridge';
 import { fakeWindow } from './helpers';
 import en from '../src/i18n/en.json';
@@ -122,6 +122,54 @@ describe('the title bar', () => {
     expect(within(bar as HTMLElement).getByRole('heading', { level: 2, name: thread.title })).toBeInTheDocument();
     expect(within(bar as HTMLElement).getByText(en.botStateIdle)).toBeInTheDocument();
     expect(bridge).toBeDefined();
+  });
+
+  it('puts Stop all before the chat\'s own buttons and the panel switch, so none of them moves', async () => {
+    const { bridge } = await openChat();
+    const bar = screen.getByRole('main').querySelector<HTMLElement>('.title-bar') as HTMLElement;
+    act(() => bridge.emit({ threadId: 'elsewhere', event: { runId: 'r', seq: 1, ts: '2026-12-24T10:00:00.000Z', type: 'text_delta', text: 'Hi' } }));
+    const names = within(bar).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent);
+    expect(names.slice(0, 1)).toEqual([en.stopAll]);
+    expect(names.slice(-2)).toEqual([en.chatMore, en.workPanel]);
+  });
+
+  it('gives the whole title as a tooltip where it is cut', async () => {
+    await openChat();
+    expect(screen.getByRole('heading', { level: 2, name: thread.title })).toHaveAttribute('title', thread.title);
+  });
+
+  it('says a limit as its own state, with a planet that stands still', async () => {
+    const { bridge } = await openChat({ threads: [{ ...thread, botId: SAMPLE_BOTS[0]?.id }] as never, bots: SAMPLE_BOTS });
+    const bar = screen.getByRole('main').querySelector<HTMLElement>('.title-bar') as HTMLElement;
+    const say = (event: object) => act(() => bridge.emit({ threadId: thread.id, event: { runId: 'r', ts: '2026-12-24T10:00:00.000Z', ...event } }));
+    // Nobody here started it: a routine, or the phone.
+    say({ type: 'text_delta', text: 'Hi', seq: 0 });
+    expect(await within(bar).findByText(en.botStateThinking)).toBeInTheDocument();
+    say({ type: 'error', code: 'RATE_LIMITED', message: 'x', retryable: true, seq: 1 });
+    expect(within(bar).getByText(en.botStateLimit)).toBeInTheDocument();
+    expect(bar.querySelector('.planet')).toHaveAttribute('data-state', 'error');
+  });
+
+  it('says a bot is at work in a chat opened in the middle of its run', async () => {
+    const bridge = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' });
+    render(<App bridge={bridge} />);
+    const list = await screen.findByRole('list', { name: en.threadsNav });
+    const say = (event: object) => act(() => bridge.emit({ threadId: thread.id, event: { runId: 'r', ts: '2026-12-24T10:00:00.000Z', ...event } }));
+    say({ type: 'text_delta', text: 'Hi', seq: 4 });
+    await userEvent.setup().click(within(list).getByRole('button', { name: new RegExp(thread.title) }));
+    const bar = screen.getByRole('main').querySelector<HTMLElement>('.title-bar') as HTMLElement;
+    expect(await within(bar).findByText(en.botStateThinking)).toBeInTheDocument();
+    say({ type: 'result', seq: 5, status: 'completed' });
+    expect(await within(bar).findByText(en.botStateIdle)).toBeInTheDocument();
+  });
+
+  it('has the page\'s first heading while the sidebar is a shut drawer', async () => {
+    win = fakeWindow(390);
+    render(<App bridge={createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' })} />);
+    const heads = () => screen.getAllByRole('heading', { level: 1 }).filter((h) => !h.closest('[inert]'));
+    expect(heads()).toHaveLength(1);
+    win.resize(1440);
+    expect(heads()).toHaveLength(1);
   });
 
   it('is empty at home but for what runs', async () => {

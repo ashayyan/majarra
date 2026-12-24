@@ -44,6 +44,18 @@ describe('P2-F1 galaxy live state', () => {
     expect(botStates(sky).get('b1')).toBe('thinking');
   });
 
+  it('a limit is its own state, not an error, until the bot runs again', () => {
+    let sky = play(ev('r1', 'text_delta', 0), { ...ev('r1', 'error', 1), limit: true } as SkyAction);
+    expect(botStates(sky).get('b1')).toBe('limit');
+    sky = skyReducer(sky, ev('r2', 'text_delta', 2));
+    expect(botStates(sky).get('b1')).toBe('thinking');
+    // A run main stopped at the bot's budget ends as a result.
+    sky = skyReducer(sky, { ...ev('r2', 'result', 3), limit: true } as SkyAction);
+    expect(botStates(sky).get('b1')).toBe('limit');
+    // Refused before it ran: no run, only the refusal.
+    expect(botStates(play({ type: 'limit', botId: 'b9' })).get('b9')).toBe('limit');
+  });
+
   it('a late event of a finished run never wakes it', () => {
     const sky = play(ev('r1', 'text_delta', 0), ev('r1', 'result', 1), ev('r1', 'usage', 2));
     expect(botStates(sky).size).toBe(0);

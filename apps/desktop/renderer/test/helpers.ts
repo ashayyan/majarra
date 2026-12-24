@@ -55,6 +55,9 @@ export function cssWidth(el: Element): number {
 /** A matchMedia for a window `width` px wide that can be resized. Call `restore` when done. */
 export function fakeWindow(width: number) {
   const original = window.matchMedia;
+  const originalWidth = window.innerWidth;
+  const setWidth = (px: number) => Object.defineProperty(window, 'innerWidth', { value: px, configurable: true, writable: true });
+  setWidth(width);
   let current = width;
   const lists: { listeners: Set<() => void> }[] = [];
   const matches = (query: string) => {
@@ -78,10 +81,15 @@ export function fakeWindow(width: number) {
   return {
     resize(next: number) {
       current = next;
-      act(() => lists.forEach((l) => l.listeners.forEach((fn) => fn())));
+      setWidth(next);
+      act(() => {
+        lists.forEach((l) => l.listeners.forEach((fn) => fn()));
+        window.dispatchEvent(new Event('resize'));
+      });
     },
     restore() {
       window.matchMedia = original;
+      setWidth(originalWidth);
     },
   };
 }

@@ -244,6 +244,7 @@ export function ApprovalCard({
         <button
           ref={denyRef}
           type="button"
+          data-deny=""
           className="btn"
           aria-disabled={locked || undefined}
           onClick={decide(onDeny)}

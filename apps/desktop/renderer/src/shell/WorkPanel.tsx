@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom';
 import { useT } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
 import type { ShellLayout } from './useShellLayout';
-import { useThisWorkPanel, WORK_PANEL_MAX, WORK_PANEL_MIN, WORK_TABS, WorkPanelContext, type WorkTab } from './workPanel';
+import { useWindowWidth } from './useWindowWidth';
+import { panelRoom, useThisWorkPanel, WORK_PANEL_MIN, WORK_TABS, WorkPanelContext, type WorkTab } from './workPanel';
 
 /** How far one arrow key moves the panel's edge. */
 const STEP = 24;
@@ -39,7 +40,9 @@ export function WorkPanel({ layout, hue, away = false }: WorkPanelProps) {
     if (covers && !root.current?.contains(document.activeElement)) root.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
   }, [covers]);
 
-  const width = panel?.width;
+  // The person's width, less where the chat would have no room to read.
+  const room = panelRoom(layout, useWindowWidth());
+  const width = panel ? Math.min(panel.width, room) : undefined;
   useLayoutEffect(() => {
     root.current?.closest<HTMLElement>('.shell')?.style.setProperty('--work-w', `${width}px`);
   }, [width]);
@@ -84,7 +87,7 @@ export function WorkPanel({ layout, hue, away = false }: WorkPanelProps) {
         close();
       }}
     >
-      {layout !== 'narrow' && <Edge width={width} onWidth={panel.setWidth} />}
+      {layout !== 'narrow' && <Edge width={width} room={room} onWidth={panel.setWidth} />}
       <div className="work-panel-in">
         <div className="work-panel-head">
           <div className="tabs" role="tablist" aria-label={t('workPanel')} onKeyDown={onTabKey}>
@@ -131,10 +134,13 @@ export function WorkPanel({ layout, hue, away = false }: WorkPanelProps) {
   );
 }
 
-/** The panel's edge: drag it, or move it with the arrow keys. */
-function Edge({ width, onWidth }: { width: number; onWidth: (px: number) => void }) {
+/**
+ * The panel's edge: drag it, or move it with the arrow keys. `width` is what is on screen and `room`
+ * the most this window has; a wider choice made on a larger window stays until the edge really moves.
+ */
+function Edge({ width, room, onWidth }: { width: number; room: number; onWidth: (px: number) => void }) {
   const t = useT();
-  const drag = useRef<{ from: number; width: number } | null>(null);
+  const drag = useRef<{ from: number } | null>(null);
   const shell = (el: HTMLElement) => el.closest<HTMLElement>('.shell');
 
   const onKeyDown = (e: KeyboardEvent) => {
@@ -142,20 +148,23 @@ function Edge({ width, onWidth }: { width: number; onWidth: (px: number) => void
       e.key === 'ArrowLeft' ? width + STEP
       : e.key === 'ArrowRight' ? width - STEP
       : e.key === 'Home' ? WORK_PANEL_MIN
-      : e.key === 'End' ? WORK_PANEL_MAX
+      : e.key === 'End' ? room
       : null;
     if (to === null) return;
     e.preventDefault();
-    onWidth(to);
+    moveTo(to);
   };
-  const widthAt = (e: PointerEvent) => Math.min(WORK_PANEL_MAX, Math.max(WORK_PANEL_MIN, (drag.current?.width ?? width) + (drag.current?.from ?? 0) - e.clientX));
+  const fit = (px: number) => Math.min(room, Math.max(WORK_PANEL_MIN, px));
+  const moveTo = (px: number) => {
+    if (fit(px) !== width) onWidth(fit(px));
+  };
+  const widthAt = (e: PointerEvent) => fit(width + (drag.current?.from ?? 0) - e.clientX);
   const onPointerDown = (e: PointerEvent<HTMLElement>) => {
     if (e.button !== 0) return;
     e.preventDefault();
     e.currentTarget.focus();
     e.currentTarget.setPointerCapture?.(e.pointerId);
-    // The panel may be narrower than the saved width where the window has no room for it.
-    drag.current = { from: e.clientX, width: e.currentTarget.parentElement?.offsetWidth || width };
+    drag.current = { from: e.clientX };
     shell(e.currentTarget)?.setAttribute('data-resizing', '');
   };
   // While it moves only the style follows, so the chat is not rendered again for every pixel.
@@ -169,7 +178,7 @@ function Edge({ width, onWidth }: { width: number; onWidth: (px: number) => void
     const el = shell(e.currentTarget);
     el?.removeAttribute('data-resizing');
     el?.style.setProperty('--work-w', `${to}px`);
-    onWidth(to);
+    moveTo(to);
   };
 
   return (
@@ -180,7 +189,7 @@ function Edge({ width, onWidth }: { width: number; onWidth: (px: number) => void
       aria-orientation="vertical"
       aria-label={t('workPanelResize')}
       aria-valuemin={WORK_PANEL_MIN}
-      aria-valuemax={WORK_PANEL_MAX}
+      aria-valuemax={room}
       aria-valuenow={width}
       onKeyDown={onKeyDown}
       onPointerDown={onPointerDown}

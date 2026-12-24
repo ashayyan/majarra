@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expectNoAxeViolations } from './axe';
-import { openSide, side } from './side';
+import en from '../src/i18n/en.json' with { type: 'json' };
+import { openMore, openSide, side } from './side';
 
 // UX-4: the run's steps in the work panel, against the real renderer build, with the preload stubbed at the
 // window.majarra boundary (as palette.spec.ts does). thread.send plays the FakeEngine approval
@@ -93,8 +94,12 @@ async function openAndSend(page: Page, width: number) {
   await page.setViewportSize({ width, height: 800 });
   await page.goto('/');
   await (await openSide(page)).getByRole('button', { name: /Fix CI on Windows runner/ }).first().click();
+  // Home has a message box too: the chat's own is there once the title bar says its name.
+  await expect(page.locator('.title-bar .chat-title')).toHaveText(THREAD.title);
   const box = page.getByRole('textbox', { name: 'Your message' });
   await box.fill('run the command');
+  // While the chat is still being read, Enter leaves the text where it is.
+  await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeEnabled();
   await box.press('Enter');
 }
 
@@ -136,8 +141,8 @@ test('1280: the steps follow the run through the approval to the end', async ({ 
 
 test('1280: Stop this run cancels it and the timeline ends as stopped', async ({ page }) => {
   await openAndSend(page, 1280);
-  // The approval takes the focus when it arrives, so wait for it before the panel's own button takes it.
-  await expect(page.getByRole('button', { name: 'Deny' })).toBeFocused();
+  // The question takes the focus when it comes: only then does the keyboard go on to the panel.
+  await expect(page.getByRole('button', { name: 'Deny', exact: true })).toBeFocused();
   const panel = await openPanel(page);
   const stop = panel.getByRole('button', { name: 'Stop this run' });
   await stop.focus();
@@ -155,12 +160,89 @@ test('Stop all is in the title bar while something runs, on screen at every widt
   for (const width of [1280, 1000, 700, 390, 360]) {
     await page.setViewportSize({ width, height: 800 });
     await expect(stop).toBeInViewport({ ratio: 1 });
-    // One row: everything in the bar shares one centre line.
+    // One row: the chat's words and every button in the bar share one centre line.
     const centres = await page.locator('.title-bar').evaluate((bar) =>
-      [...bar.querySelectorAll('.chat-title, button')].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0).map((r) => r.top + r.height / 2),
+      [...bar.querySelectorAll('.chat-head-words, button')].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0).map((r) => r.top + r.height / 2),
     );
     expect(Math.max(...centres) - Math.min(...centres), `${width}`).toBeLessThanOrEqual(2);
     expect(await overflow(page)).toBeLessThanOrEqual(0);
+  }
+});
+
+test('the title bar at every width: Stop all never moves the buttons beside it, and the state is always in words', async ({ page }) => {
+  await stubPreload(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  await (await openSide(page)).getByRole('button', { name: /Fix CI on Windows runner/ }).first().click();
+  const bar = page.locator('.title-bar');
+  const state = bar.locator('.chat-head-state');
+  const widths = [1280, 700, 390, 360];
+  const places = async () => {
+    const out: number[] = [];
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 800 });
+      // The layout for this width first, then what slides with it: the bar is measured where it comes to rest.
+      await expect(page.locator(width >= 1100 ? '.shell--wide' : width >= 760 ? '.shell--compact' : '.shell--narrow')).toBeVisible();
+      await page.locator('.shell').evaluate((shell) =>
+        Promise.allSettled(shell.getAnimations({ subtree: true }).filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished)),
+      );
+      for (const name of ['Chat actions', 'Work panel']) {
+        const b = await bar.getByRole('button', { name, exact: true }).boundingBox();
+        out.push(Math.round(b?.x ?? -1));
+      }
+      await expect(state).toBeInViewport({ ratio: 1 });
+      expect((await state.boundingBox())?.width, `state at ${width}`).toBeGreaterThan(12);
+    }
+    return out;
+  };
+  await expect(state).toHaveText('Idle');
+  const before = await places();
+  await page.getByRole('textbox', { name: 'Your message' }).fill('run the command');
+  await page.keyboard.press('Enter');
+  await expect(state).toHaveText('Needs you');
+  await expect(bar.getByRole('button', { name: 'Stop all', exact: true })).toBeVisible();
+  expect(await places()).toEqual(before);
+  // With no chat title to make room for, Stop all keeps its word on a phone.
+  await (await openSide(page)).getByRole('button', { name: 'New chat', exact: true }).click();
+  await expect(bar.locator('.btn-stop-words')).toBeInViewport({ ratio: 1 });
+  expect((await bar.locator('.btn-stop-words').boundingBox())?.width).toBeGreaterThan(40);
+});
+
+for (const width of [1280, 390]) {
+  test(`${width}: a row under Needs you goes to the question and keeps what is being written, from the chat and from a screen over it`, async ({ page }) => {
+    await openAndSend(page, 1280);
+    const deny = page.getByRole('button', { name: 'Deny', exact: true });
+    await expect(deny).toBeFocused();
+    await page.setViewportSize({ width, height: 800 });
+    const box = page.getByRole('textbox', { name: 'Your message' });
+    await box.fill('not sent yet');
+    const goTo = async () => (await openSide(page)).getByRole('button', { name: /Fix CI on Windows runner.*dir/ }).click();
+    await goTo();
+    await expect(deny).toBeFocused();
+    await expect(box).toHaveValue('not sent yet');
+    await openMore(page, en.sideLogbook);
+    await expect(box).toBeHidden();
+    await goTo();
+    await expect(deny).toBeFocused();
+    await expect(box).toHaveValue('not sent yet');
+  });
+}
+
+test('the + menu opens inside the window at every width', async ({ page }) => {
+  await stubPreload(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  await (await openSide(page)).getByRole('button', { name: /Fix CI on Windows runner/ }).first().click();
+  const plus = page.locator('.plus-menu > button');
+  const pop = page.locator('.plus-pop');
+  for (const width of [1280, 760, 600, 390, 360]) {
+    await page.setViewportSize({ width, height: 800 });
+    await plus.click();
+    await expect(pop, `${width}`).toBeInViewport({ ratio: 1 });
+    const [b, at] = [await pop.boundingBox(), await plus.boundingBox()];
+    expect(b && at && b.y + b.height <= at.y, `over its button at ${width}`).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(pop).toHaveCount(0);
   }
 });
 

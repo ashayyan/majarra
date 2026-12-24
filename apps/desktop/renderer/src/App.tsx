@@ -24,14 +24,14 @@ import { RoutineNotices } from './routines/RoutineNotices';
 import { createRunPanelStore, RunPanel } from './runpanel/RunPanel';
 import { MemoryPanel, Onboarding } from './screens';
 import { UpdateNotice } from './settings/UpdateNotice';
-import { useNeedsYou } from './shell/needsYou';
+import { useNeedsYou, type NeedsYou } from './shell/needsYou';
 import { planInUse, usePlans } from './shell/planUse';
 import { Screens } from './shell/Screens';
 import { Sidebar } from './shell/Sidebar';
 import type { SideActions } from './shell/sidePlaces';
 import { StatusStrip } from './shell/StatusStrip';
 import { TeamEditors } from './shell/TeamEditors';
-import { TitleBar, TitleBarContext, useTitleBarHost } from './shell/TitleBar';
+import { TitleBar, TitleBarContext, useTitleBarHosts } from './shell/TitleBar';
 import { useArrivals } from './shell/useArrivals';
 import { useMinute } from './shell/useMinute';
 import { openJobThread, useNavigation } from './shell/useNavigation';
@@ -107,6 +107,7 @@ export function App({
 
   // P2-F1: who is working or waiting, live from run.event; the galaxy prop still lends the dev page's demo states.
   const sky = useSkyLive(bridge, threads);
+  const { needs, planRunning } = useNeedsYou(bridge, threads, sky.runs);
   const bots: readonly BotView[] = useMemo(
     () =>
       liveBots
@@ -114,10 +115,11 @@ export function App({
             id: b.id,
             name: b.name,
             color: b.avatar,
-            state: sky.states.get(b.id) ?? galaxy.bots.find((g) => g.id === b.id)?.state ?? 'idle',
+            // A plan that waits for the person has no run of its own.
+            state: needs.some((n) => n.botId === b.id) ? 'waiting' : (sky.states.get(b.id) ?? galaxy.bots.find((g) => g.id === b.id)?.state ?? 'idle'),
           }))
         : galaxy.bots,
-    [liveBots, sky.states, galaxy.bots],
+    [liveBots, needs, sky.states, galaxy.bots],
   );
   const rooms: readonly RoomView[] = useMemo(
     () => (liveRooms ? liveRooms.map((r) => ({ id: r.id, name: r.name, botIds: r.memberIds })) : galaxy.rooms),
@@ -142,12 +144,11 @@ export function App({
   const today = useTodayUsage(bridge, galaxy.today);
   const now = useMinute();
   const plan = planInUse(usePlans(bridge, today), today, now);
-  const { needs, planRunning } = useNeedsYou(bridge, threads, sky.runs);
 
   // UX-4: the open thread's run, as ChatView derived it. One store for the app's life, like the work panel's.
   const [runPanel] = useState(createRunPanelStore);
   const [panelStore] = useState(createWorkPanelStore);
-  const titleHost = useTitleBarHost();
+  const titleHosts = useTitleBarHosts();
   const place = useMemo(
     () => ({ store: panelStore, chat: chat.threadId ?? `new-${chat.view}`, covered: view !== 'chat', onlyAsked: layout === 'narrow' }),
     [panelStore, chat.threadId, chat.view, view, layout],
@@ -215,6 +216,14 @@ export function App({
     if (thread) nav.openThread(thread, false);
     else nav.open({ threadId });
   };
+  /** A row under Needs you: its chat, at the question. */
+  const openNeed = (need: NeedsYou) => {
+    if (need.kind === 'approval' && need.threadId === chat.threadId) return nav.toQuestion();
+    openThreadId(need.threadId);
+    if (need.kind === 'plan') panelStore.show(need.threadId, 'plan');
+    // A chat that is still to open gives the focus to its waiting card when nothing else has it.
+    else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  };
 
   useKeymap((action: KeyAction) => {
     switch (action.type) {
@@ -268,7 +277,7 @@ export function App({
 
   return (
     <WorkPanelContext value={place}>
-      <TitleBarContext value={titleHost}>
+      <TitleBarContext value={titleHosts}>
         <div
           className={`shell shell--${layout}`}
           data-view={view}
@@ -283,6 +292,7 @@ export function App({
             needs={needs}
             selectedId={view === 'chat' ? chat.threadId : null}
             onOpenThread={bridge ? openThreadId : undefined}
+            onOpenNeed={bridge ? openNeed : undefined}
             onSearch={() => setPaletteOpen(true)}
             searchOpen={paletteOpen}
             onNewChat={bridge ? nav.newChat : undefined}
@@ -309,7 +319,7 @@ export function App({
                 : undefined
             }
             places={places}
-            current={view}
+            current={atHome ? 'home' : view}
             plan={plan}
             onOpenUsage={bridge ? () => nav.show('usage') : undefined}
             mode={mode}
@@ -328,7 +338,7 @@ export function App({
           {/* Esc cancels a run only while the thread is on screen; on a screen over it, Esc goes back. */}
           <main className="content" data-view={view} inert={drawerOpen || panelCovers} {...(view === 'chat' ? threadScope : {})}>
             <TitleBar
-              host={titleHost}
+              hosts={titleHosts}
               chatShown={view === 'chat'}
               onOpenMenu={mode === 'drawer' ? () => setDrawerOpen(true) : undefined}
               menuOpen={drawerOpen}
@@ -384,6 +394,8 @@ export function App({
                     onSkillsClosed={() => setSkillsAsked(false)}
                     onOpenHelp={() => setShortcutsOpen(true)}
                     onOpenThread={openThreadId}
+                    onBotLimit={sky.atLimit}
+                    liveRun={sky.runs.find((r) => r.threadId === chat.threadId) ?? null}
                     home={
                       atHome
                         ? {

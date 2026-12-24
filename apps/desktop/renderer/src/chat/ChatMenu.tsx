@@ -21,13 +21,15 @@ interface ChatMenuProps {
   /** The button's look; the menu itself opens from `placement`. */
   className?: string;
   placement?: 'below' | 'above';
+  /** What is on show is one of its items. */
+  current?: boolean;
 }
 
 /**
  * The open chat's one header menu: starting a job, the git copy and a new chat, instead of a row of
  * ghost buttons. Menu button pattern: arrows, Home and End move, Escape closes back to the button.
  */
-export function ChatMenu({ items, label, name, className = 'btn', placement = 'below' }: ChatMenuProps) {
+export function ChatMenu({ items, label, name, className = 'btn', placement = 'below', current = false }: ChatMenuProps) {
   const t = useT();
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -91,6 +93,7 @@ export function ChatMenu({ items, label, name, className = 'btn', placement = 'b
         aria-label={name}
         title={name}
         aria-expanded={open}
+        aria-current={current || undefined}
         aria-controls={open ? `${id}-list` : undefined}
         onClick={() => setOpen((o) => !o)}
         onKeyDown={(e) => {

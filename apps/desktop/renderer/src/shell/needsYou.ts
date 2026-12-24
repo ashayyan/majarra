@@ -8,6 +8,10 @@ export interface NeedsYou {
   threadId: string;
   botId: string | null;
   line: string;
+  /** Where it is answered: a card in the chat, or the chat's plan. */
+  kind: 'approval' | 'plan';
+  /** When it began to wait, as Date.now(). */
+  since: number;
 }
 
 /** Chats asked for an open plan when the app opens, most recent first. */
@@ -51,9 +55,9 @@ export function useNeedsYou(bridge: MajarraBridge | null, threads: readonly Thre
     const botOf = new Map(threads.map((t) => [t.id, t.botId ?? null]));
     const list = new Map<string, NeedsYou>();
     for (const job of jobs.values()) {
-      if (job.status === 'blocked') list.set(job.threadId, { threadId: job.threadId, botId: botOf.get(job.threadId) ?? null, line: job.block?.question ?? job.goal });
+      if (job.status === 'blocked') list.set(job.threadId, { threadId: job.threadId, botId: botOf.get(job.threadId) ?? null, line: job.block?.question ?? job.goal, kind: 'plan', since: Date.parse(job.updatedAt) });
     }
-    for (const run of runs) if (run.doing === 'waiting') list.set(run.threadId, { threadId: run.threadId, botId: run.botId, line: run.line ?? '' });
+    for (const run of runs) if (run.doing === 'waiting') list.set(run.threadId, { threadId: run.threadId, botId: run.botId, line: run.line ?? '', kind: 'approval', since: run.asked ?? run.since });
     return { needs: [...list.values()], planRunning: [...jobs.values()].some((j) => j.status !== 'blocked') };
   }, [jobs, runs, threads]);
 }

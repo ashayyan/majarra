@@ -61,6 +61,7 @@ exports[`ApprovalCard (P1-F2a) > matches the snapshot 1`] = `
   >
     <button
       class="btn"
+      data-deny=""
       type="button"
     >
       Deny

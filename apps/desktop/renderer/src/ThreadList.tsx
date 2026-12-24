@@ -84,6 +84,7 @@ function Pick({
     <button
       type="button"
       className="thread-pick"
+      title={thread.title}
       aria-current={thread.id === selectedId ? 'true' : undefined}
       onClick={() => onSelect(thread)}
     >

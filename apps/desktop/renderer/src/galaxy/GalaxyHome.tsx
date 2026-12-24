@@ -12,12 +12,13 @@ import { APP_LANG, useT, type MessageKey } from '../i18n';
 import type { ThreadSummary } from '../bridge';
 import { LineIcon } from '../icons/LineIcon';
 import { Planet } from '../planets/Planet';
+import { botPlanetState } from '../planets/state';
 import { Sun } from '../planets/Sun';
 import type { PlanetSkin } from '../planets/looks';
 import { Badge, type BadgeId } from '../trophies/RewardArt';
 import { useReducedMotion } from '../motion/reducedMotion';
 import type { EquippedView } from '../bridge';
-import { fillTemplate, formatUsd, type BotState, type BotView, type RoomView } from './model';
+import { fillTemplate, formatUsd, STATE_WORD, type BotState, type BotView, type RoomView } from './model';
 import type { Handoff } from './live';
 import {
   bodyAt,
@@ -31,13 +32,6 @@ import {
   sunFrom,
   type Point,
 } from './layout';
-
-const STATE_WORD: Record<BotState, MessageKey> = {
-  idle: 'botStateIdle',
-  thinking: 'botStateThinking',
-  waiting: 'botStateWaiting',
-  error: 'botStateError',
-};
 
 const LIST = new Intl.ListFormat(APP_LANG, { type: 'conjunction', style: 'long' });
 
@@ -85,6 +79,7 @@ export function skySaying(bots: readonly BotView[], t: (key: MessageKey) => stri
   const parts = [
     ...line(names('waiting'), 'galaxySayWaitingOne', 'galaxySayWaitingMany'),
     ...line(names('thinking'), 'galaxySayWorkingOne', 'galaxySayWorkingMany'),
+    ...line(names('limit'), 'galaxySayLimitOne', 'galaxySayLimitMany'),
     ...line(names('error'), 'galaxySayErrorOne', 'galaxySayErrorMany'),
   ];
   return parts.length > 0 ? parts.join(' ') : t('galaxySayQuiet');
@@ -435,7 +430,7 @@ export function GalaxyHome({
                   <Planet
                     color={bot.color}
                     id={bot.id}
-                    state={bot.state}
+                    state={botPlanetState(bot.state)}
                     label={stateWord(bot)}
                     size={g.planet}
                     sun={sunFrom(g, p)}

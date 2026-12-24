@@ -1,11 +1,11 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { MAX_BOTS, type ThreadSummary } from '../bridge';
 import { ChatMenu } from '../chat/ChatMenu';
+import type { ToolAct } from '../chat/tools';
 import { APP_LANG, useT, type MessageKey } from '../i18n';
-import { fillTemplate, roomMembers, type BotState, type BotView, type RoomView } from '../galaxy/model';
+import { fillTemplate, roomMembers, STATE_WORD, type BotView, type RoomView } from '../galaxy/model';
 import { LineIcon } from '../icons/LineIcon';
 import { SHORTCUTS } from '../keymap/keymap';
-import { Keys } from '../palette/CommandPalette';
 import { Planet } from '../planets/Planet';
 import { Sun } from '../planets/Sun';
 import { botPlanetState } from '../planets/state';
@@ -19,13 +19,6 @@ import { shortWhen, sinceWords } from './shortWhen';
 import { MORE_PLACES, SIDE_PLACES, type SideActions } from './sidePlaces';
 import { useFolded } from './useFolded';
 import { useMinute } from './useMinute';
-
-const STATE_WORD: Record<BotState, MessageKey> = {
-  idle: 'botStateIdle',
-  thinking: 'botStateThinking',
-  waiting: 'botStateWaiting',
-  error: 'botStateError',
-};
 
 /** Chats an opened bot or room shows; the rest are in Recent. */
 const RECENT_MAX = 6;
@@ -51,13 +44,15 @@ export interface SidebarProps {
   needs: readonly NeedsYou[];
   selectedId: string | null;
   onOpenThread?: ((threadId: string) => void) | undefined;
+  /** Opens what waits for the person, at its question. */
+  onOpenNeed?: ((need: NeedsYou) => void) | undefined;
   onSearch: () => void;
   searchOpen: boolean;
   onNewChat?: (() => void) | undefined;
   botActions?: SideListActions | undefined;
   roomActions?: SideListActions | undefined;
   places: SideActions;
-  /** The main view on show, to mark its place. */
+  /** The main view on show, to mark its place; 'home' for a new chat with nothing in it. */
   current: string;
   plan: PlanUse | null;
   onOpenUsage?: (() => void) | undefined;
@@ -122,8 +117,8 @@ export function Sidebar(props: SidebarProps) {
         <nav className="side-in" aria-label={t('sideNav')}>
           <SideTop {...props} />
           <div className="side-scroll">
-            {needs.length > 0 && <NeedsYouList needs={needs} bots={bots} threads={threads} onOpenThread={onOpenThread} />}
-            <BotList bots={bots} threads={threads} runs={runs} actions={props.botActions} now={now} selectedId={props.selectedId} onOpenThread={onOpenThread} />
+            {needs.length > 0 && <NeedsYouList needs={needs} bots={bots} threads={threads} actions={props.botActions} now={now} selectedId={props.selectedId} onOpenNeed={props.onOpenNeed} />}
+            <BotList bots={bots} needs={needs} threads={threads} runs={runs} actions={props.botActions} now={now} selectedId={props.selectedId} onOpenThread={onOpenThread} />
             {(rooms.length > 0 || props.roomActions) && (
               <RoomList rooms={rooms} bots={bots} threads={threads} runs={runs} actions={props.roomActions} selectedId={props.selectedId} onOpenThread={onOpenThread} />
             )}
@@ -137,7 +132,7 @@ export function Sidebar(props: SidebarProps) {
 }
 
 /** The name, search (the palette) and New chat. */
-function SideTop({ onSearch, searchOpen, onNewChat }: SidebarProps) {
+function SideTop({ onSearch, searchOpen, onNewChat, current }: SidebarProps) {
   const t = useT();
   return (
     <div className="side-top">
@@ -158,13 +153,13 @@ function SideTop({ onSearch, searchOpen, onNewChat }: SidebarProps) {
         </button>
       </div>
       {onNewChat && (
-        <button type="button" className="row" aria-keyshortcuts={SHORTCUTS.newChat.aria} onClick={onNewChat}>
+        <button type="button" className="row" aria-current={current === 'home' ? 'page' : undefined} aria-keyshortcuts={SHORTCUTS.newChat.aria} onClick={onNewChat}>
           <LineIcon name="plus" />
           {t('chatNew')}
-          {/* Said once, by aria-keyshortcuts, so the key caps stay out of the name. */}
-          <span className="row-end" aria-hidden="true">
-            <Keys keys={SHORTCUTS.newChat.keys} />
-          </span>
+          {/* Said once, by aria-keyshortcuts, so the key cap stays out of the name. */}
+          <kbd className="row-end" aria-hidden="true">
+            {SHORTCUTS.newChat.keys.join(' ')}
+          </kbd>
         </button>
       )}
     </div>
@@ -185,6 +180,7 @@ function SideFoot({ places, current, plan, onOpenUsage, now }: SidebarProps & { 
               key={place.id}
               className="row side-more"
               placement="above"
+              current={more.some((p) => p.id === current)}
               label={
                 <>
                   <LineIcon name={place.icon} />
@@ -231,8 +227,20 @@ function SectionHead({ id, name, folded, onFold, children }: { id: string; name:
   );
 }
 
-/** What cannot go on without the person, each opening its chat. Only here while there is something. */
-function NeedsYouList({ needs, bots, threads, onOpenThread }: Pick<SidebarProps, 'needs' | 'bots' | 'threads' | 'onOpenThread'>) {
+/**
+ * What cannot go on without the person, and for how long: each row opens its chat at the question.
+ * Only here while there is something. A bot that waits is here instead of in the list of bots, so its
+ * own buttons come with it.
+ */
+function NeedsYouList({
+  needs,
+  bots,
+  threads,
+  actions,
+  now,
+  selectedId,
+  onOpenNeed,
+}: Pick<SidebarProps, 'needs' | 'bots' | 'threads' | 'selectedId' | 'onOpenNeed'> & { actions: SideListActions | undefined; now: number }) {
   const t = useT();
   const id = useId();
   return (
@@ -243,28 +251,38 @@ function NeedsYouList({ needs, bots, threads, onOpenThread }: Pick<SidebarProps,
         </h2>
       </div>
       <ul className="rows" aria-labelledby={id}>
-        {needs.map((need) => {
+        {needs.map((need, i) => {
           const bot = bots.find((b) => b.id === need.botId);
           const name = bot?.name ?? threads.find((x) => x.id === need.threadId)?.title ?? t('chatNew');
           const line = need.line || t('botStateWaiting');
           return (
-            <li key={need.threadId}>
+            <li key={need.threadId} className="side-row">
               <button
                 type="button"
                 className="row side-bot"
+                aria-current={need.threadId === selectedId ? 'true' : undefined}
                 title={`${name}: ${line}`}
-                onClick={() => onOpenThread?.(need.threadId)}
+                onClick={() => onOpenNeed?.(need)}
               >
                 <span className="side-mark" aria-hidden="true">
                   {bot ? <Planet color={bot.color} id={bot.id} state="waiting" label={t('botStateWaiting')} /> : <WorkMark state="waiting" />}
                 </span>
                 <span className="row-text">
-                  <span dir="auto">{name}</span>
+                  <span className="side-name">
+                    <span className="side-cut" dir="auto">
+                      {name}
+                    </span>
+                    <span className="row-end">{sinceWords(need.since, now, t)}</span>
+                  </span>
                   <span data-needs-you="" dir="auto">
                     {line}
                   </span>
                 </span>
               </button>
+              {/* Once per bot, whatever it waits for. */}
+              {bot && actions && needs.findIndex((n) => n.botId === bot.id) === i && (
+                <BotButtons bot={bot} word={t('botStateWaiting')} actions={actions} />
+              )}
             </li>
           );
         })}
@@ -298,11 +316,19 @@ function RecentChats({ id, name, chats, selectedId, onOpenThread }: { id: string
   );
 }
 
+const ACT_WORDS: Readonly<Record<ToolAct, MessageKey>> = {
+  reading: 'sideReading',
+  running: 'sideRunning',
+  searching: 'sideSearching',
+  editing: 'sideEditing',
+  using: 'sideUsing',
+};
+
 /** What a bot is doing in a few words, or null while it does nothing. */
 function doingLine(run: LiveRun | undefined, t: (key: MessageKey) => string): string | null {
   if (!run) return null;
   if (run.doing === 'waiting') return t('botStateWaiting');
-  if (run.doing === 'tool') return run.line ?? t('sideWorking');
+  if (run.doing === 'tool') return fillTemplate(t(ACT_WORDS[run.act ?? 'using']), { what: run.line ?? '' });
   return t(run.doing === 'writing' ? 'sideWriting' : 'sideThinking');
 }
 
@@ -310,7 +336,7 @@ interface ListProps extends Pick<SidebarProps, 'threads' | 'runs' | 'selectedId'
   actions: SideListActions | undefined;
 }
 
-function BotList({ bots, threads, runs, actions, now, selectedId, onOpenThread }: ListProps & { bots: readonly BotView[]; now: number }) {
+function BotList({ bots, needs, threads, runs, actions, now, selectedId, onOpenThread }: ListProps & { bots: readonly BotView[]; needs: readonly NeedsYou[]; now: number }) {
   const t = useT();
   const headingId = useId();
   const fullId = useId();
@@ -319,7 +345,8 @@ function BotList({ bots, threads, runs, actions, now, selectedId, onOpenThread }
   const count = { count: String(bots.length), max: String(MAX_BOTS) };
   // Bots the person tucked away (only in the app, not a fixture sky).
   const { hidden } = useHiddenBots();
-  const shown = actions ? bots.filter((bot) => !hidden.has(bot.id)) : bots;
+  // One that waits is at the top, under Needs you.
+  const shown = bots.filter((bot) => !(actions && hidden.has(bot.id)) && !needs.some((n) => n.botId === bot.id));
   const tucked = actions ? bots.filter((bot) => hidden.has(bot.id)) : [];
   return (
     <section className="side-section" aria-labelledby={headingId}>
@@ -350,7 +377,8 @@ function BotList({ bots, threads, runs, actions, now, selectedId, onOpenThread }
         )}
       </SectionHead>
       {actions && full && (
-        <p id={fullId} className="side-note">
+        // Said to a screen reader by the button; shown once the person is at it.
+        <p id={fullId} className="side-note side-full">
           {t('botsFull')}
         </p>
       )}
@@ -414,8 +442,12 @@ function BotRow({ bot, chats, run, actions, now, selectedId, onOpenThread }: Bot
         <Planet color={bot.color} id={bot.id} state={botPlanetState(bot.state)} label={word} />
       </span>
       <span className="row-text">
-        <span className="bot-name" dir="auto">
-          {bot.name}
+        <span className="side-name">
+          <span className="side-cut bot-name" dir="auto">
+            {bot.name}
+          </span>
+          {actions && <LineIcon name="chevron" size={14} className="side-open-mark" />}
+          {when !== '' && <span className="row-end">{when}</span>}
         </span>
         {/* What it does says its state; what it did last does not. */}
         {line !== word && <span className="sr-only">{word}</span>}
@@ -423,7 +455,6 @@ function BotRow({ bot, chats, run, actions, now, selectedId, onOpenThread }: Bot
           {line}
         </span>
       </span>
-      {when !== '' && <span className="row-end">{when}</span>}
     </>
   );
   if (!actions) {
@@ -447,16 +478,23 @@ function BotRow({ bot, chats, run, actions, now, selectedId, onOpenThread }: Bot
         >
           {body}
         </button>
-        <RowActions
-          chatName={fillTemplate(t('botChatWith'), { name: bot.name })}
-          editName={fillTemplate(t('botRowLabel'), { name: bot.name, state: word })}
-          onChat={() => actions.onChat(bot.id)}
-          onEdit={() => actions.onEdit(bot.id)}
-          editing={actions.open === bot.id}
-        />
+        <BotButtons bot={bot} word={word} actions={actions} />
       </div>
       {open && <RecentChats id={listId} name={fillTemplate(t('sideChatsOf'), { name: bot.name })} chats={chats} selectedId={selectedId} onOpenThread={onOpenThread} />}
     </li>
+  );
+}
+
+function BotButtons({ bot, word, actions }: { bot: BotView; word: string; actions: SideListActions }) {
+  const t = useT();
+  return (
+    <RowActions
+      chatName={fillTemplate(t('botChatWith'), { name: bot.name })}
+      editName={fillTemplate(t('botRowLabel'), { name: bot.name, state: word })}
+      onChat={() => actions.onChat(bot.id)}
+      onEdit={() => actions.onEdit(bot.id)}
+      editing={actions.open === bot.id}
+    />
   );
 }
 

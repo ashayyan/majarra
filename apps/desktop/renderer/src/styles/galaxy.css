@@ -166,7 +166,7 @@
   font-weight: 600;
 }
 
-.galaxy-planet[data-state='error'] .galaxy-planet-state {
+.galaxy-planet:is([data-state='limit'], [data-state='error']) .galaxy-planet-state {
   color: var(--bad);
 }
 
