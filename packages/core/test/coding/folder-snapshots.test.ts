@@ -287,3 +287,12 @@ it('leaves its own store out when the job folder holds it', async () => {
   await take(job, inside);
   expect(await take(job, inside)).toMatchObject({ files: 1, skipped: ['.store'] });
 });
+
+it('knows its own store when the job folder is written another way', async () => {
+  put('a.txt', 'one');
+  const other = path.join(base, 'other');
+  symlinkSync(job, other, 'junction');
+  const inside = new FolderSnapshots({ root: path.join(job, '.store') });
+  await take(other, inside);
+  expect(await take(other, inside)).toMatchObject({ files: 1, skipped: ['.store'] });
+});
