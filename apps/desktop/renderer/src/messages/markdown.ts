@@ -1,5 +1,5 @@
 /**
- * A small Markdown subset for chat replies: paragraphs, headings, lists, fenced code, tables
+ * A small Markdown subset for chat replies: paragraphs, headings, lists, quotes, fenced code, tables
  * (GitHub style), inline code, bold and links. It returns data, never HTML, so React escapes
  * everything and raw HTML in a reply shows as text. A fenced block keeps its language, so the
  * message can draw ```majarra-chart, ```majarra-dashboard and ```html as visuals.
@@ -10,6 +10,8 @@ export type Block =
   | { kind: 'paragraph'; lines: string[] }
   | { kind: 'heading'; level: 1 | 2 | 3; text: string }
   | { kind: 'list'; ordered: boolean; items: string[] }
+  /** Lines that start with `>`: what someone or something else said. */
+  | { kind: 'quote'; blocks: Block[] }
   /** `open` while the closing fence has not streamed in yet. */
   | { kind: 'code'; lang: string; code: string; open: boolean }
   /** A GitHub-style table: the header row, each column's alignment, and the body rows (same width). */
@@ -27,6 +29,9 @@ const FENCE = /^```\s*([\w+#.-]*)\s*$/u;
 const HEADING = /^(#{1,6})\s+(.*)$/u;
 const BULLET = /^\s*[-*]\s+(.*)$/u;
 const NUMBERED = /^\s*\d+[.)]\s+(.*)$/u;
+const QUOTE = /^ {0,3}>/u;
+/** Quotes in quotes, no deeper than this: past it the signs show as they are. */
+const QUOTE_DEPTH_MAX = 4;
 const TABLE_RULE = /^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$/u;
 /** Most rows and columns a table keeps. */
 export const TABLE_ROWS_MAX = 500;
@@ -60,7 +65,9 @@ function tableAt(lines: readonly string[], i: number): boolean {
   return head.includes('|') && TABLE_RULE.test(rule) && rule.includes('-') && tableCells(rule).length === tableCells(head).length;
 }
 
-export function parseMarkdown(src: string): Block[] {
+/** `src` as blocks. `within` is how many quotes it is already in. */
+export function parseMarkdown(src: string, within = 0): Block[] {
+  const quotes = within < QUOTE_DEPTH_MAX;
   const blocks: Block[] = [];
   const lines = src.replace(/\r\n?/gu, '\n').split('\n');
   let i = 0;
@@ -78,6 +85,12 @@ export function parseMarkdown(src: string): Block[] {
     }
     if (!line.trim()) {
       i++;
+      continue;
+    }
+    if (quotes && QUOTE.test(line)) {
+      const inside: string[] = [];
+      while (QUOTE.test(lines[i] ?? '')) inside.push((lines[i++] ?? '').replace(/^ {0,3}> ?/u, ''));
+      blocks.push({ kind: 'quote', blocks: parseMarkdown(inside.join('\n'), within + 1) });
       continue;
     }
     if (tableAt(lines, i)) {
@@ -118,6 +131,7 @@ export function parseMarkdown(src: string): Block[] {
       !HEADING.test(lines[i] ?? '') &&
       !BULLET.test(lines[i] ?? '') &&
       !NUMBERED.test(lines[i] ?? '') &&
+      !(quotes && QUOTE.test(lines[i] ?? '')) &&
       !tableAt(lines, i)
     )
       para.push(lines[i++] ?? '');

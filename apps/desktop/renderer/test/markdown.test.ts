@@ -64,6 +64,41 @@ describe('parseInline', () => {
   });
 });
 
+describe('quotes', () => {
+  it('a run of > lines is a quote, with the blocks inside it', () => {
+    expect(parseMarkdown('She wrote:\n> Ship it on **Tuesday**.\n>\n> - one\n> - two\nDone.')).toEqual([
+      { kind: 'paragraph', lines: ['She wrote:'] },
+      {
+        kind: 'quote',
+        blocks: [
+          { kind: 'paragraph', lines: ['Ship it on **Tuesday**.'] },
+          { kind: 'list', ordered: false, items: ['one', 'two'] },
+        ],
+      },
+      { kind: 'paragraph', lines: ['Done.'] },
+    ]);
+  });
+
+  it('holds a quote in a quote, code with > in it stays code, and a > inside a line is only a sign', () => {
+    expect(parseMarkdown('> a\n>> b')).toEqual([
+      { kind: 'quote', blocks: [{ kind: 'paragraph', lines: ['a'] }, { kind: 'quote', blocks: [{ kind: 'paragraph', lines: ['b'] }] }] },
+    ]);
+    expect(parseMarkdown('```\n> x\n```')).toEqual([{ kind: 'code', lang: '', code: '> x', open: false }]);
+    expect(parseMarkdown('5 > 3')).toEqual([{ kind: 'paragraph', lines: ['5 > 3'] }]);
+  });
+
+  it('stops going deeper after a few levels, however many signs there are', () => {
+    let depth = 0;
+    let blocks = parseMarkdown(`${'>'.repeat(5000)} deep`);
+    while (blocks[0]?.kind === 'quote') {
+      depth += 1;
+      blocks = blocks[0].blocks;
+    }
+    expect(depth).toBeLessThanOrEqual(5);
+    expect(JSON.stringify(blocks)).toContain('deep');
+  });
+});
+
 describe('safeHref', () => {
   it('allows http and https only', () => {
     expect(safeHref('https://a.b/c')).toBe('https://a.b/c');

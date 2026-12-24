@@ -48,20 +48,35 @@ function FileLink({ path, text }: { path: string; text: string }) {
   );
 }
 
+/** How the mark after the last word of a reply still being written looks; undefined where there is none. */
+type Caret = 'blink' | 'still' | undefined;
+
+function CaretMark({ at }: { at: Caret }) {
+  return at && <span className="msg-caret" data-motion={at} aria-hidden="true" />;
+}
+
 /** One line of a block, its bold, link and code pieces in place. */
-function Line({ text }: { text: string }) {
+function Line({ text, caret }: { text: string; caret?: Caret }) {
   return (
     <span className="msg-line" data-line="" dir="auto">
       {parseInline(text).map((piece, i) => (
         <Piece key={i} piece={piece} />
       ))}
+      <CaretMark at={caret} />
     </span>
   );
 }
 
+interface BlockViewProps {
+  block: Block;
+  index: number;
+  /** Set on the last block of a reply that is still being written. */
+  caret?: Caret;
+}
+
 // Memoised per block: while a reply streams only the last block changes, so earlier blocks
 // keep their DOM nodes and do not re-layout (no reflow jump above the reading point).
-const BlockView = memo(function BlockView({ block, index }: { block: Block; index: number }) {
+const BlockView = memo(function BlockView({ block, index, caret }: BlockViewProps) {
   switch (block.kind) {
     case 'code':
       // A finished visual fence draws as a chart, a dashboard or a sandboxed HTML view.
@@ -75,7 +90,10 @@ const BlockView = memo(function BlockView({ block, index }: { block: Block; inde
         <div className="msg-code" data-block={index}>
           {block.lang && <span className="msg-code-lang">{block.lang}</span>}
           <pre data-open={block.open ? 'true' : 'false'} tabIndex={0}>
-            <code>{block.code}</code>
+            <code>
+              {block.code}
+              <CaretMark at={caret} />
+            </code>
           </pre>
         </div>
       );
@@ -89,7 +107,7 @@ const BlockView = memo(function BlockView({ block, index }: { block: Block; inde
       const H = `h${block.level + 2}` as 'h3' | 'h4' | 'h5';
       return (
         <H className="msg-heading" data-block={index} dir="auto">
-          <Line text={block.text} />
+          <Line text={block.text} caret={caret} />
         </H>
       );
     }
@@ -99,25 +117,33 @@ const BlockView = memo(function BlockView({ block, index }: { block: Block; inde
         <L className="msg-list" data-block={index} dir="auto">
           {block.items.map((item, i) => (
             <li key={i}>
-              <Line text={item} />
+              <Line text={item} caret={i === block.items.length - 1 ? caret : undefined} />
             </li>
           ))}
         </L>
       );
     }
+    case 'quote':
+      return (
+        <blockquote className="msg-quote" data-block={index} dir="auto">
+          {block.blocks.map((inner, i) => (
+            <BlockView key={i} block={inner} index={i} caret={i === block.blocks.length - 1 ? caret : undefined} />
+          ))}
+        </blockquote>
+      );
     default:
       return (
         <p className="msg-paragraph" data-block={index} dir="auto">
           {block.lines.map((line, i) => (
-            <Line key={i} text={line} />
+            <Line key={i} text={line} caret={i === block.lines.length - 1 ? caret : undefined} />
           ))}
         </p>
       );
   }
 }, sameBlock);
 
-function sameBlock(a: { block: Block; index: number }, b: { block: Block; index: number }) {
-  return a.index === b.index && (a.block === b.block || JSON.stringify(a.block) === JSON.stringify(b.block));
+function sameBlock(a: BlockViewProps, b: BlockViewProps) {
+  return a.index === b.index && a.caret === b.caret && (a.block === b.block || JSON.stringify(a.block) === JSON.stringify(b.block));
 }
 
 export function Message({ role, text, streaming = false }: MessageProps) {
@@ -125,8 +151,9 @@ export function Message({ role, text, streaming = false }: MessageProps) {
   // While streaming, finished blocks are parsed once and only the open last block again (P1.5-F1).
   const [stream] = useState(createBlockStream);
   const blocks = useMemo(() => stream.update(text), [stream, text]);
-  // UX-3: the caret blinks in steps; with reduced motion it is a still block.
+  // UX-3: the caret blinks after the last word; with reduced motion it is a still block.
   const still = useReducedMotion();
+  const caret: Caret = !streaming ? undefined : still ? 'still' : 'blink';
   return (
     <article
       className={`msg msg--${role}`}
@@ -134,9 +161,8 @@ export function Message({ role, text, streaming = false }: MessageProps) {
       aria-busy={streaming}
     >
       {blocks.map((block, i) => (
-        <BlockView key={i} block={block} index={i} />
+        <BlockView key={i} block={block} index={i} caret={i === blocks.length - 1 ? caret : undefined} />
       ))}
-      {streaming && <span className="msg-caret" data-motion={still ? 'still' : 'blink'} aria-hidden="true" />}
     </article>
   );
 }

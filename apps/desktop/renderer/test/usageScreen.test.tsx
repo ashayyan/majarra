@@ -305,7 +305,7 @@ describe('opening the usage screen', () => {
         updatedAt: new Date().toISOString(),
       }),
     );
-    const notices = await screen.findByRole('region', { name: 'Job notices' });
+    const notices = await screen.findByRole('region', { name: en.jobNoticesLabel });
     await user.click(within(notices).getByRole('button', { name: /Open/ }));
     expect(screen.queryByRole('heading', { name: /^Usage/, level: 2 })).toBeNull();
     expect(within(screen.getByRole('main')).getByRole('textbox', { name: 'Your message' })).toHaveValue('keep this draft');

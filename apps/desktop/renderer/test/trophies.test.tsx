@@ -68,7 +68,7 @@ describe('Trophies screen', () => {
     // The planet with a new moon is open first.
     expect(planets.getByRole('button', { name: /^Skills/ })).toHaveAttribute('aria-pressed', 'true');
 
-    await user.click(planets.getByRole('button', { name: 'Jobs 1 of 4 moons' }));
+    await user.click(planets.getByRole('button', { name: 'Goals 1 of 4 moons' }));
     const jobs = within(screen.getByRole('region', { name: en.trophySetCaravan }));
     expect(jobs.getAllByRole('listitem')).toHaveLength(5);
     expect(jobs.getByText('Earned on 15 December')).toBeInTheDocument();

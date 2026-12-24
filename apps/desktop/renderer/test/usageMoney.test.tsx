@@ -184,7 +184,7 @@ describe('MoneyBlock', () => {
       [second.name, '20%', '1', '$0.20'],
       [en.usageBotCostOlder, '20%', '2', '$0.20'],
     ]);
-    expect(within(part).getByText('$0.20 of it went to background jobs in the last 30 days.')).toBeInTheDocument();
+    expect(within(part).getByText('$0.20 of it went to background work in the last 30 days.')).toBeInTheDocument();
     await user.click(within(part).getByRole('button', { name: '90 days' }));
     await vi.waitFor(async () => expect((await rows())[0]).toEqual([first.name, '59%', '2', '$1.00']));
   });

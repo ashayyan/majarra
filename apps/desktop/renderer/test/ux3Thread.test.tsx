@@ -90,6 +90,20 @@ describe('pixel caret', () => {
     expect(streamingCaret(true)).toHaveAttribute('data-motion', 'still');
   });
 
+  it('stands right after the last word, wherever that is', () => {
+    const at = (text: string) => {
+      const { container, unmount } = render(<Message role="assistant" text={text} streaming />);
+      const caret = container.querySelector('.msg-caret');
+      const found = [caret?.parentElement?.className, caret?.previousSibling?.textContent, caret?.nextSibling ?? null];
+      unmount();
+      return found;
+    };
+    expect(at('One\nTwo words')).toEqual(['msg-line', 'Two words', null]);
+    expect(at('- a\n- b')).toEqual(['msg-line', 'b', null]);
+    expect(at('Said:\n> quoted')).toEqual(['msg-line', 'quoted', null]);
+    expect(at('```ts\nconst a = 1;')).toEqual(['', 'const a = 1;', null]);
+  });
+
   it('is gone once the reply is finished', () => {
     const { container } = render(<Message role="assistant" text="Hi" />);
     expect(container.querySelector('.msg-caret')).toBeNull();
