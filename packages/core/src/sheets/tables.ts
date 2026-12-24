@@ -1,4 +1,4 @@
-import { type Box, boxName, parseBox } from './address.js';
+import { type Box, boxName, parseBox, sameName } from './address.js';
 import type { Parts } from './parts.js';
 import { attr, child, childrenOf, withAttr, XmlEdits, type XmlNode } from './xml.js';
 
@@ -40,6 +40,15 @@ export function tablesOf(parts: Parts, sheetPart: string): readonly Table[] {
     sheets.set(sheetPart, tables);
   }
   return tables;
+}
+
+/** The table with this name, on any sheet. */
+export function tableNamed(parts: Parts, sheets: readonly { readonly name: string; readonly part: string }[], name: string): { table: Table; sheet: string } | null {
+  for (const sheet of sheets) {
+    const table = tablesOf(parts, sheet.part).find((t) => sameName(t.name, name));
+    if (table) return { table, sheet: sheet.name };
+  }
+  return null;
 }
 
 /** The table's text with it covering other cells, its filter included. */

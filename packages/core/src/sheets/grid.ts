@@ -21,6 +21,13 @@ export interface Cell {
   readonly spill: string | null;
   /** How the file writes it at its row's own place. */
   readonly raw: string;
+  /**
+   * Only Excel works this cell out: `kept` shows the result saved in the file, and `stale` says that
+   * something it uses has changed since.
+   */
+  readonly mark?: 'kept' | 'stale';
+  /** The number of the bot's change that wrote it. */
+  readonly bot?: number;
 }
 
 /** Reads and writes the cells of one file format. */
@@ -98,6 +105,11 @@ export class Row implements RowParts {
   with(cells: readonly Cell[], open = this.open): Row {
     const width = cells.findLast((cell) => cell.k !== 'z' || cell.f !== null)?.c ?? 0;
     return new Row(this.codec, { at: this.at, raw: null, open, width, formulas: cells.some((c) => c.f !== null), hidden: this.hidden, count: cells.length }, cells);
+  }
+
+  /** The same row, still written as it was, with cells that say more about themselves. */
+  noted(cells: readonly Cell[]): Row {
+    return new Row(this.codec, this.parts(), cells);
   }
 
   /** The row for another place, its cells written for it. */

@@ -92,6 +92,14 @@ const TAKES_RANGES = new Set(
   ).split(' '),
 );
 
+/** Functions that give back more than one value. */
+const GIVES_RANGES = new Set(
+  (
+    'SEQUENCE RANDARRAY UNIQUE SORT SORTBY FILTER TRANSPOSE MMULT MINVERSE MUNIT VSTACK HSTACK TOCOL TOROW WRAPCOLS WRAPROWS TAKE DROP EXPAND CHOOSECOLS CHOOSEROWS TEXTSPLIT ' +
+    'MAKEARRAY BYROW BYCOL MAP SCAN FREQUENCY GROWTH LINEST LOGEST TREND MODE.MULT GROUPBY PIVOTBY TRIMRANGE'
+  ).split(' '),
+);
+
 /**
  * Whether a formula works on a range as a whole, `SUM(A1:A3*B1:B3)`. The file then has to say that
  * it is an array formula, or Excel takes one cell of each range.
@@ -99,6 +107,7 @@ const TAKES_RANGES = new Set(
 export function needsArray(tokens: readonly FormulaToken[]): boolean {
   const calls: (string | null)[] = [];
   for (const [i, t] of tokens.entries()) {
+    if (t.t === 'function' && GIVES_RANGES.has(functionName(t.text))) return true;
     if (t.t === 'text') {
       const before = tokens[i - 1];
       for (const [k, ch] of [...t.text].entries()) {

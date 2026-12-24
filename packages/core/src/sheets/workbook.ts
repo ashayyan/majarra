@@ -7,7 +7,7 @@ import {
   type SheetBookView,
 } from '@majarra/shared';
 import { patchZip, readZip, zipOpenSize } from '../documents/zip.js';
-import { boxName, colNumber, parseBox, sameName } from './address.js';
+import { type Area, boxName, colNumber, parseBox, sameName } from './address.js';
 import { CsvCells } from './csv-cells.js';
 import { csvText, type CsvFile, readCsv, writeCsv } from './csv.js';
 import { richText, XmlCells } from './cell-xml.js';
@@ -100,6 +100,40 @@ export class Workbook implements BookParts {
     return this.with({ ...more, sheets: this.sheets.map((s) => (s.id === sheet.id ? sheet : s)) });
   }
 
+  /** The same workbook with cells that say more about themselves; the file it gives stays the same. */
+  noted(note: (cell: Cell, sheet: Sheet, r: number) => Cell, areas: readonly Area[]): Workbook {
+    const sheets = this.sheets.map((sheet) => {
+      const changes = new Map<number, Row>();
+      for (const area of areas) {
+        if (area.sheet !== sheet.name) continue;
+        for (let r = area.r1; r <= Math.min(area.r2, sheet.size.rows); r++) {
+          const row = changes.get(r) ?? sheet.row(r);
+          if (row) changes.set(r, row.noted(row.cells.map((cell) => (cell.c >= area.c1 && cell.c <= area.c2 ? note(cell, sheet, r) : cell))));
+        }
+      }
+      return changes.size > 0 ? sheet.with({ rows: sheet.rows.with(changes) }) : sheet;
+    });
+    return this.with({ sheets });
+  }
+
+  /** One cell in another format or weight. */
+  withLook(name: string, r: number, c: number, look: { readonly code: string; readonly bold: boolean }): Workbook {
+    const sheet = this.sheet(name);
+    const row = sheet?.row(r)?.placed(r);
+    const cell = row?.cell(c);
+    if (!sheet || !row || !cell || !(sheet.codec instanceof XmlCells)) return this;
+    const { codec } = sheet;
+    const made = this.styles.with(cell.s, look);
+    if (made.s === cell.s) return this;
+    const next = row.with(row.cells.map((other) => (other === cell ? codec.withLook(cell, made.s) : other)));
+    return this.withSheet(sheet.with({ rows: sheet.rows.with(new Map([[r, next]])) }), { styles: made.styles });
+  }
+
+  /** This version as the one the file on disk holds, so that only later changes are written. */
+  asOpened(): Workbook {
+    return new Workbook({ kind: this.kind, origin: { ...this.origin, sheets: new Map(this.sheets.map((s) => [s.part, s])) }, parts: this.parts, sheets: this.sheets, styles: this.styles, reformed: this.reformed });
+  }
+
   get csv(): boolean {
     return this.origin.csv !== null;
   }
@@ -116,9 +150,20 @@ export class Workbook implements BookParts {
     return isTrue(attr(child(this.workbookRoot, 'workbookPr')?.open ?? '', 'date1904'));
   }
 
+  /** Whether formulas point at other files, or did. */
+  get links(): boolean {
+    return this.parts.relations(this.origin.workbookPart).some((r) => r.type === 'externalLink');
+  }
+
   /** Every `<sheet>` of the workbook, charts on sheets of their own included, in order. */
   get sheetNodes(): XmlNode[] {
     return childrenOf(child(this.workbookRoot, 'sheets'), 'sheet');
+  }
+
+  /** Whether the program that wrote the file left it to the next one to work out its formulas. */
+  get unsettled(): boolean {
+    const calc = child(this.workbookRoot, 'calcPr')?.open ?? '';
+    return isTrue(attr(calc, 'fullCalcOnLoad')) && attr(calc, 'calcCompleted') !== '0';
   }
 
   get names(): readonly DefinedName[] {

@@ -5,7 +5,8 @@
   "description": "Engines, orchestrator, tools, policy, vault, store, scheduler, meter.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./sheets-calc": "./src/sheets/calc.ts"
   },
   "scripts": {
     "test": "vitest run",

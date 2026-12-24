@@ -4,7 +4,7 @@ import { XmlCells } from './cell-xml.js';
 import { badOp, type Changed, changed, locked, type Put, put, type Refused, sheetNameProblem, spilled, type ValueOf } from './change.js';
 import { encodeCsv } from './csv.js';
 import { type Cell, RowTable } from './grid.js';
-import { translateFormula } from './refs.js';
+import { readFormula, translateFormula } from './refs.js';
 import { Sheet } from './sheet.js';
 import { applyStructure } from './structure.js';
 import { tablesOf, renameColumn, resizeTable, type Table } from './tables.js';
@@ -75,6 +75,7 @@ function write(book: Workbook, sheet: Sheet, entries: readonly Entry[]): Changed
   for (const { r, c, v } of entries) {
     if (spilled(sheet, r, c)) return locked('array_formula');
     if (sheet.merges.some((box) => inBox(box, r, c) && (r !== box.r1 || c !== box.c1))) return badOp(`${boxName({ r1: r, c1: c, r2: r, c2: c })} is inside a merged cell. Only its first cell can be edited.`);
+    if (!book.origin.csv && typeof v === 'object' && v !== null && readFormula(v.f).some((t) => t.t === 'ref' && t.external)) return badOp('A formula here cannot point at another file.');
     if (!book.origin.csv || v === null) continue;
     if (typeof v === 'object') return badOp(CSV_FORMULA);
     if (typeof v === 'string' && !encodeCsv(v, book.origin.csv.encoding)) return badOp('This CSV file is in an old encoding that has no place for one of these characters. Save it as an Excel file to keep them.');
@@ -220,9 +221,10 @@ function series(sheet: Sheet, from: Box, line: number, down: boolean): { first: 
   return numbers.every((n, i) => Math.abs(n - (first + by * i)) <= Math.abs(by) * 1e-9) ? { first, by } : null;
 }
 
-function contentOf(cell: Cell | undefined, rows: number, cols: number, names: ReadonlySet<string>): CellIn {
+/** What a cell holds, in the form an edit gives it, for a place `rows` down and `cols` right. */
+export function contentOf(cell: Cell | undefined, rows: number, cols: number, names: ReadonlySet<string>): CellIn {
   if (!cell) return null;
-  if (cell.f !== null) return { f: translateFormula(cell.f, rows, cols, names) };
+  if (cell.f !== null) return { f: rows === 0 && cols === 0 ? cell.f : translateFormula(cell.f, rows, cols, names) };
   return cell.v;
 }
 

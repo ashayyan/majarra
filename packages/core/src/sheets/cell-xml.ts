@@ -110,9 +110,10 @@ export class XmlCells implements CellCodec {
   }
 
   private value(type: string, v: string | undefined): { k: CellKind; v: CellValue } {
+    // A formula that gave an empty text has this type and nothing in its value.
+    if (type === 'str') return { k: 's', v: unescapeCell(unescapeXml(v ?? '')) };
     if (v === undefined) return { k: 'z', v: null };
     if (type === 's') return { k: 's', v: this.strings()[Number(v)] ?? '' };
-    if (type === 'str') return { k: 's', v: unescapeCell(unescapeXml(v)) };
     if (type === 'b') return { k: 'b', v: v.trim() === '1' || v.trim() === 'true' };
     if (type === 'e') return { k: 'e', v: v.trim() };
     if (type === 'd') {

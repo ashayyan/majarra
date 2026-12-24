@@ -5,5 +5,7 @@ export { readFormula, shiftFormula, translateFormula, type FormulaToken, type Sh
 export { applyOp } from './edit.js';
 export { sheetNameProblem, type Changed, type Refused, type SheetLock, type ValueOf } from './change.js';
 export { newWorkbook, type NewSheet } from './new-workbook.js';
+export { SheetBook, type BookInfo, type Edited, type Hand } from './book.js';
+export type { CalcValue, SheetCalc } from './calc-text.js';
 export { lockOf } from './structure.js';
 export { openWorkbook, type BookKind, type CellResult, type SheetProblem, type Workbook } from './workbook.js';

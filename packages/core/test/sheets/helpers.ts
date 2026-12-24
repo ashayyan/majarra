@@ -3,7 +3,8 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { CellIn, SheetOp } from '@majarra/shared';
-import { applyOp, openWorkbook, parseCell, readZip, type ValueOf, type Workbook, writeZip } from '../../src/index.js';
+import { applyOp, openWorkbook, parseCell, readZip, SheetBook, type ValueOf, type Workbook, writeZip } from '../../src/index.js';
+import { IronCalc } from '../../src/sheets/calc.js';
 
 const FIXTURES = path.join(import.meta.dirname, '../fixtures/sheets');
 export const fixtureNames = readdirSync(FIXTURES).filter((n) => /\.xls[xm]$/.test(n));
@@ -74,3 +75,17 @@ export function seeded(seed: number): (below: number) => number {
     return Math.floor((((t ^ (t >>> 14)) >>> 0) / 4_294_967_296) * below);
   };
 }
+
+export const WASM = readFileSync(path.join(import.meta.dirname, '../../node_modules/@ironcalc/wasm/wasm_bg.wasm'));
+export const calculator = (): IronCalc => new IronCalc(WASM);
+
+export function sheetBook(bytes: Uint8Array, name = 'book.xlsx'): SheetBook {
+  const opened = SheetBook.open(bytes, name, calculator);
+  if (!opened.ok) throw new Error(opened.problem);
+  return opened.book;
+}
+export function cellAt(book: SheetBook, sheet: string, at: string, view: string | null = null) {
+  const { r, c } = parseCell(at) ?? { r: 0, c: 0 };
+  return book.rows({ sheet, view, from: r, count: 1, col: c, cols: 1 })?.rows[0]?.cells[0] ?? null;
+}
+export const shownAt = (book: SheetBook, sheet: string, at: string): string => cellAt(book, sheet, at)?.t ?? '';
