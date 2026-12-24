@@ -304,6 +304,11 @@ details[open] > summary > .code-chevron {
   white-space: pre;
 }
 
+/* Side by side, a side with nothing on it still takes its half: the change reads as one of two. */
+[data-layout='split'] td:is(.diff-text, [data-kind='empty']) {
+  inline-size: 50%;
+}
+
 /* The sign, the colour of the line and a light wash all say the same thing. */
 tr[data-kind='add'] > td,
 .diff-table td[data-kind='add'] {
