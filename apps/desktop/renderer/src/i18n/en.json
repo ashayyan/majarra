@@ -2362,7 +2362,6 @@
   "skillsLearnedEmpty": "No skills yet. Majarra suggests one after it does a task the same way more than once, or you can add one under Install.",
   "skillsAddFirst": "Add a skill",
   "skillsProposedTitle": "Suggested",
-  "skillsStateProposed": "Suggested",
   "skillsApprove": "Approve",
   "skillsLiveInPopup": "Your skills are listed in the Skills window.",
   "skillsOpenPopup": "Open Skills",
