@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { riskFor, type PolicyRisk } from '../policy/approval-policy.js';
 import { COMMAND_INPUT, COMMAND_TIMEOUT_MS, commandText, type CommandRunner } from './command-runner.js';
 import { isQuietRead, WORKSPACE_INPUTS, type FileTools, type WorkspaceFileTool, type WorkspaceResult } from './file-tools.js';
-import { createPathGuard, type PathProblem } from './path-guard.js';
+import { createChatGuard, isOtherChats, type PathProblem } from './path-guard.js';
 
 /**
  * The files and commands an engine without tools of its own offers its model. A call is prepared
@@ -42,6 +42,8 @@ export interface WorkspaceToolsDeps {
   readonly scopeOf: (threadId: string) => WorkspaceScope | null;
   readonly files: FileTools;
   readonly commands: CommandRunner;
+  /** The bots' workspace: the folder of every chat without a copy of its own, with the copies of the others in it. */
+  readonly workDir: string;
   /** Token savings: keeps a long output for the chat and gives its summary, or null to show it as it is. Absent: off. */
   readonly keepOutput?: (threadId: string, tool: string, text: string) => string | null;
 }
@@ -80,10 +82,11 @@ export function createWorkspaceTools(deps: WorkspaceToolsDeps): WorkspaceTools {
     const parsed = WORKSPACE_INPUTS[tool].safeParse(args);
     if (!parsed.success) return wrongInput(tool, parsed.error);
     const given = parsed.data;
-    const guard = createPathGuard(folder);
+    const guard = createChatGuard(folder, deps.workDir);
     const found = await guard.place('file_path' in given ? given.file_path : (given.path ?? '.'));
     if (!found.ok) return { problem: `${tool} did nothing: ${PATH_PROBLEMS[found.problem]}` };
     const place = found.path;
+    if (await isOtherChats(place, deps.workDir)) return { problem: `${tool} did nothing: that place belongs to another chat.` };
     const input = { ...given, ['file_path' in given ? 'file_path' : 'path']: place.real };
     return {
       input,
@@ -91,7 +94,7 @@ export function createWorkspaceTools(deps: WorkspaceToolsDeps): WorkspaceTools {
       summary: 'pattern' in given ? `${given.pattern} in ${place.real}` : place.real,
       quiet: isQuietRead(tool, place, [folder]),
       changes: !WORKSPACE_READS.has(tool),
-      run: (signal, more) => deps.files.run(tool, given, place, { threadId, guard, signal, seesPictures: more?.seesPictures === true }),
+      run: (signal, more) => deps.files.run(tool, given, place, { threadId, guard, shared: folder === deps.workDir, signal, seesPictures: more?.seesPictures === true }),
     };
   }
 

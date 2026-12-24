@@ -6,7 +6,7 @@ import { imageFormatOf, sizeWords } from '../attachments/attachment-store.js';
 import { PICTURE_BYTES_MAX, PICTURE_MIME } from '../engines/pictures.js';
 import type { EnginePicture } from '../engines/types.js';
 import { floorFor } from '../policy/approval-policy.js';
-import type { PathGuard, PlacedPath } from './path-guard.js';
+import { OTHER_CHATS, type PathGuard, type PlacedPath } from './path-guard.js';
 import { putFile } from './put-file.js';
 import { search, type SearchOutcome } from './search.js';
 import type { SeenFiles } from './seen-files.js';
@@ -41,6 +41,8 @@ export interface FileCall {
   readonly threadId: string;
   /** The guard that placed the path. */
   readonly guard: PathGuard;
+  /** The folder is the workspace, so a search of all of it leaves out what is other chats'. */
+  readonly shared?: boolean;
   readonly signal: AbortSignal;
   /** The engine can pass a picture on to its model. */
   readonly seesPictures: boolean;
@@ -315,6 +317,7 @@ export class FileTools {
         folder: oneFile ? path.dirname(place.real) : place.real,
         ...(oneFile && { file: path.basename(place.real) }),
         ...(glob !== undefined && { glob }),
+        ...(call.shared === true && place.shown === '.' && { without: OTHER_CHATS }),
         grep,
         fileBytesMax: FILE_BYTES_MAX,
         linesMax: FOUND_MAX,

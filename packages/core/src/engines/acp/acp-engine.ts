@@ -342,6 +342,7 @@ export class AcpEngine implements EngineAdapter {
   readonly #runs = new Map<string, Turn>();
   readonly #busy = new LiveThreads();
   #approvals = 0;
+  #asked = 0;
   #fsCalls = 0;
 
   constructor(options: AcpEngineOptions) {
@@ -826,20 +827,30 @@ export class AcpEngine implements EngineAdapter {
       let cancelTimer: NodeJS.Timeout | undefined;
       let cancelling = false;
       const tools = new Map<string, AcpToolInfo>();
-      const announced = new Set<string>();
+      const cwd = this.#cwdOf(request);
+      /** What the app was told of each call: its ids there, and the step as it was last shown. */
+      const shown = new Map<string, { readonly ids: readonly string[]; readonly step: string }>();
       const finished = new Set<string>();
 
-      /** A tool_call event for a call not yet announced (with what we know of it). */
-      const announce = (info: AcpToolInfo): EngineEventBody | null => {
-        if (announced.has(info.toolCallId)) return null;
-        announced.add(info.toolCallId);
-        return { type: 'tool_call', toolCallId: info.toolCallId, name: toolNameFor(info), input: toolInputFor(info) };
+      /**
+       * A tool_call event for a call not yet announced (with what we know of it). When the agent
+       * `asks` for it with something else than it first said, that is a step of its own, so the
+       * person and the policy judge what will run.
+       */
+      const announce = (info: AcpToolInfo, asks = false): EngineEventBody | null => {
+        const before = shown.get(info.toolCallId);
+        const call = { name: toolNameFor(info), input: toolInputFor(info, cwd) };
+        const step = JSON.stringify(call);
+        if (before !== undefined && (!asks || before.step === step)) return null;
+        const toolCallId = before === undefined ? info.toolCallId : `acp-asked-${++this.#asked}`;
+        shown.set(info.toolCallId, { ids: [...(before?.ids ?? []), toolCallId], step });
+        return { type: 'tool_call', toolCallId, ...call };
       };
       const report = (info: AcpToolInfo): void => {
         if (finished.has(info.toolCallId)) return;
         if (info.status === 'completed' || info.status === 'failed') {
           finished.add(info.toolCallId);
-          request.onToolResult?.(info.toolCallId, info.status === 'completed' ? 'done' : 'error');
+          for (const id of shown.get(info.toolCallId)?.ids ?? [info.toolCallId]) request.onToolResult?.(id, info.status === 'completed' ? 'done' : 'error');
         }
       };
       const usageBody = (result: unknown): EngineEventBody | null => {
@@ -954,7 +965,7 @@ export class AcpEngine implements EngineAdapter {
               }
               const info = mergeToolInfo(tools.get(parsed.toolCallId), parsed);
               tools.set(info.toolCallId, info);
-              const call = announce(info);
+              const call = announce(info, true);
               if (call) out.push(call);
               const approvalId = `acp-approval-${++this.#approvals}`;
               const options = item.options;
@@ -967,7 +978,7 @@ export class AcpEngine implements EngineAdapter {
                 },
                 cancel: () => item.answer({ outcome: { outcome: 'cancelled' } }),
               };
-              out.push({ type: 'approval_request', approvalId, toolCallId: info.toolCallId, tool: toolNameFor(info), summary: summaryFor(info), risk: riskFor(info) });
+              out.push({ type: 'approval_request', approvalId, toolCallId: shown.get(info.toolCallId)?.ids.at(-1) ?? info.toolCallId, tool: toolNameFor(info), summary: summaryFor(info), risk: riskFor(info) });
               break;
             }
             case 'fs': {

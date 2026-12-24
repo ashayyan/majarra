@@ -4,6 +4,7 @@
  * is untrusted: every field is checked before use and anything unexpected is dropped.
  */
 import { createHash } from 'node:crypto';
+import path from 'node:path';
 import type { PolicyRisk } from '../../policy/approval-policy.js';
 import type { EngineContextReading } from '../types.js';
 
@@ -104,12 +105,21 @@ export function riskFor(info: AcpToolInfo): PolicyRisk {
   return KIND_RISK[info.kind ?? 'other'];
 }
 
-/** The input shown and judged for a call: the agent's raw input, else the paths it touches. */
-export function toolInputFor(info: AcpToolInfo): unknown {
-  if (info.rawInput !== undefined) return info.rawInput;
-  if (info.paths.length === 1) return { path: info.paths[0] };
-  if (info.paths.length > 1) return { paths: info.paths };
-  return {};
+/** Fields that plainly name the one file a call is about. */
+const NAMES_THE_FILE = new Set(['path', 'file_path', 'filePath', 'file']);
+
+/**
+ * The input shown and judged for a call: the agent's raw input, else the paths it touches. A place
+ * the agent says it touches and its raw input does not name is added, so it is judged as well.
+ * `cwd` is the session's folder, where a relative path starts.
+ */
+export function toolInputFor({ rawInput, paths }: AcpToolInfo, cwd: string): unknown {
+  if (rawInput === undefined) return paths.length === 1 ? { path: paths[0] } : paths.length > 1 ? { paths } : {};
+  const { resolve } = cwd.startsWith('/') ? path.posix : path.win32;
+  const named = isRecord(rawInput) ? Object.entries(rawInput).flatMap(([key, value]) => (NAMES_THE_FILE.has(key) && typeof value === 'string' ? [resolve(cwd, value)] : [])) : [];
+  const locations = paths.filter((p) => !named.includes(resolve(cwd, p)));
+  if (locations.length === 0) return rawInput;
+  return isRecord(rawInput) ? { ...rawInput, locations } : { input: rawInput, locations };
 }
 
 export function summaryFor(info: AcpToolInfo): string {

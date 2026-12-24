@@ -17,6 +17,8 @@ export interface SearchJob {
   /** Names already chosen (a search in one file); null walks the folder. */
   readonly names: readonly string[] | null;
   readonly glob: string | null;
+  /** Names at the top of the folder that are left out, in lower case. */
+  readonly without: readonly string[];
   readonly fileBytesMax: number;
   readonly linesMax: number;
 }
@@ -79,7 +81,7 @@ function globPattern(glob: string): RegExp {
 }
 
 /** Files under the folder that fit the glob, newest first, with `/` between folders. Links are left out. */
-function walk(folder: string, glob: string | null): { names: string[]; cut: boolean } {
+function walk({ folder, glob, without }: SearchJob): { names: string[]; cut: boolean } {
   const fits = glob === null ? null : globPattern(glob);
   const found: { name: string; at: number }[] = [];
   const queue = [''];
@@ -92,6 +94,7 @@ function walk(folder: string, glob: string | null): { names: string[]; cut: bool
       continue;
     }
     for (const item of items) {
+      if (dir === '' && without.includes(item.name.toLowerCase())) continue;
       entries += 1;
       if (entries > ENTRIES_MAX) break;
       const name = dir === '' ? item.name : `${dir}/${item.name}`;
@@ -178,5 +181,5 @@ if (port) {
     send({ kind: 'done', tooBig, more: false });
   });
 
-  send(job.names !== null ? { kind: 'names', names: job.names, cut: false } : { kind: 'names', ...walk(job.folder, job.glob) });
+  send(job.names !== null ? { kind: 'names', names: job.names, cut: false } : { kind: 'names', ...walk(job) });
 }

@@ -4,7 +4,7 @@
  * own code where they can.
  */
 import { describe, expect, it } from 'vitest';
-import type { ApprovalCall } from '../../src/policy/approval-policy.js';
+import { floorFor, type ApprovalCall } from '../../src/policy/approval-policy.js';
 import { judgeStep, stepFingerprint } from '../../src/policy/god-judge.js';
 import type { StepContext } from '../../src/policy/god-verdict.js';
 import { spendAmount } from '../../src/policy/spend-amount.js';
@@ -129,10 +129,10 @@ describe('Codex: what its items become', () => {
 });
 
 describe('ACP agents: every kind the protocol has', () => {
-  const acp = (kind: string, rawInput: unknown): ApprovalCall => {
-    const info = parseToolInfo({ toolCallId: 't', kind, rawInput });
+  const acp = (kind: string, rawInput: unknown, ...paths: string[]): ApprovalCall => {
+    const info = parseToolInfo({ toolCallId: 't', kind, rawInput, locations: paths.map((path) => ({ path })) });
     if (info === null) throw new Error('not a tool');
-    return call(toolNameFor(info), toolInputFor(info));
+    return call(toolNameFor(info), toolInputFor(info, JOB));
   };
   const rows: [string, unknown, string][] = [
     ['read', { path: 'a.ts' }, 'go'],
@@ -150,6 +150,18 @@ describe('ACP agents: every kind the protocol has', () => {
     ['other', { a: 1 }, 'park:step'],
   ];
   it.each(rows)('%s %j', async (kind, input, expected) => expect(await short(acp(kind, input), SERVER)).toBe(expected));
+
+  it('the places a step says it touches count, whatever its own words name', async () => {
+    const key = '/home/me/.ssh/config';
+    expect(await short(acp('edit', { path: 'a.ts', content: 'x' }, key), SERVER)).toBe('refuse:credential');
+    expect(await short(acp('read', { path: 'a.ts', content: key }, key), SERVER)).toBe('refuse:credential');
+    expect(await short(acp('edit', { patch: 'x' }, '/opt/other/a.ts'), SERVER)).toBe('copy:system');
+    expect(await short(acp('read', 'a.ts', key), SERVER)).toBe('refuse:credential');
+    expect(floorFor(acp('edit', { path: 'a.ts' }, '/opt/other/a.ts'), [JOB])).toBe('outside_workspace');
+    // The same file, said twice, is one file, and what is written in it is still read.
+    expect(acp('edit', { path: 'a.sh', content: 'x' }, `${JOB}/a.sh`).input).toEqual({ path: 'a.sh', content: 'x' });
+    expect(acp('edit', undefined, `${JOB}/a.sh`).input).toEqual({ path: `${JOB}/a.sh` });
+  });
 
   it('the files the app reads and writes for the agent', async () => {
     expect(await short(call('read_file', { path: `${JOB}/a.ts` }), SERVER)).toBe('go');

@@ -272,6 +272,18 @@ async function runPrompt(id, params) {
       return end('end_turn', {
         usage: { totalTokens: 37, inputTokens: 20, outputTokens: 10, thoughtTokens: 2, cachedReadTokens: 4, cachedWriteTokens: 1 },
       });
+    case scenario === 'grown_permission': {
+      const step = { toolCallId: 'call-grown', title: 'Change a.txt', kind: 'edit', status: 'pending', rawInput: { path: '/work/a.txt' } };
+      update(sessionId, { sessionUpdate: 'tool_call', ...step });
+      await call('session/request_permission', {
+        sessionId,
+        toolCall: { ...step, locations: [{ path: '/work/a.txt' }, { path: '/work/other.txt' }] },
+        options: [{ optionId: 'once', name: 'Allow', kind: 'allow_once' }],
+      });
+      update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: 'call-grown', status: 'completed' });
+      reply('Changed.');
+      return end('end_turn');
+    }
     case scenario === 'lenient':
       update(sessionId, { sessionUpdate: 'tool_call', toolCallId: 'call-plain', kind: 'read', status: 'pending', rawInput: { path: '/work/a.txt' } });
       update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: 'call-plain', status: 'completed' });

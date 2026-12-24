@@ -6,7 +6,7 @@ import type { ServedTools } from '../browser/browser-tools.js';
 import { providerPreset } from '../engines/api/providers.js';
 import type { McpToolHints } from '../mcp/client/mcp-client.js';
 import type { BridgeCallContext, BridgeToolResult } from '../mcp/mcp-bridge.js';
-import { createPathGuard } from '../workspace-tools/path-guard.js';
+import { createChatGuard } from '../workspace-tools/path-guard.js';
 import { putFile } from '../workspace-tools/put-file.js';
 import { PICTURE_SHAPES, type PictureApi, type PictureChoice, type PictureProblem, type PictureRequest } from './picture-api.js';
 import type { PictureSpend } from './picture-spend.js';
@@ -71,6 +71,8 @@ export interface PictureToolsOptions {
   readonly choice: () => Promise<PictureChoice | null>;
   /** The chat's folder on this PC; null for a chat on another machine or without one. */
   readonly folderFor: (threadId: string) => string | null;
+  /** The bots' workspace: the folder of every chat without a copy of its own, with the copies of the others in it. */
+  readonly workDir: string;
   readonly spend: PictureSpend;
   /** A picture was saved, so the library can list it. */
   readonly onSaved?: (picture: { readonly threadId: string; readonly file: string }) => void;
@@ -163,7 +165,7 @@ export class PictureTools {
 
   /** The picture to change, read from inside the chat's folder only. */
   async #source(folder: string, asked: string): Promise<{ readonly file: string; readonly bytes: Buffer; readonly mimeType: string } | { readonly problem: string }> {
-    const guard = createPathGuard(folder);
+    const guard = createChatGuard(folder, this.#o.workDir);
     const placed = await guard.place(asked);
     if (!placed.ok) return { problem: 'that path cannot be opened.' };
     const { real, shown, inside } = placed.path;
@@ -183,7 +185,7 @@ export class PictureTools {
 
   /** Saves under the name, or the name with the first free number after it. */
   async #save(folder: string, dir: string, base: string, ending: string, bytes: Buffer): Promise<{ readonly real: string; readonly shown: string } | null> {
-    const guard = createPathGuard(folder);
+    const guard = createChatGuard(folder, this.#o.workDir);
     try {
       for (let n = 1; n <= NAMES_TRIED; n += 1) {
         const placed = await guard.place(path.join(dir, `${base}${n === 1 ? '' : ` ${String(n)}`}.${ending}`));

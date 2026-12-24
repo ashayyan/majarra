@@ -297,6 +297,24 @@ describe('AcpEngine: streaming', () => {
     expect(text(events)).toBe('Visible answer.');
   });
 
+  it('a step that asks with more than it first said is judged by what it asks for', async () => {
+    const results: [string, string][] = [];
+    const engine = fakeAcpEngine();
+    const events: EngineEvent[] = [];
+    for await (const e of engine.start({ runId: 'gr', threadId: 'gr', prompt: 'grown_permission', onToolResult: (id, s) => results.push([id, s]) }, new AbortController().signal)) {
+      events.push(e);
+      if (e.type === 'approval_request') await engine.send('gr', { type: 'approval_decision', approvalId: e.approvalId, decision: 'approve' });
+    }
+    expectWellFormed(events);
+    const calls = events.filter((e) => e.type === 'tool_call');
+    expect(calls.map((c) => c.input)).toEqual([{ path: '/work/a.txt' }, { path: '/work/a.txt', locations: ['/work/other.txt'] }]);
+    const asked = events.find((e) => e.type === 'approval_request');
+    expect(calls[0]?.toolCallId).toBe('call-grown');
+    expect(asked?.toolCallId).toBe(calls[1]?.toolCallId);
+    expect(asked?.toolCallId).not.toBe('call-grown');
+    expect(results).toEqual(calls.map((c) => [c.toolCallId, 'done']));
+  });
+
   it('maps tool_call to one tool_call event and reports its completion through onToolResult', async () => {
     const results: [string, string][] = [];
     const engine = fakeAcpEngine();

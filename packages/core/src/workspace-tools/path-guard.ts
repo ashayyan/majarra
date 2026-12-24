@@ -63,6 +63,16 @@ const codeOf = (error: unknown): unknown => (error as NodeJS.ErrnoException | nu
 /** The bots' workspace as one chat may use it. */
 export const createWorkspaceGuard = (root: string): PathGuard => createPathGuard(root, { without: OTHER_CHATS });
 
+/** The guard of a chat's folder: its own copy, or the workspace that every chat without one shares. */
+export const createChatGuard = (folder: string, workDir: string): PathGuard => (folder === workDir ? createWorkspaceGuard(folder) : createPathGuard(folder));
+
+/** True for a place outside the chat's folder that lies in the copies and notes of the chats. */
+export async function isOtherChats(place: PlacedPath, workDir: string): Promise<boolean> {
+  if (place.inside) return false;
+  const [all, open] = await Promise.all([createPathGuard(workDir).place(place.real), createWorkspaceGuard(workDir).place(place.real)]);
+  return all.ok && all.path.inside && !(open.ok && open.path.inside);
+}
+
 export function createPathGuard(root: string, deps: PathGuardDeps = {}): PathGuard {
   const win = (deps.platform ?? process.platform) === 'win32';
   const p = win ? path.win32 : path.posix;

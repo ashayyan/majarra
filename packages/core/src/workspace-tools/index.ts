@@ -1,5 +1,5 @@
 /** Workspace tools: files and commands for models that have none of their own. */
-export { createPathGuard, createWorkspaceGuard, OTHER_CHATS, type PathGuard, type PathGuardDeps, type PathProblem, type PlacedPath } from './path-guard.js';
+export { createChatGuard, createPathGuard, createWorkspaceGuard, OTHER_CHATS, type PathGuard, type PathGuardDeps, type PathProblem, type PlacedPath } from './path-guard.js';
 export {
   FILE_BYTES_MAX,
   FileTools,

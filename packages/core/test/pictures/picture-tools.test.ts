@@ -56,6 +56,7 @@ beforeEach(async () => {
     api: new PictureApi({ fetch: send, timeoutMs: 200 }),
     choice: () => Promise.resolve(choice),
     folderFor: () => folder,
+    workDir: root,
     spend: new PictureSpend({ db, now, budget: new BotBudget({ db, now }), caps: new RoomCaps({ db, now }), ledger: new UsageLedger({ db, now }) }),
     onSaved: (picture) => saved.push(picture),
   });
@@ -122,6 +123,20 @@ describe('making a picture', () => {
 });
 
 describe('changing a picture', () => {
+  it("never reads or writes in another chat's copy, but works in the chat's own", async () => {
+    const [mine, theirs] = ['mine', 'theirs'].map((chat) => path.join(root, 'worktrees', chat)) as [string, string];
+    for (const copy of [mine, theirs]) {
+      await mkdir(copy, { recursive: true });
+      await writeFile(path.join(copy, 'cat.jpg'), JPEG);
+    }
+    for (const at of ['worktrees/theirs/cat.jpg', path.join(theirs, 'cat.jpg')]) expect((await edit({ file_path: at })).isError, at).toBe(true);
+    folder = mine;
+    expect((await edit({ file_path: '../theirs/cat.jpg' })).isError).toBe(true);
+    expect(send).not.toHaveBeenCalled();
+    expect((await edit({ file_path: 'cat.jpg' })).isError).toBe(false);
+    expect(await readdir(theirs)).toEqual(['cat.jpg']);
+  });
+
   it('sends the file and saves the answer beside it under a new name', async () => {
     await mkdir(path.join(root, 'art'));
     await writeFile(path.join(root, 'art', 'cat.jpg'), JPEG);

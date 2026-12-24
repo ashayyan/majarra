@@ -10,6 +10,8 @@ export interface SearchRequest {
   /** Search this one file in the folder. The person or the policy already let it through by name. */
   readonly file?: string;
   readonly glob?: string;
+  /** Names at the top of the folder that are left out, in lower case. */
+  readonly without?: ReadonlySet<string>;
   readonly grep: { readonly pattern: string; readonly ignoreCase: boolean } | null;
   readonly fileBytesMax: number;
   readonly linesMax: number;
@@ -43,7 +45,7 @@ export function search(request: SearchRequest, options: { readonly workerFile: s
   const lines: FoundLine[] = [];
   let guarded = 0;
   let cut = false;
-  const job: SearchJob = { folder, names: request.file === undefined ? null : [request.file], glob: request.glob ?? null, fileBytesMax: request.fileBytesMax, linesMax: request.linesMax };
+  const job: SearchJob = { folder, names: request.file === undefined ? null : [request.file], glob: request.glob ?? null, without: [...(request.without ?? [])], fileBytesMax: request.fileBytesMax, linesMax: request.linesMax };
 
   return new Promise((resolve) => {
     let over = false;
