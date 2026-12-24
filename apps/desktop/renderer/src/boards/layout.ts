@@ -224,10 +224,15 @@ function ranked(diagram: Diagram, sizes: readonly Size[]): Point[] {
 function freePlace(start: Point, size: Size, taken: readonly Box[]): Point {
   const inRange = (v: number): number => Math.min(PLACE_MAX, Math.max(-PLACE_MAX, Math.round(v)));
   const at = { x: inRange(start.x), y: inRange(start.y) };
-  const free = (x: number, y: number): boolean =>
-    Math.abs(x) <= PLACE_MAX &&
-    Math.abs(y) <= PLACE_MAX &&
-    !taken.some((b) => x < b.x + b.w + BOX_GAP / 2 && b.x < x + size.w + BOX_GAP / 2 && y < b.y + b.h + BOX_GAP / 2 && b.y < y + size.h + BOX_GAP / 2);
+  // Two places side by side are mostly under the same box, so the last one in the way is asked first.
+  let inTheWay: Box | undefined;
+  const free = (x: number, y: number): boolean => {
+    if (Math.abs(x) > PLACE_MAX || Math.abs(y) > PLACE_MAX) return false;
+    const covers = (b: Box): boolean => x < b.x + b.w + BOX_GAP / 2 && b.x < x + size.w + BOX_GAP / 2 && y < b.y + b.h + BOX_GAP / 2 && b.y < y + size.h + BOX_GAP / 2;
+    if (inTheWay && covers(inTheWay)) return false;
+    inTheWay = taken.find(covers);
+    return inTheWay === undefined;
+  };
   for (let ring = 0; ; ring++) {
     let best: Point | null = null;
     let bestAway = Infinity;
