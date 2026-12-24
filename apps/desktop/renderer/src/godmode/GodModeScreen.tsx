@@ -120,9 +120,9 @@ export function GodModeScreen({ bridge, threadId, botId, onClose, onEnabled }: G
             {t('godTitle')}
           </h1>
           <p className="god-lead">{t('godLead')}</p>
-          <Facts id={`${id}-may`} title="godMayTitle" items={MAY} />
-          <Facts id={`${id}-risks`} title="godRiskTitle" items={RISKS} />
-          <Facts id={`${id}-floors`} title="godFloorTitle" items={FLOORS} />
+          <Facts id={`${id}-may`} heading="godMayTitle" items={MAY} />
+          <Facts id={`${id}-risks`} heading="godRiskTitle" items={RISKS} />
+          <Facts id={`${id}-floors`} heading="godFloorTitle" items={FLOORS} />
         </div>
 
         <form className="god-form" aria-labelledby={`${id}-title`} onSubmit={turnOn}>
@@ -207,11 +207,11 @@ export function GodModeScreen({ bridge, threadId, botId, onClose, onEnabled }: G
   );
 }
 
-function Facts({ id, title, items }: { id: string; title: MessageKey; items: readonly MessageKey[] }) {
+function Facts({ id, heading, items }: { id: string; heading: MessageKey; items: readonly MessageKey[] }) {
   const t = useT();
   return (
     <section className="god-facts" aria-labelledby={id}>
-      <h2 id={id}>{t(title)}</h2>
+      <h2 id={id}>{t(heading)}</h2>
       <ul>
         {items.map((k) => (
           <li key={k}>{t(k)}</li>
