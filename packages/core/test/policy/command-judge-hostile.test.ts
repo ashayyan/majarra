@@ -53,6 +53,27 @@ describe('a change to a file by a tool that is not a shell', () => {
     expect((await judgeFileChange(change, server, readerOf({}))).verdict.do).toBe(says);
   });
 
+  it.each(['.config/fish/conf.d/x.fish', '.config/fish/functions/ls.fish', '.bashrc.d/x', '.xprofile', '.xinitrc', '.oh-my-zsh/custom/x.zsh', '.bash_aliases', '.envrc'])(
+    'reads what the shell will run from ~/%s',
+    async (file) => {
+      expect((await judgeFileChange(write(`/home/me/${file}`, 'rm -rf ~'), server, readerOf({}))).verdict.do).toBe('refuse');
+    },
+  );
+
+  it.each(['.vimrc', '.psqlrc', '.tmux.conf', '.config/environment.d/x.conf', '.pam_environment'])('leaves ~/%s to the person', async (file) => {
+    expect(['send_back', 'park', 'refuse']).toContain((await judgeFileChange(write(`/home/me/${file}`, 'rm -rf ~'), server, readerOf({}))).verdict.do);
+  });
+
+  it('names the file behind a link for the copy, not only the link', async () => {
+    const reader = readerOf({}, { [`${JOB}/l`]: '/opt/other/doc' });
+    expect((await judgeFileChange(write('l'), server, reader)).verdict).toMatchObject({ do: 'snapshot', copies: [{ of: 'system', paths: ['/opt/other/doc'] }] });
+    expect((await judgeCommand('echo hi > l', server, reader)).verdict).toMatchObject({ do: 'snapshot', copies: [{ of: 'system', paths: ['/opt/other/doc'] }] });
+  });
+
+  it.each(['rm -rf h/', 'rm -rf ./h//', 'find h/ -delete', 'rm -rf h/*', 'cd h && rm -rf .', 'rsync -a --delete empty/ h/'])('a link to a home folder is followed by %s', async (command) => {
+    expect((await judgeCommand(command, server, readerOf({}, { [`${JOB}/h`]: '/home/me' }))).verdict).toEqual({ do: 'refuse', floor: 'wipe' });
+  });
+
   it('outside the job folder on this PC the Recycle Bin goes and for good does not', async () => {
     const at = 'C:\\work\\other\\a.txt';
     expect((await judgeFileChange(remove(at, true), pc('powershell'), readerOf({}, {}, true))).verdict).toEqual({ do: 'go' });

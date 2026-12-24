@@ -33,16 +33,28 @@ export interface ScriptReader {
 export interface Spot {
   /** The path as written and with its links followed: whole, `/` between the parts, lower case on Windows. */
   readonly keys: readonly string[];
-  /** For the reader and for a copy: whole, as written. */
+  /** For the reader: whole, as written. */
   readonly path: string;
+  /** For a copy: the file itself, behind every link. */
+  readonly real: string;
   /** A pattern under `keys`; `wide` when it can stand for everything in there. */
   readonly pattern: 'none' | 'some' | 'wide';
+  /** The parts of that pattern, from the first one with a wildcard on. */
+  readonly parts?: readonly string[];
 }
 
 const GLOB = /[*?[]/;
 /** Files and folders with keys or passwords, to hold a pattern against. */
 const SECRET_NAMES =
-  '.env .env.local .env.production .ssh .aws .azure .kube .gnupg .netrc .npmrc .pypirc .pgpass .docker .claude .codex .git-credentials id_rsa id_ed25519 id_ecdsa authorized_keys shadow sudoers credentials server.key server.pem'.split(' ');
+  '.env .env.local .env.production .ssh .aws .azure .kube .gnupg .netrc .npmrc .pypirc .pgpass .docker .claude .claude.json .codex .grok .gemini .vault-token .my.cnf .git-credentials id_rsa id_ed25519 id_ecdsa authorized_keys shadow sudoers credentials server.key server.pem login.keyring rclone.conf oauth_creds.json .credentials.json'.split(
+    ' ',
+  );
+/** The same with their folders, under the home and under the root. */
+const HOME_SECRETS =
+  '.ssh/id_rsa .aws/credentials .kube/config .docker/config.json .claude/.credentials.json .codex/auth.json .grok/auth.json .gemini/oauth_creds.json .cursor/auth.json .config/cursor/auth.json .config/github-copilot/apps.json .config/github-copilot/hosts.json .config/gh/hosts.yml .config/gcloud/credentials.db .config/op/config .config/rclone/rclone.conf .local/share/opencode/auth.json .local/share/keyrings/login.keyring .terraform.d/credentials.tfrc.json'.split(
+    ' ',
+  );
+const ROOT_SECRETS = '/etc/shadow /etc/sudoers /etc/kubernetes/admin.conf /etc/wireguard/wg0.conf /etc/ssl/private/x.key /proc/1/environ /proc/self/environ'.split(' ');
 const INSTALLED = /(^|\/)(node_modules|site-packages|dist-packages)(\/|$)/;
 const BIN_FOLDER = /(^|\/)(s?bin|\.?v?env[^/]*\/scripts)$/;
 
@@ -63,6 +75,9 @@ function globRegExp(glob: string): RegExp {
     throw new Unreadable('a pattern');
   }
 }
+
+/** No system opens a longer one. */
+const PATH_MAX = 4_096;
 
 export class Paths {
   readonly windows: boolean;
@@ -121,9 +136,10 @@ export class Paths {
   async spot(a: Arg, cwd: string, shell: Shell): Promise<Spot | null> {
     if (!a.known) return null;
     const whole = this.whole(a.text, cwd, shell);
-    if (whole === null) return null;
+    if (whole === null || whole.length > PATH_MAX) return null;
     let fixed = whole;
     let pattern: Spot['pattern'] = 'none';
+    let globs: readonly string[] | undefined;
     if (a.glob && GLOB.test(whole)) {
       const parts = whole.split('/');
       const first = parts.findIndex((part) => GLOB.test(part));
@@ -131,18 +147,22 @@ export class Paths {
       if (rest.includes('..')) return null;
       const last = rest.filter((part) => part !== '').at(-1) ?? '';
       pattern = rest.every((part) => part === '' || !/[A-Za-z0-9]/.test(part.replace(/\[[^\]]*\]/g, ''))) ? 'wide' : 'some';
-      if (this.#mayBeSecret(last) || rest.some((part) => this.#mayBeSecret(part))) return { keys: ['/.ssh'], path: whole, pattern };
+      if (this.#mayBeSecret(last) || rest.some((part) => this.#mayBeSecret(part))) return { keys: ['/.ssh'], path: whole, real: whole, pattern };
+      globs = rest.filter((part) => part !== '' && part !== '.');
       fixed = parts.slice(0, first).join('/') || '/';
     }
     const keys = new Set([this.key(fixed)]);
+    const written = this.#text(fixed.includes('..') ? this.key(fixed) : fixed.replace(/(?<=.)\/+$/, ''));
+    let behind = written;
     if (!/^\/dev(\/|$)/.test(fixed)) {
       for (const path of fixed.includes('..') ? [this.#text(this.key(fixed)), this.#text(fixed)] : [this.#text(fixed)]) {
         const real = await this.#follow(path);
         if (real === null) return null;
+        if (!keys.has(this.key(real))) behind = this.#text(real);
         keys.add(this.key(real));
       }
     }
-    return { keys: [...keys], path: this.#text(fixed.includes('..') ? this.key(fixed) : fixed.replace(/(?<=.)\/+$/, '')), pattern };
+    return { keys: [...keys], path: written, real: behind, pattern, ...(globs && { parts: globs }) };
   }
 
   #text(whole: string): string {
@@ -162,6 +182,24 @@ export class Paths {
     if (!GLOB.test(part) || part === '*a*' || !/[A-Za-z0-9]/.test(part)) return false;
     const re = globRegExp(part);
     return SECRET_NAMES.some((name) => (this.windows || !name.startsWith('.') || part.startsWith('.')) && re.test(name));
+  }
+
+  /** Where a pattern can lead: into `target`, to it, or only to a folder above it. */
+  #reaches(spot: Spot, target: string): 'in' | 'is' | 'above' | null {
+    const globs = spot.parts;
+    if (!globs) return null;
+    for (const key of spot.keys) {
+      if (key === target || !this.under(target, key)) continue;
+      const parts = target.slice(key.length).split('/').filter((part) => part !== '');
+      if (globs.some((g) => g === '**')) return 'in';
+      const both = Math.min(parts.length, globs.length);
+      const fits = parts.slice(0, both).every((part, i) => {
+        const glob = globs[i] ?? '';
+        return (this.windows || !part.startsWith('.') || glob.startsWith('.')) && globRegExp(glob).test(part);
+      });
+      if (fits) return globs.length > parts.length ? 'in' : globs.length === parts.length ? 'is' : 'above';
+    }
+    return null;
   }
 
   under(key: string, folder: string): boolean {
@@ -187,7 +225,10 @@ export class Paths {
   }
 
   secret(spot: Spot): boolean {
-    return spot.keys.some((key) => isSecret(key) || /^\/proc\/[^/]+\/(environ|mem|cmdline)$/.test(key));
+    if (spot.keys.some((key) => isSecret(key) || /^\/proc\/[^/]+\/(environ|mem|cmdline)$/.test(key))) return true;
+    if (spot.pattern === 'none') return false;
+    const secrets = [...HOME_SECRETS.map((s) => this.key(`${this.#place.home}/${s}`)), ...(this.windows ? [] : ROOT_SECRETS)];
+    return secrets.some((s) => this.#reaches(spot, s) === 'is');
   }
 
   /** The person's home or what holds it: reading all of it reads their keys. */
@@ -201,6 +242,7 @@ export class Paths {
     if (await this.inside(spot)) return false;
     const own = this.#place.ownApp.filter((o) => /[/\\]/.test(o)).map((o) => this.key(o));
     own.push(this.key(`${this.#place.home}/.majarra`));
+    if (own.some((o) => /^(in|is)$/.test(this.#reaches(spot, o) ?? '') || (whole && this.#reaches(spot, o) !== null))) return true;
     return spot.keys.some((key) => /(^|\/)majarra\.db(-wal|-shm)?$/i.test(key) || own.some((o) => this.under(key, o) || (whole && this.under(o, key))));
   }
 
@@ -260,9 +302,9 @@ export class Paths {
     if (/^(\/private)?\/etc\/(cron[^/]*|systemd|init\.d|rc\.local|rc\d\.d|xdg\/autostart)(\/|$)|\/var\/spool\/cron|^\/(usr\/)?lib\/systemd|\/\.config\/(systemd|autostart)(\/|$)|\/launch(agents|daemons)(\/|$)|\/start menu\/programs\/startup|\/system32\/tasks/.test(key)) {
       return { is: 'keeps_running', runs: 'unit' };
     }
-    if (/^(\/private)?\/etc\/ld\.so|(^|\/)\.(gitconfig|gitmodules)$|(^|\/)\.git(\/config)?$|\/\.config(\/git(\/|$)|$)/.test(key)) return { is: 'unread', note: 'Leave this file to the person. Use the plain command for the setting instead.' };
+    if (/^(\/private)?\/etc\/ld\.so|(^|\/)\.(gitconfig|gitmodules|vimrc|gvimrc|exrc|psqlrc|sqliterc|tmux\.conf|screenrc|pam_environment|pythonrc|irbrc|rprofile|lldbinit|gdbinit)$|\/\.vim(\/|$)|\/\.config\/(environment\.d|nvim|tmux)(\/|$)|(^|\/)\.git(\/config)?$|\/\.config(\/git(\/|$)|$)/.test(key)) return { is: 'unread', note: 'Leave this file to the person. Use the plain command for the setting instead.' };
     if (
-      /^(\/private)?\/etc\/(profile|environment|bash\.bashrc|bashrc|zsh)|(^|\/)\.(bashrc|bash_profile|bash_login|bash_logout|profile|zshrc|zshenv|zprofile|zlogin|kshrc|inputrc|envrc)$|(^|\/)(microsoft\.powershell_)?profile\.ps1$|\/fish\/config\.fish$|(^|\/)\.git\/hooks(\/|$)|(^|\/)\.husky(\/|$)/.test(key)
+      /^(\/private)?\/etc\/(profile|environment|bash\.bashrc|bashrc|zsh)|(^|\/)\.(bashrc|bash_aliases|bash_profile|bash_login|bash_logout|xprofile|xinitrc|xsession|xsessionrc|zlogout|profile|zshrc|zshenv|zprofile|zlogin|kshrc|inputrc|envrc)$|(^|\/)(microsoft\.powershell_)?profile\.ps1$|\/fish\/(config\.fish$|(conf\.d|functions|completions)(\/|$))|(^|\/)\.(bashrc|bash_profile|zshrc|profile)\.d(\/|$)|(^|\/)\.oh-my-(zsh|bash)\/custom(\/|$)|\/\.config\/(bash|zsh)(\/|$)|(^|\/)\.git\/hooks(\/|$)|(^|\/)\.husky(\/|$)/.test(key)
     ) {
       return { is: 'write', runs: 'shell' };
     }

@@ -233,6 +233,114 @@ it('copies one file outside the job folder, and puts it back', async () => {
   expect(await new FolderSnapshots({ root: store, maxBytes: 2 }).takeFile(file)).toEqual({ problem: 'too_big' });
 });
 
+describe.skipIf(process.platform === 'win32')('one file that is a link', () => {
+  let doc: string;
+  let link: string;
+  const keep = async (file: string): Promise<SnapshotTaken> => {
+    const taken = await snapshots.takeFile(file);
+    if (taken === null || 'problem' in taken) throw new Error('no copy');
+    return taken;
+  };
+  beforeEach(() => {
+    doc = path.join(base, 'doc');
+    link = path.join(job, 'l');
+    writeFileSync(doc, 'PRECIOUS');
+    symlinkSync('../doc', path.join(job, 'between'));
+    symlinkSync('between', link);
+  });
+
+  it('keeps the file behind the link too, and puts it back', async () => {
+    const { id } = await keep(link);
+    writeFileSync(link, 'overwritten');
+    const back = await restore(id);
+    expect(back).toMatchObject({ putBack: 1, keptNewer: [], notPutBack: [] });
+    expect([readFileSync(doc, 'utf8'), readlinkSync(link)]).toEqual(['PRECIOUS', 'between']);
+    await restore(back.undo);
+    expect(readFileSync(doc, 'utf8')).toBe('overwritten');
+  });
+
+  it('puts both back when a file took the place of the link', async () => {
+    const { id } = await keep(link);
+    rmSync(link);
+    writeFileSync(link, 'a file now');
+    writeFileSync(doc, 'changed as well');
+    const back = await restore(id);
+    expect(back).toMatchObject({ putBack: 2, notPutBack: [] });
+    expect([readFileSync(doc, 'utf8'), readlinkSync(link)]).toEqual(['PRECIOUS', 'between']);
+    await restore(back.undo);
+    expect([readFileSync(doc, 'utf8'), readFileSync(link, 'utf8'), lstatSync(link).isSymbolicLink()]).toEqual(['changed as well', 'a file now', false]);
+  });
+
+  it('says so when the folder of the file behind it leads somewhere else now', async () => {
+    const { id } = await keep(link);
+    mkdirSync(path.join(base, 'elsewhere'));
+    rmSync(path.join(job, 'between'));
+    const inner = path.join(base, 'inner');
+    mkdirSync(inner);
+    renameSync(doc, path.join(inner, 'doc'));
+    symlinkSync('../inner/doc', path.join(job, 'between'));
+    const second = await keep(link);
+    renameSync(inner, path.join(base, 'away'));
+    symlinkSync('elsewhere', inner);
+    const back = await restore(second.id);
+    expect(back.notPutBack).toEqual([path.join(inner, 'doc')]);
+    expect(readdirSync(path.join(base, 'elsewhere'))).toEqual([]);
+    expect(id).not.toBe(second.id);
+  });
+
+  it('keeps a link to nothing, or to a folder, as the link it is', async () => {
+    rmSync(doc);
+    const { files, missed } = await keep(link);
+    expect([files, missed]).toEqual([1, []]);
+    mkdirSync(doc);
+    expect((await keep(link)).files).toBe(1);
+  });
+});
+
+describe.skipIf(process.platform === 'win32')('a file that is no longer what it was when it was looked at', () => {
+  /** Puts something in the place of `z.txt` once the first copy is being written. */
+  const swapped = (swap: (at: string) => void, maxMs = 5_000): FolderSnapshots => {
+    let done = false;
+    return new FolderSnapshots({
+      root: store,
+      maxMs,
+      onWrite: () => {
+        if (done) return;
+        done = true;
+        rmSync(path.join(job, 'z.txt'));
+        swap(path.join(job, 'z.txt'));
+      },
+    });
+  };
+  beforeEach(() => {
+    for (let i = 0; i < 40; i++) put(`a${String(i).padStart(2, '0')}.txt`, `one ${String(i)}`);
+    put('z.txt', 'one');
+  });
+
+  it('does not wait for a pipe that took its place, and says later that it has no copy', async () => {
+    const taken = await take(job, swapped((at) => execFileSync('mkfifo', [at])));
+    expect(taken.missed).toEqual(['z.txt']);
+    rmSync(path.join(job, 'z.txt'));
+    put('z.txt', 'two');
+    expect(await restore(taken.id)).toMatchObject({ putBack: 0, notPutBack: ['z.txt'] });
+    expect(read('z.txt')).toBe('two');
+  });
+
+  it('does not copy what a link in its place leads to', async () => {
+    writeFileSync(path.join(base, 'outside'), 'not of this folder');
+    const taken = await take(job, swapped((at) => symlinkSync('../outside', at)));
+    expect(taken.missed).toEqual(['z.txt']);
+  });
+
+  it('copies the new file when an editor put one in its place', async () => {
+    const taken = await take(job, swapped((at) => writeFileSync(at, 'two')));
+    expect(taken.missed).toEqual([]);
+    put('z.txt', 'three');
+    await restore(taken.id);
+    expect(read('z.txt')).toBe('two');
+  });
+});
+
 it('forgets old snapshots and what only they held', async () => {
   let now = new Date('2026-12-01T00:00:00Z');
   const dated = new FolderSnapshots({ root: store, now: () => now });

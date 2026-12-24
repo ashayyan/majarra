@@ -1,18 +1,46 @@
+import { NONE, balancedEnd, lexCode, type Token } from './command-lexer.js';
+import {
+  JS_CALLS,
+  JS_HIDES,
+  JS_MODULES,
+  JS_POWERS,
+  JS_STRANGE,
+  PY_CALLS,
+  PY_DOORS,
+  PY_DUNDER,
+  PY_HIDES,
+  PY_MODULES,
+  PY_OTHERS,
+  PY_PACKAGES,
+  PY_POWERS,
+  PY_STRANGE,
+  isNodeModule,
+  isPlainPackage,
+  nodeModule,
+  type Member,
+  type Op,
+} from './command-modules.js';
 import { HOLE, Unreadable, arg, type Arg, type Shell } from './command-parse.js';
-import { sqlActs } from './command-classes.js';
-import { ENV_NOTE, changesWhatRuns, is, unread, userVariables, type Act, type Lang } from './command-table.js';
+import { plainScript } from './command-plain.js';
+import { sqlActs } from './command-scripts.js';
+import { changesWhatRuns, is, unread, type Act, type Lang } from './command-table.js';
 
 /**
  * Reads Python and JavaScript, on a command line or in a file, for what they delete, write, start
- * and send (God mode). It follows plain names and joined paths; a path or a program it cannot work
- * out is "cannot read". Ruby, Perl and PHP go only when nothing in them can touch a file, a program
- * or the network. This finds what the text says; it is not a sandbox.
+ * and send (God mode). The text is cut into words the way the language does it, and every name that
+ * comes from a module is followed to the member it means (command-modules.ts). A module, a member or
+ * a call that is not listed there is not let through, and neither is a path or a program that the
+ * text does not say. Ruby, Perl and PHP: command-plain.ts.
+ *
+ * It finds what the text says. A package can still do what its name does not show.
  */
 
 export interface Code {
   readonly acts: readonly Act[];
-  /** Files of the same project it loads, as it names them: `./x` or `pkg.mod`. */
+  /** Files of the same project it may load, as it names them: `./x` or `pkg.mod`. */
   readonly loads: readonly string[];
+  /** Modules nobody has listed: harmless only when they turn out to be files of the project, which are read. */
+  readonly strangers: readonly string[];
 }
 
 export interface CodeHome {
@@ -24,723 +52,1362 @@ export interface CodeHome {
 }
 
 export function scanCode(text: string, lang: Lang, at: CodeHome): Code {
-  if (lang === 'python' || lang === 'js') return new Scan(text, lang, at).run();
-  return { acts: [plainEnough(text) ? is('plain') : unread()], loads: [] };
+  return lang === 'python' || lang === 'js' ? new Scan(text, lang === 'python', at).run() : { acts: plainScript(text, lang), loads: [], strangers: [] };
 }
 
-/** Words by which Ruby, Perl and PHP reach files, programs or the network. */
-const REACHES =
-  /[`]|\b(system|exec|qx|fork|spawn|popen\d?|syscall|proc_open|shell_exec|passthru|pcntl\w*|open|sysopen|file_\w+|fopen|readfile|copy|unlink|remove\w*|delete\w*|rmdir|rm\w*|rename|mkdir|move\w*|symlink|link|chmod|chown|truncate|touch|eval|assert|instance_eval|class_eval|send|public_send|__send__|const_get|binding|method|create_function|call_user_func\w*|do|require\w*|include\w*|load|use|autoload|kill|pipe|socket|connect|\w*socket|curl_\w+|mail|net|http\w*|file|dir|io|pathname|fileutils|process|kernel|open3|pty|erb|backtick|base64\w*|unpack|pack|chr|str_rot13|gzinflate|hex2bin|glob|opendir|readline|env|unserialize|marshal)\b|\$\w+\s*\(|->\s*\$|%x|<[^>\w\s$]|\|\s*['"]|['"]\s*\|/i;
-/** `s/a/b/e` in Perl runs the replacement. */
-const RUNS_REPLACEMENT = /\bs\s*([^\w\s]).*?\1.*?\1[a-z]*e|\bs\s*[{([<].*[})\]>][a-z]*e/is;
-const plainEnough = (text: string): boolean => !REACHES.test(text) && !RUNS_REPLACEMENT.test(text);
+const UNKNOWN: Arg = { text: HOLE, known: false, glob: false };
+const HIDDEN = 'This code hides what it does (code made from text, a decoded string or a hidden name). Write it plainly.';
+const FUEL = 3_000_000;
+const DEPTH_MAX = 30;
 
-// ---------------------------------------------------------------- Python and JavaScript
+/** Where an expression leads: a member of a module, or nothing that is known. */
+interface Found {
+  /** `os.path.join`, `fs.rmSync`, `pkg:x`. */
+  readonly path: string;
+  /** The word after it. */
+  readonly end: number;
+}
+type Kind = Member | 'module' | 'package' | 'unknown';
 
-interface Rule {
-  readonly re: RegExp;
-  readonly then: 'delete' | 'bin' | 'write' | 'move' | 'copy' | 'link' | 'run' | 'open' | 'data';
+interface Given {
+  readonly args: readonly (readonly [number, number])[];
+  readonly named: ReadonlyMap<string, readonly [number, number]>;
 }
 
-const PY_RULES: readonly Rule[] = [
-  { re: /\b(?:shutil\.rmtree|os\.(?:remove|unlink|rmdir|removedirs))\s*\(/g, then: 'delete' },
-  { re: /\bsend2trash\s*\(/g, then: 'bin' },
-  { re: /\b(?:os\.(?:mkdir|makedirs|truncate|chmod|chown|mkfifo)|sqlite3\.connect|os\.open)\s*\(/g, then: 'write' },
-  { re: /\b(?:os\.(?:rename|renames|replace)|shutil\.move)\s*\(/g, then: 'move' },
-  { re: /\b(?:shutil\.(?:copy|copy2|copyfile|copytree|make_archive)|os\.link)\s*\(/g, then: 'copy' },
-  { re: /\bos\.symlink\s*\(/g, then: 'link' },
-  { re: /\b(?:os\.(?:system|popen|startfile)|subprocess\.(?:run|call|check_call|check_output|Popen|getoutput|getstatusoutput)|asyncio\.create_subprocess_shell)\s*\(/g, then: 'run' },
-  { re: /(?<![\w.])(?:io\.)?open\s*\(/g, then: 'open' },
-  { re: /\.(?:execute|executescript|executemany|raw)\s*\(/g, then: 'data' },
-];
-const JS_RULES: readonly Rule[] = [
-  { re: /(?<!function\s)\b(?:rm|rmSync|rmdir|rmdirSync|unlink|unlinkSync|rimraf|rimrafSync|removeSync|emptyDir|emptyDirSync|deleteAsync|deleteSync)\s*\(/g, then: 'delete' },
-  { re: /\bDeno\.remove(?:Sync)?\s*\(/g, then: 'delete' },
-  {
-    re: /(?<!function\s)\b(?:writeFile|writeFileSync|appendFile|appendFileSync|createWriteStream|mkdir|mkdirSync|mkdtemp|truncate|truncateSync|chmod|chmodSync|chown|chownSync|outputFile|outputFileSync|outputJson|outputJsonSync|writeJson|writeJsonSync|ensureDir|ensureDirSync|ensureFile|openSync|Bun\.write|Deno\.(?:writeTextFile|writeFile|mkdir|create|truncate)(?:Sync)?|new\s+(?:Database|DatabaseSync))\s*\(/g,
-    then: 'write',
-  },
-  { re: /(?<!function\s)\b(?:rename|renameSync|moveSync)\s*\(/g, then: 'move' },
-  { re: /(?<!function\s)\b(?:copyFile|copyFileSync|cp|cpSync|copySync|link|linkSync)\s*\(/g, then: 'copy' },
-  { re: /(?<!function\s)\b(?:symlink|symlinkSync|ensureSymlink|ensureSymlinkSync)\s*\(/g, then: 'link' },
-  { re: /\.(?:query|execute|exec|raw|unsafe|\$executeRawUnsafe|\$queryRawUnsafe)\s*\(/g, then: 'data' },
-];
-
-/** Ways to reach a program, a file or code that hide which one. */
-const PY_HIDES =
-  /(?<![\w.])(exec|eval|compile|__import__|globals|locals|breakpoint|execfile|chr|bytearray)\s*\(|__(builtins|dict|subclasses|globals|getattribute|class|loader|reduce)__|\bsys\.(modules|path|meta_path|breakpointhook)\b|\bos\.(exec\w*|spawn\w*|posix_spawn\w*|fork\w*|kill\w*|chroot|putenv)\b|\bos\.environ\s*(\[[^\]]*\]\s*=|\.(update|setdefault|pop)\s*\()|\bcreate_subprocess_exec\b|\bb(16|32|64|85)decode|\bunhexlify\b|\bfromhex\b|\[\s*::\s*-1\s*\]|\bdecompress\s*\(|\bimport\b/;
-const PY_HIDING_MODULES =
-  /^(importlib|runpy|ctypes|cffi|marshal|pickle|dill|cloudpickle|shelve|pty|code|codeop|codecs|builtins|posix|_posixsubprocess|winreg|_winapi|win32\w+|paramiko|fabric|ftplib|telnetlib|smtplib|pexpect|sh|plumbum|invoke)(\.|$)/;
-const JS_HIDES =
-  /(?<![\w.])(eval|Function|execScript|importScripts)\s*\(|\bnew\s+(Function|Worker|SharedWorker)\b|\.constructor\s*[.(]|\bprocess\.(binding|dlopen|kill|getBuiltinModule|mainModule|chdir|_\w+)\b|\b(process|globalThis|global|fs|fsp|child_process|require|module|Reflect|Bun|Deno)\s*\[|\bReflect\.|\brequire\.(cache|extensions|main\.)|\bmodule\.(_\w+|createRequire)\b|\bfromCharCode\b|\bfromCodePoint\b|\batob\s*\(|['"]base64['"]|\bBun\.(spawn\w*|\$|plugin)|\bDeno\.(run|Command|dlopen)\b|\bWebAssembly\b/;
-/** Modules that start programs, by the names JavaScript loads them with. */
-const JS_RUNNERS = /^(node:)?child_process$|^(cross-spawn|execa|spawn-command)$/;
-const JS_HIDING_MODULES = /^(node:)?(vm|worker_threads|cluster|repl|inspector|module|v8|wasi)$|^(shelljs|zx|node-pty|ssh2|node-ssh|simple-ssh|ftp|basic-ftp|nodemailer|vm2|isolated-vm|ffi-napi|koffi|bun:ffi)(\/|$)/;
-const PY_SENDS = /\b(requests|httpx|aiohttp|urllib3?|http\.client|boto3|socket|websockets?|ftplib|google\.cloud|azure)\b/;
-const JS_SENDS = /\bfetch\s*\(|\b(axios|got|superagent|undici|FormData|WebSocket)\b|\bhttps?\.request\s*\(|\bnet\.(connect|createConnection)\b|\bdgram\b/;
-/** Names that are never handed on or looked up by text: what they would do is then not to be seen. */
-const JS_NAMES = /^(rm|rmSync|rmdir|rmdirSync|unlink|unlinkSync|rimraf|rimrafSync|removeSync|emptyDir|emptyDirSync|\w+FileSync|(write|append|copy|output)File|createWriteStream|renameSync|cpSync|copySync|moveSync|symlinkSync|linkSync|exec|execSync|spawn|spawnSync|execFile|execFileSync|fork|constructor|eval|Function|require|process|child_process|binding|mainModule)$/;
-const JS_READS = /(?<!function\s)\b(?:readFile|readFileSync|createReadStream|openAsBlob|readJson|readJsonSync|Bun\.file|Deno\.(?:readTextFile|readFile|open)(?:Sync)?)\s*\(/g;
-/** Loads the project's own `.env` into the program: the way every framework does it. */
-const LOADS_ENV = /\b(load_dotenv|dotenv\.config|loadEnvFile|loadEnv|config)\s*\($/;
+/** Calls of a path in Python, whatever holds it. */
+const PATH_CALLS = /^(unlink|rmdir|write_text|write_bytes|touch|mkdir|rename|replace|symlink_to|hardlink_to|chmod|lchmod|open|read_text|read_bytes)$/;
+/** Calls that write to the path they are given first, whatever they belong to. */
+const PY_WRITERS = /^(to_(csv|excel|json|parquet|pickle|feather|html|markdown|latex|hdf|stata|orc|xml|netcdf|zarr|file)|savefig|save|write_(image|html|csv|parquet|json|excel|ndjson|ipc)|extractall|extract|save_pretrained|savetxt|savez|savez_compressed|imsave|imwrite|tofile|save_model|dump_model|screenshot|pdf)$/;
+const PY_UNPACKS = /^(extractall|extract)$/;
+/** The same in JavaScript. */
+const JS_DELETES = /^(rm|rmdir|unlink|rimraf|deleteAsync|remove(?=Sync))$/;
+const JS_PUTS = /^(writeFile|appendFile|createWriteStream|toFile|writeToFile|outputFile|mkdirSync)$/;
+const SENDS_PY = /^(requests|httpx|aiohttp|urllib|urllib3|http|boto3|botocore|socket|websockets?|google|azure|slack_sdk|telegram|discord|twilio|sendgrid|paramiko)(\.|$)/;
+const SENDS_JS = /^(axios|node-fetch|undici|got|ky|superagent|ws|form-data|http|https|http2|net|tls|dgram|@aws-sdk\/.*|@azure\/.*|@google-cloud\/.*|@supabase\/.*|resend)$/;
+const PUTS = /^(post|put|patch|request|urlopen|upload\w*|put_object|send\w*|write|append)$/;
+/** Options a started program may be given. */
+const PY_RUN = /^(stdout|stderr|stdin|capture_output|text|universal_newlines|encoding|errors|check|timeout|input|bufsize|close_fds|start_new_session|creationflags|startupinfo|restore_signals|pipesize)$/;
+const JS_RUN = /^(stdio|encoding|maxBuffer|timeout|windowsHide|killSignal|input|signal|windowsVerbatimArguments|uid|gid|silent|serialization|reject|stripFinalNewline|all|stdin|stdout|stderr|preferLocal|cleanup|lines)$/;
+const JS_KEYWORDS =
+  /^(var|let|const|function|class|return|if|else|for|while|do|switch|case|default|break|continue|new|delete|typeof|instanceof|in|of|void|this|null|undefined|true|false|NaN|Infinity|try|catch|finally|throw|async|await|yield|export|from|as|extends|static|get|set|debugger|with|enum|interface|type|implements|declare|namespace|abstract|private|public|protected|readonly|keyof|satisfies|infer|is|asserts|unique|using|accessor|override|out|string|number|boolean|any|unknown|never|object|symbol|bigint)$/;
+const PY_KEYWORDS = /^(and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield|match|case|type|True|False|None|self|cls|_)$/;
 
 class Scan {
   readonly #py: boolean;
   readonly #at: CodeHome;
-  readonly #strings: { readonly text: string; readonly known: boolean }[] = [];
+  readonly #tokens: readonly Token[];
   readonly #acts: Act[] = [];
-  readonly #loads: string[] = [];
-  /** The code with every string as `\uE001<number>\uE001` and no comments. */
-  #code: string;
-  readonly #names = new Map<string, Arg | null>();
+  /** What was said already about code that cannot be read. */
+  readonly #notes = new Set<string>();
+  readonly #loads = new Set<string>();
+  readonly #strangers = new Set<string>();
+  readonly #sent: Arg[] = [];
+  /** Names that stand for a module or a member of one. */
+  readonly #aliases = new Map<string, Set<string>>();
+  /** The one expression a name is given, or null when there is more than one or none that is followed. */
+  readonly #gives = new Map<string, readonly [number, number] | null>();
+  readonly #values = new Map<string, Arg | null>();
+  readonly #mentions = new Map<string, number>();
+  /** Names whose members are used, and may be changed. */
+  readonly #poked = new Set<string>();
+  /** Words that name a thing and do not use it. */
+  readonly #skip = new Set<number>();
+  readonly #params = new Set<string>();
+  /** Every name that is asked of some other thing: `.x`. */
+  readonly #members = new Set<string>();
+  #star = false;
+  #moves = false;
+  #sends = false;
+  #puts = false;
+  #fuel = FUEL;
 
-  constructor(text: string, lang: 'python' | 'js', at: CodeHome) {
-    this.#py = lang === 'python';
+  constructor(text: string, py: boolean, at: CodeHome) {
+    this.#py = py;
     this.#at = at;
-    // The mark a string is replaced with is no letter of a program.
-    if (text.includes('\uE001')) throw new Unreadable('a mark');
-    this.#code = this.#py ? this.#maskPython(text) : this.#maskJs(text);
-    // Python reads wide letters as plain ones, and blanks round a dot change nothing.
-    this.#code = this.#code.normalize('NFKC').replace(this.#py ? /[ \t]*\.[ \t]*(?=[A-Za-z_])/g : /\s*\??\.\s*(?=[A-Za-z_$])/g, '.').replace(/\?\.\s*\(/g, '(');
+    this.#tokens = lexCode(text, py);
   }
 
   run(): Code {
     if (this.#py) this.#pythonImports();
     else this.#jsImports();
-    if ((this.#py ? PY_HIDES : JS_HIDES).test(this.#code)) this.#hidden();
-    // The folder paths start from is not followed.
-    const moves = this.#py && /\bos\.f?chdir\b/.test(this.#code);
-    for (const rule of this.#py ? PY_RULES : JS_RULES) for (const m of this.#code.matchAll(rule.re)) this.#call(rule.then, m[0], m.index + m[0].length, moves);
-    if (this.#py) this.#pathMethods();
-    this.#uploads();
+    this.#names();
+    this.#follow();
+    for (let i = 0; i < this.#tokens.length; i++) {
+      if (this.#skip.has(i)) continue;
+      if (this.#tokens[i]?.k === 'n') this.#word(i);
+      else if (!this.#py && this.#is(i, '[')) this.#indexed(i);
+    }
+    // An address can carry a file away as well as a body can.
+    if (this.#sends) this.#acts.push({ act: 'send', files: this.#puts ? this.#sent : this.#sent.filter((f) => f.known), text: [], piped: false });
     this.#literals();
-    return { acts: this.#acts.length > 0 ? this.#acts : [is('plain')], loads: this.#loads };
+    return { acts: this.#acts.length > 0 ? this.#acts : [is('plain')], loads: [...this.#loads], strangers: [...this.#strangers] };
   }
 
-  #hidden(note?: string): void {
-    this.#acts.push(unread(note ?? 'This code hides what it does (code made from text, a decoded string or a hidden name). Write it plainly.'));
+  // -------------------------------------------------------------- words
+
+  #t(i: number): Token {
+    if (--this.#fuel < 0) throw new Unreadable('too long to follow');
+    return this.#tokens[i] ?? NONE;
+  }
+  #is(i: number, text: string): boolean {
+    const t = this.#t(i);
+    return t.k === 'o' && t.t === text;
+  }
+  #name(i: number, text?: string): boolean {
+    const t = this.#t(i);
+    return t.k === 'n' && (text === undefined || t.t === text);
+  }
+  /** After a dot: a member of what stands before it. */
+  #member(i: number): boolean {
+    return this.#is(i - 1, '.') || this.#is(i - 1, '?.');
+  }
+  /** Where the bracket at `i` closes. */
+  #close(i: number): number {
+    return balancedEnd(this.#t(i));
+  }
+  /** The word after a text and the code in it. */
+  #after(i: number): number {
+    const t = this.#t(i);
+    return t.k === 's' ? t.end : i + 1;
   }
 
-  // -------------------------------------------------------------- strings out, code left
-
-  #keep(text: string, known: boolean): string {
-    this.#strings.push({ text, known });
-    return `\uE001${String(this.#strings.length - 1)}\uE001`;
+  #hidden(note: string = HIDDEN): void {
+    if (!this.#notes.has(note)) this.#acts.push(unread(note));
+    this.#notes.add(note);
   }
-
-  #maskPython(s: string): string {
-    let out = '';
-    let i = 0;
-    while (i < s.length) {
-      const c = s[i] ?? '';
-      if (c === '#') {
-        while (i < s.length && s[i] !== '\n') i++;
-        continue;
-      }
-      const open = /^([rRbBuUfFtT]{0,2})('''|"""|'|")/.exec(s.slice(i, i + 5));
-      if (!open || (open[1] !== '' && /\w/.test(s[i - 1] ?? ''))) {
-        if (c === '\\' && s[i + 1] !== '\n') throw new Unreadable('a stray backslash');
-        out += c === '\\' ? ' ' : c;
-        i += c === '\\' ? 2 : 1;
-        continue;
-      }
-      const raw = /r/i.test(open[1] ?? '');
-      const format = /[ft]/i.test(open[1] ?? '');
-      const q = open[2] ?? '';
-      let text = '';
-      let known = true;
-      const inner: string[] = [];
-      i += open[0].length;
-      for (;;) {
-        const d = s[i];
-        if (d === undefined || (d === '\n' && q.length === 1)) throw new Unreadable('open quote');
-        if (s.startsWith(q, i)) break;
-        if (d === '\\') {
-          const e = unescape(s.slice(i, i + 12));
-          if (raw) text += s.slice(i, i + 2);
-          else if (e) text += e.text;
-          else known = false;
-          i += raw ? 2 : (e?.length ?? 2);
-        } else if (format && (d === '{' || d === '}')) {
-          if (s[i + 1] === d) {
-            text += d;
-            i += 2;
-            continue;
-          }
-          const end = balanced(s, i + 1, '}');
-          inner.push(s.slice(i + 1, end));
-          text += HOLE;
-          i = end + 1;
-        } else {
-          text += d;
-          i++;
-        }
-      }
-      i += q.length;
-      out += this.#keep(this.#fillPython(text, inner), known) + inner.map((code) => ` (${this.#maskPython(code)}) `).join('');
-      // What stands in the braces runs too, but the string itself comes first for the readers below.
-    }
-    return out;
-  }
-
-  /** Names in the braces of an f-string are filled in when the string is read. */
-  #fillPython(text: string, inner: readonly string[]): string {
-    let n = 0;
-    return text.replaceAll(HOLE, () => `${HOLE}${inner[n++] ?? ''}${HOLE}`);
-  }
-
-  #maskJs(s: string): string {
-    let out = '';
-    let i = 0;
-    while (i < s.length) {
-      const c = s[i] ?? '';
-      const two = s.slice(i, i + 2);
-      if (two === '//' || (i === 0 && two === '#!')) {
-        while (i < s.length && s[i] !== '\n') i++;
-      } else if (two === '/*') {
-        const end = s.indexOf('*/', i + 2);
-        if (end === -1) throw new Unreadable('open comment');
-        out += s.slice(i, end).includes('\n') ? '\n' : ' ';
-        i = end + 2;
-      } else if (c === "'" || c === '"') {
-        let text = '';
-        let known = true;
-        i++;
-        while (s[i] !== c) {
-          const d = s[i];
-          if (d === undefined || d === '\n') throw new Unreadable('open quote');
-          const e = d === '\\' ? unescape(s.slice(i, i + 12)) : { text: d, length: 1 };
-          if (e) text += e.text;
-          else known = false;
-          i += e?.length ?? 2;
-        }
-        i++;
-        out += this.#keep(text, known);
-      } else if (c === '`') {
-        let text = '';
-        let known = true;
-        const inner: string[] = [];
-        i++;
-        while (s[i] !== '`') {
-          const d = s[i];
-          if (d === undefined) throw new Unreadable('open quote');
-          if (s.startsWith('${', i)) {
-            const end = balanced(s, i + 2, '}');
-            inner.push(s.slice(i + 2, end));
-            text += HOLE;
-            i = end + 1;
-            continue;
-          }
-          const e = d === '\\' ? unescape(s.slice(i, i + 12)) : { text: d, length: 1 };
-          if (e) text += e.text;
-          else known = false;
-          i += e?.length ?? 2;
-        }
-        i++;
-        out += this.#keep(this.#fillPython(text, inner), known) + inner.map((code) => ` (${this.#maskJs(code)}) `).join('');
-      } else if (c === '/') {
-        const before = out.trimEnd();
-        const last = before.at(-1) ?? '';
-        const word = /[\w$]+$/.exec(before)?.[0] ?? '';
-        const divides = (/[\w$\uE001\])]/.test(last) && !/^(return|typeof|case|in|of|do|else|void|delete|await|yield|throw|new)$/.test(word)) || (last === '>' && /<\s*$/.test(before.slice(0, -1)));
-        const body = /^\/((?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\[\n])+)\/[a-z]*/.exec(s.slice(i, i + 2_000));
-        if (divides || !body) {
-          // After `)` or `}` a slash can open a pattern too, and a quote in it would hide what follows.
-          if (body && /[)\]]/.test(last) && /['"`]/.test(body[1] ?? '')) throw new Unreadable('a pattern or a division');
-          out += c;
-          i++;
-        } else {
-          if (last === '}' && /['"`]/.test(body[1] ?? '')) throw new Unreadable('a pattern or a division');
-          out += this.#keep('', false);
-          i += body[0].length;
-        }
-      } else if (c === '\\') throw new Unreadable('an escaped name');
-      else {
-        out += c;
-        i++;
-      }
-    }
-    return out;
+  #strange(what: string): void {
+    this.#hidden(`Majarra does not know ${what.replace(/^pkg:/, '').replaceAll(HOLE, '…').slice(0, 80)}, so it cannot tell what this code does. Do that part with a plain command, or in a common way.`);
   }
 
   // -------------------------------------------------------------- what is loaded, under which name
 
-  /** Gives every module and name back the one the rules know. */
+  #alias(name: string, path: string): void {
+    const all = this.#aliases.get(name) ?? new Set<string>();
+    this.#aliases.set(name, all.add(path));
+  }
+
+  /** Takes in a module. Gives the path its members are followed by. */
+  #load(name: string): string {
+    if (this.#py) {
+      const top = name.split('.')[0] ?? '';
+      if (SENDS_PY.test(name)) this.#sends = true;
+      this.#loads.add(name);
+      if (PY_MODULES.has(name) || [...PY_MODULES.keys()].some((m) => m.startsWith(`${name}.`))) return name;
+      if (PY_POWERS.test(top)) this.#hidden(`This code uses ${top}, which can start or reach anything. Do it with a plain command.`);
+      else if (PY_DOORS.test(top) || PY_MODULES.has(top)) {
+        // `from os import x`: the member is looked at where it is used.
+        const parent = name.split('.').slice(0, -1).join('.');
+        if (!PY_MODULES.has(parent)) this.#strange(name);
+        return name;
+      } else if (PY_OTHERS.has(top)) this.#strange(name);
+      else if (!PY_PACKAGES.has(top)) this.#strangers.add(name);
+      return `pkg:${name}`;
+    }
+    const module = nodeModule(name);
+    if (SENDS_JS.test(module)) this.#sends = true;
+    if (/^(data|https?|blob):/i.test(name)) this.#hidden('Majarra cannot read code that is loaded from an address. Download it to the job folder first.');
+    if (/^\.{0,2}\/|^\.{1,2}$|^[A-Za-z]:[\\/]|^file:/.test(name)) {
+      this.#loads.add(name.replace(/^file:\/\//, ''));
+      return `pkg:${name}`;
+    }
+    if (JS_MODULES.has(module)) return module;
+    if (JS_POWERS.test(module) || isNodeModule(name)) this.#hidden(`This code uses ${module.slice(0, 40)}, which can start or reach anything. Do it with a plain command.`);
+    else if (!isPlainPackage(module)) this.#strangers.add(module);
+    return `pkg:${module}`;
+  }
+
+  /** Everything a module has, under its own name. */
+  #everything(module: string): void {
+    const members = PY_MODULES.get(module)?.members;
+    if (module.startsWith('pkg:') || !members || PY_MODULES.get(module)?.open) this.#star = true;
+    for (const name of members?.keys() ?? []) this.#alias(name, `${module}.${name}`);
+  }
+
   #pythonImports(): void {
-    const watched = /^(os|shutil|subprocess|pathlib|io|sqlite3|asyncio|tempfile)$/;
-    const renames = new Map<string, string>();
-    this.#code = this.#code.replace(/(?<=(?:^|[;:])[ \t]*)import[ \t]+([^\n;]+)/gm, (_line, list: string) => {
-      for (const item of list.split(',')) {
-        const [, name = '', alias] = /^\s*([\w.]+)(?:\s+as\s+(\w+))?\s*$/.exec(item) ?? [];
-        if (name === '') throw new Unreadable('an import');
-        this.#loads.push(name);
-        if (alias !== undefined && watched.test(name)) renames.set(alias, name);
+    for (let i = 0; i < this.#tokens.length; i++) {
+      const t = this.#t(i);
+      if (t.k !== 'n' || this.#skip.has(i) || !(t.t === 'import' || t.t === 'from') || !(t.nl || this.#is(i - 1, ';') || this.#is(i - 1, ':'))) continue;
+      const from = i;
+      let at = i + 1;
+      const dotted = (): string => {
+        let name = '';
+        while (this.#is(at, '.') || this.#is(at, '...') || (this.#name(at) && !(name !== '' && !name.endsWith('.')) && !this.#name(at, 'import'))) name += this.#t(at++).t;
+        return name;
+      };
+      const as = (): string | null => {
+        if (!this.#name(at, 'as')) return null;
+        at += 2;
+        return this.#t(at - 1).t;
+      };
+      if (t.t === 'import') {
+        do {
+          const name = dotted();
+          if (name === '' || name.startsWith('.')) throw new Unreadable('an import');
+          const path = this.#load(name);
+          const alias = as();
+          if (alias !== null) this.#alias(alias, path);
+          else {
+            const top = name.split('.')[0] ?? '';
+            this.#alias(top, path.startsWith('pkg:') ? `pkg:${top}` : top);
+          }
+        } while (this.#is(at++, ','));
+        at--;
+      } else {
+        const module = dotted();
+        if (!this.#name(at, 'import')) continue;
+        at++;
+        const path = module.startsWith('.') ? `pkg:${module}` : this.#load(module);
+        if (module.startsWith('.')) this.#loads.add(module);
+        const end = this.#is(at, '(') ? this.#close(at++) : -1;
+        if (this.#is(at, '*')) {
+          at++;
+          this.#everything(path);
+        } else {
+          do {
+            if (end !== -1 && at >= end) break;
+            const name = this.#t(at++).t;
+            const alias = as();
+            this.#alias(alias ?? name, `${path}.${name}`);
+            // A name out of a package can be a module of it.
+            if (path.startsWith('pkg:')) this.#loads.add(module.endsWith('.') ? `${module}${name}` : `${module}.${name}`);
+          } while (this.#is(at++, ','));
+          at--;
+        }
+        if (end !== -1) at = end + 1;
       }
-      return '';
-    });
-    this.#code = this.#code.replace(/\bfrom[ \t]+(\.*[\w.]*)[ \t]+import[ \t]*(\([^)]*\)|[^\n;]+)/g, (_line, module: string, list: string) => {
-      const names = list.replace(/[()]/g, '').split(',');
-      this.#loads.push(module);
-      for (const item of names) {
-        const [, name = '', alias] = /^\s*(\w+|\*)(?:\s+as\s+(\w+))?\s*$/.exec(item) ?? [];
-        if (name === '' && item.trim() !== '') throw new Unreadable('an import');
-        if (name === '*' && watched.test(module)) this.#hidden();
-        if (watched.test(module) && /\w/.test(name)) renames.set(alias ?? name, `${module}.${name}`);
-        else if (name !== '' && name !== '*') this.#loads.push(module.endsWith('.') ? `${module}${name}` : `${module}.${name}`);
-      }
-      return '';
-    });
-    for (const [alias, name] of renames) this.#code = this.#code.replace(new RegExp(`(?<![\\w.])${alias}\\b(?!\\s*=[^=])`, 'g'), name);
-    this.#code = this.#code.replace(/\bpathlib\.(Path|PurePath|PosixPath|WindowsPath)\b/g, 'Path').replace(/\bio\.open\b/g, 'open');
-    // A module or one of its calls that is handed on instead of used.
-    if (/(?<![\w.])(os|shutil|subprocess)\b(?!\s*\.)/.test(this.#code)) this.#hidden();
-    if (/\b(?:shutil\.(?:rmtree|move|copy\w*)|os\.(?:remove|unlink|rmdir|removedirs|system|popen|rename|replace)|subprocess\.(?:run|call|check_\w+|Popen))\b(?!\s*\()/.test(this.#code)) this.#hidden();
-    if (/(?<![\w.])open\b(?!\s*\()|\.(unlink|rmdir|write_text|write_bytes)\b(?!\s*\()/.test(this.#code)) this.#hidden();
-    if (/\.(rmtree|removedirs|system|popen|Popen|check_output)\s*\((?!\s*\))/.test(this.#code.replace(/\b(os|shutil|subprocess)\.\w+/g, ''))) this.#hidden();
-    if (this.#loads.some((name) => PY_HIDING_MODULES.test(name))) this.#hidden();
-    if (/\bgetattr\s*\(\s*(os|shutil|subprocess|sys|Path)\b/.test(this.#code)) this.#hidden();
+      for (let k = from; k < at; k++) this.#skip.add(k);
+      i = at - 1;
+    }
   }
 
   #jsImports(): void {
-    const runners = new Map<string, 'module' | 'call'>();
-    /** Names of the whole file system module. */
-    const drives = new Set(['fsloaded']);
-    const renames = new Map<string, string>();
-    const load = (names: string, module: string): void => {
-      if (JS_HIDING_MODULES.test(module)) this.#hidden(`This code uses ${JSON.stringify(module.slice(0, 40))}, which can start or reach anything. Do it with a plain command.`);
-      if (/^\.{1,2}(\/|$)|^\//.test(module)) this.#loads.push(module);
-      const runs = JS_RUNNERS.test(module);
-      const files = /^(node:)?fs(\/promises)?$|^(fs-extra|graceful-fs|rimraf|del)$/.test(module);
-      const braces = /\{([^}]*)\}/.exec(names)?.[1];
-      for (const part of braces?.split(',') ?? []) {
-        const [, name = '', alias = name] = /^\s*(?:type\s+)?([\w$]+)(?:\s*(?:as|:)\s*([\w$]+))?\s*$/.exec(part) ?? [];
-        if (name === '') {
-          if (part.trim() !== '') throw new Unreadable('an import');
-          continue;
+    for (let i = 0; i < this.#tokens.length; i++) {
+      const t = this.#t(i);
+      if (t.k !== 'n' || !(t.t === 'import' || t.t === 'export') || this.#member(i) || this.#is(i + 1, '(') || this.#is(i + 1, '.')) continue;
+      let at = i + 1;
+      if (this.#name(at, 'type') && !this.#name(at + 1, 'from') && !this.#is(at + 1, ',')) at++;
+      if (this.#t(at).k === 's' && t.t === 'import') {
+        this.#load(this.#plainText(at));
+        this.#skip.add(i);
+        continue;
+      }
+      const names: (readonly [string, string])[] = [];
+      let whole: string | null = null;
+      if (this.#name(at) && t.t === 'import') {
+        whole = this.#t(at++).t;
+        if (this.#is(at, ',')) at++;
+      }
+      if (this.#is(at, '*')) {
+        at++;
+        if (this.#name(at, 'as')) {
+          whole = this.#t(at + 1).t;
+          at += 2;
         }
-        if (runs) runners.set(alias, 'call');
-        if (files && alias !== name) renames.set(alias, name);
+      } else if (this.#is(at, '{')) {
+        const end = this.#close(at);
+        for (let k = at + 1; k < end; k++) {
+          if (this.#name(k, 'type') && this.#name(k + 1) && !this.#name(k + 1, 'as')) k++;
+          const name = this.#t(k);
+          const alias = this.#name(k + 1, 'as') ? this.#t((k += 2)).t : name.t;
+          names.push([name.t, alias]);
+          k++;
+          if (k < end && !this.#is(k, ',')) throw new Unreadable('an import');
+        }
+        at = end + 1;
       }
-      const whole = /(?:\*\s+as\s+)?([\w$]+)/.exec(names.replace(/\{[^}]*\}/, '').replace(/\btype\b/, ''))?.[1];
-      if (whole !== undefined && /^(node:)?fs(\/promises)?$|^(fs-extra|graceful-fs)$/.test(module)) drives.add(whole);
-      if (whole !== undefined && runs) runners.set(whole, /child_process/.test(module) ? 'module' : 'call');
-      if (whole !== undefined && files && module !== whole && /^(rimraf|del)$/.test(module)) renames.set(whole, 'rimraf');
-      if (braces === undefined && whole === undefined && runs) this.#hidden();
-    };
-    const text = (id: string): string => {
-      const s = this.#strings[Number(id)];
-      if (!s?.known || s.text.includes(HOLE)) throw new Unreadable('a computed import');
-      return s.text;
-    };
-    let code = this.#code.replace(/\b(?:import|export)\s+([\w$*\s{},:]+?)\s+from\s*\uE001(\d+)\uE001/g, (_m, names: string, id: string) => {
-      load(names, text(id));
-      return '';
-    });
-    code = code.replace(/\bimport\s*\uE001(\d+)\uE001/g, (_m, id: string) => {
-      load('', text(id));
-      return '';
-    });
-    code = code.replace(/\b(?:const|let|var)\s+([\w$]+|\{[^}]*\})\s*=\s*(?:await\s+)?(?:require|import)\s*\(\s*\uE001(\d+)\uE001\s*\)(?=\s*(?:[;\n]|$))/g, (_m, names: string, id: string) => {
-      load(names, text(id));
-      return '';
-    });
-    code = code.replace(/\b(?:require(?:\.resolve)?|import)\s*\(\s*\uE001(\d+)\uE001\s*\)/g, (_m, id: string) => {
-      const module = text(id);
-      if (!JS_RUNNERS.test(module)) load('loaded', module);
-      if (JS_RUNNERS.test(module)) {
-        runners.set('cploaded', /child_process/.test(module) ? 'module' : 'call');
-        return ' cploaded';
+      if (!this.#name(at, 'from') || this.#t(at + 1).k !== 's') {
+        if (t.t === 'import') throw new Unreadable('an import');
+        continue;
       }
-      return /^(node:)?fs|^(fs-extra|graceful-fs)$/.test(module) ? ' fsloaded' : ' loaded';
-    });
-    // Under another name, or handed on.
-    if (/(?<![\w$.])require\b(?!\s*[.(])/.test(code.replace(/\btypeof\s+require\b/g, ''))) this.#hidden();
-    if (/\b(require|import)\s*\((?!\s*\))/.test(code.replace(/\bimport\.meta/g, ''))) throw new Unreadable('a computed import');
-    for (const [alias, name] of renames) code = code.replace(new RegExp(`(?<![\\w$.])${alias.replace(/\$/g, '\\$')}(?![\\w$])`, 'g'), name);
-    this.#code = code;
-    for (const [name, kind] of runners) {
-      const id = name.replace(/\$/g, '\\$');
-      const uses = [...code.matchAll(new RegExp(`(?<![\\w$.])${id}(?![\\w$])(\\s*\\.\\s*\\w+)?(\\s*\\()?`, 'g'))];
-      for (const use of uses) {
-        // Handed on, not called: what it runs is not in the text.
-        if (use[2] === undefined || (kind === 'module' && use[1] === undefined)) this.#hidden();
-        else this.#call('run', use[0], use.index + use[0].length, false);
+      const path = this.#load(this.#plainText(at + 1));
+      if (whole !== null) this.#alias(whole, path);
+      if (t.t === 'import') for (const [name, alias] of names) this.#alias(alias, name === 'default' ? path : `${path}.${name}`);
+      else if (!path.startsWith('pkg:') && !this.#open(path) && !this.#harmless(path)) this.#hidden();
+      for (let k = i; k < at + 2; k++) this.#skip.add(k);
+      i = at + 1;
+    }
+  }
+
+  /** A text that is written out, for the name of a module. */
+  #plainText(i: number): string {
+    const t = this.#t(i);
+    if (t.k !== 's' || t.parts.length > 1 || typeof t.parts[0] !== 'string') throw new Unreadable('a computed import');
+    return t.parts[0];
+  }
+
+  // -------------------------------------------------------------- who is given what
+
+  /** One walk that notes for every name the expression it is given, or that it has more than one. */
+  #names(): void {
+    const taint = (name: string): void => void this.#gives.set(name, null);
+    const give = (name: string, from: number, to: number): void => void this.#gives.set(name, this.#gives.has(name) ? null : [from, to]);
+    /** The brackets that hold the names a function is called with, or a pattern that is filled. */
+    const holds: number[] = [];
+    for (let i = 0; i < this.#tokens.length; i++) {
+      while (holds.length > 0 && i > (holds.at(-1) ?? 0)) holds.pop();
+      const t = this.#t(i);
+      if (t.k === 'o' && /^[([{]$/.test(t.t)) {
+        const end = this.#close(i);
+        const before = this.#t(i - 1);
+        const params = this.#py
+          ? (t.t === '(' && before.k === 'n' && this.#name(i - 2, 'def')) || (t.t !== '{' && (t.nl || this.#is(i - 1, '=') || this.#is(i - 1, ';') || this.#is(i - 1, ':') || this.#is(i - 1, ',')) && t.depth === 0 && this.#is(end + 1, '='))
+          : t.t === '('
+            ? this.#is(end + 1, '=>') || ((this.#is(end + 1, '{') || this.#is(end + 1, ':')) && !(before.k === 'n' && /^(if|for|while|switch|catch|with|return|of|in)$/.test(before.t)) && (before.k === 'n' || this.#is(i - 1, ']') || this.#is(i - 1, '>') || this.#is(i - 1, '*')))
+            : (this.#is(end + 1, '=') && !(t.t === '[' && this.#operand(i - 1))) || (/^(of|in)$/.test(this.#t(end + 1).t) && before.k === 'n' && /^(const|let|var)$/.test(before.t));
+        if (params || (!this.#py && t.t === '(' && this.#name(i - 1, 'catch'))) holds.push(end);
+        continue;
+      }
+      if (t.k !== 'n') continue;
+      if (this.#member(i)) {
+        this.#members.add(t.t);
+        continue;
+      }
+      const name = t.t;
+      this.#mentions.set(name, (this.#mentions.get(name) ?? 0) + 1);
+      if (this.#skip.has(i)) continue;
+      const next = this.#t(i + 1);
+      const before = this.#t(i - 1);
+      if (/^(\.|\[)$/.test(next.t) || (this.#is(i - 1, '(') && this.#name(i - 2, 'assign'))) this.#poked.add(name);
+      if (holds.length > 0) {
+        taint(name);
+        this.#params.add(name);
+        if (this.#py) this.#skip.add(i);
+        // `f(x=1)`: what follows is a value and is looked at like any other.
+        continue;
+      }
+      if (this.#is(i - 1, '*') && this.#name(i - 2, 'function')) {
+        taint(name);
+        this.#skip.add(i);
+      } else if (before.k === 'n' && /^(function|class|def|global|nonlocal|del|enum|interface|type|namespace)$/.test(before.t)) {
+        if (!this.#py && before.t === 'type' && !this.#is(i + 1, '=') && !this.#is(i + 1, '<')) continue;
+        taint(name);
+        this.#skip.add(i);
+      } else if (before.k === 'n' && before.t === 'as' && this.#py) {
+        // `with open(x) as f`.
+        taint(name);
+        this.#skip.add(i);
+        for (let k = i - 2, steps = 0; k >= 0 && steps < 200; k--, steps++) {
+          if (this.#name(k, 'with') || (this.#is(k, ',') && this.#t(k).depth === t.depth)) {
+            this.#gives.set(name, [k + 1, i - 1]);
+            break;
+          }
+        }
+      } else if (this.#py && t.nl && name === 'case' && !/^[=.]$/.test(next.t)) {
+        for (let k = i + 1; k < this.#tokens.length && !(this.#is(k, ':') && this.#t(k).depth === t.depth); k++) if (this.#name(k) && !this.#member(k)) taint(this.#t(k).t);
+      } else if (this.#py && (name === 'for' || name === 'lambda')) {
+        for (let k = i + 1; k < this.#tokens.length && !this.#name(k, 'in') && !(name === 'lambda' && this.#is(k, ':')); k++) {
+          if (!this.#name(k) || this.#member(k)) continue;
+          taint(this.#t(k).t);
+          this.#params.add(this.#t(k).t);
+          this.#skip.add(k);
+          if (this.#is(k + 1, '=')) break;
+        }
+      } else if (!this.#py && (this.#is(i + 1, '=>') || (before.k === 'n' && /^(let|const|var)$/.test(before.t) && next.k === 'n' && /^(of|in)$/.test(next.t)))) {
+        taint(name);
+        this.#params.add(name);
+        this.#skip.add(i);
+      } else if (next.k === 'o' && (/^(\*\*|\/\/|>>>?|<<|&&|\|\||\?\?|[-+*/%&|^@])=$|^:=$/.test(next.t) || (!this.#py && /^(\+\+|--)$/.test(next.t))) || (!this.#py && before.k === 'o' && /^(\+\+|--)$/.test(before.t))) taint(name);
+      else if (this.#is(i + 1, '=') && (!this.#py || t.depth === 0)) {
+        this.#skip.add(i);
+        give(name, i + 2, this.#ends(i + 2));
+      } else if (this.#is(i + 1, ':') && (this.#py ? t.nl && t.depth === 0 : before.k === 'n' && /^(let|const|var)$/.test(before.t))) {
+        // `x: int = 5`.
+        this.#skip.add(i);
+        let k = i + 2;
+        for (; k < i + 60 && !this.#is(k, '=') && !(k > i + 2 && this.#t(k).nl) && !this.#is(k, ';') && this.#t(k) !== NONE; k++) if (this.#t(k).k === 'o' && /^[([{]$/.test(this.#t(k).t)) k = this.#close(k);
+        if (this.#is(k, '=')) give(name, k + 1, this.#ends(k + 1));
+        else taint(name);
+      } else if (this.#py && t.nl && t.depth === 0 && this.#is(i + 1, ',')) {
+        for (let k = i; this.#name(k); k += 2) {
+          taint(this.#t(k).t);
+          if (!this.#is(k + 1, ',')) break;
+        }
       }
     }
-    drives.delete('loaded');
-    for (const name of drives) if (new RegExp(`(?<![\\w$.])${name.replace(/\$/g, '\\$')}(?![\\w$])(?!\\s*\\.)`).test(code)) this.#hidden();
-    if ([...code.matchAll(/([\w$]+)(?=\s*[,)\]=;}.]|\s*$)/gm)].some((m) => JS_NAMES.test(m[1] ?? '') && !/^(process|constructor|exec|fork|require)$/.test(m[1] ?? ''))) this.#hidden();
-    if ([...code.matchAll(/\[\s*\uE001(\d+)\uE001\s*\]/g)].some((m) => JS_NAMES.test(this.#strings[Number(m[1])]?.text ?? ''))) this.#hidden();
-    // `x[name](…)` and `x['a' + 'b']`, where a file or a program can be reached at all.
-    if ((drives.size > 1 || runners.size > 0 || code.includes('fsloaded')) && /[\w$)\]]\s*\[(?:[^\]\uE001]+\]\s*\(|[^\]]*\uE001[^\]]*\+)/.test(code)) this.#hidden();
+  }
+
+  /** The end of the expression that starts at `from`: where its statement or its place in a list ends. */
+  #ends(from: number): number {
+    const depth = this.#t(from).depth;
+    let i = from;
+    for (; i < this.#tokens.length; i++) {
+      const t = this.#t(i);
+      if (t.k === 's') {
+        i = t.end - 1;
+        continue;
+      }
+      if (t.depth < depth || (t.k === 'o' && /^[)\]}]$/.test(t.t))) break;
+      if (i > from && t.nl && (this.#py || this.#begins(i))) break;
+      if (t.k === 'o' && (t.t === ';' || (t.t === ',' && !this.#py))) break;
+      if (t.k === 'o' && /^[([{]$/.test(t.t)) i = this.#close(i);
+    }
+    return i;
+  }
+  /** A new line of JavaScript that is no part of the one before it. */
+  #begins(i: number): boolean {
+    const t = this.#t(i);
+    const before = this.#t(i - 1);
+    if (t.k === 'o' && !/^([[{(}@;]|\+\+|--|!|~|\$\{)$/.test(t.t)) return false;
+    if (t.k === 'o' && /^[[(]$/.test(t.t)) return false;
+    if (t.k === 'n' && /^(in|of|instanceof|as|satisfies)$/.test(t.t)) return false;
+    return !(before.k === 'o' && !/^([)\]}]|\+\+|--)$/.test(before.t)) && !(before.k === 'n' && /^(await|new|typeof|return|in|of|instanceof)$/.test(before.t));
+  }
+  /** Something stands there that can be called or looked into. */
+  #operand(i: number): boolean {
+    const t = this.#t(i);
+    return t.k === 's' || t.k === 'd' || (t.k === 'n' && !/^(return|in|of|else|typeof|case|await|yield|const|let|var|and|or|not|if|elif|for|is|lambda|print)$/.test(t.t)) || (t.k === 'o' && /^[)\]}]$/.test(t.t));
+  }
+
+  /** `const x = fs.rmSync`, `{ rm: z } = require('fs')`: names for members. Goes round until nothing new is found. */
+  #follow(): void {
+    for (let round = 0; round < 6; round++) {
+      let more = false;
+      for (const [name, range] of this.#gives) {
+        if (range === null || this.#aliases.has(name)) continue;
+        const found = this.#entity(range[0]);
+        if (found === null || found.end < range[1]) continue;
+        const kind = this.#kindOf(found.path);
+        if (kind === 'ok' && !this.#leads(found.path)) continue;
+        // Somebody else can reach it: as a member, or from another file.
+        const out = this.#members.has(name) || (this.#py ? this.#at.script !== null : this.#name(range[0] - 4, 'export'));
+        if (out && kind !== 'ok' && kind !== 'package' && !this.#open(found.path) && !this.#harmless(found.path)) this.#hidden();
+        this.#alias(name, found.path);
+        for (let k = range[0]; k < range[1]; k++) if (this.#name(k)) this.#skip.add(k);
+        more = true;
+      }
+      if (!this.#py) more = this.#patterns() || more;
+      if (!more) return;
+    }
+  }
+  /** A harmless module or call that a path can come from. */
+  #leads(path: string): boolean {
+    return JS_MODULES.has(path) || PY_MODULES.has(path) || path.startsWith('pkg:') || /^(path|os|util|process|pathlib)\./.test(path);
+  }
+
+  /** `const { a, b: c } = <module>`. */
+  #patterns(): boolean {
+    let more = false;
+    for (let i = 0; i < this.#tokens.length; i++) {
+      if (!this.#is(i, '{') || this.#skip.has(i)) continue;
+      const end = this.#close(i);
+      if (!this.#is(end + 1, '=')) continue;
+      const found = this.#entity(end + 2);
+      if (found === null || found.end < this.#ends(end + 2) || this.#kindOf(found.path) === 'ok') continue;
+      this.#skip.add(i);
+      more = true;
+      for (let k = i + 1; k < end; k++) {
+        const t = this.#t(k);
+        if (t.k !== 'n') {
+          // `...rest`, `[x]: y` and what is nested keep the members out of sight.
+          this.#hidden();
+          break;
+        }
+        const nested = this.#is(k + 1, ':') && this.#is(k + 2, '{');
+        const alias = this.#is(k + 1, ':') && !nested ? this.#t((k += 2)) : t;
+        if (alias.k !== 'n' || nested) {
+          this.#hidden();
+          break;
+        }
+        this.#alias(alias.t, `${found.path}.${t.t}`);
+        if (this.#is(k + 1, '=')) k = this.#ends(k + 2) - 1;
+        k++;
+      }
+      for (let k = i; k < found.end; k++) this.#skip.add(k);
+    }
+    return more;
+  }
+
+  // -------------------------------------------------------------- from a name to a member
+
+  /** What the expression that starts at `i` is a member of; null when it is none of a module. */
+  #entity(i: number, depth = 0): Found | null {
+    if (depth > DEPTH_MAX) return null;
+    const t = this.#t(i);
+    if (t.k === 'o' && t.t === '(') {
+      // `(a, b)` is b.
+      const end = this.#close(i);
+      let at = i + 1;
+      for (let k = at; k < end; k++) {
+        if (this.#t(k).k === 'o' && /^[([{]$/.test(this.#t(k).t)) k = this.#close(k);
+        else if (this.#is(k, ',')) at = k + 1;
+      }
+      const inner = this.#entity(at, depth + 1);
+      return inner && inner.end === end ? this.#chain(inner.path, end + 1, depth) : null;
+    }
+    if (t.k !== 'n' || this.#member(i)) return null;
+    if (!this.#py && t.t === 'await') return this.#entity(i + 1, depth + 1);
+    const loader = this.#py ? -1 : this.#loader(i);
+    if (loader !== -1) {
+      const end = this.#close(loader);
+      const name = this.#t(loader + 1);
+      if (name.k !== 's' || (name.end !== end && !this.#is(name.end, ','))) return null;
+      return this.#chain(this.#load(this.#plainText(loader + 1)), end + 1, depth);
+    }
+    const aliases = this.#aliases.get(t.t);
+    const first = aliases ? [...aliases].sort((a, b) => this.#weight(b) - this.#weight(a))[0] : undefined;
+    const path = first ?? (!this.#py && !this.#gives.has(t.t) && /^(process|globalThis|global|Reflect|Deno|Bun)$/.test(t.t) ? t.t.replace(/^global$/, 'globalThis') : undefined);
+    return path === undefined ? null : this.#chain(path, i + 1, depth);
+  }
+  /** The bracket of `require(`, `import(`, `module.require(` and `process.mainModule.require(`; -1 for anything else. */
+  #loader(i: number): number {
+    const t = this.#t(i).t;
+    const at = t === 'require' || t === 'import' ? i : t === 'module' ? i + 2 : t === 'process' && this.#name(i + 2, 'mainModule') ? i + 4 : -1;
+    return at !== -1 && (at === i || this.#name(at, 'require')) && this.#is(at + 1, '(') ? at + 1 : -1;
+  }
+  #weight(path: string): number {
+    const kind = this.#kindOf(path);
+    return kind === 'ok' || kind === 'package' ? 0 : 1;
+  }
+
+  /** Goes on along `.a`, `?.a` and `['a']`. */
+  #chain(start: string, from: number, depth: number): Found {
+    let path = start;
+    let i = from;
+    for (;;) {
+      if (!this.#py && this.#is(i, '!') && (this.#is(i + 1, '.') || this.#is(i + 1, '('))) i++;
+      let segment: string | null = null;
+      let next = i;
+      if ((this.#is(i, '.') || this.#is(i, '?.')) && this.#name(i + 1)) {
+        segment = this.#t(i + 1).t;
+        next = i + 2;
+      } else if (this.#is(i, '[') || (this.#is(i, '?.') && this.#is(i + 1, '['))) {
+        const open = this.#is(i, '[') ? i : i + 1;
+        const key = this.#py ? null : this.#value(open + 1, this.#close(open), depth + 1);
+        if (key?.known !== true) return { path: this.#open(path) || this.#kindOf(path) === 'ok' ? path : `${path}.${HOLE}`, end: i };
+        segment = key.text;
+        next = this.#close(open) + 1;
+      }
+      if (segment === null) break;
+      const longer = this.#step(path, segment);
+      if (longer === null) break;
+      path = longer;
+      i = next;
+      // What a harmless call or value has is not followed.
+      if (this.#kindOf(path) === 'ok' && !this.#leads(path)) break;
+    }
+    // `process.getBuiltinModule('x')` and `promisify(f)` stand for what they give back.
+    const kind = this.#kindOf(path);
+    if ((kind === 'load' || kind === 'wrap') && this.#is(i, '(')) {
+      const end = this.#close(i);
+      if (kind === 'load') {
+        if (this.#t(i + 1).k === 's' && this.#t(i + 1).end === end) return this.#chain(this.#load(this.#plainText(i + 1)), end + 1, depth + 1);
+      } else {
+        const inner = this.#entity(i + 1, depth + 1);
+        if (inner && inner.end === end) return { path: inner.path, end: end + 1 };
+      }
+    }
+    return { path, end: i };
+  }
+
+  #step(path: string, segment: string): string | null {
+    if (path.startsWith('pkg:')) return `${path}.${segment}`;
+    if (!this.#py) {
+      if (path === 'globalThis') return JS_HIDES.test(segment) || segment === 'require' ? `globalThis.${segment}` : /^(process|Reflect|Deno|Bun)$/.test(segment) ? segment : JS_STRANGE.test(segment) ? `globalThis.${segment}` : null;
+      if (JS_MODULES.has(path)) return segment === 'default' || (segment === 'promises' && /^(fs|dns|stream|readline|timers)$/.test(path)) ? path : `${path}.${segment}`;
+      return null;
+    }
+    const longer = `${path}.${segment}`;
+    // `logging.os` is `os`.
+    if (PY_DOORS.test(segment) && PY_MODULES.has(segment) && !PY_MODULES.has(longer) && PY_MODULES.has(path) && !PY_MODULES.get(path)?.members.has(segment)) return segment;
+    if (PY_MODULES.has(longer) || PY_MODULES.has(path) || [...PY_MODULES.keys()].some((m) => m.startsWith(`${longer}.`))) return longer;
+    // `Path.home`, `datetime.now`: a member of a member, which says nothing new.
+    return this.#kindOf(path) === 'ok' ? null : longer;
+  }
+
+  /** What a member does. */
+  #kindOf(path: string): Kind {
+    if (path.startsWith('pkg:')) return 'package';
+    const table = this.#py ? PY_MODULES : JS_MODULES;
+    if (table.has(path)) return 'module';
+    const dot = path.lastIndexOf('.');
+    const module = path.slice(0, dot);
+    const member = path.slice(dot + 1);
+    const known = table.get(module);
+    // `numpy.random.PCG64`: a part of a module that can do nothing by itself.
+    if (!known && this.#py && this.#open(path.split('.')[0] ?? '') && path.split('.').every((part) => !part.startsWith('_') && !PY_DOORS.test(part) && part !== HOLE)) return 'ok';
+    if (!known) return this.#py && [...PY_MODULES.keys()].some((m) => m.startsWith(`${path}.`)) ? 'module' : 'unknown';
+    const kind = known.members.get(member);
+    if (kind !== undefined) return kind;
+    if (!known.open || member === HOLE || member.startsWith('_') || (this.#py && PY_DOORS.test(member)) || (!this.#py && (JS_STRANGE.test(member) || JS_HIDES.test(member) || member === 'require'))) return this.#py && /^__(name|doc|file|version|all|path)__$/.test(member) ? 'ok' : 'unknown';
+    return 'ok';
+  }
+  /** A module that can do nothing by itself, so nothing is lost when it is handed on. */
+  #open(path: string): boolean {
+    if (path.startsWith('pkg:')) return true;
+    const known = (this.#py ? PY_MODULES : JS_MODULES).get(path);
+    return known !== undefined && known.open && known.members.size === 0 && path !== 'globalThis';
+  }
+
+  // -------------------------------------------------------------- one word of the code
+
+  #word(i: number): void {
+    const t = this.#t(i);
+    if (this.#member(i)) return this.#segment(i);
+    // A name that is a key, or the name of an argument.
+    if (this.#is(i + 1, ':') && !this.#py && (this.#is(i - 1, '{') || this.#is(i - 1, ','))) {
+      if (t.t === 'constructor') this.#hidden();
+      if (/^(body|data)$/.test(t.t)) this.#puts = true;
+      return;
+    }
+    if (this.#py && this.#is(i + 1, '=') && t.depth > 0) {
+      if (/^(data|files|json|content|body)$/i.test(t.t)) this.#puts = true;
+      if (/^(preexec_fn|executable|shell_mode)$/.test(t.t)) this.#hidden();
+      if (t.t === 'allow_pickle' && !this.#name(i + 2, 'False')) this.#acts.push(is('package_code'));
+      return;
+    }
+    if (!this.#py && t.t === 'import' && this.#is(i + 1, '.')) {
+      if (!/^(meta|defer|source)$/.test(this.#t(i + 2).t)) this.#hidden();
+      return;
+    }
+    if (this.#py && t.t === 'import') throw new Unreadable('an import');
+    const aliases = this.#aliases.get(t.t);
+    if (aliases && aliases.size > 1) {
+      for (const path of aliases) this.#use(this.#chain(path, i + 1, 0), i);
+      return;
+    }
+    const found = this.#entity(i);
+    if (found !== null) return this.#use(found, i);
+    if (this.#py) {
+      if (PY_HIDES.test(t.t)) return this.#hidden();
+      if (/^__\w+__$/.test(t.t) && !PY_DUNDER.has(t.t)) return this.#hidden();
+      if (/^(getattr|setattr|delattr|hasattr)$/.test(t.t) && this.#is(i + 1, '(')) return this.#lookup(i + 1);
+      if (t.t === 'open' && !this.#gives.has('open')) return this.#is(i + 1, '(') ? this.#call('open', 'open', i + 1) : this.#hidden();
+    } else {
+      if (t.t === 'constructor') return this.#is(i + 1, '(') ? undefined : this.#hidden();
+      if (t.t === 'Function') return this.#name(i - 1, 'instanceof') || this.#is(i + 1, '.') ? undefined : this.#hidden();
+      if (JS_HIDES.test(t.t) && !this.#gives.has(t.t)) return this.#hidden();
+      if (t.t === 'require') return this.#required(i);
+      if (t.t === 'import' && this.#is(i + 1, '(')) throw new Unreadable('a computed import');
+      if (t.t === 'module' && !this.#gives.has('module')) return this.#is(i + 1, '.') && /^(exports|id|filename|path|children|parent|paths|hot|loaded|isPreloading)$/.test(this.#t(i + 2).t) ? undefined : this.#name(i - 1) || this.#name(i + 1) ? undefined : this.#hidden();
+      if (t.t === 'fetch' && !this.#gives.has('fetch')) this.#sends = true;
+      if (/^(WebSocket|XMLHttpRequest|FormData)$/.test(t.t)) this.#sends = true;
+      if (/^body$/.test(t.t)) this.#puts = true;
+      if (/^set(Timeout|Interval)$/.test(t.t) && this.#is(i + 1, '(') && this.#t(i + 2).k === 's') this.#hidden();
+    }
+    // A call of something that is neither here nor one of the language's own.
+    if (this.#is(i + 1, '(') && !this.#star && !this.#gives.has(t.t) && !(this.#py ? PY_KEYWORDS : JS_KEYWORDS).test(t.t) && !(this.#py ? PY_CALLS : JS_CALLS).has(t.t) && !this.#declared(i)) this.#strange(t.t);
+  }
+
+  /** `foo(a) { … }` in a class or an object makes a method; it calls nothing. */
+  #declared(i: number): boolean {
+    const end = this.#close(i + 1);
+    return !this.#py && (this.#is(end + 1, '{') || this.#is(end + 1, ':') || this.#is(end + 1, ';'));
+  }
+
+  #required(i: number): void {
+    if (this.#is(i + 1, '.')) {
+      const member = this.#t(i + 2).t;
+      if (member === 'resolve' || (member === 'main' && (this.#is(i + 3, '===') || this.#is(i + 3, '==') || this.#is(i + 3, '!==') || (this.#is(i + 3, '.') && /^(filename|path)$/.test(this.#t(i + 4).t))))) return;
+      return this.#hidden();
+    }
+    if (this.#is(i + 2, '.') || (this.#is(i - 1, '=') && this.#is(i + 1, '.'))) return;
+    // Its argument is not written out, or it is handed on.
+    if (this.#name(i - 1, 'typeof') || (this.#is(i + 1, '=') && !this.#is(i + 1, '(')) || (this.#is(i - 1, '===') || this.#is(i + 1, '==='))) return;
+    this.#hidden();
+  }
+
+  /** `getattr(x, 'name')`. */
+  #lookup(open: number): void {
+    const { args } = this.#given(open);
+    const name = args[1] ? this.#value(args[1][0], args[1][1]) : null;
+    if (name?.known === true) {
+      if (PATH_CALLS.test(name.text) || PY_STRANGE.test(name.text) || PY_DOORS.test(name.text) || (/^_/.test(name.text) && !PY_DUNDER.has(name.text))) this.#hidden();
+    } else if (args[1] && this.#builds(args[1][0], args[1][1])) this.#hidden();
+  }
+  /** The expression puts a text together or decodes one. */
+  #builds(from: number, to: number): boolean {
+    for (let i = from; i < to; i++) {
+      const t = this.#t(i);
+      if ((t.k === 'o' && /^(\+|%)$/.test(t.t)) || (t.k === 's' && t.parts.length > 1) || (t.k === 'n' && /^(join|chr|decode|\w*decode|fromCharCode|fromCodePoint|atob|reverse|reversed|replace|from|concat|fromhex)$/.test(t.t))) return true;
+    }
+    return false;
+  }
+
+  /** `.x` on something that is no module. */
+  #segment(i: number): void {
+    const name = this.#t(i).t;
+    const called = this.#is(i + 1, '(') || (this.#is(i + 1, '?.') && this.#is(i + 2, '('));
+    const open = this.#is(i + 1, '(') ? i + 1 : i + 2;
+    if (PUTS.test(name) && called) this.#puts = true;
+    if (this.#py) {
+      if (called && /^(system|popen)$/.test(name)) this.#call('line', name, open);
+      if (PY_STRANGE.test(name) || PY_HIDES.test(name) || (PY_DOORS.test(name) && /^(os|sys|subprocess|shutil|builtins|importlib|pathlib|posix|modules)$/.test(name))) return this.#strange(name);
+      if (/^__\w+__$/.test(name) && !PY_DUNDER.has(name)) return this.#hidden();
+      if (PATH_CALLS.test(name)) return called ? this.#pathCall(name, i, open) : this.#hidden();
+      if (called && PY_WRITERS.test(name)) return this.#writer(name, open);
+    } else {
+      if (name === 'constructor') return this.#is(i + 1, '.') && this.#name(i + 2, 'name') ? undefined : this.#hidden();
+      if (JS_STRANGE.test(name)) {
+        // Whatever it belongs to, what it is given can be worse than not being known.
+        const op = JS_MODULES.get('fs')?.members.get(name) ?? JS_MODULES.get('child_process')?.members.get(name);
+        if (called && op !== undefined && op !== 'ok') this.#call(op as Op, name, open);
+        return this.#strange(name);
+      }
+      if (called && JS_DELETES.test(name)) return this.#call('del', name, open);
+      if (called && JS_PUTS.test(name)) return this.#call('write', name, open);
+    }
+    if (called && /^(execute|executescript|executemany|raw|query|exec|unsafe|\$executeRawUnsafe|\$queryRawUnsafe|text)$/.test(name)) this.#data(open);
+  }
+
+  /** The statement a database is given, with a letter in the place of what is filled in. */
+  #data(open: number): void {
+    const [first] = this.#given(open).args;
+    if (!first) return;
+    let text = '';
+    for (let i = first[0]; i < first[1]; i = this.#after(i)) {
+      const t = this.#t(i);
+      if (t.k === 's') text += t.parts.map((p) => (typeof p === 'string' ? p : 'x')).join('');
+      else if (t.k === 'n' && i === first[0] && first[1] === i + 1) text += this.#value(i, i + 1)?.text ?? '';
+    }
+    if (text !== '' && sqlActs(text.replaceAll(HOLE, 'x')).some((a) => a.act === 'is' && a.kind === 'data')) this.#acts.push(is('data'));
+  }
+
+  /** A member of a module: what it is used for. */
+  #use({ path, end }: Found, i: number): void {
+    // The words of the chain are read here, not one by one.
+    for (let k = i + 1; k < end; k++) this.#skip.add(k);
+    const kind = this.#kindOf(path);
+    const optional = this.#is(end, '?.') && this.#is(end + 1, '(');
+    const open = optional ? end + 1 : end;
+    const called = this.#is(end, '(') || optional;
+    const tagged = !this.#py && this.#t(end).k === 's';
+    if (kind === 'package') {
+      const name = path.slice(4).split('.')[0] ?? '';
+      if (this.#py && /\.(unsafe_load(_all)?|UnsafeLoader|CUnsafeLoader|Loader|CLoader)$/.test(path) && name === 'yaml') this.#hidden('This reads a file in a way that can run code from it. Use yaml.safe_load.');
+      if (this.#py && /\.read_pickle$/.test(path)) this.#acts.push(is('package_code'));
+      if (called && PUTS.test(path.split('.').at(-1) ?? '')) this.#puts = true;
+      if (called && /\.delete$/.test(path) && /^pkg:(requests|httpx|axios|got|ky|superagent)\./.test(path)) this.#acts.push(is('data', 'This deletes something on a web service.'));
+      if (called && this.#py && PY_WRITERS.test(path.split('.').at(-1) ?? '')) this.#writer(path.split('.').at(-1) ?? '', open);
+      if (called && (/^[./]/.test(path.slice(4)) || [...this.#strangers].some((s) => s === path.slice(4) || path.startsWith(`pkg:${s}.`) || s.split('.')[0] === name))) this.#handed(path, open);
+      const last = path.split('.').slice(1);
+      if (last.some((s) => (this.#py ? PY_STRANGE.test(s) || /^(os|sys|subprocess|shutil|builtins|importlib)$/.test(s) || (/^__/.test(s) && !PY_DUNDER.has(s)) : JS_STRANGE.test(s) && !/^(spawn|writeFileSync)$/.test(s)))) this.#strange(path);
+      return;
+    }
+    if (kind === 'unknown') return this.#strange(path);
+    if (kind === 'module') {
+      if (called && JS_MODULES.get(path)?.members.has('self')) return this.#call(JS_MODULES.get(path)?.members.get('self') as Op, path, open);
+      if (tagged && JS_MODULES.get(path)?.members.has('self')) return this.#strange(path);
+      return this.#open(path) || this.#name(i - 1, 'typeof') || (this.#name(i - 1, 'default') && this.#open(path)) || this.#harmless(path) || this.#asked(i, path) ? undefined : this.#hidden();
+    }
+    if (kind === 'ok') {
+      if (path === 'http.request' || path === 'https.request') this.#puts = true;
+      if (/^(os\.environ|process\.env)$/.test(path)) this.#environment(end, i);
+      if (path === 'sys.path' || path === 'sys.excepthook') return this.#searched(end);
+      return;
+    }
+    if (kind === 'load' || kind === 'wrap') return this.#hidden();
+    if (called) return this.#call(kind, path, open);
+    // Handed on, and not called here: only what reads may go on out of sight.
+    if (kind === 'send') this.#puts = true;
+    if (kind !== 'read' && kind !== 'send' && kind !== 'serve' && !this.#typed(i)) this.#hidden();
+    else if (kind === 'serve') this.#acts.push({ act: 'share', folders: [arg('.')] });
+  }
+  /** `hasattr(os, 'x')`, and `getattr(os, 'x')` for a harmless x. */
+  #asked(i: number, path: string): boolean {
+    if (!this.#py || !this.#is(i - 1, '(') || !this.#name(i - 2)) return false;
+    const by = this.#t(i - 2).t;
+    if (by === 'hasattr') return true;
+    const name = by === 'getattr' ? this.#given(i - 1).args[1] : undefined;
+    const member = name && this.#value(name[0], name[1]);
+    return member?.known === true && this.#kindOf(`${path}.${member.text}`) === 'ok';
+  }
+  /** `x['con' + 'structor']`: a member whose name is put together. */
+  #indexed(i: number): void {
+    const end = this.#close(i);
+    const pattern = this.#is(end + 1, ':');
+    if (!pattern && !this.#operand(i - 1) && !this.#is(i - 1, '?.')) return;
+    if (end === i + 2 && this.#t(i + 1).k === 'd') return;
+    const value = this.#value(i + 1, end);
+    if (value?.known === true) {
+      if (JS_STRANGE.test(value.text)) this.#strange(value.text);
+      return;
+    }
+    if (!this.#is(end + 1, '(') && !this.#is(end + 1, '[') && !this.#is(end + 1, '?.') && !pattern) return;
+    const range = this.#name(i + 1) && end === i + 2 ? (this.#gives.get(this.#t(i + 1).t) ?? null) : ([i + 1, end] as const);
+    if (range !== null && this.#spells(range[0], range[1])) this.#hidden();
+  }
+  /** The expression decodes a text, or puts one together from written pieces. */
+  #spells(from: number, to: number): boolean {
+    let text = false;
+    let joins = false;
+    for (let i = from; i < to; i++) {
+      const t = this.#t(i);
+      if (t.k === 's') text = true;
+      if (t.k === 's' ? t.parts.length > 1 : t.k === 'o' && t.t === '+') joins = true;
+      if (t.k === 'n' && /^(join|reverse|\w*decode\w*|fromCharCode|fromCodePoint|atob|concat)$/.test(t.t)) return true;
+    }
+    return text && joins;
+  }
+
+  /** `x: fs.WriteStream`, `typeof x`: it says of what kind something is. */
+  #typed(i: number): boolean {
+    return this.#name(i - 1, 'typeof') || this.#name(i - 1, 'instanceof') || (this.#is(i - 1, ':') && !this.#py && this.#t(i - 2).k === 'n' && !this.#is(i - 3, '{') && !this.#is(i - 3, ',') && !this.#is(i - 3, '?')) || (this.#py && (this.#is(i - 1, '->') || this.#name(i - 1, 'except')));
+  }
+  /** A module whose every listed member is harmless. */
+  #harmless(path: string): boolean {
+    const known = (this.#py ? PY_MODULES : JS_MODULES).get(path);
+    return known !== undefined && [...known.members.values()].every((m) => m === 'ok' || m === 'read') && !/^(process|globalThis|Reflect|sys)$/.test(path);
+  }
+
+  /** What an unknown package is handed: a path elsewhere or a command line needs somebody to know what it does. */
+  #handed(path: string, open: number): void {
+    for (const [from, to] of this.#given(open).args) {
+      const value = this.#value(from, to);
+      if (value?.known === true && /^([/\\~]|[A-Za-z]:[\\/]|\.\.([/\\]|$))|\s-\w/.test(value.text)) return this.#strange(path);
+    }
+  }
+
+  /** `os.environ['X'] = …`: a variable that decides what starts, or one that is not named. */
+  #environment(at: number, i: number): void {
+    const names: (Arg | null)[] = [];
+    if (this.#is(at, '=') || this.#is(at, '|=')) names.push(null);
+    // `Object.assign(process.env, { … })`.
+    if (this.#is(i - 1, '(') && this.#name(i - 2, 'assign') && this.#is(at, ',')) {
+      const [, second] = this.#given(i - 1).args;
+      if (!second || !this.#keepsVariables(second)) names.push(null);
+    }
+    if (this.#is(at, '[')) {
+      const end = this.#close(at);
+      if (this.#is(end + 1, '=')) names.push(this.#value(at + 1, end));
+    } else if (this.#is(at, '.')) {
+      const member = this.#t(at + 1).t;
+      if (this.#py && /^(update|setdefault|pop|clear)$/.test(member)) {
+        const { args, named } = this.#is(at + 2, '(') ? this.#given(at + 2) : { args: [], named: new Map<string, readonly [number, number]>() };
+        if (member === 'update') names.push(...(args.length > 0 ? [null] : [...named.keys()].map(arg)));
+        else names.push(args[0] ? this.#value(args[0][0], args[0][1]) : null);
+      } else if (!this.#py && this.#is(at + 2, '=')) names.push(arg(member));
+    }
+    if (names.some((n) => n?.known !== true || changesWhatRuns(n.text))) this.#hidden('This code changes a variable that decides which program starts. Name the program with its folder instead.');
+  }
+  /** `sys.path.insert(0, x)`: more places to load from; fine when they are named and in reach. */
+  #searched(at: number): void {
+    if (this.#is(at, '=') || !this.#is(at, '.')) return this.#is(at, '=') ? this.#hidden() : undefined;
+    if (!/^(insert|append|extend)$/.test(this.#t(at + 1).t) || !this.#is(at + 2, '(')) return;
+    const last = this.#given(at + 2).args.at(-1);
+    const value = last ? this.#value(last[0], last[1]) : null;
+    if (value?.known !== true) return this.#hidden('This code loads modules from a folder that is not written out. Write the folder out.');
+    this.#acts.push({ act: 'names', paths: [value] });
+    for (const name of [...this.#loads]) if (/^\w/.test(name)) this.#loads.add(`${value.text}/${name.replaceAll('.', '/')}.py`);
   }
 
   // -------------------------------------------------------------- calls
 
-  #call(then: Rule['then'], name: string, from: number, moves: boolean): void {
-    const { args, named } = this.#args(from);
-    const path = (text: string | undefined): Arg => {
-      const value = text === undefined ? null : this.#value(text);
-      return value === null || (moves && !/^([/\\~]|[A-Za-z]:)/.test(value.text)) ? UNKNOWN : value;
-    };
-    const first = path(args[0] ?? named.get('path') ?? named.get('dst') ?? named.get('src'));
-    switch (then) {
-      case 'delete':
-        // `rm()` of a page element, `remove()` of a list.
-        if (args.length > 0) this.#acts.push({ act: 'delete', paths: this.#list(args[0]) ?? [first] });
+  /** The arguments of the call whose bracket is at `open`. */
+  #given(open: number): Given {
+    const args: (readonly [number, number])[] = [];
+    const named = new Map<string, readonly [number, number]>();
+    const end = this.#close(open);
+    let from = open + 1;
+    for (let i = from; i <= end; i++) {
+      const t = this.#t(i);
+      if (t.k === 's') i = t.end - 1;
+      else if (i < end && t.k === 'o' && /^[([{]$/.test(t.t)) i = this.#close(i);
+      else if (i === end || this.#is(i, ',')) {
+        if (i > from) {
+          if (this.#py && this.#name(from) && this.#is(from + 1, '=')) named.set(this.#t(from).t, [from + 2, i]);
+          else args.push([from, i]);
+        }
+        from = i + 1;
+      }
+    }
+    return { args, named };
+  }
+
+  #path(range: readonly [number, number] | undefined): Arg {
+    const value = range === undefined ? null : this.#value(range[0], range[1]);
+    return value === null || (this.#moves && !/^([/\\~]|[A-Za-z]:)/.test(value.text)) ? UNKNOWN : value;
+  }
+  /** The paths of one argument: a list, or one. */
+  #paths(range: readonly [number, number] | undefined): Arg[] {
+    return (range && this.#list(range[0], range[1])) ?? [this.#path(range)];
+  }
+
+  #call(op: Op, name: string, open: number): void {
+    const { args, named } = this.#given(open);
+    const [first = named.get('path') ?? named.get('src') ?? named.get('file') ?? named.get('filename') ?? named.get('name'), second = named.get('dst') ?? named.get('target') ?? named.get('dest')] = args;
+    if (args.length === 0 && named.size === 0) return;
+    // `f(*x)`: which argument is which is not to be seen.
+    if (args.some(([from]) => this.#is(from, this.#py ? '*' : '...') || this.#is(from, '**')) && op !== 'read') return this.#hidden();
+    switch (op) {
+      case 'del':
+        this.#acts.push({ act: 'delete', paths: this.#paths(first) });
         return;
       case 'bin':
-        this.#acts.push({ act: 'delete', paths: this.#list(args[0]) ?? [first], bin: true });
+        this.#acts.push({ act: 'delete', paths: this.#paths(first), bin: true });
         return;
       case 'write':
-        if (args.length > 0 && first.text !== ':memory:') this.#acts.push({ act: 'write', paths: [first] });
+      case 'write2':
+        this.#acts.push({ act: 'write', paths: [this.#path(op === 'write' ? first : second)] });
         return;
+      case 'db': {
+        const file = this.#path(first);
+        if (!/^(:memory:|file::memory:.*)?$/.test(file.text)) this.#acts.push({ act: 'write', paths: [file] });
+        return;
+      }
+      case 'read':
+        return this.#reads(this.#path(first));
       case 'move':
-        this.#acts.push({ act: 'write', paths: [first], how: 'away' }, { act: 'write', paths: [path(args[1])] });
+        this.#acts.push({ act: 'write', paths: [this.#path(first)], how: 'away' }, { act: 'write', paths: [this.#path(second)] });
         return;
       case 'copy':
       case 'link':
-        if (then === 'link') this.#acts.push({ act: 'link', paths: [path(args[1])] });
-        this.#acts.push({ act: 'read', paths: [first] }, { act: 'write', paths: [path(args[1])] });
+        if (op === 'link') this.#acts.push({ act: 'link', paths: [this.#path(second)] });
+        this.#acts.push({ act: 'read', paths: [this.#path(first)] }, { act: 'write', paths: [this.#path(second)] });
+        return;
+      case 'unpack':
+        this.#acts.push({ act: 'write', paths: [args[1] || named.has('extract_dir') ? this.#path(args[1] ?? named.get('extract_dir')) : arg('.')] });
         return;
       case 'open': {
-        const mode = this.#value(args[1] ?? named.get('mode') ?? '\uE001-1\uE001');
-        const writes = (args[1] ?? named.get('mode')) !== undefined && (mode === null || !/^[rbtU]+$/.test(mode.text));
-        if (writes) this.#acts.push({ act: 'write', paths: [first] });
-        else if (first.known) this.#acts.push({ act: 'read', paths: [first] });
+        const mode = named.get('mode') ?? named.get('flag') ?? args[1];
+        const how = mode === undefined || (!this.#py && this.#is(mode[1] - 1, '}')) ? arg('r') : this.#value(mode[0], mode[1]);
+        // `openSync(p, cb)` and an unknown mode count as writing.
+        if (how !== null && /^(r[btU]*|[btU]r|rs|[bt])$/.test(how.text)) this.#reads(this.#path(first));
+        else this.#acts.push({ act: 'write', paths: [this.#path(first)] });
         return;
       }
-      case 'data': {
-        const text = this.#value(args[0] ?? '');
-        if (text?.known === true && sqlActs(text.text).some((a) => a.act === 'is' && a.kind === 'data')) this.#acts.push(is('data'));
+      case 'pickle':
+        this.#acts.push(is('package_code'));
         return;
+      case 'chdir':
+        this.#moves = true;
+        return;
+      case 'send':
+        this.#sends = true;
+        this.#puts = true;
+        return;
+      case 'serve':
+        this.#acts.push({ act: 'share', folders: [named.has('directory') ? this.#path(named.get('directory')) : arg('.')] });
+        return;
+      default:
+        this.#acts.push(...(this.#moves ? [unread('This changes the folder and then starts something. Start it with a plain command, in its folder.')] : this.#starts(op, name, args, named)));
+    }
+  }
+
+  #reads(file: Arg): void {
+    this.#sent.push(file);
+    if (file.known) this.#acts.push({ act: 'read', paths: [file] });
+  }
+
+  #starts(op: Op, name: string, args: Given['args'], named: Given['named']): Act[] {
+    const COMPUTED = unread('Majarra cannot tell which program this code starts. Write the program and its words out.');
+    const [first, second] = args;
+    if (first === undefined && !named.has('args')) return [COMPUTED];
+    const options = this.#py ? named : this.#options(args.slice(1));
+    if (options === null) return [unread('Start this with a plain command, in its folder.')];
+    let at: Arg | undefined;
+    let line = op === 'line';
+    for (const [key, range] of options) {
+      if ((this.#py ? PY_RUN : JS_RUN).test(key) || (this.#py && key === 'args')) continue;
+      const value = this.#value(range[0], range[1]);
+      if (key === 'cwd' && value?.known === true) at = value;
+      else if (key === 'shell' && !/^(False|false|None|undefined)$/.test(value?.text ?? '')) {
+        // JavaScript can name the shell, which is a program like any other.
+        // `process.platform === 'win32'` is one of both.
+        const either = this.#compares(range);
+        if (!either && (value?.known !== true || !/^(True|true|1|sh|bash|\/bin\/(ba|z)?sh|cmd|cmd\.exe)$/.test(value.text))) return [COMPUTED];
+        line = true;
       }
-      case 'run':
-        this.#acts.push(...(moves ? [unread('This changes the folder and then starts something. Start it with a plain command, in its folder.')] : this.#starts(name, args, named)));
+      else if (key === 'env' && this.#keepsVariables(range)) continue;
+      else if (key !== 'shell' && !(key === 'cwd' && value?.text === '')) return [unread('Start this with a plain command, in its folder.')];
+    }
+    const shell = this.#at.shell === 'posix' ? 'posix' : 'cmd';
+    const start = (words: readonly Arg[]): Act => ({ act: 'argv', args: words, ...(at && { at }) });
+    const whole = (text: Arg): Act[] => [at ? start([arg(shell === 'posix' ? 'sh' : 'cmd'), arg(shell === 'posix' ? '-c' : '/c'), text]) : { act: 'text', text, shell }];
+    const program = first ?? named.get('args');
+    if (program === undefined) return [COMPUTED];
+    const list = this.#list(program[0], program[1]);
+    if (this.#py && op !== 'words') {
+      if (list) return line ? whole(list[0] ?? UNKNOWN) : [list[0]?.known === true ? start(list) : COMPUTED];
+      const text = this.#value(program[0], program[1]);
+      return text === null ? [COMPUTED] : whole(text);
+    }
+    const text = this.#value(program[0], program[1]);
+    if (text === null) return [COMPUTED];
+    if (this.#py) return [start([text, ...args.slice(/^os\./.test(name) ? 3 : 1).map((a) => this.#path(a))])];
+    if (op === 'fork') return [{ act: 'file', path: text, lang: 'js' }];
+    if (op === 'line') return whole(text);
+    const rest = second === undefined || this.#opens(second) ? [] : this.#list(second[0], second[1]);
+    if (rest === null) return args.length === 2 && second && this.#opens(second) ? [start([text])] : [COMPUTED];
+    return line ? whole({ text: [text, ...rest].map((a) => a.text).join(' '), known: rest.every((a) => a.known), glob: false }) : [start([text, ...rest])];
+  }
+
+  #compares([from, to]: readonly [number, number]): boolean {
+    return to - from < 12 && /^[=!]==?$/.test(this.#t(to - 2).t);
+  }
+  /** The argument is options: `{ … }`, or a name for them. */
+  #opens([from, to]: readonly [number, number]): boolean {
+    const named = this.#name(from) && to === from + 1 ? this.#gives.get(this.#t(from).t) : undefined;
+    return this.#is(named ? named[0] : from, '{');
+  }
+
+  /** The keys of the options a call is given last; null when they cannot be told. */
+  #options(args: Given['args']): Map<string, readonly [number, number]> | null {
+    const out = new Map<string, readonly [number, number]>();
+    for (let [from, to] of args) {
+      const named = this.#name(from) && to === from + 1 ? this.#gives.get(this.#t(from).t) : undefined;
+      if (named) {
+        // `options.shell = true` after it was made.
+        if (this.#poked.has(this.#t(from).t)) return null;
+        [from, to] = named;
+      }
+      // A callback or a list of words says nothing about how it starts.
+      if (!this.#is(from, '{')) {
+        if (this.#is(from, '[') || this.#is(to - 1, '}') || (this.#name(from) && to === from + 1 && /^(cb|callback|done|resolve|next|noop|undefined)$/.test(this.#t(from).t))) continue;
+        if (this.#list(from, to) !== null) continue;
+        return null;
+      }
+      const end = this.#close(from);
+      for (let i = from + 1; i < end; i++) {
+        const key = this.#t(i);
+        const stop = this.#ends(i);
+        if ((key.k !== 'n' && key.k !== 's') || (!this.#is(this.#after(i), ':') && stop !== i + 1)) return null;
+        const colon = this.#is(this.#after(i), ':');
+        out.set(key.k === 'n' ? key.t : this.#plainText(i), colon ? [this.#after(i) + 1, stop] : [i, stop]);
+        i = stop;
+      }
+    }
+    return out;
+  }
+
+  /** `{ ...process.env, NODE_ENV: 'x' }`, `{**os.environ, "X": "1"}`, `os.environ.copy()`. */
+  #keepsVariables([from, to]: readonly [number, number]): boolean {
+    if (!this.#is(from, '{')) {
+      const found = this.#entity(from);
+      return found !== null && /^(process\.env|os\.environ)$/.test(found.path) && (found.end >= to || this.#name(found.end + 1, 'copy'));
+    }
+    const end = this.#close(from);
+    for (let i = from + 1; i < end; i++) {
+      const stop = this.#ends(i);
+      if (this.#is(i, '...') || this.#is(i, '**')) {
+        if (!/^(process\.env|os\.environ)$/.test(this.#entity(i + 1)?.path ?? '')) return false;
+      } else {
+        const key = this.#t(i);
+        if ((key.k !== 'n' && key.k !== 's') || changesWhatRuns(key.k === 'n' ? key.t : this.#plainText(i))) return false;
+      }
+      i = this.#is(stop, ',') || stop >= end ? stop : this.#commaAfter(stop, end);
+    }
+    return true;
+  }
+  #commaAfter(from: number, end: number): number {
+    let i = from;
+    while (i < end && !this.#is(i, ',')) i = this.#t(i).k === 'o' && /^[([{]$/.test(this.#t(i).t) ? this.#close(i) + 1 : this.#after(i);
+    return i;
+  }
+
+  /** `Path(x).unlink()`, `p.write_text(…)`. */
+  #pathCall(method: string, i: number, open: number): void {
+    const { args, named } = this.#given(open);
+    if (method === 'replace' && (args.length !== 1 || named.size > 0)) return;
+    const before = this.#receiver(i - 1);
+    const value = before === null ? null : this.#value(before, i - 1);
+    const target = value === null || (this.#moves && !/^([/\\~]|[A-Za-z]:)/.test(value.text)) ? UNKNOWN : value;
+    if (method === 'unlink' || method === 'rmdir') this.#acts.push({ act: 'delete', paths: [target] });
+    else if (method.startsWith('read_')) this.#reads(target);
+    else if (method === 'open') {
+      const mode = args[0] ?? named.get('mode');
+      const how = mode === undefined ? arg('r') : this.#value(mode[0], mode[1]);
+      // `Image.open(x)`, `zip.open(name)`: it opens its argument.
+      if (before !== null && value === null && args[0] && !/^[rwaxbt+]{1,4}$/.test(how?.text ?? '')) this.#reads(this.#path(args[0]));
+      else if (how !== null && /^[rbt]+$/.test(how.text)) this.#reads(target);
+      else this.#acts.push({ act: 'write', paths: [target] });
+    } else if (method === 'rename' || method === 'replace') {
+      // `df.rename(columns=…)`.
+      if (args.length === 0) return;
+      this.#acts.push({ act: 'write', paths: [target], how: 'away' }, { act: 'write', paths: [this.#path(args[0])] });
+    } else this.#acts.push({ act: 'write', paths: [target] }, ...(method === 'symlink_to' ? [{ act: 'link' as const, paths: [target] }] : []));
+  }
+
+  /** `df.to_csv(x)`, `plt.savefig(x)`, `zip.extractall(x)`. */
+  #writer(method: string, open: number): void {
+    const { args, named } = this.#given(open);
+    const into = PY_UNPACKS.test(method) ? (method === 'extract' ? args[1] : args[0]) ?? named.get('path') : (args[0] ?? named.get('path') ?? named.get('fname') ?? named.get('path_or_buf') ?? named.get('filename') ?? named.get('fp'));
+    if (into === undefined) {
+      if (PY_UNPACKS.test(method)) this.#acts.push({ act: 'write', paths: [this.#moves ? UNKNOWN : arg('.')] });
+      return;
+    }
+    const path = this.#path(into);
+    // `form.save(user)` is no path: which it is, only the run says.
+    if (!path.known && method === 'save') this.#acts.push(is('package_code'));
+    else if (path.known || !this.#held(into)) this.#acts.push({ act: 'write', paths: [path] });
+  }
+  /** A name for something that is no path: an open file or a buffer. */
+  #held([from, to]: readonly [number, number]): boolean {
+    const range = this.#name(from) && to === from + 1 ? this.#gives.get(this.#t(from).t) : undefined;
+    const found = range ? this.#entity(range[0]) : this.#entity(from);
+    return (range !== undefined && range !== null && this.#name(range[0], 'open')) || /^(io\.(StringIO|BytesIO)|sys\.std(out|err)|tempfile\.\w+)$/.test(found?.path ?? '');
+  }
+
+  /** The first word of the expression that ends before `at`. */
+  #receiver(at: number): number | null {
+    let i = at - 1;
+    for (;;) {
+      const t = this.#t(i);
+      if (t.k === 'o' && /^[)\]}]$/.test(t.t)) {
+        i = balancedEnd(t);
+        // `f(x)`, `x[1]`: what stands before the bracket belongs to it.
+        if (this.#operand(i - 1) && !this.#t(i).nl) {
+          i--;
+          continue;
+        }
+      } else if (t.k === 's' && t.end !== i + 1) return null;
+      else if (t.k !== 'n' && t.k !== 's' && t.k !== 'd') return null;
+      if (this.#is(i - 1, '.')) i -= 2;
+      else return i;
     }
   }
 
-  #starts(name: string, args: readonly string[], named: ReadonlyMap<string, string>): Act[] {
-    const options = this.#py ? [...named.keys()].filter((k) => /^(cwd|executable|env|preexec_fn)$/.test(k)) : [];
-    const js = this.#py ? undefined : args.find((a, i) => i > 0 && a.trim().startsWith('{'));
-    if (options.length > 0 || (js !== undefined && /\b(cwd|env|shell|argv0)\b/.test(js))) return [unread('Start this with a plain command, in its folder.')];
-    const program = args[0] === undefined ? null : this.#value(args[0]);
-    const list = this.#list(args[0]);
-    if (list && this.#py) return [list.every((a) => a.known) || list[0]?.known ? { act: 'argv', args: list } : unread()];
-    if (program === null) return [unread()];
-    // spawn and execFile take the words on their own; exec takes a line.
-    const more = this.#py ? undefined : args[1];
-    if (/\b(spawn|spawnSync|execFile|execFileSync|fork|execa|execaSync|crossSpawn)\b/.test(name) || (more !== undefined && more.trim().startsWith('['))) {
-      const rest = more === undefined || more.trim().startsWith('{') ? [] : this.#list(more);
-      if (!rest) return [unread()];
-      return [/\bfork\b/.test(name) ? { act: 'file', path: program, lang: 'js' } : { act: 'argv', args: [program, ...rest] }];
-    }
-    return [{ act: 'text', text: program, shell: this.#at.shell === 'posix' ? 'posix' : 'cmd' }];
-  }
-
-  /** `Path(x).unlink()`, `p.write_text(...)`. */
-  #pathMethods(): void {
-    for (const m of this.#code.matchAll(/\.(unlink|rmdir|write_text|write_bytes|touch|mkdir|rename|replace|symlink_to|hardlink_to|chmod|open|read_text|read_bytes)\s*\(/g)) {
-      const method = m[1] ?? '';
-      const before = receiver(this.#code, m.index);
-      const { args, named } = this.#args(m.index + m[0].length);
-      const target = this.#value(before) ?? UNKNOWN;
-      if (/^(os|shutil|Image|webbrowser|zipfile|tarfile|gzip|wave)$/.test(before)) continue;
-      if (method === 'replace' && args.length !== 1) continue;
-      if (method === 'unlink' || method === 'rmdir') this.#acts.push({ act: 'delete', paths: [target] });
-      else if (method.startsWith('read_') || method === 'open') {
-        const mode = args[0] === undefined ? (named.has('mode') ? null : arg('r')) : this.#value(args[0]);
-        if (method === 'open' && (mode === null || !/^[rbt]+$/.test(mode.text))) this.#acts.push({ act: 'write', paths: [target] });
-        else if (target.known) this.#acts.push({ act: 'read', paths: [target] });
-      } else if (method === 'rename' || method === 'replace') this.#acts.push({ act: 'write', paths: [target], how: 'away' }, { act: 'write', paths: [this.#value(args[0] ?? '') ?? UNKNOWN] });
-      else this.#acts.push({ act: 'write', paths: [target] }, ...(method === 'symlink_to' ? [{ act: 'link' as const, paths: [target] }] : []));
-    }
-  }
-
-  /** Code that sends something and opens files: each file counts as sent. */
-  #uploads(): void {
-    const code = this.#code;
-    const loads = this.#loads.join(' ');
-    const sends = this.#py ? PY_SENDS.test(loads) : JS_SENDS.test(code);
-    if (!sends) return;
-    if (this.#py && /\.(delete)\s*\(\s*\uE001/.test(code) && /\b(requests|httpx)\b/.test(loads)) this.#acts.push(is('data', 'This deletes something on a web service.'));
-    if (!this.#py && /\bmethod\s*:\s*\uE001(\d+)\uE001/.test(code) && [...code.matchAll(/\bmethod\s*:\s*\uE001(\d+)\uE001/g)].some((m) => /^delete$/i.test(this.#strings[Number(m[1])]?.text ?? ''))) this.#acts.push(is('data', 'This deletes something on a web service.'));
-    const puts = this.#py ? /\.(post|put|patch|request|urlopen|upload\w*|put_object|send\w*)\s*\(|\bdata\s*=|\bfiles\s*=/.test(code) : /\bbody\s*[:,}]|\.(post|put|patch|write|send|append)\s*\(|\bnet\.|\bdgram\b/.test(code);
-    if (!puts) return;
-    const files: Arg[] = [];
-    const opens = this.#py ? /(?<![\w.])open\s*\(|\.upload_file(?:obj)?\s*\(/g : JS_READS;
-    for (const m of code.matchAll(opens)) files.push(this.#value(this.#args(m.index + m[0].length).args[0] ?? '') ?? UNKNOWN);
-    if (this.#py) for (const m of code.matchAll(/\.(read_text|read_bytes)\s*\(/g)) files.push(this.#value(receiver(code, m.index)) ?? UNKNOWN);
-    this.#acts.push({ act: 'send', files, text: [], piped: false });
-  }
-
-  /** Every string that is the path of a key or password file, however it is used. */
+  /** Every text that is the path of a key or password file, however it is used. */
   #literals(): void {
-    const kept = new Set([...this.#code.matchAll(/\uE001(\d+)\uE001/g)].filter((m) => LOADS_ENV.test(this.#code.slice(Math.max(0, m.index - 40), m.index).replace(/\{\s*path\s*:\s*$/, ''))).map((m) => Number(m[1])));
-    const paths = this.#strings.flatMap((s, i) => (kept.has(i) || s.text.length > 1_000 || !/^[^\s]*[./~][^\s]*$/.test(s.text) || /^[a-z][\w+.-]*:\/\//i.test(s.text) ? [] : [arg(s.text.split(HOLE).map((part, k) => (k % 2 === 0 ? part : 'x')).join(''))]));
+    const paths: Arg[] = [];
+    for (const [i, t] of this.#tokens.entries()) {
+      if (t.k !== 's' || this.#skip.has(i)) continue;
+      const text = t.parts.map((p) => (typeof p === 'string' ? p : 'x')).join('').replace(/^~(?=[/\\]|$)/, this.#at.home);
+      if (/^(constructor|__proto__|__subclasses__|__globals__|__builtins__|__import__)$/.test(text)) this.#hidden();
+      if (text.length > 1_000 || !/^\S*[./~]\S*$/.test(text) || /^[a-z][\w+.-]*:\/\//i.test(text) || this.#loadsVariables(i)) continue;
+      paths.push(arg(text));
+    }
     if (paths.length > 0) this.#acts.push({ act: 'names', paths });
-    if (!this.#py) for (const m of this.#code.matchAll(JS_READS)) {
-      const read = this.#value(this.#args(m.index + m[0].length).args[0] ?? '');
-      if (read?.known) this.#acts.push({ act: 'read', paths: [read] });
+    if (this.#sends) this.#deletesThere();
+  }
+  /** The project's own `.env`, loaded into the program the way every framework does it. */
+  #loadsVariables(i: number): boolean {
+    for (let k = i - 1; k > i - 14 && k >= 0; k--) if (this.#name(k) && /^(load_dotenv|dotenv|loadEnvFile|loadEnv|config|dotenv_values|env_file|find_dotenv)$/.test(this.#t(k).t)) return true;
+    return false;
+  }
+  /** `fetch(url, { method: 'DELETE' })`. */
+  #deletesThere(): void {
+    for (const [i, t] of this.#tokens.entries()) {
+      if (t.k === 's' && t.parts.length === 1 && typeof t.parts[0] === 'string' && /^delete$/i.test(t.parts[0]) && (this.#name(i - 2, 'method') || (this.#is(i - 1, '(') && this.#name(i - 2, 'request')))) return void this.#acts.push(is('data', 'This deletes something on a web service.'));
     }
   }
 
   // -------------------------------------------------------------- values
 
-  /** The arguments of the call whose bracket is just before `from`. */
-  #args(from: number): { args: string[]; named: Map<string, string> } {
-    const text = this.#code.slice(from, balanced(this.#code, from, ')'));
-    const args: string[] = [];
-    const named = new Map<string, string>();
-    for (const part of splitTop(text, ',')) {
-      const name = this.#py ? /^\s*(\w+)\s*=(?!=)/.exec(part) : null;
-      if (name) named.set(name[1] ?? '', part.slice(name[0].length));
-      else if (part.trim() !== '') args.push(part);
-    }
-    return { args, named };
-  }
-
   /** The values of `[a, b]`, or null when it is no such list. */
-  #list(text: string | undefined): Arg[] | null {
-    let t = text?.trim() ?? '';
+  #list(from: number, to: number): Arg[] | null {
+    let open = from;
     // A list can grow after it was made: only one that is used here and nowhere else.
-    if (/^\w+$/.test(t) && [...this.#code.matchAll(new RegExp(`(?<!\\w)${t}(?!\\w)`, 'g'))].length === 2) t = this.#definition(t)?.trim() ?? t;
-    if (!/^[[(].*[\])]$/s.test(t)) return null;
-    return splitTop(t.slice(1, -1), ',').filter((p) => p.trim() !== '').map((p) => (/^\s*(\*|\.\.\.)/.test(p) ? UNKNOWN : (this.#value(p) ?? UNKNOWN)));
+    if (this.#name(from) && to === from + 1 && this.#mentions.get(this.#t(from).t) === 2) {
+      const given = this.#gives.get(this.#t(from).t);
+      if (!given) return null;
+      open = given[0];
+      if ((!this.#is(open, '[') && !this.#is(open, '(')) || this.#close(open) + 1 !== given[1]) return null;
+    } else if (!this.#is(from, '[') && !this.#is(from, '(')) return null;
+    if (open === from && this.#close(open) + 1 !== to) return null;
+    const { args } = this.#given(open);
+    // `(x)` is x.
+    if (this.#is(open, '(') && args.length < 2 && !this.#is(this.#close(open) - 1, ',')) return null;
+    return args.map(([a, b]) => (this.#is(a, '*') || this.#is(a, '...') ? UNKNOWN : (this.#value(a, b) ?? UNKNOWN)));
   }
 
   /** What an expression is worth when the text says so; null when only the running program knows. */
-  #value(source: string, depth = 0): Arg | null {
-    const text = source.trim().replace(/^await\s+/, '');
-    if (depth > 12 || text === '') return null;
-    const home = arg(this.#at.home);
-    const script = this.#at.script;
-    if (/^\((.*)\)$/s.test(text) && balanced(text, 1, ')') === text.length - 1) return this.#value(text.slice(1, -1), depth + 1);
-    if (/^(\uE001\d+\uE001\s*(\([^()]*\)\s*)*)+$/.test(text)) return this.#string(text, depth);
-    const plus = splitTop(text, '+');
-    if (plus.length > 1) return this.#join(plus, '', depth);
-    const slash = splitTop(text, '/');
-    if (slash.length > 1) return this.#join(slash, '/', depth);
-    if (/^(Path\.home\(\)|(os\.)?homedir\(\)|(process\.)?env\.HOME|(process\.)?env\.USERPROFILE)$/.test(text)) return home;
-    if (/^(Path\.cwd\(\)|os\.getcwd\(\)|process\.cwd\(\)|Path\(\))$/.test(text)) return arg('.');
-    if (/^(tempfile\.(gettempdir|mkdtemp|mktemp)\([^()]*\)|(os\.)?tmpdir\(\))$/.test(text)) return arg(/gettempdir|tmpdir/.test(text) ? this.#at.temp : `${this.#at.temp}/x`);
-    if (script) {
-      if (/^(__file__|__filename|(fileURLToPath\()?import\.meta\.(url|filename)\)?)$/.test(text)) return arg(script.path);
-      if (/^(__dirname|import\.meta\.(dirname|dir))$/.test(text)) return arg(script.folder);
-      if (/^sys\.argv\[0\]$/.test(text)) return arg(script.path);
+  #value(from: number, to: number, depth = 0): Arg | null {
+    if (depth > DEPTH_MAX || from >= to) return null;
+    // `a + b`, and `a / b` for paths.
+    let left: Arg | null = null;
+    let i = from;
+    for (let by: '' | '/' = ''; ; ) {
+      const part = this.#part(i, to, depth);
+      if (part === null) return null;
+      const { value, end } = part;
+      if (left === null) left = value;
+      else left = arg(by === '/' ? join(left.text, value.text) : left.text + value.text);
+      if (end >= to) return left;
+      if (left.text.length > VALUE_MAX) throw new Unreadable('a text that is too long');
+      if (this.#is(end, '+')) by = '';
+      else if (this.#py && this.#is(end, '/')) by = '/';
+      else return null;
+      i = end + 1;
     }
-    const parent = /^(.*)\.parent$/s.exec(text);
-    if (parent) return dirOf(this.#value(parent[1] ?? '', depth + 1));
-    const env = /^os\.(?:environ\s*\[|environ\.get\(|getenv\()\s*(\uE001\d+\uE001)\s*[\])]$/.exec(text);
-    if (env) return /^(HOME|USERPROFILE)$/.test(this.#string(env[1] ?? '', depth)?.text ?? '') ? home : null;
-    const call = /^([\w.$]+)\s*\((.*)\)$/s.exec(text);
-    if (call && balanced(text, text.indexOf('(') + 1, ')') === text.length - 1) return this.#valueOfCall(call[1] ?? '', call[2] ?? '', depth);
-    const method = /^(.*)\.(joinpath|with_name|resolve|absolute|expanduser|as_posix|toString)\((.*)\)$/s.exec(text);
-    if (method) {
-      const base = this.#value(method[1] ?? '', depth + 1);
-      if (base === null) return null;
-      if (method[2] === 'joinpath') return this.#join([method[1] ?? '', ...splitTop(method[3] ?? '', ',')], '/', depth);
-      if (method[2] === 'expanduser') return arg(base.text.replace(/^~(?=\/|$)/, this.#at.home));
-      return method[2] === 'with_name' ? null : base;
-    }
-    if (/^[A-Za-z_$][\w$]*$/.test(text)) {
-      const known = this.#names.get(text);
-      if (known !== undefined) return known;
-      this.#names.set(text, null);
-      const definition = this.#definition(text);
-      const value = definition === null ? null : this.#value(definition, depth + 1);
-      this.#names.set(text, value);
-      return value;
-    }
-    return /^\d+$/.test(text) ? arg(text) : null;
   }
 
-  #valueOfCall(name: string, inner: string, depth: number): Arg | null {
-    const args = splitTop(inner, ',').filter((p) => p.trim() !== '');
-    if (/^(Path|os\.path\.join|(path|posix)?\.?(join|resolve))$/.test(name)) return args.length > 0 ? this.#join(args, '/', depth) : arg('.');
-    if (/^(str|String|os\.fspath|os\.path\.(abspath|realpath|normpath)|path\.normalize|fileURLToPath)$/.test(name) && args.length === 1) return this.#value(args[0] ?? '', depth + 1);
-    if (/^(os\.path\.dirname|(path\.)?dirname)$/.test(name)) return dirOf(this.#value(args[0] ?? '', depth + 1));
-    if (name === 'os.path.expanduser') {
-      const value = this.#value(args[0] ?? '', depth + 1);
-      return value && arg(value.text.replace(/^~(?=\/|$)/, this.#at.home));
+  /** One part of a sum, with everything that hangs on it. */
+  #part(i: number, to: number, depth: number): { value: Arg; end: number } | null {
+    const t = this.#t(i);
+    let value: Arg | null = null;
+    let end = i + 1;
+    if (t.k === 'n' && (t.t === 'await' || (!this.#py && t.t === 'new'))) return this.#part(i + 1, to, depth + 1);
+    if (t.k === 's') {
+      value = this.#text(i, depth);
+      end = t.end;
+      // Python puts texts that stand together into one.
+      while (this.#py && value !== null && end < to && this.#t(end).k === 's') {
+        const next = this.#text(end, depth);
+        value = next === null ? null : arg(value.text + next.text);
+        end = this.#t(end).end;
+      }
+    } else if (t.k === 'd') value = arg(t.t);
+    else if (t.k === 'o' && t.t === '(') {
+      end = this.#close(i) + 1;
+      value = this.#value(i + 1, end - 1, depth + 1);
+    } else if (t.k === 'n') {
+      const found = this.#entity(i, depth + 1);
+      if (found) {
+        end = found.end;
+        const called = this.#is(end, '(');
+        value = this.#known(found.path, called ? this.#given(end) : null, end, depth + 1);
+        if (called) end = this.#close(end) + 1;
+        if (/^(os\.environ|process\.env)$/.test(found.path)) end = this.#is(end, '[') ? this.#close(end) + 1 : this.#is(end + 2, '(') ? this.#close(end + 2) + 1 : end + 2;
+        if (/^(pathlib\.Path)$/.test(found.path) && !called && this.#is(end, '.') && /^(home|cwd)$/.test(this.#t(end + 1).t)) {
+          value = arg(this.#t(end + 1).t === 'home' ? this.#at.home : '.');
+          end = this.#close(end + 2) + 1;
+        }
+        if (found.path === 'sys.argv' && this.#is(end, '[')) {
+          value = this.#t(end + 1).t === '0' && this.#at.script ? arg(this.#at.script.path) : null;
+          end = this.#close(end) + 1;
+        }
+      } else if (this.#py && t.t === 'str' && this.#is(i + 1, '(')) {
+        end = this.#close(i + 1) + 1;
+        value = this.#value(i + 2, end - 1, depth + 1);
+      } else if (!this.#py && t.t === 'String' && this.#is(i + 1, '(')) {
+        end = this.#close(i + 1) + 1;
+        value = this.#value(i + 2, end - 1, depth + 1);
+      } else if (!this.#py && t.t === 'import' && this.#is(i + 1, '.') && this.#name(i + 2, 'meta')) {
+        const { script } = this.#at;
+        const what = this.#t(i + 4).t;
+        end = i + 5;
+        value = script === null ? null : /^(url|filename|path)$/.test(what) ? arg(script.path) : /^(dirname|dir)$/.test(what) ? arg(script.folder) : null;
+      } else if (!this.#py && t.t === 'URL' && this.#is(i + 1, '(')) {
+        // `new URL('./x', import.meta.url)`.
+        const { args } = this.#given(i + 1);
+        end = this.#close(i + 1) + 1;
+        const base = args[1] && this.#value(args[1][0], args[1][1], depth + 1);
+        const path = args[0] && this.#value(args[0][0], args[0][1], depth + 1);
+        value = base && path && this.#at.script && base.text === this.#at.script.path && !/^[a-z]+:/i.test(path.text) ? arg(join(this.#at.script.folder, path.text)) : null;
+      } else if (!this.#is(i + 1, '(')) value = this.#worth(t.t, depth);
+    }
+    // `.parent`, `.resolve()`, `.pathname`.
+    while (value !== null && end < to && this.#is(end, '.')) {
+      const member = this.#t(end + 1).t;
+      const called = this.#is(end + 2, '(');
+      const { args } = called ? this.#given(end + 2) : { args: [] };
+      const only = args[0] ? this.#value(args[0][0], args[0][1], depth + 1) : null;
+      end = called ? this.#close(end + 2) + 1 : end + 2;
+      if (!called && member === 'parent') value = dirOf(value);
+      else if (!called && this.#py && member === 'parents' && this.#is(end, '[')) {
+        const n = Number(this.#t(end + 1).t);
+        end = this.#close(end) + 1;
+        for (let k = 0; k <= n && k < 20 && value !== null; k++) value = dirOf(value);
+        if (!(n < 20)) value = null;
+      } else if (!called && /^(pathname|href)$/.test(member) && !this.#py) continue;
+      else if (called && /^(resolve|absolute|as_posix|toString|strip|trim|rstrip)$/.test(member) && args.length === 0) continue;
+      else if (called && member === 'expanduser') value = arg(value.text.replace(/^~(?=\/|$)/, this.#at.home));
+      else if (called && member === 'joinpath') for (const [a, b] of args) value = value && joined(value, this.#value(a, b, depth + 1));
+      else if (called && member === 'with_name' && only) value = joined(dirOf(value), only);
+      else if (called && member === 'with_suffix' && only) value = arg(value.text.replace(/\.[^./\\]*$/, '') + only.text);
+      else return null;
+    }
+    return value === null ? null : { value, end };
+  }
+
+  /** What a call or a value of a module is, for the few that make paths. */
+  #known(path: string, call: Given | null, end: number, depth: number): Arg | null {
+    const args = call?.args ?? [];
+    const one = (k: number): Arg | null => (args[k] ? this.#value(args[k][0], args[k][1], depth) : null);
+    const { home, temp } = this.#at;
+    if (/^(os\.environ|process\.env)$/.test(path)) {
+      const name = this.#is(end, '[') ? this.#value(end + 1, this.#close(end), depth) : this.#is(end + 2, '(') ? this.#value(end + 3, this.#ends(end + 3), depth) : arg(this.#t(end + 1).t);
+      return /^(HOME|USERPROFILE)$/.test(name?.text ?? '') ? arg(home) : null;
+    }
+    if (!call) return /^(os\.(curdir)|os\.path\.curdir)$/.test(path) ? arg('.') : /^(path\.sep|os\.sep|os\.path\.sep)$/.test(path) ? arg('/') : null;
+    switch (path.replace(/^(path)\/(posix|win32)\./, '$1.').replace(/^(posixpath|ntpath)\./, 'os.path.')) {
+      case 'os.getenv':
+        return /^(HOME|USERPROFILE)$/.test(one(0)?.text ?? '') ? arg(home) : null;
+      case 'os.homedir':
+        return arg(home);
+      case 'os.tmpdir':
+      case 'tempfile.gettempdir':
+        return arg(temp);
+      case 'fs.mkdtemp':
+      case 'fs.mkdtempSync': {
+        const value = one(0);
+        return value && arg(`${value.text}x`);
+      }
+      case 'tempfile.mkdtemp':
+      case 'tempfile.mktemp':
+      case 'tempfile.TemporaryDirectory':
+        return call.named.size === 0 && args.length === 0 ? arg(`${temp}/x`) : null;
+      case 'os.getcwd':
+      case 'process.cwd':
+      case 'Deno.cwd':
+        return this.#moves ? null : arg('.');
+      case 'pathlib.Path':
+      case 'pathlib.PurePath':
+      case 'pathlib.PosixPath':
+      case 'pathlib.WindowsPath':
+        if (args.length === 0) return arg('.');
+        return this.#joins(args, depth);
+      case 'os.path.join':
+      case 'path.join':
+      case 'path.resolve':
+        return this.#joins(args, depth);
+      case 'os.fspath':
+      case 'os.path.abspath':
+      case 'os.path.realpath':
+      case 'os.path.normpath':
+      case 'path.normalize':
+      case 'url.fileURLToPath':
+        return args.length === 1 ? one(0) : null;
+      case 'os.path.dirname':
+      case 'path.dirname':
+        return dirOf(one(0));
+      case 'os.path.expanduser': {
+        const value = one(0);
+        return value && arg(value.text.replace(/^~(?=\/|$)/, home));
+      }
+      case 'shlex.quote':
+        return one(0);
     }
     return null;
   }
 
-  /** `join('a', '/b')` is `/b`: a later whole path starts again. */
-  #join(parts: readonly string[], by: '' | '/', depth: number): Arg | null {
-    let text = '';
-    for (const [i, part] of parts.entries()) {
-      const value = this.#value(part, depth + 1);
+  #joins(args: Given['args'], depth: number): Arg | null {
+    let out: Arg | null = null;
+    for (const [n, [from, to]] of args.entries()) {
+      const value = this.#value(from, to, depth);
       if (value === null) return null;
-      text = i === 0 || (by === '/' && /^([/\\~]|[A-Za-z]:)/.test(value.text)) ? value.text : `${text}${by}${value.text}`;
+      out = n === 0 ? value : joined(out, value);
     }
-    return arg(text);
+    return out;
   }
 
-  #string(text: string, depth: number): Arg | null {
+  /** The value of a name. */
+  #worth(name: string, depth: number): Arg | null {
+    const { script, temp } = this.#at;
+    const given = this.#gives.get(name);
+    if (given === undefined) {
+      if (name === '__file__' || name === '__filename') return script && arg(script.path);
+      if (name === '__dirname') return script && arg(script.folder);
+      return /^(True|False|None|true|false|undefined|null)$/.test(name) ? arg(name) : null;
+    }
+    // pytest gives each test a folder of its own.
+    if (given === null) return this.#py && this.#params.has(name) && /^(tmp_path|tmpdir)$/.test(name) ? arg(`${temp}/x`) : null;
+    const before = this.#values.get(name);
+    if (before !== undefined) return before;
+    this.#values.set(name, null);
+    const value = this.#value(given[0], given[1], depth + 1);
+    this.#values.set(name, value);
+    return value;
+  }
+
+  /** A text with what is filled in, when all of it is known. */
+  #text(i: number, depth: number): Arg | null {
+    const t = this.#t(i);
+    if (t.k !== 's' || t.broken) return null;
     let out = '';
-    // The code of the braces follows its string in brackets; it is no string of its own.
-    for (const m of text.replace(/\([^()]*\)/g, '').matchAll(/\uE001(-?\d+)\uE001/g)) {
-      const s = this.#strings[Number(m[1])];
-      if (!s?.known) return null;
-      const parts = s.text.split(HOLE);
-      for (const [i, part] of parts.entries()) {
-        if (i % 2 === 0) out += part;
-        else {
-          // What stands in the braces of an f-string or a template.
-          const value = /^[\w$.]+$/.test(part.trim()) ? this.#value(part, depth + 1) : null;
-          if (value === null) return null;
-          out += value.text;
-        }
-      }
+    for (const part of t.parts) {
+      const text = typeof part === 'string' ? part : (this.#value(part[0], part[1], depth + 1)?.text ?? null);
+      if (text === null) return null;
+      out += text;
     }
-    return arg(/^~(?=[/\\]|$)/.test(out) ? out.replace('~', this.#at.home) : out);
-  }
-
-  /** The one value a name is ever given, or null. */
-  #definition(name: string): string | null {
-    const id = name.replace(/\$/g, '\\$');
-    const code = this.#code;
-    const gives = [...code.matchAll(new RegExp(`(?<![\\w$.])${id}\\s*(?::\\s*[\\w$.[\\]| ]+?)?\\s*([-+*/%|&^]|\\*\\*|//|\\?\\?|\\|\\|)?=(?![=>])`, 'g'))];
-    const give = gives[0];
-    if (gives.length !== 1 || !give || give[1] !== undefined) return null;
-    const bound = new RegExp(
-      `\\b(?:for|as|global|nonlocal|del)\\s+(?:const\\s+|let\\s+|var\\s+)?[(\\[{]?[^\\n=:;]*(?<![\\w$.])${id}(?![\\w$])|\\bdef\\s+\\w+\\s*\\([^)]*(?<![\\w$.])${id}(?![\\w$])|\\bfunction\\s*\\w*\\s*\\([^)]*(?<![\\w$.])${id}(?![\\w$])|\\blambda\\s[^:]*(?<![\\w$.])${id}(?![\\w$])|(?<![\\w$.])${id}\\s*=>|\\([^()]*(?<![\\w$.])${id}(?![\\w$])[^()]*\\)\\s*(?::[^=\\n]*)?(?:=>|\\{)|(?<![\\w$.])${id}\\s*(?::=|\\+\\+|--)|[{[][^{}[\\]]*(?<![\\w$.])${id}(?![\\w$])[^{}[\\]]*[}\\]]\\s*=(?![=>])|(?<![\\w$.])${id}\\s*,[^\\n;()]*=(?!=)|,\\s*${id}\\s*=(?!=)`,
-    );
-    const rest = `${code.slice(0, give.index)}${code.slice(give.index + give[0].length)}`;
-    if (bound.test(rest)) return null;
-    // `x = y = ...`, `f(x=...)`: the head of the statement has to be the name.
-    const head = code.slice(code.lastIndexOf('\n', give.index) + 1, give.index).split(';').at(-1) ?? '';
-    if (!/^\s*(?:export\s+)?(?:const\s+|let\s+|var\s+)?$/.test(head)) return null;
-    const start = give.index + give[0].length;
-    let end = start;
-    let depth = 0;
-    while (end < code.length) {
-      const c = code[end] ?? '';
-      // JavaScript goes on when the next line starts with an operator.
-      if (depth === 0 && c === '\n' && !this.#py && /^\s*[-+*/%.?&|,([=<>]/.test(code.slice(end))) return null;
-      if (/[([{]/.test(c)) depth++;
-      else if (/[)\]}]/.test(c)) depth--;
-      if (depth < 0 || (depth === 0 && (c === '\n' || c === ';'))) break;
-      end++;
-    }
-    return code.slice(start, end);
+    // Neither language opens a `~`, but whoever wrote it means the home.
+    return arg(out.replace(/^~(?=[/\\]|$)/, this.#at.home));
   }
 }
 
-const UNKNOWN: Arg = { text: HOLE, known: false, glob: false };
-
-const dirOf = (path: Arg | null): Arg | null => (path === null ? null : arg(path.text.replace(/[/\\]+[^/\\]*$/, '') || (/^[/\\]/.test(path.text) ? '/' : '.')));
-
-/** One escape at the start of `s`; null when it is not followed. */
-function unescape(s: string): { text: string; length: number } | null {
-  const code = /^\\(?:x([0-9a-fA-F]{2})|u([0-9a-fA-F]{4})|u\{([0-9a-fA-F]{1,6})\}|U([0-9a-fA-F]{8})|([0-7]{1,3}))/.exec(s);
-  if (code) {
-    const n = code[5] !== undefined ? parseInt(code[5], 8) : parseInt(code[1] ?? code[2] ?? code[3] ?? code[4] ?? '', 16);
-    return n > 0 && n <= 0x10ffff ? { text: String.fromCodePoint(n), length: code[0].length } : null;
-  }
-  const e = s[1] ?? '';
-  if (e === 'N' || e === 'x' || e === 'u' || e === 'U' || e === '') return null;
-  const simple: Record<string, string> = { n: '\n', t: '\t', r: '\r', b: '\b', f: '\f', v: '\v', a: '\x07', '\n': '' };
-  return { text: simple[e] ?? (/[\\'"`/$]/.test(e) ? e : `\\${e}`), length: 2 };
-}
-
-/** The place of the bracket that closes the one before `from`; strings may still be in the text. */
-function balanced(s: string, from: number, close: ')' | '}'): number {
-  const stack = [close as string];
-  for (let i = from; i < s.length; i++) {
-    const c = s[i] ?? '';
-    if (/['"`]/.test(c)) {
-      const end = s.indexOf(c, i + 1);
-      if (end === -1 || s.slice(i, end).includes('\\')) throw new Unreadable('a quote inside a quote');
-      i = end;
-    } else if (/[([{]/.test(c)) stack.push(c === '(' ? ')' : c === '[' ? ']' : '}');
-    else if (/[)\]}]/.test(c)) {
-      if (stack.pop() !== c) throw new Unreadable('brackets do not match');
-      if (stack.length === 0) return i;
-    }
-  }
-  throw new Unreadable('open bracket');
-}
-
-/** Splits at `by` where no bracket is open. */
-function splitTop(s: string, by: ',' | '+' | '/'): string[] {
-  const out: string[] = [];
-  let depth = 0;
-  let from = 0;
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i] ?? '';
-    if (/[([{]/.test(c)) depth++;
-    else if (/[)\]}]/.test(c)) depth--;
-    else if (depth === 0 && c === by) {
-      out.push(s.slice(from, i));
-      from = i + 1;
-    }
-  }
-  return [...out, s.slice(from)];
-}
-
-/** The expression that ends just before `at`: names, dots and whole brackets. */
-function receiver(s: string, at: number): string {
-  let i = at - 1;
-  let depth = 0;
-  while (i >= 0) {
-    const c = s[i] ?? '';
-    if (/[)\]}]/.test(c)) depth++;
-    else if (/[([{]/.test(c)) {
-      if (depth === 0) break;
-      depth--;
-    } else if (depth === 0 && !/[\w$.\uE001]/.test(c)) break;
-    i--;
-  }
-  return s.slice(i + 1, at);
-}
-
-// ---------------------------------------------------------------- PowerShell expressions
-
-const PS_TYPES = /^(system\.)?(math|datetime|datetimeoffset|timespan|guid|string|char|byte|int|int16|int32|int64|uint32|uint64|long|double|decimal|single|float|bool|boolean|version|uri|console|io\.path|text\.encoding|text\.regularexpressions\.regex|regex|environment|net\.webutility|web\.httputility|array|globalization\.cultureinfo|stringcomparison|consolecolor|collections\.\S+|runtime\.interopservices\.runtimeinformation)$/;
-const PS_METHODS = /^(tostring|trim|trimstart|trimend|split|replace|substring|startswith|endswith|contains|indexof|lastindexof|toupper|tolower|padleft|padright|add|addrange|adddays|addhours|addminutes|addseconds|addmonths|addyears|format|join|equals|compareto|containskey|insert|round|floor|ceiling|max|min|abs|parse|tryparse|isnullorempty|isnullorwhitespace|newguid|getfilename|getfilenamewithoutextension|getextension|getdirectoryname|combine|getfolderpath|getenvironmentvariable|writeline|write|count|getenumerator|toarray|ismatch|match|matches|exists|readalltext|readalllines|gettemppath)$/;
-
-/** What a PowerShell expression does: arithmetic and text go, .NET calls that delete or write are read, others are not. */
-export function psExpression(source: string): Act[] {
-  const acts: Act[] = [];
-  const code = source.replace(/'(?:[^']|'')*'/g, "''").replace(/"(?:[^"`]|`[\s\S]|"")*"/g, '""');
-  // `&` starts a job, and what stands after it is a command of its own.
-  if (code.includes('&')) return [unread()];
-  if (/psdefaultparametervalues|\$executioncontext|\$host\.ui\.prompt|\$ps(cmdlet|session\w*)/i.test(code)) return [unread()];
-  for (const m of code.matchAll(/\[([\w.]+)(?:\[[\w.,\s]*\])*\]\s*::\s*(\$?\w+)/g)) {
-    const type = (m[1] ?? '').toLowerCase();
-    if (/^(system\.)?io\.(file|directory)$/.test(type)) acts.push(...fileCall(source, (m[2] ?? '').toLowerCase()));
-    else if (type.replace('system.', '') === 'environment' && /^setenvironmentvariable$/i.test(m[2] ?? '')) acts.push(environment(source));
-    else if (!PS_TYPES.test(type) || /^(exit|failfast|frombase64string)$/i.test(m[2] ?? '')) return [unread()];
-  }
-  if (/::/.test(code.replace(/\[([\w.]+)(?:\[[\w.,\s]*\])*\]\s*::/g, ''))) return [unread()];
-  if (/\[(system\.management\.automation\.)?(scriptblock|powershell|wmi\w*|adsi\w*|ref)\]/i.test(code)) return [unread()];
-  for (const m of code.matchAll(/(?<!::\s*\w*)\.\s*(\$?\w+|['"({])\s*(\()?/g)) {
-    const name = (m[1] ?? '').toLowerCase();
-    if (/^['"({$]/.test(name) || (m[2] !== undefined && !PS_METHODS.test(name))) return [unread()];
-  }
-  return acts.length > 0 ? acts : [is('plain')];
-}
-
-/** `[Environment]::SetEnvironmentVariable('A', 'b', 'User')` lasts; without the last word it is a variable of this shell. */
-function environment(source: string): Act {
-  const [, name, scope] = /::\s*SetEnvironmentVariable\(\s*['"](\w+)['"]\s*,[^,()]*,\s*['"](\w+)['"]\s*\)\s*$/i.exec(source) ?? [];
-  if (name === undefined || (changesWhatRuns(name) && !/^path$/i.test(name))) return unread(ENV_NOTE);
-  return /^user$/i.test(scope ?? '') ? userVariables : /^machine$/i.test(scope ?? '') ? is('admin') : unread();
-}
-
-/** `[IO.File]::Delete('x')`: only with the path written out. */
-function fileCall(source: string, member: string): Act[] {
-  const call = new RegExp(`::\\s*${member}\\s*\\(([^()]*)\\)`, 'i').exec(source)?.[1];
-  if (/^(exists|readall\w*|readlines|getfiles|getdirectories|enumerate\w+|get\w*time\w*)$/.test(member)) {
-    const read = /^\s*'([^']*)'|^\s*"([^"$`]*)"/.exec(call ?? '');
-    return [read ? { act: 'read', paths: [arg(read[1] ?? read[2] ?? '')] } : unread()];
-  }
-  const paths = (call ?? '').split(',').map((p) => /^\s*(?:'([^']*)'|"([^"$`]*)")\s*$/.exec(p)).map((p) => (p ? arg(p[1] ?? p[2] ?? '') : UNKNOWN));
-  if (member === 'delete') return [{ act: 'delete', paths: paths.slice(0, 1) }];
-  if (/^(writeall\w*|appendall\w*|create|createdirectory|createtext|openwrite)$/.test(member)) return [{ act: 'write', paths: paths.slice(0, 1) }];
-  if (/^(move|copy|replace)$/.test(member)) return [{ act: 'write', paths: paths.slice(0, 1), how: 'away' }, { act: 'write', paths: paths.slice(1, 2) }];
-  return [unread()];
-}
+/** Longer than any path or command is worth following. */
+const VALUE_MAX = 20_000;
+/** `join('a', '/b')` is `/b`: a later whole path starts again. */
+const join = (a: string, b: string): string => (/^([/\\]|[A-Za-z]:)/.test(b) ? b : `${a.endsWith('/') && a !== '/' ? a.replace(/\/+$/, '') : a}/${b}`);
+const joined = (a: Arg | null, b: Arg | null): Arg | null => (a === null || b === null ? null : arg(join(a.text, b.text)));
+const dirOf = (path: Arg | null): Arg | null => (path === null ? null : /[/\\]/.test(path.text) ? arg(path.text.replace(/[/\\]+[^/\\]*$/, '') || '/') : arg(path.text === '.' ? '..' : '.'));

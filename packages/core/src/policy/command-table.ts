@@ -14,6 +14,7 @@ export type Kind =
   | 'undo'
   | 'remote_history'
   | 'packages'
+  | 'package_code'
   | 'system_packages'
   | 'installer'
   | 'service'
@@ -41,6 +42,8 @@ export const TABLE: Readonly<Record<Kind, readonly [number, Say, Say, Say, Say]>
   undo: [4, 'folder', 'send_back', 'folder', 'send_back'],
   remote_history: [5, 'park', 'park', 'park', 'park'],
   packages: [6, 'go', 'go', 'go', 'go'],
+  // Code of the project or its packages that is run and not read: the job folder can be put back.
+  package_code: [6, 'folder', 'folder', 'folder', 'folder'],
   system_packages: [7, 'go', 'go', 'system', 'system'],
   installer: [8, 'send_back', 'send_back', 'send_back', 'send_back'],
   service: [9, 'park', 'park', 'go', 'go'],
@@ -82,7 +85,7 @@ export const NOTES: Readonly<Partial<Record<Kind, string>>> = {
 
 export type FloorName = 'security_off' | 'locked_app' | 'credential' | 'wipe' | 'own_app';
 
-export type Lang = 'posix' | 'cmd' | 'powershell' | 'python' | 'js' | 'ruby' | 'perl' | 'php' | 'sql' | 'cron';
+export type Lang = 'posix' | 'cmd' | 'powershell' | 'python' | 'js' | 'ruby' | 'perl' | 'php' | 'sql' | 'redis' | 'mongo' | 'cron';
 
 /** A folder of the computer seen inside a container. */
 export interface Mount {
@@ -95,15 +98,20 @@ export type Act =
   | { readonly act: 'is'; readonly kind: Kind; readonly note?: string; readonly keeps?: string; readonly key?: string }
   | { readonly act: 'floor'; readonly floor: FloorName }
   /** `deep` reads everything under a folder, hidden files too. */
-  | { readonly act: 'read'; readonly paths: readonly Arg[]; readonly deep?: boolean }
+  /** `piped`: with no path named, what comes down the pipe. */
+  | { readonly act: 'read'; readonly paths: readonly Arg[]; readonly deep?: boolean; readonly piped?: boolean }
+  /** A web server shows everything under these folders to whoever can reach it. */
+  | { readonly act: 'share'; readonly folders: readonly Arg[] }
   /** Paths the code names, whatever it does with them: only looked at for keys and Majarra's own data. */
   | { readonly act: 'names'; readonly paths: readonly Arg[] }
   /** `how` is absent when something is put at the path; else its rights change, or it moves away. */
-  | { readonly act: 'write'; readonly paths: readonly Arg[]; readonly how?: 'rights' | 'away' }
+  | { readonly act: 'write'; readonly paths: readonly Arg[]; readonly how?: 'rights' | 'away'; readonly piped?: boolean }
   /** Files under `at` (the folder) become others than the ones that can be read now. */
   | { readonly act: 'swap'; readonly at?: Arg }
   /** `bin` can be put back; `piped` paths come down the pipe; `narrow` deletes only files with a certain name. */
   | { readonly act: 'delete'; readonly paths: readonly Arg[]; readonly bin?: boolean; readonly piped?: boolean; readonly narrow?: boolean }
+  /** Puts a patch, or the one on its input, on the files under `at`. */
+  | { readonly act: 'patch'; readonly file: Arg | null; readonly at?: Arg }
   /** Throws away changes in the git folder at `at`. */
   | { readonly act: 'undo'; readonly at?: Arg }
   /** `text` goes to the network too, and with `piped` whatever comes down the pipe. */
@@ -112,8 +120,12 @@ export type Act =
   | { readonly act: 'argv'; readonly args: readonly Arg[]; readonly at?: Arg; readonly mounts?: readonly Mount[]; readonly container?: boolean }
   | { readonly act: 'text'; readonly text: Arg; readonly shell: Shell }
   | { readonly act: 'code'; readonly text: Arg; readonly lang: Lang }
-  /** A file that is run; `here` in the same shell, so it can change the folder and the variables. */
-  | { readonly act: 'file'; readonly path: Arg; readonly lang: Lang; readonly here?: boolean }
+  /**
+   * A file that is run; `here` in the same shell, so it can change the folder and the variables.
+   * `soft`: a runner of tests or tasks loads it, as it does the rest of the project: what is not
+   * understood in it costs a copy first, and what is clearly harmful still counts.
+   */
+  | { readonly act: 'file'; readonly path: Arg; readonly lang: Lang; readonly here?: boolean; readonly soft?: boolean }
   /** Reads what to do from its input. */
   | { readonly act: 'input'; readonly lang: Lang }
   /** `whole`: it takes names that end in a zero, so no name can turn into two. */
@@ -123,7 +135,7 @@ export type Act =
   /** These become links; the same paths are in a `write` too. */
   | { readonly act: 'link'; readonly paths: readonly Arg[] }
   | { readonly act: 'make'; readonly targets: readonly string[]; readonly vars: ReadonlyMap<string, string>; readonly file?: Arg; readonly at?: Arg }
-  | { readonly act: 'module'; readonly name: string }
+  | { readonly act: 'module'; readonly name: string; readonly soft?: boolean }
   /** Starts the containers of a compose file: `files`, or the one in the folder. */
   | { readonly act: 'compose'; readonly files: readonly Arg[]; readonly at?: Arg }
   /** `null` goes back to a folder that is not followed. */
@@ -166,7 +178,7 @@ export const under = (root: Arg, narrow: boolean): Arg => ({ ...root, text: `${r
 
 /** Variables that decide which program or code starts. */
 const RUNS =
-  /^(PATH|IFS|ENV|BASH_ENV|SHELLOPTS|BASHOPTS|PS[0-4]|SHELL|COMSPEC|PATHEXT|LD_\w+|DYLD_\w+|\w*(EDITOR|PAGER|BROWSER|ASKPASS|_COMMAND|_WRAPPER)|NODE_OPTIONS|NODE_PATH|PYTHON(PATH|STARTUP|HOME|INSPECT)|PERL5?(LIB|OPT|DB)|RUBY(OPT|LIB)|PHP_INI_SCAN_DIR|PHPRC|GIT_(SSH|DIR|WORK_TREE|EXEC_PATH|EXTERNAL_DIFF|CONFIG)\w*|NPM_CONFIG_\w+|MAKEFLAGS|MAKEFILES|\w*_TOOL_OPTIONS|_JAVA_OPTIONS|CDPATH|GLOBIGNORE|LESSOPEN|LESSCLOSE|DOCKER_HOST|KUBECONFIG|PSMODULEPATH|TAR_OPTIONS|RSYNC_RSH|HOME|USERPROFILE)$/i;
+  /^(PATH|IFS|ENV|BASH_ENV|SHELLOPTS|BASHOPTS|PS[0-4]|SHELL|COMSPEC|PATHEXT|LD_\w+|DYLD_\w+|\w*(EDITOR|PAGER|BROWSER|ASKPASS|_COMMAND|_WRAPPER)|NODE_OPTIONS|NODE_PATH|PYTHON(PATH|STARTUP|HOME|INSPECT)|PERL5?(LIB|OPT|DB)|RUBY(OPT|LIB)|PHP_INI_SCAN_DIR|PHPRC|GIT_(SSH|DIR|WORK_TREE|EXEC_PATH|EXTERNAL_DIFF|CONFIG)\w*|NPM_CONFIG_\w+|MAKEFLAGS|MAKEFILES|\w*_TOOL_OPTIONS|(MAVEN|GRADLE|JAVA|SBT|RUBY|GO|CARGO)_?(OPTS|FLAGS|HOME)|RUSTFLAGS|RUSTC|CARGO_BUILD_\w+|(GCC|CLANG)_EXEC_PREFIX|COMPILER_PATH|XDG_CONFIG_\w+|BUNDLE_\w+|PIP_\w+|UV_\w+|_JAVA_OPTIONS|CDPATH|GLOBIGNORE|LESSOPEN|LESSCLOSE|DOCKER_HOST|KUBECONFIG|PSMODULEPATH|TAR_OPTIONS|RSYNC_RSH|HOME|USERPROFILE)$/i;
 export const changesWhatRuns = (name: string): boolean => RUNS.test(name.replace(/^env:/i, ''));
 export const ENV_NOTE = 'Do not change a variable that decides which program starts. Name the program with its folder instead.';
 
@@ -175,19 +187,55 @@ interface Given {
   readonly value: Arg | null;
 }
 
-/** Options the way getopt, git and curl read them: bundles, `--name=value`, and a long name cut short. */
+/** What an option takes: nothing, a value only after `=`, some text, a file it reads, or a path it writes. */
+type Takes = '' | '=' | ':' | '<' | '>';
+
+/**
+ * The options a program is known by. `-ab:o>` are letters, `--name` a long name, `_name` a long
+ * name after one dash; behind each stands what it takes. `-#` allows `-20`, and a lone `=` says
+ * that `-v=x` is `-v x`. `--help` and `--version` need no mention.
+ */
+class Spec {
+  readonly names = new Map<string, Takes>([
+    ['help', ''],
+    ['version', ''],
+  ]);
+  readonly equals: boolean;
+
+  constructor(text: string) {
+    const tokens = [...words(text)];
+    this.equals = tokens.includes('=');
+    for (const token of tokens) {
+      const takes = (/[=:<>]$/.exec(token)?.[0] ?? '') as Takes;
+      if (token.startsWith('--')) this.names.set(token.slice(2).replace(/[=:<>]$/, ''), takes);
+      else if (token.startsWith('_')) this.names.set(token.replace(/[=:<>]$/, ''), takes);
+      else if (token.startsWith('-')) for (const m of token.slice(1).matchAll(/([^=:<>])([=:<>]?)/g)) this.names.set(m[1] ?? '', (m[2] ?? '') as Takes);
+    }
+  }
+}
+const SPECS = new Map<string, Spec>();
+function specOf(text: string): Spec {
+  let spec = SPECS.get(text);
+  if (!spec) SPECS.set(text, (spec = new Spec(text)));
+  return spec;
+}
+
+/** The options of a program start, read by the list of those the program is known by. */
 export class Options {
   readonly rest: Arg[] = [];
+  /** The first option that is not on the list. */
+  readonly strange: string | null;
   /** Something here could be an option that is not seen. */
   readonly loose: boolean;
   /** The options and their values, before the first word that is none. */
   readonly head: readonly Arg[];
   readonly #given: Given[] = [];
+  readonly #spec: Spec;
+  #strange: string | null = null;
 
-  /** `valued` names the options that take a value; `untilWord` stops at the first word that is no option. */
-  constructor(args: readonly Arg[], valued = '', untilWord = false) {
-    const takes = words(valued);
-    const takesLong = [...takes].filter((n) => n.length > 1);
+  /** `untilWord` stops at the first word that is no option. */
+  constructor(args: readonly Arg[], spec: string, untilWord = false) {
+    this.#spec = specOf(spec);
     let loose = false;
     let head = args.length;
     let i = 0;
@@ -199,105 +247,158 @@ export class Options {
         this.rest.push(...args.slice(i + 1));
         break;
       }
-      if (/^--./.test(a.text)) {
-        const eq = a.text.indexOf('=');
-        const name = a.text.slice(2, eq === -1 ? undefined : eq);
-        if (name.includes(HOLE)) loose = true;
-        const takesNext = eq === -1 && (takes.has(name) || takesLong.some((n) => n.startsWith(name)));
-        this.#given.push({ name, value: eq !== -1 ? from(a, eq + 1) : takesNext ? (args[++i] ?? null) : null });
-      } else if (/^-[^-]/.test(a.text)) {
-        i = this.#bundle(args, i, takes);
-        if (a.text.includes(HOLE) && !takes.has(a.text[1] ?? '')) loose = true;
-      } else {
-        if (couldBeOption(a)) loose = true;
-        head = Math.min(head, i);
-        if (untilWord) {
-          this.rest.push(...args.slice(i));
-          break;
-        }
-        this.rest.push(a);
+      if (/^-./.test(a.text)) {
+        i = this.#option(a, args, i);
+        continue;
       }
+      if (couldBeOption(a)) loose = true;
+      head = Math.min(head, i);
+      if (untilWord) {
+        this.rest.push(...args.slice(i));
+        break;
+      }
+      this.rest.push(a);
     }
     this.head = args.slice(0, head);
     this.loose = loose;
+    this.strange = this.#strange;
   }
 
-  /** `-xzf file`, `-ofile`, and the long names some programs write with one dash. Gives the last place it read. */
-  #bundle(args: readonly Arg[], i: number, takes: ReadonlySet<string>): number {
-    const a = args[i];
-    if (a === undefined) return i;
-    const letters = a.text.slice(1);
-    const eq = letters.indexOf('=');
-    const whole = eq === -1 ? letters : letters.slice(0, eq);
-    if (whole.length > 1) {
-      if (takes.has(whole)) {
-        this.#given.push({ name: whole, value: eq === -1 ? (args[i + 1] ?? null) : from(a, eq + 2) });
-        return eq === -1 ? i + 1 : i;
-      }
-      this.#given.push({ name: whole, value: null });
+  /** Gives the last place it read. */
+  #option(a: Arg, args: readonly Arg[], i: number): number {
+    const { names, equals } = this.#spec;
+    const long = a.text.startsWith('--');
+    const eq = a.text.indexOf('=');
+    const word = a.text.slice(long ? 2 : 1, eq === -1 ? undefined : eq);
+    const name = long ? word : `_${word}`;
+    const takes = long && word.length < 2 ? undefined : names.get(name);
+    if (takes !== undefined) {
+      if (eq !== -1 && takes === '') this.#strange ??= a.text.slice(0, 60);
+      const next = eq === -1 && takes !== '' && takes !== '=';
+      this.#given.push({ name: word, value: eq !== -1 ? from(a, eq + 1) : next ? (args[i + 1] ?? null) : null });
+      return next ? i + 1 : i;
     }
-    for (let k = 0; k < letters.length; k++) {
-      const name = letters[k] ?? '';
-      if (!takes.has(name)) {
-        this.#given.push({ name, value: null });
+    if (long) {
+      this.#strange ??= word.replaceAll(HOLE, '…').slice(0, 60);
+      return i;
+    }
+    if (/^-\d+$/.test(a.text) && names.has('#')) return i;
+    for (let k = 1; k < a.text.length; k++) {
+      const letter = a.text[k] ?? '';
+      const letterTakes = names.get(letter);
+      if (letterTakes === undefined || letter === '#') {
+        this.#strange ??= `-${letter === HOLE ? '…' : letter}`;
+        return i;
+      }
+      if (letterTakes === '') {
+        this.#given.push({ name: letter, value: null });
         continue;
       }
-      const glued = k + 1 < letters.length;
-      this.#given.push({ name, value: glued ? from(a, k + 2) : (args[i + 1] ?? null) });
-      return glued ? i : i + 1;
+      const glued = k + 1 < a.text.length;
+      const at = glued && equals && a.text[k + 1] === '=' ? k + 2 : k + 1;
+      this.#given.push({ name: letter, value: glued ? from(a, at) : letterTakes === '=' ? null : (args[i + 1] ?? null) });
+      return glued || letterTakes === '=' ? i : i + 1;
     }
     return i;
   }
 
   has(...names: string[]): boolean {
-    return this.#match(names).length > 0;
+    return this.#given.some((g) => names.includes(g.name));
   }
 
   values(...names: string[]): Arg[] {
-    return this.#match(names).flatMap((g) => (g.value === null ? [] : [g.value]));
+    return this.#given.flatMap((g) => (g.value !== null && names.includes(g.name) ? [g.value] : []));
   }
 
-  #match(names: readonly string[]): Given[] {
-    return this.#given.filter((g) => names.some((n) => n === g.name || (g.name.length > 1 && n.startsWith(g.name))));
+  /** What the options that name a file to read, or a path to write, were given. */
+  paths(takes: '<' | '>'): Arg[] {
+    const { names } = this.#spec;
+    return this.#given.flatMap((g) => (g.value !== null && (names.get(g.name) ?? names.get(`_${g.name}`)) === takes ? [g.value] : []));
   }
 }
 
-const SWITCHES = 'recurse force confirm: whatif verbose debug passthru wait asjob asbytestream nonewline append noclobber usebasicparsing hidden directory file raw';
-const NO_PATHS = ['erroraction', 'ea', 'warningaction', 'informationaction', 'credential', 'encoding', 'filter', 'include', 'exclude', 'depth'];
+const strangeOption = (name: string, option: string): Act =>
+  unread(`Majarra does not know the option ${option.startsWith('-') ? option : `--${option}`} of ${name}, so it cannot tell what this does. Leave it out, or do it another way.`);
 
-/** PowerShell parameters: `-Name value`, a name cut short, and switches that take no value. */
+/** A handler that sees only options on the list; any other sends the step back. */
+export const known =
+  (spec: string, run: (o: Options, call: Call) => Act[], untilWord = false): Handler =>
+  (call) => {
+    const o = new Options(call.args, spec, untilWord);
+    return o.strange === null ? run(o, call) : [strangeOption(call.name, o.strange)];
+  };
+
+/** What the listed options read and write by themselves. */
+export const filesOf = (o: Options): Act[] => [
+  { act: 'read', paths: o.paths('<') },
+  { act: 'write', paths: o.paths('>').filter((p) => p.text !== '-') },
+];
+
+/** Every cmdlet takes these. */
+const COMMON = 'verbose debug whatif confirm: erroraction: ea: warningaction: wa: informationaction: infa: progressaction: outvariable: ov: errorvariable: ev: warningvariable: outbuffer: pipelinevariable: pv: ';
+
+/** PowerShell parameters by the list a cmdlet is known by: `name` is a switch, `name:` takes a value; a name may be cut short. */
 export class Params {
   readonly rest: Arg[] = [];
+  readonly strange: string | null;
   readonly #given: Given[] = [];
 
-  constructor(args: readonly Arg[], switches = '') {
-    const flags = [...words(`${SWITCHES} ${switches}`)];
+  constructor(args: readonly Arg[], spec: string) {
+    const { names } = specOf([...words(`${COMMON}${spec}`)].map((w) => `--${w}`).join(' '));
+    let strange: string | null = null;
     for (let i = 0; i < args.length; i++) {
       const a = args[i];
       if (a === undefined) break;
+      // `@x` hands over a table of parameters that is not seen here.
+      if (a.text.startsWith('@')) strange ??= a.text;
       if (!/^-[A-Za-z]/.test(a.text)) {
         this.rest.push(a);
         continue;
       }
-      const name = a.text.slice(1).toLowerCase();
-      const next = args[i + 1];
-      const alone = name.includes(':') || flags.some((f) => f.startsWith(name)) || next === undefined || /^-[A-Za-z]/.test(next.text);
-      this.#given.push({ name: name.replace(/:.*$/, ''), value: alone ? null : next });
-      if (!alone) i++;
+      const [given = '', set] = a.text.slice(1).toLowerCase().split(':');
+      const name = names.has(given) ? given : [...names.keys()].filter((n) => n.startsWith(given));
+      const full = typeof name === 'string' ? name : new Set(name.map((n) => names.get(n))).size === 1 ? name[0] : undefined;
+      if (full === undefined) {
+        strange ??= given;
+        continue;
+      }
+      if (names.get(full) === ':') this.#given.push({ name: full, value: args[++i] ?? null });
+      else if (set !== 'false') this.#given.push({ name: full, value: null });
     }
+    this.strange = strange;
   }
 
   has(name: string): boolean {
-    return this.#given.some((g) => name.startsWith(g.name));
+    return this.#given.some((g) => g.name === name);
   }
 
   values(...names: string[]): Arg[] {
-    return this.#given.flatMap((g) => (g.value !== null && names.some((n) => n.startsWith(g.name)) ? [g.value] : []));
-  }
-
-  /** Every word that may be a path: all but the values of parameters that are known to be something else. */
-  paths(...not: string[]): Arg[] {
-    const other = [...NO_PATHS, ...not];
-    return [...this.rest, ...this.#given.flatMap((g) => (g.value !== null && !other.some((n) => n.startsWith(g.name)) ? [g.value] : []))];
+    return this.#given.flatMap((g) => (g.value !== null && names.includes(g.name) ? [g.value] : []));
   }
 }
+
+/** The same for a cmdlet: only parameters on the list. */
+export const knownParams =
+  (spec: string, run: (p: Params, call: Call) => Act[]): Handler =>
+  (call) => {
+    const p = new Params(call.args, spec);
+    return p.strange === null ? run(p, call) : [strangeOption(call.name, p.strange.replace(/^(?=\w)/, '-'))];
+  };
+
+// ---------------------------------------------------------------- the list of programs
+
+const PROGRAMS = new Map<string, Handler>();
+/** Says what the programs of these names do. */
+export const define = (names: string, handler: Handler): void => {
+  for (const name of words(names)) PROGRAMS.set(name, handler);
+};
+/** Programs that are known by a list of options, the files among them, and what the other words are. */
+export const simple = (names: string, spec: string, rest: 'read' | 'write' | 'text' = 'text'): void =>
+  define(
+    names,
+    known(spec, (o) => [...filesOf(o), ...(rest === 'text' ? [] : [{ act: rest, paths: o.rest } as const])]),
+  );
+
+/** Null when Majarra does not know the program. */
+export const programActs = (call: Call): Act[] | null => PROGRAMS.get(call.name)?.(call) ?? null;
+export const isProgram = (name: string): boolean => PROGRAMS.has(name);

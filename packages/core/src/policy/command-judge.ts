@@ -1,25 +1,42 @@
 import { closedApp } from '../pc/pc-control.js';
-import { decodeBase64, dataTask, filesPrinted, isInstaller, packaged, shellOf, sqlActs, textOnly } from './command-classes.js';
-import { psExpression, scanCode } from './command-code.js';
+import { filesPrinted, filesShown, textOnly } from './command-classes.js';
+import { scanCode } from './command-code.js';
+import { psExpression } from './command-expression.js';
+import { readCompose } from './command-compose.js';
 import { makeCommands } from './command-make.js';
+import { isInstaller, shellOf } from './command-net.js';
 import { HOLE, Unreadable, arg, expandWord, parseCommand, type Arg, type Parsed, type Shell, type Step, type Word } from './command-parse.js';
 import { Paths, namesSecret, withoutExamples, type JudgePlace, type ScriptReader, type Spot } from './command-paths.js';
-import { ENV_NOTE, FLOOR_CLASS, NOTES, TABLE, changesWhatRuns, go, is, under, type Act, type Kind, type Lang, type Mount } from './command-table.js';
+import { mongoActs, patchStays, redisActs, sqlActs } from './command-scripts.js';
+import { ENV_NOTE, FLOOR_CLASS, NOTES, TABLE, changesWhatRuns, go, is, under, type Act, type Call, type Kind, type Lang, type Mount } from './command-table.js';
+import { dataTask, decodeBase64, installs, packaged } from './command-tools.js';
 import { actsOf, knownProgram } from './command-windows.js';
 import { godFloorFor, type GodFloor } from './god-mode.js';
 
 /**
  * God mode's judge of commands: reads a command line before it runs and answers go, go once a copy
  * is kept, send back with a note, park for the person, or refuse. The worst part of a command
- * decides for all of it, and what cannot be read is sent back.
+ * decides for all of it.
  *
- * command-parse.ts splits the text the way its shell would. For each program, command-classes.ts
- * and command-windows.ts say what it does. This file follows the commands inside commands and the
- * scripts they open (five levels, 20,000 characters, 120 files), finds where every path really
- * leads (command-paths.ts), and reads the table (command-table.ts).
+ * "Go" is for what is known: every program, flag and call that was read must be on a list of forms
+ * that do no harm or stay in the job folder. Anything else gets the next stronger answer: a copy
+ * first for a package or a test runner whose code is not read, and back to the bot for the rest.
+ * The floors (keys, vendor sign-ins, Majarra's own data, wiping a disk or a home) are checked on the
+ * path a file really has, through links, mounts and patterns.
  *
- * It reads; it does not contain. A program can still do what its text does not show, and a script
- * can change in the moments after `hashes` was compared.
+ * command-parse.ts splits the text the way its shell would. For each program, command-classes.ts,
+ * command-tools.ts, command-net.ts and command-windows.ts say what it does; command-code.ts,
+ * command-plain.ts and command-expression.ts read code. This file follows the commands inside
+ * commands and the scripts they open (five levels, 20,000 characters, 120 files, 10,000 commands),
+ * finds where every path really leads (command-paths.ts), and reads the table (command-table.ts).
+ *
+ * What it cannot promise: it guards against mistakes and common tricks, it is not a sandbox. It
+ * reads the text of a command, so
+ * - a program, an installed package or a compiled file can do what its name and its text do not show;
+ * - project code that a test or build runner loads can be more than what was read, which is why a
+ *   copy comes first, and a copy brings back files, not a message that was sent;
+ * - a file or a link can change in the moments after `hashes` was compared;
+ * - what a server answers, and what a program does with the answer, is not known before it runs.
  */
 
 export type JudgeFloor = GodFloor | 'wipe' | 'own_app';
@@ -60,6 +77,7 @@ const LEVELS_MAX = 5;
 const FILES_MAX = 120;
 const READS_MAX = 600;
 const TEXTS_MAX = 600;
+const STEPS_MAX = 10_000;
 const FOLDERS_MAX = 6;
 
 const COMPUTED = 'Majarra cannot tell which file or folder this is about. Write the whole path out, without a variable.';
@@ -132,9 +150,11 @@ interface Start {
   /** It makes links. */
   readonly links?: boolean;
 }
-/** Programs that only show the files they are given. */
-const SHOWS = /^(cat|head|tail|wc|ls|stat|file|du|grep|egrep|fgrep|rg|md5sum|sha1sum|sha256sum|basename|dirname|jq|echo)$/;
 
+/** Sign-in keys of the engines Majarra works with, as programs find them. */
+const VENDOR_KEY = /^(env:)?(anthropic|claude|openai|codex|gemini|google|xai|grok|cursor|copilot|opencode|groq|mistral|deepseek|openrouter)_\w*(key|token|secret)$/i;
+/** Shows the variables a program was started with. */
+const SHOWS_ENV = /^(printenv\b.*|env( -\S+)*|set|(export|declare)( -[px]+)?)$/s;
 /** The script of a Python folder that puts its programs first; nobody but Python writes it. */
 const ACTIVATES = /(^|\/)\.?v?env[^/]*\/(bin|scripts)\/activate(\.\w+)?$/i;
 const RANK = { go: 0, snapshot: 1, send_back: 2, park: 3, refuse: 4 } as const;
@@ -146,8 +166,6 @@ const both = (a: readonly string[] | null, b: readonly string[] | null): readonl
 };
 const literal = (word: Word | undefined): string => (word ?? []).map((c) => (c.t === 'c' ? c.c : HOLE)).join('');
 const nameOf = (path: string): string => /[^/\\]*(?=[/\\]*$)/.exec(path)?.[0] ?? '';
-/** A function that starts itself beside itself. */
-const BOMB = /([\w:.-]+)\s*\(\)\s*\{[^}]*?(?<![\w-])\1\s*[|&][^}]*\}/;
 const folderOf = (path: string): string => path.replace(/[/\\][^/\\]*$/, '') || '/';
 
 class Judge {
@@ -160,6 +178,8 @@ class Judge {
   #worst: { verdict: Verdict; class: number } = { verdict: { do: 'go' }, class: 1 };
   /** Files that are run, and files and folders that are changed: one in both is not the file that was read. */
   readonly #opened = new Set<string>();
+  /** The same for what a runner of tests or tasks loads. */
+  readonly #loaded = new Set<string>();
   readonly #changed = new Set<string>();
   readonly #seen = new Set<string>();
   /** Scripts being read now, one inside the other. */
@@ -170,9 +190,12 @@ class Judge {
   readonly #used: { readonly key: string; readonly how: 'read' | 'write' | 'delete' }[] = [];
   /** Something from outside the job folder was read, so what is sent may hold it. */
   #outside = false;
+  /** Inside a file that a runner of tests or tasks loads: what is not understood there costs a copy. */
+  #soft = 0;
   #files = 0;
   #reads = 0;
   #texts = 0;
+  #steps = 0;
 
   constructor(place: JudgePlace, reader: ScriptReader) {
     this.#place = place;
@@ -186,6 +209,7 @@ class Judge {
       else await this.#text(command, scopeOf(this.#place.shell), { now: [cwd], else: [], chain: 0 });
       if ([...this.#opened].some((file) => [...this.#changed].some((change) => this.#paths.under(file, change)))) this.#cannot(CHANGED);
       if (this.#throughNew()) this.#cannot(THROUGH);
+      if ([...this.#loaded].some((file) => [...this.#changed].some((change) => this.#paths.under(file, change)))) this.#say('package_code', true);
     });
   }
 
@@ -214,7 +238,8 @@ class Judge {
   }
 
   #use(spot: Spot, how: 'read' | 'write' | 'delete'): void {
-    for (const key of spot.keys) this.#used.push({ key, how });
+    // Files in a folder that is a link are reached through it.
+    for (const key of spot.keys) this.#used.push({ key: spot.pattern === 'none' ? key : `${key}/*`, how });
   }
 
   /** What a thing is called once it was put in this folder. */
@@ -246,6 +271,7 @@ class Judge {
   }
 
   #say(kind: Kind, inside: boolean, more: { note?: string; path?: string; keeps?: string } = {}): void {
+    if (kind === 'unread' && this.#soft > 0) return this.#say('package_code', true);
     const row = TABLE[kind];
     const say = row[1 + (this.#place.kind === 'server' ? 2 : 0) + (inside ? 0 : 1)];
     const note = more.note ?? NOTES[kind] ?? '';
@@ -272,7 +298,7 @@ class Judge {
     }
     if (!scope.filed && namesSecret(text)) this.#refuse('credential');
     if (holdsCard(text)) this.#refuse('card_number');
-    if (BOMB.test(text)) this.#cannot('This starts itself again and again.');
+    if (startsItself(text)) this.#cannot('This starts itself again and again.');
     let parsed: Parsed;
     try {
       parsed = parseCommand(text, scope.shell);
@@ -285,6 +311,11 @@ class Judge {
     const groups: { at: Folders; values: Map<string, string | Arg | null> }[] = [];
     let out: string | null = '';
     const steps = parsed.items.filter((item): item is Step => item.kind === 'step');
+    this.#steps += steps.length;
+    if (this.#steps > STEPS_MAX) {
+      this.#cannot('This runs more commands than Majarra reads for one step. Run the parts one by one.');
+      return null;
+    }
     const piped = new Set(steps.flatMap((step) => step.from ?? []));
     for (const item of parsed.items) {
       if (item.kind === 'open') groups.push({ at: { ...at }, values: new Map(scope.values) });
@@ -333,13 +364,17 @@ class Judge {
       for (const m of text.matchAll(/\(\(([^)]*)/g)) for (const name of m[1]?.match(/[A-Za-z_]\w*/g) ?? []) count(name, 2);
     } else if (scope.shell === 'cmd') {
       scope.loop ||= /\b(for|goto)\b/i.test(text);
-      for (const m of text.matchAll(/\bset\s[^=\n]*?"?([\w()]+)=/gi)) count((m[1] ?? '').toLowerCase(), 2);
+      for (const line of text.split('\n')) {
+        const first = line.search(/\bset\s/i);
+        for (let i = first === -1 ? -1 : line.indexOf('=', first); i !== -1; i = line.indexOf('=', i + 1)) count((/[\w()]+$/.exec(line.slice(Math.max(0, i - 100), i))?.[0] ?? '').toLowerCase(), 2);
+      }
     } else {
       // Blocks inside the text set the same names.
       const found = new Map<string, number>();
-      const gives = [...text.matchAll(/\$(?:\w+:)?(\w+)\s*(?:[-+*/%]?=(?!=)|\+\+|--|\s+in\b)/gi), ...text.matchAll(/\$(?:\w+:)?(\w+)\s*(?=,[\s$\w,:]*=)/g), ...text.matchAll(/(?:\+\+|--)\$(?:\w+:)?(\w+)/g)];
-      // What a block or a function is called with.
-      for (const m of text.matchAll(/\b(?:param|(?:function|filter)\s+[\w:-]+)\s*(?=\()/gi)) for (const p of inBrackets(text, m.index + m[0].length).matchAll(/\$(\w+)/g)) count((p[1] ?? '').toLowerCase(), 2);
+      const close = text.replace(/\s+/g, ' ');
+      const lists = [...close.matchAll(/[ $\w,:]+(?==)/g)].flatMap((m) => (m[0].includes(',') ? [...m[0].matchAll(/\$(?:\w+:)?(\w+)/g)] : []));
+      const gives = [...close.matchAll(/\$(?:\w+:)?(\w+) ?(?:[-+*/%]?=(?!=)|\+\+|--|(?<= )in\b)/gi), ...lists, ...close.matchAll(/(?:\+\+|--)\$(?:\w+:)?(\w+)/g)];
+      for (const name of calledWith(close)) count(name, 2);
       for (const m of gives) for (const name of [(m[1] ?? '').toLowerCase(), `env:${(m[1] ?? '').toLowerCase()}`]) found.set(name, (found.get(name) ?? 0) + (m[0].endsWith('=') && !/[-+*/%]=$/.test(m[0]) ? 1 : 2));
       for (const [name, times] of found) scope.sets.set(name, scope.sets.has(name) ? Math.max(times, scope.sets.get(name) ?? 0) : 2);
     }
@@ -355,6 +390,7 @@ class Judge {
   }
 
   #value(name: string, scope: Scope, at: Folders): string | Arg | null {
+    if (VENDOR_KEY.test(name) && !scope.filed && !scope.sets.has(name)) this.#refuse('credential');
     if (scope.sets.has('*')) return null;
     const times = scope.sets.get(name);
     if (times !== undefined) return times === 1 ? (scope.values.get(name) ?? null) : null;
@@ -426,6 +462,10 @@ class Judge {
       const printed = await this.#text(cell.text, inner, scope.shell === 'powershell' ? at : { ...at });
       // A block of PowerShell is no shell of its own: it moves this one, if it runs.
       if (at.now !== before) Object.assign(at, { now: both(before, at.now), chain: -1 });
+      if (cell.block) {
+        cells.push({ t: 'x', q: true, block: true });
+        continue;
+      }
       if (cell.file) {
         cells.push({ t: 'c', c: '/dev/fd/63', q: true });
         continue;
@@ -444,6 +484,7 @@ class Judge {
 
   async #step(step: Step, scope: Scope, at: Folders, piped: boolean): Promise<void> {
     if (step.chain !== at.chain) Object.assign(at, { now: both(at.now, at.else), else: [], chain: step.chain });
+    if (scope.shell === 'powershell' && step.from) this.#item(step, scope);
     const args: Arg[] = [];
     if (step.expr === undefined) for (const word of step.words) args.push(...(await this.#words(word, scope, at)));
     else for (const word of step.words) await this.#words(word, scope, at);
@@ -470,7 +511,10 @@ class Judge {
       const stdin = input ? (input.known ? input.text : null) : this.#carried(step, scope);
       scope.printed.set(step, this.#prints(args, stdin, scope, at));
       // The variables a program was started with come from outside the job folder too.
-      if (/^(printenv\b.*|env( -\S+)*|set|(export|declare)( -[px]+)?)$/s.test(args.map((a) => a.text).join(' ')) || args.some((a) => /^env:/i.test(a.text))) this.#outside = true;
+      const shown = SHOWS_ENV.test(args.map((a) => a.text).join(' ')) || args.some((a) => /^env:/i.test(a.text));
+      const from = step.from?.length === 1 && step.from[0] ? (scope.calls.get(step.from[0]) ?? []) : [];
+      if ((shown || SHOWS_ENV.test(from.map((a) => a.text).join(' '))) && args.some((a) => VENDOR_KEY.test(a.text.replace(/\W+$|^\W+/g, '')))) this.#refuse('credential');
+      if (shown) this.#outside = true;
       await this.#start(args, start);
     }
     for (const redirect of step.redirects) {
@@ -478,6 +522,15 @@ class Judge {
     }
     // What went to a file is not printed.
     if (step.redirects.some((r) => r.op === '>')) scope.printed.set(step, null);
+  }
+
+  /** `$_` in the blocks of a step: each file that comes down the pipe. */
+  #item(step: Step, scope: Scope): void {
+    const listed = this.#listed({ step, scope });
+    for (const name of ['_', 'psitem']) {
+      scope.sets.set(name, listed?.length === 1 ? 1 : 2);
+      scope.values.set(name, listed?.[0] ?? null);
+    }
   }
 
   /** The text that comes down the pipe, or null. */
@@ -593,8 +646,9 @@ class Judge {
     if (closedApp({ exe: name, title: '' }) !== null) this.#refuse('locked_app');
     const start: Start = { ...from, args, name };
     this.#floors(start);
-    const acts = actsOf({ name, args: args.slice(1), shell: scope.shell });
-    if (acts) return this.#all(acts, start);
+    const call: Call = { name, args: args.slice(1), shell: scope.shell };
+    const acts = actsOf(call);
+    if (acts) return this.#all([...acts, ...(acts.some((a) => a.act === 'is' && /packages$/.test(a.kind)) ? installs(call) : [])], start);
     if (scope.packages) return this.#all(packaged(args), start);
     // A new container without a folder of this computer can only harm itself.
     if (scope.box?.mounts?.length === 0) return this.#all([go], start);
@@ -669,11 +723,18 @@ class Judge {
         for (const path of act.paths) for (const spot of (await this.#spots(path, start)) ?? []) await this.#guarded(spot, false);
         return;
       case 'read':
-        for (const path of act.paths) await this.#look(path, act.deep === true, start);
+        for (const path of this.#given(act, start) ?? []) await this.#look(path, act.deep === true, start);
         return;
-      case 'write':
-        for (const path of act.paths) await this.#write(path, act.how, start.name === 'tee' && start.step ? this.#carried(start.step, scope) : null, start);
+      case 'share':
+        return this.#share(act.folders, start);
+      case 'patch':
+        return this.#patch(act, start);
+      case 'write': {
+        const paths = this.#given(act, start);
+        if (paths === null) return this.#cannot(COMPUTED);
+        for (const path of paths) await this.#write(path, act.how, start.name === 'tee' && start.step ? this.#carried(start.step, scope) : null, start);
         return;
+      }
       case 'link':
         for (const path of act.paths) for (const spot of (await this.#spots(path, start)) ?? []) {
           for (const key of spot.keys) this.#links.add(key);
@@ -700,7 +761,7 @@ class Judge {
       case 'code':
         return this.#code(act.text, act.lang, start);
       case 'file':
-        return this.#file(act.path, act.lang, act.here === true, start);
+        return act.soft ? this.#softly(() => this.#file(act.path, act.lang, false, start)) : this.#file(act.path, act.lang, act.here === true, start);
       case 'input':
         return this.#input(act.lang, start);
       case 'xargs':
@@ -712,7 +773,7 @@ class Judge {
       case 'compose':
         return this.#compose(act, start);
       case 'module':
-        return this.#module(act.name, start);
+        return act.soft ? this.#softly(() => this.#module(act.name, start)) : this.#module(act.name, start);
       case 'cd':
         return this.#cd(act.to, start);
       case 'kill':
@@ -720,7 +781,25 @@ class Judge {
     }
   }
 
+  /** What a runner loads by itself, as it does with the rest of the project. */
+  async #softly(work: () => Promise<void>): Promise<void> {
+    this.#soft++;
+    try {
+      await work();
+    } catch (error) {
+      if (!(error instanceof Unreadable)) throw error;
+      this.#say('package_code', true);
+    } finally {
+      this.#soft--;
+    }
+  }
+
   // -------------------------------------------------------------- paths
+
+  /** The paths of an act, or the files that come down the pipe when it names none; null when those are not known. */
+  #given(act: { readonly paths: readonly Arg[]; readonly piped?: boolean }, start: Start): readonly Arg[] | null {
+    return act.paths.length > 0 || act.piped !== true ? act.paths : this.#listed(start);
+  }
 
   /** Where the argument leads, from every folder the command may be in; null when it cannot be told. */
   async #spots(a: Arg, { scope, at }: Pick<Start, 'scope' | 'at'>): Promise<Spot[] | null> {
@@ -776,6 +855,7 @@ class Judge {
       await this.#guarded(spot, false);
       this.#use(spot, 'read');
       if (deep && this.#paths.aboveHome(spot)) this.#refuse('credential');
+      if (deep && (await this.#paths.own(spot, true))) this.#refuse('own_app');
       if (this.#paths.far(spot) || spot.keys.some((key) => /^\/dev\/(tcp|udp)\//.test(key))) return this.#say('other_computer', false);
       if (!spot.keys.some((key) => key.startsWith('/dev/')) && !(await this.#paths.inside(spot))) this.#outside = true;
     }
@@ -806,6 +886,11 @@ class Judge {
         this.#cannot('Name the file this writes, not only the folder.');
         continue;
       }
+      // What a pattern takes away is not named, so it cannot be put back one by one.
+      if (how === 'away' && !inside && spot.pattern !== 'none' && !this.#paths.temp(spot)) {
+        this.#cannot('Name each file this moves, outside the job folder.');
+        continue;
+      }
       const env = spot.keys.some((key) => /(^|\/)\.?v?env[^/]*\/(bin|scripts)(\/|$)/i.test(key));
       if (special?.programs !== undefined) {
         const name = (/[^/]+$/.exec(spot.keys[0] ?? '')?.[0] ?? '').toLowerCase().replace(/\.\w+$/, '');
@@ -815,15 +900,60 @@ class Judge {
         }
       } else if (special) {
         if (special.runs !== undefined && how === undefined) await this.#later(special.runs, spot, text, start);
-        this.#say(special.is, inside, { path: spot.path, ...(special.note !== undefined && { note: special.note }), ...(special.is === 'keeps_running' && { keeps: spot.path }) });
+        this.#say(special.is, inside, { path: how === 'away' ? spot.path : spot.real, ...(special.note !== undefined && { note: special.note }), ...(special.is === 'keeps_running' && { keeps: spot.path }) });
         continue;
       }
       // Temp files are nobody's work: nothing to copy.
       if (this.#paths.temp(spot)) this.#say('write', true);
       // A copy of the file does not hold who may use it.
       else if (how === 'rights' && !inside) this.#say('users', false);
-      else this.#say('write', inside, { path: spot.path });
+      // What is moved away is the link; what is written lands in the file behind it.
+      else this.#say('write', inside, { path: how === 'away' ? spot.path : spot.real });
     }
+  }
+
+  /** Whoever reaches a web server can read everything in its folder. */
+  async #share(folders: readonly Arg[], start: Start): Promise<void> {
+    for (const folder of folders) {
+      const spots = await this.#spots(folder, start);
+      if (spots === null) return this.#cannot(COMPUTED);
+      for (const spot of spots) {
+        await this.#guarded(spot, true);
+        this.#use(spot, 'read');
+        this.#say((await this.#paths.inside(spot)) ? 'plain' : 'upload', true);
+      }
+    }
+  }
+
+  async #patch({ file, at }: Extract<Act, { act: 'patch' }>, start: Start): Promise<void> {
+    const text = file === null || file.text === '-' ? await this.#stdin(start) : await this.#textOf(file, start);
+    if (text === null) return this.#cannot('Majarra cannot read this patch. Save it to a file in the job folder first.');
+    if (!patchStays(text)) return this.#cannot('This patch names files outside its folder.');
+    await this.#write(at ?? arg('.'), undefined, null, start);
+  }
+
+  /** The text of a file, or null when it is not there or not known. */
+  async #textOf(file: Arg, start: Start): Promise<string | null> {
+    const spot = (await this.#spots(file, start))?.[0];
+    if (!spot || spot.pattern !== 'none') return null;
+    await this.#guarded(spot, false);
+    const read = await this.#read(spot.path);
+    if (typeof read === 'string') return null;
+    this.#hashes.set(spot.path, read.hash);
+    // Written on the way: this is not the text it will have.
+    if (spot.keys.some((key) => [...this.#changed].some((change) => this.#paths.under(key, change)))) return null;
+    return read.text;
+  }
+
+  /** What the step gets on its input. */
+  async #stdin({ step, scope, at, ...start }: Start): Promise<string | null> {
+    if (!step) return null;
+    if (step.input) {
+      const text = await this.#word(step.input, { ...scope, level: LEVELS_MAX }, { ...at });
+      return text.known ? text.text : null;
+    }
+    const file = step.redirects.find((r) => r.op === '<');
+    return file ? this.#textOf(await this.#word(file.target, scope, { ...at }), { ...start, step, scope, at }) : this.#carried(step, scope);
   }
 
   /** A file whose text a shell or a service runs later. */
@@ -853,7 +983,8 @@ class Judge {
       if (spots === null) return this.#cannot(COMPUTED);
       for (const spot of spots) {
         if (this.#paths.wipes(spot)) this.#refuse('wipe');
-        this.#use(spot, 'delete');
+        // With a slash at its end, some systems empty the folder a link leads to.
+        this.#use(/[/\\]$/.test(path.text) && spot.pattern === 'none' ? { ...spot, pattern: 'some' } : spot, 'delete');
         await this.#guarded(spot, true);
         if (this.#paths.far(spot)) this.#say('other_computer', false);
         else if (await this.#paths.inside(spot)) this.#say('delete', true);
@@ -864,7 +995,7 @@ class Judge {
   }
 
   /** `Get-ChildItem x | Where-Object … | Remove-Item`: files under x. */
-  #listed({ step, scope }: Start): Arg[] | null {
+  #listed({ step, scope }: Pick<Start, 'step' | 'scope'>): Arg[] | null {
     let from = step?.from;
     for (;;) {
       const [one, ...others] = from ?? [];
@@ -978,7 +1109,8 @@ class Judge {
     if (!text.known) return this.#cannot('A variable is part of the code that would run. Write the code out.');
     const shell = shellOf(lang);
     if (shell) return this.#inner(text, shell, { ...start, name: '' });
-    if (lang === 'sql') return this.#all(sqlActs(text.text), start);
+    const data = dataActs(text.text, lang);
+    if (data) return this.#all(data, start);
     if (lang === 'cron') {
       const scope = scopeOf('posix', start.scope.level + 1, start.scope);
       for (const line of text.text.split('\n')) {
@@ -994,20 +1126,32 @@ class Judge {
   async #scan(text: string, lang: Lang, start: Start): Promise<void> {
     const { scope, at } = start;
     const code = scanCode(text, lang, { home: scope.box ? '/root' : this.#place.home, script: scope.script, temp: this.#place.temp[0] ?? '', shell: this.#place.shell });
+    const linked = code.acts.some((a) => a.act === 'link');
     // Two calls that stand together in a text have nothing to do with each other, but for a move.
     for (const [i, act] of code.acts.entries()) {
       const before = code.acts[i - 1];
-      await this.#act(act, { ...start, what: before?.act === 'write' && before.how === 'away' ? before.paths : [], links: act.act !== 'link' && code.acts.some((a) => a.act === 'link') });
+      await this.#act(act, { ...start, what: before?.act === 'write' && before.how === 'away' ? before.paths : [], links: act.act !== 'link' && linked });
     }
     if (scope.box) return;
+    const found = new Set<string>();
+    // Python looks in the folder of the script, and in the current one with -c, -m and pytest.
+    const folders = [...new Set([...(scope.script ? [scope.script.folder] : []), ...(at.now ?? [])])];
     for (const name of new Set(code.loads)) {
-      for (const folder of scope.script ? [scope.script.folder] : (at.now ?? [])) {
+      for (const folder of folders) {
         for (const candidate of lang === 'python' ? pythonFiles(name) : jsFiles(name)) {
           const path = /^([/\\]|[A-Za-z]:)/.test(candidate) ? candidate : `${folder}/${candidate}`;
-          if ((await this.#read(path)) !== 'missing') await this.#file(arg(path), lang, false, start);
+          if ((await this.#read(path)) === 'missing') {
+            // It may be written by an earlier part of the same step.
+            for (const key of this.#changed.size > 0 ? ((await this.#paths.spot(arg(path), folder, this.#place.shell))?.keys ?? []) : []) (this.#soft > 0 ? this.#loaded : this.#opened).add(key);
+            continue;
+          }
+          found.add(name);
+          await this.#file(arg(path), lang, false, start);
         }
       }
     }
+    // A package nobody has listed: its code is as unknown as that of `npx x`.
+    if (code.strangers.some((name) => !found.has(name) && !found.has(name.split('.')[0] ?? ''))) this.#say('package_code', true);
   }
 
   async #read(path: string): Promise<{ text: string; hash: string } | 'missing' | 'too_big' | 'binary'> {
@@ -1027,25 +1171,27 @@ class Judge {
       await this.#guarded(spot, false);
       if (here && spot.keys.some((key) => ACTIVATES.test(key))) continue;
       const seen = `${spot.path}\n${(start.at.now ?? ['?']).join('\n')}`;
-      for (const key of spot.keys) this.#opened.add(key);
+      for (const key of spot.keys) (this.#soft > 0 ? this.#loaded : this.#opened).add(key);
       if (this.#within.has(spot.path)) this.#cannot('This script starts itself.');
       if (this.#seen.has(seen)) continue;
       this.#seen.add(seen);
       if (++this.#files > FILES_MAX) return this.#cannot('This runs more files than Majarra reads for one step. Run the parts one by one.');
       const read = await this.#read(spot.path);
+      if (read === 'missing' && this.#soft > 0) continue;
       if (read === 'missing') return this.#cannot('The file to run is not there yet. Write it first, then run it in a step of its own.');
       if (typeof read === 'string') return this.#cannot(read === 'binary' ? 'Majarra cannot read this program. Build it here from its source, or use a common tool.' : 'This file is too big to read. Split it.');
       this.#hashes.set(spot.path, read.hash);
       const lang = given ?? languageOf(spot.path, read.text);
       if (lang === null) return this.#cannot();
       const shell = shellOf(lang);
+      const data = dataActs(read.text, lang);
       const filed: Scope = { ...scopeOf(shell ?? scope.shell, scope.level + (shell ? 1 : 0)), script: { path: spot.path, folder: folderOf(spot.path) }, filed: true, packages: scope.packages };
       if (shell) {
         this.#within.add(spot.path);
         await this.#text(read.text, filed, here ? start.at : { ...start.at, chain: -1 });
         this.#within.delete(spot.path);
       }
-      else if (lang === 'sql') await this.#all(sqlActs(read.text), start);
+      else if (data) await this.#all(data, start);
       else if (lang === 'cron') await this.#code(arg(read.text), lang, { ...start, scope: filed });
       else await this.#scan(read.text, lang, { ...start, scope: filed });
     }
@@ -1068,7 +1214,7 @@ class Judge {
     const from = start.step?.from;
     const found = text === null && from?.length === 1 && from[0] ? filesPrinted(start.scope.calls.get(from[0]) ?? []) : null;
     // A name with a blank or a new line in it is more than one word, and the second can be any path.
-    if (found && ((act.whole && found.whole) || SHOWS.test(act.args[0]?.text ?? ''))) {
+    if (found && ((act.whole && found.whole) || filesShown(act.args[0]?.text ?? ''))) {
       const { mark } = act;
       for (const file of found.files) await this.#argv({ act: 'argv', args: mark === null ? [...act.args, file] : act.args.flatMap((a) => (a.text === mark ? [file] : a.text.includes(mark) ? [UNKNOWN] : [a])) }, start);
       return;
@@ -1085,8 +1231,8 @@ class Judge {
     await this.#argv({ act: 'argv', args: [...act.args, ...(given?.split(/\s+/).filter((w) => w !== '').map(arg) ?? [UNKNOWN])] }, start);
   }
 
-  /** The nearest file of one of these names, from the folder up. */
-  async #nearest(folder: string, names: readonly string[], up: boolean): Promise<{ folder: string; path: string; text: string } | null> {
+  /** The nearest file of one of these names, from the folder up. `own`: this computer runs it, not a container. */
+  async #nearest(folder: string, names: readonly string[], up: boolean, own = true): Promise<{ folder: string; path: string; text: string } | null> {
     let at = folder.replace(/(?<=.)[/\\]+$/, '');
     for (let i = 0; i < 20; i++) {
       for (const name of names) {
@@ -1095,7 +1241,7 @@ class Judge {
         if (read === 'missing') continue;
         if (typeof read === 'string') throw new Unreadable('a project file');
         this.#hashes.set(path, read.hash);
-        for (const key of (await this.#paths.spot(arg(path), at, this.#place.shell))?.keys ?? []) this.#opened.add(key);
+        if (own) for (const key of (await this.#paths.spot(arg(path), at, this.#place.shell))?.keys ?? []) this.#opened.add(key);
         return { folder: at, path, text: read.text };
       }
       const next = folderOf(at);
@@ -1108,16 +1254,21 @@ class Judge {
   async #script(act: Extract<Act, { act: 'script' }>, start: Start): Promise<void> {
     const at = { ...start.at };
     if (act.at) await this.#cd(act.at, { ...start, at });
-    if (start.scope.box || at.now === null) return this.#cannot('Majarra cannot see the scripts of this project from here. Go to its folder first, or write the command out.');
+    const { box } = start.scope;
+    // In a container it is the project of the folder it was given, or else a copy of the job's.
+    const folders = box ? (box.mounts === null ? [this.#place.folder] : (at.now ?? []).map((folder) => this.#onHost(arg(folder), folder, box)).flatMap((host) => (host !== null && host !== 'in the container' ? [host.text] : []))) : at.now;
+    if (folders === null) return this.#cannot('Majarra cannot see the scripts of this project from here. Go to its folder first, or write the command out.');
+    if (box && folders.length === 0) return this.#say('package_code', true);
     const more = act.args ?? [];
     if (more.some((a) => !a.known)) return this.#cannot(COMPUTED);
     const tail = more.map((a) => ` ${/^[\w@%+=:,./-]+$/.test(a.text) ? a.text : `'${a.text.replaceAll("'", `'\\''`)}'`}`).join('');
-    for (const cwd of at.now) {
-      const found = await this.#nearest(cwd, ['package.json'], true);
+    for (const cwd of folders) {
+      const found = await this.#nearest(cwd, ['package.json'], true, box === null);
       const scripts = found && scriptsOf(found.text);
       const lines = act.names.flatMap((name) => [scripts?.get(`pre${name}`), scripts?.has(name) ? `${scripts.get(name) ?? ''}${tail}` : undefined, scripts?.get(`post${name}`)]).filter((line) => line !== undefined);
       if (!found || lines.length === 0) {
         if (act.or) await this.#all(packaged(act.or), start);
+        else if (box) this.#say('package_code', true);
         else this.#cannot('There is no such script in package.json.');
         continue;
       }
@@ -1125,8 +1276,8 @@ class Judge {
         const seen = `script\n${found.path}\n${line}`;
         if (this.#seen.has(seen)) continue;
         this.#seen.add(seen);
-        for (const shell of this.#paths.windows ? (['posix', 'cmd'] as const) : (['posix'] as const)) {
-          await this.#text(line, { ...scopeOf(shell, start.scope.level + 1), filed: true, packages: true }, { now: [found.folder], else: [], chain: 0 });
+        for (const shell of this.#paths.windows && !box ? (['posix', 'cmd'] as const) : (['posix'] as const)) {
+          await this.#text(line, { ...scopeOf(shell, start.scope.level + 1), filed: true, packages: true, box }, { now: box ? at.now : [found.folder], else: [], chain: 0 });
         }
       }
     }
@@ -1163,13 +1314,21 @@ class Judge {
         if (typeof read === 'string') return this.#cannot('Majarra cannot read this compose file.');
         files.push(read.text);
       }
-      if (act.files.length === 0) files.push((await this.#nearest(cwd, ['compose.yaml', 'compose.yml', 'docker-compose.yml', 'docker-compose.yaml'], true))?.text ?? '');
+      // With no file in the folder or above it, docker stops by itself.
+      const found = act.files.length === 0 ? await this.#nearest(cwd, ['compose.yaml', 'compose.yml', 'docker-compose.yml', 'docker-compose.yaml'], true) : null;
+      if (found) files.push(found.text);
       for (const text of files) {
-        if (/^\s*(include|extends)\s*:|\b(volumes|source|services)["']?\s*:\s*["']?[[{&*]|\{[^}]*\bsource\b/m.test(text)) return this.#cannot('Majarra cannot read this compose file. Write its volumes one under the other, without include or extends.');
-        if (/docker\.sock|^\s*["']?(privileged|cap_add|devices|security_opt|volumes_from|pid|userns_mode)["']?\s*:(?!\s*false\b)/m.test(text)) this.#say('users', true, { note: 'This gives a container rights over the whole computer.' });
-        const shared = [...text.matchAll(/^\s*(?:-\s*["']?|(?:-\s*)?source\s*:\s*["']?)((?:[.~/$]|[A-Za-z]:[\\/])[^:"'\n]*(?::(?=[\\/])(?<=\b[A-Za-z]:)[^:"'\n]*)?)(:[^\n"']*)?/gm)].filter((m) => m[0].includes('source') || m[2] !== undefined);
-        const paths = shared.filter((m) => !/:ro\b/.test(m[2] ?? '')).map((m) => (m[1] ?? '').trim().replace(/^~/, this.#place.home));
-        await this.#act({ act: 'write', paths: paths.map((p) => ({ text: p, known: !p.includes('$'), glob: false })) }, { ...start, at: { ...at, now: [cwd] } });
+        const { shares, starts, rights } = readCompose(text);
+        if (rights) this.#say('users', true, { note: 'This gives a container rights over the whole computer.' });
+        const host = (path: string): Arg => ({ text: path.replace(/^~/, this.#place.home), known: !path.includes('$'), glob: false });
+        const here: Start = { ...start, at: { ...at, now: [cwd] } };
+        await this.#act({ act: 'read', paths: shares.map((s) => host(s.host)) }, here);
+        await this.#act({ act: 'write', paths: shares.filter((s) => !s.readOnly).map((s) => host(s.host)) }, here);
+        // A container can only harm the folders it was given.
+        for (const { command, shares: own } of starts.filter((s) => s.shares.length > 0)) {
+          const mounts = own.map((s) => ({ host: host(s.host).text, inside: s.inside }));
+          await this.#softly(() => this.#argv({ act: 'argv', args: typeof command === 'string' ? [arg('sh'), arg('-c'), arg(command)] : command.map(arg), container: true, mounts }, here));
+        }
       }
     }
   }
@@ -1180,13 +1339,15 @@ class Judge {
     const path = name.replaceAll('.', '/');
     let found = false;
     for (const cwd of start.at.now) {
-      for (const file of [`${path}.py`, `${path}/__main__.py`, `${path.split('/')[0] ?? ''}/__init__.py`]) {
+      // `python -m unittest a.b.Test.test_x`: a file, and what is in it.
+      const parts = path.split('/');
+      for (const file of [`${path}/__main__.py`, ...parts.flatMap((_, i) => [`${parts.slice(0, i + 1).join('/')}/__init__.py`, `${parts.slice(0, i + 1).join('/')}.py`])]) {
         if ((await this.#read(`${cwd}/${file}`)) === 'missing') continue;
         found = true;
         await this.#file(arg(`${cwd}/${file}`), 'python', false, start);
       }
     }
-    if (!found) await this.#all([dataTask(start.args) ?? is('packages')], start);
+    if (!found) await this.#all([dataTask(start.args) ?? is(this.#soft > 0 ? 'plain' : 'package_code')], start);
   }
 }
 
@@ -1209,15 +1370,36 @@ const scopeOf = (shell: Shell, level = 0, like?: Scope): Scope => ({
   calls: new Map(),
 });
 
-/** The text from the bracket at `from` to the one that closes it. */
-function inBrackets(text: string, from: number): string {
-  let depth = 0;
-  for (let i = from; i < text.length; i++) {
-    if (text[i] === '(') depth++;
-    else if (text[i] === ')' && --depth === 0) return text.slice(from, i);
+/** The names a block or a function of PowerShell is called with. */
+function calledWith(text: string): string[] {
+  const names: string[] = [];
+  const open: boolean[] = [];
+  let within = 0;
+  for (const m of text.matchAll(/\b(?:param|(?:function|filter) [\w:-]{1,200}) ?\(|\(|\)|\$(\w+)/gi)) {
+    if (m[1] !== undefined) {
+      if (within > 0) names.push(m[1].toLowerCase());
+    } else if (m[0] === ')') within -= open.pop() ? 1 : 0;
+    else {
+      open.push(m[0] !== '(');
+      within += m[0] === '(' ? 0 : 1;
+    }
   }
-  return text.slice(from);
+  return names;
 }
+
+/** A function that starts itself beside itself. */
+function startsItself(text: string): boolean {
+  for (let i = text.indexOf('()'); i !== -1; i = text.indexOf('()', i + 2)) {
+    const name = /([\w:.-]{1,60})\s{0,20}$/.exec(text.slice(Math.max(0, i - 80), i))?.[1];
+    const body = /^\(\)\s*\{([^}]*)\}/.exec(text.slice(i, i + 1_000))?.[1];
+    if (name === undefined || body === undefined) continue;
+    for (let at = body.indexOf(name); at !== -1; at = body.indexOf(name, at + 1)) if (!/[\w-]/.test(body[at - 1] ?? ' ') && /^\s*[|&]/.test(body.slice(at + name.length))) return true;
+  }
+  return false;
+}
+
+/** What a text for a data shell does; null for any other language. */
+const dataActs = (text: string, lang: Lang): Act[] | null => (lang === 'sql' ? sqlActs(text) : lang === 'redis' ? redisActs(text) : lang === 'mongo' ? mongoActs(text) : null);
 
 /** A new empty folder and a formatter leave a script doing what it did when it was read. */
 const keepsText = ({ name, args }: Start): boolean =>

@@ -17,9 +17,9 @@ export class Unreadable extends Error {
 export type Cell =
   | { readonly t: 'c'; readonly c: string; readonly q: boolean }
   | { readonly t: 'v'; readonly name: string; readonly q: boolean }
-  /** `file`: the word is the name of a pipe to or from the command. */
-  | { readonly t: 's'; readonly text: string; readonly q: boolean; readonly file?: true }
-  | { readonly t: 'x'; readonly q: boolean };
+  /** `file`: the word is the name of a pipe to or from the command. `block`: a `{…}` of PowerShell, which runs later. */
+  | { readonly t: 's'; readonly text: string; readonly q: boolean; readonly file?: true; readonly block?: true }
+  | { readonly t: 'x'; readonly q: boolean; readonly block?: true };
 export type Word = readonly Cell[];
 
 export interface Redirect {
@@ -748,7 +748,7 @@ function psDollar(s: string, at: number, q: boolean, out: Cell[]): number {
     while (i < s.length && /[.\w[(]/.test(s[i] ?? '')) i = s[i] === '(' ? psClose(s, i + 1, ')') + 1 : s[i] === '[' ? psClose(s, i + 1, ']') + 1 : i + 1;
     // A property is a value only the running shell knows; a call or an index can run something.
     const text = s.slice(at, i);
-    out.push(text.includes('(') ? { t: 's', text, q } : { t: 'x', q });
+    out.push(/^\$(_|psitem)\.fullname$/i.test(text) ? { t: 'v', name: variable, q: true } : text.includes('(') ? { t: 's', text, q } : { t: 'x', q });
     return i;
   } else out.push({ t: 'v', name: variable, q });
   return next;
@@ -860,7 +860,7 @@ function parsePowerShell(source: string): Parsed {
       }
       if (c === '(' || c === '{') {
         const end = psClose(s, i + 1, c === '(' ? ')' : '}');
-        cells.push({ t: 's', text: s.slice(i + 1, end), q: true });
+        cells.push({ t: 's', text: s.slice(i + 1, end), q: true, ...(c === '{' && { block: true as const }) });
         i = end + 1;
         // `(command).Property`: what follows the bracket is not followed.
         if (/[.[]/.test(s[i] ?? '')) {
@@ -1089,6 +1089,8 @@ function parseCmd(source: string): Parsed {
         const name = /^%([A-Za-z_][\w()]*)%/.exec(s.slice(i, i + 100));
         const own = /^%~dp0/i.exec(s.slice(i, i + 5));
         const other = /^(%%?~?[\w$:]*[A-Za-z0-9*]|%[^%\s"&|<>]*%)/.exec(s.slice(i, i + 200));
+        // `%X:"=%` and `%a"b%` are gone before cmd looks for quotes, and what stood behind them runs.
+        if (!name && !own && s[i + 1] !== '%' && !/^%[~\d*]/.test(s.slice(i, i + 2)) && /^%[^%\n"&|<>^]*["&|<>^][^%\n]*%/.test(s.slice(i, i + 8_000))) throw new Unreadable('a variable with a quote in it');
         if (name) cells.push({ t: 'v', name: (name[1] ?? '').toLowerCase(), q: quoted });
         else if (own) cells.push({ t: 'v', name: '~dp0', q: quoted });
         else cells.push(other ? { t: 'x', q: quoted } : lit('%', quoted));
@@ -1108,6 +1110,8 @@ function parseCmd(source: string): Parsed {
       }
       if (!quoted) {
         if (c === '^') {
+          // Whether such a quote opens one is up to the program that gets it.
+          if (s[i + 1] === '"') throw new Unreadable('an escaped quote');
           if (s[i + 1] !== '\n') cells.push(lit(s[i + 1] ?? '', true));
           i += 2;
           continue;
@@ -1238,6 +1242,8 @@ export interface Arg {
   readonly known: boolean;
   /** The shell or the command opens `*`, `?` and `[...]` in it. */
   readonly glob: boolean;
+  /** A `{…}` of PowerShell, judged where it stands. */
+  readonly block?: true;
 }
 
 export const arg = (text: string): Arg => ({ text, known: true, glob: false });
@@ -1250,20 +1256,25 @@ function braces(cells: Word): Word[] {
     const cell = cells[i];
     return cell?.t === 'c' && !cell.q ? cell.c : '';
   };
-  for (let i = 0; i < cells.length; i++) {
-    if (at(i) !== '{') continue;
-    let depth = 0;
-    let end = -1;
-    const commas: number[] = [];
-    for (let j = i; j < cells.length; j++) {
-      const c = at(j);
-      if (c === '{') depth++;
-      else if (c === '}' && --depth === 0) {
-        end = j;
-        break;
-      } else if (c === ',' && depth === 1) commas.push(j);
+  // For each `{` the `}` that closes it, found in one walk.
+  const closes = new Map<number, number>();
+  const open: number[] = [];
+  for (let j = 0; j < cells.length; j++) {
+    if (at(j) === '{') open.push(j);
+    else if (at(j) === '}') {
+      const from = open.pop();
+      if (from !== undefined) closes.set(from, j);
     }
-    if (end === -1) continue;
+  }
+  if (closes.size > BRACE_WORDS_MAX) throw new Unreadable('too many brackets');
+  for (let i = 0; i < cells.length; i++) {
+    const end = closes.get(i);
+    if (end === undefined) continue;
+    const commas: number[] = [];
+    for (let j = i + 1; j < end; j++) {
+      if (at(j) === ',') commas.push(j);
+      j = closes.get(j) ?? j;
+    }
     const inner = cells.slice(i + 1, end);
     let parts: Word[];
     if (commas.length > 0) parts = [i, ...commas].map((from, k) => cells.slice(from + 1, [...commas, end][k]));
@@ -1305,6 +1316,7 @@ export function expandWord(word: Word, shell: Shell, value: (name: string) => st
         text += known === null || (shell === 'posix' && !cell.q && /[\s*?[]/.test(known)) || (shell === 'cmd' && /[&|<>^"%\s]/.test(known)) ? HOLE : known;
       } else text += HOLE;
     }
-    return { text, known: !text.includes(HOLE), glob };
+    const only = cells.length === 1 ? cells[0] : undefined;
+    return { text, known: !text.includes(HOLE), glob, ...(only?.t === 'x' && only.block === true && { block: true as const }) };
   });
 }

@@ -199,9 +199,14 @@ function collectStrings(input: unknown, skipWritten: boolean): Scanned[] {
 const flat = (s: string): string => s.replace(/\\/g, '/').toLowerCase();
 
 const CREDENTIAL_PATTERNS: readonly RegExp[] = [
-  /(^|[/\s"'=:])\.(ssh|gnupg|aws|azure|kube|docker|netrc|pgpass|npmrc|pypirc|git-credentials|claude|codex)([/\s"']|$)/,
+  /(^|[/\s"'=:])\.(ssh|gnupg|aws|azure|kube|docker|netrc|pgpass|npmrc|pypirc|git-credentials|claude|claude\.json|codex|grok|gemini|vault-token|my\.cnf|mylogin\.cnf|terraform\.d|terraformrc|s3cfg|boto|password-store|databrickscfg|snowflake|huggingface)([/\s"']|$)/,
+  /(^|[/\s"'=:])\.cursor\/(auth|cli-config|credentials)\w*\.json\b/,
   /(^|[/\s"'=:])_netrc([\s"']|$)/,
-  /(^|[/\s"'=:])\.config\/(gcloud|gh|hub)([/\s"']|$)/,
+  /(^|[/\s"'=:])\.config\/(gcloud|gh|hub|github-copilot|op|rclone|cursor|doctl|hcloud|configstore|containers\/auth\.json)([/\s"']|$)/,
+  /\/(opencode|crush)\/(auth|mcp-auth)\.json\b/,
+  /\/keyrings([/\s"']|$)|\brclone\.conf\b/,
+  /\/etc\/(kubernetes\/([\w-]+\.conf|pki)|wireguard|openvpn|ssl\/private|letsencrypt\/(live|archive|accounts)|krb5\.keytab)([/\s"']|$)/,
+  /\/proc\/[^/\s"']+\/(environ|mem)\b/,
   /(^|[/\s"'=:])\.env(\.[a-z0-9_-]+)?([\s"']|$)/,
   /\bid_(rsa|dsa|ecdsa|ed25519)\b/,
   /\bauthorized_keys\b/,

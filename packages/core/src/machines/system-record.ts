@@ -34,6 +34,8 @@ export interface MachineRestored {
   readonly putBack: number;
   /** What came after the copy and is still there; at most 200 are named. */
   readonly keptNewer: readonly string[];
+  /** Files that are still not what the copy holds. */
+  readonly notPutBack: readonly string[];
   /** The copy of the moment before; null when there was nothing. */
   readonly undo: MachineCopy | null;
 }
@@ -149,20 +151,44 @@ say bytes "$((size * 1024))"
 listed skipped < "$work/rebuilt"
 store`;
 
-/** Session, file, most kilobytes, kilobytes to spare. */
+/** Session, file, most kilobytes, kilobytes to spare, and a copy whose files are kept too. The file behind a link is kept with it, each by its path from the root. */
 const FILE = `${COMMON}
 at=$(really "\${2%/*}/")
-at=\${at%/}
-name=\${2##*/}
-$root test -e "$at/$name" || $root test -L "$at/$name" || { say absent; exit 0; }
+at=\${at%/}/\${2##*/}
 begin
-size=$($root du -sk "$at/$name" 2>/dev/null | cut -f1)
-room "\${size:-0}" "$3" "$4"
-$root tar -C "$at/" -czf - "./$name" 2>"$work/err" >"$work/x.tgz"
+{
+  printf '%s\\n' ".$at"
+  p=$at
+  n=0
+  while $root test -L "$p" && [ "$n" -lt 40 ]; do
+    to=$($root readlink "$p") || break
+    case $to in /*) p=$to ;; *) p=\${p%/*}/$to ;; esac
+    p=$(really "\${p%/*}/")/\${p##*/}
+    p=/\${p#"\${p%%[!/]*}"}
+    n=$((n + 1))
+  done
+  [ "$p" = "$at" ] || ! $root test -f "$p" || $root test -L "$p" || printf '%s\\n' ".$p"
+  [ -z "\${5-}" ] || tar $gnu -tzf "$5"
+} | awk '!seen[$0]++' > "$work/named"
+cd / || problem failed
+files=0
+size=0
+while IFS= read -r f; do
+  $root test -e "$f" || $root test -L "$f" || continue
+  printf '%s\\n' "$f"
+done < "$work/named" > "$work/list"
+while IFS= read -r f; do
+  files=$((files + 1))
+  k=$($root du -sk "$f" 2>/dev/null | cut -f1)
+  size=$((size + \${k:-0}))
+done < "$work/list"
+[ "$files" -gt 0 ] || { say absent; exit 0; }
+room "$size" "$3" "$4"
+$root tar -czf - $unquoted -T "$work/list" 2>"$work/err" >"$work/x.tgz"
 packed $?
-say path "$at/$name"
-say files 1
-say bytes "$((\${size:-0} * 1024))"
+say path "$at"
+say files "$files"
+say bytes "$((size * 1024))"
 store`;
 
 /** Session, the etc folder, kilobytes to spare. */
@@ -240,14 +266,43 @@ grep -qi 'no space left\\|quota exceeded' "$work/err" && problem disk_full
 [ "$code" = 0 ] || problem failed
 say put "$(($(wc -l < "$work/gone") + $(wc -l < "$work/changed")))"`;
 
-/** Session, copy, file. */
+/** Session, copy, file. Says what it put back only after looking. */
 const PUT_BACK_FILE = `${COMMON}
-at=\${3%/*}
-name=\${3##*/}
-$root mkdir -p "$at/"
-if $root test -d "$3" && ! $root test -L "$3" && ! tar -tzf "$2" | grep -q '/$'; then problem moved; fi
-$root tar -C "$at/" -xpzf - < "$2" || problem failed
-say put 1`;
+begin
+tar $gnu -tzf "$2" > "$work/list" 2>/dev/null && [ -s "$work/list" ] || problem gone
+cd / || problem failed
+if grep -q '/$' "$work/list"; then
+  # A whole folder goes back in one piece.
+  if $root test -e "$3" && ! $root test -d "$3"; then problem moved; fi
+  $root tar -xpzf - < "$2" 2>"$work/err" || problem failed
+  say put "$(grep -vc '/$' "$work/list")"
+  exit 0
+fi
+mkdir "$work/was"
+tar -C "$work/was" -xpzf "$2" 2>/dev/null || problem gone
+# Is the file there what the copy holds?
+same() {
+  if [ -L "$work/was/$1" ]; then
+    $root test -L "$1" && [ "$($root readlink "$1")" = "$(readlink "$work/was/$1")" ]
+  else
+    ! $root test -L "$1" && $root test -f "$1" && $root cat "$1" | cmp -s - "$work/was/$1" && [ "$($root ls -ln "$1" | cut -c1-10)" = "$(ls -ln "$work/was/$1" | cut -c1-10)" ]
+  fi
+}
+put=0
+while IFS= read -r f; do
+  same "$f" && continue
+  to=\${f#.}
+  $root mkdir -p "\${to%/*}/"
+  # The folder can lead somewhere else by now, or a folder can have the name.
+  if [ "$(really "\${to%/*}/")" = "\${to%/*}" ] || [ -z "\${to%/*}" ]; then
+    if ! $root test -d "$f" || $root test -L "$f"; then
+      printf '%s\\n' "$f" > "$work/one"
+      $root tar -xpzf - $unquoted -T "$work/one" < "$2" 2>/dev/null
+    fi
+  fi
+  if same "$f"; then put=$((put + 1)); else printf '%s\\n' "$to" | listed left; fi
+done < "$work/list"
+say put "$put"`;
 
 const CLEAN = `${COMMON}
 rm -rf "$dir"/work.*`;
@@ -289,11 +344,11 @@ export class MachineCopies {
       if (copy.of === 'system' || !new RegExp(`^/([^\\n]*/)?\\.majarra/god/${sessionId}/\\d+\\.tgz$`).test(copy.kept) || copy.kept.includes('/../')) return { problem: 'gone' };
       const ready = await this.#answers(machineId, CHECK, [sessionId, copy.kept, copy.path, copy.of], signal);
       if ('problem' in ready) return ready;
-      const undo = await (copy.of === 'folder' ? this.#folder(machineId, sessionId, copy.path, signal) : this.#file(machineId, sessionId, copy.path, signal));
+      const undo = await (copy.of === 'folder' ? this.#folder(machineId, sessionId, copy.path, signal) : this.#file(machineId, sessionId, copy.path, signal, copy.kept));
       if (undo !== null && 'problem' in undo) return undo;
       const said = await this.#answers(machineId, copy.of === 'folder' ? PUT_BACK_FOLDER : PUT_BACK_FILE, [sessionId, copy.kept, copy.path], signal);
       if ('problem' in said) return said;
-      return { putBack: Number(said.one('put')), keptNewer: said.all('newer'), undo };
+      return { putBack: Number(said.one('put')), keptNewer: said.all('newer'), notPutBack: said.all('left'), undo };
     });
   }
 
@@ -321,9 +376,10 @@ export class MachineCopies {
     return this.#copy('folder', machineId, FOLDER, [sessionId, folder, this.#most(), String(this.#o.maxFiles ?? 200_000), this.#spare()], signal);
   }
 
-  #file(machineId: string, sessionId: string, file: string, signal: AbortSignal | undefined): Promise<MachineCopy | { problem: CopyProblem } | null> {
+  /** `also`: a copy whose files are kept whether or not a link leads to them now. */
+  #file(machineId: string, sessionId: string, file: string, signal: AbortSignal | undefined, also = ''): Promise<MachineCopy | { problem: CopyProblem } | null> {
     checked(sessionId, file);
-    return this.#copy('file', machineId, FILE, [sessionId, file, this.#most(), this.#spare()], signal);
+    return this.#copy('file', machineId, FILE, [sessionId, file, this.#most(), this.#spare(), also], signal);
   }
 
   async #copy(of: MachineCopy['of'], machineId: string, script: string, args: readonly string[], signal: AbortSignal | undefined): Promise<MachineCopy | { problem: CopyProblem } | null> {

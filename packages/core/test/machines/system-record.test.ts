@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Machine } from '@majarra/shared';
@@ -115,6 +115,60 @@ describe.skipIf(process.platform === 'win32')('copies kept on a machine', () => 
     expect(await small({ maxMs: 1 }).folder('server', SESSION, job)).toEqual({ problem: 'timeout' });
     await kept(copies.folder('server', SESSION, job));
     expect(readdirSync(dir())).toEqual(['1.tgz']);
+  });
+
+  it('keeps the file behind a link too, and puts it back', async () => {
+    const doc = path.join(base, 'my doc');
+    writeFileSync(doc, 'PRECIOUS');
+    symlinkSync('../my doc', path.join(job, 'between'));
+    symlinkSync('between', path.join(job, 'l'));
+    const copy = await kept(copies.file('server', SESSION, path.join(job, 'l')));
+    expect(copy).toMatchObject({ path: path.join(job, 'l'), files: 2 });
+
+    writeFileSync(path.join(job, 'l'), 'overwritten');
+    const back = await copies.restore('server', SESSION, copy);
+    expect(back).toMatchObject({ putBack: 1, notPutBack: [] });
+    expect([readFileSync(doc, 'utf8'), readlinkSync(path.join(job, 'l'))]).toEqual(['PRECIOUS', 'between']);
+
+    rmSync(path.join(job, 'l'));
+    put('l', 'a file now');
+    writeFileSync(doc, 'changed as well');
+    const again = await copies.restore('server', SESSION, copy);
+    expect(again).toMatchObject({ putBack: 2, notPutBack: [] });
+    expect([readFileSync(doc, 'utf8'), readlinkSync(path.join(job, 'l'))]).toEqual(['PRECIOUS', 'between']);
+    if ('problem' in again || again.undo === null) throw new Error('no undo');
+    await copies.restore('server', SESSION, again.undo);
+    expect([readFileSync(doc, 'utf8'), read('l')]).toEqual(['changed as well', 'a file now']);
+  });
+
+  it('keeps a folder outside the job folder in one piece', async () => {
+    mkdirSync(path.join(etc, 'app'));
+    writeFileSync(path.join(etc, 'app', 'a.conf'), 'one');
+    writeFileSync(path.join(etc, 'app', 'b.conf'), 'one');
+    const copy = await kept(copies.file('server', SESSION, path.join(etc, 'app')));
+    rmSync(path.join(etc, 'app'), { recursive: true });
+    expect(await copies.restore('server', SESSION, copy)).toMatchObject({ putBack: 2 });
+    expect(readFileSync(path.join(etc, 'app', 'b.conf'), 'utf8')).toBe('one');
+  });
+
+  it('names the file when a folder has its place', async () => {
+    const file = path.join(etc, 'app.conf');
+    writeFileSync(file, 'one');
+    const copy = await kept(copies.file('server', SESSION, file));
+    rmSync(file);
+    mkdirSync(file);
+    expect(await copies.restore('server', SESSION, copy)).toMatchObject({ putBack: 0, notPutBack: [file] });
+  });
+
+  it('counts what it put back, and names what it could not', async () => {
+    const file = path.join(etc, 'app.conf');
+    writeFileSync(file, 'one');
+    const copy = await kept(copies.file('server', SESSION, file));
+    expect(await copies.restore('server', SESSION, copy)).toMatchObject({ putBack: 0, notPutBack: [] });
+    writeFileSync(copy.kept, 'damaged');
+    writeFileSync(file, 'two');
+    expect(await copies.restore('server', SESSION, copy)).toHaveProperty('problem');
+    expect(readFileSync(file, 'utf8')).toBe('two');
   });
 
   it('keeps one file outside the folder, and nothing for one that is not there', async () => {

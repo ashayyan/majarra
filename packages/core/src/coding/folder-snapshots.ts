@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { chmod, lstat, mkdir, open, readFile, readdir, readlink, realpath, rename, rm, rmdir, stat, statfs, symlink, unlink, utimes, writeFile } from 'node:fs/promises';
+import { constants, existsSync, readFileSync, readdirSync } from 'node:fs';
+import { chmod, lstat, mkdir, open, readFile, readdir, readlink, realpath, rename, rm, rmdir, stat, statfs, symlink, unlink, utimes, writeFile, type FileHandle } from 'node:fs/promises';
 import path from 'node:path';
 
 /**
@@ -35,7 +35,7 @@ export interface SnapshotRestored {
   readonly putBack: number;
   /** What came after the snapshot and is still there, by its path in the folder. */
   readonly keptNewer: readonly string[];
-  /** Files another program holds open, or whose copy is damaged. */
+  /** Files another program holds open, whose copy is damaged, or that could not be copied at the time. */
   readonly notPutBack: readonly string[];
   /** The snapshot of the moment before: restoring it undoes this. */
   readonly undo: string;
@@ -57,12 +57,15 @@ export interface FolderSnapshotsOptions {
 }
 
 interface Entry {
+  /** In the folder; for the file behind a link that was kept by itself, the whole path. */
   readonly path: string;
   readonly kind: 'file' | 'folder' | 'link';
   readonly mode: number;
   readonly size: number;
   /** In nanoseconds, as text: a number would round them. */
   readonly changed: string;
+  /** The number the disk knows it by. */
+  readonly inode?: string;
   readonly mtimeMs: number;
   readonly hash?: string;
   readonly to?: string;
@@ -89,6 +92,8 @@ const SPARE_BYTES = 200 * 1024 ** 2;
 const CHUNK = 1024 * 1024;
 const AT_ONCE = 8;
 const NAMED_MAX = 200;
+/** Never through a link, and never waiting for the other end of a pipe. Windows has neither. */
+const LOOK = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
 const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 const REBUILT = new Set(['node_modules', 'bower_components', '__pycache__', '.venv', '.tox', '.nox', '.mypy_cache', '.pytest_cache', '.ruff_cache', '.next', '.nuxt', '.turbo', '.parcel-cache', '.svelte-kit', '.angular', '.gradle']);
@@ -103,6 +108,8 @@ class Stopped extends Error {
 const codeOf = (error: unknown): string => (error as NodeJS.ErrnoException | null)?.code ?? '';
 const FULL = /^(ENOSPC|EDQUOT)$/;
 const UNREADABLE = /^(EACCES|EPERM|EBUSY|EIO)$/;
+/** What `open` says of a link, a pipe with nobody at the other end, a socket or a folder. */
+const NO_FILE = /^(ENOENT|ENOTDIR|ELOOP|EMLINK|ENXIO|EISDIR|EOPNOTSUPP)$/;
 const slashed = (p: string): string => p.split(path.sep).join('/');
 
 export class FolderSnapshots {
@@ -119,7 +126,7 @@ export class FolderSnapshots {
     return this.#inTurn(async () => withoutEntries(await this.#keep('folder', path.resolve(folder))));
   }
 
-  /** One file outside the job folder; null when it is not there yet. */
+  /** One file outside the job folder, with the file behind it when it is a link; null when it is not there yet. */
   takeFile(file: string): Promise<SnapshotTaken | { problem: SnapshotProblem } | null> {
     return this.#inTurn(async () => {
       const at = path.resolve(file);
@@ -145,7 +152,7 @@ export class FolderSnapshots {
       const real = await realOf(info.of === 'folder' ? info.path : path.dirname(info.path));
       const saved = (JSON.parse(await readFile(this.#file(id, 'files.json'), 'utf8')) as { real: string; entries: Entry[] });
       if (real !== saved.real) return { problem: 'moved' };
-      const now = await this.#keep(info.of, info.path);
+      const now = await this.#keep(info.of, info.path, saved.entries.filter((e) => path.isAbsolute(e.path)).map((e) => e.path));
       if ('problem' in now) return now;
       return { ...(await this.#putBack(info, saved.entries, now.entries)), undo: now.id };
     });
@@ -208,12 +215,13 @@ export class FolderSnapshots {
 
   // ---------------------------------------------------------------- taking
 
-  async #keep(of: SnapshotInfo['of'], at: string): Promise<Kept | { problem: SnapshotProblem }> {
+  /** `also`: files kept whether or not a link leads to them now. */
+  async #keep(of: SnapshotInfo['of'], at: string, also: readonly string[] = []): Promise<Kept | { problem: SnapshotProblem }> {
     const started = Date.now();
     const id = randomUUID();
     const made: string[] = [];
     try {
-      const listing = of === 'folder' ? await this.#walk(at, started) : await this.#one(at);
+      const listing = of === 'folder' ? await this.#within(started, this.#walk(at, started)) : await this.#within(started, this.#one(at, also));
       const files = listing.entries.filter((e) => e.kind !== 'folder');
       const bytes = files.reduce((sum, e) => sum + e.size, 0);
       if (bytes > (this.#o.maxBytes ?? MAX_BYTES)) throw new Stopped('too_big');
@@ -228,12 +236,13 @@ export class FolderSnapshots {
       const free = await (this.#o.free ?? freeOn)(this.#o.root);
       if (wanted.reduce((sum, e) => sum + e.size, 0) + SPARE_BYTES > free) throw new Stopped('disk_full');
 
+      const real = await realOf(of === 'folder' ? at : path.dirname(at));
       const hashes = new Map<string, string | null>();
       let next = 0;
       const worker = async (): Promise<void> => {
         for (let e = wanted[next++]; e; e = wanted[next++]) {
           this.#inTime(started);
-          hashes.set(e.path, await this.#copy(of === 'folder' ? path.join(at, e.path) : at, made, started));
+          hashes.set(e.path, await this.#within(started, this.#copy(path.resolve(of === 'folder' ? at : path.dirname(at), e.path), e, real, made, started)));
         }
       };
       const ends = await Promise.allSettled(Array.from({ length: AT_ONCE }, worker));
@@ -242,7 +251,6 @@ export class FolderSnapshots {
       const missed = [...listing.missed, ...[...hashes].flatMap(([name, hash]) => (hash === null ? [name] : []))];
       const kept = entries.flatMap((e) => (hashes.get(e.path) === null ? [] : [{ ...e, ...(hashes.get(e.path) && { hash: hashes.get(e.path) as string }) }]));
       const count = kept.filter((e) => e.kind !== 'folder').length;
-      const real = await realOf(of === 'folder' ? at : path.dirname(at));
       const now = (this.#o.now ?? (() => new Date()))().toISOString();
       const info: SnapshotInfo = { id, of, path: at, at: now, files: count, bytes, skipped: listing.skipped.slice(0, NAMED_MAX), missed: missed.slice(0, NAMED_MAX) };
       made.push(this.#file(id, 'files.json'), this.#file(id, 'json'));
@@ -262,15 +270,35 @@ export class FolderSnapshots {
     if (Date.now() - started > (this.#o.maxMs ?? MAX_MS)) throw new Stopped('timeout');
   }
 
+  /** A disk or a network that does not answer counts against the time as well. */
+  async #within<T>(started: number, work: Promise<T>): Promise<T> {
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Stopped('timeout')), Math.max(0, started + (this.#o.maxMs ?? MAX_MS) - Date.now()) + 1);
+    });
+    try {
+      return await Promise.race([work, late]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   /** What the last snapshot of this path held, to copy only what changed since. */
   async #known(at: string): Promise<ReadonlyMap<string, Entry>> {
     const last = this.list(at)[0];
     return new Map(((last && (await this.#entries(last.id))) ?? []).filter((e) => e.hash !== undefined && existsSync(this.#object(e.hash))).map((e) => [e.path, e]));
   }
 
-  async #one(file: string): Promise<Listing> {
-    const entry = await entryOf({ path: path.basename(file), at: file }).catch(() => null);
-    return { entries: entry ? [entry] : [], skipped: [], missed: [] };
+  async #one(file: string, also: readonly string[]): Promise<Listing> {
+    const out: Listing = { entries: [], skipped: [], missed: [] };
+    const behind = (await lstat(file).catch(() => null))?.isSymbolicLink() ? await realpath(file).catch(() => null) : null;
+    for (const at of new Set([file, ...(behind === null ? [] : [behind]), ...also])) {
+      const name = at === file ? path.basename(file) : at;
+      const entry = await entryOf({ path: name, at }).catch((error: unknown) => (UNREADABLE.test(codeOf(error)) ? 'unreadable' : null));
+      if (entry === 'unreadable') out.missed.push(name);
+      else if (entry && entry.kind !== 'folder') out.entries.push(entry);
+    }
+    return out;
   }
 
   async #walk(folder: string, started: number): Promise<Listing> {
@@ -321,16 +349,17 @@ export class FolderSnapshots {
   }
 
   /** The hash of the file, with its copy in the store; null when it cannot be read or is gone. */
-  async #copy(file: string, made: string[], started: number): Promise<string | null> {
+  async #copy(file: string, seen: Entry, real: string, made: string[], started: number): Promise<string | null> {
     let from;
     try {
-      from = await open(file, 'r');
+      from = await open(file, LOOK);
     } catch (error) {
-      if (codeOf(error) === 'ENOENT' || UNREADABLE.test(codeOf(error))) return null;
+      if (NO_FILE.test(codeOf(error)) || UNREADABLE.test(codeOf(error))) return null;
       throw error;
     }
     const part = path.join(this.#o.root, 'objects', `${randomUUID()}.part`);
     try {
+      if (!(await sameFile(from, file, seen, real))) return null;
       const hash = createHash('sha256');
       const buffer = Buffer.allocUnsafe(Math.min(CHUNK, (await from.stat()).size + 1));
       let first = await fill(from, buffer);
@@ -371,7 +400,7 @@ export class FolderSnapshots {
     const old = new Map(before.map((e) => [e.path, e]));
     const current = new Map(now.map((e) => [e.path, e]));
     const aside = new Map<string, string>();
-    const notPutBack: string[] = [];
+    const notPutBack: string[] = [...info.missed];
     let putBack = 0;
     await mkdir(base, { recursive: true });
 
@@ -387,8 +416,13 @@ export class FolderSnapshots {
       if (e.kind === 'folder') continue;
       const same = current.get(e.path);
       if (same && same.kind === e.kind && same.hash === e.hash && same.to === e.to && same.mode === e.mode) continue;
-      const at = path.join(base, e.path);
+      const at = path.resolve(base, e.path);
       try {
+        // The folder of the file behind a link can lead somewhere else by now.
+        if (path.isAbsolute(e.path) && (await realOf(path.dirname(at))) !== path.dirname(at)) {
+          notPutBack.push(e.path);
+          continue;
+        }
         if (same?.kind === 'folder' || (await lstat(at).catch(() => null))?.isDirectory()) aside.set(e.path, await moveAside(at));
         if (await this.#place(e, at)) putBack++;
         else notPutBack.push(e.path);
@@ -404,7 +438,7 @@ export class FolderSnapshots {
       for (const [from, to] of aside) if (name === from || name.startsWith(`${from}/`)) return `${slashed(path.relative(base, to))}${name.slice(from.length)}`;
       return name;
     };
-    const keptNewer = now.filter((e) => e.kind !== 'folder' && (!old.has(e.path) || old.get(e.path)?.kind === 'folder')).map((e) => moved(e.path));
+    const keptNewer = now.filter((e) => e.kind !== 'folder' && !path.isAbsolute(e.path) && (!old.has(e.path) || old.get(e.path)?.kind === 'folder')).map((e) => moved(e.path));
     return { putBack, keptNewer, notPutBack };
   }
 
@@ -466,7 +500,7 @@ async function freeOn(root: string): Promise<number> {
 }
 
 /** Reads until the buffer is full or the file ends. */
-async function fill(from: Awaited<ReturnType<typeof open>>, buffer: Buffer): Promise<number> {
+async function fill(from: FileHandle, buffer: Buffer): Promise<number> {
   let size = 0;
   while (size < buffer.length) {
     const { bytesRead } = await from.read(buffer, size, buffer.length - size, null);
@@ -476,10 +510,19 @@ async function fill(from: Awaited<ReturnType<typeof open>>, buffer: Buffer): Pro
   return size;
 }
 
+/** What was opened is the file that was listed, or a new one an editor put in its place, and not one that a swapped folder led to. */
+async function sameFile(from: FileHandle, file: string, seen: Entry, real: string): Promise<boolean> {
+  const opened = await from.stat({ bigint: true });
+  if (!opened.isFile()) return false;
+  if (String(opened.ino) === seen.inode) return true;
+  const there = await lstat(file, { bigint: true }).catch(() => null);
+  return there?.isFile() === true && there.ino === opened.ino && (await realOf(path.dirname(file))) === path.resolve(real, path.dirname(seen.path));
+}
+
 /** Null for what is no file: a socket, a pipe, a device. */
 async function entryOf({ path: name, at }: Found): Promise<Entry | null> {
   const s = await lstat(at, { bigint: true });
-  const entry = { path: name, mode: Number(s.mode) & 0o7777, size: Number(s.size), changed: `${String(s.mtimeNs)}.${String(s.ctimeNs)}`, mtimeMs: Number(s.mtimeMs) };
+  const entry = { path: name, mode: Number(s.mode) & 0o7777, size: Number(s.size), changed: `${String(s.mtimeNs)}.${String(s.ctimeNs)}`, inode: String(s.ino), mtimeMs: Number(s.mtimeMs) };
   if (s.isDirectory()) return { ...entry, kind: 'folder', size: 0 };
   if (s.isFile()) return { ...entry, kind: 'file' };
   if (!s.isSymbolicLink()) return null;

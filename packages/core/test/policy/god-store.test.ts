@@ -13,6 +13,9 @@ const MACHINE = '33333333-3333-4333-8333-333333333333';
 const SNAP = '44444444-4444-4444-8444-444444444444';
 const AT = '2026-12-24T10:00:00.000Z';
 const KEY = randomBytes(32);
+const CALL = 'a'.repeat(64);
+const OTHER_CALL = 'b'.repeat(64);
+const THIRD_CALL = 'c'.repeat(64);
 const VAULT_VALUE = 'correct-horse-battery';
 
 let db: DatabaseSync;
@@ -202,14 +205,50 @@ describe('entries', () => {
 
   it('an entry has every field the window is sent', () => {
     const e = store.add(entry({ kind: 'parked', parked: 'login', about: 'example.com', pageUrl: 'https://example.com/login', itemPosition: 2, threadId: null }));
-    const { sessionId, pageUrl, fingerprint, answerText, snapshot, ...forWindow } = e;
+    const { sessionId, pageUrl, answerText, snapshot, ...forWindow } = e;
     expect(godEntrySchema.parse(forWindow)).toMatchObject({ parked: 'login', about: 'example.com', hasPage: true, itemPosition: 2, answer: null, snapshotId: null });
-    expect([sessionId, pageUrl, fingerprint, answerText, snapshot]).toEqual([S1, 'https://example.com/login', null, null, null]);
+    expect([sessionId, pageUrl, answerText, snapshot]).toEqual([S1, 'https://example.com/login', null, null]);
+  });
+
+  it('an allowed step lets its own call through, once and in its own session', () => {
+    store.save(session({ id: S2 }));
+    const step = store.add(entry({ kind: 'parked', parked: 'step', text: 'Force push', fingerprint: CALL }));
+    expect(store.takeAllowed(S1, CALL)).toBe(false);
+    store.answer(step.id, 'allow');
+    expect(store.takeAllowed(S1, OTHER_CALL)).toBe(false);
+    expect(store.takeAllowed(S2, CALL)).toBe(false);
+    expect(open().takeAllowed(S1, CALL)).toBe(true);
+    expect(store.takeAllowed(S1, CALL)).toBe(false);
+  });
+
+  it.each(['skip', 'done', 'text'] as const)('the answer %s lets nothing through', (answer) => {
+    const step = store.add(entry({ kind: 'parked', parked: 'step', text: 'Force push', fingerprint: CALL }));
+    store.answer(step.id, answer);
+    expect(store.takeAllowed(S1, CALL)).toBe(false);
+  });
+
+  it.each([
+    ['a yes nobody gave', "UPDATE god_entry SET answer = 'allow' WHERE id = @step", CALL],
+    ['another call under the yes', `UPDATE god_entry SET fingerprint = '${OTHER_CALL}' WHERE id = @allowed`, OTHER_CALL],
+    ['the yes of another step', "UPDATE god_entry SET answer = 'allow', fingerprint = (SELECT fingerprint FROM god_entry WHERE id = @allowed) WHERE id = @step", CALL],
+  ])('a row changed by hand is not a yes: %s', (_name, sql, asked) => {
+    const step = store.add(entry({ kind: 'parked', parked: 'step', text: 'Force push', fingerprint: CALL }));
+    const allowed = store.add(entry({ kind: 'parked', parked: 'step', text: 'Publish', fingerprint: THIRD_CALL }));
+    store.answer(allowed.id, 'allow');
+    db.exec(sql.replaceAll('@step', `'${step.id}'`).replaceAll('@allowed', `'${allowed.id}'`));
+    expect(store.takeAllowed(S1, asked)).toBe(false);
+  });
+
+  it('a yes moved to another session is not one there', () => {
+    store.save(session({ id: S2 }));
+    const step = store.add(entry({ kind: 'parked', parked: 'step', text: 'Force push', fingerprint: CALL }));
+    store.answer(step.id, 'allow');
+    db.prepare('UPDATE god_entry SET session_id = ? WHERE id = ?').run(S2, step.id);
+    expect(store.takeAllowed(S2, CALL)).toBe(false);
   });
 
   it('pending holds parked steps without an answer, and one answer is final', () => {
-    const fingerprint = 'f'.repeat(64);
-    const step = store.add(entry({ kind: 'parked', parked: 'step', text: 'Force push', fingerprint }));
+    const step = store.add(entry({ kind: 'parked', parked: 'step', text: 'Force push', fingerprint: CALL }));
     const login = store.add(entry({ kind: 'parked', parked: 'login', text: 'Sign in' }));
     const done = store.add(entry());
     expect(store.pending(S1).map((e) => e.id)).toEqual([step.id, login.id]);
@@ -218,7 +257,7 @@ describe('entries', () => {
     expect(store.answer(done.id, 'done')).toBe(false);
     expect(store.answer('nothing', 'done')).toBe(false);
     expect(store.pending(S1).map((e) => e.id)).toEqual([login.id]);
-    expect(store.entries(S1, 10)[0]).toMatchObject({ answer: 'allow', answerText: null, fingerprint });
+    expect(store.entries(S1, 10)[0]).toMatchObject({ answer: 'allow', answerText: null });
     expect(store.answer(login.id, 'text', 'Use the second account')).toBe(true);
     expect(store.entries(S1, 10)[1]).toMatchObject({ answer: 'text', answerText: 'Use the second account' });
   });

@@ -13,7 +13,9 @@ import type { SecretStore } from '../secrets/secret-store.js';
  * later one passes. The judge refuses a command that touches Majarra's own data for that reason.
  *
  * Text of an entry can come from a bot, a page or a command, so all of it is redacted before it
- * is written. Entries carry no seal: they describe, and nothing is covered because of one.
+ * is written. One thing only follows from an entry: a parked step that the person allowed lets that
+ * exact call through, once. So the `fingerprint` column holds an HMAC of the call's fingerprint with
+ * the entry and its session, made anew when the person allows it.
  */
 
 export type GodEnding = (typeof GOD_ENDINGS)[number];
@@ -67,11 +69,10 @@ export interface NewGodEntry {
   readonly snapshot?: GodSnapshotRef;
 }
 
-/** An entry with what stays in main: the page's address, the fingerprint, the answer's words, the copy's place. */
+/** An entry with what stays in main: the page's address, the answer's words, the copy's place. */
 export interface StoredGodEntry extends GodEntry {
   readonly sessionId: string;
   readonly pageUrl: string | null;
-  readonly fingerprint: string | null;
   readonly answerText: string | null;
   readonly snapshot: GodSnapshotRef | null;
 }
@@ -207,7 +208,6 @@ function toEntry(r: EntryRow): StoredGodEntry {
     answer: r.answer,
     snapshotId: snapshot?.id ?? null,
     pageUrl: r.page_url,
-    fingerprint: r.fingerprint,
     answerText: r.answer_text,
     snapshot,
   };
@@ -288,7 +288,7 @@ export class GodStore {
         entry.parked ?? null,
         this.#words(entry.about, ABOUT_MAX),
         this.#words(entry.pageUrl, PAGE_MAX),
-        entry.fingerprint ?? null,
+        entry.fingerprint === undefined ? null : this.#mac([id, entry.sessionId, entry.fingerprint]),
         snapshot === undefined ? null : JSON.stringify(snapshot),
       );
     return toEntry(this.#db.prepare('SELECT * FROM god_entry WHERE id = ?').get(id) as unknown as EntryRow);
@@ -310,10 +310,23 @@ export class GodStore {
 
   /** False when there is no such parked step or it was answered before. */
   answer(entryId: string, answer: GodAnswer, text?: string): boolean {
+    const parked = this.#db.prepare('SELECT fingerprint FROM god_entry WHERE id = ?').get(entryId) as Pick<EntryRow, 'fingerprint'> | undefined;
+    const waiting = parked?.fingerprint ?? null;
     const done = this.#db
-      .prepare('UPDATE god_entry SET answer = ?, answer_text = ? WHERE id = ? AND parked IS NOT NULL AND answer IS NULL')
-      .run(answer, this.#words(text, ANSWER_MAX), entryId);
+      .prepare('UPDATE god_entry SET answer = ?, answer_text = ?, fingerprint = ? WHERE id = ? AND parked IS NOT NULL AND answer IS NULL')
+      .run(answer, this.#words(text, ANSWER_MAX), answer === 'allow' && waiting !== null ? this.#mac(['allow', waiting]) : waiting, entryId);
     return Number(done.changes) > 0;
+  }
+
+  /** True when the person allowed this call in this session and it did not run since; it is used up by asking. */
+  takeAllowed(sessionId: string, fingerprint: string): boolean {
+    const rows = this.#db
+      .prepare("SELECT id, fingerprint FROM god_entry WHERE session_id = ? AND answer = 'allow' AND fingerprint IS NOT NULL")
+      .all(sessionId) as Pick<EntryRow, 'id' | 'fingerprint'>[];
+    const row = rows.find((r) => r.fingerprint === this.#mac(['allow', this.#mac([r.id, sessionId, fingerprint])]));
+    if (row === undefined) return false;
+    this.#db.prepare('UPDATE god_entry SET fingerprint = NULL WHERE id = ?').run(row.id);
+    return true;
   }
 
   /** Masked first and cut after, so a cut never leaves half a secret that no longer looks like one. */
@@ -324,8 +337,10 @@ export class GodStore {
   }
 
   #seal(row: SessionRow): string {
-    return createHmac('sha256', this.#key)
-      .update(JSON.stringify(SESSION_COLUMNS.map((c) => row[c])))
-      .digest('hex');
+    return this.#mac(SESSION_COLUMNS.map((c) => row[c]));
+  }
+
+  #mac(parts: readonly (string | number | null)[]): string {
+    return createHmac('sha256', this.#key).update(JSON.stringify(parts)).digest('hex');
   }
 }
