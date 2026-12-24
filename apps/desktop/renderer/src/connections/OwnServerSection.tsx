@@ -1,9 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { OWN_SERVER_ENGINES, listBots, type BotSummary, type MajarraBridge, type OwnServerEngine, type OwnServerRoutineView, type OwnServerView, type RoutineSummary } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
+import { CopyCommand } from '../engines/EngineConnect';
 import { useT, type MessageKey } from '../i18n';
+import { clockTime } from '../i18n/clock';
 import { listRoutines } from '../routines/api';
 import { RowMenu } from '../states/RowMenu';
+import { LoadError } from '../states/Blocks';
 import { Skeleton } from '../states/Skeleton';
 import {
   forgetOwnServer,
@@ -68,7 +71,7 @@ const ENGINE_NAMES: Record<OwnServerEngine, string> = {
   lmstudio: 'LM Studio',
 };
 
-const WHEN = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+const DAY = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium' });
 
 const isServerEngine = (engine: string): engine is OwnServerEngine => (OWN_SERVER_ENGINES as readonly string[]).includes(engine);
 
@@ -121,24 +124,21 @@ export function OwnServerSection({ bridge }: { bridge: MajarraBridge }) {
   if (load.status === 'error') {
     return (
       <section className="phone" aria-label={t('ownServerTitle')}>
-        <div className="catalogue-sync">
-          <p className="sand small">{t('ownServerLoadFailed')}</p>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              setLoad({ status: 'loading' });
-              void getOwnServer(bridge).then(show);
-            }}
-          >
-            {t('connRetry')}
-          </button>
-        </div>
+        <LoadError
+          onRetry={() => {
+            setLoad({ status: 'loading' });
+            void getOwnServer(bridge).then(show);
+          }}
+        >
+          {t('ownServerLoadFailed')}
+        </LoadError>
       </section>
     );
   }
 
   const view = load.view;
+  // navigator.clipboard is denied in Electron, so Copy goes through the preload.
+  const onCopy = typeof bridge.copyText === 'function' ? bridge.copyText.bind(bridge) : undefined;
 
   const run = async (action: () => Promise<OwnServerResult>, done: MessageKey) => {
     setBusy(true);
@@ -155,7 +155,7 @@ export function OwnServerSection({ bridge }: { bridge: MajarraBridge }) {
 
   const when = (iso: string) => {
     const at = new Date(iso);
-    return Number.isNaN(at.getTime()) ? iso : WHEN.format(at);
+    return Number.isNaN(at.getTime()) ? iso : `${DAY.format(at)}, ${clockTime(at.getTime())}`;
   };
 
   const header = (
@@ -179,10 +179,8 @@ export function OwnServerSection({ bridge }: { bridge: MajarraBridge }) {
         {header}
         <ol className="phone-steps">
           <li>
-            {t('ownServerStepInstall')}{' '}
-            <code className="own-server-command">
-              {OWN_SERVER_INSTALL}
-            </code>
+            {t('ownServerStepInstall')}
+            <CopyCommand command={OWN_SERVER_INSTALL} onCopy={onCopy} />
           </li>
           <li>{t('ownServerStepCopy')}</li>
           <li>{t('ownServerStepPaste')}</li>
@@ -350,12 +348,8 @@ export function OwnServerSection({ bridge }: { bridge: MajarraBridge }) {
             {t('ownServerForget')}
           </button>
         </div>
-        <p className="field-hint">
-          {t('ownServerForgetHint')}{' '}
-          <code className="own-server-command">
-            {OWN_SERVER_UNINSTALL}
-          </code>
-        </p>
+        <p className="field-hint">{t('ownServerForgetHint')}</p>
+        <CopyCommand command={OWN_SERVER_UNINSTALL} onCopy={onCopy} />
       </div>
 
       {noticeLine}

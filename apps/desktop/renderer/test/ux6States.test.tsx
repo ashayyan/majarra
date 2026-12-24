@@ -21,8 +21,8 @@ const COPY = {
   retry: 'Try again',
   runFailed: 'The bot stopped: the connection dropped.',
   kept: 'What the bot wrote before it stopped is kept above.',
-  threadsEmpty: 'No conversations yet. Your first message starts one.',
-  threadsError: "I couldn't load your conversations.",
+  threadsEmpty: 'No chats yet. Your first message starts one.',
+  threadsError: "I couldn't load your chats.",
 } as const;
 
 describe('chat empty state', () => {

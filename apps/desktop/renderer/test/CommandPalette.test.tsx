@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { CommandPalette, type PaletteCommand } from '../src/palette/CommandPalette';
 import { SHORTCUTS, threadShortcut } from '../src/keymap/keymap';
+import en from '../src/i18n/en.json';
 
 function makeCommands(run = vi.fn()): PaletteCommand[] {
   return [
@@ -90,15 +91,17 @@ describe('command palette: dialog and combobox roles', () => {
     expect(combo()).toHaveAttribute('aria-controls', listbox.id);
     expect(combo()).toHaveAttribute('aria-autocomplete', 'list');
     expect(combo()).toHaveAccessibleName('Commands');
+    // On the field itself: a name taken from hidden text alone counts as none for some checkers.
+    expect(combo()).toHaveAttribute('aria-label', 'Commands');
     expect(activeOption()).toHaveTextContent('New chat');
     expect(activeOption()).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('groups actions and conversations, each group named', async () => {
+  it('groups actions and chats, each group named', async () => {
     await openPalette();
     const listbox = screen.getByRole('listbox');
     const actions = within(listbox).getByRole('group', { name: 'Actions' });
-    const threads = within(listbox).getByRole('group', { name: 'Conversations' });
+    const threads = within(listbox).getByRole('group', { name: en.threadsNav });
     expect(within(actions).getAllByRole('option')).toHaveLength(2);
     expect(within(threads).getAllByRole('option')).toHaveLength(2);
   });

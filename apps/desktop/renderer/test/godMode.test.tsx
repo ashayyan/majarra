@@ -13,6 +13,7 @@ import type { BridgeChannel, GodModeSession, MajarraBridge } from '../src/bridge
 import { GodModeScreen } from '../src/godmode/GodModeScreen';
 import { GOD_BAR_POLL_MS, GodModeBar } from '../src/godmode/GodModeBar';
 import { clock, godPhraseMatches, readGodView } from '../src/godmode/api';
+import { clockTime } from '../src/i18n/clock';
 import en from '../src/i18n/en.json';
 
 const T = '11111111-1111-4111-8111-111111111111';
@@ -65,9 +66,11 @@ describe('GodModeScreen', () => {
   });
 
   it('says in one sentence exactly what the choices turn on, and keeps it true as they change', async () => {
-    const { user } = renderScreen();
+    const at = new Date(2026, 11, 24, 15, 20).getTime();
+    vi.useFakeTimers({ now: at, shouldAdvanceTime: true });
+    const { user } = renderScreen(BOT, { godPaymentReady: true });
     const on = screen.getByRole('button', { name: en.godOn });
-    const says = () => (document.getElementById(on.getAttribute('aria-describedby') ?? '')?.textContent ?? '').replace(/\d{1,2}:\d{2}.[AP]M/, '{time}');
+    const says = () => (document.getElementById(on.getAttribute('aria-describedby') ?? '')?.textContent ?? '').replace(clockTime(at + 60 * 60_000), '{time}');
     expect(says()).toBe(`${en.godSumChatJob} ${en.godSumNoMoney}`);
     await user.click(screen.getByRole('radio', { name: en.godScopeBot }));
     await user.click(screen.getByRole('checkbox', { name: en.godUntilJob }));
@@ -75,6 +78,20 @@ describe('GodModeScreen', () => {
     await user.clear(cap);
     await user.type(cap, '250');
     expect(says()).toBe(`${en.godSumBot} ${en.godSumMoney.replace('{amount}', '$250')}`);
+    // The page also says these still ask, so the sentence may not promise more.
+    for (const key of ['godSumChat', 'godSumChatJob', 'godSumBot', 'godSumBotJob'] as const) expect(en[key]).toContain('except before a permanent delete or a system change');
+  });
+
+  it('promises no spending while no payment method is connected, whatever the cap', async () => {
+    const { user } = renderScreen(BOT, { godPaymentReady: false });
+    await screen.findByText(en.godNoPayment);
+    const sum = () => document.getElementById(screen.getByRole('button', { name: en.godOn }).getAttribute('aria-describedby') ?? '')?.textContent ?? '';
+    expect(sum()).toContain(en.godSumNoMoney);
+    const cap = screen.getByRole('spinbutton', { name: en.godCap });
+    await user.clear(cap);
+    await user.type(cap, '250');
+    expect(sum()).toContain(en.godSumNoPayment);
+    expect(sum()).not.toContain('$250');
   });
 
   it('a cap it cannot keep is refused beside the field, and the button stays off', async () => {
@@ -140,7 +157,9 @@ describe('GodModeScreen', () => {
   it('starts in dollars with no cap; a plain chat has no bot choice', async () => {
     const { user, invoke } = renderScreen(null);
     expect(screen.queryByRole('radio', { name: en.godScopeBot })).toBeNull();
-    expect(screen.getByText(en.godPcNote)).toBeInTheDocument();
+    // Beside what the bot may do, not alone above the choices.
+    expect(screen.getByText(en.godPcNote).previousElementSibling).toHaveTextContent(en.godLead);
+    expect(screen.getByRole('form', { name: en.godTitle })).not.toHaveTextContent(en.godPcNote);
     await user.type(screen.getByRole('textbox'), en.godPhrase);
     await user.click(screen.getByRole('button', { name: en.godOn }));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith('godMode.enable', expect.objectContaining({ scope: { kind: 'chat', threadId: T }, currency: 'USD', cap: 0 })));

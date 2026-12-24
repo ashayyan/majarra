@@ -81,6 +81,25 @@ describe('P12-G4 morning brief card', () => {
     window.localStorage.clear();
   });
 
+  it('ends a long list on a whole line, and Show all gives the rest in place', async () => {
+    const deadlines = ['One', 'Two', 'Three', 'Four', 'Five'];
+    const { user } = setup({ ...BRIEF, deadlines });
+    const card = await screen.findByRole('region', { name: en.briefCardTitle });
+    expect(deadlines.map((d) => within(card).queryByText(d) !== null)).toEqual([true, true, true, false, false]);
+    await user.click(within(card).getByRole('button', { name: en.briefAll, expanded: false }));
+    for (const d of deadlines) expect(within(card).getByText(d)).toBeInTheDocument();
+    const less = within(card).getByRole('button', { name: en.briefLess, expanded: true });
+    expect(less).toHaveFocus();
+    await user.click(less);
+    expect(within(card).queryByText('Five')).toBeNull();
+  });
+
+  it('has no Show all while everything shows', async () => {
+    setup();
+    const card = await screen.findByRole('region', { name: en.briefCardTitle });
+    expect(within(card).queryByRole('button', { name: en.briefAll })).toBeNull();
+  });
+
   it('shows nothing before a brief is made', async () => {
     const { invoke } = setup(null);
     await waitFor(() => expect(invoke).toHaveBeenCalledWith('brief.get', {}));

@@ -99,8 +99,7 @@ describe('EngineGate (P1-F4b)', () => {
     await user.click(await screen.findByRole('link', { name: /Open the install page/ }));
     expect(openExternal).toHaveBeenCalledWith(claude.installUrl);
     expect(await screen.findByText(en.engineOpenFailed)).toBeInTheDocument();
-    const url = screen.getByText(claude.installUrl);
-    expect(url.tagName).toBe('CODE');
+    const url = screen.getByText((_, el) => el?.tagName === 'CODE' && el.textContent === claude.installUrl);
     expect(url.tagName).toBe('CODE');
   });
 

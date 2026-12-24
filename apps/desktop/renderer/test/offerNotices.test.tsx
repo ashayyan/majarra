@@ -9,6 +9,7 @@ import type { BridgeChannel, MajarraBridge, OfferView } from '../src/bridge';
 import { OFFER_LATER_MS, OfferNotices, offerDraft, offerLine, OFFERS_SHOWN, readLater } from '../src/offers/OfferNotices';
 import { readOffer } from '../src/offers/api';
 import { createMockBridge, sampleOffers } from '../src/mockBridge';
+import { clockTime } from '../src/i18n/clock';
 import en from '../src/i18n/en.json';
 
 const NOW = new Date();
@@ -32,7 +33,7 @@ describe('P12-G1 offer notices', () => {
     expect(within(region).getByText('Weekly marketing sync')).toBeInTheDocument();
     expect(within(region).getByText('Grant report due by Thursday')).toBeInTheDocument();
     expect(within(region).getAllByText("I'll put a draft in a new chat. Nothing runs until you send it.")).toHaveLength(2);
-    expect(within(region).getByRole('button', { name: 'Take Weekly marketing sync' })).toBeInTheDocument();
+    expect(within(region).getByRole('button', { name: 'Take it, Weekly marketing sync' })).toBeInTheDocument();
     // An offer is news, not an error, and none of several outranks the others.
     expect(within(region).queryByRole('alert')).toBeNull();
     expect(region.querySelector('.btn-primary')).toBeNull();
@@ -41,7 +42,7 @@ describe('P12-G1 offer notices', () => {
 
   it('Take it gives a draft to a new chat and closes the offer as taken; it never sends', async () => {
     const { invoke, onTake, user } = setup();
-    await user.click(await screen.findByRole('button', { name: 'Take Grant report due by Thursday' }));
+    await user.click(await screen.findByRole('button', { name: 'Take it, Grant report due by Thursday' }));
     expect(onTake).toHaveBeenCalledWith(
       'Help me with the mail "Grant report due by Thursday". Tell me what it asks for and by when, and draft a reply for me to check. Don\'t send anything without asking me.',
     );
@@ -91,12 +92,12 @@ describe('P12-G1 offer words', () => {
   it('a meeting today, tomorrow, and a mail', () => {
     const today = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate(), 12, 0);
     const meeting: OfferView = { key: 'calendar:x@y', source: 'calendar', title: 'Sync', at: new Date(today.getTime() + 60 * 60_000).toISOString() };
-    expect(offerLine(meeting, today)).toEqual({ key: 'offerCalendar', time: '13:00' });
+    expect(offerLine(meeting, today)).toEqual({ key: 'offerCalendar', time: clockTime(Date.parse(meeting.at ?? '')) });
     const tomorrow = { ...meeting, at: new Date(today.getTime() + 24 * 60 * 60_000).toISOString() };
     expect(offerLine(tomorrow, today).key).toBe('offerCalendarTomorrow');
     expect(offerLine({ ...meeting, source: 'mail', at: null }).key).toBe('offerMail');
     expect(offerDraft(meeting, t)).toBe(
-      'Help me get ready for my meeting "Sync" at 13:00. Gather what I need from my connected apps and draft short notes. Don\'t send, book or change anything without asking me.',
+      `Help me get ready for my meeting "Sync" at ${clockTime(Date.parse(meeting.at ?? ''))}. Gather what I need from my connected apps and draft short notes. Don't send, book or change anything without asking me.`,
     );
   });
 

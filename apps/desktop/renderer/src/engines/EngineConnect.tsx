@@ -1,4 +1,4 @@
-import { useId, useState, type MouseEvent } from 'react';
+import { Fragment, useId, useState, type MouseEvent } from 'react';
 import { AccountLogo } from '../accounts/AccountLogo';
 import { useT, type MessageKey } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
@@ -155,7 +155,8 @@ interface CopyCommandProps {
   onCopy?: ((text: string) => Promise<boolean>) | undefined;
 }
 
-function CopyCommand({
+/** A command to copy: it wraps between words and after a slash, never inside a file's name. */
+export function CopyCommand({
   command,
   onCopy: copyText,
   copyLabel = 'engineCopy',
@@ -180,7 +181,23 @@ function CopyCommand({
   return (
     <div className="engine-command">
       <div className="engine-command-line">
-        <code>{command}</code>
+        <code>
+          {command.split(/(?<=[^/]\/)(?=[^/])|(?<=\/\/)/).map((part, i) => (
+            <Fragment key={i}>
+              {i > 0 && <wbr />}
+              {part.split(/(\S*\w-\w\S*)/).map((word, j) =>
+                // A name with a hyphen in it stays on one line: split there, it reads as two.
+                j % 2 === 1 ? (
+                  <span key={j} className="engine-command-word">
+                    {word}
+                  </span>
+                ) : (
+                  word
+                ),
+              )}
+            </Fragment>
+          ))}
+        </code>
         <button type="button" className="btn btn-small btn-quiet" aria-describedby={statusId} onClick={onCopy}>
           {t(copyLabel)}
         </button>

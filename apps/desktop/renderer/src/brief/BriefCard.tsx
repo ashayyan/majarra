@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import type { BriefFirstView, BriefView, MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
-import { formatRunTime } from '../usage/format';
+import { clockTime } from '../i18n/clock';
 import { getBrief, onBriefMade } from './api';
 
 /** The madeAt of the brief the person folded; a new brief opens unfolded. */
@@ -25,6 +25,9 @@ function writeFolded(madeAt: string | null) {
   }
 }
 
+/** A list longer than this ends here, on a whole line, until Show all. */
+export const BRIEF_LINES = 3;
+
 /** How often the window reads today's brief again. */
 export const BRIEF_READ_EVERY_MS = 5 * 60_000;
 
@@ -32,7 +35,7 @@ export const BRIEF_READ_EVERY_MS = 5 * 60_000;
 export function briefDraft(brief: BriefView, t: (key: MessageKey) => string): string {
   const parts = [t('briefDraftOpen')];
   if (brief.meetings.length > 0) {
-    parts.push(fillTemplate(t('briefDraftMeetings'), { list: brief.meetings.map((m) => `${formatRunTime(m.at)} "${m.title}"`).join('; ') }));
+    parts.push(fillTemplate(t('briefDraftMeetings'), { list: brief.meetings.map((m) => `${clockTime(Date.parse(m.at))} "${m.title}"`).join('; ') }));
   }
   if (brief.deadlines.length > 0) parts.push(fillTemplate(t('briefDraftDeadlines'), { list: brief.deadlines.map((d) => `"${d}"`).join('; ') }));
   if (brief.messages.length > 0) {
@@ -50,7 +53,7 @@ function firstLabel(first: BriefFirstView, brief: BriefView, t: (key: MessageKey
     case 'waiting':
       return fillTemplate(t('briefFirstWaiting'), { count: String(brief.waiting) });
     case 'meeting':
-      return fillTemplate(t('briefFirstMeeting'), { time: first.at ? formatRunTime(first.at) : '' });
+      return fillTemplate(t('briefFirstMeeting'), { time: first.at ? clockTime(Date.parse(first.at)) : '' });
     case 'deadline':
       return t('briefFirstDeadline');
     case 'message':
@@ -80,6 +83,7 @@ export function BriefCard({ bridge, onPlan, reveal = false, onRevealed }: BriefC
   const headingId = useId();
   const [brief, setBrief] = useState<BriefView | null>(null);
   const [folded, setFolded] = useState<string | null>(readFolded);
+  const [all, setAll] = useState(false);
   // Fold and Show replace each other: focus moves to the new button, so the keyboard keeps its place.
   const toggle = useRef<HTMLButtonElement>(null);
   const toggled = useRef(false);
@@ -138,6 +142,12 @@ export function BriefCard({ bridge, onPlan, reveal = false, onRevealed }: BriefC
       </section>
     );
   }
+  const lines = all ? Infinity : BRIEF_LINES;
+  const long =
+    (brief.calendar && brief.meetings.length > BRIEF_LINES) ||
+    (brief.mail && brief.deadlines.length > BRIEF_LINES) ||
+    (brief.chat && brief.messages.length > BRIEF_LINES) ||
+    (brief.notebook && brief.notes.length > BRIEF_LINES);
   const nothing = !brief.calendar && !brief.mail && !brief.chat && !brief.notebook;
   return (
     <section ref={card} tabIndex={-1} className="brief-card" aria-labelledby={headingId}>
@@ -174,9 +184,9 @@ export function BriefCard({ bridge, onPlan, reveal = false, onRevealed }: BriefC
         {brief.calendar && (
           <BriefPart heading="briefMeetings" none={brief.meetings.length === 0 ? 'briefNoMeetings' : null}>
             <ul className="brief-list">
-              {brief.meetings.map((m) => (
+              {brief.meetings.slice(0, lines).map((m) => (
                 <li key={`${m.at}-${m.title}`}>
-                  <span className="brief-time">{formatRunTime(m.at)}</span> <bdi>{m.title}</bdi>
+                  <span className="brief-time">{clockTime(Date.parse(m.at))}</span> <bdi>{m.title}</bdi>
                 </li>
               ))}
             </ul>
@@ -185,7 +195,7 @@ export function BriefCard({ bridge, onPlan, reveal = false, onRevealed }: BriefC
         {brief.mail && (
           <BriefPart heading="briefDeadlines" none={brief.deadlines.length === 0 ? 'briefNoDeadlines' : null}>
             <ul className="brief-list">
-              {brief.deadlines.map((d) => (
+              {brief.deadlines.slice(0, lines).map((d) => (
                 <li key={d}>
                   <bdi>{d}</bdi>
                 </li>
@@ -196,7 +206,7 @@ export function BriefCard({ bridge, onPlan, reveal = false, onRevealed }: BriefC
         {brief.chat && (
           <BriefPart heading="briefMessages" none={brief.messages.length === 0 ? 'briefNoMessages' : null}>
             <ul className="brief-list">
-              {brief.messages.map((m) => (
+              {brief.messages.slice(0, lines).map((m) => (
                 <li key={`${m.where ?? ''}-${m.text}`}>
                   {m.where !== null && (
                     <>
@@ -212,7 +222,7 @@ export function BriefCard({ bridge, onPlan, reveal = false, onRevealed }: BriefC
         {brief.notebook && (
           <BriefPart heading="briefNotes" none={brief.notes.length === 0 ? 'briefNoNotes' : null}>
             <ul className="brief-list">
-              {brief.notes.map((n) => (
+              {brief.notes.slice(0, lines).map((n) => (
                 <li key={n}>
                   <bdi>{n}</bdi>
                 </li>
@@ -221,6 +231,11 @@ export function BriefCard({ bridge, onPlan, reveal = false, onRevealed }: BriefC
           </BriefPart>
         )}
         {brief.waiting > 0 && <p className="brief-waiting">{fillTemplate(t('briefWaiting'), { count: String(brief.waiting) })}</p>}
+        {long && (
+          <button type="button" className="btn btn-small brief-all" aria-expanded={all} onClick={() => setAll(!all)}>
+            {t(all ? 'briefLess' : 'briefAll')}
+          </button>
+        )}
       </div>
     </section>
   );

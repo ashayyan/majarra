@@ -24,6 +24,11 @@ describe('notices never cover a title or a control', () => {
     }
   });
 
+  it('show the whole morning brief: nothing cut mid-line, nothing only a mouse can scroll', () => {
+    expect(rulesOf(css, '.brief-body')).not.toMatch(/overflow|block-size/);
+    expect(rulesOf(css, '.brief-card')).not.toMatch(/overflow|block-size/);
+  });
+
   it('uses logical sides only', () => {
     expectLogicalSides(css);
   });

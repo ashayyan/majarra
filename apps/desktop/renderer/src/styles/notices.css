@@ -222,15 +222,12 @@
   font-stretch: var(--wide);
 }
 
-/* A full morning is long: it scrolls in itself, so the sky and the composer stay on the window. */
+/* Never cut: long lists end on a whole line with Show all, and Home itself scrolls. */
 .brief-body {
   display: flex;
   flex-direction: column;
   gap: var(--s-3);
-  max-block-size: min(30vh, 260px);
   padding: 0 var(--s-4) var(--s-4);
-  overflow-y: auto;
-  overscroll-behavior: contain;
 }
 
 .brief-body p {
@@ -239,13 +236,17 @@
 
 .brief-part {
   display: grid;
-  grid-template-columns: 168px minmax(0, 1fr);
+  grid-template-columns: 208px minmax(0, 1fr);
   gap: 0 var(--s-4);
 }
 
 .brief-label,
 .brief-none {
   color: var(--mute);
+}
+
+.brief-all {
+  align-self: flex-start;
 }
 
 .brief-waiting {

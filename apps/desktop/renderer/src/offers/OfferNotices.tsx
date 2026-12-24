@@ -3,8 +3,9 @@ import type { MajarraBridge, OfferView } from '../bridge';
 import { BotTitle } from '../bots/BotTitle';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
+import { clockTime } from '../i18n/clock';
 import { SuhailNote } from '../states/SuhailNote';
-import { formatRunTime, localDay, todayKey } from '../usage/format';
+import { localDay, todayKey } from '../usage/format';
 import { closeOffer, listOffers } from './api';
 
 /** How often the window reads the open offers again. */
@@ -39,14 +40,14 @@ function setLater(key: string, until: number): void {
 /** The card's sentence: "{name}" is the offer's title. */
 export function offerLine(offer: OfferView, now: Date = new Date()): { key: MessageKey; time: string } {
   if (offer.source === 'mail' || offer.at === null) return { key: 'offerMail', time: '' };
-  const time = formatRunTime(offer.at);
+  const time = clockTime(Date.parse(offer.at));
   return { key: localDay(offer.at) === todayKey(now) ? 'offerCalendar' : 'offerCalendarTomorrow', time };
 }
 
 /** The draft a taken offer puts in a new chat. Nothing runs until the person sends it. */
 export function offerDraft(offer: OfferView, t: (key: MessageKey) => string): string {
   const template = offer.source === 'mail' || offer.at === null ? t('offerDraftMail') : t('offerDraftCalendar');
-  return fillTemplate(template, { title: offer.title, time: offer.at === null ? '' : formatRunTime(offer.at) });
+  return fillTemplate(template, { title: offer.title, time: offer.at === null ? '' : clockTime(Date.parse(offer.at)) });
 }
 
 interface OfferNoticesProps {
