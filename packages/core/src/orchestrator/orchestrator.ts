@@ -37,7 +37,7 @@ import { handoverPrompt } from '../accounts/handover.js';
 import { BotBudgetReachedError, type BotBudgetSource } from '../ledger/bot-budget.js';
 import { SpendingCapReachedError, type SpendingCapSource } from '../ledger/spending-caps.js';
 import { resolveApprovalLevel, resolveChatMode } from '../policy/approval-policy.js';
-import { PolicyEngine, type ApprovalChoice, type ApprovalOutcome, type PolicyEngineOptions } from '../policy/policy-engine.js';
+import { PolicyEngine, type ApprovalChoice, type ApprovalOutcome, type GodModeGate, type PolicyEngineOptions, type ReviewResult } from '../policy/policy-engine.js';
 import { ROOM_MENTION_HOPS, mentionedTurnText, mentionsInReply, routeRoomMessage } from '../rooms/mentions.js';
 import { patternRedactor, type Redactor } from '../secrets/redact.js';
 import { RoomConversation, buildRoomCatchUp, roomMemberInstructions, unseenTurns } from '../rooms/room-view.js';
@@ -135,8 +135,11 @@ export interface OrchestratorOptions {
   autoReview?: PolicyEngineOptions['autoReview'];
   /** Always allow rules (P12-L2), passed to the PolicyEngine. */
   allowRules?: PolicyEngineOptions['allowRules'];
-  /** God mode (2026-12-17): steps it allows run with no yes, steps at its floors are refused. */
-  godMode?: PolicyEngineOptions['godMode'];
+  /**
+   * God mode (2026-12-17): the PolicyEngine asks it about each step. A run on a chat it covers
+   * sends every tool call here, so the reads an engine would run by itself are judged too.
+   */
+  godMode?: GodModeGate & { covers(threadId: string, botId: string | null): boolean };
   /**
    * The role/system text for a thread (P1.5-B4) that has no bot, or whose bot has no role
    * prompt. Asked once per thread, like threadConfigFor. Undefined sends none.
@@ -351,6 +354,24 @@ interface Turn {
   readonly goal?: { readonly objective: string };
 }
 
+/** The review's result, or null once the run is stopped; what the review does after that is the policy's to drop. */
+async function unlessAborted(review: Promise<ReviewResult>, signal: AbortSignal): Promise<ReviewResult | null> {
+  let onAbort: (() => void) | undefined;
+  const stopped = new Promise<null>((resolve) => {
+    onAbort = () => resolve(null);
+    if (signal.aborted) onAbort();
+    else signal.addEventListener('abort', onAbort, { once: true });
+  });
+  try {
+    const first = await Promise.race([review, stopped]);
+    // A review that fails after the stop has nobody left to tell.
+    if (first === null) void review.catch(() => undefined);
+    return first;
+  } finally {
+    if (onAbort) signal.removeEventListener('abort', onAbort);
+  }
+}
+
 /** Lets abortAll write a run's pending text frame. #drive sets `flush` while it runs. */
 interface FrameHook {
   flush: () => void;
@@ -465,6 +486,7 @@ export class Orchestrator {
   readonly #queue: QueuedMessages | undefined;
   readonly #onQueueSent: OrchestratorOptions['onQueueSent'];
   readonly #policy: PolicyEngine;
+  readonly #godMode: OrchestratorOptions['godMode'];
   readonly #instructionsFor: ((threadId: string) => string | undefined) | undefined;
   readonly #instructionsNote: string | undefined;
   readonly #threadConfigFor: OrchestratorOptions['threadConfigFor'];
@@ -523,6 +545,7 @@ export class Orchestrator {
     this.#rooms = new RoomConversation(options.db);
     this.#redactor = options.redactor ?? patternRedactor;
     this.#audit = options.audit;
+    this.#godMode = options.godMode;
     this.#policy = new PolicyEngine({
       db: this.#db,
       send: (runId, input) => this.#engine.send(runId, input),
@@ -914,6 +937,16 @@ export class Orchestrator {
     }
   }
 
+  /** Whether the engine must send every tool call here: the level asks for each, or God mode judges them all. */
+  #everyTool(threadId: string, config: ThreadRunConfig, level: PolicyLevel): boolean {
+    if (level === 'ask_always') return true;
+    try {
+      return this.#godMode?.covers(threadId, config.member?.botId ?? config.botId) ?? false;
+    } catch {
+      return true;
+    }
+  }
+
   /** A plain or bot thread's turn: the new text, with the thread's history for a new process. */
   #plainTurn(threadId: string, messageId: string, text: string, goal = false): Turn {
     const history = this.#history(threadId, messageId);
@@ -1053,7 +1086,7 @@ export class Orchestrator {
       return false;
     }
     const { instructions, model, engine: engineId, effort } = config;
-    const askEveryTool = this.#levelFor(threadId, config) === 'ask_always';
+    const askEveryTool = this.#everyTool(threadId, config, this.#levelFor(threadId, config));
     try {
       return await engine.prewarm({
         threadId: config.engineThreadId,
@@ -1650,8 +1683,7 @@ export class Orchestrator {
       ...(model !== undefined && { model }),
       ...(effort !== undefined && { effort }),
       ...(recoveryPrompt !== undefined && { recoveryPrompt }),
-      // ask_always (P2-B8): the engine routes every tool call to us, reads included.
-      ...(level === 'ask_always' && { askEveryTool: true }),
+      ...(this.#everyTool(threadId, config, level) && { askEveryTool: true }),
       ...(engine !== undefined && { engine }),
       ...(config.account !== undefined && { account: config.account }),
       ...(config.fresh === true && { fresh: true }),
@@ -1744,11 +1776,10 @@ export class Orchestrator {
             // Judged by the run's approval level (P2-B8). An ask is registered before the
             // renderer sees it, so an instant decision finds it pending; the renderer gets our
             // approval id, never the engine's (engines may reuse theirs), and the summary
-            // redacted (P4-B3). An allow (just_do_it only) is recorded, audited and already sent
-            // to the engine: no card.
-            const review = await this.#policy.review(runId, event);
-            // God mode (2026-12-17) settles a step it allows or refuses at a floor: no card either way.
-            if (review.verdict.action === 'allow' || review.godRefused !== undefined) continue;
+            // redacted (P4-B3). A review with an outcome is settled: recorded, audited and already
+            // sent to the engine, so no card. A stop does not wait for a review still looking.
+            const review = await unlessAborted(this.#policy.review(runId, event), signal);
+            if (review === null || review.outcome !== undefined) continue;
             event = { ...event, approvalId: review.approvalId, summary: this.#policy.redactSummary(event.summary) };
             break;
           }
