@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import en from '../src/i18n/en.json' with { type: 'json' };
+import { SAMPLE_BOTS } from '../src/mockBridge';
 import { SAMPLE_BOOK } from '../src/mock/sheets';
 import { expectNoAxeViolations } from './axe';
 import { sheetsApp } from './sheetsApp';
@@ -53,6 +54,66 @@ test('the corner fills down a formula, and undo takes it back', async ({ page })
   await page.keyboard.press('Control+z');
   await expect(cell(page, 8, 2)).toHaveText('');
   await expect(cell(page, 3, 2)).toHaveText('600');
+});
+
+test('what is typed stays on its own cell while a bot puts a row above it', async ({ page }) => {
+  const { mock, sent } = await openBudget(page);
+  await cell(page, 4, 3).click();
+  await expect(cell(page, 4, 1)).toHaveText('Ads');
+  await page.keyboard.type('1999');
+  await mock.invoke('sheets.edit', { token: SAMPLE_BOOK.token, base: 1_000, by: SAMPLE_BOTS[0]?.id, ops: [{ op: 'insert', sheet: 'December', axis: 'row', at: 2, count: 1 }] } as never);
+  await expect(cell(page, 5, 1)).toHaveText('Ads');
+  await expect(page.getByRole('textbox', { name: 'C5' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  expect(ops(sent('sheets.edit'))).toEqual([{ op: 'set', sheet: 'December', cells: [{ at: 'C5', v: 1999 }] }]);
+  await expect(cell(page, 5, 3)).toHaveText('1,999');
+  await expect(cell(page, 4, 3)).toHaveText('745');
+});
+
+test('cells are cut and pasted from the menu, with a line round them until they land', async ({ page }) => {
+  const { sent } = await openBudget(page);
+  const pick = async (row: number, col: number, item: string) => {
+    await cell(page, row, col).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: new RegExp(`^${item} `) }).click();
+  };
+  await pick(5, 3, en.sheetCut);
+  const line = await box(page.locator('.sg-cut'));
+  const from = await box(cell(page, 5, 3));
+  expect([Math.round(line.x), Math.round(line.y), Math.round(line.width)]).toEqual([Math.round(from.x), Math.round(from.y), Math.round(from.width)]);
+  await pick(9, 3, en.sheetPaste);
+  await expect(cell(page, 9, 3)).toHaveText('6,065');
+  await expect(cell(page, 5, 3)).toHaveText('');
+  await expect(page.locator('.sg-cut')).toHaveCount(0);
+  expect(sent('sheets.edit')).toHaveLength(1);
+});
+
+test('Find goes to what is far below, and comes back to the sheet', async ({ page }) => {
+  const { mock } = await openBudget(page);
+  await mock.invoke('sheets.edit', { token: SAMPLE_BOOK.token, base: 1_000, ops: [{ op: 'set', sheet: 'December', cells: [{ at: 'B900', v: 'Lighthouse' }] }] });
+  await page.keyboard.press('Control+f');
+  await page.getByRole('searchbox', { name: en.sheetFind }).fill('lighthouse');
+  await expect(page.getByText('1 of 1', { exact: true })).toBeVisible();
+  await expect(cell(page, 900, 2)).toBeInViewport();
+  await expectNoAxeViolations(page, 'Find in a sheet');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('grid')).toBeFocused();
+});
+
+test('the tab of the sheet on screen is always in sight, and more sheets are a press away', async ({ page }) => {
+  const { mock } = await openBudget(page);
+  const names = Array.from({ length: 14 }, (_, i) => `Shop number ${String(i + 1)}`);
+  await mock.invoke('sheets.edit', { token: SAMPLE_BOOK.token, base: 1_000, ops: names.map((name) => ({ op: 'addSheet' as const, name })) });
+  const tab = (name: string) => page.getByRole('tab', { name, exact: true });
+  await expect(tab('Shop number 14')).toBeAttached();
+  await expect(tab('Shop number 14')).not.toBeInViewport();
+  await page.getByRole('button', { name: en.sheetTabsAfter, exact: true }).click();
+  await expect(tab('December')).not.toBeInViewport();
+  await tab('Shop number 7').click();
+  await page.keyboard.press('End');
+  await expect(tab('Shop number 14')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('button', { name: en.sheetTabsAfter, exact: true })).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Home');
+  await expect(tab('December')).toBeInViewport({ ratio: 1 });
 });
 
 test('a chosen column is moved by its header, and a row by its number', async ({ page }) => {

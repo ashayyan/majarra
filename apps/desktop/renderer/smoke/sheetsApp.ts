@@ -16,10 +16,11 @@ export async function sheetsApp(page: Page, answer: Answer = () => undefined, op
     const made = answer(channel, payload);
     return made === undefined ? mock.invoke(channel, payload) : { ok: true, data: made };
   });
+  await page.exposeFunction('sampleCopy', (text: string) => mock.copyText(text));
   const push = (payload: unknown) => page.evaluate((what) => (window as unknown as { samplePush: (what: unknown) => void }).samplePush(what), payload);
   mock.onFilesChanged((payload) => void push(payload));
   await page.addInitScript((channels) => {
-    const invoke = (window as unknown as { sampleInvoke: (channel: string, payload: unknown) => Promise<unknown> }).sampleInvoke;
+    const { sampleInvoke: invoke, sampleCopy: copyText } = window as unknown as Record<'sampleInvoke' | 'sampleCopy', (...args: unknown[]) => Promise<unknown>>;
     const listeners = new Set<(payload: unknown) => void>();
     const onFilesChanged = (listener: (payload: unknown) => void) => {
       listeners.add(listener);
@@ -27,7 +28,7 @@ export async function sheetsApp(page: Page, answer: Answer = () => undefined, op
     };
     Object.assign(window, {
       samplePush: (payload: unknown) => listeners.forEach((l) => l(payload)),
-      majarra: { channels, invoke, onRunEvent: () => () => undefined, onFilesChanged },
+      majarra: { channels, invoke, copyText, onRunEvent: () => () => undefined, onFilesChanged },
     });
   }, [...mock.channels]);
   return { mock, push, sent: (channel: BridgeChannel) => calls.filter((c) => c.channel === channel).map((c) => c.payload) };
