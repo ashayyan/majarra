@@ -83,20 +83,28 @@
   flex-direction: column;
   min-inline-size: 0;
   max-inline-size: 100%;
+  background: var(--raise);
+  border-radius: var(--r-card);
+}
+
+.msg-code-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-1) var(--s-1) 0 var(--s-3);
 }
 
 .msg-code-lang {
-  align-self: flex-end;
+  margin-inline-end: auto;
+  color: var(--mute);
   font-size: var(--t-small);
-  color: var(--ink-2);
 }
 
 .msg-code pre {
   margin: 0;
-  padding: var(--s-3);
+  padding: var(--s-1) var(--s-3) var(--s-3);
   overflow-x: auto;
   max-inline-size: 100%;
-  background: var(--raise);
   text-align: start;
   overflow-wrap: normal;
   white-space: pre;
@@ -136,4 +144,63 @@
   .msg-caret {
     animation: none;
   }
+}
+
+.msg-copied {
+  color: var(--ink-2);
+  font-size: var(--t-small);
+}
+
+/* ---------- Code in colour ---------- */
+.msg-code [data-code='comment'] {
+  color: var(--mute);
+}
+
+.msg-code [data-code='keyword'] {
+  color: var(--code-word);
+}
+
+.msg-code [data-code='string'] {
+  color: var(--code-text);
+}
+
+.msg-code [data-code='number'] {
+  color: var(--code-number);
+}
+
+.msg-code [data-code='name'] {
+  color: var(--code-name);
+}
+
+.msg-code [data-code='add'] {
+  color: var(--add);
+}
+
+.msg-code [data-code='remove'] {
+  color: var(--bad);
+}
+
+/* ---------- Formulas ---------- */
+.msg-math {
+  /* Numbered equations count from 1 in each formula. */
+  counter-reset: tmlEqnNo;
+}
+
+.msg-math[data-display] {
+  display: block;
+  padding-block: var(--s-1);
+  overflow: auto hidden;
+}
+
+.msg-math[hidden] {
+  display: none;
+}
+
+.msg-formula {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.msg-formula > code {
+  white-space: pre-wrap;
 }

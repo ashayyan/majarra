@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { Message } from '../src/messages/Message';
 import { applyTextDelta, emptyStream, type TextDeltaEvent } from '../src/messages/stream';
 import en from '../src/i18n/en.json';
@@ -24,6 +25,20 @@ describe('Message', () => {
     expect(screen.getByRole('article', { name: en.msgFromBot })).toBeInTheDocument();
     renderMsg({ role: 'user', text: 'Hello' });
     expect(screen.getByRole('article', { name: en.msgFromYou })).toBeInTheDocument();
+  });
+
+  it('copies a block of code as it was written, and says so', async () => {
+    const user = userEvent.setup();
+    renderMsg({ role: 'assistant', text: '```ts\nconst a = 1;\n\nrun(a); // now\n```' });
+    await user.click(screen.getByRole('button', { name: en.chatCopyCode }));
+    expect(await screen.findByText(en.chatCopied)).toBeInTheDocument();
+    expect(await navigator.clipboard.readText()).toBe('const a = 1;\n\nrun(a); // now');
+  });
+
+  it('colours the words of code', () => {
+    const { container } = renderMsg({ role: 'assistant', text: '```ts\nconst a = 1; // now\n```' });
+    expect(container.querySelector("[data-code='keyword']")).toHaveTextContent('const');
+    expect(container.querySelector('pre')).toHaveTextContent('const a = 1; // now');
   });
 
   it('renders fenced code with its language', () => {

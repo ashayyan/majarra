@@ -2,10 +2,13 @@ import { createContext, Fragment, memo, use, useMemo, useState, type ReactNode }
 import { useT } from '../i18n';
 import { useReducedMotion } from '../motion/reducedMotion';
 import { createBlockStream } from './blockStream';
+import { tokenize } from './codeTokens';
 import { parseInline, type Block, type Inline } from './markdown';
+import { Formula } from './MathBlock';
 import { useMessageTools } from './messageTools';
 import { isVizLang, VizBlock } from '../viz/VizBlock';
 import { DataTable } from '../viz/DataTable';
+import { CopyButton } from './CopyButton';
 
 export type MessageRole = 'user' | 'assistant';
 
@@ -30,7 +33,7 @@ function Piece({ piece }: { piece: Inline }): ReactNode {
     case 'strong':
       return (
         <strong>
-          <Plain text={piece.text} />
+          <Pieces text={piece.text} />
         </strong>
       );
     case 'link':
@@ -41,9 +44,16 @@ function Piece({ piece }: { piece: Inline }): ReactNode {
       );
     case 'file':
       return <FileLink path={piece.path} text={piece.text} />;
+    case 'math':
+      return <Formula tex={piece.tex} source={piece.text} />;
     default:
       return <Plain text={piece.text} />;
   }
+}
+
+/** A line's words with their bold, link, code and formula pieces. */
+function Pieces({ text }: { text: string }) {
+  return parseInline(text).map((piece, i) => <Piece key={i} piece={piece} />);
 }
 
 /** Plain words, with each page they name in place of its `[n]`. */
@@ -77,9 +87,7 @@ function CaretMark({ at }: { at: Caret }) {
 function Line({ text, caret }: { text: string; caret?: Caret }) {
   return (
     <span className="msg-line" data-line="" dir="auto">
-      {parseInline(text).map((piece, i) => (
-        <Piece key={i} piece={piece} />
-      ))}
+      <Pieces text={text} />
       <CaretMark at={caret} />
     </span>
   );
@@ -92,8 +100,32 @@ interface BlockViewProps<B extends Block = Block> {
   caret?: Caret;
 }
 
+/** Code longer than this stays in one colour: each colour is an element. */
+const COLOURED_MAX = 60_000;
+
+/** Code with its words, strings, numbers and notes in their colours. */
+function Coloured({ code, lang }: { code: string; lang: string }): ReactNode {
+  const lines = useMemo(() => (code.length <= COLOURED_MAX ? tokenize(code, lang) : null), [code, lang]);
+  if (!lines) return code;
+  return lines.map((line, i) => (
+    <Fragment key={i}>
+      {i > 0 && '\n'}
+      {line.map((token, j) =>
+        token.kind === 'plain' ? (
+          token.text
+        ) : (
+          <span key={j} data-code={token.kind}>
+            {token.text}
+          </span>
+        ),
+      )}
+    </Fragment>
+  ));
+}
+
 /** A fenced block: drawn, once it is finished, where the chat can draw its language; else its code. */
 function CodeBlock({ block, index, caret }: BlockViewProps<Extract<Block, { kind: 'code' }>>) {
+  const t = useT();
   const { blocks } = useMessageTools();
   const lang = block.lang.toLowerCase();
   const draw = !block.open && blocks && Object.hasOwn(blocks, lang) ? blocks[lang] : undefined;
@@ -105,10 +137,13 @@ function CodeBlock({ block, index, caret }: BlockViewProps<Extract<Block, { kind
     );
   return (
     <div className="msg-code" data-block={index}>
-      {block.lang && <span className="msg-code-lang">{block.lang}</span>}
+      <div className="msg-code-bar">
+        <span className="msg-code-lang">{block.lang}</span>
+        <CopyButton text={block.code} label={t('chatCopyCode')} />
+      </div>
       <pre data-open={block.open ? 'true' : 'false'} tabIndex={0}>
         <code>
-          {block.code}
+          <Coloured code={block.code} lang={block.lang} />
           <CaretMark at={caret} />
         </code>
       </pre>
@@ -129,6 +164,12 @@ const BlockView = memo(function BlockView({ block, index, caret }: BlockViewProp
           </div>
         );
       return <CodeBlock block={block} index={index} caret={caret} />;
+    case 'math':
+      return (
+        <div className="msg-formula" data-block={index}>
+          <Formula tex={block.tex} source={block.tex} display />
+        </div>
+      );
     case 'table':
       return (
         <div className="msg-table" data-block={index} dir="auto">

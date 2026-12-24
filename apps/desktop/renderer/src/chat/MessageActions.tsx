@@ -1,11 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useT } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
+import { useCopy } from '../messages/CopyButton';
 import type { ReplyMeta } from './chatState';
 import { ReplyChips } from './ReplyChips';
-
-/** How long "Copied" stands in for the button's name. */
-const COPIED_MS = 1600;
 
 /**
  * What can be done with one message, and what a reply took: under it, out of the way until the
@@ -26,20 +24,7 @@ export function MessageActions({
   children?: ReactNode;
 }) {
   const t = useT();
-  const [copied, setCopied] = useState<'yes' | 'no' | null>(null);
-  useEffect(() => {
-    if (copied === null) return undefined;
-    const timer = setTimeout(() => setCopied(null), COPIED_MS);
-    return () => clearTimeout(timer);
-  }, [copied]);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied('yes');
-    } catch {
-      setCopied('no');
-    }
-  };
+  const { copied, copy } = useCopy();
   return (
     <div className="msg-actions" data-said={copied ? '' : undefined}>
       {onEdit && (
@@ -48,7 +33,7 @@ export function MessageActions({
         </button>
       )}
       {text !== '' && (
-        <button type="button" className="btn btn-icon btn-small" aria-label={t('chatCopyOne')} title={t('chatCopy')} onClick={() => void copy()}>
+        <button type="button" className="btn btn-icon btn-small" aria-label={t('chatCopyOne')} title={t('chatCopy')} onClick={() => void copy(text)}>
           <LineIcon name={copied === 'yes' ? 'check' : 'copy'} size={16} />
         </button>
       )}

@@ -46,6 +46,12 @@
   --c-5: #8e7cd4;
   --c-6: #c9884c;
 
+  /* ---------- Code: quiet, and none of them a meaning above ---------- */
+  --code-word: #c6b4ee;
+  --code-text: #b9d39a;
+  --code-number: #efb38f;
+  --code-name: #9ec8f0;
+
   /* ---------- Type: Mona Sans for everything, JetBrains Mono for code only ---------- */
   --font: 'Mona Sans Variable', system-ui, sans-serif;
   --mono: 'JetBrains Mono Variable', ui-monospace, 'Cascadia Mono', Consolas, monospace;

@@ -27,6 +27,8 @@ Raw colours live in `tokens.css` and `planets/`, and nowhere else.
 - All three text greys are 4.5:1 or better on every surface.
 - A state is never colour alone. A word goes with it.
 - Every place that uses `--sun` is listed with its reason in `test/tokens.test.ts`. A new one is a decision.
+- Code reads in four quiet colours, `--code-word`, `--code-text`, `--code-number` and `--code-name`; notes in it are
+  `--mute`, and the lines of a diff `--add` and `--bad` beside their signs.
 - Charts use `--c-1` to `--c-6`, in that order. They were measured for colour blindness; they are not planets.
 
 ## 2. Type

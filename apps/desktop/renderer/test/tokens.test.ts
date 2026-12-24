@@ -37,6 +37,14 @@ describe('contrast', () => {
     for (const surface of FLOATING) expect(contrast(value(text), value(surface)), surface).toBeGreaterThanOrEqual(4.5);
   });
 
+  it.each(['--code-word', '--code-text', '--code-number', '--code-name', '--mute', '--add', '--bad'])('%s reads at 4.5:1 or better in code', (text) => {
+    for (const surface of ['--bg', '--raise']) expect(contrast(value(text), value(surface)), surface).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('no colour in code is taken for "needs you" or "failed"', () => {
+    for (const text of ['--code-word', '--code-text', '--code-number', '--code-name']) for (const meaning of ['--sun', '--bad']) expect(apart(value(text), value(meaning)), `${text} ${meaning}`).toBeGreaterThanOrEqual(9);
+  });
+
   it('control edges show at 3:1 or better on all four surfaces', () => {
     for (const surface of SURFACES) expect(contrast(value('--control'), value(surface)), surface).toBeGreaterThanOrEqual(3);
   });

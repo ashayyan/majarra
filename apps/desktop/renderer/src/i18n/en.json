@@ -2971,6 +2971,7 @@
   "chatArchivedDone": "{name} is back in your chats.",
   "chatArchivedEmpty": "None yet. Archive a chat from its menu in the list.",
   "chatArchivedFailed": "I couldn't read your archived chats.",
+  "chatCopyCode": "Copy this code",
   "chatSkills": "Skills",
   "cmdSkills": "Open skills",
   "cmdSkillsAlt": "learned skills, install a skill, SKILL.md",

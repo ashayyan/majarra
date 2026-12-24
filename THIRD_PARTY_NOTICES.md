@@ -16,6 +16,7 @@ Add an entry before anything new is bundled (P5-B5).
 | [electron-updater](https://github.com/electron-userland/electron-builder) and what it bundles: builder-util-runtime 9.7.0, debug 4.4.3, fs-extra 10.1.0, graceful-fs 4.2.12, has-flag 4.0.0, js-yaml 4.3.3, jsonfile 6.2.1, lazy-val 1.0.5, lodash.escaperegexp 4.1.2, lodash.isequal 4.5.0, ms 2.1.3, sax 1.6.1, semver 7.7.4, supports-color 7.2.0, universalify 2.0.1 | 6.8.11 | Automatic updates of the Windows app from Majarra's GitHub releases (`apps/desktop/main/src/electron-updater-adapter.ts`), bundled into the app (P5-B3) | MIT; graceful-fs and sax BlueOak-1.0.0; semver ISC |
 | [Mona Sans](https://github.com/github/mona-sans) (`@fontsource-variable/mona-sans`) | 5.3.1 | The app's interface font, bundled into the window (`apps/desktop/renderer/src/fonts.ts`) | OFL-1.1 |
 | [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) (`@fontsource-variable/jetbrains-mono`) | 5.3.1 | Code, commands and terminal text, bundled into the window (`apps/desktop/renderer/src/fonts.ts`) | OFL-1.1 |
+| [Temml](https://github.com/ronkok/Temml) (`temml`) and its `Temml.woff2`, a clone of KaTeX_Script-Regular from [KaTeX](https://github.com/KaTeX/KaTeX) | 0.14.1 | Draws the formulas in replies (`apps/desktop/renderer/src/messages/formula.ts`), bundled into the window and loaded on first use | MIT |
 | [IronCalc](https://github.com/ironcalc/IronCalc) (`@ironcalc/wasm`) and the Rust crates and Unicode CLDR data compiled into it | 0.9.1 | Works out formulas in sheets (`packages/core/src/sheets/calc.ts`), bundled into the app's sheet worker | MIT (chosen from MIT or Apache-2.0); its parts as listed below |
 
 Speech models are not shipped with the app. Each is downloaded only after the person says yes in Settings, and keeps its own licence: Whisper weights from OpenAI (MIT) and Cohere Transcribe (Apache-2.0).
@@ -1049,6 +1050,38 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+
+## Temml
+
+```
+The MIT License (MIT)
+
+Copyright (c) 2020 Ron Kok
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+Its font, KaTeX_Script-Regular under another name, comes from KaTeX under the same MIT licence:
+
+```
+Copyright (c) 2013-2020 Khan Academy and other contributors
+```
 
 ## IronCalc
 
