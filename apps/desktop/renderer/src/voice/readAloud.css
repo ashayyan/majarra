@@ -1,0 +1,9 @@
+/* A reply that is read aloud keeps its row in sight, and the button in the colour of the bot that speaks. */
+
+.msg-actions:has(> .read-aloud[aria-pressed='true']) {
+  opacity: 1;
+}
+
+.msg-actions > .read-aloud[aria-pressed='true'] {
+  color: var(--hue);
+}

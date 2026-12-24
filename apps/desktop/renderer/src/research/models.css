@@ -1,0 +1,19 @@
+/* What models can do: web research and its sources, pictures made for a reply, and the parts of Settings
+   that turn them on. Reading aloud has its own few rules in voice/readAloud.css. */
+
+/* ---------- Settings ---------- */
+
+/* Two choices beside each other, one under the other where there is no room. */
+.model-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--s-3);
+  max-inline-size: 560px;
+}
+
+.model-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}

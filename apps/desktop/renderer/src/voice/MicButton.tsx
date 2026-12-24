@@ -4,6 +4,7 @@ import { useT, type MessageKey } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
 import { getVoice, transcribe, VOICE_CHANGED_EVENT } from './api';
 import { startRecording, type CaptureDeps, type Recording } from './capture';
+import { stopReading } from './readAloud';
 
 /**
  * P12-B3: hold to talk. The button shows only while voice is on and a model is ready. The
@@ -98,6 +99,8 @@ export function MicButton({
   const begin = useCallback(async () => {
     if (phase !== 'idle' || disabled || !bridge) return;
     held.current = true;
+    // The microphone would hear the voice that reads.
+    stopReading();
     setNote(null);
     setPhase('starting');
     let started: Recording;

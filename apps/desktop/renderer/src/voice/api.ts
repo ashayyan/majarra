@@ -111,6 +111,25 @@ export async function transcribe(bridge: MajarraBridge, pcm: Float32Array): Prom
   return { ok: true, text: data.text };
 }
 
+export interface ReadAloudSetting {
+  /** A voice of this PC by its name; null: the PC's own choice. */
+  voice: string | null;
+  rate: number;
+}
+export type ReadAloudResult = { ok: true; setting: ReadAloudSetting } | { ok: false; code: string };
+
+async function readAloudOf(run: () => Promise<unknown>): Promise<ReadAloudResult> {
+  const r = await reply(run);
+  if (!r.ok) return r;
+  const d = r.data;
+  if (!isRecord(d) || !keys(d, 'rate,voice') || (d.voice !== null && typeof d.voice !== 'string')) return { ok: false, code: 'BAD_RESPONSE' };
+  if (typeof d.rate !== 'number' || !(d.rate >= 0.5 && d.rate <= 2)) return { ok: false, code: 'BAD_RESPONSE' };
+  return { ok: true, setting: { voice: d.voice, rate: d.rate } };
+}
+
+export const getReadAloud = (bridge: MajarraBridge): Promise<ReadAloudResult> => readAloudOf(() => bridge.invoke('settings.getReadAloud', {}));
+export const setReadAloud = (bridge: MajarraBridge, setting: ReadAloudSetting): Promise<ReadAloudResult> => readAloudOf(() => bridge.invoke('settings.setReadAloud', setting));
+
 /** Settings tells the mic buttons to look again after a change. */
 export const VOICE_CHANGED_EVENT = 'majarra:voice-changed';
 export function announceVoiceChange(): void {
