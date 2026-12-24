@@ -109,7 +109,7 @@ export function useDesk({ bridge, boardId, bots, onOpenThread, onNewRoutine, onD
       letGo();
       again?.();
     };
-    const kept: Notice = { words, bad: true, actions: [...(again ? [{ label: 'retry' as const, run: onRetry }] : []), ...(copy ? [{ label: 'boardCopyMine' as const, run: onCopy }] : [])] };
+    const kept: Notice = { words: again ? t('boardNotSaved') : words, bad: true, actions: [...(again ? [{ label: 'retry' as const, run: onRetry }] : []), ...(copy ? [{ label: 'boardCopyMine' as const, run: onCopy }] : [])] };
     setUnsaved((all) => [...all, kept]);
   };
   const change: Desk['change'] = async (changes, mine) => {

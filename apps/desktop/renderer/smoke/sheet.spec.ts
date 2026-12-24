@@ -114,6 +114,9 @@ test('the tab of the sheet on screen is always in sight, and more sheets are a p
   await expect(page.getByRole('button', { name: en.sheetTabsAfter, exact: true })).toHaveAttribute('aria-disabled', 'true');
   await page.keyboard.press('Home');
   await expect(tab('December')).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 360, height: 800 });
+  const buttons = page.locator('.sv-foot > *');
+  await expect.poll(async () => new Set(await buttons.evaluateAll((all) => all.map((el) => Math.round(el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2)))).size).toBe(1);
 });
 
 test('a chosen column is moved by its header, and a row by its number', async ({ page }) => {

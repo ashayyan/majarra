@@ -283,6 +283,16 @@ describe('a filter, the sheets and the sum', () => {
     await waitFor(() => expect(words(4, 2)).toBe('1,999'));
   });
 
+  it('says at once that what is typed has lost its row, and hands the words back after Enter', async () => {
+    const { user, mock } = await open();
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}1999');
+    await act(async () => void (await mock.invoke('sheets.edit', { token: SAMPLE_BOOK.token, base: 1000, ops: [{ op: 'delete', sheet: 'December', axis: 'row', at: 4, count: 1 }] })));
+    expect(await screen.findByText(en.sheetEditMoved)).toHaveAttribute('role', 'alert');
+    await user.keyboard('{Enter}');
+    expect(screen.queryByText(en.sheetEditMoved)).toBeNull();
+    expect(screen.getByRole('alert')).toHaveTextContent(`${en.sheetMoved}1999`);
+  });
+
   it('finds words in the sheet with Ctrl and F, goes from one to the next and round again', async () => {
     const { user, grid, sent } = await open();
     await user.keyboard('{Control>}f{/Control}');

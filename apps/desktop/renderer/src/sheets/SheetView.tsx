@@ -337,6 +337,7 @@ export function SheetView({ bridge, book: opened, request, titleId, onBook, onCl
           <Dismiss onClick={open.forgetBotEdit} />
         </Bar>
       )}
+      {grid.editing?.lost && <Bar text={t('sheetEditMoved')} role="alert" />}
       {lost && (
         <Bar text={lost.why} role="alert" words={lost.words}>
           <button type="button" className="btn btn-small" onClick={() => void copyLost(lost.words)}>
@@ -448,7 +449,7 @@ export function SheetView({ bridge, book: opened, request, titleId, onBook, onCl
 }
 
 /** One line over the sheet: what happened, and what can be done about it. */
-function Bar({ text, words, mark, role = 'status', children }: { text: string; words?: string; mark?: ReactNode; role?: 'status' | 'alert' | 'alertdialog'; children: ReactNode }) {
+function Bar({ text, words, mark, role = 'status', children }: { text: string; words?: string; mark?: ReactNode; role?: 'status' | 'alert' | 'alertdialog'; children?: ReactNode }) {
   return (
     <div className="sv-bar" role={role === 'alertdialog' ? role : undefined} aria-label={role === 'alertdialog' ? text : undefined}>
       {mark}
@@ -456,7 +457,7 @@ function Bar({ text, words, mark, role = 'status', children }: { text: string; w
         {text}
         {words !== undefined && <bdi className="sv-bar-words">{words}</bdi>}
       </p>
-      <div className="sv-bar-actions">{children}</div>
+      {children && <div className="sv-bar-actions">{children}</div>}
     </div>
   );
 }

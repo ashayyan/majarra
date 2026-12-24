@@ -108,7 +108,7 @@ describe('a board', () => {
     await user.type(await screen.findByRole('textbox', { name: en.boardNoteText }), 'Call the printer');
     answers['board.change'] = { ok: true, data: { ok: false, problem: 'failed' } };
     await user.click(screen.getByRole('heading', { name: 'Shop at a glance' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(en.boardProblemFailed);
+    expect(await screen.findByRole('alert')).toHaveTextContent(en.boardNotSaved);
     // What is done next does not take the words away.
     delete answers['board.change'];
     await user.click(screen.getByRole('button', { name: words('boardMoreFor', { name: 'To do' }) }));
@@ -137,7 +137,7 @@ describe('a board', () => {
     expect(mock.copied).toEqual(['The shop']);
     answers['board.rename'] = { ok: true, data: { ok: false, problem: 'failed' } };
     await rename('Our shop');
-    await screen.findByText(en.boardProblemFailed);
+    await screen.findByText(en.boardNotSaved);
     delete answers['board.rename'];
     await user.click(screen.getByRole('button', { name: en.retry }));
     expect(await screen.findByRole('heading', { name: 'Our shop' })).toBeInTheDocument();

@@ -327,10 +327,11 @@
   pointer-events: none;
 }
 
-/* Cut, and waiting for its place. */
+/* Cut, and waiting for its place: inside the frame of the selection, which is often round the same cells. */
 .sg-cut {
-  z-index: 1;
-  border-color: var(--ink-2);
+  border: 0;
+  outline: 1.5px dashed var(--ink-2);
+  outline-offset: -5px;
 }
 
 .sg-drop {
@@ -747,6 +748,12 @@
 @container (max-width: 460px) {
   .sv-foot {
     flex-wrap: wrap;
+  }
+
+  /* As wide as they are, but never so wide that a button goes to the next line. */
+  .sv-tabs {
+    flex: 1 1 0;
+    max-inline-size: max-content;
   }
 
   .sv-sum {
