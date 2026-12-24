@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { OWN_SERVER_ENGINES, OWN_SERVER_PORT } from '@majarra/shared';
-import { formatPairingText } from '@majarra/core';
+import { SchemaTooNewError, formatPairingText } from '@majarra/core';
 import { openPairing } from './devices.js';
 import { createOwnServer, type ServerLog } from './http-server.js';
 import { createKeyFileCipher, ensureKeyFile } from './key-cipher.js';
@@ -150,11 +150,19 @@ async function main(argv: readonly string[]): Promise<number> {
   }
 }
 
+/** What the log says when a command cannot go on. */
+export function startProblem(error: unknown): string {
+  if (error instanceof SchemaTooNewError) {
+    return 'Your data was last used by a newer Majarra. Install the newer Majarra again, or go back to the copy from before that update: the steps are in docs/BACKUP.md.';
+  }
+  return error instanceof Error ? error.message : 'failed';
+}
+
 if (process.env['VITEST'] === undefined) {
   main(process.argv.slice(2)).then(
     (code) => process.exit(code),
     (error: unknown) => {
-      process.stderr.write(`majarra-server: ${error instanceof Error ? error.message : 'failed'}\n`);
+      process.stderr.write(`majarra-server: ${startProblem(error)}\n`);
       process.exit(1);
     },
   );

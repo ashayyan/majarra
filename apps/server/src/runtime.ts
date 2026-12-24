@@ -23,9 +23,8 @@ import {
   createApiBotEngine,
   createRedactor,
   isProviderKey,
-  openDatabase,
+  openMigrated,
   providerPreset,
-  runMigrations,
   type SecretCipher,
 } from '@majarra/core';
 import {
@@ -93,6 +92,8 @@ export interface ServerRuntimeOptions {
    * (tests); with it they start the CLI the person installed and signed in to on this server.
    */
   readonly cliWorkDir?: string;
+  /** Free bytes in a folder, for the copy kept before an update; tests pass their own. */
+  readonly free?: (dir: string) => number;
   /** Tests pass their own CLI engines. */
   readonly cliEngines?: Readonly<Record<string, EngineAdapter>>;
 }
@@ -126,14 +127,9 @@ interface RunRow {
   ended_at: string | null;
 }
 
+/** Opens the server's data, after keeping a copy of it when it has to be updated (see core's `openMigrated`). */
 export async function openServerRuntime(options: ServerRuntimeOptions): Promise<ServerRuntime> {
-  const db = openDatabase(options.dbFile);
-  try {
-    runMigrations(db);
-  } catch (error) {
-    db.close();
-    throw error;
-  }
+  const { db } = openMigrated(options.dbFile, options.free ? { free: options.free } : {});
   const now = options.now ?? (() => new Date());
   const secrets = new SecretStore({ db, cipher: options.cipher, now });
   await secrets.open();
