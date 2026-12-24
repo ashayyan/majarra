@@ -5,7 +5,7 @@ import { LineIcon } from '../icons/LineIcon';
 import type { ShellLayout } from './useShellLayout';
 import { StopAll } from './StopAll';
 import { useWindowWidth } from './useWindowWidth';
-import { panelRoom, useThisWorkPanel, WORK_PANEL_MIN, WORK_TABS, WorkPanelContext, type WorkTab } from './workPanel';
+import { panelRoom, useThisWorkPanel, WORK_PANEL_MIN, WORK_TABS, WorkPanelContext, type WorkTab } from './workPanelStore';
 
 /** How far one arrow key moves the panel's edge. */
 const STEP = 24;

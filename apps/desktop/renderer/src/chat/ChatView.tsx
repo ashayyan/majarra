@@ -50,7 +50,7 @@ import { ChatHead, chatStanding } from './ChatHead';
 import { WorkPanelSlot } from '../shell/WorkPanel';
 import type { LiveRun } from '../shell/liveRuns';
 import { focusQuestion } from '../keymap/useKeymap';
-import { useThisWorkPanel, WorkPanelContext, type WorkTab } from '../shell/workPanel';
+import { useThisWorkPanel, WorkPanelContext, type WorkTab } from '../shell/workPanelStore';
 import { FileViewer, keptFile } from '../fileview/FileViewer';
 import type { FileViewRequest } from '../fileview/api';
 import { Message } from '../messages/Message';

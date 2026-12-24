@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useT } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
 import { StopAll } from './StopAll';
-import { useThisWorkPanel } from './workPanel';
+import { useThisWorkPanel } from './workPanelStore';
 
 /** Where the open chat puts its parts of the title bar. The same elements for the app's life. */
 export interface TitleBarHosts {

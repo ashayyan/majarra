@@ -3,7 +3,7 @@ import type { BrowserAction, BrowserActProblem, BrowserView, MajarraBridge } fro
 import type { MessageKey } from '../i18n';
 import { actInBrowser, clearBrowser, getBrowser, handBack, placeBrowser, takeControl, toPlace, type BrowserResult } from './api';
 import { WorkPanelSlot } from '../shell/WorkPanel';
-import { useThisWorkPanel } from '../shell/workPanel';
+import { useThisWorkPanel } from '../shell/workPanelStore';
 import { BrowserSurface } from './BrowserSurface';
 
 /** How often the panel reads the browser's state while it is shown. */

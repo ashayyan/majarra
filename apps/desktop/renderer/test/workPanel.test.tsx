@@ -14,7 +14,7 @@ import {
   WorkPanelContext,
   type WorkPanelStore,
   type WorkTab,
-} from '../src/shell/workPanel';
+} from '../src/shell/workPanelStore';
 import { fakeWindow } from './helpers';
 import en from '../src/i18n/en.json';
 

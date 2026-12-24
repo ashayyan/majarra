@@ -43,7 +43,7 @@ import { useShellLayout } from './shell/useShellLayout';
 import { useTeam, withId } from './shell/useTeam';
 import { useTodayUsage } from './shell/useTodayUsage';
 import { WorkPanel } from './shell/WorkPanel';
-import { createWorkPanelStore, usePanelOpen, WorkPanelContext } from './shell/workPanel';
+import { createWorkPanelStore, usePanelOpen, WorkPanelContext } from './shell/workPanelStore';
 import { ThreadList } from './ThreadList';
 import { TrophyUnlock } from './trophies/TrophyUnlock';
 import { useTrophies } from './trophies/useTrophies';

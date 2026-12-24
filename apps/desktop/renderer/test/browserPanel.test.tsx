@@ -13,7 +13,7 @@ import type { BrowserView, MajarraBridge } from '../src/bridge';
 import en from '../src/i18n/en.json';
 import { createMockBridge } from '../src/mockBridge';
 import { WorkPanel } from '../src/shell/WorkPanel';
-import { createWorkPanelStore, WorkPanelContext } from '../src/shell/workPanel';
+import { createWorkPanelStore, WorkPanelContext } from '../src/shell/workPanelStore';
 
 /** The mock is frozen, so record its calls through a copy. */
 function recording(bridge: MajarraBridge) {
