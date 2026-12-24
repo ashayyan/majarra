@@ -12,6 +12,7 @@ describe('STARTUP_STRINGS (P1.5-F3 follow-up)', () => {
     expect(STARTUP_STRINGS.tooNewCopy).toContain('{date}');
     expect(STARTUP_STRINGS.tooNewCopy).toMatch(/newer chats stay/i);
     expect(STARTUP_STRINGS.tooNewNoCopy).toMatch(/install the newer majarra/i);
+    expect(STARTUP_STRINGS.paused).toMatch(/messages.*until you send/i);
     expect(STARTUP_STRINGS.databaseWhere).toContain('{folder}');
   });
 

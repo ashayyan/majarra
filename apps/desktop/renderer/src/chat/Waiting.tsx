@@ -131,7 +131,8 @@ export function WaitingList({ waiting, running, held, queue }: { waiting: readon
           <p id={`${id}-queue`} className="small">
             {fillTemplate(t('chatQueueTitle'), { count: String(waiting.length) })}
           </p>
-          <p className="muted small">{t(held ? 'chatQueueHeld' : 'chatQueueHint')}</p>
+          {waiting.some((w) => w.held) && <p className="muted small">{t('chatQueueFromCopy')}</p>}
+          {waiting.some((w) => !w.held) && <p className="muted small">{t(held ? 'chatQueueHeld' : 'chatQueueHint')}</p>}
           <ol>
             {waiting.map((w) => (
               <li key={w.id}>

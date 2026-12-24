@@ -2,11 +2,11 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { OWN_SERVER_ENGINES, OWN_SERVER_PORT } from '@majarra/shared';
-import { SchemaTooNewError, formatPairingText } from '@majarra/core';
+import { SchemaTooNewError, formatPairingText, type Paused } from '@majarra/core';
 import { openPairing } from './devices.js';
 import { createOwnServer, type ServerLog } from './http-server.js';
 import { createKeyFileCipher, ensureKeyFile } from './key-cipher.js';
-import { SERVER_CLI_ENGINES, openServerRuntime } from './runtime.js';
+import { SERVER_CLI_ENGINES, openServerRuntime, type ServerRuntime, type ServerRuntimeOptions } from './runtime.js';
 import { ensureCertificate, readCertificate, tlsFiles } from './tls.js';
 
 declare const __MAJARRA_SERVER_VERSION__: string | undefined;
@@ -54,6 +54,21 @@ const port = (flags: Map<string, string>): number => {
 
 const stdoutLog: ServerLog = (entry) => process.stdout.write(`${JSON.stringify({ ts: new Date().toISOString(), ...entry })}\n`);
 
+/** What to tell the person after the data was put back from a copy, or null. */
+export const pausedNote = (paused: Paused | null): string | null =>
+  paused === null || paused.routines === 0
+    ? null
+    : 'Your data was put back from an older copy, so its routines are paused and nothing runs twice. To let one go on, remove it from the server in Majarra on your PC and copy it there again.';
+
+/** Opens the data for any command: the first one after the copy was put back is the one that says so. */
+async function open(options: ServerRuntimeOptions): Promise<ServerRuntime> {
+  const runtime = await openServerRuntime(options);
+  const note = pausedNote(runtime.paused);
+  // Not on stdout: the installer throws away what `init` prints there.
+  if (note !== null) process.stderr.write(`majarra-server: ${note}\n`);
+  return runtime;
+}
+
 async function main(argv: readonly string[]): Promise<number> {
   const { command, flags } = parseArgs(argv);
   const dataDir = path.resolve(flags.get('data') ?? process.env['MAJARRA_DATA'] ?? '/var/lib/majarra');
@@ -65,7 +80,7 @@ async function main(argv: readonly string[]): Promise<number> {
       mkdirSync(dataDir, { recursive: true, mode: 0o700 });
       ensureKeyFile(paths(dataDir).key);
       ensureCertificate(dataDir);
-      const runtime = await openServerRuntime({
+      const runtime = await open({
         dbFile: paths(dataDir).db,
         cipher: createKeyFileCipher(paths(dataDir).key),
         schedule: false,
@@ -101,7 +116,7 @@ async function main(argv: readonly string[]): Promise<number> {
     }
     case 'bot':
     case 'bots': {
-      const runtime = await openServerRuntime({ dbFile: paths(dataDir).db, cipher: createKeyFileCipher(paths(dataDir).key), schedule: false });
+      const runtime = await open({ dbFile: paths(dataDir).db, cipher: createKeyFileCipher(paths(dataDir).key), schedule: false });
       try {
         if (command === 'bot') {
           const name = flags.get('name');
@@ -122,7 +137,7 @@ async function main(argv: readonly string[]): Promise<number> {
     case 'run': {
       const tls = readCertificate(tlsFiles(dataDir));
       readFileSync(paths(dataDir).key);
-      const runtime = await openServerRuntime({
+      const runtime = await open({
         dbFile: paths(dataDir).db,
         cipher: createKeyFileCipher(paths(dataDir).key),
         // Claude Code and Codex run here only as the person installed and signed in to them on this server.

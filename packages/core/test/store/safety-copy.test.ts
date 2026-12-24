@@ -16,6 +16,7 @@ import {
   openDatabase,
   openMigrated,
   openSafetyCopy,
+  runMigrations,
 } from '../../src/store/index.js';
 import { AT, everyRow, fullV58, rows } from './full-v58.js';
 
@@ -224,6 +225,73 @@ describe('the copy before an update', () => {
     expect(listSafetyCopies(file).map((c) => c.version)).toEqual([58, 50, 40]);
   });
 
+  it('updates that stop part-way do not push out the copy the older app can open', () => {
+    const { file } = v58Folder();
+    for (const stop of [60, 61, 62]) {
+      const db = openDatabase(file);
+      expect(copyBeforeMigrating(db, file, known).kind).toBe('kept');
+      const broken = MIGRATIONS.map((m) => (m.version === stop ? { ...m, up: 'this is no sql' } : m));
+      expect(() => runMigrations(db, broken)).toThrow(`Migration ${stop}`);
+      db.close();
+    }
+    openMigrated(file).db.close();
+    expect(listSafetyCopies(file).map((c) => c.version).sort()).toEqual([58, 59, 60, 61]);
+    // The next update starts from a whole one, so the oldest go again.
+    const db = openDatabase(file);
+    copyBeforeMigrating(db, file, known + 1);
+    db.close();
+    expect(listSafetyCopies(file).map((c) => c.version)).toEqual([known, 61, 60]);
+  });
+
+  it('a copy is not used again when newer chats waited in the wal', () => {
+    const { dir, file } = v58Folder();
+    const first = openDatabase(file);
+    copyBeforeMigrating(first, file, known);
+    first.close();
+    // Another program reads, so the wal cannot be emptied and the time of the file stays the same.
+    const reader = openDatabase(file);
+    reader.exec('BEGIN');
+    reader.prepare('SELECT COUNT(*) FROM message').get();
+    say(file, 'late', 'Written later');
+    const db = openDatabase(file);
+    db.exec('PRAGMA busy_timeout = 0');
+    expect(copyBeforeMigrating(db, file, known)).toEqual({ kind: 'kept', file: join(dir, 'majarra.before-update.v58.2.db') });
+    db.close();
+    reader.close();
+    expect(texts(join(dir, 'majarra.before-update.v58.2.db'))).toContain('Written later');
+  });
+
+  it('a copy is not used again when the wal was emptied but the file still shows its old time', () => {
+    const { dir, file } = v58Folder();
+    const first = openDatabase(file);
+    copyBeforeMigrating(first, file, known);
+    first.close();
+    const { mtime } = statSync(file);
+    const db = openDatabase(file);
+    db.exec(`INSERT INTO message (id, thread_id, role, text, created_at) VALUES ('late', 't1', 'user', 'Written later', '${AT}')`);
+    // Windows may tell a file's new time only once it is closed.
+    db.exec = (sql) => {
+      DatabaseSync.prototype.exec.call(db, sql);
+      utimesSync(file, mtime, mtime);
+    };
+    expect(copyBeforeMigrating(db, file, known)).toEqual({ kind: 'kept', file: join(dir, 'majarra.before-update.v58.2.db') });
+    db.close();
+    expect(texts(join(dir, 'majarra.before-update.v58.2.db'))).toContain('Written later');
+  });
+
+  it('says how much space it needs when the disk is too full to empty the wal', () => {
+    const { file } = v58Folder();
+    const db = openDatabase(file);
+    db.exec = (sql) => {
+      if (sql.includes('wal_checkpoint')) throw Object.assign(new Error('database or disk is full'), { errcode: 13 });
+      DatabaseSync.prototype.exec.call(db, sql);
+    };
+    const result = copyBeforeMigrating(db, file, known);
+    db.close();
+    expect(result).toMatchObject({ kind: 'failed', why: 'disk_full' });
+    expect(result.kind === 'failed' && result.needBytes).toBeGreaterThan(statSync(file).size);
+  });
+
   it('says when the data in a copy was last changed', () => {
     const { file } = v58Folder();
     const last = new Date('2026-11-02T08:00:00.000Z');
@@ -327,7 +395,7 @@ describe('opening the copy from before an update', () => {
     const { file, copy } = updatedByNewer();
     openSafetyCopy(file, copy);
     const { db, paused } = openMigrated(file);
-    expect(paused).toEqual({ routines: 1, jobs: 1 });
+    expect(paused).toEqual({ routines: 1, jobs: 1, messages: 0 });
     expect(rows(db, 'SELECT enabled, next_run_at FROM routine')).toEqual([{ enabled: 0, next_run_at: null }]);
     expect(rows(db, 'SELECT status FROM goal_job')).toEqual([{ status: 'blocked' }]);
     db.close();
@@ -339,6 +407,24 @@ describe('opening the copy from before an update', () => {
     again.db.close();
   });
 
+  it('a copy renamed by hand starts nothing by itself either', () => {
+    const { dir, file, copy } = updatedByNewer();
+    renameSync(file, join(dir, 'majarra.newer.db'));
+    renameSync(copy, file);
+    const { db, paused } = openMigrated(file);
+    expect(paused).toEqual({ routines: 1, jobs: 1, messages: 0 });
+    expect(rows(db, 'SELECT enabled, next_run_at FROM routine')).toEqual([{ enabled: 0, next_run_at: null }]);
+    db.close();
+  });
+
+  it('opens a copy that the person marked read-only', () => {
+    const { file, copy } = updatedByNewer();
+    chmodSync(copy, 0o400);
+    openSafetyCopy(file, copy);
+    expect(statSync(file).mode & 0o200).toBe(0o200);
+    openMigrated(file).db.close();
+  });
+
   it('a stop between opening the copy and the pause still pauses at the next start', () => {
     const { file, copy } = updatedByNewer();
     openSafetyCopy(file, copy);
@@ -348,7 +434,7 @@ describe('opening the copy from before an update', () => {
     read(file, 'DROP TABLE god_session');
     const { db, paused } = openMigrated(file);
     db.close();
-    expect(paused).toEqual({ routines: 1, jobs: 1 });
+    expect(paused).toEqual({ routines: 1, jobs: 1, messages: 0 });
   });
 
   it('a damaged copy is not opened and nothing moves', () => {

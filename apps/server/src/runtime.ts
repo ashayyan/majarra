@@ -25,6 +25,7 @@ import {
   isProviderKey,
   openMigrated,
   providerPreset,
+  type Paused,
   type SecretCipher,
 } from '@majarra/core';
 import {
@@ -57,6 +58,8 @@ const SERVER_CLAUDE_TOOLS: readonly string[] = ['Read', 'Glob', 'Grep'];
 
 export interface ServerRuntime {
   readonly db: DatabaseSync;
+  /** What was paused because the data was put back from a copy; null on an ordinary start. */
+  readonly paused: Paused | null;
   status(version: string): OwnServerStatus;
   putKey(engine: OwnServerEngine, key: string): Promise<'ok' | 'KEY_SHAPE' | 'NO_KEY_NEEDED'>;
   deleteKey(engine: OwnServerEngine): boolean;
@@ -129,7 +132,7 @@ interface RunRow {
 
 /** Opens the server's data, after keeping a copy of it when it has to be updated (see core's `openMigrated`). */
 export async function openServerRuntime(options: ServerRuntimeOptions): Promise<ServerRuntime> {
-  const { db } = openMigrated(options.dbFile, options.free ? { free: options.free } : {});
+  const { db, paused } = openMigrated(options.dbFile, options.free ? { free: options.free } : {});
   const now = options.now ?? (() => new Date());
   const secrets = new SecretStore({ db, cipher: options.cipher, now });
   await secrets.open();
@@ -216,6 +219,7 @@ export async function openServerRuntime(options: ServerRuntimeOptions): Promise<
 
   return {
     db,
+    paused,
     bots: () => bots.list().map((b) => ({ id: b.id, name: b.name, engine: b.engine })),
     // Only chats with a bot: a routine's chats are listed too, so the phone sees what ran.
     chats: () => threads.list().filter((t) => t.botId !== undefined && t.roomId === undefined).slice(0, PHONE_CHATS_MAX).map(toSummary),

@@ -54,6 +54,17 @@ describe('composer queue (P7-B1)', () => {
     expect(stopped.waiting).toHaveLength(2);
   });
 
+  it('leaves a held message where it is when the run ends, and shows the one main sends', () => {
+    const held = { id: 'held:q0', text: 'from the copy', held: true } as const;
+    let s = chatReducer(runningWithTwoWaiting(), { type: 'waiting', waiting: [held, { id: 'q1', text: 'second' }] });
+    s = feed(s, done('run-1', 1));
+    expect(s.run).toMatchObject({ promptId: 'queued:q1' });
+    expect(s.waiting).toEqual([held]);
+    s = feed(s, delta('run-2', 0, 'answer'), done('run-2', 1));
+    expect(s.run).toBeNull();
+    expect(s.waiting).toEqual([held]);
+  });
+
   it('does not show a message twice when main lists it after it went out', () => {
     let s = feed(runningWithTwoWaiting(), done('run-1', 1));
     s = chatReducer(s, {

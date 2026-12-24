@@ -6,7 +6,7 @@ import {
   listSafetyCopies,
   makeSafetyCopy,
   openSafetyCopy,
-  type OpenedDatabase,
+  type Paused,
   type Redactor,
   type SafetyCopy,
   type SafetyCopyFailure,
@@ -25,7 +25,7 @@ export interface StartQuestions {
   /** The database cannot be opened or updated at all. */
   failed(): Promise<void>;
   /** The data came from a copy, so what ran by itself is off. */
-  paused(paused: NonNullable<OpenedDatabase['paused']>): Promise<void>;
+  paused(paused: Paused): Promise<void>;
   /** How far the copy is, 0 to 1, with the size of the database; null once the store is open or the start ended. */
   copying(part: number | null, bytes: number): void;
 }
@@ -68,7 +68,7 @@ export async function startStore(dataDir: string, { ask, redactor, log, free }: 
         const store = openAppStore(dataDir, { withoutCopy: true, ...(redactor && { redactor }) });
         if (store.paused) {
           log?.({ event: 'safety-copy-paused', ...store.paused });
-          if (store.paused.routines + store.paused.jobs > 0) await ask.paused(store.paused);
+          if (store.paused.routines + store.paused.jobs + store.paused.messages > 0) await ask.paused(store.paused);
         }
         return store;
       } catch (error) {

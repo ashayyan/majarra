@@ -521,16 +521,16 @@ function finish(
 }
 
 /**
- * P7-B1: the run ended. Main sends the oldest waiting message only after a run that ended done;
+ * P7-B1: the run ended. Main sends the oldest waiting message that is not held only after a run that ended done;
  * one main already started goes on screen whatever this run's end. Its user message shows now and
  * the view waits for its run, so the first event is adopted as before.
  */
 function nextWaiting(state: ChatState, at: number | undefined): ChatState {
-  const [first, ...rest] = state.waiting;
+  const first = state.waiting.find((w) => w.held !== true);
   if (state.run !== null || first === undefined) return state;
   const sent = first.id.startsWith(SENT_ID);
   if (!sent && state.notice !== 'done') return state;
-  return { ...startWaiting(state, sent ? first.id : `${QUEUED_ID}${first.id}`, first.text, at), waiting: rest };
+  return { ...startWaiting(state, sent ? first.id : `${QUEUED_ID}${first.id}`, first.text, at), waiting: state.waiting.filter((w) => w !== first) };
 }
 
 /** A waiting message going out: on screen as the person's, with a run waiting for main's events. */

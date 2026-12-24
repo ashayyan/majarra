@@ -1,10 +1,10 @@
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
-import { MIGRATIONS, SafetyCopyFailedError, SchemaTooNewError, openSafetyCopy, runMigrations } from '@majarra/core';
-import { startProblem } from '../src/cli.js';
+import { MIGRATIONS, SafetyCopyFailedError, SchemaTooNewError, runMigrations } from '@majarra/core';
+import { pausedNote, startProblem } from '../src/cli.js';
 import { createKeyFileCipher, ensureKeyFile } from '../src/key-cipher.js';
 import { openServerRuntime, type ServerRuntime } from '../src/runtime.js';
 
@@ -54,7 +54,7 @@ describe('the server keeps a copy before it updates its data', () => {
     expect(readdirSync(dir).sort()).toEqual(['majarra.db', 'vault.key']);
   });
 
-  it('opened from the copy, its routines start nothing by themselves', async () => {
+  it('put back from the copy by hand, as docs/BACKUP.md says, its routines start nothing by themselves', async () => {
     const { dir, dbFile } = v58Server();
     (await open(dbFile)).close();
     const db = new DatabaseSync(dbFile);
@@ -66,11 +66,17 @@ describe('the server keeps a copy before it updates its data', () => {
     );
     expect(problem).toBeInstanceOf(SchemaTooNewError);
     expect(startProblem(problem)).toContain('docs/BACKUP.md');
-    openSafetyCopy(dbFile, path.join(dir, COPY));
+    renameSync(dbFile, path.join(dir, 'majarra.newer.db'));
+    renameSync(path.join(dir, COPY), dbFile);
     const runtime = await open(dbFile, { schedule: true });
     expect(runtime.db.prepare('SELECT enabled FROM routine').get()).toEqual({ enabled: 0 });
     expect(runtime.runs('u1')).toEqual([]);
+    expect(runtime.paused).toEqual({ routines: 1, jobs: 0, messages: 0 });
+    expect(pausedNote(runtime.paused)).toMatch(/older copy.*routines are paused/);
     runtime.close();
+    const again = await open(dbFile);
+    expect(pausedNote(again.paused)).toBeNull();
+    again.close();
   });
 
   it('says other problems as before', () => {

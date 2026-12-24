@@ -8,7 +8,7 @@ export {
   runMigrations,
   type Migration,
 } from './migrations.js';
-export { pauseEverything } from './pause-everything.js';
+export { pauseEverything, type Paused } from './pause-everything.js';
 export {
   SafetyCopyDamagedError,
   SafetyCopyFailedError,

@@ -1,4 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { setMark } from './file-marks.js';
+import { holdQueued } from './queued-messages.js';
 
 /**
  * Pauses all that would go on by itself in a database put back from a copy: another Majarra may
@@ -9,17 +11,18 @@ import type { DatabaseSync } from 'node:sqlite';
  * on new copies (v67), and `goal_job.held` (v68).
  */
 
-/** In `PRAGMA user_version`, which nothing else uses: this database still has to be paused. It moves with the file. */
-const PAUSE_ASKED = 1;
+/** What a paused goal asks where `goal_job.held` is not there yet (before v68). Any answer lets a goal go on, so it is no yes or no question. */
+const GOAL_QUESTION =
+  'Your data was opened from an older copy, so this goal is paused. Some of its work may be done already. To let it go on, say what is done or what to do next. To end it, press Stop this goal.';
 
-export const askForPause = (db: DatabaseSync): void => db.exec(`PRAGMA user_version = ${PAUSE_ASKED}`);
-export const pauseIsAsked = (db: DatabaseSync): boolean =>
-  (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version === PAUSE_ASKED;
+export interface Paused {
+  readonly routines: number;
+  readonly jobs: number;
+  /** Messages that waited in a chat's queue: they stay there until the person sends them. */
+  readonly messages: number;
+}
 
-/** What a paused goal asks where `goal_job.held` is not there yet (before v68). */
-const GOAL_QUESTION = 'Your data was opened from an older copy, so this goal is paused. Some of its work may be done already. Should it go on?';
-
-export function pauseEverything(db: DatabaseSync, now: () => Date = () => new Date()): { routines: number; jobs: number } {
+export function pauseEverything(db: DatabaseSync, now: () => Date = () => new Date()): Paused {
   const at = now().toISOString();
   const has = (table: string, ...columns: string[]): boolean => {
     const there = new Set((db.prepare('SELECT name FROM pragma_table_info(?)').all(table) as { name: string }[]).map((c) => c.name));
@@ -37,8 +40,9 @@ export function pauseEverything(db: DatabaseSync, now: () => Date = () => new Da
       jobs = run("UPDATE goal_job SET held = 'restored', updated_at = ? WHERE status IN ('planning', 'running', 'blocked') AND held IS NOT 'restored'", at);
     } else if (has('goal_job', 'block_json')) {
       // A goal that waits for the person already does nothing by itself, and its own question must stay.
+      // An answer that no turn has used yet stays too: `JobStore.answer` adds it to the next one.
       const block = JSON.stringify({ kind: 'decision', question: GOAL_QUESTION });
-      jobs = run("UPDATE goal_job SET status = 'blocked', block_json = ?, answer = NULL, updated_at = ? WHERE status IN ('planning', 'running')", block, at);
+      jobs = run("UPDATE goal_job SET status = 'blocked', block_json = ?, updated_at = ? WHERE status IN ('planning', 'running')", block, at);
     }
     // The seal no longer fits, and an ended session needs none.
     if (has('god_session', 'status', 'ended')) run("UPDATE god_session SET status = 'ended', ended = 'app_closed', ended_at = ? WHERE status <> 'ended'", at);
@@ -49,9 +53,10 @@ export function pauseEverything(db: DatabaseSync, now: () => Date = () => new Da
     if (has('project_action', 'on_copy')) run('UPDATE project_action SET on_copy = 0');
     if (has('limit_wait')) run('DELETE FROM limit_wait');
     if (has('task', 'turn_at')) run('UPDATE task SET turn_at = NULL');
-    db.exec('PRAGMA user_version = 0');
+    const messages = has('queued_message') ? holdQueued(db) : 0;
+    setMark(db, 'pause', false);
     db.exec('RELEASE pause_everything');
-    return { routines, jobs };
+    return { routines, jobs, messages };
   } catch (error) {
     db.exec('ROLLBACK TO pause_everything');
     db.exec('RELEASE pause_everything');

@@ -1,11 +1,12 @@
-import { closeSync, existsSync, fsyncSync, openSync, readdirSync, rmSync, statSync, statfsSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, fsyncSync, openSync, readdirSync, rmSync, statSync, statfsSync, utimesSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { Worker } from 'node:worker_threads';
 import { moveIntoNow } from '../workspace-tools/move-into.js';
 import { openDatabase } from './db.js';
+import { hasMark, setMark } from './file-marks.js';
 import { MIGRATIONS, SchemaTooNewError, currentVersion, runMigrations } from './migrations.js';
-import { askForPause, pauseEverything, pauseIsAsked } from './pause-everything.js';
+import { pauseEverything, type Paused } from './pause-everything.js';
 
 /**
  * A copy of the database from before an update, so an update never locks the person out of the
@@ -14,13 +15,17 @@ import { askForPause, pauseEverything, pauseIsAsked } from './pause-everything.j
  *
  * Files beside `majarra.db`:
  * - `majarra.before-update.v58.db`: the copy. A second one of the same version, made because the
- *   data had changed since, is `.v58.2.db`. Its time is when the data in it was last changed.
+ *   data had changed since, is `.v58.2.db`. Its time is when the data in it was last changed. It is
+ *   marked, so `openMigrated` pauses it whoever gave it the name `majarra.db`.
  * - `<copy>.<process id>.part`: a copy being made. Never offered and never opened.
  * - `<copy>.opening-<time>`: a copy on its way to become `majarra.db` (see `finishOpening`).
  * - `majarra.newer-<time>.db`: the newer database that was moved aside.
  */
 
-/** So many copies stay; older ones are removed once a new one is whole. */
+/**
+ * So many copies stay; older ones are removed once a new one is whole. None is removed while an
+ * update has stopped part-way: the oldest may be the only one that the older app can open.
+ */
 const KEEP = 3;
 /** A `.part` file this old is not being written any more, whichever process has its number now. */
 const PART_AGE_MS = 24 * 60 * 60_000;
@@ -211,27 +216,46 @@ function* isGood(file: string, version: number): Generator<SlowStep, boolean, Ro
   }
 }
 
+function askForPause(file: string): void {
+  const db = new DatabaseSync(file);
+  try {
+    setMark(db, 'pause', true);
+  } finally {
+    db.close();
+  }
+}
+
 /** Makes the copy. The slow steps are handed out, so they can run here or off the main thread. */
 function* copying(db: DatabaseSync, dbFile: string, known: number, deps: SafetyCopyDeps): Generator<SlowStep, SafetyCopyResult, Row> {
   const { free = freeIn, move = moveHeld } = deps;
   const from = currentVersion(db);
   if (from === 0 || from >= known) return { kind: 'not_needed' };
   const dir = path.dirname(dbFile);
-  let needBytes = 0;
+  const needed = (): number => {
+    const size = sizeOf(dbFile) + sizeOf(`${dbFile}-wal`);
+    return size + Math.max(SPARE_BYTES, size / 4);
+  };
+  let needBytes = needed();
   let part: string | null = null;
   try {
     dropOldParts(dbFile);
-    // What waits in the wal goes into the file, so the file's time is that of the last change.
+    const wal = statSync(`${dbFile}-wal`, { throwIfNoEntry: false });
+    // What waits in the wal goes into the file. A full disk refuses that; a reader leaves it undone.
     db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
-    const { mtimeMs, mtime, atime } = statSync(dbFile);
+    let { mtime } = statSync(dbFile);
     const same = findCopies(dbFile).filter((c) => c.version === from);
-    for (const copy of same) {
-      // Nothing was written since it was made: a start that stopped before the update.
-      if (Math.abs(copy.at.getTime() - mtimeMs) < 2 && (yield* isGood(copy.file, from))) return { kind: 'kept', file: copy.file };
+    if (wal !== undefined && wal.size > 0) {
+      // Something was written, and the file's own time may not say so: not while a reader holds it
+      // up, and on Windows perhaps not before it is closed.
+      if (wal.mtimeMs > mtime.getTime()) mtime = wal.mtime;
+    } else {
+      for (const copy of same) {
+        // Nothing was written since it was made: a start that stopped before the update.
+        if (Math.abs(copy.at.getTime() - mtime.getTime()) < 2 && (yield* isGood(copy.file, from))) return { kind: 'kept', file: copy.file };
+      }
     }
 
-    const size = sizeOf(dbFile) + sizeOf(`${dbFile}-wal`);
-    needBytes = size + Math.max(SPARE_BYTES, size / 4);
+    needBytes = needed();
     if (free(dir) < needBytes) return { kind: 'failed', why: 'disk_full', needBytes };
 
     const number = Math.max(0, ...same.map((c) => c.number)) + 1;
@@ -240,15 +264,16 @@ function* copying(db: DatabaseSync, dbFile: string, known: number, deps: SafetyC
     // Made empty first, so nobody else can read it at any moment. SQLite fills an empty file.
     writeFileSync(part, '', { flag: 'wx', mode: 0o600 });
     yield { file: dbFile, sql: 'VACUUM INTO ?', params: [part] };
+    askForPause(part);
     if (!(yield* isGood(part, from))) throw new Error('The copy is not whole');
-    utimesSync(part, atime, mtime);
+    utimesSync(part, mtime, mtime);
     settle(part, 'r+');
     // Another Majarra on the same data may have been faster; its copy is of the same moment.
     if (existsSync(file)) return { kind: 'kept', file };
     move(part, file);
     part = null;
     settleFolder(dir);
-    for (const old of findCopies(dbFile).filter((c) => c.file !== file).slice(KEEP - 1)) drop(old.file);
+    if (!hasMark(db, 'updating')) for (const old of findCopies(dbFile).filter((c) => c.file !== file).slice(KEEP - 1)) drop(old.file);
     return { kind: 'kept', file };
   } catch (error) {
     return { kind: 'failed', why: isFull(error) ? 'disk_full' : 'other', needBytes };
@@ -322,8 +347,8 @@ export function copyBeforeMigrating(db: DatabaseSync, dbFile: string, known: num
 
 /**
  * The same copy, made off the main thread so a window can show how far it is: `onProgress` gets 0
- * to 1 and the size of the database, and is not called when no copy is needed. Finishes a stopped `openSafetyCopy` first, as `openMigrated` does. Call `openMigrated` with
- * `withoutCopy` next.
+ * to 1 and the size of the database, and is not called when no copy is needed. Finishes a stopped
+ * `openSafetyCopy` first, as `openMigrated` does. Call `openMigrated` with `withoutCopy` next.
  */
 export async function makeSafetyCopy(
   dbFile: string,
@@ -375,13 +400,8 @@ const newerName = (dbFile: string, stamp: string): string => path.join(path.dirn
 export function openSafetyCopy(dbFile: string, copy: string, { move = moveHeld }: Pick<SafetyCopyDeps, 'move'> = {}): void {
   const found = findCopies(dbFile).find((c) => c.file === copy);
   if (found === undefined || !runAllHere(isGood(copy, found.version))) throw new SafetyCopyDamagedError();
-  const db = new DatabaseSync(copy, { timeout: 5_000 });
-  try {
-    askForPause(db);
-  } finally {
-    db.close();
-  }
-  utimesSync(copy, found.at, found.at);
+  // A person may mark a backup read-only, and Majarra has to write in its database.
+  chmodSync(copy, 0o600);
 
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const opening = `${copy}${OPENING}${stamp}`;
@@ -439,7 +459,7 @@ export function finishOpening(dbFile: string): void {
 export interface OpenedDatabase {
   readonly db: DatabaseSync;
   /** What was paused because this database was put back from a copy; null on an ordinary start. */
-  readonly paused: { readonly routines: number; readonly jobs: number } | null;
+  readonly paused: Paused | null;
 }
 
 /**
@@ -459,7 +479,7 @@ export function openMigrated(dbFile: string, { withoutCopy = false, ...deps }: S
       if (made.kind === 'failed') throw new SafetyCopyFailedError(made);
     }
     runMigrations(db);
-    return { db, paused: pauseIsAsked(db) ? pauseEverything(db) : null };
+    return { db, paused: hasMark(db, 'pause') ? pauseEverything(db) : null };
   } catch (error) {
     db.close();
     throw error;

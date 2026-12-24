@@ -24,7 +24,7 @@ export const STARTUP_STRINGS = Object.freeze({
   copyDamaged: 'That copy is damaged and cannot be opened. Nothing was changed.',
   copyHeld: 'The copy could not be opened, because another program is using it or the folder. Nothing was changed. Close other programs and try again.',
   /** After a copy was opened. */
-  paused: 'Routines and goals are paused, so nothing runs twice. Turn on again what you want to go on.',
+  paused: 'Routines and goals are paused, so nothing runs twice. Turn on again what you want to go on. Messages that were waiting stay in their chat until you send them.',
   ok: 'OK',
   /** Neither the interface nor its error page could load; the app quits. */
   uiFailed: 'Majarra could not load its interface. Close the app and open it again; if this keeps happening, reinstall Majarra.',

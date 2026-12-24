@@ -106,6 +106,19 @@ describe('starting on the data of another version', () => {
     expect(readdirSync(dir).some((n) => /^majarra\.newer-.*\.db$/.test(n))).toBe(true);
   });
 
+  it('says so too when only a waiting message was paused', async () => {
+    const dir = v58Folder();
+    const db = new DatabaseSync(join(dir, DB_FILE_NAME));
+    db.exec(`DELETE FROM routine; DELETE FROM goal_job; INSERT INTO queued_message (id, thread_id, text, created_at) VALUES ('q1', 't1', 'Send the invoice', '${AT}');`);
+    db.close();
+    (await startStore(dir, { ask: person().ask }))?.close();
+    usedByNewer(dir);
+    const { ask, asked } = person({ paused: (paused) => (asked.push(`paused ${JSON.stringify(paused)}`), Promise.resolve()) });
+    const store = await startStore(dir, { ask });
+    store?.close();
+    expect(asked).toEqual(['too new: v58', 'paused {"routines":0,"jobs":0,"messages":1}']);
+  });
+
   it('data from a newer Majarra: Quit moves nothing', async () => {
     const dir = v58Folder();
     (await startStore(dir, { ask: person().ask }))?.close();

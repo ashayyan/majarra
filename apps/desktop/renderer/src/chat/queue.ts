@@ -9,6 +9,8 @@ import { QUEUE_MAX_PER_THREAD, type MajarraBridge } from '../bridge';
 export interface WaitingMessage {
   id: string;
   text: string;
+  /** It waits for the person: main does not send it by itself. */
+  held?: true;
 }
 
 type Answer<T> = { ok: true; data: T } | { ok: false; code: string };
@@ -21,7 +23,7 @@ function readWaiting(v: unknown): WaitingMessage[] | null {
   const out: WaitingMessage[] = [];
   for (const item of v) {
     if (!isRecord(item) || !isId(item.id) || typeof item.text !== 'string' || item.text === '') return null;
-    out.push({ id: item.id, text: item.text });
+    out.push({ id: item.id, text: item.text, ...(item.held === true && { held: true as const }) });
   }
   return out;
 }
