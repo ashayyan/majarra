@@ -1,5 +1,5 @@
-import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef } from 'react';
-import type { MajarraBridge, ThreadSummary } from '../bridge';
+import { startTransition, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useReducer, useRef } from 'react';
+import { onAuditAppended, type AuditEntry, type MajarraBridge, type ThreadSummary } from '../bridge';
 import { listPendingApprovals, readRunEvent } from '../chat/api';
 import { endedAtLimit } from '../chat/chatState';
 import { botStates, COMET_MS, EMPTY_SKY, skyReducer, type Handoff } from './live';
@@ -47,6 +47,21 @@ export function useSkyLive(bridge: MajarraBridge | null, threads: readonly Threa
       });
     });
   }, [bridge]);
+
+  // Main logs every answer to a question, whoever gave it: this chat, the ask bar, the phone or the
+  // time limit. The run says nothing until its step is over, so the log is what ends the wait.
+  const onAnswer = useEffectEvent((entry: AuditEntry) => {
+    const { runId } = entry;
+    const run = runId === null ? undefined : now.runs.get(runId);
+    if (!bridge || entry.kind !== 'approval_decision' || runId === null || run?.doing !== 'waiting') return;
+    const at = Date.now();
+    void listPendingApprovals(bridge, run.threadId).then((all) => {
+      const left = all.filter((a) => a.runId === runId).map((a) => a.summary);
+      note({ type: 'answered', runId, approved: entry.summary.includes(': approved by '), left, at });
+      if (left.length === 0) dispatch({ type: 'answered', runId });
+    });
+  });
+  useEffect(() => (bridge ? onAuditAppended(bridge, onAnswer) : undefined), [bridge]);
 
   // Asked once: the thread list re-reads after every run, the answer must not be thrown away then.
   const asked = useRef(false);

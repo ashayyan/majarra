@@ -55,6 +55,8 @@ export type SkyAction =
   | { type: 'limit'; botId: string }
   /** Approvals still waiting on the person when the app opened (approval.listPending per bot thread). */
   | { type: 'pending'; items: readonly { runId: string; threadId: string; botId: string }[] }
+  /** The person answered what this run waited for. */
+  | { type: 'answered'; runId: string }
   | { type: 'handoffDone'; id: string };
 
 export function skyReducer(state: SkyLive, action: SkyAction): SkyLive {
@@ -70,6 +72,10 @@ export function skyReducer(state: SkyLive, action: SkyAction): SkyLive {
     case 'handoffDone': {
       const handoffs = state.handoffs.filter((h) => h.id !== action.id);
       return handoffs.length === state.handoffs.length ? state : { ...state, handoffs };
+    }
+    case 'answered': {
+      const run = state.runs.get(action.runId);
+      return run?.state === 'waiting' ? { ...state, runs: new Map(state.runs).set(action.runId, { ...run, state: 'thinking' }) } : state;
     }
     case 'limit':
       return { ...state, stopped: new Map(state.stopped).set(action.botId, 'limit') };

@@ -20,6 +20,8 @@ export interface LiveRun {
   since: number;
   /** While it waits: when it asked. */
   asked?: number;
+  /** While it waits: the step it was on, which an allow lets go ahead. */
+  held?: Pick<LiveRun, 'act' | 'line'>;
 }
 
 export interface LiveRuns {
@@ -33,6 +35,8 @@ const ENDED_KEEP = 200;
 
 export type RunsAction =
   | { type: 'event'; threadId: string; botId: string | null; at: number; event: RunEvent }
+  /** One of a run's questions was answered, here or elsewhere. `left`: what it still asks, oldest first. */
+  | { type: 'answered'; runId: string; approved: boolean; left: readonly string[]; at: number }
   /** Approvals that waited since before the app opened. */
   | { type: 'pending'; items: readonly { runId: string; threadId: string; botId: string | null; line: string; at: number }[] };
 
@@ -61,6 +65,7 @@ export function runsReducer(state: LiveRuns, action: RunsAction): LiveRuns {
     for (const { at, ...item } of fresh) runs.set(item.runId, { ...item, doing: 'waiting', since: at, asked: at });
     return { ...state, runs };
   }
+  if (action.type === 'answered') return onAnswered(state, action);
   const { event, threadId, botId, at } = action;
   if (state.ended.includes(event.runId)) return state;
   if (event.type === 'result' || event.type === 'error') {
@@ -79,6 +84,25 @@ export function runsReducer(state: LiveRuns, action: RunsAction): LiveRuns {
     since: known?.since ?? at,
     ...(next ?? { doing: 'thinking', line: null }),
     ...(next?.doing === 'waiting' && { asked: at }),
+    ...(next?.doing === 'waiting' && known && heldStep(known)),
   };
   return { ...state, runs: new Map(state.runs).set(event.runId, run) };
+}
+
+const heldStep = (run: LiveRun): Pick<LiveRun, 'held'> => {
+  if (run.doing === 'tool') return { held: { line: run.line, ...(run.act && { act: run.act }) } };
+  return run.held ? { held: run.held } : {};
+};
+
+/** The run goes on the moment its last question is answered: its next event may be minutes away. */
+function onAnswered(state: LiveRuns, { runId, approved, left, at }: Extract<RunsAction, { type: 'answered' }>): LiveRuns {
+  const run = state.runs.get(runId);
+  // A question asked since is still open.
+  if (run?.doing !== 'waiting' || (run.asked ?? 0) > at) return state;
+  const { asked, held, ...rest } = run;
+  const next: LiveRun =
+    left[0] !== undefined ? { ...run, line: left[0] }
+    : approved && held ? { ...rest, ...held, doing: 'tool' }
+    : { ...rest, doing: 'thinking', line: null };
+  return { ...state, runs: new Map(state.runs).set(runId, next) };
 }

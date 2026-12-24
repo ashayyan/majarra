@@ -80,4 +80,11 @@ describe('P2-F1 galaxy live state', () => {
     sky = skyReducer(sky, ev('r9', 'text_delta', 5, null));
     expect(botStates(sky).get('b1')).toBe('thinking');
   });
+
+  it('an answered approval makes it work again before the run says anything', () => {
+    const sky = play(ev('r1', 'approval_request', 0), { type: 'answered', runId: 'r1' });
+    expect(botStates(sky).get('b1')).toBe('thinking');
+    expect(skyReducer(sky, { type: 'answered', runId: 'r1' })).toBe(sky);
+    expect(skyReducer(EMPTY_SKY, { type: 'answered', runId: 'r9' })).toBe(EMPTY_SKY);
+  });
 });

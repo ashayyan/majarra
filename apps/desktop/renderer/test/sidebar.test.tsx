@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { App } from '../src/App';
 import { createMockBridge, SAMPLE_BOTS, SAMPLE_ROOMS, SAMPLE_THREADS } from '../src/mockBridge';
 import { MORE_PLACES, SIDE_PLACES } from '../src/shell/sidePlaces';
-import { askOf, fakeWindow } from './helpers';
+import { askOf, fakeWindow, yesTo } from './helpers';
 import en from '../src/i18n/en.json';
 
 let win: ReturnType<typeof fakeWindow> | null = null;
@@ -131,6 +131,36 @@ describe('sidebar: needs you', () => {
     // Answered: back among the bots.
     act(() => bridge.emit(runEvent('bot-chat', { type: 'text_delta', text: 'Bought.', seq: 2 })));
     expect(within(within(side()).getByRole('list', { name: en.botsNav })).getByText(bot.name)).toBeInTheDocument();
+  });
+
+  it('stops saying so as soon as the person has answered, before the run says anything more', async () => {
+    const [bot] = SAMPLE_BOTS;
+    const [thread] = SAMPLE_THREADS;
+    if (!bot || !thread) throw new Error('no sample bot or chat');
+    const { bridge, user } = setup({ threads: [{ ...thread, id: 'bot-chat', title: 'Prices', botId: bot.id }] as never });
+    await user.click(within(await ready()).getByRole('button', { name: /Prices/ }));
+    await waitFor(() => expect(screen.getByRole('main').querySelector('.chat')).toHaveAttribute('aria-busy', 'false'));
+    act(() => bridge.emit(runEvent('bot-chat', ask)));
+    expect(within(side()).getByRole('list', { name: en.sideNeedsYou })).toBeInTheDocument();
+    expect(within(side()).getByRole('button', { name: `${bot.name}, ${en.botStateWaiting}: edit` })).toBeInTheDocument();
+    // Allowed here. The step runs for minutes and sends nothing meanwhile.
+    const card = await screen.findByRole('region', { name: askOf('Bash', bot.name) });
+    await user.click(within(card).getByRole('button', { name: yesTo('Bash') }));
+    await waitFor(() => expect(within(side()).queryByRole('heading', { name: en.sideNeedsYou })).toBeNull());
+    expect(within(side()).queryByText(en.botStateWaiting)).toBeNull();
+    expect(within(side()).queryByRole('button', { name: `${bot.name}, ${en.botStateWaiting}: edit` })).toBeNull();
+  });
+
+  it('stops saying so when the answer came from the ask bar or the phone: main tells of it in the log', async () => {
+    const [bot] = SAMPLE_BOTS;
+    const [thread] = SAMPLE_THREADS;
+    if (!bot || !thread) throw new Error('no sample bot or chat');
+    const { bridge } = setup({ threads: [{ ...thread, id: 'bot-chat', title: 'Prices', botId: bot.id }] as never });
+    await ready();
+    act(() => bridge.emit(runEvent('bot-chat', ask)));
+    expect(within(side()).getByRole('list', { name: en.sideNeedsYou })).toBeInTheDocument();
+    act(() => void bridge.appendAudit({ kind: 'approval_decision', threadId: 'bot-chat', runId: 'live-1', botId: bot.id, roomId: null, summary: 'Bash: approved by user' }));
+    await waitFor(() => expect(within(side()).queryByRole('heading', { name: en.sideNeedsYou })).toBeNull());
   });
 
   it('on the open chat it goes to the question and keeps what is being written', async () => {

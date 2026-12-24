@@ -81,4 +81,36 @@ describe('what is running now', () => {
     const state = play({ type: 'pending', items: [{ runId: 'r7', threadId: 't2', botId: 'b1', line: 'Send it?', at: 5 }] });
     expect(only(state)).toMatchObject({ threadId: 't2', botId: 'b1', doing: 'waiting', line: 'Send it?' });
   });
+
+  describe('once the person has answered', () => {
+    const ask = (approvalId: string, summary: string) => ({ type: 'approval_request', approvalId, toolCallId: 'c', tool: 'Bash', summary, risk: 'high' });
+    const answered = (over: Partial<Extract<RunsAction, { type: 'answered' }>> = {}): RunsAction => ({ type: 'answered', runId: 'r1', approved: true, left: [], at: 2000, ...over });
+    const build = event({ type: 'tool_call', toolCallId: 'c', name: 'Bash', input: { command: 'pnpm build' } });
+
+    it('is at work on that step again, with no further event', () => {
+      const run = only(play(build, event(ask('a', 'pnpm build')), answered()));
+      expect(run).toMatchObject({ doing: 'tool', act: 'running', line: 'pnpm build' });
+      expect(run?.asked).toBeUndefined();
+    });
+
+    it('does not say it runs what the person refused, nor a step it never saw', () => {
+      expect(only(play(build, event(ask('a', 'pnpm build')), answered({ approved: false })))).toMatchObject({ doing: 'thinking', line: null });
+      expect(only(play({ type: 'pending', items: [{ runId: 'r1', threadId: 't2', botId: 'b1', line: 'Send it?', at: 5 }] }, answered()))).toMatchObject({ doing: 'thinking', line: null });
+    });
+
+    it('still waits while another question of the run is open, and says that one', () => {
+      const state = play(event(ask('a', 'Buy it?')), event(ask('b', 'Send it?')), answered({ left: ['Buy it?'] }));
+      expect(only(state)).toMatchObject({ doing: 'waiting', line: 'Buy it?' });
+    });
+
+    it('keeps a question asked after that answer', () => {
+      expect(only(play(event(ask('b', 'Send it?'), { at: 3000 }), answered()))).toMatchObject({ doing: 'waiting', line: 'Send it?' });
+    });
+
+    it('leaves a run that waits for nothing, or that ended, as it was', () => {
+      const live = play(event({ type: 'text_delta', text: 'Hi' }));
+      expect(runsReducer(live, answered())).toBe(live);
+      expect(runsReducer(NO_RUNS, answered())).toBe(NO_RUNS);
+    });
+  });
 });

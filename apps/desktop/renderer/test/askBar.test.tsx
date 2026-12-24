@@ -619,6 +619,14 @@ describe('the bar’s card, step by step (P12-B5)', () => {
     expect(applyAnswerEvent(stopped(), at(request))).toEqual(stopped());
   });
 
+  it('says it is working again once the person allowed the step, before the run says anything', () => {
+    expect(answerDecided(stopped(), 'a1', 'approved').phase).toBe('working');
+    expect(answerDecided(stopped(), 'a1', 'denied').phase).toBe('thinking');
+    // The run was faster than main's answer: its own words stay.
+    const writing = applyAnswerEvent(answerDeciding(stopped(), 'a1'), at({ type: 'text_delta', text: 'x' }));
+    expect(answerDecided(writing, 'a1', 'approved').phase).toBe('writing');
+  });
+
   it('a failed choice gives the card back while the run waits, and drops it after', () => {
     const sending = answerDeciding(stopped(), 'a1');
     expect(answerDecideFailed(sending, 'a1').approval).toMatchObject({ status: 'pending', failures: 1 });
