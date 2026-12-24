@@ -52,6 +52,19 @@ describe('RoomStore (P2-B2)', () => {
     expect(rooms.create({ name: 'T2', memberIds: [a, b], leadBotId: b }).leadBotId).toBe(b);
   });
 
+  it('old rooms keep the lead; the pick is stored and given to the router with what each member does', () => {
+    const room = rooms.create({ name: 'Pick', memberIds: [a, b] });
+    expect(room.pick).toBe('lead');
+    const thread = threads.create({ title: 't', roomId: room.id }).id;
+    expect(rooms.routing(thread)?.pick).toBe('lead');
+    expect(rooms.update(room.id, { pick: 'best' }).pick).toBe('best');
+    expect(rooms.update(room.id, { name: 'Renamed' }).pick).toBe('best');
+    bots.update(a, { description: 'Reads papers', rolePrompt: 'You find sources.' });
+    expect(rooms.routing(thread)).toMatchObject({ pick: 'best', members: [{ botId: a, description: 'Reads papers', rolePrompt: 'You find sources.' }, { botId: b }] });
+    expect(rooms.list()[0]?.pick).toBe('best');
+    expect(rooms.update(room.id, { pick: 'lead' }).pick).toBe('lead');
+  });
+
   it('keeps a daily cap (P2-B7): none by default, set on create or update, null removes it', () => {
     const room = rooms.create({ name: 'Capped', memberIds: [a] });
     expect(room.capDaily).toBeNull();
@@ -133,9 +146,10 @@ describe('RoomStore (P2-B2)', () => {
     expect(rooms.routing(thread.id)).toEqual({
       roomId: room.id,
       leadBotId: a,
+      pick: 'lead',
       members: [
-        { botId: b, name: 'Writer', engine: 'claude', approvalLevel: 'ask_risky' },
-        { botId: a, name: 'Researcher', instructions: 'You research.', model: 'haiku', engine: 'claude', approvalLevel: 'ask_risky' },
+        { botId: b, name: 'Writer', description: '', rolePrompt: '', engine: 'claude', approvalLevel: 'ask_risky' },
+        { botId: a, name: 'Researcher', description: '', rolePrompt: 'You research.', instructions: 'You research.', model: 'haiku', engine: 'claude', approvalLevel: 'ask_risky' },
       ],
     });
     expect(rooms.routing(threads.create({ title: 'plain' }).id)).toBeUndefined();

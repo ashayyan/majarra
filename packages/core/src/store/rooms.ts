@@ -27,9 +27,11 @@ export interface RoomStoreOptions {
   newId?: () => string;
 }
 
-/** One room member as a turn runs it: the bot's config plus its name, for @mentions and labels. */
+/** One room member as a turn runs it: the bot's config plus its name, for @mentions and labels, and what it does, to pick by. */
 export interface RoomMemberConfig extends ThreadBotConfig {
   readonly name: string;
+  readonly description?: string;
+  readonly rolePrompt?: string;
 }
 
 /** What the orchestrator routes a room thread's message with (P2-B2). */
@@ -42,6 +44,8 @@ export interface RoomRouting {
    * room's lead if still a member, else the first; null when empty.
    */
   readonly leadBotId: string | null;
+  /** `best`: a message that mentions nobody goes to the member that fits it; absent: to the lead. */
+  readonly pick?: Room['pick'];
 }
 
 interface RoomRow {
@@ -49,6 +53,7 @@ interface RoomRow {
   name: string;
   lead_bot_id: string | null;
   cap_daily: number | null;
+  pick: Room['pick'];
   created_at: string;
   updated_at: string | null;
 }
@@ -76,7 +81,7 @@ export class RoomStore {
   list(): Room[] {
     const rows = this.db
       .prepare(
-        'SELECT id, name, lead_bot_id, cap_daily, created_at, updated_at FROM room WHERE archived_at IS NULL ORDER BY created_at, rowid',
+        'SELECT id, name, lead_bot_id, cap_daily, pick, created_at, updated_at FROM room WHERE archived_at IS NULL ORDER BY created_at, rowid',
       )
       .all() as unknown as RoomRow[];
     return rows.map((r) => this.#toRoom(r));
@@ -85,7 +90,7 @@ export class RoomStore {
   /** A live room, or null (unknown or archived). */
   get(id: string): Room | null {
     const row = this.db
-      .prepare('SELECT id, name, lead_bot_id, cap_daily, created_at, updated_at FROM room WHERE id = ? AND archived_at IS NULL')
+      .prepare('SELECT id, name, lead_bot_id, cap_daily, pick, created_at, updated_at FROM room WHERE id = ? AND archived_at IS NULL')
       .get(id) as unknown as RoomRow | undefined;
     return row ? this.#toRoom(row) : null;
   }
@@ -125,8 +130,8 @@ export class RoomStore {
       if (p.leadBotId !== undefined && !members.includes(p.leadBotId)) throw new RoomStoreError('ROOM_LEAD_NOT_MEMBER');
       if (lead === null || !members.includes(lead)) lead = members[0] ?? null;
       this.db
-        .prepare('UPDATE room SET name = ?, lead_bot_id = ?, cap_daily = ?, updated_at = ? WHERE id = ?')
-        .run(p.name ?? current.name, lead, p.capDaily === undefined ? current.capDaily : p.capDaily, this.now().toISOString(), id);
+        .prepare('UPDATE room SET name = ?, lead_bot_id = ?, cap_daily = ?, pick = ?, updated_at = ? WHERE id = ?')
+        .run(p.name ?? current.name, lead, p.capDaily === undefined ? current.capDaily : p.capDaily, p.pick ?? current.pick, this.now().toISOString(), id);
       if (p.memberIds !== undefined) this.#writeMembers(id, p.memberIds);
       return this.get(id) as Room;
     });
@@ -198,6 +203,8 @@ export class RoomStore {
       return {
         botId: r.id,
         name: r.name,
+        description: r.description,
+        rolePrompt: r.role_prompt,
         ...(instructions !== undefined && { instructions }),
         ...(r.model !== null && { model: r.model }),
         engine: r.engine,
@@ -207,7 +214,7 @@ export class RoomStore {
         approvalLevel: r.approval_level as ApprovalLevel,
       };
     });
-    return { roomId: room.id, members, leadBotId: this.#effectiveOwner(room, members.map((m) => m.botId)) };
+    return { roomId: room.id, members, leadBotId: this.#effectiveOwner(room, members.map((m) => m.botId)), pick: room.pick };
   }
 
   /**
@@ -249,12 +256,12 @@ export class RoomStore {
     });
   }
 
-  #roomOf(threadId: string): { id: string; lead_bot_id: string | null; owner_bot_id: string | null } | undefined {
+  #roomOf(threadId: string): { id: string; lead_bot_id: string | null; owner_bot_id: string | null; pick: Room['pick'] } | undefined {
     return this.db
       .prepare(
-        'SELECT r.id AS id, r.lead_bot_id AS lead_bot_id, t.owner_bot_id AS owner_bot_id FROM thread t JOIN room r ON r.id = t.room_id WHERE t.id = ?',
+        'SELECT r.id AS id, r.lead_bot_id AS lead_bot_id, t.owner_bot_id AS owner_bot_id, r.pick AS pick FROM thread t JOIN room r ON r.id = t.room_id WHERE t.id = ?',
       )
-      .get(threadId) as { id: string; lead_bot_id: string | null; owner_bot_id: string | null } | undefined;
+      .get(threadId) as { id: string; lead_bot_id: string | null; owner_bot_id: string | null; pick: Room['pick'] } | undefined;
   }
 
   #liveMemberIds(roomId: string): string[] {
@@ -309,7 +316,7 @@ export class RoomStore {
       memberIds,
       leadBotId: lead,
       capDaily: r.cap_daily,
-      pick: 'lead',
+      pick: r.pick,
       createdAt: r.created_at,
       updatedAt: r.updated_at ?? r.created_at,
     };

@@ -1,6 +1,10 @@
+import type { ReplyWhy, Room } from '@majarra/shared';
+import { pickMember, type MemberWords } from './pick-member.js';
+
 /**
  * @mention routing in rooms (P2-B2). A message goes to every member it mentions, in mention
- * order, each once; a message that mentions no member goes to the room's lead.
+ * order, each once; a message that mentions no member goes to the room's lead, or in a room that
+ * picks the best member to the one whose own words fit it.
  *
  * A mention is `@` then a member's whole name:
  * - compared after NFC and lower-casing, so any Unicode form and any case match; a space in the
@@ -82,15 +86,32 @@ export function parseMentions(text: string, members: readonly MentionCandidate[]
   return found;
 }
 
-/** Who answers a room message: the mentioned members in order, else the lead (else the first member). */
-export function routeRoomMessage(
+export interface RoomRoute {
+  /** Who answers, in order. */
+  readonly botIds: string[];
+  /** Set when the room picked a member that is not its owner. */
+  readonly why: ReplyWhy | null;
+}
+
+/** Longest reason kept with a reply (replyWhySchema). */
+const WHY_MAX = 300;
+
+/** Who answers a room message: the mentioned members in order, else the member that fits it best where the room picks one, else the lead (else the first member). */
+export function routeRoom(
   text: string,
-  room: { readonly members: readonly MentionCandidate[]; readonly leadBotId: string | null },
-): string[] {
+  room: { readonly members: readonly MemberWords[]; readonly leadBotId: string | null; readonly pick?: Room['pick'] },
+): RoomRoute {
   const mentioned = parseMentions(text, room.members);
-  if (mentioned.length > 0) return mentioned;
+  if (mentioned.length > 0) return { botIds: mentioned, why: null };
   const lead = room.leadBotId ?? room.members[0]?.botId;
-  return lead === undefined ? [] : [lead];
+  const best = room.pick === 'best' ? pickMember(maskIgnored(text), room.members) : null;
+  if (best !== null && best.botId !== lead) return { botIds: [best.botId], why: { code: 'room_match', detail: best.words.join(', ').slice(0, WHY_MAX) } };
+  return { botIds: lead === undefined ? [] : [lead], why: null };
+}
+
+/** routeRoom without the reason. */
+export function routeRoomMessage(text: string, room: Parameters<typeof routeRoom>[1]): string[] {
+  return routeRoom(text, room).botIds;
 }
 
 /**
