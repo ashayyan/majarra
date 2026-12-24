@@ -120,6 +120,23 @@ describe('AC14: room routing by @mention (P2-B2)', () => {
     expect(engine.runs[0]?.prompt).toBe('@Writer and @Researcher: summarise the paper');
   });
 
+  it('a room that picks by fit gives an untagged message to the member it fits, and its run says why', async () => {
+    const ledger = bots.create({ name: 'Accounts', avatar: 'gold', rolePrompt: 'You check every invoice against the bank statement.' }).id;
+    const best = rooms.create({ name: 'Office', memberIds: [writer, ledger], leadBotId: writer }).id;
+    rooms.update(best, { pick: 'best' });
+    const chat = threads.create({ title: 'office', roomId: best }).id;
+    const orch = make(new RecordingEngine());
+    const started = orch.send({ threadId: chat, text: 'Check this invoice against the bank statement' });
+    expect(started.botIds).toEqual([ledger]);
+    await started.done;
+    await orch.send({ threadId: chat, text: '@Writer check this invoice against the bank statement' }).done;
+    const said = db.prepare('SELECT bot_id AS bot, why_json AS why FROM run WHERE thread_id = ? ORDER BY rowid').all(chat) as { bot: string; why: string | null }[];
+    expect(said.map((r) => [r.bot, r.why === null ? null : (JSON.parse(r.why) as unknown)])).toEqual([
+      [ledger, { code: 'room_match', detail: 'check, invoice, bank, statement' }],
+      [writer, null],
+    ]);
+  });
+
   it('an untagged message goes to the lead', async () => {
     const orch = make(new RecordingEngine());
     const started = orch.send({ threadId, text: 'what do we know so far?' });

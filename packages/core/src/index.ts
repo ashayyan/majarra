@@ -473,7 +473,7 @@ export {
 export { botFileThere, readBotFiles, type BotFileFs, type BotFilesRead } from './bots/bot-file-reader.js';
 export { BotPackError, canonicalJson, exportPack, holdsSecret, importInputs, packTier, previewPack, readPack, signPack, type BotPackErrorCode, type PackOptions } from './bots/bot-pack.js';
 export { botTemplates, type BotTemplate } from './bots/bot-templates.js';
-export { parseMentions, routeRoomMessage, type MentionCandidate } from './rooms/mentions.js';
+export { parseMentions, routeRoom, routeRoomMessage, type MentionCandidate } from './rooms/mentions.js';
 export { ROOM_VIEW_LIMIT, RoomConversation, buildRoomCatchUp, roomMemberInstructions, unseenTurns } from './rooms/room-view.js';
 export {
   DEFAULT_CONTEXT_CAP_TOKENS,
@@ -881,7 +881,7 @@ export {
   type StartedPipeline,
 } from './team/pipeline.js';
 export { ModelTeamError, ModelTeams, TEAM_RUNS_LISTED, type ModelTeamErrorCode, type ModelTeamsOptions } from './team/model-teams.js';
-export { allowedPick, checkTeam, pickProblem, type RolePick, type RoleProblemCode, type TeamUse } from './team/team-check.js';
+export { allowedPick, checkTeam, pickProblem, planningPick, type RolePick, type RoleProblemCode, type TeamUse } from './team/team-check.js';
 export { TeamFigures, spread, type RoleTaken, type TeamFiguresOptions } from './team/team-figures.js';
 export {
   TeamRunner,
@@ -892,6 +892,7 @@ export {
   type TeamRunStatus,
   type TeamRunnerOptions,
 } from './team/team-runner.js';
+export { chatTeams, withTeams, type TeamEngineDeps } from './team/team-engine.js';
 export { readAsk, readSendBack, type TeamTurn } from './team/role-brief.js';
 export { ChatFamily, FAMILY_STEPS_MAX, type FamilyKind, type FamilyMember } from './team/family.js';
 export {

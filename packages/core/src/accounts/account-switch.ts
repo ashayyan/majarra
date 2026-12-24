@@ -4,6 +4,7 @@ import { ACCOUNT_SWITCHES_MAX, accountCompany, type AccountKind, type AccountSwi
 import { checkEngineUse } from '../engines/engine-policy.js';
 import { JobStore } from '../jobs/job-store.js';
 import { patternRedactor, type Redactor } from '../secrets/redact.js';
+import { TEAM_ENGINE_ID } from '../team/team-rows.js';
 import { AccountStore, type AccountRecord } from './account-store.js';
 import { buildHandover, type HandoverGit, type HandoverInput } from './handover.js';
 
@@ -95,7 +96,9 @@ export class AccountSwitcher implements AccountRouting {
     this.#jobs = new JobStore(options.db);
   }
 
+  /** A chat whose team is on keeps its account for later: each role's chat has one of its own. */
   pick(input: AccountPickInput): AccountPick | null {
+    if (input.engine === TEAM_ENGINE_ID) return null;
     try {
       return this.#pick(input);
     } catch {

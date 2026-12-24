@@ -233,6 +233,15 @@ describe('Switching accounts (Orchestrator + AccountSwitcher)', () => {
     expect(codexAcc.id).not.toBe(claudeAcc.id);
   });
 
+  it("a chat whose team is on runs on no account, and its own is there when the team is off again", async () => {
+    const a = store.add({ kind: 'claude_plan', engine: 'claude', label: 'Claude Max' });
+    const { orch, switcher, threadId, bot } = setup();
+    await orch.send({ threadId, text: 'plain' }).done;
+    const turn = { threadId, botId: bot.id, unattended: false, pinned: false };
+    expect(switcher.pick({ ...turn, engine: 'team' })).toBeNull();
+    expect(switcher.pick({ ...turn, engine: 'claude' })).toMatchObject({ accountId: a.id });
+  });
+
   it('with no accounts, or none on its engine, the chat runs as configured', async () => {
     const { claude, threadId, orch } = setup();
     await orch.send({ threadId, text: 'hello' }).done;
