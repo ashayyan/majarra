@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { listThreads, onThreadUpdated, type MajarraBridge, type ThreadSummary } from './bridge';
 import { useT } from './i18n';
+import { dayAndClock } from './i18n/clock';
 import { shortWhen } from './shell/shortWhen';
 import { useMinute } from './shell/useMinute';
+import { LoadError } from './states/Blocks';
 import { Skeleton } from './states/Skeleton';
 
 type State =
@@ -11,13 +13,6 @@ type State =
   | { kind: 'error' }
   | { kind: 'unavailable' }
   | { kind: 'notReady' };
-
-const DATE_FORMAT = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
-
-function formatWhen(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : DATE_FORMAT.format(date);
-}
 
 interface ThreadListProps {
   bridge: MajarraBridge | null;
@@ -66,7 +61,7 @@ function ThreadRow({ thread, helper = false }: { thread: ThreadSummary; helper?:
         {helper && <span className="thread-helper muted small">{t('threadHelper')}: </span>}
         <bdi>{thread.title}</bdi>
       </span>
-      <time className="thread-time muted small" dateTime={thread.updatedAt} title={formatWhen(thread.updatedAt)}>
+      <time className="thread-time muted small" dateTime={thread.updatedAt} title={dayAndClock(thread.updatedAt)}>
         {shortWhen(thread.updatedAt, now)}
       </time>
     </>
@@ -176,11 +171,9 @@ export function ThreadList({ bridge, onSelect, selectedId = null, reloadKey = 0,
       {state.kind === 'notReady' && <p className="muted">{t('threadsNotReady')}</p>}
 
       {state.kind === 'error' && (
-        <div role="alert" className="threads-error">
-          <p className="sand">{t('threadsError')}</p>
-          <button type="button" className="btn" data-keeps-drawer onClick={retry}>
-            {t('retry')}
-          </button>
+        // Reading them again leaves the drawer open.
+        <div data-keeps-drawer="">
+          <LoadError onRetry={retry}>{t('threadsError')}</LoadError>
         </div>
       )}
 

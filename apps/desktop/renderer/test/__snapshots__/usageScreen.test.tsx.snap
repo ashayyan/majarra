@@ -3,35 +3,15 @@
 exports[`UsageScreen > matches the snapshot 1`] = `
 <main>
   <section
-    aria-labelledby="x"
+    aria-label="Usage"
     class="view usage"
   >
-    <h2
-      class="sr-only"
-      id="x"
-      tabindex="-1"
-    >
-      Usage
-    </h2>
     <header
-      class="view-head"
+      class="view-top"
     >
-      <div
-        aria-live="polite"
-        class="usage-lead"
-      >
-        <p
-          class="usage-lead-title"
-        >
-          Codex Pro is full
-        </p>
-        <p>
-          Claude Max still has room, at 62%.
-        </p>
-      </div>
       <button
         aria-keyshortcuts="Escape"
-        class="btn btn-quiet view-back"
+        class="btn btn-quiet btn-small view-back"
         type="button"
       >
         <svg
@@ -54,6 +34,36 @@ exports[`UsageScreen > matches the snapshot 1`] = `
         </svg>
         Back to the chat
       </button>
+      <div
+        class="view-head"
+      >
+        <div>
+          <div
+            class="view-title"
+          >
+            <h2
+              data-focus="title"
+              id="x"
+              tabindex="-1"
+            >
+              <span
+                class="sr-only"
+              >
+                Usage
+                . 
+              </span>
+              <span
+                aria-live="polite"
+              >
+                Codex Pro is full
+              </span>
+            </h2>
+          </div>
+          <p>
+            Claude Max still has room, at 62%.
+          </p>
+        </div>
+      </div>
     </header>
     <div
       aria-labelledby="x"
@@ -4270,7 +4280,7 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                       class="usage-time"
                     >
                       <time>
-                        16:09
+                        4:09 PM
                       </time>
                     </td>
                     <th
@@ -4343,7 +4353,7 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                       class="usage-time"
                     >
                       <time>
-                        13:01
+                        1:01 PM
                       </time>
                     </td>
                     <th
@@ -4417,7 +4427,7 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                       class="usage-time"
                     >
                       <time>
-                        11:06
+                        11:06 AM
                       </time>
                     </td>
                     <th

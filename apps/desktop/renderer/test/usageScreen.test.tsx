@@ -151,7 +151,7 @@ describe('UsageScreen', () => {
 
   it('keeps the plans and the savings, and says so in a sentence, when nothing ran yet', async () => {
     renderScreen(createMockBridge({ threads: SAMPLE_THREADS }));
-    expect(await screen.findByRole('heading', { name: en.usageEmptyTitle })).toBeInTheDocument();
+    expect(await screen.findByText(en.usageEmpty)).toBeInTheDocument();
     expect(screen.getByRole('group', { name: en.usagePlansTitle })).toBeInTheDocument();
     expect(await screen.findByRole('switch', { name: en.usageSavingsToolOutput })).toBeInTheDocument();
     expect(screen.queryByRole('tablist')).toBeNull();
@@ -211,7 +211,7 @@ describe('UsageScreen', () => {
   it('starts at its title and goes back on Esc or the back button', async () => {
     const user = userEvent.setup();
     const { onClose } = renderScreen(sampleBridge());
-    expect(screen.getByRole('heading', { name: 'Usage', level: 2 })).toHaveFocus();
+    expect(screen.getByRole('heading', { name: /^Usage/, level: 2 })).toHaveFocus();
     await user.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalledTimes(1);
     await user.click(screen.getByRole('button', { name: en.connBack }));
@@ -254,13 +254,13 @@ describe('opening the usage screen', () => {
     render(<App bridge={sampleBridge()} />);
     const open = await planLine();
     await user.click(open);
-    expect(await screen.findByRole('heading', { name: 'Usage', level: 2 })).toHaveFocus();
+    expect(await screen.findByRole('heading', { name: /^Usage/, level: 2 })).toHaveFocus();
     expect(open).toHaveAttribute('aria-current', 'page');
     expect(document.querySelector('.shell')).toHaveAttribute('data-view', 'usage');
     // Esc here leaves the screen; it never cancels a run.
     expect(screen.getByRole('main')).not.toHaveAttribute('data-keymap-scope');
     await user.click(screen.getByRole('button', { name: en.connBack }));
-    expect(screen.queryByRole('heading', { name: 'Usage', level: 2 })).toBeNull();
+    expect(screen.queryByRole('heading', { name: /^Usage/, level: 2 })).toBeNull();
     expect(screen.getByRole('main')).toHaveAttribute('data-keymap-scope', 'thread');
     expect(open).not.toHaveAttribute('aria-current');
   });
@@ -274,7 +274,7 @@ describe('opening the usage screen', () => {
     await user.type(combo, 'Usage');
     expect(within(screen.getByRole('listbox')).getAllByRole('option')).toHaveLength(1);
     await user.keyboard('{Enter}');
-    expect(await screen.findByRole('heading', { name: 'Usage', level: 2 })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /^Usage/, level: 2 })).toBeInTheDocument();
   });
 
   it("a job notice for the chat it covers uncovers that chat and keeps its draft (P11-B2)", async () => {
@@ -287,7 +287,7 @@ describe('opening the usage screen', () => {
     const box = within(screen.getByRole('main')).getByRole('textbox', { name: 'Your message' });
     await user.type(box, 'keep this draft');
     await user.click(await planLine());
-    await screen.findByRole('heading', { name: 'Usage', level: 2 });
+    await screen.findByRole('heading', { name: /^Usage/, level: 2 });
     act(() =>
       bridge.setJob({
         id: 'job-1',
@@ -307,7 +307,7 @@ describe('opening the usage screen', () => {
     );
     const notices = await screen.findByRole('region', { name: 'Job notices' });
     await user.click(within(notices).getByRole('button', { name: /Open/ }));
-    expect(screen.queryByRole('heading', { name: 'Usage', level: 2 })).toBeNull();
+    expect(screen.queryByRole('heading', { name: /^Usage/, level: 2 })).toBeNull();
     expect(within(screen.getByRole('main')).getByRole('textbox', { name: 'Your message' })).toHaveValue('keep this draft');
   });
 

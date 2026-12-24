@@ -6,6 +6,7 @@ import { LineIcon } from '../icons/LineIcon';
 import { Skeleton } from '../states/Skeleton';
 import { CuratorCards } from './CuratorCards';
 import { discardProposal, getLearnState, keepProposal, LEARN_PROBLEM_WORDS, setLearnReview, type LearnResult } from './learn';
+import { LoadError } from '../states/Blocks';
 
 /**
  * P8-F1: what Majarra learned. After a chat, the background review may suggest a fact to remember
@@ -67,12 +68,7 @@ export function LearnedSection({ bridge, onOpenSkills }: { bridge: MajarraBridge
   if (load.status === 'error') {
     return (
       <section className="phone learned-settings" aria-label={t('learnTitle')}>
-        <div className="catalogue-sync">
-          <p className="sand small">{t('learnLoadFailed')}</p>
-          <button type="button" className="btn" onClick={() => void retry()}>
-            {t('connRetry')}
-          </button>
-        </div>
+        <LoadError onRetry={() => void retry()}>{t('learnLoadFailed')}</LoadError>
       </section>
     );
   }

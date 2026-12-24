@@ -860,7 +860,7 @@ describe('Ask bar settings without the ask bar', () => {
       <AskBarSection bridge={bridge} />,
     );
     expect(await screen.findByText(en.askBarSettingsLoadFailed)).toBeInTheDocument();
-    await userEvent.setup().click(screen.getByRole('button', { name: en.connRetry }));
+    await userEvent.setup().click(screen.getByRole('button', { name: en.retry }));
     expect(await screen.findByRole('switch', { name: en.askBarEnabled })).toBeChecked();
   });
 });

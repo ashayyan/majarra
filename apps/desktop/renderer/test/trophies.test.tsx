@@ -92,7 +92,7 @@ describe('Trophies screen', () => {
     expect(screen.getByText(en.trophiesLoading)).toBeInTheDocument();
     expect(await screen.findByText(en.trophiesLoadFailed)).toBeInTheDocument();
     fail = false;
-    await userEvent.setup().click(screen.getByRole('button', { name: en.trophiesTryAgain }));
+    await userEvent.setup().click(screen.getByRole('button', { name: en.retry }));
     expect(await screen.findByRole('group', { name: en.trophyPlanets })).toBeInTheDocument();
   });
 

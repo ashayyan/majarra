@@ -291,15 +291,7 @@
   outline-offset: 2px;
 }
 
-.run-empty {
-  max-inline-size: 34ch;
-  margin: 0;
-  color: var(--mute);
-  font: 400 var(--t-ui)/21px var(--font);
-  text-wrap: pretty;
-}
-
 /* Under a job's plan the tab is not empty, so the words would only repeat it. */
-.run-panel:not(:first-child) > .run-empty {
+.run-panel:not(:first-child) > .empty-note {
   display: none;
 }

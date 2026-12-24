@@ -5,7 +5,8 @@ import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
 import { forgetMeeting, forgetMeetingSeries, getMeetingSeries, getMeetingSummary, listMeetingSeries } from './api';
-import { BackButton } from '../states/BackButton';
+import { ViewHead } from '../states/ViewHead';
+import { EmptyNote, LoadError } from '../states/Blocks';
 
 /**
  * P12-J3/J4: what the bots recorded from meeting notes the person gave them. Per series: the
@@ -73,7 +74,7 @@ export function MeetingsScreen({ bridge, onClose }: { bridge: MajarraBridge; onC
     const r = await getMeetingSeries(bridge, name);
     if (!alive.current) return;
     if (!r.ok) {
-      setNote(t('meetLoadFailed'));
+      setNote(t('meetOpenFailed'));
       return;
     }
     setLevel({ at: 'series', view: r.view });
@@ -85,7 +86,7 @@ export function MeetingsScreen({ bridge, onClose }: { bridge: MajarraBridge; onC
     const r = await getMeetingSummary(bridge, id);
     if (!alive.current) return;
     if (!r.ok) {
-      setNote(t(r.code === 'NOT_FOUND' ? 'meetGone' : 'meetLoadFailed'));
+      setNote(t(r.code === 'NOT_FOUND' ? 'meetGone' : 'meetOpenFailed'));
       if (r.code === 'NOT_FOUND') void openSeries(view.series);
       return;
     }
@@ -136,15 +137,14 @@ export function MeetingsScreen({ bridge, onClose }: { bridge: MajarraBridge; onC
     level.at === 'list' ? t('meetIntro') : level.at === 'series' ? t('meetFromNotes') : `${level.meeting.series}, ${formatDay(level.meeting.heldOn)}`;
 
   const head = (
-    <header className="view-head">
-      <div>
-        <h2 id={ids.title} ref={heading} tabIndex={-1} dir="auto">
-          {title}
-        </h2>
-        <p>{intro}</p>
-      </div>
-      <BackButton onClick={back}>{level.at === 'list' ? undefined : level.at === 'series' ? t('meetBackToList') : <bdi>{level.view.series}</bdi>}</BackButton>
-    </header>
+    <ViewHead
+      titleId={ids.title}
+      title={level.at === 'list' ? title : <bdi>{title}</bdi>}
+      intro={intro}
+      headingRef={heading}
+      onBack={back}
+      back={level.at === 'list' ? undefined : level.at === 'series' ? t('meetBackToList') : <bdi>{level.view.series}</bdi>}
+    />
   );
 
   const status = (
@@ -252,18 +252,10 @@ export function MeetingsScreen({ bridge, onClose }: { bridge: MajarraBridge; onC
         </p>
       )}
       {series === 'failed' && (
-        <div className="documents-failed" role="alert">
-          <p>{t('meetLoadFailed')}</p>
-          <button type="button" className="btn" onClick={() => void loadList()}>
-            {t('docTryAgain')}
-          </button>
-        </div>
+        <LoadError onRetry={() => void loadList()}>{t('meetLoadFailed')}</LoadError>
       )}
       {Array.isArray(series) && series.length === 0 && (
-        <div className="documents-none">
-          <LineIcon name="calendar" size={24} className="empty-mark" />
-          <p>{t('meetNone')}</p>
-        </div>
+        <EmptyNote icon="calendar">{t('meetNone')}</EmptyNote>
       )}
       {Array.isArray(series) && series.length > 0 && (
         <ul className="rows documents-list" aria-label={t('meetSeriesLabel')}>

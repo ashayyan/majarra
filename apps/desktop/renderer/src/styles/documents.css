@@ -21,22 +21,6 @@
   display: none;
 }
 
-.documents-none {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-3);
-  max-inline-size: 60ch;
-  color: var(--ink-2);
-}
-
-.documents-failed {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-3);
-  color: var(--ink);
-}
-
 /* ---------- Rows ---------- */
 
 /* The words of a row start where the heading does. */

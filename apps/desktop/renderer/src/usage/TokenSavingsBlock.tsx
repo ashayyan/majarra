@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { MajarraBridge } from '../bridge';
 import { useT } from '../i18n';
 import { getTokenSavings, setTokenSavings, type TokenSavingsView } from './api';
+import { LoadError } from '../states/Blocks';
 
 type Load = { status: 'loading' } | { status: 'error' } | { status: 'absent' } | { status: 'ready'; savings: TokenSavingsView };
 
@@ -62,19 +63,14 @@ export function TokenSavingsBlock({ bridge }: { bridge: MajarraBridge }) {
       <p className="usage-part-line">{t('usageSavingsIntro')}</p>
       {load.status === 'loading' && <p className="usage-part-line">{t('usageLoading')}</p>}
       {load.status === 'error' && (
-        <div className="usage-retry" role="alert">
-          <p>{t('usageSavingsLoadFailed')}</p>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              setLoad({ status: 'loading' });
-              read();
-            }}
-          >
-            {t('usageRetry')}
-          </button>
-        </div>
+        <LoadError
+          onRetry={() => {
+            setLoad({ status: 'loading' });
+            read();
+          }}
+        >
+          {t('usageSavingsLoadFailed')}
+        </LoadError>
       )}
       {load.status === 'ready' && (
         <>

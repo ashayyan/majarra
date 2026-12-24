@@ -12,6 +12,7 @@ import { fetchMoney, MONEY_DAYS, type MoneyRow, type MoneyView } from './money';
 import { MoneyByBot } from './MoneyByBot';
 import { useLedger, type Ledger } from './useLedger';
 import type { UsageRunView } from './api';
+import { LoadError } from '../states/Blocks';
 
 /** The sixth colour is for everything past the fifth provider, so a hue never repeats. */
 const COLORS = 6;
@@ -75,12 +76,7 @@ export function MoneyBlock({
         </p>
       )}
       {state.status === 'error' && (
-        <div className="usage-retry" role="alert">
-          <p>{t('usageMoneyError')}</p>
-          <button type="button" className="btn" onClick={reload}>
-            {t('usageRetry')}
-          </button>
-        </div>
+        <LoadError onRetry={reload}>{t('usageMoneyError')}</LoadError>
       )}
       {money && <MoneyFigures money={money} />}
       <div className="limits">

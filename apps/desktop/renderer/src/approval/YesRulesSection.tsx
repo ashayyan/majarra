@@ -16,6 +16,7 @@ import {
 import { useT, type MessageKey } from '../i18n';
 import { Skeleton } from '../states/Skeleton';
 import { EDITABLE_ACTIONS, getAutoReview, getYesRules, setAutoReview, setYesRules, type EditableAction } from './yesRules';
+import { LoadError } from '../states/Blocks';
 
 /**
  * "Which actions need a yes" (P12-L1): for sending, posting in public, deleting and changing things
@@ -81,12 +82,7 @@ export function YesRulesSection({ bridge }: { bridge: MajarraBridge }) {
   if (load.status === 'error') {
     return (
       <section className="phone yes-rules-settings" aria-label={t('yesRulesTitle')}>
-        <div className="catalogue-sync">
-          <p className="sand small">{t('yesRulesLoadFailed')}</p>
-          <button type="button" className="btn" onClick={() => void fetchRules()}>
-            {t('connRetry')}
-          </button>
-        </div>
+        <LoadError onRetry={() => void fetchRules()}>{t('yesRulesLoadFailed')}</LoadError>
       </section>
     );
   }

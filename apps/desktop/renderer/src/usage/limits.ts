@@ -8,8 +8,9 @@ import type { AccountKind, AccountView } from '../bridge';
 import { engineName } from '../bots/engineNames';
 import { fillTemplate } from '../galaxy/model';
 import { translate, type MessageKey } from '../i18n';
+import { clockTime } from '../i18n/clock';
 import type { DayCalendar } from './calendar';
-import { formatDayShort, formatRunTime, localDay } from './format';
+import { formatDayShort, localDay } from './format';
 import type { UsagePlanView } from './plans';
 
 /** Subscriptions, judged by their plan's limits and never by money (PLAN_KINDS in shared). */
@@ -125,11 +126,11 @@ export function windowName(mins: number | null): string {
 
 const WEEKDAY = new Intl.DateTimeFormat('en-GB', { weekday: 'long' });
 
-/** A moment soon: "18:40" today, "Friday" this week, "1 Jan" later. */
+/** A moment soon: "6:40 PM" today, "Friday" this week, "1 Jan" later. */
 export function formatMoment(ms: number, now: number, calendar: DayCalendar = 'gregory'): string {
   const at = new Date(ms).toISOString();
   const day = localDay(at) ?? '';
-  if (day === localDay(new Date(now).toISOString())) return formatRunTime(at);
+  if (day === localDay(new Date(now).toISOString())) return clockTime(ms);
   if (ms > now && ms - now < 6 * DAY_MIN * 60_000) return WEEKDAY.format(new Date(ms));
   return formatDayShort(day, calendar);
 }

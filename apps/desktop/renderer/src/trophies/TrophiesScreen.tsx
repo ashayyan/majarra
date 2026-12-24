@@ -9,7 +9,8 @@ import { Moon, PlanetMoons } from './PlanetMoons';
 import { SeasonPanel } from './SeasonPanel';
 import { TrophyProgress } from './TrophyProgress';
 import type { Trophies } from './useTrophies';
-import { BackButton } from '../states/BackButton';
+import { ViewHead } from '../states/ViewHead';
+import { LoadError } from '../states/Blocks';
 
 type TrophyTab = 'trophies' | 'season';
 const TABS: readonly TrophyTab[] = ['trophies', 'season'];
@@ -42,22 +43,9 @@ export function TrophiesScreen({ trophies, bots, onClose }: { trophies: Trophies
 
   return (
     <section className="view trophies-screen" aria-labelledby={titleId} onKeyDown={onKeyDown}>
-      <header className="view-head">
-        <div>
-          <h2 id={titleId} ref={heading} tabIndex={-1}>
-            {t('trophiesTitle')}
-          </h2>
-          <p>{t('trophiesIntro')}</p>
-        </div>
-        <BackButton onClick={onClose} />
-      </header>
+      <ViewHead titleId={titleId} title={t('trophiesTitle')} intro={t('trophiesIntro')} headingRef={heading} onBack={onClose} />
       {state === null && failed ? (
-        <div className="trophies-failed" role="alert">
-          <p>{t('trophiesLoadFailed')}</p>
-          <button type="button" className="btn" onClick={refresh}>
-            {t('trophiesTryAgain')}
-          </button>
-        </div>
+        <LoadError onRetry={refresh}>{t('trophiesLoadFailed')}</LoadError>
       ) : state === null ? (
         <p className="trophies-loading" role="status">
           {t('trophiesLoading')}

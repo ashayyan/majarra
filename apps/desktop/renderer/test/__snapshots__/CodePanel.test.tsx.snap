@@ -18,7 +18,7 @@ exports[`CodePanel (P7-F1) > matches the snapshot 1`] = `
       class="btn btn-small btn-quiet code-close"
       type="button"
     >
-      Close
+      Close changes
     </button>
   </div>
   <div
@@ -80,7 +80,7 @@ exports[`CodePanel (P7-F1) > matches the snapshot 1`] = `
         <option
           value="mock-worktree-run-1"
         >
-          Reply at 09:05 (files: 2)
+          Reply at 9:05 AM (files: 2)
         </option>
       </select>
     </label>

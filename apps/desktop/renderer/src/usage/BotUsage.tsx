@@ -6,6 +6,7 @@ import { fetchThreadUsage, USAGE_BOT_DAYS, type UsageBotRowView, type UsageThrea
 import { botShares, cacheShareOf, formatCount, formatDayLong, formatShare, periodWord, weekChange } from './format';
 import { useDayCalendar } from './calendar';
 import { useBotUsage } from './useBotUsage';
+import { LoadError } from '../states/Blocks';
 
 /**
  * P12-O4: tokens per bot over the chosen range, and this week beside the one before. The figures are
@@ -28,12 +29,7 @@ export function BotUsage({ bridge, days = USAGE_BOT_DAYS }: { bridge: MajarraBri
         </p>
       )}
       {state.status === 'error' && (
-        <div className="usage-retry" role="alert">
-          <p>{t('usageBotsError')}</p>
-          <button type="button" className="btn" onClick={reload}>
-            {t('usageRetry')}
-          </button>
-        </div>
+        <LoadError onRetry={reload}>{t('usageBotsError')}</LoadError>
       )}
       {state.status === 'ready' && (
         <>
@@ -178,19 +174,14 @@ function ThreadCache({ bridge, days, period }: { bridge: MajarraBridge; days: nu
           <p className="usage-part-line">{fillTemplate(t('usageThreadsHint'), { period })}</p>
           {(state.status === 'loading' || state.status === 'idle') && <p className="usage-part-line">{t('usageLoading')}</p>}
           {state.status === 'error' && (
-            <div className="usage-retry" role="alert">
-              <p>{t('usageThreadsError')}</p>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  setState({ status: 'loading' });
-                  load();
-                }}
-              >
-                {t('usageRetry')}
-              </button>
-            </div>
+            <LoadError
+              onRetry={() => {
+                setState({ status: 'loading' });
+                load();
+              }}
+            >
+              {t('usageThreadsError')}
+            </LoadError>
           )}
           {state.status === 'ready' &&
             (state.threads.length === 0 ? (

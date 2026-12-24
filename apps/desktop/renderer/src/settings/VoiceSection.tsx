@@ -3,6 +3,7 @@ import type { MajarraBridge, VoiceModelIdView, VoiceModelView, VoiceStatusView }
 import { useT, type MessageKey } from '../i18n';
 import { Skeleton } from '../states/Skeleton';
 import { announceVoiceChange, cancelVoiceDownload, downloadVoice, getVoice, removeVoiceModel, setVoice, type VoiceResult } from '../voice/api';
+import { LoadError } from '../states/Blocks';
 
 /**
  * P12-B3: voice input. A switch and the speech model.
@@ -103,12 +104,7 @@ export function VoiceSection({ bridge }: { bridge: MajarraBridge }) {
   if (load.status === 'error') {
     return (
       <section className="phone voice-settings" aria-label={t('voiceTitle')}>
-        <div className="catalogue-sync">
-          <p className="sand small">{t('voiceLoadFailed')}</p>
-          <button type="button" className="btn" onClick={() => void fetchVoice()}>
-            {t('connRetry')}
-          </button>
-        </div>
+        <LoadError onRetry={() => void fetchVoice()}>{t('voiceLoadFailed')}</LoadError>
       </section>
     );
   }

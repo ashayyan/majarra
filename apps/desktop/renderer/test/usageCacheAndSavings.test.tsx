@@ -110,7 +110,7 @@ describe('cache share per conversation', () => {
     renderBots({ ...mock, invoke } as unknown as MajarraBridge);
     await screen.findByText(en.usageThreadsSummary);
     await userEvent.click(screen.getByText(en.usageThreadsSummary));
-    const retry = await screen.findByRole('button', { name: en.usageRetry });
+    const retry = await screen.findByRole('button', { name: en.retry });
     failing = false;
     await userEvent.click(retry);
     await waitFor(() => expect(screen.getByText(fillTemplate(en.usageThreadsEmpty, { period: '30 days' }))).toBeTruthy());

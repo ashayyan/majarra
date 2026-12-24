@@ -57,7 +57,7 @@ describe('P4-F1 logbook screen', () => {
     expect(lines()[0]).toBe('Removed the key openai');
     const approved = entries().find((e) => e.dataset.kind === 'approval_decision');
     expect(approved?.querySelector('.logbook-line')?.textContent).toBe('You allowed a command');
-    expect(approved?.querySelector('time')).toHaveTextContent('08:42');
+    expect(approved?.querySelector('time')).toHaveTextContent(/^0?8:42( AM)?$/);
     expect(approved?.querySelector('.logbook-tag')).toHaveTextContent('Approval');
     // The bot's name is isolated, beside its colour.
     const who = approved?.querySelector('.logbook-who');
@@ -267,7 +267,7 @@ describe('P4-F1 logbook screen', () => {
     const bridge = logBridge([]);
     const { unmount } = renderScreen(bridge);
     expect(
-      await screen.findByRole('heading', { level: 3, name: en.logEmptyTitle }),
+      await screen.findByText(en.logEmpty),
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save a copy' })).toBeNull();
     expect(screen.queryByRole('combobox')).toBeNull();

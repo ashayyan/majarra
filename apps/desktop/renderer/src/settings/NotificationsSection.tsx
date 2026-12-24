@@ -3,6 +3,7 @@ import type { MajarraBridge, NotificationSettingsView } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
 import { Skeleton } from '../states/Skeleton';
 import { NOTIFY_KINDS, getNotifications, isClockTime, setNotifications, type NotifyKind } from './notifications';
+import { LoadError } from '../states/Blocks';
 
 /**
  * P12-F3: which moments show a notification on this PC, and quiet hours when none do. Each change
@@ -65,12 +66,7 @@ export function NotificationsSection({ bridge }: { bridge: MajarraBridge }) {
   if (load.status === 'error') {
     return (
       <section className="phone notify-settings" aria-label={t('notifyTitle')}>
-        <div className="catalogue-sync">
-          <p className="sand small">{t('notifyLoadFailed')}</p>
-          <button type="button" className="btn" onClick={() => void fetchSettings()}>
-            {t('connRetry')}
-          </button>
-        </div>
+        <LoadError onRetry={() => void fetchSettings()}>{t('notifyLoadFailed')}</LoadError>
       </section>
     );
   }

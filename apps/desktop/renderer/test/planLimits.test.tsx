@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { clockTime } from '../src/i18n/clock';
 import type { AccountView, MajarraBridge } from '../src/bridge';
 import { createMockBridge, SAMPLE_ACCOUNTS, SAMPLE_BOTS, type MockBridgeOptions } from '../src/mockBridge';
 import { formatMoment, limitLead, limitText, planLimits, windowName } from '../src/usage/limits';
@@ -107,7 +108,7 @@ describe('the words beside a bar', () => {
   });
 
   it('gives the hour today, the weekday this week, and the date later', () => {
-    expect(formatMoment(at(18, 40), NOW)).toBe('18:40');
+    expect(formatMoment(at(18, 40), NOW)).toBe(clockTime(at(18, 40)));
     expect(formatMoment(new Date(2026, 11, 15, 9).getTime(), NOW)).toBe('Tuesday');
     expect(formatMoment(new Date(2027, 0, 1).getTime(), NOW)).toBe('1 Jan');
   });
@@ -117,10 +118,10 @@ describe('the words beside a bar', () => {
       const [mine] = planLimits(accounts, plans, NOW);
       return mine && limitText(mine, NOW);
     };
-    expect(text([used(codexAccount, 41)], [codex])).toBe('41%, resets 15:40');
+    expect(text([used(codexAccount, 41)], [codex])).toBe(`41%, resets ${clockTime(at(15, 40))}`);
     expect(text([used(codexAccount, 41)], [])).toBe('41%');
-    expect(text([], [claude])).toBe('Full, resets 15:40');
-    expect(text([], [{ ...claude, limitedUntil: null, resetsAt: null }])).toBe('Full since 13:10');
+    expect(text([], [claude])).toBe(`Full, resets ${clockTime(at(15, 40))}`);
+    expect(text([], [{ ...claude, limitedUntil: null, resetsAt: null }])).toBe(`Full since ${clockTime(at(13, 10))}`);
     expect(text([], [copilot])).toBe('No limit reported yet');
   });
 });
@@ -131,19 +132,19 @@ describe('the one sentence', () => {
       title: 'You have room on your plans',
       line: 'Claude Max is the fullest, at 62%.',
     });
-    expect(lead([], [codex])).toEqual({ title: 'You have room on Codex', line: 'Codex is the fullest, at 62%. It resets 15:40.' });
+    expect(lead([], [codex])).toEqual({ title: 'You have room on Codex', line: `Codex is the fullest, at 62%. It resets ${clockTime(at(15, 40))}.` });
   });
 
   it('names the plan close to its limit, or full, and what still has room', () => {
     expect(lead([used(claudeAccount, 81), used(codexAccount, 18)], []).title).toBe('Claude Max is close to its limit');
     expect(lead([used(codexAccount, 18)], [claude])).toEqual({
-      title: 'Claude Code is full until 15:40',
+      title: `Claude Code is full until ${clockTime(at(15, 40))}`,
       line: 'Codex Pro still has room, at 18%.',
     });
   });
 
   it('says when every plan is full, and until when', () => {
-    expect(lead([used(codexAccount, 100, at(14, 0))], [claude])).toEqual({ title: 'Every plan is full until 14:00', line: en.usageLeadWait });
+    expect(lead([used(codexAccount, 100, at(14, 0))], [claude])).toEqual({ title: `Every plan is full until ${clockTime(at(14, 0))}`, line: en.usageLeadWait });
     expect(lead([], [{ ...claude, limitedUntil: null, resetsAt: null }]).title).toBe('Claude Code is full');
   });
 
@@ -220,7 +221,7 @@ describe('plan limits on the usage screen', () => {
     expect(within(screen.getByRole('region', { name: 'Codex Pro' })).queryByText(en.usageLimitUnknown)).toBeNull();
     expect(await screen.findByRole('region', { name: 'OpenAI key' })).toBeInTheDocument();
     failing = null;
-    await user.click(screen.getByRole('button', { name: en.usageRetry }));
+    await user.click(screen.getByRole('button', { name: en.retry }));
     await waitFor(() => expect(screen.queryByText(en.usagePlansUnread)).toBeNull());
     expect(await screen.findByRole('meter', { name: /^Claude Max/ })).toBeInTheDocument();
   });
@@ -239,7 +240,7 @@ describe('plan limits on the usage screen', () => {
     show({}, bridge);
     expect(await screen.findByText(en.usagePlansError)).toBeInTheDocument();
     expect(screen.queryByText(en.usageLeadNone)).toBeNull();
-    expect(screen.getByRole('button', { name: en.usageRetry })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: en.retry })).toBeInTheDocument();
   });
 
   it('tries again when the plans cannot be read, and reads them again after a run', async () => {
@@ -260,7 +261,7 @@ describe('plan limits on the usage screen', () => {
     show({}, bridge);
     expect(await screen.findByText(en.usagePlansError)).toBeInTheDocument();
     failing = false;
-    await user.click(screen.getByRole('button', { name: en.usageRetry }));
+    await user.click(screen.getByRole('button', { name: en.retry }));
     const meter = await screen.findByRole('meter', { name: /^Claude Max/ });
     expect(meter).toHaveAttribute('aria-valuenow', '62');
     share = 70;

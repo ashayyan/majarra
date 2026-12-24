@@ -217,7 +217,7 @@ describe('MoneyBlock', () => {
     show(bridge, { keys: KEYS });
     expect(await screen.findByRole('alert')).toHaveTextContent(en.usageMoneyError);
     failing = false;
-    await user.click(screen.getByRole('button', { name: en.usageRetry }));
+    await user.click(screen.getByRole('button', { name: en.retry }));
     expect(await screen.findByRole('figure')).toBeInTheDocument();
   });
 });

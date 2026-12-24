@@ -4,6 +4,7 @@ import { fillTemplate } from '../galaxy/model';
 import { ApprovalCard } from '../approval/ApprovalCard';
 import { LineIcon } from '../icons/LineIcon';
 import { useT, type MessageKey } from '../i18n';
+import { clockOf } from '../i18n/clock';
 import { DiffView } from './DiffView';
 import {
   applyWorktree,
@@ -110,7 +111,6 @@ const NEEDS_CONNECT: ReadonlySet<AskProblem | DecideProblem> = new Set(['no_conn
 /** The command the card shows for a push: the program git runs. */
 const PUSH_TOOL = 'git push';
 
-const TIME = new Intl.DateTimeFormat('en-GB', { timeStyle: 'short' });
 
 /** The chat's copy, read when the chat opens and again when a reply ends (its turn may be listed). */
 export function useWorktree(bridge: MajarraBridge | null, threadId: string | null, running: boolean) {
@@ -335,7 +335,7 @@ function WorktreeBody({ bridge, threadId, worktree, busy, confirming, setConfirm
             <option value="">{t('codeAllChanges')}</option>
             {worktree.turns.map((turn) => (
               <option key={turn.runId} value={turn.runId}>
-                {fillTemplate(t('codeTurn'), { time: TIME.format(new Date(turn.createdAt)), count: String(turn.files) })}
+                {fillTemplate(t('codeTurn'), { time: clockOf(turn.createdAt), count: String(turn.files) })}
               </option>
             ))}
           </select>

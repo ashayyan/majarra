@@ -474,7 +474,7 @@ describe('bot editor: a plan has limits, a key has money', () => {
     expect(await within(room()).findByText(/62% of this 5-hour window used, resets/)).toBeInTheDocument();
     expect(room()).toHaveTextContent(en.botPlanCovers);
     await engine(user, dialog, 'Codex');
-    expect(room()).toHaveTextContent(/Limit reached, room again at/);
+    expect(room()).toHaveTextContent(/Full until/);
     for (const text of [/\$/, new RegExp(en.botBudgetAmount)]) expect(within(dialog).queryByText(text)).toBeNull();
     expect(within(dialog).queryByTestId('run-cost')).toBeNull();
     expect(cap(dialog)).toBeNull();

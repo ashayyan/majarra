@@ -15,7 +15,8 @@ import { PlanLimits, readLimits } from './PlanLimits';
 import { PlanTokensBlock } from './PlanTokensBlock';
 import { TokenSavingsBlock } from './TokenSavingsBlock';
 import { useLedger } from './useLedger';
-import { BackButton } from '../states/BackButton';
+import { ViewHead } from '../states/ViewHead';
+import { EmptyNote, LoadError } from '../states/Blocks';
 
 interface UsageScreenProps {
   bridge: MajarraBridge;
@@ -80,27 +81,29 @@ export function UsageScreen({ bridge, today, onClose }: UsageScreenProps) {
 
   return (
     <CalendarContext.Provider value={calendar}>
-      <section className="view usage" aria-labelledby={titleId} onKeyDown={onKeyDown}>
-        <h2 id={titleId} className="sr-only" ref={heading} tabIndex={-1}>
-          {t('usageTitle')}
-        </h2>
-        <header className="view-head">
-          <div className="usage-lead" aria-live="polite">
-            <p className="usage-lead-title">
-              {lead?.title ?? t(failed ? 'usagePlansError' : 'usageLeadLoading')}
-            </p>
-            {lead && <p>{lead.line}</p>}
-            {failed && (
-              <div className="usage-retry">
-                {lead && <p>{t(view?.missing === 'accounts' ? 'usageAccountsUnread' : 'usagePlansUnread')}</p>}
-                <button type="button" className="btn" onClick={limits.reload}>
-                  {t('usageRetry')}
-                </button>
-              </div>
-            )}
-          </div>
-          <BackButton onClick={onClose} />
-        </header>
+      <section className="view usage" aria-label={t('usageTitle')} onKeyDown={onKeyDown}>
+        <ViewHead
+          titleId={titleId}
+          // The answer stands where other screens have their name; the name is read out before it.
+          title={
+            lead || limits.state.status === 'loading' ? (
+              <>
+                <span className="sr-only">{t('usageTitle')}. </span>
+                <span aria-live="polite">{lead?.title ?? t('usageLeadLoading')}</span>
+              </>
+            ) : (
+              t('usageTitle')
+            )
+          }
+          intro={lead?.line}
+          headingRef={heading}
+          onBack={onClose}
+        />
+        {failed && (
+          <LoadError onRetry={limits.reload}>
+            {t(!lead ? 'usagePlansError' : view?.missing === 'accounts' ? 'usageAccountsUnread' : 'usagePlansUnread')}
+          </LoadError>
+        )}
 
         {limits.state.status === 'loading' && <Skeleton variant="list" />}
         {view && <PlanLimits view={view} units={today.planUnits ?? []} />}
@@ -109,10 +112,7 @@ export function UsageScreen({ bridge, today, onClose }: UsageScreenProps) {
 
         {quiet ? (
           <>
-            <section className="view-part usage-empty">
-              <h3>{t('usageEmptyTitle')}</h3>
-              <p className="usage-part-line">{t('usageEmptyHint')}</p>
-            </section>
+            <EmptyNote icon="usage">{t('usageEmpty')}</EmptyNote>
             <TokenSavingsBlock bridge={bridge} />
           </>
         ) : (

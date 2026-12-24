@@ -19,13 +19,6 @@
   color: var(--ink-2);
 }
 
-.trophies-failed {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-3);
-}
-
 .trophies-panel {
   display: flex;
   flex-direction: column;

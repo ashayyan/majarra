@@ -17,7 +17,8 @@ import {
   type EditSlide,
   type EditProblem,
 } from './api';
-import { BackButton } from '../states/BackButton';
+import { ViewHead } from '../states/ViewHead';
+import { EmptyNote, LoadError } from '../states/Blocks';
 
 /**
  * P12-O3b: what the bots delivered (Word files, slide decks, PDFs), to read and edit before keeping.
@@ -152,15 +153,14 @@ export function DocumentsScreen({ bridge, onClose }: { bridge: MajarraBridge; on
   const state = (doc: DeliveredDocumentView) => `${t(FORMAT_KEY[doc.format])}, ${t(doc.kept ? 'docStateKept' : 'docStateNew')}`;
 
   const head = (
-    <header className="view-head">
-      <div>
-        <h2 id={ids.title} ref={heading} tabIndex={-1}>
-          {open ? <bdi>{open.document.name}</bdi> : t('docTitle')}
-        </h2>
-        <p>{open ? state(open.document) : t('docIntro')}</p>
-      </div>
-      <BackButton onClick={back}>{open ? t('docBackToList') : undefined}</BackButton>
-    </header>
+    <ViewHead
+      titleId={ids.title}
+      title={open ? <bdi>{open.document.name}</bdi> : t('docTitle')}
+      intro={open ? state(open.document) : t('docIntro')}
+      headingRef={heading}
+      onBack={back}
+      back={open ? t('docBackToList') : undefined}
+    />
   );
 
   const status = (
@@ -325,18 +325,10 @@ export function DocumentsScreen({ bridge, onClose }: { bridge: MajarraBridge; on
         </p>
       )}
       {list === 'failed' && (
-        <div className="documents-failed" role="alert">
-          <p>{t('docLoadFailed')}</p>
-          <button type="button" className="btn" onClick={() => void reload()}>
-            {t('docTryAgain')}
-          </button>
-        </div>
+        <LoadError onRetry={() => void reload()}>{t('docLoadFailed')}</LoadError>
       )}
       {Array.isArray(list) && list.length === 0 && (
-        <div className="documents-none">
-          <LineIcon name="file" size={24} className="empty-mark" />
-          <p>{t('docNone')}</p>
-        </div>
+        <EmptyNote icon="file">{t('docNone')}</EmptyNote>
       )}
       {Array.isArray(list) && list.length > 0 && (
         <ul className="rows documents-list" aria-label={t('docListLabel')}>

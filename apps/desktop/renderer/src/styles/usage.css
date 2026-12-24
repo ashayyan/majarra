@@ -5,35 +5,8 @@
   inline-size: min(744px, 100%);
 }
 
-.usage p {
+:where(.usage) p {
   margin: 0;
-}
-
-/* ---------- The one sentence ---------- */
-
-.usage-lead {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  min-inline-size: 0;
-  color: var(--ink-2);
-}
-
-.usage-lead > p {
-  max-inline-size: 60ch;
-  overflow-wrap: anywhere;
-  text-wrap: pretty;
-}
-
-.usage-lead > .usage-lead-title {
-  max-inline-size: none;
-  color: var(--ink);
-  font: 620 var(--t-view)/38px var(--font);
-  font-stretch: var(--wide);
-  letter-spacing: -0.012em;
-  overflow-wrap: break-word;
-  text-wrap: balance;
 }
 
 /* ---------- Limits: a name, then a line per window ---------- */
@@ -209,18 +182,6 @@
   flex-wrap: wrap;
   justify-content: space-between;
   gap: var(--s-2) var(--s-4);
-}
-
-.usage-retry {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-3);
-  color: var(--ink);
-}
-
-.usage-lead .usage-retry {
-  margin-block-start: var(--s-2);
 }
 
 /* ---------- Days as columns ---------- */
@@ -650,7 +611,7 @@
   overflow-wrap: anywhere;
 }
 
-.usage-empty + .usage-savings,
+.empty-note + .usage-savings,
 .usage-savings + .plan-tokens {
   padding-block-start: 28px;
   border-block-start: 1px solid var(--line);
@@ -777,12 +738,4 @@
 .plan-value-field input {
   inline-size: 14rem;
   max-inline-size: 100%;
-}
-
-/* The one sentence is this screen's title, so it is as large as the others' on a narrow window. */
-@media (max-width: 760px) {
-  .usage-lead > .usage-lead-title {
-    font-size: var(--t-head);
-    line-height: 28px;
-  }
 }

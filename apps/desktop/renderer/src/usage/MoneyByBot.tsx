@@ -6,6 +6,7 @@ import { fetchEngineUsage, type UsageRunView } from './api';
 import { botMoney, MONEY_RANGES, type MoneyRange } from './botMoney';
 import { botShares, cents, formatCount, markEstimate, periodWord } from './format';
 import { useLedger, type Ledger } from './useLedger';
+import { LoadError } from '../states/Blocks';
 
 /**
  * What each bot cost on the person's own API keys over 30 or 90 days, and how much of it was
@@ -38,19 +39,14 @@ export function MoneyByBot({ bridge, runs, todayDay }: { bridge: MajarraBridge; 
         </div>
       </div>
       {failed ? (
-        <div className="usage-retry" role="alert">
-          <p>{t('usageBotCostError')}</p>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              if (state.status === 'error') reload();
-              if (runs.state.status === 'error') runs.reload();
-            }}
-          >
-            {t('usageRetry')}
-          </button>
-        </div>
+        <LoadError
+          onRetry={() => {
+            if (state.status === 'error') reload();
+            if (runs.state.status === 'error') runs.reload();
+          }}
+        >
+          {t('usageBotCostError')}
+        </LoadError>
       ) : view === null ? (
         <p role="status" className="usage-part-line">
           {t('usageLoading')}

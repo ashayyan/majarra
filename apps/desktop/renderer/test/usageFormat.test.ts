@@ -3,7 +3,6 @@ import {
   formatCount,
   formatDayLong,
   formatRunCost,
-  formatRunTime,
   localDay,
   niceCeil,
   runsOnDay,
@@ -40,12 +39,6 @@ describe('dates', () => {
     const at = new Date(2026, 11, 9, 23, 30);
     expect(localDay(at.toISOString())).toBe('2026-12-09');
     expect(localDay('not a date')).toBeNull();
-  });
-
-  it('writes the run time as 24-hour local time in full', () => {
-    const at = new Date(2026, 11, 9, 7, 5).toISOString();
-    expect(formatRunTime(at)).toBe('07:05');
-    expect(formatRunTime('nope')).toBe('');
   });
 
   it('names a day', () => {

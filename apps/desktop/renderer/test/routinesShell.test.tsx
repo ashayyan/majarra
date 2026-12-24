@@ -44,7 +44,7 @@ describe('the routines screen', () => {
     const morning = await within(region).findByRole('button', { name: holds(MORNING.name) });
     expect(morning.querySelector('.routine-mark')).not.toBeNull();
     expect(morning).toHaveTextContent('Researcher');
-    expect(morning).toHaveTextContent(new RegExp(`${en.routineNextWord} (in |today at |tomorrow at )`));
+    expect(morning).toHaveTextContent(/^\d{1,2}:\d{2}/);
 
     const weekly = within(region).getByRole('button', { name: holds(WEEKLY.name) });
     expect(weekly).toHaveTextContent('Last run failed');

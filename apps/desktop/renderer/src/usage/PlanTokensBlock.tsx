@@ -6,6 +6,7 @@ import { useT } from '../i18n';
 import { payerOf } from './engineKinds';
 import { formatCount } from './format';
 import { fetchPlanValue, type PlanValueAccountView } from './planValue';
+import { LoadError } from '../states/Blocks';
 
 type Load = { status: 'loading' } | { status: 'error' } | { status: 'absent' } | { status: 'ready'; accounts: PlanValueAccountView[] };
 
@@ -47,19 +48,14 @@ export function PlanTokensBlock({ bridge }: { bridge: MajarraBridge }) {
       <p className="usage-part-line">{t('planValueOnlyMajarra')}</p>
       {load.status === 'loading' && <p className="usage-part-line">{t('usageLoading')}</p>}
       {load.status === 'error' && (
-        <div className="usage-retry" role="alert">
-          <p>{t('planTokensFailed')}</p>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              setLoad({ status: 'loading' });
-              read();
-            }}
-          >
-            {t('usageRetry')}
-          </button>
-        </div>
+        <LoadError
+          onRetry={() => {
+            setLoad({ status: 'loading' });
+            read();
+          }}
+        >
+          {t('planTokensFailed')}
+        </LoadError>
       )}
       {load.status === 'ready' && load.accounts.length === 0 && <p className="usage-part-line">{t('planTokensEmpty')}</p>}
       {load.status === 'ready' && load.accounts.length > 0 && <PlanTable accounts={load.accounts} />}

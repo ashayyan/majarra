@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { type CatalogueEntryView, type CatalogueStatusView, type MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
+import { dayAndClock } from '../i18n/clock';
 import { AppSearch } from './AppSearch';
 import { AppLogo } from './gallery/AppLogo';
 import { appAt } from './gallery/galleryModel';
@@ -13,8 +14,6 @@ import { isStale, refreshCatalogue, searchCatalogue } from './catalogueApi';
 export const CATALOGUE_STEP = 30;
 /** Wait after the last key before searching, so typing does not search each letter. */
 export const CATALOGUE_DEBOUNCE_MS = 250;
-
-const DATE_FORMAT = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 
 interface CatalogueSectionProps {
   bridge: MajarraBridge;
@@ -142,7 +141,7 @@ export function CatalogueSection({ bridge, connected, pending, onConnect, error,
   };
 
   const updated =
-    status?.syncedAt != null ? fillTemplate(t('catUpdated'), { when: DATE_FORMAT.format(new Date(status.syncedAt)) }) : t('catNeverUpdated');
+    status?.syncedAt != null ? fillTemplate(t('catUpdated'), { when: dayAndClock(status.syncedAt) }) : t('catNeverUpdated');
 
   return (
     <section className="catalogue" aria-labelledby={ids.title}>

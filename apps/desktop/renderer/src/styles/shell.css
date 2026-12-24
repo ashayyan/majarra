@@ -400,7 +400,7 @@
   display: block;
 }
 
-.side .threads > :is(p, .threads-error) {
+.side .threads > p {
   margin: 0;
   padding-inline: var(--s-2);
 }

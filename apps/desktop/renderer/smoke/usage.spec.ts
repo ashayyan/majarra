@@ -187,11 +187,11 @@ test.beforeEach(async ({ page }) => {
 test('usage: leads with the limits, then money, then the days and their runs', async ({ page }, info) => {
   await page.goto('/');
   await planLine(page).click();
-  await expect(page.getByRole('heading', { level: 2, name: 'Usage' })).toBeFocused();
+  await expect(page.getByRole('heading', { level: 2, name: /^Usage/ })).toBeFocused();
 
   // The sentence says how much room is left, at the size of a screen's title.
-  const lead = page.locator('.usage-lead-title');
-  await expect(lead).toHaveText(/^Codex Pro is full until /);
+  const lead = page.getByRole('heading', { level: 2, name: /^Usage/ });
+  await expect(lead).toHaveText(/^Usage\. Codex Pro is full until /);
   expect(await lead.evaluate((el) => getComputedStyle(el).fontSize)).toBe('32px');
   const limits = page.locator('.limits').first();
   await expect(limits.getByRole('meter')).toHaveCount(2);
@@ -245,7 +245,7 @@ test('keyboard: Tab reaches the chart once, its numbers show, the arrows pick a 
   await expect(days).toHaveCount(30);
   const today = days.last();
   const plot = page.locator('.usage-activity').getByRole('slider');
-  await expect(page.getByRole('heading', { level: 2, name: 'Usage' })).toBeFocused();
+  await expect(page.getByRole('heading', { level: 2, name: /^Usage/ })).toBeFocused();
   // Count the stops rather than hard-code them; the 14 days of the money chart are one of them.
   let stops = 0;
   while (stops < 25 && !(await plot.evaluate((el) => el === document.activeElement))) {
@@ -289,7 +289,7 @@ test('Ctrl+K finds the usage screen', async ({ page }) => {
   await page.keyboard.press('Control+KeyK');
   await page.getByRole('combobox', { name: 'Commands' }).fill('usage');
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { level: 2, name: 'Usage' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: /^Usage/ })).toBeVisible();
 });
 
 test('reduced motion: the bars stand still', async ({ page }) => {
@@ -305,7 +305,7 @@ test('reduced motion: the bars stand still', async ({ page }) => {
 test('the sidebar foot opens Usage and Settings and marks the open one', async ({ page }) => {
   await page.goto('/');
   await planLine(page).click();
-  await expect(page.getByRole('heading', { level: 2, name: 'Usage' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: /^Usage/ })).toBeVisible();
   await expect(planLine(page)).toHaveAttribute('aria-current', 'page');
   const settings = side(page).getByRole('button', { name: 'Settings', exact: true });
   await settings.click();
@@ -324,7 +324,7 @@ test('axe: Home, Usage, Settings and Connected apps have no WCAG A or AA violati
     if (name === 'Usage') await planLine(page).click();
     else if (name === 'Trophies') await openMore(page, name);
     else await side(page).getByRole('button', { name, exact: true }).click();
-    await expect(page.getByRole('heading', { level: 2, name })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: new RegExp(`^${name}`) })).toBeVisible();
     const tabs = page.locator('main [role="tablist"] [role="tab"]');
     const count = await tabs.count();
     if (count === 0) await expectNoAxeViolations(page, name);

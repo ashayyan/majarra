@@ -59,7 +59,7 @@ describe('P3-B7 a backup answered: the chat says so', () => {
 });
 
 describe('P3-B12 a backup answered because the plan was out of room', () => {
-  const until = new Date(2026, 11, 12, 15, 40).getTime();
+  const until = new Date().setHours(15, 40, 0, 0);
 
   it('reads the plan and its reset time, and drops an off-shape one', () => {
     const fallback = { engine: 'codex', reason: 'PLAN_FULL', from: 'claude', until };
@@ -82,7 +82,7 @@ describe('P3-B12 a backup answered because the plan was out of room', () => {
 
   it("says which plan was out of room and until when,", () => {
     showFull(true);
-    expect(screen.getByText(/Codex.* answered because .*Claude Code.*'s plan was out of room until 15:40\./)).toBeInTheDocument();
+    expect(screen.getByText(/Codex.* answered because .*Claude Code.*'s plan was out of room until \d{1,2}:40( PM)?\./)).toBeInTheDocument();
     showFull(false);
     expect(screen.getByText(/Codex.* answered because .*Claude Code.*'s plan hit its limit a short while ago\./)).toBeInTheDocument();
   });

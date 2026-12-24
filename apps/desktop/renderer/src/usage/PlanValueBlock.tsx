@@ -20,6 +20,7 @@ import {
   type RefreshResult,
 } from './planValue';
 import { useCountUp } from './useCountUp';
+import { LoadError } from '../states/Blocks';
 
 type Load = { status: 'loading' } | { status: 'error' } | { status: 'absent' } | { status: 'ready'; value: PlanValueView };
 type Refresh = { status: 'idle' } | { status: 'running' } | { status: 'done'; result: Extract<RefreshResult, { ok: true }> } | { status: 'failed'; reason: RefreshFailure };
@@ -126,19 +127,14 @@ export function PlanValueBlock({ bridge, today }: { bridge: MajarraBridge; today
       </div>
       {load.status === 'loading' && <p className="usage-part-line">{t('usageLoading')}</p>}
       {load.status === 'error' && (
-        <div className="usage-retry" role="alert">
-          <p>{t('planValueLoadFailed')}</p>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              setLoad({ status: 'loading' });
-              read();
-            }}
-          >
-            {t('usageRetry')}
-          </button>
-        </div>
+        <LoadError
+          onRetry={() => {
+            setLoad({ status: 'loading' });
+            read();
+          }}
+        >
+          {t('planValueLoadFailed')}
+        </LoadError>
       )}
       {load.status === 'ready' && load.value.accounts.length === 0 && <p className="usage-part-line">{t('planValueEmpty')}</p>}
       {load.status === 'ready' &&

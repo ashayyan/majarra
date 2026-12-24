@@ -4,6 +4,7 @@ import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
 import { Skeleton } from '../states/Skeleton';
 import { listBotSessions, signOutAllBotSites, signOutBotSite } from './botSessions';
+import { LoadError } from '../states/Blocks';
 
 /**
  * P12-M1: the sites Majarra's own browser stays signed in to. A sign-in made once (in a takeover
@@ -70,12 +71,7 @@ export function BotSessionsSection({ bridge }: { bridge: MajarraBridge }) {
     return (
       <section className="phone bot-sessions" aria-labelledby={titleId}>
         {head}
-        <div className="catalogue-sync">
-          <p className="sand small">{t('botSessLoadFailed')}</p>
-          <button type="button" className="btn" onClick={() => void fetchSites()}>
-            {t('connRetry')}
-          </button>
-        </div>
+        <LoadError onRetry={() => void fetchSites()}>{t('botSessLoadFailed')}</LoadError>
       </section>
     );
   }

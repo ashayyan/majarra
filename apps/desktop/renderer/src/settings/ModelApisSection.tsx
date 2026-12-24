@@ -13,6 +13,7 @@ import {
   setModelApiModel,
   type ModelApiResult,
 } from '../connections/modelApi';
+import { LoadError } from '../states/Blocks';
 
 /**
  * "Model APIs" (P3-F1): run bots on a model API with the person's own key, or on a model server on
@@ -86,21 +87,16 @@ function ModelApisBody({ bridge }: { bridge: MajarraBridge }) {
   if (load.status === 'error') {
     return (
       <section className="phone" aria-label={t('modelApiTitle')}>
-        <div className="catalogue-sync">
-          <p className="sand small">{t('modelApiLoadFailed')}</p>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              setLoad({ status: 'loading' });
-              void getModelApis(bridge).then((r) => {
-                if (alive.current) setLoad(r.ok ? { status: 'ready', providers: r.value } : { status: 'error' });
-              });
-            }}
-          >
-            {t('connRetry')}
-          </button>
-        </div>
+        <LoadError
+          onRetry={() => {
+            setLoad({ status: 'loading' });
+            void getModelApis(bridge).then((r) => {
+              if (alive.current) setLoad(r.ok ? { status: 'ready', providers: r.value } : { status: 'error' });
+            });
+          }}
+        >
+          {t('modelApiLoadFailed')}
+        </LoadError>
       </section>
     );
   }

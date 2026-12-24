@@ -25,6 +25,7 @@ import {
   type MachineProblem,
   type MachineView,
 } from './machines';
+import { LoadError } from '../states/Blocks';
 
 type Load = { status: 'loading' } | { status: 'error' } | { status: 'ready'; machines: MachineView[] };
 type Kind = MachineDraft['kind'];
@@ -157,19 +158,14 @@ export function MachinesSection({ bridge }: { bridge: MajarraBridge }) {
   if (load.status === 'error') {
     return (
       <section className="phone" aria-label={t('machineTitle')}>
-        <div className="catalogue-sync">
-          <p className="sand small">{t('machineLoadFailed')}</p>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              setLoad({ status: 'loading' });
-              reload();
-            }}
-          >
-            {t('connRetry')}
-          </button>
-        </div>
+        <LoadError
+          onRetry={() => {
+            setLoad({ status: 'loading' });
+            reload();
+          }}
+        >
+          {t('machineLoadFailed')}
+        </LoadError>
       </section>
     );
   }

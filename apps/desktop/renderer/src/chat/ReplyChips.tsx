@@ -1,7 +1,7 @@
 import { engineName } from '../bots/engineNames';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
-import { formatRunTime } from '../usage/format';
+import { clockTime } from '../i18n/clock';
 import { LineIcon } from '../icons/LineIcon';
 import type { FallbackReason, ReplyMeta } from './chatState';
 import { replyChips } from './replyMeta';
@@ -28,7 +28,7 @@ function FallbackNote({ meta }: { meta: ReplyMeta }) {
     const text =
       by.until === undefined
         ? fillTemplate(t('replyFallbackPlanFull'), { engine, from })
-        : fillTemplate(t('replyFallbackPlanFullUntil'), { engine, from, time: formatRunTime(new Date(by.until).toISOString()) });
+        : fillTemplate(t('replyFallbackPlanFullUntil'), { engine, from, time: clockTime(by.until) });
     return <p className="reply-fallback">{text}</p>;
   }
   return <p className="reply-fallback">{fillTemplate(t(FALLBACK_TEXT[by.reason]), { engine })}</p>;

@@ -130,13 +130,6 @@ pre {
   min-inline-size: 0;
 }
 
-.threads-error {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--s-2);
-}
-
 .thread-list {
   margin: 0;
   padding: 0;

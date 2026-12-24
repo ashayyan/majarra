@@ -3,7 +3,7 @@ import { OWN_SERVER_ENGINES, listBots, type BotSummary, type MajarraBridge, type
 import { fillTemplate } from '../galaxy/model';
 import { CopyCommand } from '../engines/EngineConnect';
 import { useT, type MessageKey } from '../i18n';
-import { clockTime } from '../i18n/clock';
+import { dayAndClock } from '../i18n/clock';
 import { listRoutines } from '../routines/api';
 import { RowMenu } from '../states/RowMenu';
 import { LoadError } from '../states/Blocks';
@@ -71,7 +71,6 @@ const ENGINE_NAMES: Record<OwnServerEngine, string> = {
   lmstudio: 'LM Studio',
 };
 
-const DAY = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium' });
 
 const isServerEngine = (engine: string): engine is OwnServerEngine => (OWN_SERVER_ENGINES as readonly string[]).includes(engine);
 
@@ -151,11 +150,6 @@ export function OwnServerSection({ bridge }: { bridge: MajarraBridge }) {
     }
     setLoad({ status: 'ready', view: result.value });
     setNotice({ key: done, problem: false });
-  };
-
-  const when = (iso: string) => {
-    const at = new Date(iso);
-    return Number.isNaN(at.getTime()) ? iso : `${DAY.format(at)}, ${clockTime(at.getTime())}`;
   };
 
   const header = (
@@ -289,7 +283,7 @@ export function OwnServerSection({ bridge }: { bridge: MajarraBridge }) {
                     {[
                       t(r.lastStatus === null ? 'ownServerLastNone' : LAST_WORDS[r.lastStatus]),
                       ...(r.enabled ? [] : [t('ownServerPaused')]),
-                      ...(r.nextRunAt === null ? [] : [fillTemplate(t('ownServerNext'), { time: when(r.nextRunAt) })]),
+                      ...(r.nextRunAt === null ? [] : [fillTemplate(t('ownServerNext'), { time: dayAndClock(r.nextRunAt) })]),
                     ].join('. ')}
                   </span>
                 </span>

@@ -3,6 +3,7 @@ import { useT } from '../i18n';
 import type { ActivityView } from '../chat/activity';
 import { LogbookLink, RunView } from './RunView';
 import type { Speaker } from '../rooms/RoomSky';
+import { EmptyNote } from '../states/Blocks';
 
 export { Elapsed, formatClock } from './RunView';
 
@@ -85,7 +86,7 @@ export function RunPanel({ store, onStop, onOpenLogbook }: RunPanelProps) {
         <RunView snap={{ ...snap, view }} onStop={onStop} onOpenLogbook={onOpenLogbook} />
       ) : (
         <>
-          <p className="run-empty">{t(snap.hasHistory ? 'runPanelEmptyHistory' : 'runPanelEmpty')}</p>
+          <EmptyNote icon="time">{t(snap.hasHistory ? 'runPanelEmptyHistory' : 'runPanelEmpty')}</EmptyNote>
           {onOpenLogbook && <LogbookLink onOpen={onOpenLogbook} />}
         </>
       )}

@@ -29,6 +29,20 @@ export function clockTime(at: number, cycle: HourCycle = SYSTEM): string {
   return clockWords(d.getHours(), d.getMinutes(), cycle);
 }
 
+/** The same for a time written down as text; empty for one that does not parse. */
+export function clockOf(iso: string, cycle: HourCycle = SYSTEM): string {
+  const at = Date.parse(iso);
+  return Number.isNaN(at) ? '' : clockTime(at, cycle);
+}
+
+const DAY = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium' });
+
+/** "24 Dec 2026, 7:30 PM": the day and the time in full. What does not parse stays as it is. */
+export function dayAndClock(iso: string, cycle: HourCycle = SYSTEM): string {
+  const at = new Date(iso);
+  return Number.isNaN(at.getTime()) ? iso : `${DAY.format(at)}, ${clockTime(at.getTime(), cycle)}`;
+}
+
 const TWELVE = /\b(1[0-2]|[1-9]):([0-5]\d) (AM|PM)\b/g;
 
 /** A sentence from main, which writes its times with AM and PM, with each one as this computer writes it. */

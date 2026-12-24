@@ -3,12 +3,11 @@ import type { AuditEntry, BotSummary, MajarraBridge, RoomSummary, ThreadSummary 
 import { toolWords } from '../chat/toolWords';
 import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
+import { clockOf } from '../i18n/clock';
 import { LineIcon } from '../icons/LineIcon';
 import { PlanetDot } from '../planets/PlanetDot';
 import { motionStyle, useReducedMotion } from '../motion/reducedMotion';
 import { Skeleton } from '../states/Skeleton';
-import { SuhailNote } from '../states/SuhailNote';
-import { formatRunTime } from '../usage/format';
 import { saveAuditCopy, type SaveCopyResult } from './api';
 import {
   KIND_FILTERS,
@@ -23,7 +22,8 @@ import {
   type LogFilter,
 } from './model';
 import { useLogbook } from './useLogbook';
-import { BackButton } from '../states/BackButton';
+import { ViewHead } from '../states/ViewHead';
+import { EmptyNote, LoadError } from '../states/Blocks';
 
 interface LogbookScreenProps {
   bridge: MajarraBridge;
@@ -66,18 +66,7 @@ export function LogbookScreen({ bridge, bots, rooms, threads, onClose, initialFi
 
   return (
     <section className="view logbook" aria-labelledby={titleId} onKeyDown={onKeyDown}>
-      <header className="view-head">
-        <div>
-          <div className="logbook-title-row">
-            <h2 id={titleId} ref={heading} tabIndex={-1}>
-              {t('logTitle')}
-            </h2>
-            <LiveMarker />
-          </div>
-          <p>{t('logIntro')}</p>
-        </div>
-        <BackButton onClick={onClose} />
-      </header>
+      <ViewHead titleId={titleId} title={t('logTitle')} intro={t('logIntro')} headingRef={heading} onBack={onClose} aside={<LiveMarker />} />
 
       {log.live.length > 0 && <HappeningNow steps={log.live} names={names} />}
 
@@ -93,15 +82,7 @@ export function LogbookScreen({ bridge, bots, rooms, threads, onClose, initialFi
       )}
 
       {log.status === 'error' && (
-        <SuhailNote
-          action={
-            <button type="button" className="btn" onClick={log.reload}>
-              {t('logRetry')}
-            </button>
-          }
-        >
-          <p className="suhail-note-text">{t('logError')}</p>
-        </SuhailNote>
+        <LoadError onRetry={log.reload}>{t('logError')}</LoadError>
       )}
 
       {log.status === 'ready' &&
@@ -109,7 +90,7 @@ export function LogbookScreen({ bridge, bots, rooms, threads, onClose, initialFi
           filtered ? (
             <p className="logbook-end">{t('logFilteredEmpty')}</p>
           ) : (
-            <LogbookEmpty />
+            <EmptyNote icon="logbook">{t('logEmpty')}</EmptyNote>
           )
         ) : (
           <>
@@ -397,7 +378,7 @@ function Day({
               onFocus={() => onFocusEntry(entry.id)}
             >
               <time className="logbook-time" dateTime={entry.at}>
-                {formatRunTime(entry.at)}
+                {clockOf(entry.at)}
               </time>
               <span className="logbook-mark" aria-hidden="true" title={t(words.tag)}>
                 <LineIcon name={words.icon} />
@@ -432,19 +413,5 @@ function Older({ hasMore, state, onMore }: { hasMore: boolean; state: 'idle' | '
         </p>
       )}
     </div>
-  );
-}
-
-/* ---------- Empty ---------- */
-
-/** Nothing written yet (docs/UX.md §4): one sentence. */
-function LogbookEmpty() {
-  const t = useT();
-  return (
-    <section className="view-part logbook-empty">
-      <LineIcon name="logbook" size={32} className="empty-mark" />
-      <h3>{t('logEmptyTitle')}</h3>
-      <p>{t('logEmptyHint')}</p>
-    </section>
   );
 }

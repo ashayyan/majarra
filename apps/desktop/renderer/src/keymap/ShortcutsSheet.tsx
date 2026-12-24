@@ -5,6 +5,7 @@ import { Keys } from '../palette/CommandPalette';
 import { keepTab } from '../states/keepTab';
 import { isSheetToggle, SHEET } from './keymap';
 import { SLASH_COMMANDS } from '../chat/slash';
+import { CloseButton } from '../states/CloseButton';
 
 /**
  * P7-F3: the keyboard shortcuts sheet (Ctrl+/). A modal dialog that only reads: one list per group,
@@ -52,9 +53,7 @@ export function ShortcutsSheet({ onClose }: { onClose: () => void }) {
             <h2 id={titleId} className="shortcuts-title">
               {t('shortcutsTitle')}
             </h2>
-            <button ref={closeRef} type="button" className="btn" onClick={close}>
-              {t('shortcutsClose')}
-            </button>
+            <CloseButton ref={closeRef} onClose={close} />
           </div>
           <div className="shortcuts-body" role="region" aria-labelledby={titleId} tabIndex={0}>
             {SHEET.map((group) => (

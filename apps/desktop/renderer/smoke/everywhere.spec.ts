@@ -18,13 +18,11 @@ interface Place {
   row: string;
   title: string | RegExp;
   over?: true;
-  /** What stands in the title's place on screen where the title is only read out: Usage starts with its answer. */
-  lead?: string;
 }
 
 const PALETTE: readonly Place[] = [
   { row: en.cmdRoutines, title: en.routinesNav },
-  { row: en.cmdUsage, title: en.usageTitle, lead: '.usage-lead-title' },
+  { row: en.cmdUsage, title: new RegExp(`^${en.usageTitle}`) },
   { row: en.cmdLogbook, title: en.logTitle },
   { row: en.cmdConnections, title: en.connTitle },
   { row: en.cmdSettings, title: en.settingsTitle },
@@ -49,9 +47,7 @@ const PALETTE: readonly Place[] = [
 /** The place on screen: its title can be seen, nothing lies over it, and there is something under it. */
 async function expectOpen(page: Page, place: Omit<Place, 'row'>, from: string): Promise<void> {
   const box: Locator = place.over ? page.getByRole('dialog').last() : page.locator('.content-body');
-  const title = box.getByRole('heading', { name: place.title, exact: typeof place.title === 'string' }).first();
-  await expect(title, from).toBeAttached();
-  const heading = place.lead ? box.locator(place.lead) : title;
+  const heading = box.getByRole('heading', { name: place.title, exact: typeof place.title === 'string' }).first();
   await expect(heading, from).toBeInViewport({ ratio: 1 });
   if (!place.over) await expect(page.locator('.chat-layer'), from).toBeHidden();
   // The entrance ends, then nothing covers the title.
@@ -124,8 +120,7 @@ for (const width of [1440, 390]) {
       { name: en.chatSkills, title: en.skillsPopupTitle, over: true, open: (page) => openMore(page, en.chatSkills) },
       {
         name: 'the plan line',
-        title: en.usageTitle,
-        lead: '.usage-lead-title',
+        title: new RegExp(`^${en.usageTitle}`),
         open: async (page) => {
           await openSide(page);
           await planLine(page).click();

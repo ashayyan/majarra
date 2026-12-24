@@ -9,14 +9,6 @@
   margin-block: 0;
 }
 
-.logbook-title-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 var(--s-4);
-  margin-block-end: 6px;
-}
-
 /* ---------- Live marker ---------- */
 
 .logbook-live {
@@ -246,11 +238,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--s-3);
-}
-
-.logbook-empty > p {
-  max-inline-size: 60ch;
-  color: var(--ink-2);
 }
 
 /* ---------- A narrow main column ---------- */

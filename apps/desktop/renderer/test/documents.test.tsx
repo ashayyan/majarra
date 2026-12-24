@@ -95,7 +95,7 @@ describe('P12-O3b documents screen', () => {
     expect(await screen.findByText(en.docLoadFailed)).toBeInTheDocument();
     expect(screen.queryByText(en.docNone)).toBeNull();
     fail = false;
-    await userEvent.setup().click(screen.getByRole('button', { name: en.docTryAgain }));
+    await userEvent.setup().click(screen.getByRole('button', { name: en.retry }));
     expect(await screen.findByRole('button', { name: /^report\.docx/ })).toBeInTheDocument();
   });
 

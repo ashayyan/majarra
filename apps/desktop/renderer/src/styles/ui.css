@@ -901,7 +901,7 @@ kbd {
 }
 
 /* ---------- Views: one column in the main surface ----------
-   <section class="view"><header class="view-head"><h2>…</h2>…</header><div class="view-body">…</div></section> */
+   <section class="view"><ViewHead … /><div class="view-body">…</div></section> (states/ViewHead.tsx) */
 
 .view,
 .connections {
@@ -944,23 +944,6 @@ kbd {
 .view-head > :first-child {
   flex: 1 1 320px;
   min-inline-size: 0;
-}
-
-/* The way out (states/BackButton.tsx): at the end of the head, and above the title where there is no room beside it. */
-.view-back {
-  flex: none;
-}
-
-/* With nothing after it, its words end where the column does. */
-.view-back:last-child {
-  margin-inline-end: calc(-1 * var(--s-3));
-}
-
-.view-back bdi {
-  max-inline-size: 30ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .view-body {
@@ -1099,16 +1082,6 @@ kbd {
   .view-head > :first-child {
     flex: none;
     inline-size: 100%;
-  }
-
-  .view-back {
-    order: -1;
-    margin-inline-start: calc(-1 * var(--s-3));
-  }
-
-  /* Quiet words after the title start where the title does. */
-  .view-head > .editor-actions > .btn-quiet:first-child {
-    margin-inline-start: calc(-1 * var(--s-3));
   }
 
   .view-head h2 {

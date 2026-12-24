@@ -2,7 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import type { BotEngineChoice, MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
-import { formatRunTime } from '../usage/format';
+import { formatMoment } from '../usage/limits';
 import { fetchPlans, planLine, type UsagePlanView } from '../usage/plans';
 
 const WINDOW: Readonly<Record<'fiveHour' | 'week' | 'other', MessageKey>> = {
@@ -39,7 +39,6 @@ export function PlanRoom({ read, engine }: { read: PlansRead; engine: BotEngineC
   const t = useT();
   const plan = read.plans.find((p) => p.engine === engine);
   const line = plan ? planLine(plan, read.at) : null;
-  const time = (ms: number) => formatRunTime(new Date(ms).toISOString());
   return (
     <div className="plan-room" data-testid="plan-room">
       {line?.kind === 'window' && (
@@ -51,13 +50,13 @@ export function PlanRoom({ read, engine }: { read: PlansRead; engine: BotEngineC
             aria-hidden="true"
           />
           <p className="plan-room-line">
-            {fillTemplate(t('botPlanUsed'), { percent: String(line.percent), window: t(WINDOW[line.window]), time: time(line.resets) })}
+            {fillTemplate(t('botPlanUsed'), { percent: String(line.percent), window: t(WINDOW[line.window]), time: formatMoment(line.resets, read.at) })}
           </p>
         </>
       )}
       {line?.kind === 'full' && (
         <p className="plan-room-line">
-          {line.until === null ? fillTemplate(t('botPlanFull'), { at: time(line.at) }) : fillTemplate(t('botPlanFullUntil'), { until: time(line.until) })}
+          {line.until === null ? fillTemplate(t('botPlanFull'), { at: formatMoment(line.at, read.at) }) : fillTemplate(t('botPlanFullUntil'), { until: formatMoment(line.until, read.at) })}
         </p>
       )}
       <p className="field-hint">{t('botPlanCovers')}</p>

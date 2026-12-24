@@ -3,6 +3,7 @@ import type { MajarraBridge } from '../bridge';
 import { formatRate } from '../chat/speed';
 import { fillTemplate } from '../galaxy/model';
 import { translate, useT, type MessageKey } from '../i18n';
+import { clockOf } from '../i18n/clock';
 import { pluralKey } from '../i18n/plural';
 import { LineIcon } from '../icons/LineIcon';
 import { DayChart, type ChartDay } from './DayChart';
@@ -23,7 +24,6 @@ import {
   formatDayLong,
   formatMeasure,
   formatRunCost,
-  formatRunTime,
   formatShare,
   formatTrendAxis,
   markEstimate,
@@ -37,6 +37,7 @@ import {
   type TrendMeasure,
 } from './format';
 import { useLedger, type Ledger } from './useLedger';
+import { LoadError } from '../states/Blocks';
 
 /** Each measure keeps its own colour, so switching never repaints one as another. */
 const MEASURES: readonly { measure: TrendMeasure; label: MessageKey; color: number }[] = [
@@ -100,12 +101,7 @@ export function ActivityBlock({ bridge, range, onRange, runs }: ActivityBlockPro
         </p>
       )}
       {state.status === 'error' && (
-        <div className="usage-retry" role="alert">
-          <p>{t('usageError')}</p>
-          <button type="button" className="btn" onClick={reload}>
-            {t('usageRetry')}
-          </button>
-        </div>
+        <LoadError onRetry={reload}>{t('usageError')}</LoadError>
       )}
       {day && (
         <>
@@ -264,12 +260,7 @@ function DayRuns({ day, runs, failed, onRetry, onStep, first, last }: DayRunsPro
       </div>
       {day.runs > 0 && <p className="usage-part-line">{daySum(day)}</p>}
       {failed ? (
-        <div className="usage-retry" role="alert">
-          <p>{t('usageRunsError')}</p>
-          <button type="button" className="btn" onClick={onRetry}>
-            {t('usageRetry')}
-          </button>
-        </div>
+        <LoadError onRetry={onRetry}>{t('usageRunsError')}</LoadError>
       ) : runs === null ? (
         <p role="status" className="usage-part-line">
           {t('usageLoading')}
@@ -328,7 +319,7 @@ function RunRow({ run }: { run: UsageRunView }) {
   return (
     <tr data-run={run.runId}>
       <td className="usage-time">
-        <time dateTime={run.startedAt}>{formatRunTime(run.startedAt)}</time>
+        <time dateTime={run.startedAt}>{clockOf(run.startedAt)}</time>
       </td>
       <th scope="row" className="usage-thread">
         <span className="usage-thread-title" title={run.threadTitle}>

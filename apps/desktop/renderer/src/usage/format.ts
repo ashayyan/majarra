@@ -69,14 +69,6 @@ export const todayKey = (now: Date = new Date()): string => localDay(now.toISOSt
 
 const TAG = 'en-GB';
 
-const TIME = new Intl.DateTimeFormat(TAG, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-
-/** A run's local start time, 24-hour: 07:05. Empty for a time that does not parse. */
-export function formatRunTime(iso: string): string {
-  const at = new Date(iso);
-  return Number.isNaN(at.getTime()) ? '' : TIME.format(at);
-}
-
 /** P5-F1: the same days in the Umm al-Qura calendar: "Wed 29 Jum. II". */
 const HIJRI_TAG = 'en-GB-u-ca-islamic-umalqura';
 

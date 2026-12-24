@@ -35,7 +35,7 @@ describe('what the plans did this month', () => {
   it('says a failure and tries again', async () => {
     show({ fail: { 'usage.planValue': 'DB_ERROR' } });
     expect(await screen.findByRole('alert')).toHaveTextContent(en.planTokensFailed);
-    await userEvent.setup().click(screen.getByRole('button', { name: en.usageRetry }));
+    await userEvent.setup().click(screen.getByRole('button', { name: en.retry }));
     expect(await screen.findByRole('alert')).toHaveTextContent(en.planTokensFailed);
   });
 

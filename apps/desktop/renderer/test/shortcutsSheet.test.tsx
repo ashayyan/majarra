@@ -41,7 +41,7 @@ describe('P7-F3 shortcuts sheet', () => {
     rail.focus();
     press('Slash', { key: '/' });
     const sheet = screen.getByRole('dialog', { name: en.shortcutsTitle });
-    expect(within(sheet).getByRole('button', { name: en.shortcutsClose })).toHaveFocus();
+    expect(within(sheet).getByRole('button', { name: en.memoryClose })).toHaveFocus();
     for (const group of SHEET) {
       const list = within(sheet).getByRole('list', { name: en[group.title] });
       expect(within(list).getAllByRole('listitem')).toHaveLength(group.rows.length);
@@ -49,7 +49,7 @@ describe('P7-F3 shortcuts sheet', () => {
     const row = within(sheet).getByText(en.cmdFocusComposer).closest('li') as HTMLElement;
     expect(row.querySelector('.keys')).toHaveTextContent('CtrlL');
     expect(within(sheet).getByText(en.shortcutsSafe)).toBeInTheDocument();
-    fireEvent.keyDown(within(sheet).getByRole('button', { name: en.shortcutsClose }), { key: 'Escape', code: 'Escape' });
+    fireEvent.keyDown(within(sheet).getByRole('button', { name: en.memoryClose }), { key: 'Escape', code: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(rail).toHaveFocus();
   });
@@ -63,7 +63,7 @@ describe('P7-F3 shortcuts sheet', () => {
     await user.keyboard('{Enter}');
     const sheet = screen.getByRole('dialog', { name: en.shortcutsTitle });
     expect(within(sheet).getByText(en.keyOpenChanges)).toBeInTheDocument();
-    await user.click(within(sheet).getByRole('button', { name: en.shortcutsClose }));
+    await user.click(within(sheet).getByRole('button', { name: en.memoryClose }));
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
@@ -80,7 +80,7 @@ describe('P7-F3 shortcuts sheet', () => {
     const user = userEvent.setup();
     render(<ShortcutsSheet onClose={() => undefined} />);
     const lists = within(screen.getByRole('dialog', { name: en.shortcutsTitle })).getByRole('region', { name: en.shortcutsTitle });
-    const close = screen.getByRole('button', { name: en.shortcutsClose });
+    const close = screen.getByRole('button', { name: en.memoryClose });
     expect(lists).toContainElement(screen.getByRole('list', { name: en.slashSheetTitle }));
     expect(close).toHaveFocus();
     await user.tab();

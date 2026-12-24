@@ -236,7 +236,7 @@ describe('ActivityBlock', () => {
     renderActivity(bridge);
     expect(await screen.findByRole('alert')).toHaveTextContent(en.usageError);
     fail = false;
-    await user.click(screen.getByRole('button', { name: en.usageRetry }));
+    await user.click(screen.getByRole('button', { name: en.retry }));
     expect(await screen.findByRole('figure', { name: TOKENS_30 })).toBeInTheDocument();
   });
 
@@ -248,7 +248,7 @@ describe('ActivityBlock', () => {
     expect(await screen.findByRole('figure', { name: TOKENS_30 })).toBeInTheDocument();
     expect(await screen.findByRole('alert')).toHaveTextContent(en.usageRunsError);
     fail = false;
-    await user.click(screen.getByRole('button', { name: en.usageRetry }));
+    await user.click(screen.getByRole('button', { name: en.retry }));
     expect(await screen.findByRole('table', { name: 'Runs on Fri 11 Dec' })).toBeInTheDocument();
   });
 });

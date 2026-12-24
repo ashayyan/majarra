@@ -21,7 +21,7 @@ import { MachinesSection } from './MachinesSection';
 import { UpdatesSection } from './UpdatesSection';
 import { LearnedSection } from './LearnedSection';
 import { AccountsSection } from '../accounts/AccountsSection';
-import { BackButton } from '../states/BackButton';
+import { ViewHead } from '../states/ViewHead';
 
 export const SETTINGS_GROUPS = ['general', 'notify', 'ask', 'bots', 'learn', 'accounts', 'reach', 'machines'] as const;
 export type SettingsGroup = (typeof SETTINGS_GROUPS)[number];
@@ -168,15 +168,7 @@ export function SettingsScreen({
 
   return (
     <section ref={screen} className="connections settings-screen" aria-labelledby={titleId} onKeyDown={onKeyDown}>
-      <header className="view-head">
-        <div>
-          <h2 id={titleId} ref={heading} tabIndex={-1}>
-            {t('settingsTitle')}
-          </h2>
-          <p>{t('settingsIntro')}</p>
-        </div>
-        <BackButton onClick={onClose} />
-      </header>
+      <ViewHead titleId={titleId} title={t('settingsTitle')} intro={t('settingsIntro')} headingRef={heading} onBack={onClose} />
 
       <GroupTabs
         side

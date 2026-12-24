@@ -117,7 +117,7 @@ describe('P12-J3/J4 meetings screen', () => {
     expect(await screen.findByText(en.meetLoadFailed)).toBeTruthy();
     expect(screen.queryByText(en.meetNone)).toBeNull();
     fail = false;
-    await userEvent.setup().click(screen.getByRole('button', { name: en.docTryAgain }));
+    await userEvent.setup().click(screen.getByRole('button', { name: en.retry }));
     expect(await screen.findByRole('button', { name: /^Board/ })).toBeTruthy();
   });
 

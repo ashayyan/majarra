@@ -102,7 +102,7 @@ export function Sidebar(props: SidebarProps) {
   // What a row opens shows in the app, so the drawer gets out of its way. Folds and menus only change the drawer.
   const onClick = (e: MouseEvent) => {
     const button = modal && e.target instanceof Element ? e.target.closest('button') : null;
-    if (button && !button.matches('[data-keeps-drawer], [aria-disabled="true"], [aria-haspopup="menu"]')) onCloseDrawer();
+    if (button && !button.matches('[data-keeps-drawer] *, [data-keeps-drawer], [aria-disabled="true"], [aria-haspopup="menu"]')) onCloseDrawer();
   };
 
   return (

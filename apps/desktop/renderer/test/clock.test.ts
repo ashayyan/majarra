@@ -1,7 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { clockTime, clockWords, systemHourCycle, withClock } from '../src/i18n/clock';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { clockOf, clockTime, clockWords, dayAndClock, systemHourCycle, withClock } from '../src/i18n/clock';
+
+const src = join(import.meta.dirname, '../src');
 
 describe('one way to write a time', () => {
+  it('is written by this file alone: no screen formats a time of day of its own', () => {
+    const own = readdirSync(src, { recursive: true, encoding: 'utf8' })
+      .filter((f) => /\.tsx?$/.test(f) && !/^(mock[\\/]|mockBridge|i18n[\\/]clock)/.test(f))
+      .filter((f) => /timeStyle|toLocaleTimeString|hour: '2-digit'/.test(readFileSync(join(src, f), 'utf8')));
+    expect(own).toEqual([]);
+  });
+
+  it('writes a time that came as text, alone or after its day', () => {
+    const iso = new Date(2026, 11, 11, 16, 30).toISOString();
+    expect(clockOf(iso, 'h12')).toBe('4:30 PM');
+    expect(clockOf('soon')).toBe('');
+    expect(dayAndClock(iso, 'h23')).toBe('11 Dec 2026, 16:30');
+    expect(dayAndClock('soon')).toBe('soon');
+  });
+
   it('follows the hour cycle of the computer, with English digits and words', () => {
     expect(systemHourCycle('en-US')).toBe('h12');
     expect(systemHourCycle('en-GB')).toBe('h23');
