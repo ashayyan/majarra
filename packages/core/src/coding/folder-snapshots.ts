@@ -79,6 +79,8 @@ interface Listing {
   readonly missed: string[];
 }
 
+type Kept = SnapshotTaken & { readonly entries: readonly Entry[] };
+
 const MAX_BYTES = 2 * 1024 ** 3;
 const MAX_FILES = 200_000;
 const MAX_MS = 60_000;
@@ -114,7 +116,7 @@ export class FolderSnapshots {
 
   /** A folder that is not there gives an empty snapshot. */
   take(folder: string): Promise<SnapshotTaken | { problem: SnapshotProblem }> {
-    return this.#inTurn(() => this.#keep('folder', path.resolve(folder)));
+    return this.#inTurn(async () => withoutEntries(await this.#keep('folder', path.resolve(folder))));
   }
 
   /** One file outside the job folder; null when it is not there yet. */
@@ -124,7 +126,7 @@ export class FolderSnapshots {
       const found = await lstat(at).catch(() => null);
       if (found === null) return null;
       if (found.isDirectory()) throw new Error('takeFile keeps one file, not a folder');
-      return this.#keep('file', at);
+      return withoutEntries(await this.#keep('file', at));
     });
   }
 
@@ -206,7 +208,7 @@ export class FolderSnapshots {
 
   // ---------------------------------------------------------------- taking
 
-  async #keep(of: SnapshotInfo['of'], at: string): Promise<(SnapshotTaken & { entries: Entry[] }) | { problem: SnapshotProblem }> {
+  async #keep(of: SnapshotInfo['of'], at: string): Promise<Kept | { problem: SnapshotProblem }> {
     const started = Date.now();
     const id = randomUUID();
     const made: string[] = [];
@@ -440,6 +442,12 @@ export class FolderSnapshots {
       await rm(part, { force: true });
     }
   }
+}
+
+function withoutEntries(kept: Kept | { problem: SnapshotProblem }): SnapshotTaken | { problem: SnapshotProblem } {
+  if ('problem' in kept) return kept;
+  const { id, files, bytes, skipped, missed } = kept;
+  return { id, files, bytes, skipped, missed };
 }
 
 /** Where a path really leads; the part of it that is not there stays as it is written. */

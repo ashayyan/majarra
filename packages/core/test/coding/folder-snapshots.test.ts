@@ -51,7 +51,9 @@ it('puts back a deleted folder with a nested git repo and its uncommitted work',
   writeFileSync(path.join(repo, 'a.txt'), 'two');
   writeFileSync(path.join(repo, 'new.txt'), 'not added');
   const before = git(repo, 'status', '--porcelain');
-  const { id } = await take();
+  const taken = await take();
+  const { id } = taken;
+  expect(Object.keys(taken).sort()).toEqual(['bytes', 'files', 'id', 'missed', 'skipped']);
 
   rmSync(job, { recursive: true });
   const { putBack, keptNewer } = await restore(id);
