@@ -672,9 +672,15 @@ export class Orchestrator {
    * P7-B1 "edit from here": a new chat with the messages before `messageId` (one of the person's
    * own), then `text` sent in it as the person's next message. The original chat is not touched.
    * If the send is refused (a cap), the new chat is taken back and the refusal thrown.
-   * Throws ThreadForkError, ThreadNotFoundError, or what send throws.
+   * Without `text`: a new chat with the messages up to and including `messageId`, a reply too, and
+   * nothing is sent. Throws ThreadForkError, ThreadNotFoundError, or what send throws.
    */
-  fork(input: { threadId: string; messageId: string; text: string }): StartedRun & { readonly thread: ThreadSummary } {
+  fork(input: { threadId: string; messageId: string; text: string }): StartedRun & { readonly thread: ThreadSummary };
+  fork(input: { threadId: string; messageId: string }): { readonly thread: ThreadSummary; readonly message: null };
+  fork(input: { threadId: string; messageId: string; text?: string }): { readonly thread: ThreadSummary; readonly message: ThreadMessage | null } {
+    if (input.text === undefined) {
+      return { thread: this.#threads.fork({ threadId: input.threadId, throughMessageId: input.messageId }), message: null };
+    }
     const thread = this.#threads.fork({ threadId: input.threadId, beforeMessageId: input.messageId });
     try {
       return { ...this.send({ threadId: thread.id, text: input.text }), thread };
@@ -724,6 +730,7 @@ export class Orchestrator {
       if (run.threadId === threadId && !run.controller.signal.aborted) runId = id;
     }
     if (runId === undefined) return this.#steerToQueue(threadId, text, 'ending');
+    if (!this.#threads.isLive(threadId)) throw new QueueError('THREAD_NOT_FOUND');
     if (this.#policy.pendingFor(runId).length > 0) return { ...none, outcome: 'approval_pending', queued: this.queuedMessages(threadId) };
     try {
       await this.#engine.send(runId, { type: 'user_text', text });
@@ -1032,9 +1039,7 @@ export class Orchestrator {
    * when the engine has no prewarm or could not warm; throws ThreadNotFoundError for an unknown thread.
    */
   async prewarm(threadId: string): Promise<boolean> {
-    if (this.#db.prepare('SELECT 1 FROM thread WHERE id = ?').get(threadId) === undefined) {
-      throw new ThreadNotFoundError();
-    }
+    if (!this.#threads.isLive(threadId)) throw new ThreadNotFoundError();
     const engine = this.#engine;
     if (!engine.prewarm) return false;
     // A room warms its lead, the member an untagged message goes to (P2-B2).

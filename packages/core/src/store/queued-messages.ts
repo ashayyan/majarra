@@ -30,9 +30,13 @@ export class QueuedMessages {
     this.#newId = options.newId ?? (() => randomUUID());
   }
 
+  /** A deleted chat has none: its messages wait for an undo and never go out. */
   list(threadId: string): QueuedMessageView[] {
     const rows = this.#db
-      .prepare('SELECT id, text, created_at FROM queued_message WHERE thread_id = ? ORDER BY created_at, rowid')
+      .prepare(
+        `SELECT q.id, q.text, q.created_at FROM queued_message q JOIN thread t ON t.id = q.thread_id
+         WHERE q.thread_id = ? AND t.deleted_at IS NULL ORDER BY q.created_at, q.rowid`,
+      )
       .all(threadId) as { id: string; text: string; created_at: string }[];
     return rows.map((r) => ({ id: r.id, text: r.text, createdAt: r.created_at }));
   }
@@ -40,7 +44,7 @@ export class QueuedMessages {
   /** Adds the text at the end. Throws QUEUE_INVALID, QUEUE_FULL or THREAD_NOT_FOUND. */
   add(threadId: string, text: string): QueuedMessageView {
     if (text.trim() === '' || text.length > QUEUE_TEXT_MAX) throw new QueueError('QUEUE_INVALID');
-    if (this.#db.prepare('SELECT 1 FROM thread WHERE id = ?').get(threadId) === undefined) throw new QueueError('THREAD_NOT_FOUND');
+    if (this.#db.prepare('SELECT 1 FROM thread WHERE id = ? AND deleted_at IS NULL').get(threadId) === undefined) throw new QueueError('THREAD_NOT_FOUND');
     const { n } = this.#db.prepare('SELECT COUNT(*) AS n FROM queued_message WHERE thread_id = ?').get(threadId) as { n: number };
     if (n >= QUEUE_MAX_PER_THREAD) throw new QueueError('QUEUE_FULL');
     const row = { id: this.#newId(), text, createdAt: this.#now().toISOString() };

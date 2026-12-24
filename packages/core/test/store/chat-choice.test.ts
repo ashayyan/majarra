@@ -1,0 +1,66 @@
+/** A chat's own engine, model and thinking level: one writer, held to each engine's terms. */
+import type { DatabaseSync } from 'node:sqlite';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { BotStore, RoomStore, ThreadChoiceError, ThreadStore, openDatabase, runMigrations } from '../../src/store/index.js';
+
+let db: DatabaseSync;
+let threads: ThreadStore;
+let bots: BotStore;
+
+beforeEach(() => {
+  db = openDatabase(':memory:');
+  runMigrations(db);
+  threads = new ThreadStore(db);
+  bots = new BotStore(db);
+});
+afterEach(() => db.close());
+
+const code = (f: () => unknown): string => {
+  try {
+    f();
+  } catch (error) {
+    return error instanceof ThreadChoiceError ? error.code : (error as Error).name;
+  }
+  return 'none';
+};
+
+describe('ThreadStore.setChoice', () => {
+  it("a bot's chat may have its own pick; a key left out stays, and null goes back to the bot's", () => {
+    const id = threads.create({ title: 't', botId: bots.create({ name: 'Noor', avatar: 'sky', model: 'sonnet' }).id }).id;
+    expect(threads.setChoice(id, { model: 'opus', engine: 'claude', effort: 'high' })).toMatchObject({ model: 'opus', engine: 'claude', effort: 'high' });
+    expect(threads.setChoice(id, { model: 'sonnet' })).toMatchObject({ model: 'sonnet', engine: 'claude', effort: 'high' });
+    const back = threads.setChoice(id, { model: null, engine: null, effort: null });
+    for (const key of ['model', 'engine', 'effort']) expect(back).not.toHaveProperty(key);
+    expect(threads.choice(id)).toEqual({});
+    expect(threads.setChoice('gone', { model: null })).toBeNull();
+  });
+
+  it("an engine's terms decide: Antigravity runs Gemini models only, by the chat's engine or the bot's", () => {
+    const plain = threads.create({ title: 't' }).id;
+    expect(code(() => threads.setChoice(plain, { model: 'claude-opus', engine: 'antigravity' }))).toBe('ENGINE_MODEL_NOT_ALLOWED');
+    expect(threads.list()[0]).not.toHaveProperty('engine');
+    expect(threads.setChoice(plain, { model: 'gemini-pro', engine: 'antigravity' })).toMatchObject({ engine: 'antigravity' });
+    const own = threads.create({ title: 't', botId: bots.create({ name: 'Anti', avatar: 'sky', engine: 'antigravity' }).id }).id;
+    expect(code(() => threads.setChoice(own, { model: 'claude-opus' }))).toBe('ENGINE_MODEL_NOT_ALLOWED');
+    expect(code(() => threads.setChoice(plain, { model: null, engine: 'nobody' }))).toBe('ENGINE_UNKNOWN');
+  });
+
+  it('a level the engine does not have is not kept, also when only the engine changes', () => {
+    const id = threads.create({ title: 't' }).id;
+    expect(threads.setChoice(id, { model: null, engine: 'copilot', effort: 'max' })).not.toHaveProperty('effort');
+    expect(threads.setChoice(id, { model: null, engine: 'claude', effort: 'max' })).toMatchObject({ effort: 'max' });
+    expect(threads.setChoice(id, { model: null, engine: 'copilot' })).not.toHaveProperty('effort');
+    expect(db.prepare('SELECT effort FROM thread WHERE id = ?').get(id)).toEqual({ effort: null });
+  });
+
+  it("a room's, a role's and a helper's chat keep what they were given", () => {
+    const bot = bots.create({ name: 'Noor', avatar: 'sky' }).id;
+    const room = threads.create({ title: 'r', roomId: new RoomStore(db).create({ name: 'R', memberIds: [bot] }).id }).id;
+    const [top, helper, role] = ['top', 'helper', 'role'].map((title) => threads.create({ title }).id) as [string, string, string];
+    db.prepare("INSERT INTO delegate_task (id, parent_thread_id, child_thread_id, title, status, created_at, updated_at) VALUES ('d', ?, ?, 'x', 'done', 'x', 'x')").run(top, helper);
+    db.prepare("INSERT INTO model_team_run (id, thread_id, status, started_at) VALUES ('x', ?, 'done', 'x')").run(top);
+    db.prepare("INSERT INTO model_team_role_run (team_run_id, position, role_json, thread_id, estimate_json, status, state) VALUES ('x', 0, '{}', ?, '{}', 'done', 'done')").run(role);
+    for (const id of [room, helper, role]) expect(code(() => threads.setChoice(id, { model: 'opus' }))).toBe('CHAT_NOT_ALLOWED');
+    expect(threads.setChoice(top, { model: 'opus' })).toMatchObject({ model: 'opus' });
+  });
+});

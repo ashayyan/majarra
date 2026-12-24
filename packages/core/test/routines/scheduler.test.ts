@@ -431,6 +431,47 @@ describe('engine policy for routines (P3-B9)', () => {
     expect(fired.at(-1)).toMatchObject({ status: 'refused', code: 'ENGINE_NOT_UNATTENDED' });
   });
 
+  it('a routine that writes in a chat with an engine of its own is judged by that engine, and never falls back quietly', async () => {
+    const r = routines.create({ name: 'Nightly', botId, prompt: 'x', schedule: daily9 });
+    start();
+    clock.advance(HOUR);
+    orch.finish();
+    await settle();
+    expect(orch.sent).toHaveLength(1);
+    const chat = routines.get(r.id)?.threadId ?? '';
+    threads.setChoice(chat, { model: null, engine: 'codex' });
+    clock.advance(DAY);
+    await settle();
+    expect(orch.sent).toHaveLength(1);
+    expect(fired.at(-1)).toMatchObject({ status: 'refused', code: 'ENGINE_NOT_UNATTENDED' });
+    // Back on the bot's own engine it runs again; so does a routine that starts a new chat each time.
+    threads.setChoice(chat, { model: null, engine: null });
+    clock.advance(DAY);
+    orch.finish();
+    await settle();
+    expect(orch.sent).toHaveLength(2);
+    threads.setChoice(chat, { model: null, engine: 'codex' });
+    routines.update(r.id, { threadMode: 'new' });
+    clock.advance(DAY);
+    orch.finish();
+    await settle();
+    expect(orch.sent).toHaveLength(3);
+  });
+
+  it('a chat moved from an engine that may not run unattended to one that may runs its routine', async () => {
+    const copilot = bots.create({ name: 'Copilot', avatar: 'rose', engine: 'copilot' }).id;
+    const r = routines.create({ name: 'Nightly', botId: copilot, prompt: 'x', schedule: daily9 });
+    const s = start();
+    s.runNow(r.id);
+    orch.finish();
+    await settle();
+    threads.setChoice(routines.get(r.id)?.threadId ?? '', { model: null, engine: 'claude' });
+    clock.advance(HOUR);
+    expect(orch.sent).toHaveLength(2);
+    orch.finish();
+    await settle();
+  });
+
   it('a room routine is refused when any live member is on such an engine', async () => {
     const copilot = bots.create({ name: 'Copilot', avatar: 'rose', engine: 'copilot' }).id;
     const room = rooms.create({ name: 'Team', memberIds: [botId, copilot] });

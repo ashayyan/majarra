@@ -7,9 +7,14 @@
  * What a bot may find: only its own chats (a chat with no bot finds plain chats), never the chat
  * it is in, and never a chat that read outside content (a page, a mail, an app's data), so the
  * results are the person's own words and the bots' replies to them, never planted text.
+ *
+ * The person's own search (`searchAll`) reads the same index over every chat, with no such limits:
+ * it is shown to them, never to a bot. A deleted chat is found by neither.
  */
 import type { DatabaseSync } from 'node:sqlite';
+import type { ChatHit } from '@majarra/shared';
 import { isUntrustedSource } from '../policy/approval-policy.js';
+import { patternRedactor, type Redactor } from '../secrets/redact.js';
 import { normalizeForSearch, toMatchExpression } from './memory-store.js';
 
 /** How many hits a search returns. */
@@ -18,6 +23,10 @@ export const SESSION_SEARCH_LIMIT = 5;
 export const SESSION_SNIPPET_CHARS = 400;
 /** Matches read before the outside-content filter, so 5 clean ones are usually among them. */
 const CANDIDATES = 60;
+/** Words of a search that count. */
+const QUERY_WORDS_MAX = 16;
+/** How many messages of one chat the person's search shows. */
+const HITS_PER_CHAT = 3;
 /** Messages indexed per batch; refresh keeps going until it is caught up. */
 const BATCH = 500;
 /** A run still "running" after this long is a leftover from a crash: index its text as it is. */
@@ -60,18 +69,21 @@ export interface SessionSearchScope {
   readonly limit?: number;
 }
 
-/** The part of a long message around the first query word found in it. */
-function snippet(text: string, query: string): string {
+/** The part of a long message around the first query word found in it: `chars` of it, and a sign at each cut end. */
+function snippet(text: string, query: string, chars: number = SESSION_SNIPPET_CHARS): string {
   const flat = text.replace(/\s+/gu, ' ').trim();
-  if (flat.length <= SESSION_SNIPPET_CHARS) return flat;
+  if (flat.length <= chars) return flat;
   const lower = flat.toLowerCase();
   const words = query.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
   const found = words.map((w) => lower.indexOf(w)).filter((i) => i >= 0);
   const first = found.length === 0 ? 0 : Math.min(...found);
-  const start = Math.max(0, Math.min(first - SESSION_SNIPPET_CHARS / 2, flat.length - SESSION_SNIPPET_CHARS));
-  const end = start + SESSION_SNIPPET_CHARS;
+  const start = Math.max(0, Math.min(first - chars / 2, flat.length - chars));
+  const end = start + chars;
   return `${start > 0 ? '…' : ''}${flat.slice(start, end)}${end < flat.length ? '…' : ''}`;
 }
+
+/** The words of a search, folded as the index is. */
+const wordsOf = (text: string): string[] => normalizeForSearch(text).match(/[\p{L}\p{N}]+/gu) ?? [];
 
 interface PendingRow {
   rid: number;
@@ -85,8 +97,11 @@ interface PendingRow {
 export class SessionSearch {
   readonly #db: DatabaseSync;
   readonly #now: () => number;
+  readonly #redactor: Redactor;
 
-  constructor(db: DatabaseSync, options: { now?: () => number } = {}) {
+  /** The redactor hides secrets in what the person's search shows (main passes the one that knows the vault). */
+  constructor(db: DatabaseSync, options: { now?: () => number; redactor?: Redactor } = {}) {
+    this.#redactor = options.redactor ?? patternRedactor;
     this.#db = db;
     this.#now = options.now ?? (() => Date.now());
   }
@@ -148,7 +163,7 @@ export class SessionSearch {
         `SELECT m.id, m.thread_id, m.role, m.text, m.created_at, t.title FROM message_fts f
          JOIN message m ON m.rowid = f.rowid AND m.id = f.message_id
          JOIN thread t ON t.id = m.thread_id
-         WHERE message_fts MATCH ? AND ${owner} AND t.id <> ?
+         WHERE message_fts MATCH ? AND t.deleted_at IS NULL AND ${owner} AND t.id <> ?
          ORDER BY bm25(message_fts), m.created_at DESC
          LIMIT ?`,
       )
@@ -182,5 +197,54 @@ export class SessionSearch {
     }
     const leftOut = [...outside.entries()].filter(([, v]) => v).length;
     return { hits, leftOut };
+  }
+
+  /**
+   * The person's search over all their chats, archived ones only when asked: chats whose title
+   * holds the words first, the newest on top, then the best matching messages, at most 3 of one
+   * chat. Every word must be there; the last one may be half typed.
+   */
+  searchAll(input: { readonly query: string; readonly archived: boolean; readonly limit: number }): ChatHit[] {
+    const words = [...new Set(wordsOf(input.query))].slice(0, QUERY_WORDS_MAX);
+    const last = words.at(-1);
+    if (last === undefined) return [];
+    this.refresh();
+    const shown = `t.deleted_at IS NULL${input.archived ? '' : ' AND t.archived_at IS NULL'}`;
+    const chats = this.#db
+      .prepare(`SELECT t.id, t.title, t.updated_at, t.archived_at FROM thread t WHERE ${shown} ORDER BY t.updated_at DESC, t.rowid DESC`)
+      .all() as { id: string; title: string; updated_at: string; archived_at: string | null }[];
+    const hits: ChatHit[] = [];
+    for (const chat of chats) {
+      if (hits.length >= input.limit) return hits;
+      const title = wordsOf(chat.title);
+      if (!words.every((w) => title.includes(w) || (w === last && title.some((t) => t.startsWith(w))))) continue;
+      const archived = chat.archived_at !== null;
+      hits.push({ threadId: chat.id, title: chat.title, messageId: null, role: null, snippet: this.#shown(chat.title, input.query), at: chat.updated_at, archived });
+    }
+    // Ranked first, read after: a common word matches thousands, and only a few are shown.
+    const match = words.map((w) => `"${w}"${w === last ? '*' : ''}`).join(' AND ');
+    const ranked = this.#db
+      .prepare(
+        `SELECT rid FROM (
+           SELECT m.rowid AS rid, f.rank AS score, m.created_at AS at,
+             ROW_NUMBER() OVER (PARTITION BY m.thread_id ORDER BY f.rank, m.created_at DESC) AS place
+           FROM message_fts f JOIN message m ON m.rowid = f.rowid JOIN thread t ON t.id = m.thread_id
+           WHERE message_fts MATCH ? AND ${shown}
+         ) WHERE place <= ${String(HITS_PER_CHAT)} ORDER BY score, at DESC LIMIT ?`,
+      )
+      .all(match, input.limit - hits.length) as { rid: number }[];
+    const read = this.#db.prepare(
+      `SELECT m.id, m.thread_id, m.role, m.text, m.created_at, t.title, t.archived_at FROM message m JOIN thread t ON t.id = m.thread_id WHERE m.rowid = ?`,
+    );
+    for (const { rid } of ranked) {
+      const m = read.get(rid) as { id: string; thread_id: string; role: 'user' | 'assistant'; text: string; created_at: string; title: string; archived_at: string | null };
+      hits.push({ threadId: m.thread_id, title: m.title, messageId: m.id, role: m.role, snippet: this.#shown(m.text, input.query), at: m.created_at, archived: m.archived_at !== null });
+    }
+    return hits;
+  }
+
+  /** The part of a text a hit shows, its secrets hidden before it is cut. */
+  #shown(text: string, query: string): string {
+    return snippet(this.#redactor.text(text), query, SESSION_SNIPPET_CHARS - 2);
   }
 }

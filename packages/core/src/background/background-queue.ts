@@ -267,11 +267,13 @@ export class BackgroundQueue implements BackgroundScheduler {
 
   /**
    * Queue a title for the thread, replacing any title job already waiting for it. False when
-   * the queue is off, closed, over today's cap, or the thread is unknown.
+   * the queue is off, closed, over today's cap, or the thread is unknown, deleted or named by the person.
    */
   enqueueTitle(threadId: string): boolean {
     if (this.#closed || this.#engine === null) return false;
-    const row = this.#db.prepare('SELECT title FROM thread WHERE id = ?').get(threadId) as { title: string } | undefined;
+    const row = this.#db.prepare('SELECT title FROM thread WHERE id = ? AND titled_by_person = 0 AND deleted_at IS NULL').get(threadId) as
+      | { title: string }
+      | undefined;
     if (!row) return false;
     return this.#enqueue({ key: `title:${threadId}`, kind: 'title', threadId, expectedTitle: row.title });
   }
@@ -374,7 +376,7 @@ export class BackgroundQueue implements BackgroundScheduler {
         const title = cleanTitle(text);
         if (title === '') throw new JobFailed('empty');
         const changed = this.#db
-          .prepare('UPDATE thread SET title = ? WHERE id = ? AND title = ?')
+          .prepare('UPDATE thread SET title = ? WHERE id = ? AND title = ? AND titled_by_person = 0 AND deleted_at IS NULL')
           .run(title, job.threadId, job.expectedTitle);
         if (Number(changed.changes) === 0) return;
         try {
