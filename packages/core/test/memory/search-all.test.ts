@@ -90,6 +90,15 @@ describe('SessionSearch.searchAll', () => {
     expect(hit?.snippet.length).toBeLessThanOrEqual(400);
   });
 
+  it('finds the other chats too when one chat holds hundreds of better matches', () => {
+    const loud = chat('Loud', ...Array.from({ length: 300 }, () => 'lantern lantern'));
+    const quiet = [1, 2, 3].map((n) => chat(`Quiet ${String(n)}`, `Somewhere in a much longer message there is one lantern, number ${String(n)}`));
+    const hits = find('lantern');
+    expect(hits.slice(0, 3).map((h) => h.threadId)).toEqual([loud, loud, loud]);
+    expect(hits.slice(3).map((h) => h.threadId).sort()).toEqual([...quiet].sort());
+    expect(find('lantern', { limit: 4 })).toHaveLength(4);
+  });
+
   it('answers in under 100 ms over 20,000 messages, a common word and a single letter included', () => {
     const words = ['alpha', 'budget', 'cedar', 'delta', 'ember', 'falcon', 'garden', 'harbor', 'island', 'jasmine'];
     const insert = db.prepare("INSERT INTO message (id, thread_id, role, text, created_at) VALUES (?, ?, 'user', ?, ?)");
@@ -110,5 +119,8 @@ describe('SessionSearch.searchAll', () => {
       });
       expect(Math.min(...times), query).toBeLessThan(100);
     }
+    // Only the newest matches of a word that is everywhere are ranked; anything rarer is found however old it is.
+    db.prepare("UPDATE message_fts SET search_text = 'common lantern' WHERE message_id = 'm0'").run();
+    expect(find('common lantern').map((h) => h.messageId)).toEqual(['m0']);
   });
 });

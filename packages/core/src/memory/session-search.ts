@@ -27,6 +27,8 @@ const CANDIDATES = 60;
 const QUERY_WORDS_MAX = 16;
 /** How many messages of one chat the person's search shows. */
 const HITS_PER_CHAT = 3;
+/** The newest matches that are ranked, so a word that is everywhere takes no longer after years of chats. */
+const RANKED_MAX = 5_000;
 /** Messages indexed per batch; refresh keeps going until it is caught up. */
 const BATCH = 500;
 /** A run still "running" after this long is a leftover from a crash: index its text as it is. */
@@ -221,22 +223,34 @@ export class SessionSearch {
       const archived = chat.archived_at !== null;
       hits.push({ threadId: chat.id, title: chat.title, messageId: null, role: null, snippet: this.#shown(chat.title, input.query), at: chat.updated_at, archived });
     }
-    // Ranked first, read after: a common word matches thousands, and only a few are shown.
+    // Best first, and only as far as needed: a common word matches thousands, and only a few are shown.
     const match = words.map((w) => `"${w}"${w === last ? '*' : ''}`).join(' AND ');
-    const ranked = this.#db
+    const best = this.#db
       .prepare(
-        `SELECT rid FROM (
-           SELECT m.rowid AS rid, f.rank AS score, m.created_at AS at,
-             ROW_NUMBER() OVER (PARTITION BY m.thread_id ORDER BY f.rank, m.created_at DESC) AS place
+        `SELECT rid, chat FROM (
+           SELECT f.rowid AS rid, f.rank AS score, m.thread_id AS chat, m.created_at AS at
            FROM message_fts f JOIN message m ON m.rowid = f.rowid JOIN thread t ON t.id = m.thread_id
-           WHERE message_fts MATCH ? AND ${shown}
-         ) WHERE place <= ${String(HITS_PER_CHAT)} ORDER BY score, at DESC LIMIT ?`,
+           WHERE message_fts MATCH ? AND ${shown} ORDER BY f.rowid DESC LIMIT ${String(RANKED_MAX)}
+         ) ORDER BY score, at DESC`,
       )
-      .all(match, input.limit - hits.length) as { rid: number }[];
+      .iterate(match) as Iterable<{ rid: number; chat: string }>;
+    const ranked: number[] = [];
+    const perChat = new Map<string, number>();
+    let full = 0;
+    if (hits.length < input.limit) {
+      for (const { rid, chat } of best) {
+        const place = (perChat.get(chat) ?? 0) + 1;
+        if (place > HITS_PER_CHAT) continue;
+        perChat.set(chat, place);
+        ranked.push(rid);
+        if (place === HITS_PER_CHAT) full += 1;
+        if (hits.length + ranked.length === input.limit || full === chats.length) break;
+      }
+    }
     const read = this.#db.prepare(
       `SELECT m.id, m.thread_id, m.role, m.text, m.created_at, t.title, t.archived_at FROM message m JOIN thread t ON t.id = m.thread_id WHERE m.rowid = ?`,
     );
-    for (const { rid } of ranked) {
+    for (const rid of ranked) {
       const m = read.get(rid) as { id: string; thread_id: string; role: 'user' | 'assistant'; text: string; created_at: string; title: string; archived_at: string | null };
       hits.push({ threadId: m.thread_id, title: m.title, messageId: m.id, role: m.role, snippet: this.#shown(m.text, input.query), at: m.created_at, archived: m.archived_at !== null });
     }
