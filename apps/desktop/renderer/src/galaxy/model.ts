@@ -89,7 +89,7 @@ export function planetColorFor(index: number): PlanetColor {
 }
 
 /** "2 helpers", said wherever a planet shows them as moons; null while there are none. */
-export function helperWords(bot: BotView, t: (key: MessageKey) => string): string | null {
+export function helperWords(bot: Pick<BotView, 'helpers'>, t: (key: MessageKey) => string): string | null {
   const n = bot.helpers ?? 0;
   return n === 0 ? null : fillTemplate(t(pluralKey(n, { one: 'galaxyHelpersOne', other: 'galaxyHelpersOther' })), { n: String(n) });
 }

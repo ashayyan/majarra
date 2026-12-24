@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { JobView } from '../bridge';
 import { useT } from '../i18n';
-import { STATE_WORD, type BotState } from '../galaxy/model';
+import { helperWords, STATE_WORD, type BotState } from '../galaxy/model';
 import { LineIcon } from '../icons/LineIcon';
 import { isJobActive } from '../jobs/api';
 import type { PlanetColor } from '../planets/looks';
@@ -40,14 +40,17 @@ interface ChatHeadProps {
   standing: BotState;
   /** The run on screen, for its clock. */
   run: ActivityView | null;
+  /** Helpers at work for the bot now: moons around its planet. */
+  helpers?: number;
   menu: readonly ChatMenuItem[];
 }
 
 /** A chat's part of the title bar: whose it is, what it is called, how it stands, and its menu. */
-export function ChatHead({ headingId, title, name, bot, roomName, standing, run, menu }: ChatHeadProps) {
+export function ChatHead({ headingId, title, name, bot, roomName, standing, run, helpers = 0, menu }: ChatHeadProps) {
   const t = useT();
   const word = t(STATE_WORD[standing]);
   const who = bot?.name ?? roomName;
+  const moons = helperWords({ helpers }, t);
   return (
     <TitleBarSlot
       actions={
@@ -56,7 +59,7 @@ export function ChatHead({ headingId, title, name, bot, roomName, standing, run,
     >
       {bot && (
         <span className="chat-head-mark" aria-hidden="true">
-          <Planet color={bot.avatar} id={bot.id} size={28} state={botPlanetState(standing)} label={word} />
+          <Planet color={bot.avatar} id={bot.id} size={28} moons={helpers} state={botPlanetState(standing)} label={word} />
         </span>
       )}
       {roomName !== null && <LineIcon name="room" className="chat-head-mark" />}
@@ -71,6 +74,7 @@ export function ChatHead({ headingId, title, name, bot, roomName, standing, run,
         )}
         <span className="chat-head-state" data-standing={standing} data-needs-you={standing === 'waiting' || undefined}>
           {word}
+          {moons && <span className="sr-only">, {moons}</span>}
           {standing === 'thinking' && run?.live && run.startedAt !== null && <Elapsed view={run} />}
         </span>
       </div>

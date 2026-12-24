@@ -12,6 +12,7 @@ import {
   TrophiesScreen,
   UsageScreen,
 } from '../screens';
+import type { SettingsGroup } from '../settings/SettingsScreen';
 import type { Trophies } from '../trophies/useTrophies';
 import type { ScreenView } from './useNavigation';
 import type { Team } from './useTeam';
@@ -27,12 +28,14 @@ interface ScreensProps {
   trophies: Trophies;
   onShowBrief: () => void;
   onOpenSkills: () => void;
+  /** The group Settings opens on, when it was opened for one thing. */
+  settingsGroup?: SettingsGroup | undefined;
   /** P12-H4: a pipeline or a team started; its first step's chat opens. */
   onStarted: (threadIds: readonly string[]) => void;
 }
 
 /** The screen that covers the chat. */
-export function Screens({ view, bridge, onClose, today, threads, team, bots, trophies, onShowBrief, onOpenSkills, onStarted }: ScreensProps) {
+export function Screens({ view, bridge, onClose, today, threads, team, bots, trophies, onShowBrief, onOpenSkills, settingsGroup, onStarted }: ScreensProps) {
   const close = { bridge, onClose };
   switch (view) {
     case 'usage':
@@ -54,7 +57,7 @@ export function Screens({ view, bridge, onClose, today, threads, team, bots, tro
         />
       );
     case 'settings':
-      return <SettingsScreen {...close} onShowBrief={onShowBrief} onOpenSkills={onOpenSkills} />;
+      return <SettingsScreen {...close} onShowBrief={onShowBrief} onOpenSkills={onOpenSkills} startOn={settingsGroup} />;
     case 'pipeline':
       return <PipelineScreen {...close} bots={team.bots ?? []} onStarted={onStarted} />;
     case 'team':

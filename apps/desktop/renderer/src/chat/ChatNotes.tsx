@@ -13,26 +13,49 @@ export function ChatNotes({
   state,
   room,
   nameOf,
+  onSignIn,
+  onSendAgain,
+  onRetry,
 }: {
   bridge: MajarraBridge;
   state: ChatState;
   room: boolean;
   nameOf: (botId: string | undefined) => string;
+  /** Opens the accounts, where the engine is signed in. */
+  onSignIn?: (() => void) | undefined;
+  /** Sends the message a failed run was about once more. Left out where there is none to send. */
+  onSendAgain?: (() => void) | undefined;
+  /** Sends what the box holds: the message that did not go. */
+  onRetry?: (() => void) | undefined;
 }) {
   const t = useT();
   const running = state.run !== null;
   const capNote = useCapRoomName(bridge, state.budget?.cap);
-  const alert = state.approvals.some((a) => a.status === 'pending' && a.failures > 0)
-    ? t('approvalSendFailed')
-    : state.sendError === 'BUSY'
-      ? t('chatBusy')
-      : state.sendError && !state.budget && state.sendError !== 'ROOM_EMPTY'
-        ? t('chatSendFailed')
-        : null;
+  const undecided = state.approvals.some((a) => a.status === 'pending' && a.failures > 0);
+  const unsent = !undecided && state.sendError !== null && state.sendError !== 'BUSY' && !state.budget && state.sendError !== 'ROOM_EMPTY';
+  const alert = undecided ? t('approvalSendFailed') : state.sendError === 'BUSY' ? t('chatBusy') : unsent ? t('chatSendFailed') : null;
+  const signIn = state.runError === 'AUTH_REQUIRED' ? onSignIn : undefined;
   return (
     <>
       {state.runError && (
-        <SuhailNote>
+        <SuhailNote
+          action={
+            (signIn || onSendAgain) && (
+              <div className="chat-note-actions">
+                {signIn && (
+                  <button type="button" className="btn btn-primary btn-small" onClick={signIn}>
+                    {t('accSignIn')}
+                  </button>
+                )}
+                {onSendAgain && (
+                  <button type="button" className="btn btn-small" onClick={onSendAgain}>
+                    {t('chatSendAgain')}
+                  </button>
+                )}
+              </div>
+            )
+          }
+        >
           <p className="suhail-note-text">{t(RUN_ERROR_COPY[state.runError])}</p>
           {state.runErrorKept && <p className="suhail-note-aside">{t('runErrKept')}</p>}
         </SuhailNote>
@@ -87,9 +110,14 @@ export function ChatNotes({
       )}
 
       {alert && (
-        <p role="alert" className="sand chat-alert">
-          {alert}
-        </p>
+        <div role="alert" className="chat-alert">
+          <p>{alert}</p>
+          {unsent && onRetry && (
+            <button type="button" className="btn btn-small" onClick={onRetry}>
+              {t('chatSendAgain')}
+            </button>
+          )}
+        </div>
       )}
     </>
   );

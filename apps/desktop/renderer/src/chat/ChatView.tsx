@@ -17,6 +17,7 @@ import { WorkMark } from '../states/WorkMark';
 import { Skeleton } from '../states/Skeleton';
 import { LoadError } from '../states/Blocks';
 import { ChatEmpty } from './ChatEmpty';
+import { goalTurn } from './goalTurns';
 import { ChatNotes } from './ChatNotes';
 import { ChatLog, logRows } from './ChatLog';
 import { BotTitle } from '../bots/BotTitle';
@@ -151,6 +152,8 @@ interface ChatViewProps {
   onBotLimit?: ((botId: string) => void) | undefined;
   /** What runs in this chat now, as the sidebar says it: it may have begun before the chat was opened. */
   liveRun?: LiveRun | null;
+  /** Opens the accounts, for an engine that signed the person out. */
+  onSignIn?: (() => void) | undefined;
   /** Stops this chat's run and nothing else. */
   onStop?: ((threadId: string) => void) | undefined;
 }
@@ -184,6 +187,7 @@ export function ChatView({
   onOpenThread,
   onBotLimit,
   liveRun = null,
+  onSignIn,
   onStop,
 }: ChatViewProps) {
   const t = useT();
@@ -196,6 +200,8 @@ export function ChatView({
   const logRef = useRef<{ toEnd: () => void }>(null);
   const logToEnd = useCallback(() => logRef.current?.toEnd(), []);
   const attach = useAttachments(bridge, boxRef);
+  // Messages sent from here with files: sent again as they are, the files would be missing.
+  const [withFiles, setWithFiles] = useState<ReadonlySet<string>>(() => new Set());
   // P12-H3: the chat's owner, as main reports it; untagged messages go there. Null: the room's lead.
   const [owner, setOwner] = useState<{ threadId: string; botId: string | null } | null>(null);
   const ownerId = owner && owner.threadId === state.threadId ? owner.botId : null;
@@ -505,6 +511,8 @@ export function ChatView({
     const goal = draft.trim();
     if (goal === '' || job.busy || goalStarting || !bridge) return;
     setSlashNote(null);
+    // A goal starts from words alone: the files stay, and the person decides.
+    if (attach.files.length > 0) return setSlashNote(t('agentsGoalFiles'));
     let started: boolean;
     if (state.threadId) started = await job.start(goal, undefined, true);
     else {
@@ -536,6 +544,7 @@ export function ChatView({
     const text = own ? unescapeSlash(draft) : override;
     const files = own ? [...attach.files] : [];
     const localId = `local-${crypto.randomUUID()}`;
+    if (files.length > 0) setWithFiles((now) => new Set(now).add(localId));
     setSlashNote(null);
     if (own) {
       setDraft('');
@@ -571,6 +580,19 @@ export function ChatView({
     const stored = sent.messageId;
     if (stored !== undefined) setStoredIds((now) => new Map(now).set(localId, stored));
   };
+
+  // The message a failed run was about. A goal's own turns go again from the goal.
+  const failedAt = state.runError ? state.messages.findLast((m) => m.role === 'user' && !m.steering) : undefined;
+  const sendAgain =
+    failedAt && canSendNow && editing === null && goalTurn(failedAt.text) === null
+      ? () => {
+          if (!withFiles.has(failedAt.id)) return void submit(failedAt.text);
+          // Main lets go of a message's files once it is sent, so they have to be added again.
+          setDraft((now) => (now.trim() === '' ? failedAt.text : now));
+          attach.setNote(t('chatAttachGone'));
+          boxRef.current?.focus();
+        }
+      : undefined;
 
   const decide = useCallback(
     async (approvalId: string, decision: ApprovalDecision, always = false): Promise<boolean | undefined> => {
@@ -787,6 +809,7 @@ export function ChatView({
           roomName={room ? room.name : null}
           standing={chatStanding(state, job.job, liveRun)}
           run={panelView}
+          helpers={job.job?.helpers.filter((h) => h.status === 'running').length ?? 0}
           menu={state.threadId || threadId ? menuItems : NO_ITEMS}
         />
       )}
@@ -871,7 +894,7 @@ export function ChatView({
       {state.load === 'loading' && <Skeleton variant="thread" />}
 
       {showHome && home?.body}
-      {state.load === 'ready' && rows.length === 0 && !showHome && !plan && <ChatEmpty avatar={avatar ?? undefined} onPick={pickStarter} />}
+      {state.load === 'ready' && rows.length === 0 && !showHome && !plan && <ChatEmpty avatar={avatar ?? undefined} code={code.worktree !== null} onPick={pickStarter} />}
       {/* A goal just given, before its first turn is in the chat. */}
       {state.load === 'ready' && rows.length === 0 && plan && (
         <div className="chat-row chat-row--user">
@@ -909,7 +932,15 @@ export function ChatView({
         </p>
       </div>
 
-      <ChatNotes bridge={bridge} state={state} room={room !== undefined} nameOf={(id) => speakerOf(id)?.name ?? t('roomSpeakerGone')} />
+      <ChatNotes
+        bridge={bridge}
+        state={state}
+        room={room !== undefined}
+        nameOf={(id) => speakerOf(id)?.name ?? t('roomSpeakerGone')}
+        onSignIn={onSignIn}
+        onSendAgain={sendAgain}
+        onRetry={canSend ? () => void submit() : undefined}
+      />
 
       <div className="chat-dock">
       {panel && plan && isJobActive(plan) && (

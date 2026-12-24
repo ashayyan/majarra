@@ -29,6 +29,7 @@ import { UpdateNotice } from './settings/UpdateNotice';
 import { NoticeTray } from './shell/NoticeTray';
 import { useNeedsYou, type NeedsYou } from './shell/needsYou';
 import { planInUse, usePlans } from './shell/planUse';
+import type { SettingsGroup } from './settings/SettingsScreen';
 import { Screens } from './shell/Screens';
 import { Sidebar } from './shell/Sidebar';
 import type { SideActions } from './shell/sidePlaces';
@@ -89,6 +90,11 @@ export function App({
   const { chat, view } = nav;
   const [reloadKey, setReloadKey] = useState(0);
   const refreshList = () => setReloadKey((n) => n + 1);
+  const [settingsGroup, setSettingsGroup] = useState<SettingsGroup | undefined>();
+  const openSettings = (group?: SettingsGroup) => {
+    setSettingsGroup(group);
+    nav.show('settings');
+  };
   // Speed pass: fetch the terminal's code (left out of the start) once the shell is up and the window is idle.
   useEffect(() => preloadScreensWhenIdle(), []);
   const [threads, setThreads] = useState<readonly ThreadSummary[]>([]);
@@ -185,7 +191,7 @@ export function App({
     ? {
         ...(liveRoutines && { routines: () => nav.show('routines') }),
         connections: () => nav.show('connections'),
-        settings: () => nav.show('settings'),
+        settings: () => openSettings(),
         memory: () => setMemoryOpen(true),
         skills: openSkills,
         ...(liveBots && { team: () => nav.show('team') }),
@@ -376,6 +382,7 @@ export function App({
                   trophies={trophies}
                   onShowBrief={nav.showBrief}
                   onOpenSkills={openSkills}
+                  settingsGroup={settingsGroup}
                   onStarted={openStarted}
                 />
               )}
@@ -413,6 +420,7 @@ export function App({
                     onOpenThread={openThreadId}
                     onBotLimit={sky.atLimit}
                     liveRun={chatRun}
+                    onSignIn={() => openSettings('accounts')}
                     onStop={onCancelRun}
                     home={
                       atHome
@@ -486,7 +494,7 @@ export function App({
                   openUsage: () => nav.show('usage'),
                   openLogbook: () => nav.show('logbook'),
                   openConnections: () => nav.show('connections'),
-                  openSettings: () => nav.show('settings'),
+                  openSettings: () => openSettings(),
                   openDocuments: () => nav.show('documents'),
                   openMeetings: () => nav.show('meetings'),
                   openTrophies: () => nav.show('trophies'),

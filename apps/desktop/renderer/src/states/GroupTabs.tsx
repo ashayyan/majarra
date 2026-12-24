@@ -10,6 +10,8 @@ interface GroupTabsProps<G extends string> {
   /** The group shown, when the screen chooses it (a tile that opens another group); else kept here. */
   selected?: G;
   onSelect?: (group: G) => void;
+  /** The group it opens on when it is kept here; the first of them without one. */
+  first?: G | undefined;
   /** The names stand in a list beside the panel, for a screen with many groups. Up and down walk it too. */
   side?: boolean;
 }
@@ -19,11 +21,11 @@ interface GroupTabsProps<G extends string> {
  * Home and End jump to the ends. Every group stays mounted, so a draft in one survives a visit to
  * another.
  */
-export function GroupTabs<G extends string>({ groups, names, label, panels, selected, onSelect, side = false }: GroupTabsProps<G>) {
+export function GroupTabs<G extends string>({ groups, names, label, panels, selected, onSelect, first, side = false }: GroupTabsProps<G>) {
   const t = useT();
   const id = useId();
   const tabs = useRef(new Map<G, HTMLButtonElement>());
-  const [own, setOwn] = useState<G | undefined>(groups[0]);
+  const [own, setOwn] = useState<G | undefined>(first !== undefined && groups.includes(first) ? first : groups[0]);
   const group = selected ?? own;
   const setGroup = (next: G) => {
     setOwn(next);

@@ -4,14 +4,17 @@ import { Planet } from '../planets/Planet';
 import type { PlanetColor } from '../planets/looks';
 import { motionStyle, useReducedMotion } from '../motion/reducedMotion';
 
-const STARTERS: readonly MessageKey[] = ['chatStarter1', 'chatStarter2', 'chatStarter3'];
+/** Things anyone may ask, as on the welcome. */
+const STARTERS: readonly MessageKey[] = ['onbStarter', 'chatStarter2', 'chatStarter3'];
+/** A chat that works in a git copy. */
+const CODE_STARTERS: readonly MessageKey[] = ['chatStarterCode1', 'chatStarterCode2', 'chatStarterCode3'];
 
 /**
  * A thread with nothing in it yet (UX-6, docs/UX.md §4 "No threads"): the bot it is with,
  * if it is with one, rises into place once.
  * Starters only fill the composer; the person still sends.
  */
-export function ChatEmpty({ avatar, onPick }: { avatar?: PlanetColor | undefined; onPick: (text: string) => void }) {
+export function ChatEmpty({ avatar, code = false, onPick }: { avatar?: PlanetColor | undefined; code?: boolean; onPick: (text: string) => void }) {
   const t = useT();
   const labelId = useId();
   const titleId = useId();
@@ -35,7 +38,7 @@ export function ChatEmpty({ avatar, onPick }: { avatar?: PlanetColor | undefined
             {t('chatStartersLabel')}
           </p>
           <ul className="starters-list">
-            {STARTERS.map((key) => (
+            {(code ? CODE_STARTERS : STARTERS).map((key) => (
               <li key={key}>
                 <button type="button" className="starter" onClick={() => onPick(t(key))}>
                   {t(key)}

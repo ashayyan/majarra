@@ -54,6 +54,7 @@ export function SettingsScreen({
   onClose,
   onShowBrief,
   onOpenSkills,
+  startOn,
 }: {
   bridge: MajarraBridge;
   onClose: () => void;
@@ -61,6 +62,8 @@ export function SettingsScreen({
   onShowBrief?: () => void;
   /** Dec 17 tidy-up: skills are listed in the Skills pop-up; What Majarra learned links there. */
   onOpenSkills?: () => void;
+  /** The group to open on; the first without one. */
+  startOn?: SettingsGroup | undefined;
 }) {
   const t = useT();
   const titleId = useId();
@@ -172,6 +175,7 @@ export function SettingsScreen({
 
       <GroupTabs
         side
+        first={startOn}
         groups={groups}
         names={GROUP_NAME}
         label={t('settingsGroups')}

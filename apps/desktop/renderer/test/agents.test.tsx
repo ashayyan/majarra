@@ -175,6 +175,19 @@ describe("the bot's checklist as a tree", () => {
   });
 });
 
+describe('helpers at work', () => {
+  it("are counted at the chat's name, for as long as they work", async () => {
+    const bridge = createMockBridge({ threads: SAMPLE_THREADS });
+    openChat(bridge);
+    const bar = (await screen.findByRole('heading', { level: 2 })).closest('.chat-head') as HTMLElement;
+    act(() => bridge.setJob(view()));
+    const one = fillTemplate(en.galaxyHelpersOne, { n: '1' });
+    await waitFor(() => expect(bar).toHaveTextContent(one));
+    act(() => bridge.setJob(view({ helpers: [] })));
+    await waitFor(() => expect(bar).not.toHaveTextContent(one));
+  });
+});
+
 describe('Goal mode in the composer', () => {
   it('one press turns it on, and Send starts a goal from the message with goal mode kept on', async () => {
     const { bridge, invoke } = watched(createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual', jobs: [] }));

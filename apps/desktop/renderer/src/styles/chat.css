@@ -210,6 +210,16 @@
   background: var(--raise);
 }
 
+.chat-alert > p {
+  margin: 0;
+}
+
+.chat-note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
 /* P7-B1: messages written while the bot answers, each sent after the reply before it ends. */
 .chat-waiting {
   display: grid;
@@ -717,6 +727,7 @@
 }
 
 .todo-mark {
+  justify-self: center;
   inline-size: 10px;
   block-size: 10px;
   box-shadow: inset 0 0 0 2px var(--ink-2);
@@ -899,10 +910,12 @@
 
 /* ---------- Kept with this screen ---------- */
 
+/* A room's members and who owns the chat: one row, however many there are. */
 .chat-room {
-  display: flex;
-  flex-wrap: wrap;
   container: chat-room / inline-size;
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0 var(--s-3);
@@ -916,16 +929,17 @@
   gap: var(--s-1) 14px;
   min-inline-size: 0;
   margin: 0;
-  font-size: var(--t-ui);
-  line-height: 1.5;
-  color: var(--ink-2);
+  padding: 0;
+  list-style: none;
+  color: var(--mute);
+  font: 400 var(--t-ui)/20px var(--font);
 }
 
 .room-members > li {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--s-1) var(--s-2);
+  gap: 6px;
+  min-inline-size: 22px;
 }
 
 .room-members > li > :is(.planet, svg) {
@@ -973,10 +987,6 @@
 
 .chat-room > .connections-error {
   flex-basis: 100%;
-}
-
-.speaker {
-  display: flex;
   margin: 0;
 }
 
@@ -985,6 +995,10 @@
   .chat:has(> .chat-dock > .approval-card) > .chat-room {
     display: none;
   }
+}
+
+.speaker {
+  display: flex;
   align-items: center;
   gap: var(--s-2);
   margin: 0;
