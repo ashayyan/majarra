@@ -70,6 +70,8 @@ export interface BackgroundScheduler {
   foreground(): () => void;
   /** A run ended with `result: completed` and its rows are written. `botId`: a room member's run (P2-B2). */
   runCompleted(info: { readonly threadId: string; readonly runId: string; readonly botId?: string }): void;
+  /** The person asked to sum the chat up. Absent: this queue writes no summaries. */
+  compact?(threadId: string): 'started' | 'nothing' | 'unavailable';
   /** App quit: abort the running job, drop the rest and refuse new ones. */
   closeAll(): Promise<void>;
   /**

@@ -55,4 +55,10 @@ export class ThreadContextStore {
         at,
       );
   }
+
+  /** The chat's session starts over from its summary, so how full it is now is not known yet. */
+  startedOver(threadId: string): void {
+    const at = this.now().toISOString();
+    this.db.prepare('UPDATE thread_context SET used_tokens = NULL, compacted_at = ?, updated_at = ? WHERE thread_id = ?').run(at, at, threadId);
+  }
 }
