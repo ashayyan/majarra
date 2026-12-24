@@ -103,8 +103,8 @@ const LOCAL_NAME = /(^|\.)(localhost|local|internal|intranet|home\.arpa|lan)$/i;
 const systemLookup = async (host: string): Promise<readonly string[]> =>
   (await dnsLookup(host, { all: true, verbatim: true })).map((a) => a.address);
 
-/** The public addresses to ask for the page at; throws when the site is not on the public internet. */
-async function publicAddresses(url: URL, lookup: (host: string) => Promise<readonly string[]>): Promise<readonly string[]> {
+/** The public addresses to ask for a page at; throws SiteCheckError when the site is not on the public internet. */
+export async function publicAddresses(url: URL, lookup: (host: string) => Promise<readonly string[]> = systemLookup): Promise<readonly string[]> {
   if (url.protocol !== 'https:') throw new SiteCheckError('is not an https address');
   if (url.username !== '' || url.password !== '') throw new SiteCheckError('has a user name in it');
   const host = hostOf(url);
@@ -124,7 +124,8 @@ async function publicAddresses(url: URL, lookup: (host: string) => Promise<reado
   return addresses;
 }
 
-async function readText(res: Response, maxBytes: number): Promise<string> {
+/** What came of an answer's text, up to `maxBytes`. */
+export async function readText(res: Response, maxBytes: number): Promise<string> {
   if (!res.body) return '';
   const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -144,7 +145,6 @@ async function readText(res: Response, maxBytes: number): Promise<string> {
 
 /** Reads a public https page, following redirects by hand so each hop is checked. */
 export async function fetchPublicPage(raw: string, options: SiteFetchOptions = {}): Promise<SitePage> {
-  const lookup = options.lookup ?? systemLookup;
   const fetcher = options.fetch ?? fetchAt;
   const maxRedirects = options.maxRedirects ?? SITE_REDIRECTS_MAX;
   let url: URL;
@@ -154,7 +154,7 @@ export async function fetchPublicPage(raw: string, options: SiteFetchOptions = {
     throw new SiteCheckError('is not an address');
   }
   for (let hop = 0; ; hop += 1) {
-    const addresses = await publicAddresses(url, lookup);
+    const addresses = await publicAddresses(url, options.lookup);
     const init: RequestInit = {
       method: 'GET',
       redirect: 'manual',

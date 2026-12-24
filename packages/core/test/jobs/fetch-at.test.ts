@@ -45,6 +45,11 @@ describe.skipIf(made.status !== 0)('a page over https', () => {
       else if (req.url === '/moved') res.writeHead(302, { location: '/gzip' }).end();
       else if (req.url === '/nothing') res.writeHead(204).end();
       else if (req.url === '/slow') return;
+      else if (req.url === '/echo') {
+        let sent = '';
+        req.on('data', (d: Buffer) => (sent += d.toString('utf8')));
+        req.on('end', () => res.writeHead(201).end(`${req.method ?? ''} ${req.headers['content-length'] ?? 'none'} ${sent}`));
+      }
       else if (req.url === '/endless') {
         const more = setInterval(() => res.write('x'.repeat(10_000)), 1);
         res.on('close', () => ((closed += 1), clearInterval(more)));
@@ -69,6 +74,14 @@ describe.skipIf(made.status !== 0)('a page over https', () => {
   it('unpacks a page that was sent packed', async () => {
     expect(await (await at('/gzip')).text()).toContain(' é</p>');
     expect(await (await at('/br')).text()).toContain(' é</p>');
+  });
+
+  it('sends what it is given, with the method it is given', async () => {
+    const res = await at('/echo', { method: 'POST', body: '{"city":"Riyād"}' });
+    expect([res.status, await res.text()]).toEqual([201, 'POST 17 {"city":"Riyād"}']);
+    expect(await (await at('/echo', { method: 'DELETE' })).text()).toBe('DELETE none ');
+    const head = await at('/gzip', { method: 'HEAD' });
+    expect([head.status, await head.text()]).toEqual([200, '']);
   });
 
   it('gives a redirect back and does not follow it', async () => {
