@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readBotPackPreview, readImportedBots, readPackText } from '../src/bridge';
+import { BOT_AVATARS, readBotPackPreview, readImportedBots, readPackText } from '../src/bridge';
 
 const BOT = {
   name: 'Closer',
@@ -17,6 +17,8 @@ describe('P12-B13 bot pack answers', () => {
   it('reads a preview and refuses one of the wrong shape', () => {
     const good = { title: 'Sales', tier: 'community', bots: [BOT], apps: ['hubspot'], room: 5 };
     expect(readBotPackPreview(good)).toEqual(good);
+    for (const avatar of BOT_AVATARS) expect(readBotPackPreview({ ...good, bots: [{ ...BOT, avatar }] }), avatar).not.toBeNull();
+    expect(readBotPackPreview({ ...good, bots: [{ ...BOT, avatar: 'moon' }] })).toBeNull();
     expect(readBotPackPreview({ ...good, tier: 'trusted' })).toBeNull();
     expect(readBotPackPreview({ ...good, bots: [] })).toBeNull();
     expect(readBotPackPreview({ ...good, bots: [{ ...BOT, budgetDaily: 5 }] })).toBeNull();

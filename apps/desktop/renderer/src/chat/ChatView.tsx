@@ -54,7 +54,9 @@ import { LiveSpeed } from './LiveSpeed';
 import type { RunPanelSnapshot } from '../runpanel/RunPanel';
 import { PREWARM_TYPING_DEBOUNCE_MS, prewarmerFor } from './prewarm';
 import { fillTemplate, formatUsd } from '../galaxy/model';
-import { Suhail } from '../sprites';
+import { useHue } from '../planets/useHue';
+import type { PlanetColor } from '../planets/looks';
+import { WorkMark } from '../states/WorkMark';
 import { Skeleton } from '../states/Skeleton';
 import { SuhailNote } from '../states/SuhailNote';
 import { AccountSwitchNotice } from '../accounts/AccountSwitchNotice';
@@ -259,6 +261,8 @@ interface ChatViewProps {
   onRunSnapshot?: ((snapshot: RunPanelSnapshot) => void) | undefined;
   /** P2-F2: a new chat with this bot. The first prompt creates the thread with its botId. */
   bot?: { id: string; name: string } | undefined;
+  /** The planet of the bot this chat is with: the chat takes its hue. A room and a plain chat stay neutral. */
+  avatar?: PlanetColor | null | undefined;
   /**
    * P2-F2: a room thread (or a new chat in a room: the first prompt creates the thread with its
    * roomId). Replies show who spoke, the run line whose turn it is, and the composer offers @names.
@@ -309,6 +313,7 @@ export function ChatView({
   onRunSnapshot,
   bot,
   room,
+  avatar = null,
   speakers,
   initialDraft,
   home,
@@ -566,6 +571,7 @@ export function ChatView({
     onSkillsClosed?.();
   };
   const skillBotId = bot?.id ?? (threadBot && threadBot.threadId === state.threadId ? threadBot.botId : null);
+  const chatHue = useHue(avatar);
   // The skills this chat can name with `/name` (its bot's and shared), so the slash menu does not
   // call them unknown. Read again each time the pop-up closes, since it can add or turn off skills.
   const [skillNames, setSkillNames] = useState<ReadonlySet<string>>(() => new Set());
@@ -1519,7 +1525,7 @@ export function ChatView({
   };
   return (
     <MessageToolsContext.Provider value={messageTools}>
-    <section className="card chat" aria-labelledby={headingId} aria-busy={state.load === 'loading' || running}>
+    <section ref={chatHue} className="card chat" aria-labelledby={headingId} aria-busy={state.load === 'loading' || running}>
       <header className="chat-head">
         <h2 id={headingId} className="title chat-title">
           {showHome && home ? (
@@ -1626,7 +1632,7 @@ export function ChatView({
       {state.load === 'loading' && <Skeleton variant="thread" />}
 
       {showHome && home?.body}
-      {state.load === 'ready' && rows.length === 0 && !showHome && <ChatEmpty onPick={pickStarter} />}
+      {state.load === 'ready' && rows.length === 0 && !showHome && <ChatEmpty avatar={avatar ?? undefined} onPick={pickStarter} />}
 
       {rows.length > 0 && (
         <div className="chat-log-wrap">
@@ -1679,7 +1685,7 @@ export function ChatView({
 
       <div className="run-line" data-phase={phase?.kind ?? state.notice ?? undefined}>
         {(phase || state.load === 'loading') && (
-          <Suhail state={phase?.kind === 'waiting' ? 'idle' : 'thinking'} scale={2} className="run-line-star" />
+          <WorkMark state={phase?.kind === 'waiting' ? 'waiting' : 'working'} className="run-line-mark" />
         )}
         <p role="status" className="run-line-text chat-notice">
           {status}

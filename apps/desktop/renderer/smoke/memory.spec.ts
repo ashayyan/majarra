@@ -206,7 +206,7 @@ test('Ctrl+K opens memory, arrows pick a bot by its planet, add to that bot only
   await page.keyboard.press('ArrowRight');
   const researcher = dialog.getByRole('tab', { name: 'Researcher' });
   await expect(researcher).toBeFocused();
-  await expect(researcher.locator('.sprite-planet--oasis')).toHaveCount(1);
+  await expect(researcher.locator('.planet[data-color="oasis"]')).toHaveCount(1);
   await expect(facts(page, 'Remembered')).toHaveText([/Cite sources with links/]);
 
   await page.keyboard.press('Tab');

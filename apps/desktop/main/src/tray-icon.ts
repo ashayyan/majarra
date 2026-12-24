@@ -2,9 +2,9 @@ import { encodePng } from './png.js';
 
 /**
  * P5-B6: the tray icon. The repo ships no image file for the app, so the icon is drawn here from
- * Suhail's pixel art (the logo mark's sun, BRAND.md §2, §5): the same 15x15 rows as the renderer's
- * sprites/art.ts STAR (a test keeps them equal), on a 16 px canvas, as a PNG Electron's nativeImage
- * reads. No native module, no file on disk.
+ * the logo mark's sun (BRAND.md §2, §5): the same 15x15 rows as the large star of app-icon.ts (a test
+ * keeps them equal), on a 16 px canvas, as a PNG Electron's nativeImage reads. No native module, no
+ * file on disk.
  */
 export const SUHAIL_ROWS = Object.freeze([
   '.......#.......',
@@ -24,7 +24,7 @@ export const SUHAIL_ROWS = Object.freeze([
   '.......#.......',
 ] as const);
 
-/** tokens.css: --art-gold, --art-gold-hi, --art-canopus. */
+/** The app icon's gold, light gold and white. */
 const COLOURS: Readonly<Record<string, readonly [number, number, number]>> = {
   '#': [0xe8, 0xb0, 0x4b],
   o: [0xf6, 0xd5, 0x8a],

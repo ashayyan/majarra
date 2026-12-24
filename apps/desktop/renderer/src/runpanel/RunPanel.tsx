@@ -13,16 +13,16 @@ import { formatCost, formatLatency } from '../chat/replyMeta';
 import { markEstimate, planUnitsText } from '../usage/format';
 import type { ActivityView, StepStatus, StepView } from '../chat/activity';
 import type { EngineErrorCode } from '../chat/chatState';
-import type { ToolKind } from '../chat/tools';
 import type { ShellLayout } from '../shell/useShellLayout';
 import { LineIcon } from '../icons/LineIcon';
-import { Suhail } from '../sprites';
-import { StepNode, type NodeShape, type NodeTone } from './StepNode';
+import { PlanetDot } from '../planets/PlanetDot';
+import { WorkMark } from '../states/WorkMark';
+import { StepNode } from './StepNode';
 import type { Speaker } from '../rooms/RoomSky';
 
 /**
  * Run panel / Activity view (UX-4, docs/UX.md §2): every step of the open thread's current or
- * last run, as a pixel orbit with Suhail standing on the active step, plus the run's time, usage
+ * last run on one line, the active one marked by a turning ring, plus the run's time, usage
  * and a stop button.
  *
  * It reads what ChatView already derived from run.event (no second subscription): ChatView
@@ -145,28 +145,6 @@ function announcement(view: ActivityView | null, t: T): string {
   return fillTemplate(t('runPanelAnnounce'), { step: stepTitle(step, t), status: t(STATUS_COPY[step.status]) });
 }
 
-// ---------- Pixels ----------
-
-const TOOL_TONE: Record<ToolKind, NodeTone> = { file: 'oasis', search: 'sky', web: 'sky', shell: 'rose', other: 'sand' };
-
-function nodeShape(step: StepView): NodeShape {
-  switch (step.kind) {
-    case 'thinking':
-      return { kind: 'star' };
-    case 'reply':
-      return { kind: 'planet', tone: 'sand' };
-    case 'tool':
-      return { kind: 'planet', tone: TOOL_TONE[step.tool?.kind ?? 'other'] };
-    case 'approval':
-      return {
-        kind: 'gate',
-        core: step.status === 'approved' ? 'oasis' : step.status === 'denied' ? 'ember' : step.status === 'waiting' ? 'none' : 'muted',
-      };
-    case 'end':
-      return step.status === 'completed' ? { kind: 'planet', tone: 'oasis' } : step.status === 'error' ? { kind: 'planet', tone: 'ember' } : { kind: 'halt' };
-  }
-}
-
 // ---------- Numbers ----------
 
 const COUNT = new Intl.NumberFormat('en-US');
@@ -269,7 +247,6 @@ function Usage({ view, t }: { view: ActivityView; t: T }) {
 // ---------- Timeline ----------
 
 function Step({ step, active, t }: { step: StepView; active: boolean; t: T }) {
-  const waiting = step.status === 'waiting';
   return (
     <li
       className="run-step"
@@ -278,11 +255,7 @@ function Step({ step, active, t }: { step: StepView; active: boolean; t: T }) {
       aria-current={active ? 'step' : undefined}
     >
       <span className="run-step-node">
-        {active ? (
-          <Suhail state={waiting ? 'idle' : 'thinking'} scale={2} className="run-step-suhail" />
-        ) : (
-          <StepNode shape={nodeShape(step)} />
-        )}
+        <StepNode step={step} active={active} />
       </span>
       <div className="run-step-body">
         {step.kind === 'tool' ? (
@@ -389,7 +362,7 @@ function PanelBody({ snap, head, speak, onStop, onOpenLogbook }: BodyProps) {
         </>
       ) : (
         <div className="run-empty">
-          <Suhail scale={3} className="run-empty-star" />
+          <LineIcon name="plan" size={24} className="run-empty-mark" />
           <p className="run-empty-text">{t(hasHistory ? 'runPanelEmptyHistory' : 'runPanelEmpty')}</p>
         </div>
       )}
@@ -423,7 +396,7 @@ function Turns({ turn, speakers }: { turn: NonNullable<ActivityView['turn']>; sp
     const s = find(id);
     return (
       <li key={id} className="run-turn" data-now={now || undefined}>
-        <span className="speaker-planet" data-planet={s?.avatar ?? 'none'} aria-hidden="true" />
+        <PlanetDot color={s?.avatar} />
         <span className="run-turn-name" dir="auto">
           {s?.name ?? t('roomSpeakerGone')}
         </span>
@@ -500,16 +473,16 @@ function FoldingPanel({ snap, onStop, onOpenLogbook }: ModeProps) {
           aria-controls={bodyId}
           onClick={() => setOpen((o) => !o)}
         >
-          <Suhail state={live ? 'thinking' : 'idle'} scale={2} className="run-fold-star" />
+          {live ? <WorkMark state="working" /> : <LineIcon name="plan" />}
           <span className="run-fold-label">{t('runPanelToggle')}</span>
         </button>
         {open && snap.view && <RunStateBadge view={snap.view} />}
       </div>
-      {/* Folded: the run's orbit in miniature, one node per step. The button carries the words. */}
+      {/* Folded: the run in miniature, one mark per step. The button carries the words. */}
       {!open && snap.view && (
         <div className="run-fold-mini" aria-hidden="true">
           {snap.view.steps.map((step) => (
-            <StepNode key={step.id} shape={nodeShape(step)} />
+            <StepNode key={step.id} step={step} />
           ))}
         </div>
       )}
@@ -571,11 +544,7 @@ function RunDrawer({ snap, onStop, onOpenLogbook }: ModeProps) {
     <>
       <div className="run-strip" data-state={view.live ? 'live' : 'ended'}>
         <span className="run-strip-node">
-          {view.live ? (
-            <Suhail state={active?.status === 'waiting' ? 'idle' : 'thinking'} scale={2} />
-          ) : (
-            active && <StepNode shape={nodeShape(active)} />
-          )}
+          {active && <StepNode step={active} active={view.live} />}
         </span>
         <p className="run-strip-text">
           <span className="run-strip-step">{active ? stepTitle(active, t) : ''}</span>

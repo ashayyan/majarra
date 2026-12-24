@@ -2070,7 +2070,7 @@ export const BOT_NAME_MAX = 40;
 export const BOT_ROLE_PROMPT_MAX = 4000;
 /** P12-B12: a bot's short description of itself (BOT_ABOUT_MAX in shared). */
 export const BOT_ABOUT_MAX = 300;
-export const BOT_AVATARS = Object.freeze(['sky', 'oasis', 'rose', 'gold', 'ember'] as const);
+export const BOT_AVATARS = Object.freeze(['sky', 'oasis', 'rose', 'gold', 'ember', 'violet', 'silver', 'sulphur'] as const);
 export const APPROVAL_LEVELS = Object.freeze(['ask_always', 'ask_risky', 'just_do_it'] as const);
 export const BOT_TONES = Object.freeze(['brief'] as const);
 export type BotAvatar = (typeof BOT_AVATARS)[number];

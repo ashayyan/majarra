@@ -2,8 +2,9 @@ import { createContext, useContext, useEffect, useId, useState, type ReactNode }
 import { APP_LANG, useT, type MessageKey } from '../i18n';
 import { MAX_BOTS } from '../bridge';
 import { LineIcon } from '../icons/LineIcon';
-import { Constellation, Orbit, Planet, Suhail } from '../sprites';
-import type { Token } from '../sprites/art';
+import { Planet } from '../planets/Planet';
+import { Sun } from '../planets/Sun';
+import { botPlanetState } from '../planets/state';
 import { fillTemplate, roomMembers, type BotState, type BotView, type RoomView } from '../galaxy/model';
 import type { RoutineRunStatus } from '../bridge';
 import { RoutineMark, type RoutineTarget } from '../routines/RoutineMark';
@@ -69,7 +70,7 @@ export interface RoutineView {
   /** The person's own name for it (user data). */
   name: string;
   enabled: boolean;
-  /** Its bot's planet or its room's stars; 'none' when that bot or room is gone. */
+  /** Its bot's planet or the room icon; 'none' when that bot or room is gone. */
   target: RoutineTarget;
   /** The bot's or room's name; null when it is gone. */
   targetName: string | null;
@@ -116,8 +117,8 @@ export interface BotActions {
 }
 
 /**
- * Galaxy rail (UX.md §2), on the inline-start side: you as the Sun, your bots as planets on a
- * stepped orbit line, rooms as constellations, then the threads. With bot actions (P2-F2) a
+ * Galaxy rail (UX.md §2), on the inline-start side: you as the Sun, your bots as planets in a
+ * list, rooms, then the threads. With bot actions (P2-F2) a
  * bot row opens its editor and its speech bubble starts a new chat with it; the head counts the
  * planets ("3 of 8") and adds one. Rooms are not pickable until P2-B2.
  */
@@ -137,7 +138,7 @@ export function GalaxyRail({
   const t = useT();
   const sun = (
     <>
-      <Suhail scale={3} />
+      <Sun size={20} />
       <span className="rail-sun-name">{t('galaxyYou')}</span>
     </>
   );
@@ -303,7 +304,7 @@ function BotOrbit({ bots, actions }: { bots: readonly BotView[]; actions?: BotAc
       )}
       {bots.length === 0 ? (
         <div className="galaxy-empty">
-          <Orbit className="galaxy-empty-orbit" radius={9} scale={2} reach={8} spinning={false} />
+          <LineIcon name="planet" className="galaxy-empty-orbit" />
           <p className="galaxy-empty-text">{actions ? t('noBotsHint') : t('galaxyNoBots')}</p>
           {actions && (
             <button
@@ -325,11 +326,7 @@ function BotOrbit({ bots, actions }: { bots: readonly BotView[]; actions?: BotAc
             const planet = (
               // The row says the name and state in words; the planet repeats it in pictures.
               <span className="orbit-planet" aria-hidden="true">
-                {bot.state === 'idle' ? (
-                  <Planet color={bot.color} scale={2} />
-                ) : (
-                  <Planet color={bot.color} scale={2} state={bot.state} label={word} />
-                )}
+                <Planet color={bot.color} id={bot.id} state={botPlanetState(bot.state)} label={word} />
               </span>
             );
             const text = (
@@ -424,7 +421,7 @@ function HiddenBots({ bots }: { bots: readonly BotView[] }) {
               {bots.map((bot) => (
                 <li key={bot.id} className="rail-hidden-row">
                   <span className="rail-hidden-planet" aria-hidden="true">
-                    <Planet color={bot.color} scale={2} />
+                    <Planet color={bot.color} id={bot.id} />
                   </span>
                   <span className="bot-name" dir="auto">
                     {bot.name}
@@ -484,10 +481,9 @@ function RoomList({
         <ul className="room-list" aria-labelledby={headingId}>
           {rooms.map((room) => {
             const members = roomMembers(room, bots);
-            const stars = members.map((b): Token => `var(--art-${b.color})`);
             const body = (
               <>
-                <Constellation stars={stars} scale={2} />
+                <LineIcon name="room" className="room-mark" />
                 <span className="room-text">
                   <span className="room-name" dir="auto">
                     {room.name}
@@ -560,7 +556,7 @@ function useMinute(): number {
 }
 
 /**
- * P5-F4: routines as comets on their orbits. Each row opens its editor; it says the target and
+ * P5-F4: the routines. Each row opens its editor; it says the target and
  * the next run in plain words. A paused routine is dim and says so; a failed, missed or capped
  * last run wears a quiet dot, said in words to screen readers and the tooltip.
  */
@@ -610,10 +606,10 @@ function RoutineList({ routines, actions }: { routines: readonly RoutineView[]; 
                   aria-describedby={detailsId}
                   aria-haspopup="dialog"
                   aria-expanded={actions.open === routine.id}
-                  title={[routine.name, target, when, mark ? t(mark.key) : ''].filter(Boolean).join(' · ')}
+                  title={[routine.name, target, when, mark ? t(mark.key) : ''].filter(Boolean).join(', ')}
                   onClick={() => actions.onEdit(routine.id)}
                 >
-                  <RoutineMark target={routine.target} enabled={routine.enabled} scale={2} />
+                  <RoutineMark target={routine.target} enabled={routine.enabled} />
                   <span className="room-text routine-text">
                     <span className="room-name routine-name" dir="auto">
                       {routine.name}

@@ -1,8 +1,7 @@
 import { createContext, useContext, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 
-// BRAND.md §6: prefers-reduced-motion and the in-app "reduce motion" setting both stop every
-// animation and show the first frame. Sprites read it from (in order) their own prop, this
-// context, and the OS setting.
+// prefers-reduced-motion and the in-app "Reduce motion" setting both stop every animation and show
+// the first frame. A component reads it from (in order) its own prop, this context, and the OS.
 
 const QUERY = '(prefers-reduced-motion: reduce)';
 const ReducedMotionContext = createContext<boolean>(false);
@@ -23,7 +22,7 @@ function subscribe(onChange: () => void) {
 
 const osPrefersReduced = () => media()?.matches ?? false;
 
-/** True when sprites must hold still. An explicit prop wins over the app setting and the OS. */
+/** True when things must hold still. An explicit prop wins over the app setting and the OS. */
 export function useReducedMotion(prop?: boolean): boolean {
   const app = useContext(ReducedMotionContext);
   const os = useSyncExternalStore(subscribe, osPrefersReduced, () => false);

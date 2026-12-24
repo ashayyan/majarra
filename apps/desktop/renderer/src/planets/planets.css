@@ -1,28 +1,70 @@
-/* Planets (docs/STYLE.md, "Planets"). The canvas is drawn by planets/engine.ts; .planet-plain is the sphere shown without WebGL. */
+/* Planets (docs/STYLE.md, "Planets"). The canvas is drawn by planets/engine.ts; .planet-plain is the sphere shown until it
+   can be, and wherever it cannot. This is the one sheet that may use gradients: they are light on a sphere, never decoration. */
 .planet {
+  position: relative;
   display: inline-grid;
   flex: none;
   place-items: center;
 }
 
+/* Out of the flow: an empty canvas is 300 by 150 until its first picture. */
 .planet > canvas {
-  display: block;
+  position: absolute;
+  inset: 0;
   inline-size: 100%;
   block-size: 100%;
 }
 
 .planet-plain {
+  position: relative;
   inline-size: 66%;
   block-size: 66%;
   border-radius: 50%;
-  background: radial-gradient(circle at 30% 28%, var(--light), var(--deep) 58%, var(--side) 100%);
+  background: radial-gradient(circle at 30% 26%, var(--light), var(--deep) 56%, color-mix(in srgb, var(--deep) 22%, var(--side)) 94%);
+}
+
+.planet-plain[data-ring] {
+  inline-size: 50%;
+  block-size: 50%;
+}
+
+.planet-plain[data-ring]::after {
+  content: '';
+  position: absolute;
+  inset: 24% -46%;
+  border: max(1px, 0.09em) solid color-mix(in srgb, var(--light) 65%, var(--deep));
+  border-radius: 50%;
+  rotate: -21deg;
+  /* The far half goes behind the planet. */
+  mask: linear-gradient(transparent 46%, var(--ink) 54%);
 }
 
 .planet[data-state='waiting'] > .planet-plain {
-  background: radial-gradient(circle at 62% 60%, var(--side) 52%, var(--light) 100%);
-  box-shadow: 0 0 0 2px var(--sun);
+  background: radial-gradient(circle at 68% 66%, var(--side) 38%, color-mix(in srgb, var(--light) 50%, var(--deep)) 84%);
+  box-shadow: 0 0 0 1.5px var(--sun);
 }
 
 .planet[data-state='error'] > .planet-plain {
   filter: grayscale(1) brightness(0.72);
+}
+
+/* The person's sun (Sun.tsx): a bright disc in its own light. */
+.sun {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  inline-size: var(--sun-size);
+  block-size: var(--sun-size);
+  border-radius: 50%;
+  background: radial-gradient(circle, #fffef8 34%, #fff0c4 58%, #ffd978 72%);
+  box-shadow: 0 0 calc(var(--sun-size) * 0.4) rgb(255 207 92 / 60%);
+}
+
+.sun[data-glow]::after {
+  content: '';
+  position: absolute;
+  inset: calc(var(--sun-size) * -2.3);
+  border-radius: 50%;
+  background: radial-gradient(circle closest-side, rgb(255 207 92 / 42%) 18%, rgb(255 200 84 / 13%) 48%, transparent);
+  pointer-events: none;
 }

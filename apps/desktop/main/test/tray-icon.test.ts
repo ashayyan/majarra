@@ -1,9 +1,9 @@
-import { readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
+import { drawArt } from '../src/app-icon.js';
 import { SUHAIL_ROWS, suhailPng } from '../src/tray-icon.js';
 
-/** P5-B6: the tray icon is Suhail, drawn from the same pixel art as the app (no image file shipped). */
+/** P5-B6: the tray icon is Suhail, drawn from the same art as the app icon (no image file shipped). */
 function readPng(png: Buffer) {
   expect(png.subarray(0, 8)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
   let at = 8;
@@ -40,10 +40,16 @@ describe('suhailPng (P5-B6)', () => {
     expect(alpha(15, 15)).toBe(0);
   });
 
-  it('matches the renderer’s Suhail art', () => {
-    const art = readFileSync(new URL('../../renderer/src/sprites/art.ts', import.meta.url), 'utf8');
-    const block = /const STAR = \[([\s\S]*?)\];/.exec(art)?.[1] ?? '';
-    const rows = [...block.matchAll(/'([^']*)'/g)].map((m) => m[1]);
-    expect(rows).toEqual([...SUHAIL_ROWS]);
+  it('is the same star as the app icon’s', () => {
+    // At 32 px the icon draws the star pixel for pixel, its corner at (8, 8).
+    const { grid, pixels } = drawArt('l');
+    const { raw } = readPng(suhailPng(1));
+    SUHAIL_ROWS.forEach((row, y) =>
+      [...row].forEach((ch, x) => {
+        if (ch === '.') return;
+        const at = y * (1 + 16 * 4) + 1 + x * 4;
+        expect([...raw.subarray(at, at + 3)], `${x},${y}`).toEqual(pixels[(y + 8) * grid + x + 8]);
+      }),
+    );
   });
 });

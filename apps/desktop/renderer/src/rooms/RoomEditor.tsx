@@ -6,7 +6,8 @@ import { useT, type MessageKey } from '../i18n';
 import { SHORTCUTS } from '../keymap/keymap';
 import { Keys } from '../palette/CommandPalette';
 import { LineIcon } from '../icons/LineIcon';
-import { Planet, Suhail, useReducedMotion } from '../sprites';
+import { Planet } from '../planets/Planet';
+import { useReducedMotion } from '../motion/reducedMotion';
 import { SuhailNote } from '../states/SuhailNote';
 import { BotTitle } from '../bots/BotTitle';
 import { parseBudget } from '../bots/draft';
@@ -278,7 +279,6 @@ export function RoomEditor({ bridge, room, bots, onDone, onClose, onNewChat }: R
         onKeyDown={onSheetKey}
       >
         <header className="memory-head">
-          <Suhail scale={3} className="memory-suhail" />
           <h2 id={ids.title} className="memory-title">
             {creating ? t('roomEditorNew') : <BotTitle template={t('roomEditorEdit')} name={room.name} />}
           </h2>
@@ -381,7 +381,7 @@ export function RoomEditor({ bridge, room, bots, onDone, onClose, onNewChat }: R
                         aria-invalid={membersError !== null || undefined}
                         onChange={() => change((d) => toggleMember(d, bot.id))}
                       />
-                      <Planet color={bot.avatar} scale={2} reducedMotion />
+                      <Planet color={bot.avatar} size={44} reducedMotion />
                       <span className="member-choice-name" dir="auto">
                         {bot.name}
                       </span>

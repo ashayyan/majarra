@@ -44,14 +44,12 @@
   outline-offset: 2px;
 }
 
-/* Suhail (15 art px) and the planets (24) share one 48 px slot, so names line up. */
-.scope-sprite {
-  display: block;
-  margin-block: auto;
-}
-
-.scope-tab .sprite-suhail {
-  margin-block: 9px;
+/* Your sun stands in the same slot as the planets, so names line up. */
+.scope-mark {
+  display: grid;
+  place-items: center;
+  inline-size: 34px;
+  block-size: 34px;
 }
 
 .scope-name {
@@ -269,10 +267,6 @@
   margin: 0;
   color: var(--ink);
   text-wrap: pretty;
-}
-
-.memory-empty .sprite-suhail {
-  flex: none;
 }
 
 .memory-loading {

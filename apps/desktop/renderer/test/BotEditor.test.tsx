@@ -472,14 +472,14 @@ describe('P2-F2 bot editor: planet picker', () => {
     const { user, dialog } = await openEditor({ bots: [] });
     const group = within(dialog).getByRole('radiogroup', { name: 'Planet' });
     const radios = within(group).getAllByRole('radio');
-    expect(radios.map((r) => r.textContent)).toEqual(['Sky', 'Oasis', 'Rose', 'Gold', 'Ember']);
-    expect(radios.map((r) => r.tabIndex)).toEqual([0, -1, -1, -1, -1]);
+    expect(radios.map((r) => r.textContent)).toEqual(['Sky', 'Oasis', 'Rose', 'Gold', 'Ember', 'Violet', 'Silver', 'Sulphur']);
+    expect(radios.map((r) => r.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1, -1]);
     await user.click(must(radios[0]));
     await user.keyboard('{ArrowRight}{ArrowRight}');
     expect(within(group).getByRole('radio', { name: 'Rose' })).toHaveFocus();
     expect(within(group).getByRole('radio', { name: 'Rose' })).toHaveAttribute('aria-checked', 'true');
     await user.keyboard('{ArrowLeft}{End}');
-    expect(within(group).getByRole('radio', { name: 'Ember' })).toHaveFocus();
+    expect(within(group).getByRole('radio', { name: 'Sulphur' })).toHaveFocus();
     await user.keyboard('{ArrowRight}');
     expect(within(group).getByRole('radio', { name: 'Sky' })).toHaveFocus();
   });

@@ -1,5 +1,5 @@
 import { useT } from '../i18n';
-import { Moon, Orbit, Suhail } from '../sprites';
+import { Sun } from '../planets/Sun';
 import type { TodayUsage } from '../galaxy/model';
 import { SHORTCUTS } from '../keymap/keymap';
 import { Keys } from '../palette/CommandPalette';
@@ -50,10 +50,7 @@ function BrandMark() {
   const t = useT();
   return (
     <div className="brand">
-      {/* The logo mark: Suhail as the sun, a dotted orbit, one sky moon. The one turning orbit on screen. */}
-      <Orbit className="brand-mark" radius={10} scale={1} reach={6} startAngle={-30} center={<Suhail scale={1} />}>
-        <Moon scale={1} />
-      </Orbit>
+      <Sun size={16} className="brand-mark" />
       <h1 className="brand-name">
         <span className="wordmark">{t('wordmark')}</span>
       </h1>

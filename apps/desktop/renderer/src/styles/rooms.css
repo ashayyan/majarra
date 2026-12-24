@@ -5,7 +5,7 @@
 .room-sky {
   --lift: 12px;
   --link: 24px;
-  --dot: 4px;
+  --dot: 3px;
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -42,7 +42,7 @@
 .room-sky-crown {
   display: block;
   block-size: 14px;
-  /* The planet's frame has 4 art px of air above the body: the crown sits in it. */
+  /* A planet has air above its body: the crown sits in it. */
   margin-block-end: -8px;
 }
 
@@ -84,6 +84,7 @@
   inline-size: var(--dot);
   block-size: var(--dot);
   background: var(--mute);
+  border-radius: 50%;
 }
 
 .room-sky-link[data-rise='up'] i:nth-child(2) {
@@ -129,10 +130,6 @@
   border-radius: var(--r-card);
 }
 
-.room-hero > :not(.bot-hero-stars) {
-  position: relative;
-}
-
 .room-hero-sky {
   animation: room-draw 240ms var(--ease-out) both;
 }
@@ -160,7 +157,7 @@
 .room-hero-empty .room-sky-link {
   --lift: 0px;
   --link: 64px;
-  --dot: 4px;
+  --dot: 3px;
   block-size: 8px;
 }
 

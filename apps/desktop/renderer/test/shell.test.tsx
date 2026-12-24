@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { App } from '../src/App';
 import { EMPTY_GALAXY, type GalaxyView } from '../src/galaxy/model';
 import { createMockBridge, SAMPLE_GALAXY, SAMPLE_THREADS } from '../src/mockBridge';
-import { one } from './sprites/helpers';
+import { one } from './helpers';
 import en from '../src/i18n/en.json';
 
 function renderShell(
@@ -91,7 +91,7 @@ describe('galaxy rail', () => {
     renderShell({ galaxy: SAMPLE_GALAXY });
     const nav = rail();
     const sun = within(nav).getByText('You');
-    expect(sun.closest('.rail-sun')?.querySelector('.sprite-suhail')).not.toBeNull();
+    expect(sun.closest('.rail-sun')?.querySelector('.sun')).not.toBeNull();
 
     const bots = within(nav).getByRole('list', { name: 'Bots' });
     const items = within(bots).getAllByRole('listitem');
@@ -99,8 +99,8 @@ describe('galaxy rail', () => {
     SAMPLE_GALAXY.bots.forEach((bot, i) => {
       const item = items[i] as HTMLElement;
       expect(item).toHaveTextContent(bot.name);
-      const planet = item.querySelector('.sprite-planet');
-      expect(planet).toHaveClass(`sprite-planet--${bot.color}`);
+      const planet = item.querySelector('.planet');
+      expect(planet).toHaveAttribute('data-color', bot.color);
       expect(planet).toHaveAttribute('data-state', bot.state);
       expect(item).toHaveAttribute('data-state', bot.state);
     });
@@ -124,7 +124,7 @@ describe('galaxy rail', () => {
     expect(words).toEqual(['Idle', 'Working', 'Waiting for you', 'Stopped on an error']);
   });
 
-  it('shows rooms as small constellations with their members named', () => {
+  it('shows rooms with their own mark and their members named', () => {
     renderShell({ galaxy: SAMPLE_GALAXY });
     const rooms = within(rail()).getByRole('list', { name: 'Rooms' });
     const items = within(rooms).getAllByRole('listitem');
@@ -133,9 +133,7 @@ describe('galaxy rail', () => {
     const [room] = SAMPLE_GALAXY.rooms;
     if (!room) throw new Error('sample galaxy has no room');
     expect(first).toHaveTextContent(room.name);
-    const stars = first.querySelectorAll('.constellation [data-star]');
-    expect(stars.length).toBeGreaterThanOrEqual(2);
-    expect(stars.length).toBeLessThanOrEqual(6);
+    expect(first.querySelector('.room-mark')).not.toBeNull();
     for (const id of room.botIds) {
       const bot = SAMPLE_GALAXY.bots.find((b) => b.id === id);
       expect(first).toHaveTextContent(bot?.name ?? id);

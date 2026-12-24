@@ -52,8 +52,10 @@ describe('bot.* channels (P2-B1)', () => {
     for (const c of BOT_CHANNELS) expect(IPC_CHANNEL_NAMES).toContain(c);
   });
 
-  it('match the sprite kit, the policy levels and PLAN tones', () => {
-    expect(BOT_AVATARS).toEqual(['sky', 'oasis', 'rose', 'gold', 'ember']);
+  it('match the eight planets, the policy levels and PLAN tones', () => {
+    // One planet per bot of a full sky. The first five are stored in databases and packs already made.
+    expect(BOT_AVATARS).toEqual(['sky', 'oasis', 'rose', 'gold', 'ember', 'violet', 'silver', 'sulphur']);
+    expect(BOT_AVATARS).toHaveLength(MAX_BOTS);
     expect(APPROVAL_LEVELS).toEqual(['ask_always', 'ask_risky', 'just_do_it']);
     expect(BOT_ENGINES).toEqual([
       'claude',
@@ -97,6 +99,7 @@ describe('bot.* channels (P2-B1)', () => {
       channel: 'bot.create',
       payload: { name: 'General', avatar: 'sky' },
     });
+    for (const avatar of BOT_AVATARS) expect(ok('bot.create', { name: 'General', avatar }), avatar).toBe(true);
     expect(ok('bot.create', { name: 'General' })).toBe(false);
     expect(ok('bot.create', { avatar: 'sky' })).toBe(false);
     expect(

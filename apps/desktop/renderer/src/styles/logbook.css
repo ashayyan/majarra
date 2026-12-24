@@ -410,20 +410,6 @@
   gap: var(--s-4);
 }
 
-.logbook-empty-sky {
-  display: flex;
-}
-
-.logbook-empty-star {
-  animation: logbook-empty-rise 1.2s var(--ease-out) 0.2s both;
-}
-
-@keyframes logbook-empty-rise {
-  from {
-    transform: translateY(32px);
-  }
-}
-
 .logbook-empty-words {
   display: flex;
   flex-direction: column;
@@ -440,7 +426,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .logbook-entry,
-  .logbook-empty-star,
   .logbook-live-lamp {
     animation: none;
   }

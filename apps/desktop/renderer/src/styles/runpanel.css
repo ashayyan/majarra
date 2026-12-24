@@ -217,7 +217,7 @@
   content-visibility: visible;
 }
 
-/* The step Suhail stands on gets a raised band behind its words (not behind the spine). */
+/* The active step gets a raised band behind its words (not behind the spine). */
 .run-step[aria-current='step']::after {
   content: '';
   position: absolute;
@@ -238,9 +238,12 @@
   block-size: 24px;
 }
 
-/* Suhail is wider than a node: centred on the spine, its halo spills into the gap. */
-.run-step-suhail {
-  margin-block: -9px;
+.step-node {
+  color: var(--mute);
+}
+
+.step-node--bad {
+  color: var(--bad);
 }
 
 .run-step-body {
@@ -251,7 +254,15 @@
   min-inline-size: 0;
 }
 
-.run-step[aria-current='step'] .run-step-body {
+.run-step[aria-current='step'] .step-node {
+  color: var(--mute);
+}
+
+.step-node--bad {
+  color: var(--bad);
+}
+
+.run-step-body {
   padding-inline-end: var(--s-2);
 }
 
@@ -400,11 +411,7 @@
   background: var(--hover);
 }
 
-.run-fold-star {
-  flex: none;
-}
-
-/* Folded: Suhail alone on the strip; the name stays for screen readers. */
+/* Folded: the mark alone on the strip; the name stays for screen readers. */
 .run-panel[data-open='false'] .run-fold-toggle {
   inline-size: 48px;
   block-size: 48px;
@@ -419,10 +426,6 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-
-.run-panel[data-open='false'] .run-fold-star.sprite-suhail--thinking {
-  margin: -6px;
 }
 
 .run-fold-mini {
@@ -462,10 +465,6 @@
   place-items: center;
   inline-size: 32px;
   block-size: 32px;
-}
-
-.run-strip-node .sprite-suhail--thinking {
-  margin: -5px;
 }
 
 .run-strip-text {

@@ -4,7 +4,7 @@
  */
 import { generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { BOT_PACK_FORMAT, MAX_BOTS, type Bot, type BotPack } from '@majarra/shared';
+import { BOT_AVATARS, BOT_PACK_FORMAT, MAX_BOTS, type Bot, type BotPack } from '@majarra/shared';
 import { BotPackError, canonicalJson, exportPack, importInputs, packTier, previewPack, readPack, signPack } from '../../src/bots/bot-pack.js';
 
 const AT = '2026-12-12T08:00:00.000Z';
@@ -140,6 +140,23 @@ describe('import', () => {
       expect(importInputs(read.pack, [])[0]?.tone).toBeNull();
     }
     expect(code(() => readPack(JSON.stringify(pack({ bots: [{ ...firstBot(), tone: 'shouty' } as never] }))))).toBe('BOT_PACK_INVALID');
+  });
+
+  it('carries every planet, and a pack made when there were five still imports and stays checked', () => {
+    const wear = (avatars: readonly string[]) =>
+      pack({ bots: avatars.map((avatar, i) => ({ ...firstBot(), name: `Bot ${String(i)}`, avatar }) as never) });
+    const planets = (text: string, keys: string[] = []) => {
+      const read = readPack(text, { keys });
+      return { tier: read.tier, avatars: importInputs(read.pack, []).map((b) => b.avatar) };
+    };
+    expect(planets(JSON.stringify(wear(BOT_AVATARS))).avatars).toEqual([...BOT_AVATARS]);
+    const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+    const older = ['sky', 'oasis', 'rose', 'gold', 'ember'];
+    expect(planets(JSON.stringify(signPack(wear(older), privateKey)), [publicKey.export({ type: 'spki', format: 'pem' }).toString()])).toEqual({
+      tier: 'checked',
+      avatars: older,
+    });
+    expect(code(() => readPack(JSON.stringify(wear(['moon']))))).toBe('BOT_PACK_INVALID');
   });
 
   it('a pack, checked or community, never raises the approval level: every bot starts at Ask every time', () => {

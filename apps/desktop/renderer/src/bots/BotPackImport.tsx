@@ -3,7 +3,7 @@ import { BOT_PACK_TEXT_MAX, type BotPackPreview, type BotSummary, type BotTempla
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
 import { pluralKey, type PluralKeys } from '../i18n/plural';
-import { Planet } from '../sprites';
+import { Planet } from '../planets/Planet';
 import { SuhailNote } from '../states/SuhailNote';
 import { importBotPack, listBotTemplates, previewBotPack } from './api';
 
@@ -210,7 +210,7 @@ export function BotPackImport({ bridge, onImported }: BotPackImportProps) {
                 {preview.bots.map((b, i) => (
                   <li key={i} className="bot-pack-bot">
                     <span aria-hidden="true">
-                      <Planet color={b.avatar} scale={2} reducedMotion />
+                      <Planet color={b.avatar} size={44} reducedMotion />
                     </span>
                     <span dir="auto" className="bot-pack-name">
                       {b.name}

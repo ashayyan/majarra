@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 
 import { CATALOGUE_QUERY_MAX, type ConnectionView, type MajarraBridge } from '../../bridge';
 import { fillTemplate } from '../../galaxy/model';
 import { useT } from '../../i18n';
-import { useReducedMotion } from '../../sprites/motion';
+import { useReducedMotion } from '../../motion/reducedMotion';
 import { searchCatalogue } from '../catalogueApi';
 import { GALLERY_APPS, GALLERY_CATEGORIES, type GalleryApp, type GalleryCategory, type OwnApp } from './galleryApps';
 import { CATEGORY_NAME, filterApps, lettermark, statusByUrl, tileState, tileUrl, tintable, type TileState } from './galleryModel';

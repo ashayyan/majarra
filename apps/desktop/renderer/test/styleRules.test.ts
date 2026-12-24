@@ -1,3 +1,5 @@
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { allSheets, expectEasedMotion, expectLogicalSides, read, rulesOf, sheet } from './styleSheet';
 
@@ -5,8 +7,6 @@ import { allSheets, expectEasedMotion, expectLogicalSides, read, rulesOf, sheet 
 // Colours, type sizes and what sun yellow may mean: tokens.test.ts.
 const sheets = allSheets();
 const app = sheet('app.css');
-// The old pixel sprites step by design and leave with the sprites.
-const PIXELS = 'styles/sprites.css';
 
 describe('every stylesheet', () => {
   it('uses logical sides only', () => {
@@ -14,7 +14,7 @@ describe('every stylesheet', () => {
   });
 
   it('moves with the easing curves of tokens.css, never in steps', () => {
-    for (const [file, css] of sheets) if (file !== PIXELS && file !== 'styles/tokens.css') expectEasedMotion(css, file);
+    for (const [file, css] of sheets) if (file !== 'styles/tokens.css') expectEasedMotion(css, file);
   });
 
   it('takes its corners from the tokens; a literal is a small detail or a full round', () => {
@@ -29,7 +29,6 @@ describe('every stylesheet', () => {
   it('has no pixel art, no text in capitals and no decorative gradient', () => {
     for (const [file, css] of sheets) {
       expect(css, file).not.toMatch(/text-transform:\s*uppercase|font-variant(?:-caps)?:\s*(?:all-)?small-caps/);
-      if (file === PIXELS) continue;
       expect(css, file).not.toMatch(/image-rendering:\s*pixelated/);
       // Planets are drawn with light; a meter may fill with one hard stop. Nothing else is a gradient.
       if (file === 'planets/planets.css') continue;
@@ -54,6 +53,14 @@ describe('every stylesheet', () => {
     const own = sheets.map(([file]) => file).filter((file) => file.startsWith('styles/'));
     expect(own.filter((file) => !loaded.includes(file))).toEqual([]);
     expect(loaded.indexOf('styles/ui.css')).toBe(loaded.indexOf('styles/app.css') + 1);
+  });
+});
+
+describe('the pixel look is gone', () => {
+  it('leaves no sprite, no pixelated image and no art colour behind', () => {
+    const files = readdirSync(join(process.cwd(), 'src'), { recursive: true, encoding: 'utf8' }).filter((f) => /\.(?:tsx?|css)$/.test(f));
+    expect(files.filter((f) => /sprite/i.test(f))).toEqual([]);
+    for (const file of files) expect(read(`src/${file}`), file).not.toMatch(/image-rendering|--art-|sprite-planet|sprite-suhail|from '[^']*sprites/);
   });
 });
 

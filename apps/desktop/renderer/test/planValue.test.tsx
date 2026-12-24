@@ -7,7 +7,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MajarraBridge } from '../src/bridge';
 import { createMockBridge, SAMPLE_PLAN_VALUE_ACCOUNTS, type MockBridgeOptions } from '../src/mockBridge';
-import { ReducedMotionProvider } from '../src/sprites/motion';
+import { ReducedMotionProvider } from '../src/motion/reducedMotion';
 import { PlanValueBlock } from '../src/usage/PlanValueBlock';
 import { parseMonthlyPrice, readPlanValue, readRefresh } from '../src/usage/planValue';
 import { COUNT_UP_MS } from '../src/usage/useCountUp';

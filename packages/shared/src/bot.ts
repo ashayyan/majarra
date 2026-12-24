@@ -15,8 +15,11 @@ export const BOT_ABOUT_MAX = 300;
 export const BOT_BUDGET_MAX_USD = 1000;
 const BOT_MODEL_MAX = 100;
 
-/** Planet colours of the sprite kit, in brand order (BRAND.md §3, renderer sprites/art.ts). */
-export const BOT_AVATARS = Object.freeze(['sky', 'oasis', 'rose', 'gold', 'ember'] as const);
+/**
+ * A bot's planet, one for each of the MAX_BOTS bots, in the order new bots take them. What each
+ * looks like is the renderer's (planets/looks.ts). Ids are stored and travel in packs: add, never rename.
+ */
+export const BOT_AVATARS = Object.freeze(['sky', 'oasis', 'rose', 'gold', 'ember', 'violet', 'silver', 'sulphur'] as const);
 /**
  * Engines a stored bot may name (D26). New bots can pick AVAILABLE_BOT_ENGINES only: an engine
  * joins that list once the app can run it and its terms row is checked (D24). `copilot` is the

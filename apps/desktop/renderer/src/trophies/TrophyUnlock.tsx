@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { TrophyView } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
-import { TrophyStar } from '../sprites';
+import { TrophyStar } from './RewardArt';
 import { SET_NAME, TIER_NAME, TROPHY_NAME, unseenLit } from './model';
 import type { Trophies } from './useTrophies';
 
@@ -35,12 +35,12 @@ export function TrophyUnlock({ trophies, paused, onOpen }: { trophies: Trophies;
   const more = shown.length - 1;
   return (
     <aside className="trophy-unlock" role="status" aria-live="polite">
-      <TrophyStar tier={first.tier} lit burst scale={3} className="trophy-unlock-star" />
+      <TrophyStar tier={first.tier} lit burst size={30} className="trophy-unlock-star" />
       <p className="trophy-unlock-words">
         <span className="trophy-unlock-title">{fillTemplate(t('trophyUnlocked'), { name: t(TROPHY_NAME[first.id]) })}</span>
         <span className="sand small">
-          {t(SET_NAME[first.set])} · {t(TIER_NAME[first.tier])}
-          {more > 0 && <> · {fillTemplate(t('trophyUnlockedMore'), { n: String(more) })}</>}
+          {t(SET_NAME[first.set])}, {t(TIER_NAME[first.tier])}
+          {more > 0 && <>, {fillTemplate(t('trophyUnlockedMore'), { n: String(more) })}</>}
         </span>
       </p>
       <button

@@ -6,7 +6,7 @@ import { ToolRow } from '../src/chat/ToolRow';
 import type { ThreadSummary } from '../src/bridge';
 import { Message } from '../src/messages/Message';
 import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
-import { ReducedMotionProvider } from '../src/sprites';
+import { ReducedMotionProvider } from '../src/motion/reducedMotion';
 import en from '../src/i18n/en.json';
 
 // UX-3: chips under finished replies, the pixel caret, tool rows and the run state line.
@@ -157,10 +157,10 @@ describe('tool rows and run state line in the thread', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Reply received');
   });
 
-  it('shows the run line with Suhail thinking beside it', async () => {
+  it('shows the run line with the work mark turning beside it', async () => {
     await sending();
     const status = screen.getByRole('status');
     expect(status).toHaveTextContent(en.runThinking);
-    expect(status.closest('.run-line')?.querySelector('.sprite-suhail--thinking')).not.toBeNull();
+    expect(status.closest('.run-line')?.querySelector('.work-mark[data-state="working"]')).not.toBeNull();
   });
 });

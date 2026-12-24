@@ -70,25 +70,13 @@
     transition: transform 600ms var(--ease-out);
   }
 
-  /* ---------- Planets: breathe while idle, spin while working ---------- */
-  :root:not([data-motion='still']) .sprite-planet:not([data-still]) :is([data-part='body'], [data-part='ring']) {
-    transform-box: fill-box;
-    transform-origin: center;
+  /* ---------- Work under way: the ring turns; a step that is done draws its check ---------- */
+  :root:not([data-motion='still']) .work-mark-arc {
+    animation: motion-spin 1.1s linear infinite;
   }
 
-  :root:not([data-motion='still']) .sprite-planet--idle:not([data-still]) [data-part='body'] {
-    animation: motion-breathe 4.8s var(--ease-in-out) infinite;
-  }
-
-  :root:not([data-motion='still']) .sprite-planet--thinking:not([data-still]) :is([data-part='body'], [data-part='ring']) {
-    animation: motion-spin 9s linear infinite;
-  }
-
-  /* The working bot's halo glows softly instead of blinking. */
-  :root:not([data-motion='still']) .sprite-planet--thinking:not([data-still]) .sprite-halo--pulse {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: motion-glow 1.8s var(--ease-in-out) infinite;
+  :root:not([data-motion='still']) .galaxy-comet {
+    transition: transform 260ms linear;
   }
 
   /* ---------- The galaxy turns: planets glide between orbit steps ---------- */
@@ -289,17 +277,6 @@
   }
 }
 
-@keyframes motion-glow {
-  0%,
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.45;
-    transform: scale(1.06);
-  }
-}
 
 @keyframes motion-caret {
   0%,

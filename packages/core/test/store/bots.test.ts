@@ -1,7 +1,7 @@
 /** P2-B1: bot CRUD in the local database. */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
-import { BOT_ABOUT_MAX, MAX_BOTS } from '@majarra/shared';
+import { BOT_ABOUT_MAX, BOT_AVATARS, MAX_BOTS } from '@majarra/shared';
 import { BotStore, BotStoreError, ThreadStore, botInstructions, openDatabase, readFallbacks, runMigrations } from '../../src/store/index.js';
 
 let db: DatabaseSync;
@@ -72,6 +72,12 @@ describe('BotStore.create', () => {
       budgetDaily: 1.5,
       tone: 'brief',
     });
+  });
+
+  it('stores each of the eight planets, one per bot of a full sky', () => {
+    for (const avatar of BOT_AVATARS) bots.create({ name: avatar, avatar });
+    expect(bots.list().map((b) => b.avatar).sort()).toEqual([...BOT_AVATARS].sort());
+    expect(bots.list()).toHaveLength(MAX_BOTS);
   });
 
   it('validates with the shared zod schema, writing nothing on a bad bot', () => {

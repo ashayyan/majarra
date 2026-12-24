@@ -21,13 +21,14 @@ import { useT, type MessageKey } from '../i18n';
 import { SHORTCUTS } from '../keymap/keymap';
 import { Keys } from '../palette/CommandPalette';
 import { LineIcon } from '../icons/LineIcon';
-import { Constellation, Moon, Orbit, Planet, Suhail, useReducedMotion } from '../sprites';
-import type { Token } from '../sprites/art';
+import { PlanetDot } from '../planets/PlanetDot';
+import { useReducedMotion } from '../motion/reducedMotion';
 import { SuhailNote } from '../states/SuhailNote';
 import { BotTitle } from '../bots/BotTitle';
 import { parseBudget } from '../bots/draft';
 import { createRoutine, deleteRoutine, parseSchedule, previewSchedule, runRoutineNow, updateRoutine, type ParsedSchedule } from './api';
 import { RoutineForecastLine } from './RoutineForecastLine';
+import { RoutineMark } from './RoutineMark';
 import { EVENT_SOURCE_TEXT, formatWhen, isTimeZone, parseMinutes, systemTimeZone, timeZoneChoices } from './schedule';
 
 /** C0/C1 controls and bidi embedding, override and isolate marks, as main refuses them (routine.ts). */
@@ -586,8 +587,6 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
 
   const pickedBot = draft.target?.startsWith('bot:') ? bots.find((b) => `bot:${b.id}` === draft.target) : undefined;
   const pickedRoom = draft.target?.startsWith('room:') ? rooms.find((r) => `room:${r.id}` === draft.target) : undefined;
-  const roomStars = (room: RoomSummary): Token[] =>
-    room.memberIds.flatMap((id) => bots.filter((b) => b.id === id)).map((b): Token => `var(--art-${b.avatar})`);
   const shownName = draft.name.trim();
 
   const radio = (name: string, checked: boolean, onPick: () => void, label: ReactNode, focus?: string) => (
@@ -610,7 +609,6 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
         onKeyDown={onSheetKey}
       >
         <header className="memory-head">
-          <Suhail scale={3} className="memory-suhail" />
           <h2 id={ids.title} className="memory-title">
             {creating ? t('routineEditorNew') : <BotTitle template={t('routineEditorEdit')} name={routine.name} />}
           </h2>
@@ -636,27 +634,13 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
           }}
         >
           <div className="bot-body">
-            {/* The routine on its orbit: the target in the middle, the comet going round it. */}
+            {/* What it wakes, its name, and when next. */}
             <div className="routine-hero" data-paused={!draft.enabled || undefined}>
-              <Orbit
-                className="routine-hero-orbit"
-                radius={16}
-                scale={2}
-                reach={10}
-                startAngle={-60}
-                spinning={draft.enabled}
-                center={
-                  pickedBot ? (
-                    <Planet color={pickedBot.avatar} scale={2} reducedMotion />
-                  ) : pickedRoom ? (
-                    <Constellation stars={roomStars(pickedRoom)} scale={2} />
-                  ) : (
-                    <span className="routine-hero-dot" />
-                  )
-                }
-              >
-                <span className="routine-hero-comet" />
-              </Orbit>
+              <RoutineMark
+                target={pickedBot ? { kind: 'bot', color: pickedBot.avatar } : pickedRoom ? { kind: 'room' } : { kind: 'none' }}
+                enabled={draft.enabled}
+                size={72}
+              />
               <span className="routine-hero-text" aria-hidden="true">
                 <span className="routine-hero-name" dir="auto" data-empty={shownName === '' || undefined}>
                   {shownName === '' ? t('routinePreviewUnnamed') : shownName}
@@ -720,7 +704,7 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
                         aria-invalid={targetError !== null || undefined}
                         onChange={() => change((d) => ({ ...d, target: `bot:${bot.id}` }))}
                       />
-                      <span className="speaker-planet" data-planet={bot.avatar} aria-hidden="true" />
+                      <PlanetDot color={bot.avatar} />
                       <span className="routine-target-name" dir="auto">
                         {bot.name}
                       </span>
@@ -740,7 +724,7 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
                         aria-invalid={targetError !== null || undefined}
                         onChange={() => change((d) => ({ ...d, target: `room:${room.id}` }))}
                       />
-                      <Constellation stars={roomStars(room)} scale={1} />
+                      <LineIcon name="room" />
                       <span className="routine-target-name" dir="auto">
                         {room.name}
                       </span>
@@ -871,9 +855,7 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
               </div>
 
               <p id={ids.honest} className="routine-honest">
-                <span className="routine-honest-moon" aria-hidden="true">
-                  <Moon scale={2} />
-                </span>
+                <LineIcon name="info" />
                 <span>
                   {t('routineHonest')} {t(draft.catchUp === 'run_once' ? 'routineHonestCatchUp' : 'routineHonestSkip')}
                 </span>

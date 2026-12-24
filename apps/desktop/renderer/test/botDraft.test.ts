@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { freePlanet } from '../src/bots/BotEditor';
+import { BOT_AVATARS } from '../src/bridge';
 import { createPayload, draftFor, draftProblems, modelChoicesFor, parseBudget, patchFor, withEngine } from '../src/bots/draft';
 import { FULL_SKY_BOTS, SAMPLE_BOTS } from '../src/mockBridge';
 
@@ -117,6 +118,8 @@ describe('P2-F2 bot draft', () => {
   it('gives a new bot the first planet colour no bot wears yet', () => {
     expect(freePlanet([])).toBe('sky');
     expect(freePlanet(SAMPLE_BOTS)).toBe('gold');
-    expect(freePlanet(FULL_SKY_BOTS)).toMatch(/^(sky|oasis|rose|gold|ember)$/);
+    // Eight bots, eight planets: only a full sky has none left.
+    expect(freePlanet(FULL_SKY_BOTS.slice(0, 7))).toBe('sulphur');
+    expect(BOT_AVATARS).toContain(freePlanet(FULL_SKY_BOTS));
   });
 });

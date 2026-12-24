@@ -17,8 +17,10 @@ describe('galaxy view-model (UX-1, real data in Phase 2)', () => {
     expect(EMPTY_GALAXY.today).toEqual({ tokens: 0, costUsd: 0, capUsd: null });
   });
 
-  it('gives planets the brand order sky, oasis, rose, gold, ember, then wraps', () => {
-    expect([0, 1, 2, 3, 4, 5].map(planetColorFor)).toEqual(['sky', 'oasis', 'rose', 'gold', 'ember', 'sky']);
+  it('gives planets the eight looks in order, then wraps', () => {
+    expect([0, 1, 2, 3, 4, 5, 6, 7, 8].map(planetColorFor)).toEqual([
+      'sky', 'oasis', 'rose', 'gold', 'ember', 'violet', 'silver', 'sulphur', 'sky',
+    ]);
   });
 
   it('mock galaxy has General, Researcher and Computer operator in planet order', () => {

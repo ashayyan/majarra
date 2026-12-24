@@ -1,21 +1,18 @@
-/* P5-F4 routines: comets on their orbits. The rail section borrows the rooms' rows (rooms.css), the editor borrows the bot and room editors' sheet, fields and chips (bots.css, memory.css), the notices borrow Suhail's note (states.css). Logical sides only. */
-
-/* ---------- The mark: a comet round its target ---------- */
+/* P5-F4 routines. The rail section borrows the rooms' rows (rooms.css), the editor borrows the bot and room editors' sheet, fields and chips (bots.css, memory.css), the notices borrow the app's note (ui.css). Logical sides only. */
 
 .routine-mark {
-  --routine-head: var(--ink);
-  --routine-spark: var(--art-gold-hi);
+  display: grid;
   flex: none;
+  place-items: center;
   justify-self: center;
+  color: var(--ink-2);
 }
 
 .routine-mark[data-enabled='false'] {
-  --routine-head: var(--mute);
-  --routine-spark: var(--mute);
   opacity: 0.5;
 }
 
-/* ---------- Editor: the routine on its orbit ---------- */
+/* ---------- Editor: what the routine wakes, its name and its next run ---------- */
 
 .routine-hero {
   position: relative;
@@ -27,35 +24,6 @@
   overflow: hidden;
   background: var(--raise);
   border-radius: var(--r-card);
-}
-
-.routine-hero > :not(.bot-hero-stars) {
-  position: relative;
-}
-
-.routine-hero-orbit {
-  flex: none;
-}
-
-.routine-hero-dot {
-  display: block;
-  inline-size: 8px;
-  block-size: 8px;
-  background: var(--mute);
-  border-radius: 50%;
-}
-
-.routine-hero-comet {
-  display: block;
-  inline-size: 6px;
-  block-size: 6px;
-  background: var(--ink);
-  border-radius: 50%;
-}
-
-.routine-hero[data-paused] .routine-hero-comet {
-  background: var(--mute);
-  box-shadow: none;
 }
 
 .routine-hero-text {
@@ -101,10 +69,6 @@
 
 .routine-target {
   max-inline-size: 100%;
-}
-
-.routine-target .constellation {
-  flex: none;
 }
 
 .routine-target-name {
@@ -221,13 +185,6 @@
   margin: 0;
   font-size: var(--t-ui);
   line-height: 1.5;
-  color: var(--ink-2);
-}
-
-.routine-honest-moon {
-  flex: none;
-  display: flex;
-  margin-block-start: 2px;
   color: var(--ink-2);
 }
 

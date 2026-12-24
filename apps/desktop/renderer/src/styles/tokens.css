@@ -98,24 +98,13 @@
   }
 }
 
-/* The old pixel sprites' own palette (sprites/, the trophies' art and the sky themes). It leaves
-   with the last of them; nothing new reads it. */
+/* Trophies: the four metals, and the light a season theme gives the sky. */
 :root {
-  --art-canopus: #fff4d6;
-  --art-sand: #d9cbb0;
-  --art-gold: #e8b04b;
-  --art-gold-hi: #f6d58a;
-  --art-gold-lo: #9a6a1e;
-  --art-sky: #79b2e6;
-  --art-sky-hi: #bfe0ff;
-  --art-sky-lo: #2f5f8f;
-  --art-oasis: #4fb89a;
-  --art-oasis-hi: #9be3c9;
-  --art-oasis-lo: #1f5e4d;
-  --art-rose: #d58ab0;
-  --art-rose-hi: #f5c4dd;
-  --art-rose-lo: #7a3a5c;
-  --art-ember: #ee7a5f;
-  --art-ember-hi: #ffb8a3;
-  --art-ember-lo: #8a3423;
+  --tier-bronze: #c48a63;
+  --tier-silver: #b9c2cb;
+  --tier-gold: #e5a864;
+  --tier-platinum: #d3ecf7;
+  --sky-dawn: #f3c79a;
+  --sky-oasis: #9be3c9;
+  --sky-rose: #f5c4dd;
 }

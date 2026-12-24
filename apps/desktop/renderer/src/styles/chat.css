@@ -535,7 +535,7 @@
   color: var(--mute);
 }
 
-/* ---------- UX-3: the run line, said by Suhail ---------- */
+/* ---------- UX-3: the run line ---------- */
 
 .run-line {
   display: flex;
@@ -544,12 +544,12 @@
   min-block-size: 24px;
 }
 
-.run-line:has(.run-line-star) {
+.run-line:has(.run-line-mark) {
   min-block-size: 42px;
   padding-inline: var(--s-1);
 }
 
-.run-line:not(:has(.run-line-star)):has(.run-line-text:empty) {
+.run-line:not(:has(.run-line-mark)):has(.run-line-text:empty) {
   display: none;
 }
 
@@ -559,7 +559,7 @@
   color: var(--mute);
 }
 
-.run-line:has(.run-line-star) .run-line-text {
+.run-line:has(.run-line-mark) .run-line-text {
   font-weight: 560;
   color: var(--ink-2);
 }
@@ -1080,10 +1080,6 @@
   gap: var(--s-2);
   margin-block-end: var(--s-1);
   color: var(--ink-2);
-}
-
-.room-hint .sprite-icon {
-  flex: none;
 }
 
 .chat-composer {

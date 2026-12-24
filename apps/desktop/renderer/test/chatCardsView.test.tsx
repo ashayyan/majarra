@@ -94,8 +94,9 @@ describe('todo card', () => {
     render(<ChatView bridge={bridge} threadId={THREAD.id} />);
     await screen.findByRole('textbox', { name: en.chatPromptLabel });
     await typeAndSend('plan the work');
-    const card = await screen.findByRole('region', { name: en.todoCardTitle });
-    await waitFor(() => expect(within(card).getByText(en.todoCardProgress.replace('{done}', '1').replace('{total}', '3'))).toBeInTheDocument());
+    // The stored reply's card takes the live one's place when the run ends, so look it up each time.
+    const card = () => screen.getByRole('region', { name: en.todoCardTitle });
+    await waitFor(() => expect(within(card()).getByText(en.todoCardProgress.replace('{done}', '1').replace('{total}', '3'))).toBeInTheDocument());
   });
 });
 

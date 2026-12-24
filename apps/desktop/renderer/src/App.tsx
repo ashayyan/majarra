@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from './i18n';
-import { Suhail } from './sprites';
+import { Planet } from './planets/Planet';
+import { useHue } from './planets/useHue';
 import type { BotSummary, JobView, MajarraBridge, RoomSummary, RoutineFired, RoutineSummary, ThreadSummary } from './bridge';
 import { EMPTY_GALAXY, fillTemplate, type BotView, type GalaxyView, type RoomView } from './galaxy/model';
 import { GalaxyRail, type RoutineView } from './shell/GalaxyRail';
@@ -46,7 +47,6 @@ import { RecordingBar } from './skills/RecordingBar';
 import { setRecordedDraft } from './skills/recorded-draft';
 import { onAskBarDraft, onAskBarOpen } from './askbar/api';
 import { onDeepLink, takeDeepLink, type DeepLinkView } from './links/deepLinks';
-import type { Token } from './sprites/art';
 import { preloadScreensWhenIdle } from './lazyScreen';
 // Speed pass (2026-12-17): screens, editors and panels not on screen at start (screens.ts).
 import {
@@ -219,6 +219,10 @@ export function App({
     const members = room.memberIds.flatMap((id) => speakers.filter((s) => s.id === id));
     return { id: room.id, name: room.name, members, leadId: room.leadBotId };
   }, [openRoomId, roomList, speakers]);
+  // One bot's chat, and the activity beside it, take that bot's hue.
+  const chatBotId = threads.find((x) => x.id === chat.threadId)?.botId ?? chat.bot?.id;
+  const chatAvatar = openRoom ? null : (speakers.find((s) => s.id === chatBotId)?.avatar ?? null);
+  const chatHue = useHue(chatAvatar);
   const roomDone = (done: RoomEditorDone) => {
     reloadRooms();
     switch (done.kind) {
@@ -257,12 +261,11 @@ export function App({
       (liveRoutines ?? []).map((r): RoutineView => {
         const bot = r.botId ? liveBots?.find((b) => b.id === r.botId) : undefined;
         const room = r.roomId ? liveRooms?.find((x) => x.id === r.roomId) : undefined;
-        const stars = room?.memberIds.flatMap((id) => (liveBots ?? []).filter((b) => b.id === id)).map((b): Token => `var(--art-${b.avatar})`);
         return {
           id: r.id,
           name: r.name,
           enabled: r.enabled,
-          target: bot ? { kind: 'bot', color: bot.avatar } : room ? { kind: 'room', colors: stars ?? [] } : { kind: 'none' },
+          target: bot ? { kind: 'bot', color: bot.avatar } : room ? { kind: 'room' } : { kind: 'none' },
           targetName: bot?.name ?? room?.name ?? null,
           nextRunAt: r.nextRunAt,
           lastStatus: r.lastStatus,
@@ -707,6 +710,7 @@ export function App({
             onNewChat={() => setChat((c) => ({ view: c.view + 1, threadId: null }))}
             onRunSnapshot={runPanel.set}
             bot={chat.threadId ? undefined : chat.bot}
+            avatar={chatAvatar}
             room={openRoom}
             speakers={speakers}
             initialDraft={chat.draft}
@@ -756,7 +760,7 @@ export function App({
           />
         ) : (
           <section className="card empty" aria-labelledby="empty-title">
-            <Suhail scale={4} />
+            <Planet color="sky" size={96} />
             <h2 id="empty-title" className="title">
               {t('noBotsYet')}
             </h2>
@@ -774,7 +778,7 @@ export function App({
       </main>
 
       {/* Run panel / Activity view (UX-4): side panel, folding panel or drawer by window width. */}
-      <div className="run-slot" data-slot="run-panel">
+      <div ref={chatHue} className="run-slot" data-slot="run-panel">
         <RunPanel store={runPanel} layout={layout} onStop={onCancelRun} {...(openLogbook ? { onOpenLogbook: openLogbook } : {})} />
       </div>
 

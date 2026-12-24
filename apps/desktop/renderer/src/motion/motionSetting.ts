@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 
 /**
  * The in-app "Reduce motion" setting (STYLE.md §5). Kept in this window's storage and mirrored on
- * <html data-motion>, so CSS (motion.css) and sprites (ReducedMotionProvider) both hold still with
+ * <html data-motion>, so CSS (motion.css) and planets (ReducedMotionProvider) both hold still with
  * it, as they do with the OS setting.
  */
 const KEY = 'majarra.motion';

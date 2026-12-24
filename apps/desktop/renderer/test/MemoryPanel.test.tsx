@@ -64,7 +64,7 @@ describe('P2-F3 memory panel: view', () => {
     const { dialog, user } = await openPanel();
     const tabs = within(within(dialog).getByRole('tablist', { name: 'Show memory for' })).getAllByRole('tab');
     expect(tabs.map((t) => t.textContent)).toEqual(['You', ...SAMPLE_BOTS.map((b) => b.name)]);
-    expect(must(tabs[2]).querySelector('.sprite-planet--oasis')).not.toBeNull();
+    expect(must(tabs[2]).querySelector('.planet[data-color="oasis"]')).not.toBeNull();
     // ArrowRight is next. Roving tabindex: only the selected tab is a tab stop.
     await user.keyboard('{ArrowRight}{ArrowRight}');
     const researcher = within(dialog).getByRole('tab', { name: RESEARCHER.name });

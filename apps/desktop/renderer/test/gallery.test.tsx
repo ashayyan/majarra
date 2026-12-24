@@ -8,7 +8,7 @@ import { GALLERY_APPS, GALLERY_CATEGORIES, type GalleryApp } from '../src/connec
 import { filterApps, fold, lettermark, tileState, tileUrl, tintable, statusByUrl } from '../src/connections/gallery/galleryModel';
 import { GALLERY_CHIPS_SHOWN, GallerySection } from '../src/connections/gallery/GallerySection';
 import { GALLERY_LOGOS } from '../src/connections/gallery/logos';
-import { ReducedMotionProvider } from '../src/sprites/motion';
+import { ReducedMotionProvider } from '../src/motion/reducedMotion';
 import { createMockBridge } from '../src/mockBridge';
 import en from '../src/i18n/en.json';
 

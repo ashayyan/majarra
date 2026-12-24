@@ -5,7 +5,10 @@ import { openInstallVia, useEngineStatus } from '../engines/EngineGate';
 import { ENGINES } from '../engines/detect';
 import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
-import { Constellation, Planet, Suhail, useReducedMotion } from '../sprites';
+import { LineIcon } from '../icons/LineIcon';
+import { Planet } from '../planets/Planet';
+import { Sun } from '../planets/Sun';
+import { useReducedMotion } from '../motion/reducedMotion';
 import { roleLine } from './roleLine';
 
 export interface OnboardingProps {
@@ -147,7 +150,7 @@ export function Onboarding(props: OnboardingProps) {
             </ol>
             <div className={step === 'meet' ? 'onb-star onb-star--rise' : 'onb-star'}>
               <span className="onb-riser">
-                <Suhail scale={4} state={step === 'engine' ? 'thinking' : 'idle'} />
+                <Sun size={28} glow />
               </span>
             </div>
           </div>
@@ -254,7 +257,6 @@ function TeamStep({
   }, [bridge]);
 
   const roomLabel = t('onbTeamRoom');
-  const members = room && bots ? bots.filter((b) => room.memberIds.includes(b.id)) : [];
 
   return (
     <>
@@ -275,8 +277,8 @@ function TeamStep({
               // P12-B12: the bot's own description first, else the role prompt's opening line.
               const line = bot.description.trim() || roleLine(bot.rolePrompt);
               return (
-                <li key={bot.id} className="onb-bot" data-planet={bot.avatar}>
-                  <Planet color={bot.avatar} scale={2} />
+                <li key={bot.id} className="onb-bot">
+                  <Planet color={bot.avatar} id={bot.id} size={44} />
                   <div className="onb-bot-text">
                     <bdi className="onb-bot-name" dir="auto">
                       {bot.name}
@@ -301,7 +303,7 @@ function TeamStep({
           </ul>
           {room && (
             <p className="onb-room sand small">
-              <Constellation stars={members.map((b) => `var(--art-${b.avatar})` as const)} scale={2} />
+              <LineIcon name="room" />
               {/* The label and the name are separate runs: the name is user data in either script,
                   isolated so its direction never pulls the label's colon to its side. */}
               <span className="onb-room-label">{roomLabel}</span>

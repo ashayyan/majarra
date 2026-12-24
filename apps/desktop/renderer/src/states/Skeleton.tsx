@@ -1,4 +1,4 @@
-import { useReducedMotion } from '../sprites';
+import { useReducedMotion } from '../motion/reducedMotion';
 
 /**
  * Loading placeholder (UX-6, docs/UX.md §4): pixel bars in the shape of what is coming, with a

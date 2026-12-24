@@ -3,7 +3,7 @@ import type { MajarraBridge } from '../bridge';
 import { budgetUse, BUDGET_CELLS, fillTemplate, formatTokens, formatUsd, type TodayUsage } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
-import { Suhail, motionStyle, useReducedMotion } from '../sprites';
+import { motionStyle, useReducedMotion } from '../motion/reducedMotion';
 import { GroupTabs } from '../states/GroupTabs';
 import { Skeleton } from '../states/Skeleton';
 import { SuhailNote } from '../states/SuhailNote';
@@ -391,11 +391,6 @@ function DayBars({ days, todayDay, selected, onSelect, metric, onMetric }: DayBa
                   onClick={() => onSelect(d.day)}
                 >
                   <span className="usage-bar-slot" aria-hidden="true" style={{ '--h': `${heights[i] ?? 0}px` } as CSSProperties}>
-                    {on && (
-                      <span className="usage-bar-star">
-                        <Suhail scale={1} reducedMotion={still} />
-                      </span>
-                    )}
                     {(heights[i] ?? 0) > 0 ? (
                       <span className="usage-bar" style={motionStyle(still)} />
                     ) : (
@@ -657,17 +652,12 @@ function CheckLegend() {
 
 /* ---------- Empty ---------- */
 
-/** Nothing counted yet (docs/UX.md §4): Suhail and one sentence. */
+/** Nothing counted yet (docs/UX.md §4): one sentence. */
 function UsageEmpty() {
   const t = useT();
-  const still = useReducedMotion();
   return (
     <div className="usage-empty">
-      <div className="usage-empty-sky" aria-hidden="true">
-        <div className="usage-empty-star" style={motionStyle(still)}>
-          <Suhail scale={4} />
-        </div>
-      </div>
+      <LineIcon name="usage" size={32} className="empty-mark" />
       <div className="usage-empty-words">
         <h3 className="usage-empty-title">{t('usageEmptyTitle')}</h3>
         <p className="sand">{t('usageEmptyHint')}</p>

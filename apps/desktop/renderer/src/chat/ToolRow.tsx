@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useT, type MessageKey } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
-import { useReducedMotion } from '../sprites';
+import { useReducedMotion } from '../motion/reducedMotion';
 import { toolInputText, toolKind, toolTarget } from './tools';
 import type { ToolDetails } from './toolDetails';
 

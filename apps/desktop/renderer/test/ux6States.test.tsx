@@ -4,9 +4,9 @@ import userEvent from '@testing-library/user-event';
 import { ChatView } from '../src/chat/ChatView';
 import type { ThreadSummary } from '../src/bridge';
 import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
-import { ReducedMotionProvider } from '../src/sprites';
+import { ReducedMotionProvider } from '../src/motion/reducedMotion';
 import { ThreadList } from '../src/ThreadList';
-import { readSrc } from './sprites/helpers';
+import { readSrc } from './helpers';
 
 // UX-6: empty, loading and error states in Suhail's voice (docs/UX.md §4).
 
@@ -26,11 +26,11 @@ const COPY = {
 } as const;
 
 describe('chat empty state', () => {
-  it('greets with Suhail, one line in his voice and three starters', async () => {
+  it('greets with the bot it is with, one line and three starters', async () => {
     const bridge = createMockBridge({ reply: 'manual' });
-    const { container } = render(<ChatView bridge={bridge} threadId={null} />);
+    const { container } = render(<ChatView bridge={bridge} threadId={null} avatar="violet" />);
     expect(screen.getByRole('heading', { level: 3, name: COPY.empty })).toBeInTheDocument();
-    expect(container.querySelector('.chat-empty .sprite-suhail')).not.toBeNull();
+    expect(container.querySelector('.chat-empty .planet[data-color="violet"]')).not.toBeNull();
     const starters = screen.getByRole('group', { name: COPY.starters });
     expect(within(starters).getAllByRole('button')).toHaveLength(3);
   });
@@ -66,7 +66,7 @@ describe('chat error states', () => {
     render(<ChatView bridge={bridge} threadId={THREAD.id} />);
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(COPY.loadError);
-    expect(alert.querySelector('.sprite-suhail')).not.toBeNull();
+    expect(alert.querySelector('.suhail-note-mark')).not.toBeNull();
     expect(within(alert).getByRole('button', { name: COPY.retry })).toBeInTheDocument();
   });
 

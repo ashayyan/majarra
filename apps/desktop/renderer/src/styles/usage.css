@@ -303,11 +303,6 @@
   border-radius: 50%;
 }
 
-.usage-bar-star {
-  display: block;
-  line-height: 0;
-}
-
 @keyframes usage-rise {
   from {
     transform: scaleY(0);
@@ -620,20 +615,6 @@
   gap: var(--s-4);
 }
 
-.usage-empty-sky {
-  display: flex;
-}
-
-.usage-empty-star {
-  animation: usage-empty-rise 1.2s var(--ease-out) 0.2s both;
-}
-
-@keyframes usage-empty-rise {
-  from {
-    transform: translateY(32px);
-  }
-}
-
 .usage-empty-words {
   display: flex;
   flex-direction: column;
@@ -649,8 +630,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .usage-bar,
-  .usage-empty-star {
+  .usage-bar {
     animation: none;
   }
 }

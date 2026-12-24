@@ -8,7 +8,7 @@ import { createMockBridge } from '../src/mockBridge';
 import { GalaxyHome } from '../src/galaxy/GalaxyHome';
 import type { BotView } from '../src/galaxy/model';
 import { appCommands, type AppCommandInput } from '../src/palette/appCommands';
-import { Planet } from '../src/sprites';
+import { Planet } from '../src/planets/Planet';
 import { readTrophyState } from '../src/trophies/api';
 import { sampleTrophyState } from '../src/trophies/sample';
 import { TrophiesScreen } from '../src/trophies/TrophiesScreen';
@@ -155,15 +155,15 @@ describe('rewards on Home', () => {
         />,
     );
     expect(document.querySelector('.galaxy')).toHaveAttribute('data-look', 'theme_rose');
-    expect(document.querySelector(`[data-bot="${BOTS[0]?.id}"] [data-part="moons"]`)).not.toBeNull();
+    expect(document.querySelector(`[data-bot="${BOTS[0]?.id}"] .planet[data-skin="skin_moons"]`)).not.toBeNull();
     expect(document.querySelector(`[data-bot="${BOTS[1]?.id}"] [data-badge="badge_palm"]`)).not.toBeNull();
   });
 
-  it('draws a skin over the planet’s body so it breathes and spins with it', () => {
-    const { container } = render(<Planet color="gold" skin="skin_sadu" />);
-    const plain = render(<Planet color="gold" />).container.querySelectorAll('[data-part="body"] rect').length;
-    expect(container.querySelectorAll('[data-part="body"] rect').length).toBeGreaterThan(plain);
-    expect(container.querySelector('.sprite-planet--skinned')).not.toBeNull();
+  it('marks a planet that wears a skin, and only that one', () => {
+    const worn = render(<Planet color="gold" skin="skin_sadu" />).container.querySelector('.planet');
+    const plain = render(<Planet color="gold" />).container.querySelector('.planet');
+    expect(worn).toHaveAttribute('data-skin', 'skin_sadu');
+    expect(plain).not.toHaveAttribute('data-skin');
   });
 });
 

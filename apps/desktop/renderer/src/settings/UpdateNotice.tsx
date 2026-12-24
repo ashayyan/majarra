@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { MajarraBridge, UpdateStatusView } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
-import { Suhail } from '../sprites';
+import { LineIcon } from '../icons/LineIcon';
 import { getUpdateStatus, onUpdatesChanged, restartToUpdate, updateLater } from './updates';
 
 /**
@@ -58,7 +58,7 @@ export function UpdateNotice({ bridge }: { bridge: MajarraBridge }) {
   return (
     <section className="update-notice" aria-labelledby={titleId} aria-busy={busy}>
       <span className="update-notice-edge" aria-hidden="true" />
-      <Suhail scale={2} className="update-notice-star" />
+      <LineIcon name="download" className="update-notice-mark" />
       <div className="update-notice-body">
         <p id={titleId} className="update-notice-title" role="status">
           {t('updatesNoticeTitle')}

@@ -377,9 +377,9 @@ export const FULL_SKY_BOTS: readonly BotSummary[] = Object.freeze([
     [
       ['Translator', 'gold'],
       ['Writer', 'ember'],
-      ['Accountant', 'sky'],
-      ['Tester', 'oasis'],
-      ['Coordinator', 'rose'],
+      ['Accountant', 'violet'],
+      ['Tester', 'silver'],
+      ['Coordinator', 'sulphur'],
     ] as const
   ).map(
     ([name, avatar], i): BotSummary => ({

@@ -1,6 +1,6 @@
 import { memo, useMemo, useState, type ReactNode } from 'react';
 import { useT } from '../i18n';
-import { useReducedMotion } from '../sprites/motion';
+import { useReducedMotion } from '../motion/reducedMotion';
 import { createBlockStream } from './blockStream';
 import { parseInline, type Block, type Inline } from './markdown';
 import { useMessageTools } from './messageTools';

@@ -57,20 +57,17 @@
 }
 
 .trophy-sky [data-part='line'] {
-  opacity: 0.5;
+  fill: none;
+  stroke: var(--mute);
+  stroke-width: 0.8;
+  stroke-linecap: round;
+  stroke-dasharray: 0 2.4;
+  opacity: 0.7;
 }
 
 .trophy-sky[data-lit] [data-part='line'] {
-  fill: var(--art-gold-hi);
+  stroke: var(--tier-platinum);
   opacity: 0.9;
-}
-
-.trophy-sky[data-lit] [data-part='line'] rect {
-  fill: var(--art-gold-hi);
-}
-
-.trophy-sky [data-part='burst'] {
-  opacity: 0;
 }
 
 .trophy-list {
@@ -91,8 +88,6 @@
 
 .trophy-row-star {
   flex: none;
-  margin-block: -8px;
-  margin-inline: -8px -4px;
 }
 
 .trophy-row-words {
@@ -283,31 +278,6 @@
   color: var(--ink);
 }
 
-.season-bot-dot {
-  display: inline-block;
-  inline-size: 8px;
-  block-size: 8px;
-  margin-inline-end: var(--s-1);
-  border-radius: 50%;
-  background: var(--art-sky);
-}
-
-.season-bot-dot[data-color='oasis'] {
-  background: var(--art-oasis);
-}
-
-.season-bot-dot[data-color='rose'] {
-  background: var(--art-rose);
-}
-
-.season-bot-dot[data-color='gold'] {
-  background: var(--art-gold);
-}
-
-.season-bot-dot[data-color='ember'] {
-  background: var(--art-ember);
-}
-
 .season-challenges {
   display: flex;
   flex-direction: column;
@@ -399,15 +369,76 @@
   overflow: visible;
 }
 
-.trophy-star [data-part='burst'] {
+/* Every star: an outline until it is earned, then full in its metal. */
+:is(.trophy-star, .trophy-sky) [data-part='star'] {
+  fill: var(--bg);
+  stroke: var(--control);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+
+:is(.trophy-star, .trophy-sky [data-star])[data-lit] [data-part='star'] {
+  fill: var(--tier);
+  stroke: var(--tier);
+}
+
+:is(.trophy-star, .trophy-sky) [data-part='burst'] {
+  fill: none;
+  stroke: var(--tier);
+  stroke-width: 1.6;
+  stroke-linecap: round;
   opacity: 0;
+}
+
+[data-tier='bronze'] {
+  --tier: var(--tier-bronze);
+}
+
+[data-tier='silver'] {
+  --tier: var(--tier-silver);
+}
+
+[data-tier='gold'] {
+  --tier: var(--tier-gold);
+}
+
+[data-tier='platinum'] {
+  --tier: var(--tier-platinum);
+}
+
+.trophy-sky [data-part='dust'] {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 0.5;
+  stroke-linecap: round;
+  opacity: 0.3;
+}
+
+.trophy-badge {
+  display: grid;
+  place-items: center;
+}
+
+.trophy-theme {
+  fill: none;
+  stroke: var(--sky-dawn);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.trophy-theme[data-sky='theme_oasis'] {
+  stroke: var(--sky-oasis);
+}
+
+.trophy-theme[data-sky='theme_rose'] {
+  stroke: var(--sky-rose);
 }
 
 /* ---------- Living motion ---------- */
 
 @media (prefers-reduced-motion: no-preference) {
   /* Lit stars twinkle, each on its own beat, slow and small. */
-  :root:not([data-motion='still']) .trophy-sky [data-lit] [data-part='twinkle'] {
+  :root:not([data-motion='still']) .trophy-sky [data-lit] [data-part='star'] {
     transform-box: fill-box;
     transform-origin: center;
     animation: trophy-twinkle 4.2s var(--ease-in-out) var(--twinkle-delay, 0ms) infinite;
@@ -460,13 +491,6 @@
   /* The next reward on the track breathes, softly, as the thing coming. */
   :root:not([data-motion='still']) .season-step[data-next] .season-step-art {
     animation: motion-breathe 4.8s var(--ease-in-out) infinite;
-  }
-
-  /* Twin moons orbit their planet; a theme's haze drifts. */
-  :root:not([data-motion='still']) .sprite-planet:not([data-still]) [data-part='moons'] {
-    transform-box: view-box;
-    transform-origin: center;
-    animation: motion-spin 14s linear infinite;
   }
 
   :root:not([data-motion='still']) .galaxy[data-look] .galaxy-haze {

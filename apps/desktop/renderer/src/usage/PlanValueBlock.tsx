@@ -4,7 +4,7 @@ import { engineName } from '../bots/engineNames';
 import { formatCost } from '../chat/replyMeta';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
-import { useReducedMotion } from '../sprites/motion';
+import { useReducedMotion } from '../motion/reducedMotion';
 import { ESTIMATE_MARK, formatCount, formatDayLong } from './format';
 import {
   fetchPlanValue,

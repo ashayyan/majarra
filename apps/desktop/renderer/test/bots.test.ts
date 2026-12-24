@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BRIDGE_CHANNELS, MAX_BOTS, listBots, readBot, type MajarraBridge } from '../src/bridge';
+import { BOT_AVATARS, BRIDGE_CHANNELS, MAX_BOTS, listBots, readBot, type MajarraBridge } from '../src/bridge';
 import { SAMPLE_BOTS, SAMPLE_GALAXY, createMockBridge } from '../src/mockBridge';
 
 /** P2-B1: bot.* on the bridge mirror and the mock. */
@@ -17,6 +17,9 @@ describe('bot channels on the bridge', () => {
   it('readBot keeps a well-formed bot and drops anything else', () => {
     const [bot] = SAMPLE_BOTS;
     expect(readBot(bot)).toEqual(bot);
+    // Eight planets, the ones main accepts (packages/shared bot.ts).
+    expect(BOT_AVATARS).toEqual(['sky', 'oasis', 'rose', 'gold', 'ember', 'violet', 'silver', 'sulphur']);
+    for (const avatar of BOT_AVATARS) expect(readBot({ ...bot, avatar })?.avatar).toBe(avatar);
     expect(readBot({ ...bot, avatar: 'moon' })).toBeNull();
     expect(readBot({ ...bot, name: '' })).toBeNull();
     expect(readBot(null)).toBeNull();

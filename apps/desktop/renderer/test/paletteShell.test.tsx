@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { App } from '../src/App';
 import { createMockBridge, SAMPLE_THREADS } from '../src/mockBridge';
-import { one } from './sprites/helpers';
+import { one } from './helpers';
 import en from '../src/i18n/en.json';
 
 // Rail order: newest first (thread.list sorts by updatedAt).

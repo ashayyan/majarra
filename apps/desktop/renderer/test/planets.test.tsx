@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { moonPlaces, settled, step, type PlanetState } from '../src/planets/engine';
-import { PLANET_COLORS, PLANET_LOOKS } from '../src/planets/looks';
+import { PLANET_LOOKS } from '../src/planets/looks';
 import { Planet } from '../src/planets/Planet';
+import { BOT_AVATARS } from '../src/bridge';
 
 const run = (from: PlanetState, to: PlanetState, moons: number, seconds: number) => {
   const m = settled('sky', from, 0);
@@ -39,7 +40,7 @@ describe('how a planet moves', () => {
 
 describe('Planet', () => {
   it('gives each of the eight bots its own hue', () => {
-    expect(new Set(PLANET_COLORS.map((c) => PLANET_LOOKS[c].hue)).size).toBe(8);
+    expect(new Set(BOT_AVATARS.map((c) => PLANET_LOOKS[c].hue)).size).toBe(8);
   });
 
   it('says its state in words, and shows a plain sphere where WebGL is missing', () => {

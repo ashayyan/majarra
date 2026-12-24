@@ -1,7 +1,7 @@
 /** P2-B1: bot.* handlers, and thread.create with a bot. */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
-import { MAX_BOTS, type Bot, type EngineEvent } from '@majarra/shared';
+import { BOT_AVATARS, MAX_BOTS, type Bot, type EngineEvent } from '@majarra/shared';
 import {
   BotStore,
   FakeEngine,
@@ -87,7 +87,8 @@ describe('bot.* (P2-B1)', () => {
       ok: false,
       error: { code: 'BOT_NAME_TAKEN', message: 'Another bot already has that name' },
     });
-    for (let i = 1; i < MAX_BOTS; i += 1) await dispatch('bot.create', { name: `b${i}`, avatar: 'sky' });
+    // Every planet goes through the router, the ones added after the first five included.
+    for (let i = 1; i < MAX_BOTS; i += 1) expect(await dispatch('bot.create', { name: `b${i}`, avatar: BOT_AVATARS[i] })).toMatchObject({ ok: true });
     expect(await dispatch('bot.create', { name: 'ninth', avatar: 'gold' })).toEqual({
       ok: false,
       error: { code: 'BOT_LIMIT', message: `A team has at most ${MAX_BOTS} bots` },

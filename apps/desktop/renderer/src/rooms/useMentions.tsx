@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefO
 import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
 import { filterMembers, mentionAt } from './mentions';
+import { PlanetDot } from '../planets/PlanetDot';
 import type { Speaker } from './RoomSky';
 
 /**
@@ -135,7 +136,7 @@ export function useMentions({
             onClick={() => pick(m)}
             onMouseMove={() => i !== current && setActive(i)}
           >
-            <span className="speaker-planet" data-planet={m.avatar} aria-hidden="true" />
+            <PlanetDot color={m.avatar} />
             <span className="mention-name" dir="auto">
               {m.name}
             </span>

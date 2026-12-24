@@ -82,10 +82,10 @@ describe('UpdateNotice', () => {
     expect(view.container).toBeEmptyDOMElement();
   });
 
-  it('lives: Suhail twinkles and the gold edge breathes, both through motion.css', async () => {
+  it('says what it is with a mark, and its gold edge breathes through motion.css', async () => {
     setup({ mode: 'auto', check: true, ready: true });
     const notice = await screen.findByRole('region', { name: en.updatesNoticeTitle });
     expect(notice.querySelector('.update-notice-edge')).not.toBeNull();
-    expect(notice.querySelector('.sprite-suhail')).not.toBeNull();
+    expect(notice.querySelector('.update-notice-mark')).not.toBeNull();
   });
 });

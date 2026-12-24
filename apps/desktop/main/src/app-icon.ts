@@ -13,7 +13,7 @@ import { encodePng } from './png.js';
 
 type Rgb = readonly [number, number, number];
 
-/** tokens.css values (theme-independent art palette plus the dark theme's night). */
+/** The icon's own colours. */
 const C = {
   night: [0x0d, 0x0e, 0x14],
   surface: [0x14, 0x16, 0x1f],
@@ -37,7 +37,7 @@ const mix = (a: Rgb, b: Rgb, t: number): Rgb => [
 /** Orbit dots: sand laid over the tile at about 60 %, opaque so small sizes stay crisp. */
 const ORBIT = mix(C.surface, C.sand, 0.62);
 
-/** Suhail at three sizes. # gold, o gold-hi, H canopus. The 15 px one is the tray's and the sprite's. */
+/** Suhail at three sizes. # gold, o gold-hi, H canopus. The 15 px one is the tray's too. */
 const STARS: Readonly<Record<'s' | 'm' | 'l', readonly string[]>> = {
   s: ['....#....', '....#....', '...#o#...', '..#oHo#..', '##oHHHo##', '..#oHo#..', '...#o#...', '....#....', '....#....'],
   m: [
@@ -118,7 +118,7 @@ export function artFor(size: IconSize): { variant: 's' | 'm' | 'l'; scale: numbe
   return { variant: 'l', scale: size / 32 };
 }
 
-/** Inside the tile's rounded square (stepped corners, like the sprite kit's pixel circles). */
+/** Inside the tile's rounded square (stepped corners). */
 function inTile(x: number, y: number, n: number, r: number): boolean {
   const cx = x < r ? r - 0.5 : x >= n - r ? n - r - 0.5 : x;
   const cy = y < r ? r - 0.5 : y >= n - r ? n - r - 0.5 : y;

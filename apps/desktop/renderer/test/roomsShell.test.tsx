@@ -25,11 +25,11 @@ const roomsRegion = (rail: HTMLElement) => within(rail).findByRole('region', { n
 const STARTER = SAMPLE_ROOMS[0] as (typeof SAMPLE_ROOMS)[number];
 
 describe('rooms in the rail', () => {
-  it('lists room.list rooms as constellations that open their editor', async () => {
+  it('lists room.list rooms, each opening its editor', async () => {
     const { rail, user } = await renderShell();
     const region = await roomsRegion(rail);
     const row = await within(region).findByRole('button', { name: `${STARTER.name}, room: edit` });
-    expect(row.querySelector('.constellation')).not.toBeNull();
+    expect(row.querySelector('.room-mark')).not.toBeNull();
     await user.click(row);
     expect(screen.getByRole('dialog', { name: `Edit ${STARTER.name}` })).toBeInTheDocument();
     expect(row).toHaveAttribute('aria-expanded', 'true');

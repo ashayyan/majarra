@@ -8,7 +8,7 @@ import './styles/messages.css';
 import './styles/approval.css';
 import './styles/engines.css';
 import './styles/chat.css';
-import './styles/sprites.css';
+import './planets/planets.css';
 import './styles/shell.css';
 import './styles/palette.css';
 import './styles/skills.css';

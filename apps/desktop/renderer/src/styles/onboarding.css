@@ -1,4 +1,4 @@
-/* Suhail climbs one waypoint per step over the dunes, so the sky is the progress bar; the words sit beside it. Logical sides only. */
+/* The sun climbs one waypoint per step, so the sky is the progress bar; the words sit beside it. Logical sides only. */
 
 /* ---------- Layer: under the bot editor and memory sheets (z-index 20), over the shell ---------- */
 
@@ -135,7 +135,7 @@
   outline-offset: 2px;
 }
 
-/* ---------- The sky: waypoints, Suhail, dunes ---------- */
+/* ---------- The sky: waypoints and the sun ---------- */
 
 .onb-sky {
   grid-area: sky;
@@ -145,7 +145,7 @@
   min-block-size: 360px;
   background: var(--bg);
   border-inline-start: 1px solid var(--line);
-  /* One waypoint every 18% of the sky's height, the first just over the dunes. */
+  /* One waypoint every 18% of the sky's height, the first near its foot. */
   --gap: 18cqh;
   --base: 60px;
 }
@@ -169,7 +169,7 @@
   border-radius: 50%;
 }
 
-/* Each waypoint's centre is 42px over --base: the centre of Suhail's 84px box. */
+/* Each waypoint's centre is 42px over --base: the centre of the sun's 84px box. */
 .onb-mark:nth-child(1) {
   inset-block-end: calc(var(--base) + 36px);
 }
@@ -195,7 +195,7 @@
   visibility: hidden;
 }
 
-/* Suhail sits on the current waypoint. */
+/* The sun sits on the current waypoint. */
 .onb-star {
   position: absolute;
   inset-inline: 0;
@@ -210,7 +210,6 @@
   animation: onb-rise 960ms var(--ease-out) both;
 }
 
-/* A fixed 84px box (the thinking halo's size), so Suhail's centre stays on the waypoint in both states. */
 .onb-riser {
   display: flex;
   align-items: center;
@@ -322,7 +321,7 @@
   border-radius: var(--r-row);
 }
 
-/* ---------- Narrow windows: the sky becomes a strip above the words, Suhail walks along it ---------- */
+/* ---------- Narrow windows: the sky becomes a strip above the words, the sun walks along it ---------- */
 
 @media (max-width: 720px) {
   .onb {

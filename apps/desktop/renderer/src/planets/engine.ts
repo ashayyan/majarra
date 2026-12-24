@@ -1,6 +1,6 @@
-import type { PlanetColor } from './looks';
-import { PLANET_LOOKS } from './looks';
-import { FRAGMENT, MAX_MOONS, VERTEX } from './shader';
+import { PLANET_LOOKS, type PlanetColor, type PlanetSkin } from './looks';
+import { Painter } from './painter';
+import { MAX_MOONS } from './shader';
 
 export type PlanetState = 'idle' | 'thinking' | 'waiting' | 'error';
 
@@ -10,6 +10,7 @@ export interface PlanetView {
   /** Views with the same key turn together: a bot looks the same in the sidebar and in its chat. */
   key: string;
   color: PlanetColor;
+  skin: PlanetSkin | null;
   state: PlanetState;
   moons: number;
   /** CSS pixels. */
@@ -17,6 +18,8 @@ export interface PlanetView {
   still: boolean;
   /** Where the light comes from, in the canvas plane, y up. The sky points it at the person. */
   sun: readonly [number, number];
+  /** Called after the first picture, so the plain sphere under it can go. */
+  onDrawn?: () => void;
 }
 
 interface Motion {
@@ -28,11 +31,22 @@ interface Motion {
   stepped: number;
 }
 
+/** Radians a second (docs/STYLE.md, "Planets"). */
 const SPEED = { idle: 0.12, thinking: 0.75, waiting: 0.12, error: 0 } as const;
-/** A slow turn needs few frames; a bot at work or changing state gets the full rate. */
-const BUSY_FRAME_MS = 25;
-const IDLE_FRAME_MS = 80;
+/** 40 frames a second at most; a slow or small planet needs fewer to look as smooth. */
+const FRAME_MS = 25;
+const SLOWEST_FRAME_MS = 100;
+/** How far a planet's middle may move between two frames, in device pixels. */
+const STEP_PIXELS = 0.35;
 const MAX_PIXELS = 512;
+/** Below this many CSS pixels a moon is a speck of dust, so it is left out. */
+const MOONS_FROM = 40;
+/** Painting gets one part in this many of the page's time: on a slow graphics chip planets drop frames, scrolling does not. */
+const SHARE = 7;
+/** While some planets still wait for their first picture, painting gets a bigger part. */
+const FIRST_SHARE = 3;
+/** Drawn at twice the size below this many device pixels, so edges and rings stay clean. */
+const FINE_BELOW = 96;
 
 /** How a planet moves from one state to the next. Pure, so it is tested without a canvas. */
 export function step(m: Motion, state: PlanetState, moons: number, dt: number): void {
@@ -68,169 +82,240 @@ export function moonPlaces(m: Pick<Motion, 'spin' | 'moons'>, ring: boolean): nu
   return out;
 }
 
-const rgb = (hex: string): [number, number, number] => {
-  const n = Number.parseInt(hex.slice(1), 16);
-  return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
-};
-
-/** Draws one planet at a time into a hidden canvas; null where WebGL or bitmaps are missing. */
-class Painter {
-  readonly #canvas: OffscreenCanvas;
-  readonly #gl: WebGLRenderingContext;
-  readonly #at: Record<string, WebGLUniformLocation | null> = {};
-
-  private constructor(canvas: OffscreenCanvas, gl: WebGLRenderingContext, program: WebGLProgram) {
-    this.#canvas = canvas;
-    this.#gl = gl;
-    for (const name of ['spin', 'seed', 'surface', 'ring', 'eclipse', 'rest', 'px', 'moonCount', 'deep', 'light', 'sun', 'moons']) {
-      this.#at[name] = gl.getUniformLocation(program, name);
-    }
-  }
-
-  static create(): Painter | null {
-    if (typeof OffscreenCanvas === 'undefined' || typeof ImageBitmapRenderingContext === 'undefined') return null;
-    try {
-      const canvas = new OffscreenCanvas(64, 64);
-      const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false });
-      if (!gl) return null;
-      const program = gl.createProgram();
-      for (const [kind, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]] as const) {
-        const shader = gl.createShader(kind);
-        if (!shader) return null;
-        gl.shaderSource(shader, source);
-        gl.compileShader(shader);
-        gl.attachShader(program, shader);
-      }
-      gl.linkProgram(program);
-      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
-      gl.useProgram(program);
-      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-      const p = gl.getAttribLocation(program, 'p');
-      gl.enableVertexAttribArray(p);
-      gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
-      return new Painter(canvas, gl, program);
-    } catch {
-      return null;
-    }
-  }
-
-  get lost(): boolean {
-    return this.#gl.isContextLost();
-  }
-
-  paint(view: PlanetView, m: Motion, pixels: number): void {
-    const gl = this.#gl;
-    const at = this.#at;
-    const look = PLANET_LOOKS[view.color];
-    if (this.#canvas.width !== pixels) this.#canvas.width = this.#canvas.height = pixels;
-    gl.viewport(0, 0, pixels, pixels);
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.uniform1f(at['spin'] ?? null, m.spin);
-    gl.uniform1f(at['seed'] ?? null, look.seed);
-    gl.uniform1f(at['surface'] ?? null, look.surface);
-    gl.uniform1f(at['ring'] ?? null, look.ring ? 1 : 0);
-    gl.uniform1f(at['eclipse'] ?? null, m.eclipse);
-    gl.uniform1f(at['rest'] ?? null, m.rest);
-    gl.uniform1f(at['px'] ?? null, 2.4 / pixels);
-    gl.uniform3fv(at['deep'] ?? null, rgb(look.deep));
-    gl.uniform3fv(at['light'] ?? null, rgb(look.light));
-    gl.uniform2f(at['sun'] ?? null, view.sun[0], view.sun[1]);
-    const places = moonPlaces(m, look.ring);
-    gl.uniform1f(at['moonCount'] ?? null, places.length / 4);
-    if (places.length > 0) gl.uniform4fv(at['moons'] ?? null, places);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    const bitmap = this.#canvas.transferToImageBitmap();
-    const target = view.canvas.getContext('bitmaprenderer');
-    if (target) target.transferFromImageBitmap(bitmap);
-    else bitmap.close();
-  }
+/** The "Twin moons" skin: a close pair on a steeper path, in the planet's own colour. */
+function twinMoons(spin: number): number[] {
+  return [0, 0.5].flatMap((gap) => {
+    const a = spin * 0.9 + 2.2 + gap;
+    return [Math.cos(a) * 0.62, Math.sin(a) * 0.82, Math.sin(a + 1.1), -1];
+  });
 }
 
-const views = new Map<PlanetView, { due: number; visible: boolean }>();
-const motions = new Map<string, Motion>();
+/** Milliseconds a picture can stay up: as long as the planet has barely moved. */
+export function frameTime(pixels: number, speed: number, changing: boolean): number {
+  if (changing) return FRAME_MS;
+  const radius = pixels * 0.33;
+  const time = (STEP_PIXELS * 1000) / Math.max(0.001, speed * radius);
+  return Math.min(SLOWEST_FRAME_MS, Math.max(FRAME_MS, time));
+}
+
+/** The canvas behind a planet, in device pixels. */
+export function canvasPixels(size: number, ratio: number): number {
+  const real = Math.round(size * Math.min(2, Math.max(1, ratio)));
+  return Math.min(MAX_PIXELS, real < FINE_BELOW ? real * 2 : real);
+}
+
+// ---------- Whether planets can be drawn ----------
+
 let painter: Painter | null | undefined;
-let frame = 0;
-let watcher: IntersectionObserver | null = null;
+let drawable = false;
+const listeners = new Set<() => void>();
 
-function getPainter(): Painter | null {
-  if (painter === undefined || painter?.lost) painter = Painter.create();
-  return painter;
+function setDrawable(next: boolean): void {
+  if (drawable === next) return;
+  drawable = next;
+  for (const tell of listeners) tell();
 }
 
-/** Whether planets can be drawn here at all; when not, the component shows its plain sphere. */
-export const canDraw = (): boolean => getPainter() !== null;
-
-const byCanvas = (canvas: Element) => [...views].find(([view]) => view.canvas === canvas)?.[1];
-
-function draw(view: PlanetView, now: number): void {
-  const p = getPainter();
-  if (!p) return;
-  let m: Motion;
-  if (view.still) {
-    m = settled(view.color, view.state, view.moons);
-  } else {
-    m = motions.get(view.key) ?? settled(view.color, view.state, view.moons);
-    motions.set(view.key, m);
-    if (m.stepped !== now) {
-      if (m.stepped > 0) step(m, view.state, view.moons, Math.min(0.1, (now - m.stepped) / 1000));
-      m.stepped = now;
-    }
+function start(): void {
+  try {
+    painter = new Painter(
+      () => setDrawable(false),
+      // The old programs and surfaces went with the context: begin again.
+      () => start(),
+    );
+  } catch {
+    painter = null;
   }
-  const pixels = Math.min(MAX_PIXELS, Math.round(view.size * Math.min(2, window.devicePixelRatio || 1)));
-  if (pixels > 0) p.paint(view, m, pixels);
+  poll();
+}
+
+/** Waits for the shaders without holding up the page. */
+function poll(): void {
+  const ready = painter?.ready() ?? false;
+  if (ready === null) setTimeout(poll, 30);
+  else setDrawable(ready && painter?.lost === false);
+}
+
+/** Whether planets are drawn right now; when not, the component shows its plain sphere. */
+export const canDraw = (): boolean => drawable;
+
+/** Tells `onChange` when canDraw() changes: shaders ready, graphics lost, graphics back. */
+export function onDrawable(onChange: () => void): () => void {
+  listeners.add(onChange);
+  if (painter === undefined) {
+    painter = null;
+    // After the page's first paint: making a graphics context must not hold up the window.
+    if (typeof OffscreenCanvas !== 'undefined') requestAnimationFrame(() => setTimeout(start, 0));
+  }
+  return () => listeners.delete(onChange);
+}
+
+// ---------- The loop ----------
+
+interface Seen {
+  due: number;
+  visible: boolean;
+  drawn: boolean;
+}
+
+const views = new Map<PlanetView, Seen>();
+const motions = new Map<string, Motion>();
+let frame = 0;
+let timer: ReturnType<typeof setTimeout> | undefined;
+let watcher: IntersectionObserver | null = null;
+let ratio = 1;
+/** No picture before this: the last ones cost too much to go on at once. */
+let breather = 0;
+
+const hidden = () => document.visibilityState === 'hidden';
+const pixelsOf = (view: PlanetView) => canvasPixels(view.size, ratio);
+
+function motionOf(view: PlanetView, now: number): Motion {
+  if (view.still) return settled(view.color, view.state, view.moons);
+  let m = motions.get(view.key);
+  if (!m) motions.set(view.key, (m = settled(view.color, view.state, view.moons)));
+  if (m.stepped !== now) {
+    if (m.stepped > 0) step(m, view.state, view.moons, Math.min(0.1, Math.max(0, now - m.stepped) / 1000));
+    m.stepped = now;
+  }
+  return m;
+}
+
+function draw(view: PlanetView, seen: Seen, now: number): void {
+  const pixels = pixelsOf(view);
+  if (!painter || !drawable || pixels <= 0) return;
+  const m = motionOf(view, now);
+  const moons = view.size < MOONS_FROM ? [] : moonPlaces(m, PLANET_LOOKS[view.color].ring);
+  if (view.skin === 'skin_moons') moons.push(...twinMoons(m.spin));
+  const bitmap = painter.paint({ ...m, color: view.color, skin: view.skin, sun: view.sun, moons, pixels });
+  if (!bitmap) return;
+  const target = view.canvas.getContext('bitmaprenderer');
+  if (target) target.transferFromImageBitmap(bitmap);
+  else bitmap.close();
+  if (!seen.drawn) {
+    seen.drawn = true;
+    view.onDrawn?.();
+  }
 }
 
 function changing(view: PlanetView): boolean {
   const m = motions.get(view.key);
-  if (!m || view.state === 'thinking') return true;
+  if (!m) return true;
   const want = settled(view.color, view.state, view.moons);
-  return Math.abs(m.eclipse - want.eclipse) > 0.01 || Math.abs(m.rest - want.rest) > 0.01 || Math.abs(m.moons - want.moons) > 0.01;
+  return (
+    Math.abs(m.eclipse - want.eclipse) > 0.01 ||
+    Math.abs(m.rest - want.rest) > 0.01 ||
+    Math.abs(m.moons - want.moons) > 0.01 ||
+    Math.abs(m.speed - want.speed) > 0.01
+  );
+}
+
+/** When this planet needs its next picture; never, once it has come to rest. */
+function nextDue(view: PlanetView, now: number): number {
+  if (view.still) return Infinity;
+  const busy = changing(view);
+  if (!busy && SPEED[view.state] === 0) return Infinity;
+  const speed = SPEED[view.state] * (view.moons > 0 && view.size >= MOONS_FROM ? 2 : 1);
+  return now + frameTime(view.size * ratio, speed, busy);
 }
 
 function loop(now: number): void {
   frame = 0;
-  let moving = false;
-  for (const [view, seen] of views) {
-    if (view.still) continue;
-    moving = true;
-    if (!seen.visible || now < seen.due) continue;
-    draw(view, now);
-    seen.due = now + (changing(view) ? BUSY_FRAME_MS : IDLE_FRAME_MS) - 4;
+  if (!painter || !drawable || hidden()) return;
+  if (now < breather) {
+    schedule(breather - now);
+    return;
   }
-  if (moving) schedule();
+  const from = performance.now();
+  const shown = [...views].filter(([, seen]) => seen.visible);
+  // First pictures come before second ones, and the big planets first: their surface serves the small ones too.
+  const fresh = shown.filter(([view, seen]) => !seen.drawn && pixelsOf(view) > 0).sort(([a], [b]) => b.size - a.size);
+  let next = Infinity;
+  let baked = false;
+  for (const [view, seen] of fresh.length > 0 ? fresh : shown) {
+    // Half a screen refresh early is on time.
+    if (now >= seen.due - 8) {
+      // Surfaces are drawn one a frame, so opening a screen full of new bots never drops one.
+      const bake = painter.needsBake(view.color, view.skin, pixelsOf(view));
+      if (bake && baked) {
+        next = now;
+        continue;
+      }
+      baked ||= bake;
+      draw(view, seen, now);
+      seen.due = nextDue(view, now);
+    }
+    next = Math.min(next, fresh.length > 0 ? now : seen.due);
+  }
+  breather = now + (performance.now() - from) * (fresh.length > 0 ? FIRST_SHARE : SHARE);
+  if (next !== Infinity) schedule(Math.max(next, breather) - now);
 }
 
-function schedule(): void {
-  // requestAnimationFrame already stops in a hidden or minimised window.
-  if (frame === 0) frame = requestAnimationFrame(loop);
+/** Asks for the next frame, or sleeps until one is needed. Nothing runs while the window is hidden. */
+function schedule(wait = 0): void {
+  if (frame !== 0 || hidden() || !drawable || views.size === 0) return;
+  clearTimeout(timer);
+  timer = undefined;
+  if (wait <= 20) frame = requestAnimationFrame(loop);
+  else {
+    timer = setTimeout(() => {
+      timer = undefined;
+      if (frame === 0) frame = requestAnimationFrame(loop);
+    }, wait - 12);
+  }
+}
+
+function rest(): void {
+  if (frame !== 0) cancelAnimationFrame(frame);
+  frame = 0;
+  clearTimeout(timer);
+  timer = undefined;
+}
+
+let listening = false;
+function listen(): void {
+  if (listening) return;
+  listening = true;
+  document.addEventListener('visibilitychange', () => {
+    if (hidden()) rest();
+    else schedule();
+  });
+  // Another screen or zoom level: every planet, resting ones too, is drawn again at its new size.
+  window.addEventListener('resize', () => {
+    if (window.devicePixelRatio === ratio) return;
+    ratio = window.devicePixelRatio || 1;
+    for (const seen of views.values()) seen.due = 0;
+    schedule();
+  });
+  if (typeof IntersectionObserver === 'undefined') return;
+  watcher = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      for (const [view, seen] of views) if (view.canvas === entry.target) seen.visible = entry.isIntersecting;
+    }
+    schedule();
+  });
 }
 
 /** Puts a planet on screen; the answer takes it off again. */
 export function addPlanet(view: PlanetView): () => void {
-  if (!canDraw()) return () => undefined;
-  if (!watcher && typeof IntersectionObserver !== 'undefined') {
-    watcher = new IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        const seen = byCanvas(entry.target);
-        if (seen) seen.visible = entry.isIntersecting;
-      }
-    });
-  }
-  views.set(view, { due: 0, visible: true });
+  if (!drawable) return () => undefined;
+  listen();
+  ratio = window.devicePixelRatio || 1;
+  views.set(view, { due: 0, visible: true, drawn: false });
   watcher?.observe(view.canvas);
-  draw(view, performance.now());
   schedule();
   return () => {
     views.delete(view);
     watcher?.unobserve(view.canvas);
+    if (![...views.keys()].some((v) => v.key === view.key)) motions.delete(view.key);
+    if (views.size === 0) rest();
   };
 }
 
-/** Draws a planet now: after its state changed while motion is off, or after a resize. */
+/** Draws a planet again soon: its state, size or light changed. */
 export function refreshPlanet(view: PlanetView): void {
-  if (!views.has(view)) return;
-  draw(view, performance.now());
+  const seen = views.get(view);
+  if (!seen) return;
+  seen.due = 0;
   schedule();
 }

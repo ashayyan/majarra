@@ -5,7 +5,10 @@ import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
 import { SHORTCUTS } from '../keymap/keymap';
 import { Keys } from '../palette/CommandPalette';
-import { Planet, Suhail, useReducedMotion } from '../sprites';
+import { Planet } from '../planets/Planet';
+import { Sun } from '../planets/Sun';
+import { LineIcon } from '../icons/LineIcon';
+import { useReducedMotion } from '../motion/reducedMotion';
 import { Skeleton } from '../states/Skeleton';
 import { SuhailNote } from '../states/SuhailNote';
 import {
@@ -355,7 +358,6 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine, onOpe
         onKeyDown={onSheetKey}
       >
         <header className="memory-head">
-          <Suhail scale={3} className="memory-suhail" />
           <h2 id={titleId} className="memory-title">
             {t('memoryTitle')}
           </h2>
@@ -374,7 +376,7 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine, onOpe
 
         <div role="tablist" aria-label={t('memoryScopes')} className="memory-scopes" onKeyDown={onTabKey}>
           <ScopeTab id={`${panelId}-tab-user`} panelId={panelId} focusKey="tab:user" selected={scope === 'user'} onSelect={() => selectScope('user')}>
-            <Suhail scale={2} reducedMotion className="scope-sprite" />
+            <span className="scope-mark"><Sun size={20} /></span>
             <span className="scope-name">{t('memoryScopeYou')}</span>
           </ScopeTab>
           {bots.map((b) => (
@@ -386,7 +388,7 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine, onOpe
               selected={scope === b.id}
               onSelect={() => selectScope(b.id)}
             >
-              <Planet color={b.avatar} scale={2} className="scope-sprite" />
+              <Planet color={b.avatar} id={b.id} size={34} />
               <span className="scope-name" dir="auto">
                 {b.name}
               </span>
@@ -525,7 +527,7 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine, onOpe
             )}
             {list.state === 'ready' && entries.length === 0 && (
               <div className="memory-empty">
-                <Suhail scale={3} />
+                <LineIcon name="memory" size={24} className="empty-mark" />
                 <p>{empty}</p>
               </div>
             )}

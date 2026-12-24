@@ -3,7 +3,8 @@ import type { AuditEntry, BotSummary, MajarraBridge, RoomSummary, ThreadSummary 
 import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
-import { Suhail, motionStyle, useReducedMotion } from '../sprites';
+import { PlanetDot } from '../planets/PlanetDot';
+import { motionStyle, useReducedMotion } from '../motion/reducedMotion';
 import { Skeleton } from '../states/Skeleton';
 import { SuhailNote } from '../states/SuhailNote';
 import { formatRunTime } from '../usage/format';
@@ -188,7 +189,7 @@ function Filters({ filter, onFilter, bots }: { filter: LogFilter; onFilter: (f: 
                 aria-pressed={filter.botId === b.id}
                 onClick={() => onFilter({ ...filter, botId: b.id })}
               >
-                <span className="speaker-planet" data-planet={b.avatar} aria-hidden="true" />
+                <PlanetDot color={b.avatar} />
                 <bdi>{b.name}</bdi>
               </button>
             ))}
@@ -243,7 +244,7 @@ function Who({ botId, roomId, names, chat = false }: { botId: string | null; roo
     const bot = names.bots.get(botId);
     return (
       <span className="logbook-who">
-        <span className="speaker-planet" data-planet={bot?.avatar ?? 'none'} aria-hidden="true" />
+        <PlanetDot color={bot?.avatar} />
         {bot ? <bdi>{bot.name}</bdi> : <span className="logbook-gone">{t('logWhoGoneBot')}</span>}
       </span>
     );
@@ -304,7 +305,7 @@ function OnTheRoad({ steps, names }: { steps: readonly LiveStep[]; names: Names 
         {steps.slice(0, LIVE_MAX).map((s) => (
           <li key={s.runId} className="logbook-road-step" data-kind={s.kind}>
             <span className="logbook-mark" aria-hidden="true">
-              {s.kind === 'approval' ? <Suhail scale={1} state="idle" reducedMotion /> : <LineIcon name="other" />}
+              {s.kind === 'approval' ? <LineIcon name="shield" /> : <LineIcon name="other" />}
             </span>
             <Who botId={s.botId} roomId={null} names={names} chat />
             <span className="logbook-road-what">
@@ -445,17 +446,12 @@ function Older({ hasMore, state, onMore }: { hasMore: boolean; state: 'idle' | '
 
 /* ---------- Empty ---------- */
 
-/** Nothing written yet (docs/UX.md §4): Suhail and one sentence. */
+/** Nothing written yet (docs/UX.md §4): one sentence. */
 function LogbookEmpty() {
   const t = useT();
-  const still = useReducedMotion();
   return (
     <div className="logbook-empty">
-      <div className="logbook-empty-sky" aria-hidden="true">
-        <div className="logbook-empty-star" style={motionStyle(still)}>
-          <Suhail scale={4} />
-        </div>
-      </div>
+      <LineIcon name="logbook" size={32} className="empty-mark" />
       <div className="logbook-empty-words">
         <h3 className="logbook-empty-title">{t('logEmptyTitle')}</h3>
         <p className="sand">{t('logEmptyHint')}</p>

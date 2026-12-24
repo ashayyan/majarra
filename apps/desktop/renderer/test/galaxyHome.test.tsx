@@ -61,13 +61,13 @@ describe('P2-F1 galaxy home', () => {
     );
   });
 
-  it('marks states: a pulsing halo while working, a gold ring and a "your turn" mark while waiting', () => {
+  it('shows each bot’s state on its planet, and says it in words unless it is idle', () => {
     const { container } = renderHome();
     const planet = (id: string) => container.querySelector(`[data-bot="${id}"]`);
-    expect(planet('b2')?.querySelector('[data-motion="pulse"]')).not.toBeNull();
-    expect(planet('b3')?.querySelector('.sprite-planet--waiting')).not.toBeNull();
-    expect(planet('b3')?.querySelector('.galaxy-wait')).not.toBeNull();
-    expect(planet('b1')?.querySelector('.galaxy-wait')).toBeNull();
+    for (const b of BOTS) expect(planet(b.id)?.querySelector('.planet')).toHaveAttribute('data-state', b.state);
+    expect(planet('b2')?.querySelector('.galaxy-planet-state')).toHaveTextContent(translate('botStateThinking'));
+    expect(planet('b3')?.querySelector('.galaxy-planet-state')).toHaveTextContent(translate('botStateWaiting'));
+    expect(planet('b1')?.querySelector('.galaxy-planet-state')).toBeNull();
   });
 
   it('one tab stop; arrows move in reading order, with Home and End', async () => {
@@ -135,10 +135,10 @@ describe('P2-F1 galaxy home', () => {
     expect(onChatRoom).toHaveBeenCalledWith('r1');
   });
 
-  it('draws a room as dotted lines between its members, lit while its name has focus', () => {
+  it('draws a room as lines between its members, lit while its name has focus', () => {
     const { container } = renderHome();
     const link = container.querySelector('.galaxy-link[data-room="r1"]');
-    expect(link?.getAttribute('d')).toMatch(/^(M\d+ \d+h1v1h-1z)+$/);
+    expect(link?.getAttribute('d')).toMatch(/^(M[\d.]+ [\d.]+L[\d.]+ [\d.]+)+$/);
     fireEvent.focus(screen.getByRole('button', { name: /^Starter team/ }));
     expect(link).toHaveAttribute('data-lit', 'true');
   });
@@ -173,7 +173,7 @@ describe('P2-F1 galaxy home', () => {
     expect(at()).toBe(held);
   });
 
-  it('reduced motion: no orbit, no pulse, no hold button, and a hand-off is a still comet', () => {
+  it('reduced motion: no orbit, planets still, no hold button, and a hand-off is a still comet', () => {
     vi.useFakeTimers();
     const handoffs = [{ id: 'h1', from: 'b2', to: 'b3', threadId: 't', at: Date.now() }];
     const { container } = renderHome({ reducedMotion: true, handoffs });
@@ -185,8 +185,7 @@ describe('P2-F1 galaxy home', () => {
     expect(at()).toBe(start);
     expect(vi.getTimerCount()).toBe(0);
     expect(screen.queryByRole('button', { name: 'Hold the sky' })).toBeNull();
-    const pulse = container.querySelector<SVGElement>('[data-motion="pulse"]');
-    expect(pulse?.style.animationName).toBe('none');
+    for (const planet of container.querySelectorAll('.planet')) expect(planet).toHaveAttribute('data-still', 'true');
     expect(container.querySelector('.galaxy-comet')).toHaveAttribute('data-still', 'true');
   });
 

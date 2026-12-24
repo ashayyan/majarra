@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
-import { PLANET_COLORS } from '../sprites';
+import { BOT_AVATARS } from '../bridge';
+import { PLANET_LOOKS } from '../planets/looks';
 import type { TeamRoleKind } from './model';
 
 /**
@@ -22,7 +23,7 @@ export function TeamOrbit({ roles, busy }: { roles: readonly TeamRoleKind[]; bus
               '--start': `${String(Math.round((360 / roles.length) * i))}deg`,
               '--reach': `${String(22 + i * 9)}px`,
               '--period': `${String(9 + i * 4)}s`,
-              '--color': `var(--${PLANET_COLORS[i % PLANET_COLORS.length] ?? 'sky'})`,
+              '--color': PLANET_LOOKS[BOT_AVATARS[i % BOT_AVATARS.length] ?? 'sky'].hue,
             } as CSSProperties
           }
         >

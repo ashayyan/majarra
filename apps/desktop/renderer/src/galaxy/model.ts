@@ -6,7 +6,8 @@
  * typed model as a prop. The default is empty; the plain Vite dev page passes SAMPLE_GALAXY
  * from mockBridge. When the backend lands, a bridge reader fills the same shape.
  */
-import { PLANET_COLORS, type PlanetColor } from '../sprites/art';
+import { BOT_AVATARS } from '../bridge';
+import type { PlanetColor } from '../planets/looks';
 
 export type BotState = 'idle' | 'thinking' | 'waiting' | 'error';
 
@@ -67,10 +68,10 @@ export const EMPTY_GALAXY: GalaxyView = Object.freeze({
   today: Object.freeze({ tokens: 0, costUsd: 0, capUsd: null }),
 });
 
-/** Planet colour for the n-th bot, in brand order sky, oasis, rose, gold, ember. */
+/** Planet colour for the n-th bot, in the order of BOT_AVATARS. */
 export function planetColorFor(index: number): PlanetColor {
-  const n = PLANET_COLORS.length;
-  return PLANET_COLORS[((index % n) + n) % n] ?? 'sky';
+  const n = BOT_AVATARS.length;
+  return BOT_AVATARS[((index % n) + n) % n] ?? 'sky';
 }
 
 export function roomMembers(room: RoomView, bots: readonly BotView[]): BotView[] {

@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 're
 import { createPortal } from 'react-dom';
 import type { MajarraBridge } from '../bridge';
 import { useT } from '../i18n';
-import { useReducedMotion } from '../sprites';
+import { useReducedMotion } from '../motion/reducedMotion';
 import { InstallSkills } from './InstallSkills';
 import { LearnedSkills } from './LearnedSkills';
 

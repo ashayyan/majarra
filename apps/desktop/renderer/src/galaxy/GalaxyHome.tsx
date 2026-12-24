@@ -11,10 +11,12 @@ import {
 import { APP_LANG, useT, type MessageKey } from '../i18n';
 import type { ThreadSummary } from '../bridge';
 import { LineIcon } from '../icons/LineIcon';
-import { Badge, Planet, Suhail, useReducedMotion, type BadgeArt, type SkinArt } from '../sprites';
+import { Planet } from '../planets/Planet';
+import { Sun } from '../planets/Sun';
+import type { PlanetSkin } from '../planets/looks';
+import { Badge, type BadgeId } from '../trophies/RewardArt';
+import { useReducedMotion } from '../motion/reducedMotion';
 import type { EquippedView } from '../bridge';
-import { comet, type Pixel } from '../sprites/art';
-import { Pixels } from '../sprites/Pixels';
 import { fillTemplate, formatUsd, type BotState, type BotView, type RoomView } from './model';
 import type { Handoff } from './live';
 import {
@@ -22,12 +24,11 @@ import {
   COMET_STEP_MS,
   COMET_STEPS,
   cometAt,
-  linkDots,
+  linkLine,
   nextStepIn,
-  orbitDots,
   skyStars,
-  PLANET_FRAME,
   skyGeometry,
+  sunFrom,
   type Point,
 } from './layout';
 
@@ -45,31 +46,6 @@ const FALLBACK = { width: 760, height: 440 };
 const HOLD_KEY = 'majarra.galaxy.hold';
 /** About how tall a planet's menu is (three items), to place it under or over the planet. */
 const MENU_HEIGHT = 170;
-
-const COMET_ART = comet();
-
-/** "Your turn" mark over a planet waiting for you: a speech bubble with a "!". */
-const WAIT_ROWS = ['#######', '###.###', '###.###', '###.###', '#######', '###.###', '#######', '.##....', '.#.....'];
-const WAIT_ART: Pixel[] = WAIT_ROWS.flatMap((row, y) =>
-  [...row].flatMap((ch, x): Pixel[] => {
-    if (ch === '#') return [{ x, y, fill: 'var(--sun)' }];
-    return y < 7 && ch === '.' ? [{ x, y, fill: 'var(--on-ink)' }] : [];
-  }),
-);
-
-/** Sun glow: three stepped discs of gold, one pixel each, no gradient (BRAND.md §5). */
-function corona(r: number): Pixel[] {
-  const out: Pixel[] = [];
-  const R = Math.ceil(r);
-  for (let y = -R; y <= R; y++) {
-    for (let x = -R; x <= R; x++) {
-      const d = Math.hypot(x, y);
-      if (d > r) continue;
-      out.push({ x, y, fill: 'var(--mute)', o: d <= r * 0.5 ? 0.16 : d <= r * 0.75 ? 0.1 : 0.06 });
-    }
-  }
-  return out;
-}
 
 export interface GalaxyHomeProps {
   /** Suhail's opening words for the time of day ("Good morning."), said before the sky's news. */
@@ -118,14 +94,13 @@ type Item = { kind: 'sun' } | { kind: 'bot'; bot: BotView } | { kind: 'room'; ro
 
 /**
  * The galaxy home (P2-F1, UX.md §3 "Home"): you as the Sun, your bots as planets on tilted
- * orbits that turn in steps, rooms as dotted constellations between their members, a gold ring
- * and a "your turn" mark on a bot waiting for you, a pulsing halo on one that works, and a comet
- * when a room hands the turn from one member to the next.
+ * orbits, lit by that Sun, rooms as dotted lines between their members, and a comet when a room
+ * hands the turn from one member to the next. How a planet turns says what its bot does.
  *
  * Motion costs nothing between steps: a single timeout wakes for the next orbit step (or comet
  * step) and nothing else runs. The orbits hold still while the pointer or focus is in the sky,
  * while the window is hidden, when the person holds the sky, and always under reduced motion
- * (then the comet is a still mark halfway along, and the pulse is its first frame).
+ * (then the comet is a still mark halfway along).
  *
  * For screen readers it is a list of buttons, the Sun first, then each bot ("Researcher, working"),
  * then the rooms; arrow keys move between them in reading order.
@@ -153,7 +128,6 @@ export function GalaxyHome({
   const skyRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState(FALLBACK);
   const g = useMemo(() => skyGeometry(size.width, size.height, bots.length), [size, bots.length]);
-  const dots = useMemo(() => orbitDots(g), [g]);
   const stars = useMemo(() => skyStars(g), [g]);
 
   useLayoutEffect(() => {
@@ -262,7 +236,7 @@ export function GalaxyHome({
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1];
       const b = pts[i];
-      if (a && b) d += linkDots(a, b, g.s);
+      if (a && b) d += linkLine(a, b, g.planet * 0.42);
     }
     return { id: room.id, d };
   });
@@ -347,13 +321,9 @@ export function GalaxyHome({
   };
 
   // --- Drawing ---------------------------------------------------------------------------------
-  const s = g.s;
-  const frame = PLANET_FRAME * s;
+  const frame = g.planet;
   const at = (p: Point, z?: number): CSSProperties =>
     ({ '--x': `${p.x}px`, '--y': `${p.y}px`, ...(z === undefined ? {} : { zIndex: z }) }) as CSSProperties;
-  const artW = Math.floor(g.width / s);
-  const artH = Math.floor(g.height / s);
-  const glow = useMemo(() => corona(15 * 1.15), []);
   const stateWord = (b: BotView) => t(STATE_WORD[b.state]);
   const named = (b: BotView) => fillTemplate(t('galaxyPlanetName'), { name: b.name, state: stateWord(b) });
   const saying = skySaying(bots, t);
@@ -364,7 +334,7 @@ export function GalaxyHome({
     if (!a || !b) return [];
     const step = still ? COMET_STEPS / 2 : Math.floor((clock.now - h.at) / COMET_STEP_MS);
     if (step >= COMET_STEPS) return [];
-    return [{ id: h.id, p: cometAt(a, b, step, s), toward: b.x >= a.x ? 1 : -1 }];
+    return [{ id: h.id, p: cometAt(a, b, step), toward: b.x >= a.x ? 1 : -1 }];
   });
 
   const menuAt = (() => {
@@ -385,7 +355,7 @@ export function GalaxyHome({
       <div
         ref={skyRef}
         className="galaxy-sky"
-        style={{ '--s': `${s}px` } as CSSProperties}
+        style={{ '--planet': `${g.planet}px` } as CSSProperties}
         onPointerEnter={() => setPointerIn(true)}
         onPointerLeave={() => setPointerIn(false)}
         onFocus={() => setFocusIn(true)}
@@ -393,33 +363,16 @@ export function GalaxyHome({
           if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusIn(false);
         }}
       >
-        <svg
-          className="galaxy-art"
-          width={artW * s}
-          height={artH * s}
-          viewBox={`0 0 ${artW} ${artH}`}
-          shapeRendering="crispEdges"
-          aria-hidden="true"
-          focusable="false"
-        >
+        <svg className="galaxy-art" width={g.width} height={g.height} viewBox={`0 0 ${g.width} ${g.height}`} aria-hidden="true" focusable="false">
           <path className="galaxy-haze" d={stars.haze} />
           <path className="galaxy-dust" d={stars.dust} />
           <path className="galaxy-star" d={stars.bright} />
-          <path className="galaxy-orbit galaxy-orbit--far" d={dots.far} />
-          <g transform={`translate(${g.cx / s} ${g.cy / s})`}>
-            <Pixels pixels={glow} />
-          </g>
-          {links.map((l, i) => (
-            <path
-              key={l.id}
-              className="galaxy-link"
-              data-room={l.id}
-              data-lit={litRoom === l.id || undefined}
-              data-style={i % 3}
-              d={l.d}
-            />
+          {g.rings.map((ring, i) => (
+            <ellipse key={i} className="galaxy-orbit" cx={g.cx} cy={g.cy} rx={ring.rx} ry={ring.ry} />
           ))}
-          <path className="galaxy-orbit galaxy-orbit--near" d={dots.near} />
+          {links.map((l) => (
+            <path key={l.id} className="galaxy-link" data-room={l.id} data-lit={litRoom === l.id || undefined} d={l.d} />
+          ))}
         </svg>
 
         <ul id={listId} className="galaxy-list" aria-label={t('galaxySkyLabel')} onKeyDown={onListKey}>
@@ -439,7 +392,7 @@ export function GalaxyHome({
               onFocus={() => setActiveKey('sun')}
               onClick={onOpenMemory}
             >
-              <Suhail scale={s + 1} reducedMotion={still} />
+              <Sun size={g.planet > 60 ? 30 : 22} glow />
               <span className="galaxy-sun-name">{t('galaxyYou')}</span>
             </button>
           </li>
@@ -481,28 +434,16 @@ export function GalaxyHome({
                 >
                   <Planet
                     color={bot.color}
-                    {...(bot.state === 'idle'
-                      ? { state: 'idle' as const }
-                      : { state: bot.state, label: stateWord(bot) })}
-                    scale={s}
+                    id={bot.id}
+                    state={bot.state}
+                    label={stateWord(bot)}
+                    size={g.planet}
+                    sun={sunFrom(g, p)}
                     reducedMotion={still}
                     className="galaxy-planet-art"
-                    skin={look?.skins[bot.id] as SkinArt | undefined}
+                    skin={look?.skins[bot.id] as PlanetSkin | undefined}
                   />
-                  {look?.badges[bot.id] && <Badge id={look.badges[bot.id] as BadgeArt} scale={s} className="galaxy-badge" />}
-                  {bot.state === 'waiting' && (
-                    <svg
-                      className="sprite galaxy-wait"
-                      width={7 * s}
-                      height={9 * s}
-                      viewBox="0 0 7 9"
-                      shapeRendering="crispEdges"
-                      aria-hidden="true"
-                      focusable="false"
-                    >
-                      <Pixels pixels={WAIT_ART} />
-                    </svg>
-                  )}
+                  {look?.badges[bot.id] && <Badge id={look.badges[bot.id] as BadgeId} className="galaxy-badge" />}
                   <span className="galaxy-planet-name">
                     <bdi>{bot.name}</bdi>
                   </span>
@@ -536,7 +477,7 @@ export function GalaxyHome({
           {rooms.length > 0 && (
             <li className="galaxy-rooms">
               <ul className="galaxy-rooms-list" aria-label={t('roomsNav')}>
-                {rooms.map((room, i) => {
+                {rooms.map((room) => {
                   const key = `room:${room.id}`;
                   const members = room.botIds.flatMap((id) => bots.filter((b) => b.id === id).map((b) => b.name));
                   return (
@@ -548,7 +489,6 @@ export function GalaxyHome({
                           else refs.current.delete(key);
                         }}
                         className="galaxy-room"
-                        data-style={i % 3}
                         tabIndex={active === key ? 0 : -1}
                         aria-label={fillTemplate(t('galaxyRoomName'), {
                           name: room.name,
@@ -563,7 +503,7 @@ export function GalaxyHome({
                         onPointerLeave={() => setLitRoom(null)}
                         onClick={() => onChatRoom(room.id)}
                       >
-                        <span className="galaxy-room-mark" aria-hidden="true" />
+                        <LineIcon name="room" />
                         <span dir="auto">{room.name}</span>
                       </button>
                     </li>
@@ -582,20 +522,13 @@ export function GalaxyHome({
               data-still={still || undefined}
               style={{ ...at(c.p), '--toward': c.toward } as CSSProperties}
             >
-              <svg
-                className="sprite galaxy-comet-art"
-                width={12 * (s + 2)}
-                height={5 * (s + 2)}
-                viewBox="0 0 12 5"
-                shapeRendering="crispEdges"
-                focusable="false"
-              >
-                <Pixels pixels={COMET_ART} />
+              <svg className="galaxy-comet-art" width={52} height={12} viewBox="0 0 52 12" focusable="false">
+                <path d="M7 1.6 52 6 7 10.4z" opacity="0.35" />
+                <circle cx="6" cy="6" r="4.6" />
               </svg>
             </span>
           ))}
         </div>
-
 
         {menuBot && menuAt && (
           <div

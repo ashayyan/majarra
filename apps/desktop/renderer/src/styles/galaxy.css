@@ -30,44 +30,46 @@
   pointer-events: none;
 }
 
+.galaxy-haze,
+.galaxy-dust,
+.galaxy-star {
+  fill: none;
+  stroke: var(--ink);
+  stroke-linecap: round;
+}
+
 .galaxy-haze {
-  fill: var(--ink-2);
-  opacity: 0.05;
+  stroke-width: 1;
+  opacity: 0.22;
 }
 
 .galaxy-dust {
-  fill: var(--ink);
-  opacity: 0.28;
+  stroke-width: 1.4;
+  opacity: 0.42;
 }
 
 .galaxy-star {
-  fill: var(--ink);
-  opacity: 0.85;
+  stroke-width: 2;
+  opacity: 0.75;
 }
 
-.galaxy-orbit--far {
-  fill: var(--line);
+.galaxy-orbit {
+  fill: none;
+  stroke: var(--line);
 }
 
-.galaxy-orbit--near {
-  fill: var(--line);
-}
-
+/* A room: dots between its members. */
 .galaxy-link {
-  fill: var(--ink-2);
+  fill: none;
+  stroke: var(--ink-2);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 0 9;
   opacity: 0.3;
 }
 
-.galaxy-link[data-style='1'] {
-  fill: var(--mute);
-}
-
-.galaxy-link[data-style='2'] {
-  fill: var(--ink-2);
-}
-
 .galaxy-link[data-lit] {
-  fill: var(--ink);
+  stroke: var(--ink);
   opacity: 1;
 }
 
@@ -118,8 +120,8 @@
 }
 
 .galaxy-planet-button {
-  inline-size: calc(24 * var(--s));
-  block-size: calc(24 * var(--s));
+  inline-size: var(--planet);
+  block-size: var(--planet);
 }
 
 /* Names hang under the body without moving its centre off the orbit. */
@@ -135,13 +137,13 @@
 }
 
 .galaxy-sun-name {
-  inset-block-start: calc(100% + var(--s-1));
+  inset-block-start: calc(100% + var(--s-3));
   font: 560 var(--t-ui)/20px var(--font);
   color: var(--ink);
 }
 
 .galaxy-planet-name {
-  inset-block-start: calc(100% - 3 * var(--s));
+  inset-block-start: 88%;
   max-inline-size: 11em;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -150,7 +152,7 @@
 }
 
 .galaxy-planet-state {
-  inset-block-start: calc(100% - 3 * var(--s) + 19px);
+  inset-block-start: calc(88% + 19px);
   font: 400 var(--t-small)/18px var(--font);
   color: var(--ink-2);
 }
@@ -183,12 +185,6 @@
 /* Planets on the far side of the Sun sit a little in its shadow. */
 .galaxy-planet[data-far] .galaxy-planet-art {
   filter: brightness(0.82);
-}
-
-.galaxy-wait {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-end: calc(-1 * var(--s));
 }
 
 .galaxy-add {
@@ -237,12 +233,6 @@
   background: var(--raise);
 }
 
-/* The room's dot rhythm as a sample: the same colour as its line. */
-.galaxy-room-mark {
-  inline-size: calc(9 * var(--s));
-  block-size: var(--s);
-}
-
 .galaxy-comets {
   position: absolute;
   inset: 0;
@@ -252,6 +242,7 @@
 
 .galaxy-comet-art {
   display: block;
+  fill: var(--ink);
   transform: scaleX(calc(var(--toward) * -1));
 }
 
@@ -369,7 +360,7 @@
   justify-self: start;
 }
 
-/* No bots yet: an empty orbit and Suhail's line. */
+/* No bots yet. */
 .galaxy-empty {
   display: grid;
   grid-template-columns: 48px minmax(0, 1fr);
@@ -379,6 +370,7 @@
 }
 
 .galaxy-empty-orbit {
+  color: var(--mute);
   justify-self: center;
 }
 
@@ -396,17 +388,21 @@
   position: absolute;
   inset-block-start: 0;
   inset-inline-end: 0;
+  color: var(--ink);
   pointer-events: none;
 }
 
 .galaxy[data-look='theme_dawn'] .galaxy-haze {
-  fill: var(--art-gold-hi);
+  stroke: var(--sky-dawn);
+  opacity: 0.5;
 }
 
 .galaxy[data-look='theme_oasis'] .galaxy-haze {
-  fill: var(--art-oasis-hi);
+  stroke: var(--sky-oasis);
+  opacity: 0.5;
 }
 
 .galaxy[data-look='theme_rose'] .galaxy-haze {
-  fill: var(--art-rose-hi);
+  stroke: var(--sky-rose);
+  opacity: 0.5;
 }

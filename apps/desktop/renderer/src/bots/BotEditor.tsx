@@ -30,7 +30,8 @@ import { RunCostLine, useEngineUsage } from '../usage/RunCostLine';
 import { useT, type MessageKey } from '../i18n';
 import { SHORTCUTS } from '../keymap/keymap';
 import { Keys } from '../palette/CommandPalette';
-import { Planet, Suhail, useReducedMotion } from '../sprites';
+import { Planet } from '../planets/Planet';
+import { useReducedMotion } from '../motion/reducedMotion';
 import { SuhailNote } from '../states/SuhailNote';
 import { createBot, deleteBot, draftBotFromWords, exportBotPack, updateBot } from './api';
 import { BotPackImport, packErrorKey } from './BotPackImport';
@@ -61,6 +62,9 @@ export const PLANET_NAME: Readonly<Record<BotAvatar, MessageKey>> = {
   rose: 'planetRose',
   gold: 'planetGold',
   ember: 'planetEmber',
+  violet: 'planetViolet',
+  silver: 'planetSilver',
+  sulphur: 'planetSulphur',
 };
 
 const LOCAL_API_ENGINES: readonly ApiEngineId[] = ['ollama', 'lmstudio'];
@@ -481,7 +485,6 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
         onKeyDown={onSheetKey}
       >
         <header className="memory-head">
-          <Suhail scale={3} className="memory-suhail" />
           <h2 id={ids.title} className="memory-title">
             {creating ? t('botEditorNew') : <BotTitle template={t('botEditorEdit')} name={bot.name} />}
           </h2>
@@ -509,12 +512,8 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
           <div className="bot-body">
             {/* The planet being named, in its own patch of sky: the one picture that changes as you type. */}
             <div className="bot-hero">
-              <span className="bot-hero-sun" aria-hidden="true">
-                <Suhail scale={2} reducedMotion />
-              </span>
-              <span className="bot-hero-path" aria-hidden="true" />
               <span key={draft.avatar} className="bot-hero-planet" data-motion={still ? 'still' : 'step'} aria-hidden="true">
-                <Planet color={draft.avatar} scale={4} reducedMotion />
+                <Planet color={draft.avatar} size={112} />
               </span>
               <span className="bot-hero-name" dir="auto" aria-hidden="true" data-empty={shownName === '' || undefined}>
                 {shownName === '' ? t('botPreviewUnnamed') : shownName}
@@ -641,7 +640,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
                         data-focus={`planet:${avatar}`}
                         onClick={() => set('avatar', avatar)}
                       >
-                        <Planet color={avatar} scale={2} reducedMotion />
+                        <Planet color={avatar} size={48} reducedMotion />
                         <span className="planet-choice-name">{t(PLANET_NAME[avatar])}</span>
                       </button>
                     );

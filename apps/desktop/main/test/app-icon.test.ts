@@ -71,7 +71,7 @@ describe('app icon art', () => {
 
   it('puts Suhail in the middle: the 32 px art uses the tray star, canopus at its heart', () => {
     const rgba = appIconRgba(32);
-    // The large star is the same 15 x 15 art as the tray and the sprite, placed at (8, 8).
+    // The large star is the same 15 x 15 art as the tray, placed at (8, 8).
     expect(SUHAIL_ROWS[7]?.[7]).toBe('H');
     expect(px(rgba, 32, 15, 15)).toEqual([0xff, 0xf4, 0xd6, 255]);
     expect(px(rgba, 32, 8, 15)).toEqual([0xe8, 0xb0, 0x4b, 255]);

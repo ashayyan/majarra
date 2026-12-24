@@ -56,46 +56,19 @@
 /* ---------- The planet being named ---------- */
 
 .bot-hero {
-  position: relative;
   display: grid;
-  grid-template-columns: auto minmax(var(--s-6), 1fr) auto;
-  grid-template-areas: 'sun path planet'
-    'name name name';
-  align-items: center;
-  column-gap: var(--s-3);
-  row-gap: var(--s-2);
-  padding-block: var(--s-4) var(--s-4);
+  justify-items: center;
+  gap: var(--s-1);
+  padding-block: var(--s-3) var(--s-4);
   padding-inline: var(--s-5);
   overflow: hidden;
   background: var(--raise);
   border-radius: var(--r-card);
 }
 
-.bot-hero-stars {
-  position: absolute;
-  inset: 0;
-}
-
-.bot-hero-sun,
-.bot-hero-path,
-.bot-hero-planet,
-.bot-hero-name {
-  position: relative;
-}
-
-.bot-hero-sun {
-  grid-area: sun;
-}
-
-.bot-hero-path {
-  grid-area: path;
-  block-size: 4px;
-  opacity: 0.7;
-}
-
 .bot-hero-planet {
-  grid-area: planet;
-  animation: bot-arrive 180ms var(--ease-out) both;
+  line-height: 0;
+  animation: bot-arrive var(--dur-enter) var(--ease-out) both;
 }
 
 .bot-hero-planet[data-motion='still'] {
@@ -104,18 +77,16 @@
 
 @keyframes bot-arrive {
   from {
-    transform: translateX(-24px);
+    transform: scale(0.9);
     opacity: 0.4;
   }
   to {
-    transform: translateX(0);
+    transform: scale(1);
     opacity: 1;
   }
 }
 
 .bot-hero-name {
-  grid-area: name;
-  justify-self: end;
   max-inline-size: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -326,9 +297,9 @@
 /* ---------- Planet picker ---------- */
 
 .planet-picker {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--s-1);
 }
 
 .planet-choice {
@@ -336,9 +307,8 @@
   flex-direction: column;
   align-items: center;
   gap: var(--s-1);
-  min-inline-size: 72px;
-  padding-block: var(--s-2) var(--s-3);
-  padding-inline: var(--s-2);
+  min-inline-size: 0;
+  padding: var(--s-2) var(--s-1);
   color: var(--ink-2);
   font: 500 var(--t-small)/18px var(--font);
   background: transparent;
@@ -544,17 +514,6 @@
 
   .bot-hero-name {
     font-size: var(--t-head);
-  }
-
-  .planet-picker {
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: var(--s-1);
-  }
-
-  .planet-choice {
-    min-inline-size: 0;
-    padding-inline: 0;
   }
 
   .bot-actions-more {

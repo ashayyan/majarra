@@ -5,9 +5,10 @@ import { useT } from '../i18n';
 import { useCountUp } from '../motion/useCountUp';
 import { GroupTabs } from '../states/GroupTabs';
 import { LineIcon } from '../icons/LineIcon';
-import { RewardArt, TrophyStar } from '../sprites';
+import { PlanetDot } from '../planets/PlanetDot';
 import { formatCount } from '../usage/format';
 import { ConstellationArt } from './ConstellationArt';
+import { RewardArt, TrophyStar } from './RewardArt';
 import {
   CHALLENGE_NAME,
   REWARD_KIND_NAME,
@@ -149,11 +150,11 @@ function TrophiesPanel({ state, markSeen }: { state: TrophyStateView; markSeen: 
                   const earned = x.earnedAt !== null;
                   return (
                     <li key={x.id} className="trophy-row" data-earned={earned || undefined} data-fresh={fresh.has(x.id) || undefined}>
-                      <TrophyStar tier={x.tier} lit={earned} scale={2} burst={fresh.has(x.id)} className="trophy-row-star" />
+                      <TrophyStar tier={x.tier} lit={earned} burst={fresh.has(x.id)} className="trophy-row-star" />
                       <span className="trophy-row-words">
                         <span className="trophy-row-name">
                           {t(TROPHY_NAME[x.id])}
-                          <span className="trophy-row-tier"> · {t(TIER_NAME[x.tier])}</span>
+                          <span className="trophy-row-tier">, {t(TIER_NAME[x.tier])}</span>
                         </span>
                         <span className="sand small">
                           {earned
@@ -228,7 +229,7 @@ function SeasonPanel({
             return (
               <li key={step.reward} className="season-step" data-owned={owned || undefined} data-next={next?.reward === step.reward || undefined}>
                 <span className="season-step-art">
-                  <RewardArt id={step.reward} scale={2} />
+                  <RewardArt id={step.reward} />
                 </span>
                 <span className="season-step-name">{t(REWARD_NAME[step.reward])}</span>
                 <span className="sand small">
@@ -301,7 +302,7 @@ function OwnedReward({
   return (
     <li className="season-owned-item" data-kind={kind}>
       <span className="season-step-art">
-        <RewardArt id={id} scale={2} />
+        <RewardArt id={id} />
       </span>
       <span className="season-owned-words">
         <span className="season-step-name">{name}</span>
@@ -333,7 +334,7 @@ function OwnedReward({
                 disabled={busy}
                 onClick={() => void onWear({ kind, botId: bot.id, item: on ? null : id })}
               >
-                <span className="season-bot-dot" data-color={bot.color} aria-hidden="true" />
+                <PlanetDot color={bot.color} />
                 <bdi>{bot.name}</bdi>
               </button>
             );
