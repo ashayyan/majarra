@@ -48,6 +48,25 @@ export interface DrawInput {
   readonly threadId: string | null;
 }
 
+/** Where a tile is, and what can bring it new data: the routine linked to it, or the chat it came from. */
+export interface TileSource {
+  readonly tileId: string;
+  readonly boardId: string;
+  readonly kind: BoardContent['kind'];
+  readonly routineId: string | null;
+  /** Null when the chat was deleted. */
+  readonly threadId: string | null;
+}
+
+/** A board in short, without what its tiles hold. */
+export interface BoardAbout {
+  readonly name: string;
+  readonly tiles: readonly string[];
+  /** The bot and the chat that drew or kept something here last. */
+  readonly botId: string | null;
+  readonly threadId: string | null;
+}
+
 /** `board` and `tile` are ids; `missing` names the columns the tile's view uses that the rows no longer have. */
 export type DrawResult =
   | { readonly ok: true; readonly board: string; readonly tile: string; readonly made: 'board' | 'tile' | 'update'; readonly missing: string[] }
@@ -269,6 +288,30 @@ export class BoardStore {
   find(nameOrId: string): Board | null {
     const board = this.#named(nameOrId);
     return board ? this.get(board.id) : null;
+  }
+
+  /** Where each of these tiles is, in the order asked. One that is not on a board now is left out. */
+  sources(tileIds: readonly string[]): TileSource[] {
+    const rows = this.#db
+      .prepare(
+        `SELECT t.id, t.board_id, t.kind, t.routine_id, c.id AS thread_id FROM json_each(?) asked
+         JOIN board_tile t ON t.id = asked.value
+         JOIN board b ON b.id = t.board_id AND b.deleted_at IS NULL
+         LEFT JOIN thread c ON c.id = t.thread_id AND c.deleted_at IS NULL
+         ORDER BY asked.key`,
+      )
+      .all(JSON.stringify(tileIds)) as unknown as (Pick<TileRow, 'id' | 'kind' | 'routine_id' | 'thread_id'> & { board_id: string })[];
+    return rows.map((r) => ({ tileId: r.id, boardId: r.board_id, kind: r.kind, routineId: r.routine_id, threadId: r.thread_id }));
+  }
+
+  about(boardId: string): BoardAbout | null {
+    const board = this.#board(boardId);
+    if (!board) return null;
+    const rows = this.#db.prepare('SELECT name FROM board_tile WHERE board_id = ? ORDER BY y, x, created_at, id').all(boardId) as { name: string }[];
+    const last = this.#db
+      .prepare('SELECT bot_id, thread_id FROM board_tile WHERE board_id = ? AND (bot_id IS NOT NULL OR thread_id IS NOT NULL) ORDER BY content_at DESC LIMIT 1')
+      .get(boardId) as { bot_id: string | null; thread_id: string | null } | undefined;
+    return { name: board.name, tiles: rows.map((r) => r.name), botId: last?.bot_id ?? null, threadId: last?.thread_id ?? null };
   }
 
   create(name: string): BoardResult {

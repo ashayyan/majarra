@@ -451,3 +451,30 @@ describe('boards as a whole', () => {
     expect(store.restore(old.id)).toEqual({ ok: false, problem: 'gone' });
   });
 });
+
+describe('what main asks of a board', () => {
+  const gone = '4d3f6a1e-0000-4000-8000-000000000000';
+
+  it('sources names the routine or chat that can bring a tile new data, and leaves out one that is not on a board', () => {
+    const made = drawn(draw({ content: sales(['May', 1]) }));
+    const board = change(current(made.board), { op: 'routine', tileId: made.tile, routineId }, { op: 'add', name: 'Plan', content: note('x') });
+    const plan = tileOf(board, 'Plan').id;
+    expect(store.sources([plan, made.tile, gone])).toEqual([
+      { tileId: plan, boardId: made.board, kind: 'note', routineId: null, threadId: null },
+      { tileId: made.tile, boardId: made.board, kind: 'data', routineId, threadId },
+    ]);
+    db.prepare('UPDATE thread SET deleted_at = ? WHERE id = ?').run('2026-12-24T00:00:00.000Z', threadId);
+    expect(store.sources([made.tile])).toMatchObject([{ threadId: null }]);
+    store.remove(made.board);
+    expect(store.sources([made.tile])).toEqual([]);
+  });
+
+  it('about gives the names on a board and who drew on it last', () => {
+    const made = drawn(draw({ content: sales(['May', 1]) }));
+    change(current(made.board), { op: 'add', name: 'Plan', content: note('x') });
+    expect(store.about(made.board)).toEqual({ name: 'Sales', tiles: ['Revenue', 'Plan'], botId, threadId });
+    expect(store.about(ok(store.create('Empty')).id)).toEqual({ name: 'Empty', tiles: [], botId: null, threadId: null });
+    store.remove(made.board);
+    expect(store.about(made.board)).toBeNull();
+  });
+});
