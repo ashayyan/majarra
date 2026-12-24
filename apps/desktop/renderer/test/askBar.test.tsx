@@ -359,6 +359,25 @@ describe('attaching files in the bar (P12-O3b)', () => {
   });
 });
 
+describe('the bar as one box', () => {
+  it('asks from its button as Enter does, and only with words in the box', async () => {
+    const mock = createMockBridge({ reply: ['**Two** plans.'], stepMs: 5 });
+    const invoke = vi.fn((channel: BridgeChannel, payload: unknown) => mock.invoke(channel, payload as never));
+    render(<AskBar bridge={{ ...mock, invoke: invoke as MajarraBridge['invoke'] }} />);
+    const user = userEvent.setup();
+    const send = screen.getByRole('button', { name: en.askBarSend });
+    expect(send).toHaveAttribute('aria-disabled', 'true');
+    await user.click(send);
+    expect(invoke).not.toHaveBeenCalledWith('askBar.ask', expect.anything());
+    await user.type(screen.getByRole('textbox', { name: en.askBarLabel }), 'Compare them');
+    expect(send).toHaveAttribute('aria-disabled', 'false');
+    await user.click(send);
+    expect(invoke).toHaveBeenCalledWith('askBar.ask', { text: 'Compare them', withItem: false });
+    // The answer reads as it does in a chat: bold is bold, not asterisks.
+    expect((await screen.findByText('Two')).tagName).toBe('STRONG');
+  });
+});
+
 describe('choosing who answers in the bar (P12-B4b)', () => {
   const base = SAMPLE_BOTS[0];
   if (!base) throw new Error('the mock has sample bots');

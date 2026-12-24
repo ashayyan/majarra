@@ -70,6 +70,6 @@ describe('rooms in the rail', () => {
     await user.clear(input);
     await user.type(input, STARTER.name);
     const rooms = within(screen.getByRole('group', { name: 'Rooms' })).getAllByRole('option');
-    expect(rooms.map((o) => o.textContent)).toEqual([`Edit ${STARTER.name}`, `New chat in ${STARTER.name}`]);
+    expect(rooms.map((o) => o.textContent)).toEqual([`New chat in ${STARTER.name}`, `Edit ${STARTER.name}`]);
   });
 });

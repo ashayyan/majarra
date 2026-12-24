@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { ASK_BAR_TEXT_MAX, listBots, type AskBarItem, type BotSummary, type MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
+import { LineIcon } from '../icons/LineIcon';
 import { decideApproval, readRunEvent } from '../chat/api';
 import { ApprovalCard } from '../approval/ApprovalCard';
 import { riskClassFor } from '../approval/riskClass';
@@ -25,6 +26,7 @@ import { RUN_ERROR_COPY } from '../chat/runErrorCopy';
 import { hasFigures } from './figures';
 import { askAskBar, closeAskBar, getAskBarItem, openAskBarThread, submitAskBar } from './api';
 import { ATTACH_FILES_MAX, addAttached, pickAttachments, type AttachedFileView } from '../chat/attachments';
+import { Message } from '../messages/Message';
 import { AttachedFiles } from '../chat/AttachedFiles';
 import { MicButton } from '../voice/MicButton';
 import { withTranscript } from '../voice/api';
@@ -55,6 +57,7 @@ export function chipText(item: AskBarItem): string {
 
 /**
  * The ask bar (P12-B1): what shows in the small window the global hotkey opens over any app.
+ * One box: what was pointed at, the words, then files, who answers, the mic and Ask.
  * Enter asks (P12-B4): a new chat starts and its answer shows under the box, with a state line
  * and "Open in Majarra". Ctrl+Enter hands the text to Majarra's window as a new chat's draft
  * instead, as does Enter where no chat can start here. Shift+Enter adds a line; Esc hides the
@@ -242,31 +245,23 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
           <span className="ask-bar-chip-text" dir="auto" title={chipText(item)}>
             {chipText(item)}
           </span>
+          {hasFigures(item.text) && (
+            <button type="button" className="btn btn-quiet btn-small ask-bar-factcheck" disabled={sending} onClick={() => void ask(true)}>
+              {t('askBarFactCheck')}
+            </button>
+          )}
           <button
             type="button"
-            className="ask-bar-chip-remove"
+            className="btn btn-icon btn-small ask-bar-chip-remove"
             aria-label={fillTemplate(t('askBarChipRemove'), { app: chipApp(item) })}
             onClick={() => {
               setItem(null);
               box.current?.focus();
             }}
           >
-            <span aria-hidden="true">×</span>
+            <LineIcon name="close" size={14} />
           </button>
         </div>
-      )}
-      {bots.length > 0 && (
-        <label className="ask-bar-bot">
-          <span>{t('askBarBotLabel')}</span>
-          <select value={botId ?? ''} onChange={(event) => setBotId(event.target.value === '' ? null : event.target.value)}>
-            <option value="">{t('askBarBotDefault')}</option>
-            {bots.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </select>
-        </label>
       )}
       <textarea
         ref={box}
@@ -292,31 +287,59 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
         }}
       />
       {attachNote !== null && (
-        <p className="muted small ask-bar-attach-note" role="status">
+        <p className="ask-bar-note" role="status">
           {attachNote}
         </p>
       )}
-      <button type="button" className="ask-bar-attach" disabled={!bridge || sending} onClick={() => void attachFiles()}>
-        {t('chatAttach')}
-      </button>
-      <MicButton
-        bridge={bridge}
-        className="ask-bar-mic"
-        disabled={!bridge || sending}
-        onText={(heard) => {
-          setText((now) => withTranscript(now, heard).slice(0, ASK_BAR_TEXT_MAX));
-          box.current?.focus();
-        }}
-      />
-      <label className="ask-bar-job">
-        <input type="checkbox" checked={asJob} onChange={(event) => setAsJob(event.target.checked)} />
-        <span>{t('askBarJobLabel')}</span>
-      </label>
-      {item !== null && hasFigures(item.text) && (
-        <button type="button" className="ask-bar-factcheck" disabled={sending} onClick={() => void ask(true)}>
-          {t('askBarFactCheck')}
+      <div className="ask-bar-tools">
+        <button
+          type="button"
+          className="btn btn-icon"
+          aria-label={t('chatAttach')}
+          title={t('chatAttach')}
+          disabled={!bridge || sending}
+          onClick={() => void attachFiles()}
+        >
+          <LineIcon name="plus" />
         </button>
-      )}
+        {bots.length > 0 && (
+          <label className="ask-bar-bot">
+            <span className="sr-only">{t('askBarBotLabel')}</span>
+            <select value={botId ?? ''} onChange={(event) => setBotId(event.target.value === '' ? null : event.target.value)}>
+              <option value="">{t('askBarBotDefault')}</option>
+              {bots.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+            <LineIcon name="chevron" size={14} />
+          </label>
+        )}
+        <label className="chip ask-bar-job">
+          <input type="checkbox" checked={asJob} onChange={(event) => setAsJob(event.target.checked)} />
+          <span>{t('askBarJobLabel')}</span>
+        </label>
+        <span className="ask-bar-end">
+          <MicButton
+            bridge={bridge}
+            disabled={!bridge || sending}
+            onText={(heard) => {
+              setText((now) => withTranscript(now, heard).slice(0, ASK_BAR_TEXT_MAX));
+              box.current?.focus();
+            }}
+          />
+          <button
+            type="submit"
+            className="btn btn-primary ask-bar-send"
+            aria-label={t('askBarSend')}
+            title={t('askBarSend')}
+            aria-disabled={!bridge || sending || text.trim() === ''}
+          >
+            <LineIcon name="send" />
+          </button>
+        </span>
+      </div>
       <p
         id="ask-bar-hint"
         className={failed || askFailed ? 'ask-bar-hint ask-bar-failed' : 'ask-bar-hint'}
@@ -331,7 +354,7 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
               {/* A failed run says why, as the chat does (an expired sign-in asks to sign in again). */}
               {t(answer.phase === 'failed' && answer.error !== null ? RUN_ERROR_COPY[answer.error] : PHASE_KEY[answer.phase])}
             </p>
-            <button type="button" className="ask-bar-open" onClick={() => void openInMajarra()}>
+            <button type="button" className="btn btn-small ask-bar-open" onClick={() => void openInMajarra()}>
               {t('askBarOpenInMajarra')}
             </button>
           </div>
@@ -351,8 +374,8 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
             />
           )}
           {answer.text !== '' && (
-            <div className="ask-bar-answer-text" dir="auto" aria-busy={!answerEnded(answer)}>
-              {answer.text}
+<div className="ask-bar-answer-text">
+              <Message role="assistant" text={answer.text} streaming={!answerEnded(answer)} />
             </div>
           )}
         </section>
