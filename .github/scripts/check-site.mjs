@@ -126,12 +126,17 @@ if (existsSync(cssFile)) {
     if (/^(https?:)?\/\//i.test(ref)) fail('assets/site.css', `loads from another site: ${ref}`);
     else if (!existsSync(resolve(dirname(cssFile), ref))) fail('assets/site.css', `missing file: ${ref}`);
   }
+  // The page wears the app's colours: each one is a value of the app's tokens (docs/STYLE.md).
+  const tokens = readFileSync(join(import.meta.dirname, '../../apps/desktop/renderer/src/styles/tokens.css'), 'utf8');
+  for (const [colour] of css.matchAll(/#[0-9a-f]{3,8}\b|\b(?:rgb|hsl|oklch)a?\([^)]*\)/gi)) {
+    if (!tokens.includes(`: ${colour};`)) fail('assets/site.css', `not one of the app's colours: ${colour}`);
+  }
 } else {
   fail('assets/site.css', 'missing');
 }
 
 // Self-hosted fonts ship with their licence.
-for (const licence of ['OFL-IBMPlexSans.txt', 'OFL-ReadexPro.txt', 'OFL-PixelifySans.txt']) {
+for (const licence of ['OFL-MonaSans.txt']) {
   if (!existsSync(join(root, 'fonts', licence))) fail('fonts', `missing ${licence}`);
 }
 
