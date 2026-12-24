@@ -27,6 +27,8 @@ const INDEX_RATIO = 0.125;
 export const SUMMARY_INPUT_MAX_CHARS = 24_000;
 /** Longest single message sent to the summary model; the middle of a longer one is cut. */
 const SUMMARY_MESSAGE_MAX_CHARS = 3_000;
+/** Longest single message quoted to a side question; the middle of a longer one is cut. */
+const SEED_MESSAGE_MAX_CHARS = 12_000;
 /** Most unsummarized messages read at once; older ones beyond this are never summarized. */
 const MAX_UNCOVERED_READ = 400;
 /** Most decisions kept, and the longest one. */
@@ -122,6 +124,8 @@ export interface RecoveryInput {
 
 const encode = (m: { role: string; text: string; speaker?: string | undefined }): string =>
   JSON.stringify({ role: m.role, ...(m.speaker !== undefined && { speaker: m.speaker }), text: m.text });
+
+const lineTokens = (line: string): number => estimateTokens(`${line}\n`);
 
 /** Cut text to `maxTokens` (estimated), ending in an ellipsis when cut. */
 function cutToTokens(text: string, maxTokens: number): string {
@@ -261,6 +265,28 @@ export class ContextBudgeter implements RecoveryContextSource, SummaryJobSource<
       coveredMessages: (previous?.coveredMessages ?? 0) + fold.length,
       index: mergeIndex(previous?.index ?? emptyIndex(), extractIndex(fold.map((m) => m.text)), this.#indexMax()),
     };
+  }
+
+  /**
+   * What the chat holds now, for a question asked beside it: its running summary, then the messages
+   * the summary does not cover, newest first to stay under the cap, one JSON object per line. The
+   * reply being written is one of them. '' for a chat with nothing in it.
+   */
+  seedFor(threadId: string): string {
+    const summary = this.summaryOf(threadId);
+    const head = summary ? [JSON.stringify({ summary: summary.text, index: summary.index })] : [];
+    let room = this.#cap - head.reduce((sum, line) => sum + lineTokens(line), 0);
+    const lines: string[] = [];
+    for (const m of this.#uncovered(threadId, summary?.coveredThroughId ?? null, null).reverse()) {
+      let line = encode({ role: m.role, text: cutMiddle(m.text, SEED_MESSAGE_MAX_CHARS) });
+      if (lineTokens(line) > room) {
+        if (lines.length > 0) break;
+        line = encode({ role: m.role, text: cutToTokens(m.text, room / 2) });
+      }
+      room -= lineTokens(line);
+      lines.unshift(line);
+    }
+    return [...head, ...lines].join('\n');
   }
 
   /** The one-shot request for the cheapest model: no tools, history quoted as data. */
