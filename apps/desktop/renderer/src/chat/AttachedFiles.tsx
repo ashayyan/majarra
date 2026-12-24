@@ -60,7 +60,7 @@ export function AttachedFiles({
               <span className="att-name" dir="auto">
                 {f.name}
               </span>
-              {meta.length > 0 && <span className="att-meta">{meta.join(' · ')}</span>}
+              {meta.length > 0 && <span className="att-meta">{meta.join(', ')}</span>}
             </span>
           );
           return (

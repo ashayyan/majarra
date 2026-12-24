@@ -123,7 +123,6 @@
   "sideRunning": "Running {what}",
   "sideSearching": "Searching for {what}",
   "sideEditing": "Editing {what}",
-  "sideUsing": "Using {what}",
   "sideNow": "now",
   "sideMinutes": "{n}m",
   "sideHours": "{n}h",

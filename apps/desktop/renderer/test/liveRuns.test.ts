@@ -36,9 +36,20 @@ describe('what is running now', () => {
     expect(act('WebSearch', { query: 'studio prices' })).toMatchObject({ act: 'searching', line: 'studio prices' });
     expect(act('Grep', { pattern: 'TODO' })).toMatchObject({ act: 'searching', line: 'TODO' });
     expect(act('Edit', { file_path: 'a.html' })).toMatchObject({ act: 'editing', line: 'a.html' });
-    // Nothing to point at: the tool's own name.
-    expect(act('calendar_sync')).toMatchObject({ act: 'using', line: 'calendar_sync' });
-    expect(act('Bash')).toMatchObject({ act: 'using', line: 'Bash' });
+  });
+
+  it('says the step in plain words when it has nothing to point at, never the name of a tool', () => {
+    const run = (name: string, input: object = {}) => only(play(event({ type: 'tool_call', toolCallId: 'c', name, input })));
+    for (const [name, input, line] of [
+      ['Bash', {}, 'Running a command'],
+      ['mcp__vercel__get_deployment', { id: 'dpl_1' }, 'Checking a Vercel deployment'],
+      ['calendar_sync', {}, 'Using calendar sync'],
+      // What a helper is asked is not something the bot uses.
+      ['Task', { description: 'Check the prices' }, 'Asking a helper'],
+    ] as const) {
+      expect(run(name, input)).toMatchObject({ doing: 'tool', line });
+      expect(run(name, input)?.act).toBeUndefined();
+    }
   });
 
   it('counts how long it waits from the question, not from the start of the run', () => {

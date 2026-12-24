@@ -321,14 +321,13 @@ const ACT_WORDS: Readonly<Record<ToolAct, MessageKey>> = {
   running: 'sideRunning',
   searching: 'sideSearching',
   editing: 'sideEditing',
-  using: 'sideUsing',
 };
 
 /** What a bot is doing in a few words, or null while it does nothing. */
 function doingLine(run: LiveRun | undefined, t: (key: MessageKey) => string): string | null {
   if (!run) return null;
   if (run.doing === 'waiting') return t('botStateWaiting');
-  if (run.doing === 'tool') return fillTemplate(t(ACT_WORDS[run.act ?? 'using']), { what: run.line ?? '' });
+  if (run.doing === 'tool') return run.act ? fillTemplate(t(ACT_WORDS[run.act]), { what: run.line ?? '' }) : run.line;
   return t(run.doing === 'writing' ? 'sideWriting' : 'sideThinking');
 }
 

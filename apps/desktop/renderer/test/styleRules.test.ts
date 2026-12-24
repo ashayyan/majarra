@@ -61,6 +61,21 @@ describe('every stylesheet', () => {
   });
 });
 
+describe('a class with a rule', () => {
+  it('is on something: a rule left behind by a rename styles nothing and says nothing', () => {
+    const files = readdirSync(join(process.cwd(), 'src'), { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f));
+    const code = files.map((f) => read(`src/${f}`)).join('\n');
+    // Written whole, or put together from a stem: `msg--${role}`.
+    const named = new Set(code.match(/[a-z][a-z0-9-]*/g));
+    const stems = [...code.matchAll(/([a-z][a-z0-9-]*-)\$\{/g)].map((m) => m[1] ?? '');
+    const OTHERS = ['xterm-viewport'];
+    for (const [file, css] of sheets) {
+      const classes = new Set([...css.matchAll(/\.([a-z][a-z0-9-]*)(?=[^{}]*\{)/g)].map((m) => m[1] ?? ''));
+      expect([...classes].filter((c) => !named.has(c) && !OTHERS.includes(c) && !stems.some((stem) => c.startsWith(stem))), file).toEqual([]);
+    }
+  });
+});
+
 describe('the pixel look is gone', () => {
   it('leaves no sprite, no pixelated image and no art colour behind', () => {
     const files = readdirSync(join(process.cwd(), 'src'), { recursive: true, encoding: 'utf8' }).filter((f) => /\.(?:tsx?|css)$/.test(f));

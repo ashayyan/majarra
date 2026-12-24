@@ -1,5 +1,6 @@
 import type { RunEvent } from '../chat/chatState';
 import { toolAct, toolTarget, type ToolAct } from '../chat/tools';
+import { toolWords } from '../chat/toolWords';
 
 /**
  * Every run in progress, whatever chat it belongs to, from the same run.event stream the galaxy
@@ -11,7 +12,7 @@ export interface LiveRun {
   threadId: string;
   botId: string | null;
   doing: 'thinking' | 'writing' | 'tool' | 'waiting';
-  /** With `tool`: the kind of work, for the verb in front of the line. */
+  /** With `tool`: the verb in front of the line. Without one the line is already the whole step in words. */
   act?: ToolAct;
   /** What a tool works on, or what is asked of the person. Bot text: shown as is. */
   line: string | null;
@@ -42,7 +43,8 @@ function doingOf(event: RunEvent): Pick<LiveRun, 'doing' | 'act' | 'line'> | nul
       return { doing: 'writing', line: null };
     case 'tool_call': {
       const target = toolTarget(event.input)?.replace(/^https?:\/\/(www\.)?/, '');
-      return { doing: 'tool', act: target === undefined ? 'using' : toolAct(event.name), line: target ?? event.name };
+      const act = target === undefined ? null : toolAct(event.name);
+      return act ? { doing: 'tool', act, line: target ?? '' } : { doing: 'tool', line: toolWords(event.name, 'doing') };
     }
     case 'approval_request':
       return { doing: 'waiting', line: event.summary };

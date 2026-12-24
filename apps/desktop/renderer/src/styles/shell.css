@@ -723,10 +723,9 @@ span.chat-head-mark {
   gap: 5px;
 }
 
-.chat-head-state .run-meter-value {
-  block-size: auto;
+.chat-head-state .run-elapsed {
+  margin: 0;
   color: inherit;
-  font: inherit;
 }
 
 .chat-head-state[data-standing='thinking'] {

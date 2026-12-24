@@ -569,15 +569,13 @@ input[role='switch']:disabled {
 /* ---------- Sheets and dialogs ----------
    .sheet[data-side] slides in from the edge; without it, it is a dialog in the middle. */
 
-.sheet-layer,
-.memory-layer {
+.sheet-layer {
   position: fixed;
   inset: 0;
   z-index: 20;
 }
 
-.sheet-veil,
-.memory-backdrop {
+.sheet-veil {
   position: fixed;
   inset: 0;
   background: var(--veil);
@@ -590,8 +588,7 @@ input[role='switch']:disabled {
   }
 }
 
-.sheet,
-.memory-sheet {
+.sheet {
   position: fixed;
   display: flex;
   flex-direction: column;
@@ -610,8 +607,7 @@ input[role='switch']:disabled {
   animation: menu-in var(--dur-menu) var(--ease-out);
 }
 
-.sheet[data-side],
-.memory-sheet {
+.sheet[data-side] {
   inset-block: 0;
   inset-inline: 0 auto;
   inline-size: min(560px, 100vw);
@@ -628,8 +624,7 @@ input[role='switch']:disabled {
   }
 }
 
-.sheet-head,
-.memory-head {
+.sheet-head {
   display: grid;
   flex: none;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -639,8 +634,7 @@ input[role='switch']:disabled {
   padding-inline: var(--s-5);
 }
 
-.sheet-title,
-.memory-title {
+.sheet-title {
   margin: 0;
   color: var(--ink);
   font: 620 var(--t-head)/28px var(--font);
@@ -663,19 +657,17 @@ input[role='switch']:disabled {
   border-block-start: 1px solid var(--line);
 }
 
-:is(.sheet, .memory-sheet, .sheet-veil, .memory-backdrop)[data-motion='still'] {
+:is(.sheet, .sheet-veil)[data-motion='still'] {
   animation: none;
 }
 
 @media (max-width: 760px) {
-  .sheet[data-side],
-  .memory-sheet {
+  .sheet[data-side] {
     inline-size: 100vw;
     border-radius: 0;
   }
 
   .sheet-head,
-  .memory-head,
   .sheet-body,
   .sheet-foot {
     padding-inline: var(--s-4);

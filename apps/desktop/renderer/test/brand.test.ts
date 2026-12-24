@@ -1,3 +1,5 @@
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { allSheets, read, rulesOf, sheet } from './styleSheet';
 
@@ -45,5 +47,8 @@ describe('the face of the app', () => {
     expect(copy.length).toBeGreaterThan(1000);
     // A lone dash is the mark for "no value", not punctuation.
     expect(copy.filter(([, words]) => words !== '\u2014' && /[\u00b7\u2014]/.test(words)).map(([key]) => key)).toEqual([]);
+    // Nor put between words by the code. The mock bridge writes what bots and other apps say.
+    const code = readdirSync(join(process.cwd(), 'src'), { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f) && !f.endsWith('mockBridge.ts'));
+    expect(code.filter((file) => /(['"`]) [\u00b7\u2014] \1/.test(read(`src/${file}`)))).toEqual([]);
   });
 });

@@ -16,9 +16,10 @@ export function toolKind(name: string): ToolKind {
 }
 
 /** What a tool does to its target, as the sidebar says it: "Reading example.com/prices". */
-export type ToolAct = 'reading' | 'running' | 'searching' | 'editing' | 'using';
+export type ToolAct = 'reading' | 'running' | 'searching' | 'editing';
 
-export function toolAct(name: string): ToolAct {
+/** Null when the target is not what the tool acts on: toolWords.ts then says the whole step. */
+export function toolAct(name: string): ToolAct | null {
   if (/search|grep|glob|find/i.test(name)) return 'searching';
   if (/write|edit|patch/i.test(name)) return 'editing';
   switch (toolKind(name)) {
@@ -28,7 +29,7 @@ export function toolAct(name: string): ToolAct {
     case 'file':
       return 'reading';
     default:
-      return 'using';
+      return null;
   }
 }
 
