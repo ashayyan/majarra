@@ -25,7 +25,7 @@ const MAX_SUMMARY_OUTPUT_CHARS = 12_000;
 /** Most characters of a review's output kept (P8-B2): a few short proposals and one skill. */
 const MAX_REVIEW_OUTPUT_CHARS = 8_000;
 
-export type BackgroundJobKind = 'title' | 'summary' | 'review' | 'ask';
+export type BackgroundJobKind = 'title' | 'summary' | 'compact' | 'review' | 'ask';
 
 /**
  * A thread's running summary as a background job (P2-B4). The queue asks for a plan after a
@@ -36,9 +36,10 @@ export type BackgroundJobKind = 'title' | 'summary' | 'review' | 'ask';
 export interface SummaryJobSource<P> {
   /**
    * Null when the thread needs no summary now. Called after the run's rows are written. With
-   * `botId` (a room member's run, P2-B2) the summary is that member's own.
+   * `botId` (a room member's run, P2-B2) the summary is that member's own. With `force` the
+   * person asked for it: null only when there is nothing older than the last exchange to fold.
    */
-  prepareSummary(threadId: string, botId?: string): P | null;
+  prepareSummary(threadId: string, botId?: string, options?: { readonly force?: true }): P | null;
   summaryRequest(plan: P): { readonly prompt: string; readonly instructions: string };
   /** Store the summary; false when nothing was written (empty reply, stale plan). */
   applySummary(plan: P, output: string): boolean;
@@ -103,6 +104,8 @@ export interface BackgroundQueueOptions {
   onUsage?: () => void;
   /** Running summaries (P2-B4, the context budgeter). Absent: no summary jobs. */
   summaries?: SummaryJobSource<unknown>;
+  /** A summary the person asked for ended, stored or not. Errors are swallowed. */
+  onCompactEnd?: (threadId: string) => void;
   /** The learning review (P8-B2). Absent: no review jobs. */
   reviews?: ReviewJobSource<unknown>;
   /**
@@ -127,6 +130,12 @@ type Job =
       readonly plan: unknown;
     }
   | {
+      /** A summary the person asked for: planned when it starts, so it covers what came meanwhile. */
+      readonly key: string;
+      readonly kind: 'compact';
+      readonly threadId: string;
+    }
+  | {
       readonly key: string;
       readonly kind: 'review';
       readonly threadId: string;
@@ -143,6 +152,7 @@ interface JobSpec {
 }
 
 interface Running {
+  readonly job: Job;
   readonly controller: AbortController;
   readonly done: Promise<void>;
 }
@@ -172,6 +182,7 @@ export class BackgroundQueue implements BackgroundScheduler {
   readonly #onUsage: (() => void) | undefined;
   readonly #summaries: SummaryJobSource<unknown> | undefined;
   readonly #reviews: ReviewJobSource<unknown> | undefined;
+  readonly #onCompactEnd: BackgroundQueueOptions['onCompactEnd'];
   readonly #redactor: Redactor;
   readonly #queue: Job[] = [];
   #foreground = 0;
@@ -195,6 +206,7 @@ export class BackgroundQueue implements BackgroundScheduler {
     this.#onUsage = options.onUsage;
     this.#summaries = options.summaries;
     this.#reviews = options.reviews;
+    this.#onCompactEnd = options.onCompactEnd;
     this.#redactor = options.redactor ?? patternRedactor;
     const log = options.log;
     this.#log = (entry) => {
@@ -268,6 +280,60 @@ export class BackgroundQueue implements BackgroundScheduler {
   }
 
   /**
+   * The person asked to sum the chat up now, whatever its length, so that its next run starts over
+   * from the summary (thread.compact_next). `nothing`: only the last exchange is not summed up yet
+   * and the chat already starts, or started, over from the rest.
+   */
+  compact(threadId: string): 'started' | 'nothing' | 'unavailable' {
+    const source = this.#summaries;
+    if (this.#closed || this.#engine === null || source === undefined) return 'unavailable';
+    if (this.compacting(threadId)) return 'started';
+    try {
+      if (source.prepareSummary(threadId, undefined, { force: true }) === null) {
+        if (!this.#summaryUnused(threadId)) return 'nothing';
+        this.#startOverNext(threadId);
+        return 'started';
+      }
+    } catch {
+      this.#log({ event: 'background-job-failed', kind: 'compact', reason: 'plan' });
+      return 'unavailable';
+    }
+    return this.#enqueue({ key: `compact:${threadId}`, kind: 'compact', threadId }) ? 'started' : 'unavailable';
+  }
+
+  /** Whether a summary the person asked for is waiting or being written. */
+  compacting(threadId: string): boolean {
+    return [...this.#queue, ...(this.#running ? [this.#running.job] : [])].some((j) => j.kind === 'compact' && j.threadId === threadId);
+  }
+
+  /** The chat has a summary, and its engine's session goes back to before it was written. */
+  #summaryUnused(threadId: string): boolean {
+    return (
+      this.#db
+        .prepare(
+          `SELECT 1 FROM thread t JOIN thread_summary s ON s.thread_id = t.id AND s.scope_key = ''
+           LEFT JOIN thread_context c ON c.thread_id = t.id
+           WHERE t.id = ? AND t.compact_next = 0 AND (c.compacted_at IS NULL OR c.compacted_at < s.updated_at)`,
+        )
+        .get(threadId) !== undefined
+    );
+  }
+
+  #startOverNext(threadId: string): void {
+    this.#db.prepare('UPDATE thread SET compact_next = 1 WHERE id = ?').run(threadId);
+  }
+
+  /** A job left the queue for good, done or not. */
+  #ended(job: Job): void {
+    if (job.kind !== 'compact') return;
+    try {
+      this.#onCompactEnd?.(job.threadId);
+    } catch {
+      // A closed window must not break the queue.
+    }
+  }
+
+  /**
    * Queue a title for the thread, replacing any title job already waiting for it. False when
    * the queue is off, closed, over today's cap, or the thread is unknown, deleted or named by the person.
    */
@@ -289,7 +355,7 @@ export class BackgroundQueue implements BackgroundScheduler {
     const same = this.#queue.findIndex((j) => j.key === job.key);
     if (same !== -1) this.#queue.splice(same, 1);
     this.#queue.push(job);
-    while (this.#queue.length > this.#maxQueued) this.#queue.shift();
+    for (const dropped of this.#queue.splice(0, this.#queue.length - this.#maxQueued)) this.#ended(dropped);
     this.#pump();
     return true;
   }
@@ -309,7 +375,7 @@ export class BackgroundQueue implements BackgroundScheduler {
   }
 
   async stopAll(): Promise<void> {
-    this.#queue.length = 0;
+    for (const dropped of this.#queue.splice(0)) this.#ended(dropped);
     const running = this.#running;
     if (running) {
       this.#stopped.add(running.controller);
@@ -330,6 +396,7 @@ export class BackgroundQueue implements BackgroundScheduler {
       if (!job) return;
       if (this.#overCap()) {
         this.#log({ event: 'background-job-skipped', kind: job.kind, reason: 'daily-cap' });
+        this.#ended(job);
         continue;
       }
       const controller = new AbortController();
@@ -341,9 +408,10 @@ export class BackgroundQueue implements BackgroundScheduler {
         })
         .finally(() => {
           this.#running = null;
+          if (!this.#closed) this.#ended(job);
           this.#pump();
         });
-      this.#running = { controller, done };
+      this.#running = { job, controller, done };
     }
   }
 
@@ -391,16 +459,33 @@ export class BackgroundQueue implements BackgroundScheduler {
   }
 
   /** The summary job (P2-B4): the budgeter's request in, its stored summary out. */
-  #summarySpec(job: Extract<Job, { kind: 'summary' }>): JobSpec {
+  #summarySpec(plan: unknown): JobSpec {
     const source = this.#summaries;
     if (source === undefined) throw new JobFailed('no-source');
-    const request = source.summaryRequest(job.plan);
+    const request = source.summaryRequest(plan);
     return {
       prompt: request.prompt,
       instructions: request.instructions,
       maxOutputChars: MAX_SUMMARY_OUTPUT_CHARS,
       finish: (text) => {
-        if (!source.applySummary(job.plan, text)) throw new JobFailed('not-stored');
+        if (!source.applySummary(plan, text)) throw new JobFailed('not-stored');
+      },
+    };
+  }
+
+  /** The summary the person asked for; null when an earlier job folded everything there was to fold. */
+  #compactSpec(threadId: string): JobSpec | null {
+    const plan = this.#summaries?.prepareSummary(threadId, undefined, { force: true }) ?? null;
+    if (plan === null) {
+      this.#startOverNext(threadId);
+      return null;
+    }
+    const spec = this.#summarySpec(plan);
+    return {
+      ...spec,
+      finish: (text) => {
+        spec.finish(text);
+        this.#startOverNext(threadId);
       },
     };
   }
@@ -421,15 +506,17 @@ export class BackgroundQueue implements BackgroundScheduler {
     };
   }
 
-  #specFor(job: Job): JobSpec {
+  #specFor(job: Job): JobSpec | null {
     if (job.kind === 'title') return this.#titleSpec(job);
-    if (job.kind === 'summary') return this.#summarySpec(job);
+    if (job.kind === 'summary') return this.#summarySpec(job.plan);
+    if (job.kind === 'compact') return this.#compactSpec(job.threadId);
     return this.#reviewSpec(job);
   }
 
   async #execute(job: Job, signal: AbortSignal): Promise<void> {
     if (this.#engine === null) return;
     const spec = this.#specFor(job);
+    if (spec === null) return;
     const text = await this.#oneShot(spec, signal);
     if (text === null) return;
     spec.finish(text);
