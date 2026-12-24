@@ -12,7 +12,8 @@ type Point = { x: number; y: number };
 const ZOOM_MIN = 0.2;
 const ZOOM_MAX = 2;
 const ZOOM_STEP = 1.25;
-const PAD = 24;
+/** The space round the diagram when all of it shows. */
+export const PAD = 24;
 /** The size used before the canvas knows its own, and where nothing has one, as in a test. */
 const START = { w: 640, h: 360 };
 /** Smaller than this, a label is too small to write in. */

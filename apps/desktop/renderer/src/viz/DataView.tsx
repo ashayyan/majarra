@@ -20,15 +20,15 @@ interface DataBodyProps {
   compact?: boolean | undefined;
   /** As tall as what it stands in. */
   fill?: boolean | undefined;
-  /** Drawn instead of what the view gives: the bot's own chart, until the person changes it. */
-  first?: ChartSpec | undefined;
+  /** The bot's own chart: drawn as it is until the person changes it, and the name of its values after that. */
+  first?: { spec: ChartSpec; changed: boolean } | undefined;
 }
 
 /** Rows as the person sees them: a chart, or a table when there is nothing to draw. Never an empty chart. */
 export function DataBody({ title, data, view, onView, compact, fill, first }: DataBodyProps) {
   const t = useT();
   const { spec, table, missing } = useMemo(() => toChart(data, view), [data, view]);
-  const drawn = first ?? (spec && { ...spec, title });
+  const drawn = first && !first.changed ? first.spec : spec && { ...spec, title, yLabel: first?.spec.yLabel || spec.yLabel };
   const none = table.rows.length === 0 && data.rows.length > 0;
   const note = missing.length > 0 ? fillTemplate(t('vizColumnGone'), { column: missing.join(', ') }) : view.as !== 'table' && !drawn && !none ? t('vizNothingToDraw') : null;
   return (
@@ -80,7 +80,7 @@ export function DataView({ actions, ...body }: DataViewProps) {
         <div className="viz-actions">
           <button type="button" className="btn btn-small btn-quiet" aria-expanded={open} aria-controls={open ? `${id}-controls` : undefined} onClick={() => setOpen((o) => !o)}>
             <LineIcon name="filter" size={16} />
-            {t('vizChange')}
+            <span>{t('vizChange')}</span>
           </button>
           {actions}
         </div>
@@ -116,7 +116,7 @@ export function ChangeableChart({ spec, compact, onView }: ChangeableChartProps)
         onView?.(next);
       }}
       compact={compact}
-      first={view ? undefined : spec}
+      first={{ spec, changed: view !== null }}
       actions={onView ? undefined : keep?.([{ ...tile, view: now }])}
     />
   );

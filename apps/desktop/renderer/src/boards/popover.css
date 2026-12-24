@@ -26,3 +26,11 @@
 .popover[tabindex='-1'] {
   outline: none;
 }
+
+/* A narrow window has no side to choose: it stands in the middle. */
+@media (max-width: 480px) {
+  .popover {
+    position-area: block-end span-all;
+    justify-self: center;
+  }
+}

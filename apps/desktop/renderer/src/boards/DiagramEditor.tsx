@@ -8,7 +8,7 @@ import { DiagramAsText, DiagramBox, DiagramLinks, DiagramTools, LinePicker, Shap
 import { followPointer } from './followPointer';
 import { boxAt, layoutDiagram, linkLines, nearestBox, type Box, type LinkLine } from './layout';
 import { LINK_LABEL_MAX, NODES_MAX, NODE_LABEL_MAX, type Diagram, type DiagramNode, type Positions } from './types';
-import { useCamera } from './useCamera';
+import { PAD, useCamera } from './useCamera';
 import './diagram.css';
 
 /** One step the person made. `rev` is the content it was made on, when it changes the content. */
@@ -43,6 +43,9 @@ type Linking = { from: string; to: string | null; end: Point | null };
 const REST_MS = 600;
 /** The room the tools take at the foot of the canvas. */
 const TOOLS_HEIGHT = 60;
+/** How tall a diagram to look at is, at the least and at the most. */
+const LOOK_MIN = 160;
+const LOOK_MAX = 460;
 const SIDES = ['top', 'right', 'bottom', 'left'] as const;
 const NONE: ReadonlySet<string> = new Set();
 
@@ -433,117 +436,118 @@ export function DiagramEditor({ diagram: newest, at: newestAt, rev, name, onChan
         ] satisfies DiagramTool[])
       : [{ id: 'tidy', name: 'boardTidy', icon: 'spark', off: diagram.nodes.length < 2, run: () => { onChange?.({ at: {} }); view.fit(); say('boardSaidTidy'); } } satisfies DiagramTool]),
   ];
-  const zooms: DiagramTool[] = [
-    { id: 'out', name: 'vizZoomOut', icon: 'minus', keys: '-', off: !view.canZoomOut, run: view.zoomOut },
-    { id: 'fit', name: 'boardFit', icon: 'screen', keys: '0', run: view.fit },
-    { id: 'in', name: 'vizZoomIn', icon: 'search', keys: '+', off: !view.canZoomIn, run: view.zoomIn },
-  ];
 
   return (
-    <div className="dg" data-full={full || undefined}>
-      <div
-        ref={canvas}
-        className="dg-canvas"
-        role="group"
-        aria-label={fillTemplate(t('boardDiagramLabel'), { name })}
-        tabIndex={-1}
-        data-camera={JSON.stringify(camera)}
-        data-linking={linking ? true : undefined}
-        onKeyDown={onKeyDown}
-        onPointerDown={onPointerDown}
-        onPointerOver={(e) => {
-          const on = partOf(e.target);
-          if (!on.dot && e.pointerType !== 'touch') setHovered(on.box);
-        }}
-        onPointerLeave={() => setHovered(null)}
-        onFocus={(e) => {
-          const id = partOf(e.target).box;
-          if (id === null) return;
-          setCurrent(id);
-          const box = boxes.get(id);
-          if (!byPointer.current && box) view.reveal(box);
-          byPointer.current = false;
-          if (!byPointer.current && chosen.size === 0 && chosenLink === null) setChosen(new Set([id]));
-        }}
-        onClick={(e) => {
-          // A press without a pointer: Space, or a screen reader.
-          const on = partOf(e.target);
-          if (e.detail !== 0) return;
-          if (on.box !== null) choose([on.box]);
-          else if (on.link !== null) choose([], on.link);
-        }}
-        onDoubleClick={(e) => {
-          if (!onChange) return;
-          const on = partOf(e.target);
-          if (on.box !== null || on.link !== null) write();
-          else if (!on.field && !on.dot) add({ at: view.toDiagram(e) });
-        }}
-      >
-        <div className="dg-layer" style={{ transform: `translate(${String(camera.x)}px, ${String(camera.y)}px) scale(${String(camera.z)})`, '--zoom': camera.z } as React.CSSProperties}>
-          <DiagramLinks lines={lines} names={linkNames} chosen={chosenLink} drawing={drawing} guides={drag?.guides ?? []} head={`${headId}-head`} writing={writing && 'link' in writing ? writing.link : null} />
-          {diagram.nodes.map((node) => {
-            const box = boxes.get(node.id);
-            return (
-              box && (
-                <DiagramBox
-                  key={node.id}
-                  node={node}
-                  box={box}
-                  name={names.get(node.id) ?? ''}
-                  chosen={chosen.has(node.id)}
-                  over={linking?.to === node.id}
-                  stop={stop === node.id}
-                  writing={writing !== null && 'box' in writing && writing.box === node.id}
-                />
-              )
-            );
-          })}
-          {dottedBox &&
-            SIDES.map((side) => {
-              const p = sideOf(dottedBox, side);
-              return <span key={side} className="dg-dot" data-dot={side} title={t('boardDragToLink')} style={{ transform: `translate(${String(p.x)}px, ${String(p.y)}px) scale(${String(1 / camera.z)})` }} />;
+    <div className="dg" data-full={full || undefined} data-look={!onChange || undefined}>
+      <div className="dg-stage" style={onChange ? undefined : { blockSize: Math.round(Math.min(LOOK_MAX, Math.max(LOOK_MIN, layout.height + 2 * PAD))) }}>
+        <div
+          ref={canvas}
+          className="dg-canvas"
+          role="group"
+          aria-label={fillTemplate(t('boardDiagramLabel'), { name })}
+          tabIndex={-1}
+          data-camera={JSON.stringify(camera)}
+          data-linking={linking ? true : undefined}
+          onKeyDown={onKeyDown}
+          onPointerDown={onPointerDown}
+          onPointerOver={(e) => {
+            const on = partOf(e.target);
+            if (!on.dot && e.pointerType !== 'touch') setHovered(on.box);
+          }}
+          onPointerLeave={() => setHovered(null)}
+          onFocus={(e) => {
+            const id = partOf(e.target).box;
+            if (id === null) return;
+            setCurrent(id);
+            const box = boxes.get(id);
+            if (!byPointer.current && box) view.reveal(box);
+            byPointer.current = false;
+            if (!byPointer.current && chosen.size === 0 && chosenLink === null) setChosen(new Set([id]));
+          }}
+          onClick={(e) => {
+            // A press without a pointer: Space, or a screen reader.
+            const on = partOf(e.target);
+            if (e.detail !== 0) return;
+            if (on.box !== null) choose([on.box]);
+            else if (on.link !== null) choose([], on.link);
+          }}
+          onDoubleClick={(e) => {
+            if (!onChange) return;
+            const on = partOf(e.target);
+            if (on.box !== null || on.link !== null) write();
+            else if (!on.field && !on.dot) add({ at: view.toDiagram(e) });
+          }}
+        >
+          <div className="dg-layer" style={{ transform: `translate(${String(camera.x)}px, ${String(camera.y)}px) scale(${String(camera.z)})`, '--zoom': camera.z } as React.CSSProperties}>
+            <DiagramLinks lines={lines} names={linkNames} chosen={chosenLink} drawing={drawing} guides={drag?.guides ?? []} head={`${headId}-head`} writing={writing && 'link' in writing ? writing.link : null} />
+            {diagram.nodes.map((node) => {
+              const box = boxes.get(node.id);
+              return (
+                box && (
+                  <DiagramBox
+                    key={node.id}
+                    node={node}
+                    box={box}
+                    name={names.get(node.id) ?? ''}
+                    chosen={chosen.has(node.id)}
+                    over={linking?.to === node.id}
+                    stop={stop === node.id}
+                    writing={writing !== null && 'box' in writing && writing.box === node.id}
+                  />
+                )
+              );
             })}
-          {marquee && (
-            <span
-              className="dg-marquee"
-              style={{
-                transform: `translate(${String(Math.min(marquee.from.x, marquee.to.x))}px, ${String(Math.min(marquee.from.y, marquee.to.y))}px)`,
-                inlineSize: Math.abs(marquee.to.x - marquee.from.x),
-                blockSize: Math.abs(marquee.to.y - marquee.from.y),
-              }}
-            />
-          )}
-          {written && (
-            <PartName
-              label={t(written.box ? 'boardRenameBox' : 'boardRenameLink')}
-              value={written.value}
-              placeholder={draft ? t('boardNewBox') : ''}
-              max={written.box ? NODE_LABEL_MAX : LINK_LABEL_MAX}
-              at={written.box ?? { x: (written.line?.x ?? 0) - 70, y: (written.line?.y ?? 0) - 17, w: 140, h: 34 }}
-              onEnd={endWriting}
-            />
-          )}
+            {dottedBox &&
+              SIDES.map((side) => {
+                const p = sideOf(dottedBox, side);
+                return <span key={side} className="dg-dot" data-dot={side} title={t('boardDragToLink')} style={{ transform: `translate(${String(p.x)}px, ${String(p.y)}px) scale(${String(1 / camera.z)})` }} />;
+              })}
+            {marquee && (
+              <span
+                className="dg-marquee"
+                style={{
+                  transform: `translate(${String(Math.min(marquee.from.x, marquee.to.x))}px, ${String(Math.min(marquee.from.y, marquee.to.y))}px)`,
+                  inlineSize: Math.abs(marquee.to.x - marquee.from.x),
+                  blockSize: Math.abs(marquee.to.y - marquee.from.y),
+                }}
+              />
+            )}
+            {written && (
+              <PartName
+                label={t(written.box ? 'boardRenameBox' : 'boardRenameLink')}
+                value={written.value}
+                placeholder={draft ? t('boardNewBox') : ''}
+                max={written.box ? NODE_LABEL_MAX : LINK_LABEL_MAX}
+                at={written.box ?? { x: (written.line?.x ?? 0) - 70, y: (written.line?.y ?? 0) - 17, w: 140, h: 34 }}
+                onEnd={endWriting}
+              />
+            )}
+          </div>
+          {diagram.nodes.length === 0 && <p className="dg-empty">{t('boardNoBoxes')}</p>}
         </div>
-        {diagram.nodes.length === 0 && <p className="dg-empty">{t('boardNoBoxes')}</p>}
-      </div>
-      {linking && !linking.end && <p className="dg-hint">{linking.to === null ? t('boardConnectHow') : fillTemplate(t('boardConnectTo'), { name: labelOf(linking.to) })}</p>}
-      <div className="dg-foot">
-        {picking && only && (
-          <ShapePicker
-            value={only.shape}
-            onPick={(shape) => keep(changed(diagram, [only.id], { shape }))}
-          />
-        )}
-        {picking && !only && chosen.size > 1 && <ShapePicker value={null} onPick={(shape) => keep(changed(diagram, [...chosen], { shape }))} />}
-        {picking && line && chosenLink !== null && <LinePicker link={line} onPick={(part) => keep(linkChanged(diagram, chosenLink, (l) => ({ ...l, ...part })))} />}
-        <div className="dg-tools" role="toolbar" aria-label={t('boardDiagramTools')}>
-          {onChange && (
-            <>
-              <DiagramTools tools={tools} />
-              <span className="dg-tools-gap" />
-            </>
+        {linking && !linking.end && <p className="dg-hint">{linking.to === null ? t('boardConnectHow') : fillTemplate(t('boardConnectTo'), { name: labelOf(linking.to) })}</p>}
+        <div className="dg-foot">
+          {picking && only && (
+            <ShapePicker
+              value={only.shape}
+              onPick={(shape) => keep(changed(diagram, [only.id], { shape }))}
+            />
           )}
-          <DiagramTools tools={zooms} />
+          {picking && !only && chosen.size > 1 && <ShapePicker value={null} onPick={(shape) => keep(changed(diagram, [...chosen], { shape }))} />}
+          {picking && line && chosenLink !== null && <LinePicker link={line} onPick={(part) => keep(linkChanged(diagram, chosenLink, (l) => ({ ...l, ...part })))} />}
+          <div className="dg-tools" role="toolbar" aria-label={t('boardDiagramTools')}>
+            {onChange && (
+              <>
+                <DiagramTools tools={tools} />
+                <span className="dg-tools-gap" />
+              </>
+            )}
+            <DiagramTools tools={[{ id: 'out', name: 'vizZoomOut', icon: 'minus', keys: '-', off: !view.canZoomOut, run: view.zoomOut }]} />
+            <button type="button" className="btn btn-quiet btn-small dg-zoom" aria-label={t('boardFit')} title={`${t('boardFit')} (0)`} onClick={view.fit}>
+              {Math.round(camera.z * 100)}%
+            </button>
+            <DiagramTools tools={[{ id: 'in', name: 'vizZoomIn', icon: 'plus', keys: '+', off: !view.canZoomIn, run: view.zoomIn }]} />
+          </div>
         </div>
       </div>
       <p className="sr-only" aria-live="polite">

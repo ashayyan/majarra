@@ -9,17 +9,22 @@
   min-block-size: 0;
 }
 
-.dg-canvas {
+.dg-stage {
   position: relative;
   flex: 1 1 auto;
   min-block-size: 0;
+}
+
+.dg-canvas {
+  position: absolute;
+  inset: 0;
   overflow: clip;
   border-radius: var(--r-row);
   cursor: grab;
   user-select: none;
 }
 
-.dg[data-full] > .dg-canvas {
+.dg[data-full] .dg-canvas {
   touch-action: none;
 }
 
@@ -49,11 +54,6 @@
   text-align: center;
   text-wrap: balance;
   pointer-events: none;
-}
-
-/* In a reply it has a height of its own. */
-.dg-in-reply .dg-canvas {
-  block-size: 340px;
 }
 
 /* ---------- Boxes ---------- */
@@ -270,6 +270,25 @@
 
 :is(.dg-tools, .dg-picks) .btn-icon:hover {
   background: var(--pop-hover);
+}
+
+.dg-zoom {
+  min-inline-size: 3.25rem;
+  padding-inline: 4px;
+  font-size: var(--t-small);
+}
+
+/* Only the zoom: it stands back in the corner. */
+.dg[data-look] .dg-foot {
+  inset-block-end: 0;
+  align-items: flex-end;
+}
+
+.dg[data-look] .dg-tools {
+  margin: 0;
+  padding: 0;
+  background: none;
+  box-shadow: none;
 }
 
 .dg-tools-gap {

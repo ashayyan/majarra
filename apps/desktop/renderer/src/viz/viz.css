@@ -49,6 +49,27 @@
   padding-inline: 8px;
 }
 
+.viz-actions .btn[aria-expanded='true'] {
+  color: var(--ink);
+  background: var(--hover);
+}
+
+/* A narrow head keeps the icon, and the word for those who hear it. */
+@container (max-width: 360px) {
+  .viz-actions > .btn-quiet > span {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .viz-actions > .btn-quiet {
+    position: relative;
+    min-inline-size: 34px;
+  }
+}
+
 .viz-none {
   display: grid;
   gap: var(--s-2);
@@ -69,6 +90,7 @@
   flex-direction: column;
   gap: var(--s-2);
   min-inline-size: 0;
+  font: 400 var(--t-ui)/20px var(--font);
 }
 
 :is(.viz-view, .viz-dash) .viz-controls {
@@ -149,14 +171,25 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s-1);
-  max-inline-size: 100%;
+  inline-size: 100%;
+}
+
+.viz-filter > .viz-select {
+  flex: 1 1 0;
+  min-inline-size: 5.5rem;
+  max-inline-size: 11rem;
 }
 
 .viz-filter-value {
   flex: 1 1 5rem;
-  inline-size: 7rem;
+  inline-size: 5rem;
+  max-inline-size: 11rem;
   min-block-size: 32px;
   padding-block: 3px;
+}
+
+.viz-table-wrap > .keep {
+  margin-inline-start: -8px;
 }
 
 .viz-add {

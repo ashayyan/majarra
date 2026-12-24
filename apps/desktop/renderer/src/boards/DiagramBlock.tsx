@@ -45,9 +45,7 @@ export function DiagramBlock({ code }: { code: string }) {
         </figcaption>
         <div className="viz-actions">{keep?.(tiles)}</div>
       </div>
-      <div className="dg-in-reply">
-        <DiagramEditor diagram={read.diagram} at={UNMOVED} name={read.title || t('boardKindDiagram')} />
-      </div>
+      <DiagramEditor diagram={read.diagram} at={UNMOVED} name={read.title || t('boardKindDiagram')} />
       {read.dropped > 0 && <p className="viz-help">{fillTemplate(t(pluralKey(read.dropped, { one: 'boardMermaidDroppedOne', other: 'boardMermaidDropped' })), { n: String(read.dropped) })}</p>}
     </figure>
   );
