@@ -3,6 +3,8 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import type { BotSummary, BridgeChannel, MajarraBridge } from '../src/bridge';
 import { appCommands } from '../src/palette/appCommands';
+import { filterCommands } from '../src/palette/fuzzy';
+import { MORE_PLACES } from '../src/shell/sidePlaces';
 import { createMockBridge, SAMPLE_BOTS } from '../src/mockBridge';
 import { TeamScreen, estimateText } from '../src/teams/TeamScreen';
 import { effortLevels, parseCap, readRun, rolesOf, starterDraft, teamProblems, withEngine, type TeamRoleDraft } from '../src/teams/model';
@@ -245,5 +247,15 @@ describe('model team screen', () => {
     const found = appCommands({ ...base, openTeam: run }).find((c) => c.id === 'model-team');
     expect(found?.label).toBe(en.cmdTeam);
     expect(found?.alt).toContain(en.cmdTeamAlt);
+  });
+
+  it('has one name in the sidebar, the palette and on the screen, and is found by the words people use', () => {
+    const place = MORE_PLACES.find((p) => p.id === 'team');
+    expect(place && en[place.name]).toBe(en.teamTitle);
+    expect(en.cmdTeam).toBe(en.teamTitle);
+    const fn = vi.fn();
+    const all = appCommands({ threads: [], canChat: true, newChat: fn, focusComposer: fn, openThread: fn, stopAll: fn, openTeam: fn, openUsage: fn, openSettings: fn, openSkills: fn, openPipeline: fn, openDocuments: fn, openMeetings: fn, openTrophies: fn });
+    expect(filterCommands(all, 'teams')[0]?.id).toBe('model-team');
+    expect(filterCommands(all, 'limits')[0]?.label).toBe(en.cmdUsage);
   });
 });

@@ -121,7 +121,7 @@ for (const width of [1440, 390]) {
         [en.settingsTitle, en.settingsTitle],
       ].map(([name = '', title = '']) => ({ name, title, open: async (page: Page) => (await openSide(page)).getByRole('button', { name, exact: true }).click() })),
       ...[
-        [en.sideTeams, en.teamTitle],
+        [en.teamTitle, en.teamTitle],
         [en.sideLogbook, en.logTitle],
         [en.trophiesTitle, en.trophiesTitle],
       ].map(([name = '', title = '']) => ({ name, title, open: (page: Page) => openMore(page, name) })),

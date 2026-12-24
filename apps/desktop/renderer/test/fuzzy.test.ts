@@ -78,6 +78,29 @@ describe('filterCommands', () => {
     expect(filterCommands(list, 'chat').map((c) => c.id)).toEqual(['label', 'alt-only']);
   });
 
+  it('ranks a whole word, in the name or the other words, over letters scattered through a name', () => {
+    const list = [
+      { id: 'loose', label: 'Log in my first tests', alt: [] },
+      { id: 'alt-word', label: 'Open usage', alt: ['plans limits cost'] },
+      { id: 'word', label: 'Set limits', alt: [] },
+    ];
+    expect(filterCommands(list, 'limits').map((c) => c.id)).toEqual(['word', 'alt-word', 'loose']);
+    const spaced = [
+      { id: 'other-words', label: 'Start', alt: ['new room'] },
+      { id: 'name', label: 'A new room', alt: [] },
+      { id: 'longer', label: 'A new roomy place', alt: [] },
+    ];
+    expect(filterCommands(spaced, 'new room').map((c) => c.id)).toEqual(['name', 'longer', 'other-words']);
+  });
+
+  it('goes by the command, not the bot, when the bot’s name only has the letters', () => {
+    const list = [
+      { id: 'other', label: 'Review documents', alt: ['edit document'] },
+      { id: 'edit', label: 'Edit Evening digest', alt: [], bot: { name: 'Evening digest' } },
+    ];
+    expect(filterCommands(list, 'edit').map((c) => c.id)).toEqual(['edit', 'other']);
+  });
+
   it('returns nothing when nothing matches', () => {
     expect(filterCommands(commands, 'zzz')).toEqual([]);
   });

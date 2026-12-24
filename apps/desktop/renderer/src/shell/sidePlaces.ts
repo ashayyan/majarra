@@ -23,7 +23,7 @@ export const SIDE_PLACES = [
 export const MORE_PLACES = [
   { id: 'memory', name: 'sideMemory', icon: 'memory' },
   { id: 'skills', name: 'chatSkills', icon: 'spark' },
-  { id: 'team', name: 'sideTeams', icon: 'orbit' },
+  { id: 'team', name: 'teamTitle', icon: 'orbit' },
   { id: 'logbook', name: 'sideLogbook', icon: 'logbook' },
   { id: 'trophies', name: 'trophiesTitle', icon: 'trophy' },
 ] as const satisfies readonly SidePlace[];

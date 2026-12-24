@@ -123,7 +123,7 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
     commands.push({ id: 'routines', group: 'go', icon: 'routine', ...named('cmdRoutines', 'cmdRoutinesAlt'), run: input.routines.open });
   }
   if (input.openUsage) {
-    commands.push({ id: 'usage', group: 'go', icon: 'usage', ...named('cmdUsage'), run: input.openUsage });
+    commands.push({ id: 'usage', group: 'go', icon: 'usage', ...named('cmdUsage', 'cmdUsageAlt'), run: input.openUsage });
   }
   if (input.openLogbook) {
     commands.push({
