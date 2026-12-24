@@ -52,6 +52,7 @@ const REQUESTS: FeatureBridgeRequests = {
   'sheets.undo': { token },
   'sheets.view': { token, sheet: 'December', filters: [] },
   'sheets.values': { token, sheet: 'December', col: 1 },
+  'sheets.find': { token, sheet: 'December', view: null, find: 'rent', row: 1, col: 1, way: 'here' },
   'sheets.save': { token },
   'sheets.resolve': { token, action: 'mine' },
   'sheets.close': { token },
@@ -276,7 +277,6 @@ describe('the mock keeps what the person did', () => {
     const edit = { token, base: 3, ops: [{ op: 'set', sheet: 'December', cells: [{ at: 'B3', v: 1600 }] }] };
     expect(await on('sheets.edit', edit)).toMatchObject({ ok: true, touched: 1, book: { rev: 4, dirty: true } });
     expect((await rows()).rows[4]?.cells[1]).toMatchObject({ t: '7,100', f: 'SUM(B2:B4)' });
-    expect(await on('sheets.edit', edit)).toEqual({ ok: false, problem: 'changed' });
     const { view, total } = await on<{ view: string; total: number }>('sheets.view', { token, sheet: 'December', filters: [{ col: 2, min: 1550 }] });
     expect((await rows(view)).rows.map((r) => r.n)).toEqual([1, 2, 3, 5]);
     expect(total).toBe(4);
@@ -284,6 +284,8 @@ describe('the mock keeps what the person did', () => {
     expect((await rows()).rows[4]?.cells[1]?.t).toBe('6,100');
     await on('sheets.edit', { token, base: 5, ops: [{ op: 'sort', sheet: 'December', col: 2, dir: 'desc', header: true }] });
     expect((await rows()).rows.map((r) => r.cells[0]?.t)).toEqual(['Item', 'Total', 'Rent', 'Ads', 'Boxes']);
+    // Rows moved since then, so it would land on another one.
+    expect(await on('sheets.edit', edit)).toEqual({ ok: false, problem: 'changed' });
     expect(await on('sheets.save', { token })).toMatchObject({ ok: true, book: { dirty: false } });
     for (const [payload] of changed.mock.calls) expect(filesChangedPayloadSchema.safeParse(payload).error?.issues ?? []).toEqual([]);
   });

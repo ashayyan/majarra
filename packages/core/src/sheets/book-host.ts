@@ -74,6 +74,10 @@ export class BookHost {
     return this.book(id).values(ask.sheet, ask.col, ask.find);
   }
 
+  find(id: string, ask: Parameters<SheetBook['find']>[0]): SheetResponses['sheets.find'] | null {
+    return this.book(id).find(ask);
+  }
+
   edit(id: string, ask: { readonly ops: readonly SheetOp[]; readonly by: Hand; readonly base?: number; readonly batch?: string }): Changed {
     return this.changed(id, (book) => book.edit(ask.ops, ask.by, { ...(ask.base !== undefined && { base: ask.base }), ...(ask.batch !== undefined && { batch: ask.batch }) }));
   }

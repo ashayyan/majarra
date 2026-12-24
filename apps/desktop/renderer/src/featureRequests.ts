@@ -167,6 +167,8 @@ export interface FeatureBridgeRequests {
   'sheets.view': { token: string; sheet: string; filters: { col: number; values?: string[]; text?: string; min?: number; max?: number }[] };
   /** Resolves { values, more }. */
   'sheets.values': { token: string; sheet: string; col: number; find?: string };
+  /** Resolves { total, hit: { row, col, nth } | null }: the next cell of the sheet, or of its filtered list, that shows the words. */
+  'sheets.find': { token: string; sheet: string; view: string | null; find: string; row: number; col: number; way: 'here' | 'next' | 'back' };
   /** Resolves { ok, book } or a problem. */
   'sheets.save': { token: string; as?: true };
   'sheets.resolve': { token: string; action: 'mine' | 'theirs' | 'discard' | 'original'; cells?: { sheet: string; at: string }[] };

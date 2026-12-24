@@ -1,8 +1,9 @@
 /** Sheets, the library and folders in the mock bridge (package 4): one sample book and a few made things. */
 import type { DocumentWordsView } from '../bridge';
 import type { SheetOp } from '../featureRequests';
+import type { SheetLine } from '../sheets/lines';
 import { answer, fields, refuse, stamp, type MockPackage } from './packages';
-import { apply, kept, numberCell as number, recount, widthOf, type MockCell, type MockFilter, type MockSheet } from './sheetBook';
+import { apply, kept, movesOf, numberCell as number, recount, widthOf, type MockCell, type MockFilter, type MockSheet } from './sheetBook';
 
 const BOOK = '5ee70000-0000-4000-8000-000000000001';
 const WORK = 'work';
@@ -32,6 +33,9 @@ export const SAMPLE_BOOK = {
   savesAs: false,
   readOnly: false,
   draftKept: false,
+  undo: false,
+  redo: false,
+  moves: [],
   clashes: [],
   notes: [],
 };
@@ -81,6 +85,11 @@ const ENTRIES = [
   { name: 'backup.zip', folder: false, bytes: 2_400_000, at: '2026-12-20T10:00:00.000Z', opens: false },
 ];
 
+/** An edit, with the sheets as they were on its other side. */
+interface Edit {
+  sheets: MockSheet[];
+  ops: SheetOp[];
+}
 interface Book {
   token: string;
   name: string;
@@ -89,12 +98,13 @@ interface Book {
   rev: number;
   dirty: boolean;
   sheets: MockSheet[];
-  undo: MockSheet[][];
-  redo: MockSheet[][];
+  undo: Edit[];
+  redo: Edit[];
+  moves: { rev: number; sheet: string; own: boolean; lines: SheetLine[] | null }[];
   views: Map<string, { sheet: string; filters: MockFilter[]; rows: number[] }>;
 }
 
-const madeBook = (token: string, name: string, sheets: MockSheet[], rev = 0): Book => ({ token, name, placed: true, rev, dirty: false, sheets, undo: [], redo: [], views: new Map() });
+const madeBook = (token: string, name: string, sheets: MockSheet[], rev = 0): Book => ({ token, name, placed: true, rev, dirty: false, sheets, undo: [], redo: [], moves: [], views: new Map() });
 const sampleBook = (token: string): Book =>
   madeBook(
     token,
@@ -116,6 +126,9 @@ const viewOf = (b: Book) => ({
   notes: b.name.endsWith('.csv') ? ['csv_no_formulas'] : [],
   rev: b.rev,
   dirty: b.dirty,
+  undo: b.undo.length > 0,
+  redo: b.redo.length > 0,
+  moves: b.moves.slice(-20),
   tabs: b.sheets.map((s) => ({ name: s.name, rows: s.rows.length, cols: widthOf(s), frozenRows: s.frozenRows, frozenCols: 0, widths: s.widths, hiddenRows: 0, merges: [], lock: null })),
 });
 
@@ -127,15 +140,17 @@ export const createSheetsMock: MockPackage = ({ push, documents }) => {
   const folders = new Map([[WORK, structuredClone(ENTRIES)]]);
   const bad = (problem: string) => answer({ ok: false, problem });
   /** A new version of a book, told to whoever shows it. */
-  const changed = (b: Book, touched: number, dirty = true) => {
+  const changed = (b: Book, touched: number, { dirty = true, moved = new Map<string, SheetLine[] | null>(), by = null as string | null } = {}) => {
     b.rev += 1;
     b.dirty = dirty;
+    b.moves.push(...[...moved].map(([sheet, lines]) => ({ rev: b.rev, sheet, own: by === null, lines })));
     for (const s of b.sheets) recount(s);
+    // A filtered list keeps its rows while cells change, until rows move or it is filtered again.
     for (const v of b.views.values()) {
       const sheet = b.sheets.find((s) => s.name === v.sheet);
-      v.rows = sheet ? kept(sheet, v.filters) : [];
+      if (moved.size > 0) v.rows = sheet ? kept(sheet, v.filters) : [];
     }
-    push('files.changed', { kind: 'book', token: b.token, book: structuredClone(viewOf(b)), by: null, batch: null, touched });
+    push('files.changed', { kind: 'book', token: b.token, book: structuredClone(viewOf(b)), by, batch: null, touched });
     return answer({ ok: true, book: viewOf(b), touched });
   };
   const opened = (b: Book) => {
@@ -187,42 +202,55 @@ export const createSheetsMock: MockPackage = ({ push, documents }) => {
         }
         return answer({ values: [...counts].map(([t, count]) => ({ t, count })), more: false });
       }
+      case 'sheets.find': {
+        if (!book || !sheet) return refuse('NOT_FOUND');
+        const list = book.views.get(String(p.view))?.rows ?? sheet.rows.map((_, i) => i + 1);
+        const hits = list.flatMap((n, i) => (sheet.rows[n - 1] ?? []).flatMap((c, col) => (c?.t.toLowerCase().includes(String(p.find).toLowerCase()) ? [{ row: i + 1, col: col + 1 }] : [])));
+        const far = (hit: { row: number; col: number }) => hit.row - Number(p.row) || hit.col - Number(p.col);
+        const at = p.way === 'back' ? hits.findLastIndex((h) => far(h) < 0) : hits.findIndex((h) => (p.way === 'here' ? far(h) >= 0 : far(h) > 0));
+        const nth = at >= 0 ? at : p.way === 'back' ? hits.length - 1 : 0;
+        const hit = hits[nth];
+        return answer({ total: hits.length, hit: hit ? { ...hit, nth: nth + 1 } : null });
+      }
     }
     if (!book) return bad('gone');
     if (channel === 'sheets.save') {
       book.placed = true;
-      return answer({ ok: true, book: changed(book, 0, false) && viewOf(book) });
+      return answer({ ok: true, book: changed(book, 0, { dirty: false }) && viewOf(book) });
     }
     const same = answer({ ok: true, book: viewOf(book), touched: 0 });
     if (channel === 'sheets.resolve') {
       const [first] = book.undo;
       // No other version to choose from here: only the edits that are not saved can go.
       if (!first || (p.action !== 'discard' && p.action !== 'original')) return same;
-      book.sheets = first;
+      book.sheets = first.sheets;
       book.undo = [];
       book.redo = [];
-      return changed(book, 1, false);
+      return changed(book, 1, { dirty: false });
     }
     if (channel === 'sheets.undo') {
       const [from, to] = p.redo === true ? [book.redo, book.undo] : [book.undo, book.redo];
       const was = from.pop();
       if (!was) return same;
-      to.push(book.sheets);
-      book.sheets = was;
-      return changed(book, 1, book.undo.length > 0);
+      to.push({ sheets: book.sheets, ops: was.ops });
+      book.sheets = was.sheets;
+      return changed(book, 1, { dirty: book.undo.length > 0, moved: movesOf(was.ops, p.redo !== true) });
     }
-    if (p.base !== book.rev) return bad('changed');
+    // What was made on cells that have moved since would land on others.
+    if (Number(p.base) < (book.moves.at(-1)?.rev ?? 0)) return bad('changed');
+    const ops = p.ops as SheetOp[];
     const next = structuredClone(book.sheets);
     let touched = 0;
-    for (const op of p.ops as SheetOp[]) {
+    for (const op of ops) {
       const did = apply(next, op);
       if (did === null) return bad('bad_op');
       touched += did;
     }
-    book.undo.push(book.sheets);
+    const by = typeof p.by === 'string' ? p.by : null;
+    if (by === null) book.undo.push({ sheets: book.sheets, ops });
     book.redo = [];
     book.sheets = next;
-    return changed(book, touched);
+    return changed(book, touched, { moved: movesOf(ops), by });
   };
 
   return (channel, payload) => {
@@ -243,6 +271,7 @@ export const createSheetsMock: MockPackage = ({ push, documents }) => {
       case 'sheets.undo':
       case 'sheets.view':
       case 'sheets.values':
+      case 'sheets.find':
       case 'sheets.save':
       case 'sheets.resolve':
       case 'sheets.close':

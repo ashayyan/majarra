@@ -1,5 +1,6 @@
 /** One spreadsheet in the mock bridge: enough of main's own book for a screen to be built against. */
 import type { CellIn, SheetOp } from '../featureRequests';
+import { inverse, isLine, type SheetLine } from '../sheets/lines';
 
 export interface MockCell {
   t: string;
@@ -165,6 +166,16 @@ export function recount(sheet: MockSheet): void {
       if (cell?.f !== undefined) row[i] = { ...worked(sheet, cell.f, cell), ...(cell.b && { b: true as const }) };
     });
   }
+}
+
+/** How a list of changes moved the lines of each sheet, as main tells the window; null where rows were put in order. */
+export function movesOf(ops: readonly SheetOp[], back = false): Map<string, SheetLine[] | null> {
+  const out = new Map<string, SheetLine[] | null>();
+  for (const op of back ? [...ops].reverse() : ops) {
+    if (op.op === 'sort' || op.op === 'renameSheet' || op.op === 'deleteSheet') out.set(op.sheet, null);
+    else if (isLine(op) && out.get(op.sheet) !== null) out.set(op.sheet, [...(out.get(op.sheet) ?? []), back ? inverse(op) : op]);
+  }
+  return out;
 }
 
 /** The rows a filter leaves, by number. The frozen ones, or the first, are the headings and stay. */

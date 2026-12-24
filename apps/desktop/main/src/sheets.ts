@@ -195,6 +195,10 @@ export class SheetService {
     return this.#look(token, (book) => this.#read(book, 'values', ask));
   }
 
+  async find({ token, ...ask }: IpcRequest<'sheets.find'>): Promise<SheetResponses['sheets.find']> {
+    return this.#look(token, (book) => this.#read(book, 'find', ask));
+  }
+
   async edit({ token, base, ops }: IpcRequest<'sheets.edit'>): Promise<Changed> {
     return this.#change(token, async (book) => {
       if (book.offered !== null) return refuse('bad_op', CHOOSE_FIRST);
@@ -586,7 +590,8 @@ export class SheetService {
   }
 
   #view({ token, name, now, ahead, place, readOnly, offered, kept }: Book): SheetBookView {
-    return { ...now.info, token, name, rev: now.rev + ahead, savesAs: place === null, readOnly, draftKept: offered !== null || kept };
+    const moves = now.info.moves.map((m) => ({ ...m, rev: m.rev + ahead }));
+    return { ...now.info, moves, token, name, rev: now.rev + ahead, savesAs: place === null, readOnly, draftKept: offered !== null || kept };
   }
 
   // Steps behind the transport

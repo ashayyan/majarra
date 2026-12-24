@@ -324,6 +324,7 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'sheets.undo',
   'sheets.view',
   'sheets.values',
+  'sheets.find',
   'sheets.save',
   'sheets.resolve',
   'sheets.close',

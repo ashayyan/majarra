@@ -3,7 +3,7 @@ import { cellIn, parseFilesChangedPayload, sheetBookSchema, sheetOpSchema, sheet
 import { ID, checkChannels, checkPush } from './channel-table.js';
 
 const tab = { name: 'Sheet1', rows: 10, cols: 4, frozenRows: 1, frozenCols: 0, widths: { '2': 120 }, hiddenRows: 0, merges: ['A1:B1'], lock: null };
-const book = { token: ID, name: 'budget.xlsx', kind: 'xlsx', rev: 2, tabs: [tab], dirty: true, savesAs: false, readOnly: false, draftKept: false, clashes: [], notes: [] };
+const book = { token: ID, name: 'budget.xlsx', kind: 'xlsx', rev: 2, tabs: [tab], dirty: true, savesAs: false, readOnly: false, draftKept: false, undo: true, redo: false, moves: [{ rev: 2, sheet: 'Sheet1', own: false, lines: [{ op: 'insert', axis: 'row', at: 2, count: 1 }] }], clashes: [], notes: [] };
 const op = { op: 'set', sheet: 'Sheet1', cells: [{ at: 'B2', v: 12 }] };
 
 describe('sheet requests', () => {
@@ -14,6 +14,7 @@ describe('sheet requests', () => {
     'sheets.undo': { good: { token: ID, botBatch: ID }, bad: { token: ID, redo: false } },
     'sheets.view': { good: { token: ID, sheet: 'Sheet1', filters: [{ col: 1, text: 'rent' }] }, bad: { token: ID, sheet: 'Sheet1', filters: [{ text: 'rent' }] } },
     'sheets.values': { good: { token: ID, sheet: 'Sheet1', col: 2 }, bad: { token: ID, sheet: 'Sheet1', col: 0 } },
+    'sheets.find': { good: { token: ID, sheet: 'Sheet1', view: null, find: 'rent', row: 1, col: 1, way: 'next' }, bad: { token: ID, sheet: 'Sheet1', view: null, find: '', row: 1, col: 1, way: 'next' } },
     'sheets.save': { good: { token: ID, as: true }, bad: { token: ID, path: 'C:\\a.xlsx' } },
     'sheets.resolve': { good: { token: ID, action: 'mine', cells: [{ sheet: 'Sheet1', at: 'A1' }] }, bad: { token: ID, action: 'both' } },
     'sheets.close': { good: { token: ID }, bad: { token: 'x' } },

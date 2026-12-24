@@ -83,6 +83,18 @@ describe('one file is one book', () => {
   });
 });
 
+describe('looking for words', () => {
+  it('finds them in the sheet as it shows now, and has nothing to say about a book that is not open', async () => {
+    const { book } = await budget();
+    const find = { sheet: 'One', view: null, find: '1200', row: 1, col: 1, way: 'here' as const };
+    expect(await sheets.find({ token: book.token, ...find })).toEqual({ total: 1, hit: { row: 3, col: 2, nth: 1 } });
+    await type(book, { B1: 950 });
+    expect(await sheets.find({ token: book.token, ...find })).toEqual({ total: 0, hit: null });
+    await sheets.close({ token: book.token });
+    await expect(sheets.find({ token: BOT, ...find })).rejects.toBeInstanceOf(NotFoundError);
+  });
+});
+
 describe('Save', () => {
   it('writes into the file that is there and keeps the original', async () => {
     const { file, book } = await budget();
@@ -268,6 +280,11 @@ describe('edits that were not saved', () => {
     const edit = { token: book.token, base: now.rev, ops: [set({ B2: 1 })] };
     expect(await sheets.edit(edit)).toEqual({ ok: false, problem: 'busy' });
     expect((await at.cells(sheets, book.token)).map((r) => r[1])).toEqual(['950', '300', '1250']);
+    // A book that was opened again counts on from where the window is.
+    const { rev: later } = (at.sent.at(-1) as { book: SheetBookView }).book;
+    const moved = await sheets.edit({ token: book.token, base: later, ops: [{ op: 'insert', sheet: 'One', axis: 'row', at: 1, count: 1 }] });
+    expect(moved).toMatchObject({ ok: true, book: { moves: [{ own: true }] } });
+    expect(moved.ok && moved.book.moves[0]?.rev).toBe(moved.ok && moved.book.rev);
   });
 });
 
@@ -329,8 +346,11 @@ describe('a bot on a file in the folder of its chat', () => {
     expect(edited).toMatchObject({ isError: false, text: expect.stringContaining('The file is saved') as string });
     expect(onDisk(file)).toEqual([['Costs'], ['Rent', 900], ['Food', 310], ['Total', 1210]]);
     expect((await at.cells(sheets, book.token)).map((r) => r[1])).toEqual([null, '950', '310', '1260']);
-    const told = at.sent.at(-1);
+    const told = at.sent.at(-1) as { book: SheetBookView };
     expect(told).toMatchObject({ kind: 'book', by: BOT, batch: expect.any(String) as string });
+    // Where the window's own place went, in the window's own numbers.
+    expect(told.book.moves).toEqual([{ rev: told.book.rev, sheet: 'One', own: false, lines: [{ op: 'insert', axis: 'row', at: 1, count: 1 }] }]);
+    expect(told.book).toMatchObject({ undo: true, redo: false });
     await tool('edit', { path: 'budget.xlsx', ops: [set({ B2: 999 })] });
     expect(at.sent.at(-1)).toMatchObject({ book: { clashes: [{ at: 'B2', mine: '950', theirs: '999' }] } });
     expect(await sheets.resolve({ token: book.token, action: 'mine' })).toMatchObject({ ok: true });

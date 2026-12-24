@@ -1,5 +1,6 @@
 import type { BridgeChannel, BridgeRequests, MajarraBridge } from '../bridge';
 import type { SheetOp } from '../featureRequests';
+import type { SheetLine } from './lines';
 
 /**
  * Spreadsheets over IPC. The book lives in main; the window holds its token and what to show of it.
@@ -35,6 +36,15 @@ export interface SheetClash {
   mine: string;
   theirs: string;
 }
+/** How the lines of one sheet moved in one version of the book. */
+export interface SheetMoved {
+  rev: number;
+  sheet: string;
+  /** By the person's own hand. */
+  own: boolean;
+  /** Null when it cannot be told line by line: the rows were put in order, or the sheet has another name or is gone. */
+  lines: readonly SheetLine[] | null;
+}
 export interface SheetBook {
   token: string;
   name: string;
@@ -45,6 +55,11 @@ export interface SheetBook {
   savesAs: boolean;
   readOnly: boolean;
   draftKept: boolean;
+  /** The person has an edit to take back, and one to make again. */
+  undo: boolean;
+  redo: boolean;
+  /** The last times lines moved, the newest at the end. */
+  moves: readonly SheetMoved[];
   clashes: readonly SheetClash[];
   notes: readonly SheetNote[];
 }
@@ -92,6 +107,18 @@ function readTab(v: unknown): SheetTab | null {
   };
 }
 
+function readLine(v: unknown): SheetLine | null {
+  if (!isRecord(v) || (v.axis !== 'row' && v.axis !== 'col')) return null;
+  if (v.op === 'move') return { op: 'move', axis: v.axis, from: count(v.from), count: count(v.count), to: count(v.to) };
+  return v.op === 'insert' || v.op === 'delete' ? { op: v.op, axis: v.axis, at: count(v.at), count: count(v.count) } : null;
+}
+
+function readMoved(v: unknown): SheetMoved[] {
+  if (!isRecord(v) || typeof v.sheet !== 'string') return [];
+  const lines = Array.isArray(v.lines) ? v.lines.map(readLine).filter((l) => l !== null) : null;
+  return [{ rev: count(v.rev), sheet: v.sheet, own: v.own === true, lines: lines?.length === list(v.lines).length ? lines : null }];
+}
+
 export function readBook(v: unknown): SheetBook | null {
   if (!isRecord(v) || typeof v.token !== 'string' || typeof v.name !== 'string') return null;
   const kind = KINDS.find((k) => k === v.kind);
@@ -107,6 +134,9 @@ export function readBook(v: unknown): SheetBook | null {
     savesAs: v.savesAs === true,
     readOnly: v.readOnly === true,
     draftKept: v.draftKept === true,
+    undo: v.undo === true,
+    redo: v.redo === true,
+    moves: list(v.moves).flatMap(readMoved),
     clashes: list(v.clashes).flatMap((c) =>
       isRecord(c) && typeof c.sheet === 'string' && typeof c.at === 'string' ? [{ sheet: c.sheet, at: c.at, mine: String(c.mine ?? ''), theirs: String(c.theirs ?? '') }] : [],
     ),
@@ -187,6 +217,16 @@ export async function sheetValues(bridge: MajarraBridge, token: string, sheet: s
   const d = await ask(bridge, 'sheets.values', { token, sheet, col, ...(find !== '' && { find }) });
   if (!Array.isArray(d.values)) return refused(d);
   return { ok: true, values: d.values.flatMap((v) => (isRecord(v) && typeof v.t === 'string' ? [{ t: v.t, count: count(v.count) }] : [])), more: d.more === true };
+}
+
+export type SheetFound = { ok: true; total: number; hit: { row: number; col: number; nth: number } | null } | SheetRefused;
+
+/** The next cell that shows these words: `row` counts in the filtered list when there is one. */
+export async function findInSheet(bridge: MajarraBridge, at: BridgeRequests['sheets.find']): Promise<SheetFound> {
+  const d = await ask(bridge, 'sheets.find', at);
+  if (typeof d.total !== 'number') return refused(d);
+  const { hit } = d;
+  return { ok: true, total: count(d.total), hit: isRecord(hit) ? { row: count(hit.row), col: count(hit.col), nth: count(hit.nth) } : null };
 }
 
 export type FilesChanged = { kind: 'library' } | { kind: 'book'; book: SheetBook; by: string | null; batch: string | null; touched: number };

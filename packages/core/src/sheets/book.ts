@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { CellIn, SheetBookView, SheetCell, SheetOp, SheetResponses } from '@majarra/shared';
+import { type CellIn, SHEET_MOVE_LINES_MAX, SHEET_MOVES_MAX, type SheetBookView, type SheetCell, type SheetLine, type SheetOp, type SheetResponses } from '@majarra/shared';
 import { type Area, type Box, boxesMeet, cellName, inBox, parseCell, sameName } from './address.js';
 import { FormulaReader, LOOP, type SheetCalc, UNREADABLE } from './calc-text.js';
 import { badOp, type Refused, type ValueOf } from './change.js';
@@ -87,12 +87,15 @@ export class SheetBook {
   #rev = 0;
   /** The revision in which lines or sheets last moved. */
   #movedAt = 0;
+  #moves: BookInfo['moves'] = [];
   /** Changes by bots up to this number are no longer pointed out. */
   #seen = 0;
   #settled = false;
   #marked = false;
   #calc: SheetCalc | null = null;
   #views: View[] = [];
+  /** What was looked for last: going from one hit to the next reads the sheet once. */
+  #found: { state: State; sheet: string; rows: readonly number[] | null; find: string; hits: { row: number; col: number }[] } | null = null;
   #ready: { bytes: Uint8Array; commit: () => number } | null = null;
 
   private constructor(
@@ -137,6 +140,9 @@ export class SheetBook {
       kind: book.kind,
       tabs: book.sheets.filter((s) => !s.hidden).map((s) => ({ ...book.tabOf(s), lock: lockOf(book, s) })),
       dirty: this.dirty,
+      undo: this.#entries.some((e) => e.by === null),
+      redo: this.#redo.length > 0,
+      moves: this.#moves,
       clashes: clashes.slice(0, CLASHES_MAX).map((clash) => {
         const cell = book.cell(clash.sheet, clash.r, clash.c);
         return { sheet: clash.sheet, at: cellName(clash.r, clash.c), mine: this.wordsOf(clash).slice(0, SHOWN_MAX), theirs: (cell ? this.shownAt(clash.sheet, clash.r, cell) : '').slice(0, SHOWN_MAX) };
@@ -372,11 +378,11 @@ export class SheetBook {
     }
     this.#entries.push({ n, by, batch, steps, before: this.#state, after: next });
     if (this.#entries.length > HISTORY_MAX) this.#entries.shift();
-    this.go(next, steps);
+    this.go(next, steps, { own: by === null, lines: linesOf(steps) });
   }
 
   /** Goes to a state, with everything that depends on where rows are. */
-  private go(next: State, steps: readonly Step[] | null): void {
+  private go(next: State, steps: readonly Step[] | null, { own, lines }: { own: boolean; lines: Lines }): void {
     const before = this.#state.book;
     this.#state = next;
     this.#rev++;
@@ -384,6 +390,8 @@ export class SheetBook {
     this.#ready = null;
     if (before.sheets.every((s) => s.layout === next.book.sheet(s.name)?.layout)) return;
     this.#movedAt = this.#rev;
+    const moves = before.sheets.filter((s) => s.layout !== next.book.sheet(s.name)?.layout).map(({ name }) => ({ rev: this.#rev, sheet: name, own, lines: told(lines, name) }));
+    this.#moves = [...this.#moves, ...moves].slice(-SHEET_MOVES_MAX);
     this.#views = this.#views.flatMap((view) => {
       let filters: readonly Filter[] = view.filters;
       let { sheet } = view;
@@ -407,10 +415,11 @@ export class SheetBook {
     const entry = this.#entries[at];
     if (!entry) return badOp(batch === undefined ? 'There is nothing to undo.' : 'That change is no longer in the history.');
     const later = this.#entries.slice(at + 1);
+    const back = goneBack(entry.steps);
+    let lines: Lines = back;
     let state = entry.before;
     const kept: Entry[] = [];
     if (later.length > 0) {
-      const back = goneBack(entry.steps);
       if (!back) return changedBelow('Later edits build on this one, so it cannot be taken back alone.');
       let shifts: Shifts = back;
       for (const next of later) {
@@ -424,10 +433,11 @@ export class SheetBook {
         kept.push({ ...next, steps: laid.steps, before: state, after });
         state = after;
       }
+      lines = shifts;
     }
     this.#entries = [...this.#entries.slice(0, at), ...kept];
     if (batch === undefined) this.#redo.push(entry);
-    this.go(state, null);
+    this.go(state, null, { own: batch === undefined, lines });
     return { ok: true, touched: cellsIn(entry.steps) };
   }
 
@@ -440,7 +450,7 @@ export class SheetBook {
     if (!entry) return badOp('There is nothing to do again.');
     if (this.#state === entry.before) {
       this.#entries.push(entry);
-      this.go(entry.after, entry.steps);
+      this.go(entry.after, entry.steps, { own: true, lines: linesOf(entry.steps) });
       return { ok: true, touched: cellsIn(entry.steps) };
     }
     const laid = layOver(this.#state.book, entry.steps, new Map(), { ask: false, valuesFor: (book) => this.valuesFor(book) });
@@ -495,6 +505,31 @@ export class SheetBook {
       texts.push(cell ? this.shownAt(now.name, r, cell).slice(0, SHOWN_MAX) : '');
     }
     return countValues(texts, find);
+  }
+
+  /** The next cell of a sheet, or of its filtered list, that shows these words; past the last one it starts again. */
+  find({ sheet, view, find, row, col, way }: { sheet: string; view: string | null; find: string; row: number; col: number; way: 'here' | 'next' | 'back' }): SheetResponses['sheets.find'] | null {
+    const now = this.sheet(sheet);
+    if (!now) return null;
+    const hits = this.hits(now, this.#views.find((v) => v.id === view && sameName(v.sheet, now.name))?.rows ?? null, find.toLowerCase());
+    if (hits.length === 0) return { total: 0, hit: null };
+    const far = (hit: { row: number; col: number }) => hit.row - row || hit.col - col;
+    const ahead = way === 'back' ? hits.findLastIndex((hit) => far(hit) < 0) : hits.findIndex((hit) => (way === 'here' ? far(hit) >= 0 : far(hit) > 0));
+    const nth = ahead >= 0 ? ahead : way === 'back' ? hits.length - 1 : 0;
+    const hit = hits[nth];
+    return { total: hits.length, hit: hit ? { ...hit, nth: nth + 1 } : null };
+  }
+
+  private hits(sheet: Sheet, rows: readonly number[] | null, find: string): { row: number; col: number }[] {
+    const was = this.#found;
+    if (was?.state === this.#state && was.sheet === sheet.name && was.rows === rows && was.find === find) return was.hits;
+    const hits: { row: number; col: number }[] = [];
+    for (let row = 1; row <= (rows?.length ?? sheet.size.rows); row++) {
+      const r = rows ? (rows[row - 1] ?? 0) : row;
+      for (const cell of sheet.row(r)?.cells ?? []) if (this.shownAt(sheet.name, r, cell).toLowerCase().includes(find)) hits.push({ row, col: cell.c });
+    }
+    this.#found = { state: this.#state, sheet: sheet.name, rows, find, hits };
+    return hits;
   }
 
   /** The edits from the file on disk to now, or null when they cannot be told as edits. */
@@ -628,7 +663,7 @@ export class SheetBook {
       this.#count = n + laid.entries.length;
       this.#disk = disk;
       this.#redo = [];
-      this.go(laid.state, null);
+      this.go(laid.state, null, { own: false, lines: laid.shifts });
       return touched;
     };
     this.#ready = { bytes, commit };
@@ -644,7 +679,7 @@ export class SheetBook {
   }
 
   /** The unsaved edits again, one by one, on another version of the file. Their numbers follow `n`. */
-  private lay(disk: State, unsaved: readonly Unsaved[], shifts: Shifts, n: number): { ok: true; state: State; entries: Entry[] } | Refused {
+  private lay(disk: State, unsaved: readonly Unsaved[], shifts: Shifts, n: number): { ok: true; state: State; entries: Entry[]; shifts: Shifts } | Refused {
     const laying = new Laying();
     const entries: Entry[] = [];
     let state = disk;
@@ -666,7 +701,7 @@ export class SheetBook {
       entries.push({ n: number, by, batch, steps: laid.steps, before: state, after });
       state = after;
     }
-    return { ok: true, state, entries };
+    return { ok: true, state, entries, shifts: own };
   }
 
   /** The file changed on disk by another program: its version, with the unsaved edits laid over it. */
@@ -691,7 +726,7 @@ export class SheetBook {
     this.#disk = disk;
     this.#redo = [];
     this.#ready = null;
-    this.go(laid.state, null);
+    this.go(laid.state, null, { own: false, lines: null });
     this.#movedAt = this.#rev;
     return { ok: true, touched: cellsIn(mine) };
   }
@@ -720,7 +755,7 @@ export class SheetBook {
     const from = this.#entries.findIndex((e) => e.before === this.#disk);
     this.#entries = from < 0 ? [] : this.#entries.slice(0, from);
     this.#redo = [];
-    if (this.dirty) this.go(this.#disk, null);
+    if (this.dirty) this.go(this.#disk, null, { own: true, lines: null });
     return { ok: true, touched };
   }
 
@@ -774,6 +809,26 @@ function stepsBetween(before: Workbook, after: Workbook): Step[] | null {
       return [{ op, before, after, touched }];
     })
   );
+}
+
+/** How the lines of each sheet moved; null for one, or for all of them, when that cannot be said line by line. */
+type Lines = ReadonlyMap<string, readonly LineShift[] | null> | null;
+
+function linesOf(steps: readonly Step[]): Lines {
+  const out = new Map<string, LineShift[] | null>();
+  for (const { op } of steps) {
+    if (op.op === 'sort' || op.op === 'renameSheet' || op.op === 'deleteSheet') out.set(op.sheet, null);
+    else if (isLines(op) && out.get(op.sheet) !== null) out.set(op.sheet, [...(out.get(op.sheet) ?? []), shiftOf(op)]);
+  }
+  return out;
+}
+
+/** The moves of one sheet as the window hears them. */
+function told(lines: Lines, sheet: string): SheetLine[] | null {
+  const own = [...(lines ?? [])].filter(([name]) => sameName(name, sheet)).map(([, list]) => list);
+  if (own.length === 0 || own.some((list) => list === null)) return null;
+  const all = own.flatMap((list) => list ?? []).map((line): SheetLine => (line.kind === 'move' ? { op: 'move', axis: line.axis, from: line.from, count: line.count, to: line.to } : { op: line.kind, axis: line.axis, at: line.at, count: line.count }));
+  return all.length > SHEET_MOVE_LINES_MAX ? null : all;
 }
 
 /** Where lines go when these steps are taken back, or null when that cannot be said line by line. */

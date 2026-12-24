@@ -5,6 +5,7 @@ import { bytesOf, calculator, cell, cellAt, fixtureNames, hand, libreOffice, ope
 
 const BOT = '5b0c7c62-6f5b-4e0e-9f43-0d6c5b1f1a11';
 const BATCH = '0d0f8f6e-1c58-4a35-8a3b-7d0a2f6f9c01';
+const ID = '0d0f8f6e-1c58-4a35-8a3b-7d0a2f6f9c02';
 const book = (data: (string | number | boolean | null | { f: string })[][]): SheetBook => sheetBook(newWorkbook([{ name: 'One', rows: data }]));
 const column = (of: SheetBook, letter: string, count: number): string[] => Array.from({ length: count }, (_, i) => shownAt(of, 'One', `${letter}${String(i + 1)}`));
 const person = (of: SheetBook, ...ops: SheetOp[]) => {
@@ -76,6 +77,75 @@ describe('one open book', () => {
     person(of, row('insert', 1));
     expect(of.edit([set('One', { A2: 8 })], null, { base })).toMatchObject({ ok: false, problem: 'changed' });
     expect(column(of, 'A', 3)).toEqual(['', '5', '7']);
+  });
+
+  it('says how lines moved and by whose hand, so that a window can follow them', () => {
+    const of = book([[1], [2], [3]]);
+    of.edit([set('One', { A1: 9 })], BOT, { batch: BATCH });
+    expect(of.info().moves).toEqual([]);
+    of.edit([row('insert', 2, 2), { op: 'move', sheet: 'One', axis: 'row', from: 1, count: 1, to: 3 }], BOT, { batch: ID });
+    const theirs = { rev: of.rev, sheet: 'One', own: false, lines: [{ op: 'insert', axis: 'row', at: 2, count: 2 }, { op: 'move', axis: 'row', from: 1, count: 1, to: 3 }] };
+    expect(of.info().moves).toEqual([theirs]);
+    person(of, row('delete', 5));
+    expect(of.info().moves.at(-1)).toEqual({ rev: of.rev, sheet: 'One', own: true, lines: [{ op: 'delete', axis: 'row', at: 5, count: 1 }] });
+    of.undo();
+    expect(of.info().moves.at(-1)).toMatchObject({ own: true, lines: [{ op: 'insert', at: 5 }] });
+    person(of, set('One', { A1: 7 }));
+    of.undo({ batch: ID });
+    expect(of.info().moves.at(-1)).toEqual({ rev: of.rev, sheet: 'One', own: false, lines: [{ op: 'move', axis: 'row', from: 2, count: 1, to: 1 }, { op: 'delete', axis: 'row', at: 2, count: 2 }] });
+    of.edit([{ op: 'sort', sheet: 'one', col: 1, dir: 'desc', header: false }], BOT);
+    expect(of.info().moves.at(-1)).toEqual({ rev: of.rev, sheet: 'One', own: false, lines: null });
+    for (let i = 0; i < 30; i++) of.edit([row('insert', 1)], BOT);
+    expect(of.info().moves).toHaveLength(20);
+    expect(of.info().moves.at(-1)?.rev).toBe(of.rev);
+  });
+
+  it('says how lines moved when a bot changed the file under unsaved edits', () => {
+    const of = book([[1], [2]]);
+    person(of, set('One', { A2: 5 }));
+    expect(of.prepare([row('insert', 1)], BOT, BATCH)).toMatchObject({ ok: true });
+    of.commit();
+    expect(of.info().moves).toEqual([{ rev: of.rev, sheet: 'One', own: false, lines: [{ op: 'insert', axis: 'row', at: 1, count: 1 }] }]);
+    expect(column(of, 'A', 3)).toEqual(['', '1', '5']);
+  });
+
+  it('says whether the person has something to undo and to do again, whatever the bots did', () => {
+    const of = book([[1]]);
+    const steps = () => [of.info().undo, of.info().redo];
+    of.edit([set('One', { A2: 2 })], BOT, { batch: BATCH });
+    expect(steps()).toEqual([false, false]);
+    person(of, set('One', { A1: 5 }));
+    expect(steps()).toEqual([true, false]);
+    of.undo();
+    expect(steps()).toEqual([false, true]);
+    of.undo({ redo: true });
+    expect(steps()).toEqual([true, false]);
+  });
+
+  it('finds the cells that show some words, round and round, and in a filtered list by their place there', () => {
+    const of = book([['Item', 'Who'], ['Rent', 'Ann'], ['Boxes', 'Rentals'], ['Ads', { f: 'A2' }]]);
+    const find = (row: number, col: number, way: 'here' | 'next' | 'back', view: string | null = null, words = 'rent') => of.find({ sheet: 'one', view, find: words, row, col, way });
+    expect(find(1, 1, 'here')).toEqual({ total: 3, hit: { row: 2, col: 1, nth: 1 } });
+    expect(find(2, 1, 'here')?.hit).toEqual({ row: 2, col: 1, nth: 1 });
+    expect(find(2, 1, 'next')?.hit).toEqual({ row: 3, col: 2, nth: 2 });
+    expect(find(4, 2, 'next')?.hit).toEqual({ row: 2, col: 1, nth: 1 });
+    expect(find(2, 1, 'back')?.hit).toEqual({ row: 4, col: 2, nth: 3 });
+    const list = of.view('One', [{ col: 1, values: ['Boxes', 'Ads'] }]);
+    expect(find(1, 1, 'here', list?.view)).toEqual({ total: 2, hit: { row: 2, col: 2, nth: 1 } });
+    person(of, set('One', { A2: 'Lease' }));
+    expect(find(1, 1, 'here')).toEqual({ total: 1, hit: { row: 3, col: 2, nth: 1 } });
+    expect(find(1, 1, 'here', null, 'nobody')).toEqual({ total: 0, hit: null });
+    expect(of.find({ sheet: 'Two', view: null, find: 'a', row: 1, col: 1, way: 'here' })).toBeNull();
+  });
+
+  it('keeps the rows of a filtered list while its cells are changed, until it is filtered again', () => {
+    const of = book([['Item'], ['Rent'], ['Boxes'], ['Ads']]);
+    const view = of.view('One', [{ col: 1, values: ['Boxes', 'Ads'] }])?.view ?? null;
+    const list = () => of.rows({ sheet: 'One', view, from: 1, count: 10, col: 1, cols: 1 })?.rows.map((r) => r.n);
+    person(of, set('One', { A3: 'Bags' }));
+    expect(list()).toEqual([1, 3, 4]);
+    of.edit([row('insert', 2)], BOT);
+    expect(list()).toEqual([1, 5]);
   });
 
   it('changes nothing when one step of an edit is refused', () => {

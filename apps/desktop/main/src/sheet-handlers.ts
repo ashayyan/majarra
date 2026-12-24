@@ -19,6 +19,7 @@ export function sheetHandlers(notYet: NotYet, { sheets, library }: { readonly sh
           'sheets.undo': async (ask) => sheets.undo(ask),
           'sheets.view': async (ask) => sheets.view(ask),
           'sheets.values': async (ask) => sheets.values(ask),
+          'sheets.find': async (ask) => sheets.find(ask),
           'sheets.save': async (ask) => sheets.save(ask),
           'sheets.resolve': async (ask) => sheets.resolve(ask),
           'sheets.close': async (ask) => sheets.close(ask),

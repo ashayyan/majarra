@@ -21,7 +21,7 @@
 
 ## 1. Channel names
 
-`packages/shared/src/channels.ts`: after `'machine.setForThread'`, in this order (79 new, 366 in all). The same order goes in `BRIDGE_CHANNELS` (`renderer/src/bridge.ts`) and `EXPECTED_CHANNELS` (`e2e/bridge-contract.ts`).
+`packages/shared/src/channels.ts`: after `'machine.setForThread'`, in this order (80 new, 367 in all). The same order goes in `BRIDGE_CHANNELS` (`renderer/src/bridge.ts`) and `EXPECTED_CHANNELS` (`e2e/bridge-contract.ts`).
 
 ```ts
   // God mode (2026-12-24)
@@ -58,6 +58,7 @@
   'sheets.undo',
   'sheets.view',
   'sheets.values',
+  'sheets.find',
   'sheets.save',
   'sheets.resolve',
   'sheets.close',
@@ -417,6 +418,16 @@ export const sheetOpSchema = z.discriminatedUnion('op', [
 ]);
 export type SheetOp = z.output<typeof sheetOpSchema>;
 
+/** Rows or columns of one sheet that came, went or changed places. */
+export const sheetLineSchema = z.discriminatedUnion('op', [
+  z.strictObject({ op: z.literal('insert'), axis, at: rowOrCol, count }),
+  z.strictObject({ op: z.literal('delete'), axis, at: rowOrCol, count }),
+  z.strictObject({ op: z.literal('move'), axis, from: rowOrCol, count, to: rowOrCol }),
+]);
+export type SheetLine = z.output<typeof sheetLineSchema>;
+export const SHEET_MOVES_MAX = 20;
+export const SHEET_MOVE_LINES_MAX = 100;
+
 export const SHEET_PROBLEMS = ['gone', 'outside', 'too_large', 'not_supported', 'locked_file', 'unreadable', 'canceled', 'changed', 'open_elsewhere', 'unwritable', 'busy', 'bad_op', 'sheet_locked'] as const;
 export const SHEET_LOCKS = ['pivot', 'comments', 'array_formula', 'table_columns', 'protected', 'unknown_part'] as const;
 const n = z.number().int().min(0);
@@ -430,6 +441,13 @@ const placed = z.strictObject({ sheet, at: cellAt });
 export const sheetBookSchema = z.strictObject({
   token: z.uuid(), name: z.string().min(1).max(255), kind: z.enum(SHEET_EXTENSIONS), rev: n, tabs: z.array(sheetTabSchema).min(1).max(255),
   dirty: z.boolean(), savesAs: z.boolean(), readOnly: z.boolean(), draftKept: z.boolean(),
+  /** The person has an edit to take back, and one to make again. */
+  undo: z.boolean(), redo: z.boolean(),
+  /**
+   * How lines moved last, the newest at the end, so that what is chosen and typed stays with its cell.
+   * own: by the person's own hand. lines: null when it cannot be told line by line.
+   */
+  moves: z.array(z.strictObject({ rev: n, sheet, own: z.boolean(), lines: z.array(sheetLineSchema).max(SHEET_MOVE_LINES_MAX).nullable() })).max(SHEET_MOVES_MAX),
   clashes: z.array(placed.extend({ mine: z.string().max(1000), theirs: z.string().max(1000) })).max(200),
   notes: z.array(z.enum(['macros_kept', 'functions_kept', 'external_links', 'csv_no_formulas', 'encoding_1252'])).max(5),
 });
@@ -450,6 +468,8 @@ export const sheetRequestSchemas = {
   'sheets.undo': z.strictObject({ token, redo: z.literal(true).optional(), botBatch: z.uuid().optional() }),
   'sheets.view': z.strictObject({ token, sheet, filters: z.array(z.strictObject({ col, values: z.array(z.string().max(1000)).max(500).optional(), text: z.string().max(200).optional(), min: z.number().finite().optional(), max: z.number().finite().optional() })).max(20) }),
   'sheets.values': z.strictObject({ token, sheet, col, find: z.string().max(200).optional() }),
+  // Goes round one sheet, or its filtered list, for the next cell that shows these words. row counts in that list.
+  'sheets.find': z.strictObject({ token, sheet, view: z.uuid().nullable(), find: z.string().min(1).max(200), row: rowOrCol, col, way: z.enum(['here', 'next', 'back']) }),
   'sheets.save': z.strictObject({ token, as: z.literal(true).optional() }),
   'sheets.resolve': z.strictObject({ token, action: z.enum(['mine', 'theirs', 'discard', 'original']), cells: z.array(placed).max(200).optional() }),
   'sheets.close': z.strictObject({ token }),
@@ -466,6 +486,7 @@ export const sheetResponseSchemas = {
   'sheets.undo': edited,
   'sheets.view': z.strictObject({ view: z.uuid().nullable(), total: n }),
   'sheets.values': z.strictObject({ values: z.array(z.strictObject({ t: z.string().max(1000), count: n })).max(500), more: z.boolean() }),
+  'sheets.find': z.strictObject({ total: n, hit: z.strictObject({ row: rowOrCol, col, nth: z.number().int().min(1) }).nullable() }),
   'sheets.save': z.union([z.strictObject({ ok: z.literal(true), book: sheetBookSchema }), bad]),
   'sheets.resolve': edited,
   'sheets.close': z.strictObject({ closed: z.literal(true) }),

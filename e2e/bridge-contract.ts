@@ -344,6 +344,7 @@ export const EXPECTED_CHANNELS: readonly string[] = [
   'sheets.undo',
   'sheets.view',
   'sheets.values',
+  'sheets.find',
   'sheets.save',
   'sheets.resolve',
   'sheets.close',
