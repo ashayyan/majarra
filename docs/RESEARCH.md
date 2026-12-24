@@ -206,6 +206,21 @@ Rule that keeps us safe: **Majarra orchestrates official binaries; it never beco
 credential holder for subscription auth.** Keys (API-key providers) live in the OS
 keychain, never in our logs or telemetry.
 
+### 1.6 Brave Search API: web research on the person's own key (decision, 2026-12-24)
+
+Read: Brave's own client, `@brave/brave-search-mcp-server` 2.2.0 on npm (its request and parameter
+code). Not read: `api-dashboard.search.brave.com` (terms, prices and storage), which the build
+machine could not open.
+
+- One request: `GET https://api.search.brave.com/res/v1/web/search`, key in `X-Subscription-Token`.
+  `q` takes at most 400 characters and 50 words, `freshness` takes `pd`, `pw`, `pm` or `py`.
+- Decision: one provider, on a key the person makes and pays for. Majarra keeps the key in the vault
+  and sends it to that address only. No scraping of search pages when there is no key.
+- Decision: **search results are never stored.** Only pages the bot then opened are noted (address,
+  title, time), which is not Brave's data. So the open question about storage does not touch us.
+- **[VERIFY]** before release: Brave's terms and price page, for the words beside the key field. Other
+  sites name 5 dollars for 1,000 requests and disagree on the free part.
+
 ---
 
 ## 2. Usage & cost data for the stats dashboard
