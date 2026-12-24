@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DocumentTools } from '@majarra/core';
+import { documentResponseSchemas } from '@majarra/shared';
 import { createDefaultHandlers, NotFoundError, NotImplementedError } from '../src/handlers.js';
 
 // P12-O3b: the person reviews and edits what a bot delivered. Edits change the file only.
@@ -35,6 +36,15 @@ describe('documents.* (P12-O3b)', () => {
     await handlers['documents.discard']({ id });
     await expect(handlers['documents.get']({ id })).rejects.toBeInstanceOf(NotFoundError);
     await expect(handlers['documents.discard']({ id })).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it('a table and the look of a document cross as they were written', async () => {
+    const { tools, handlers } = setup();
+    const words = { title: 'Costs', look: 'blue', blocks: [{ kind: 'table', header: ['City', 'Nights'], rows: [['Rome', '3']] }] };
+    await tools.call('documents__write', { path: 'costs.docx', ...words });
+    const { documents } = documentResponseSchemas['documents.list'].parse(await handlers['documents.list']({}));
+    const got = documentResponseSchemas['documents.get'].parse(await handlers['documents.get']({ id: documents[0]?.id ?? '' }));
+    expect(got.words).toEqual(words);
   });
 
   it('answers NOT_FOUND for an id it never delivered', async () => {

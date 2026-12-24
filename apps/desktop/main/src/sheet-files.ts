@@ -118,6 +118,10 @@ export class SheetFiles {
     );
   }
 
+  moved(from: SheetPlace, to: SheetPlace): Promise<void> {
+    return this.originals.moved(from.key, to.key);
+  }
+
   original({ key }: SheetPlace): Promise<Uint8Array | null> {
     return this.originals.get(key);
   }

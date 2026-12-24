@@ -392,6 +392,24 @@ describe('a table saved as a file', () => {
 });
 
 describe('the originals', () => {
+  it('and the unsaved edits follow a file that is renamed with its folder', async () => {
+    const dir = path.join(at.work, 'old');
+    await disk.mkdir(dir);
+    const { book } = await budget(dir);
+    expect(await sheets.save({ token: (await type(book, { B1: 950 })).token })).toMatchObject({ ok: true });
+    await type(book, { B2: 111 });
+    // The app starts again: nothing is open.
+    await sheets.dispose();
+    at.lose();
+    sheets = at.service();
+    await disk.rename(dir, path.join(at.work, 'new'));
+    await sheets.moved(dir, path.join(at.work, 'new'));
+    const again = await at.open(sheets, path.join(at.work, 'new', 'budget.xlsx'));
+    expect((await at.cells(sheets, again.token)).slice(0, 2)).toEqual([['Rent', '950'], ['Food', '111']]);
+    expect(await sheets.resolve({ token: again.token, action: 'original' })).toMatchObject({ ok: true });
+    expect((await at.cells(sheets, again.token)).slice(0, 2)).toEqual([['Rent', '900'], ['Food', '300']]);
+  });
+
   it('keep the newest that fit, and a new one after another program wrote', async () => {
     const kept = new SheetOriginals(path.join(at.base, 'few'), { files: 2, bytes: 100 });
     const bytes = (n: number, fill: number) => new Uint8Array(n).fill(fill);

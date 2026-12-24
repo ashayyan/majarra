@@ -56,6 +56,21 @@ export class SheetOriginals {
     });
   }
 
+  /** A file or a folder has another path: the originals of what is there follow. */
+  moved(from: string, to: string): Promise<void> {
+    return this.inTurn(async (entries) => {
+      const at = (key: string, place: string): boolean => key === place || key.startsWith(place + path.sep);
+      const follow = entries.filter((e) => at(e.key, from));
+      if (follow.length === 0) return entries;
+      // What had the new path before is not there any more, and neither is its original.
+      const old = entries.filter((e) => at(e.key, to) && !follow.includes(e));
+      const next = entries.filter((e) => !old.includes(e)).map((e) => (follow.includes(e) ? { ...e, key: to + e.key.slice(from.length) } : e));
+      await this.write(next);
+      for (const gone of old) await rm(path.join(this.dir, gone.file), { force: true });
+      return next;
+    });
+  }
+
   async get(key: string): Promise<Uint8Array | null> {
     const entry = (await this.entries()).find((e) => e.key === key);
     return entry ? await readFile(path.join(this.dir, entry.file)).catch(() => null) : null;

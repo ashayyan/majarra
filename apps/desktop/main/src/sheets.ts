@@ -44,7 +44,7 @@ import { BooksLostError, createSheetWorker, type SheetTransport, startSheetWorke
 
 export interface SheetServiceDeps {
   readonly transport: SheetTransport;
-  readonly drafts: Pick<DraftStore, 'get' | 'put' | 'remove'>;
+  readonly drafts: Pick<DraftStore, 'get' | 'put' | 'remove' | 'moved'>;
   readonly originals: SheetOriginals;
   /** The bots' workspace. */
   readonly workDir: string;
@@ -276,6 +276,13 @@ export class SheetService {
   uses(real: string): boolean {
     const { key } = this.#files.place(real);
     return [...this.#books.values()].some(({ place }) => place !== null && (place.key === key || place.key.startsWith(key + path.sep)));
+  }
+
+  /** A file or a folder that no open book uses has another path: what is kept of its sheets follows. */
+  async moved(from: string, to: string): Promise<void> {
+    const [old, now] = [this.#files.place(from), this.#files.place(to)];
+    this.#deps.drafts.moved(old, now);
+    await this.#files.moved(old, now);
   }
 
   async dispose(): Promise<void> {
