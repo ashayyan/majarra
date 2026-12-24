@@ -34,6 +34,8 @@ import './styles/accounts.css';
 import './styles/godmode.css';
 import './styles/team.css';
 import './styles/trophies.css';
+import './styles/sheets.css';
+import './styles/library.css';
 import './styles/motion.css';
 import './styles/contrast.css';
 import { isAskBarWindow } from './askbar/api';

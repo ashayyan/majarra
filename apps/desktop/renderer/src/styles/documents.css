@@ -1,4 +1,4 @@
-/* Documents (P12-O3b) and meetings (P12-J3/J4): rows to open, then the page itself. Logical properties only. */
+/* Documents (P12-O3b) and meetings (P12-J3/J4): the page itself, and the rows of meetings to open. Logical properties only. */
 
 .documents-screen {
   container: documents / inline-size;
@@ -148,6 +148,55 @@
   color: var(--mute);
 }
 
+/* A table and a picture have an edge of their own: their parts stand side by side. */
+.documents-table {
+  margin: var(--s-2) var(--s-3);
+  overflow-x: auto;
+}
+
+.documents-table table {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+.documents-table :is(th, td) {
+  min-inline-size: 7rem;
+  padding: 2px;
+  border: 1px solid var(--line);
+}
+
+.documents-table th > .documents-words {
+  font-weight: 620;
+}
+
+.documents-table .documents-words:placeholder-shown {
+  border-color: transparent;
+}
+
+.documents-picture {
+  display: grid;
+  grid-column: 2;
+  grid-template-columns: 18px auto minmax(12rem, 1fr);
+  align-items: center;
+  gap: var(--s-2);
+  padding-inline-start: var(--s-3);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.documents-page[hidden] {
+  display: none;
+}
+
+/* The pages, as they print. */
+.documents-pages {
+  inline-size: 100%;
+  block-size: min(70vh, 60rem);
+  background: var(--raise);
+  border: 0;
+  border-radius: var(--r-card);
+}
+
 /* The caret comes into view above the buttons that stay at the foot. */
 .content-body:has(.documents-foot) {
   scroll-padding-block-end: 96px;
@@ -225,6 +274,16 @@
 }
 
 @container documents (inline-size < 560px) {
+  .documents-picture {
+    grid-template-columns: 18px minmax(0, 1fr);
+  }
+
+  .documents-picture > .documents-words {
+    grid-column: 1 / -1;
+    margin-inline-start: calc(-1 * var(--s-3));
+    inline-size: calc(100% + var(--s-3));
+  }
+
   .documents-page {
     padding: var(--s-3) var(--s-1) var(--s-4);
   }

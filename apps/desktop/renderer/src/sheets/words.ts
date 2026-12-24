@@ -1,0 +1,40 @@
+import { fillTemplate } from '../galaxy/model';
+import type { MessageKey } from '../i18n';
+import type { SheetLock, SheetProblem, SheetRefused } from './api';
+
+type T = (key: MessageKey) => string;
+
+const PROBLEM_KEYS: Readonly<Record<SheetProblem, MessageKey>> = {
+  gone: 'sheetGone',
+  outside: 'fileViewOutside',
+  too_large: 'sheetTooLarge',
+  not_supported: 'fileViewNotSupported',
+  locked_file: 'fileViewLockedFile',
+  unreadable: 'sheetUnreadable',
+  canceled: 'fileViewCanceled',
+  changed: 'sheetMoved',
+  open_elsewhere: 'sheetOpenElsewhere',
+  unwritable: 'sheetUnwritable',
+  busy: 'sheetBusy',
+  bad_op: 'sheetBadOp',
+  sheet_locked: 'sheetLocked',
+};
+const LOCK_KEYS: Readonly<Record<SheetLock, MessageKey>> = {
+  pivot: 'sheetLockPivot',
+  comments: 'sheetLockComments',
+  array_formula: 'sheetLockArray',
+  table_columns: 'sheetLockTable',
+  protected: 'sheetLockProtected',
+  unknown_part: 'sheetLockUnknown',
+};
+
+export const lockWords = (t: T, lock: SheetLock): string => t(LOCK_KEYS[lock]);
+
+/** Why something was refused: what main says about it, else what the problem means. */
+export function problemWords(t: T, { problem, lock, detail }: Omit<SheetRefused, 'ok'>): string {
+  if (lock) return lockWords(t, lock);
+  return detail ?? t(PROBLEM_KEYS[problem]);
+}
+
+/** "1 cell" or "24 cells". */
+export const counted = (t: T, one: MessageKey, many: MessageKey, n: number): string => (n === 1 ? t(one) : fillTemplate(t(many), { n: n.toLocaleString('en') }));

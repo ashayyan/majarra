@@ -1,0 +1,287 @@
+/* The library: what the bots made, by day, and the folders around it. Logical properties only. */
+
+.library {
+  container: library / inline-size;
+  gap: var(--s-4);
+}
+
+:where(.library, .folders) p {
+  margin-block: 0;
+}
+
+/* A file has the whole surface: the place gives it its height, and it scrolls in itself. */
+.library-file {
+  display: flex;
+  flex: 1 1 auto;
+  min-block-size: 0;
+  padding-block: var(--s-3) var(--s-4);
+}
+
+.library-quiet {
+  color: var(--ink-2);
+}
+
+.library-note {
+  color: var(--ink-2);
+}
+
+.library-note:empty {
+  display: none;
+}
+
+.library-note[data-bad='true'] {
+  color: var(--bad);
+}
+
+.library-made {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+}
+
+/* ---------- One line of search and filters ---------- */
+
+.library-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.library-search {
+  position: relative;
+  flex: 1 1 260px;
+}
+
+.library-search > svg {
+  position: absolute;
+  inset-block-start: calc(50% - 8px);
+  inset-inline-start: 11px;
+  color: var(--mute);
+  pointer-events: none;
+}
+
+.library-search > .field {
+  padding-inline-start: 34px;
+}
+
+.library-tools > select {
+  flex: 0 1 160px;
+  min-inline-size: 0;
+  inline-size: auto;
+}
+
+/* ---------- Days and their rows ---------- */
+
+.library-day > h3 {
+  margin: 0 0 var(--s-2);
+  font: 620 var(--t-lead)/24px var(--font);
+  font-stretch: var(--wide);
+}
+
+/* The words of a row start where the heading does. */
+.library-day > .rows {
+  margin-inline: calc(-1 * var(--s-2));
+}
+
+.library-line {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: var(--r-row);
+}
+
+.library-line:hover {
+  background: var(--hover);
+}
+
+.library-line > .row {
+  min-block-size: 52px;
+}
+
+.library-line > .row:hover {
+  background: transparent;
+}
+
+.library-line > .row-menu {
+  margin-inline-end: var(--s-1);
+}
+
+.library-item small {
+  display: flex;
+  gap: var(--s-3);
+}
+
+.library-item small > * {
+  flex: none;
+}
+
+.library-item small > .library-chat {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.library-by {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.library-item[data-missing] .row-text > bdi {
+  color: var(--ink-2);
+  text-decoration: line-through;
+  text-decoration-color: var(--mute);
+}
+
+.library-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
+  margin-block: 2px var(--s-2);
+  margin-inline: 37px var(--s-1);
+  padding: var(--s-2) var(--s-2) var(--s-2) var(--s-3);
+  background: var(--raise);
+  border-radius: var(--r-row);
+}
+
+.library-ask > p {
+  flex: 1 1 14rem;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.library-answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+}
+
+.library-none {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-3);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.library-older {
+  align-self: flex-start;
+}
+
+/* ---------- Folders ---------- */
+
+.folders {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.folders-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-4);
+  color: var(--ink-2);
+}
+
+.folders-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-block-size: var(--control-h);
+  padding-inline: calc(var(--level) * 20px + 6px) 2px;
+  color: var(--ink-2);
+  border-radius: var(--r-row);
+  cursor: pointer;
+}
+
+.folders-row:hover {
+  background: var(--hover);
+}
+
+.folders-row:focus-visible {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: -2px;
+}
+
+.folders-row[data-naming] {
+  padding-inline-start: calc(var(--level) * 20px + 26px);
+}
+
+.folders-fold {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 14px;
+  color: var(--mute);
+  transition: rotate var(--dur-hover) var(--ease-out);
+}
+
+.folders-fold[data-open] {
+  rotate: 90deg;
+}
+
+.folders-name {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folders-row small {
+  flex: none;
+  color: var(--mute);
+  font-size: var(--t-small);
+}
+
+.folders-more {
+  inline-size: 30px;
+  min-block-size: 30px;
+}
+
+/* Seen on the row that has the pointer or the keyboard, and always where there is no pointer to hover with. */
+@media (hover: hover) {
+  .folders-row:not(:hover, :focus-visible, :focus-within) > .folders-more {
+    opacity: 0;
+  }
+}
+
+.folders-says {
+  padding-block: 6px;
+  padding-inline-start: calc(var(--level) * 20px + 48px);
+  color: var(--mute);
+  font-size: var(--t-small);
+}
+
+.folders-says[role='alert'] {
+  color: var(--bad);
+}
+
+@container library (inline-size < 560px) {
+  .library-item small {
+    flex-wrap: wrap;
+    gap: 0 var(--s-3);
+  }
+
+  .library-item .row-text > * {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .library-search {
+    flex-basis: 100%;
+  }
+
+  .library-tools > select {
+    flex: 1 1 0;
+  }
+
+  .library-ask {
+    margin-inline-start: var(--s-2);
+  }
+}

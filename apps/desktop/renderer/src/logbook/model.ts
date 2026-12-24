@@ -72,15 +72,15 @@ export function mergeEntries(current: readonly AuditEntry[], incoming: readonly 
   return [...byId.values()].sort((a, b) => b.id - a.id);
 }
 
-export interface LogDay {
+interface Day<T> {
   /** Local day, YYYY-MM-DD; '' for an entry whose time does not parse. */
   day: string;
-  entries: AuditEntry[];
+  entries: T[];
 }
 
 /** Entries (newest first) in runs of one local day each, in the order given. */
-export function groupByDay(entries: readonly AuditEntry[]): LogDay[] {
-  const days: LogDay[] = [];
+export function groupByDay<T extends { at: string }>(entries: readonly T[]): Day<T>[] {
+  const days: Day<T>[] = [];
   for (const entry of entries) {
     const day = localDay(entry.at) ?? '';
     const last = days.at(-1);

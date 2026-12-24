@@ -141,6 +141,7 @@ describe('sun yellow means "this needs you"', () => {
     'styles/logbook.css': /^\.logbook-now-step\[data-kind='approval'\]/,
     'styles/notices.css': /^\.update-notice-edge$/, // an update waits for your yes
     'styles/runpanel.css': /^\.run-step-status\[data-status='waiting'\]$/,
+    'styles/sheets.css': /^\.sg-cell\[data-mark='clash'\]::before$|^\.sv-clash/, // two values for one cell: only you can say which stays
     'styles/shell.css': /^\[data-state='waiting'\]|\[data-needs-you\]/,
     'styles/skills.css': /^\.skills-ask \.skills-name::after$/, // a skill a bot proposes, waiting for your yes
     'styles/ui.css': /^\.work-mark\[data-state='waiting'\]|data-needs-you|needs-you|needs_sign_in/, // the shared pieces, each asked for by name

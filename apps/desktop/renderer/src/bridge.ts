@@ -2788,11 +2788,14 @@ export interface DeliveredDocumentView {
 export type DocumentBlockView =
   | { kind: 'heading'; text: string; level?: 1 | 2 }
   | { kind: 'paragraph'; text: string }
-  | { kind: 'bullets'; items: string[] };
+  | { kind: 'bullets'; items: string[] }
+  | { kind: 'table'; header: string[]; rows: string[][] }
+  | { kind: 'image'; path: string; alt: string };
 
 export interface SlideView {
   title: string;
   bullets?: string[];
+  image?: { path: string; alt: string };
 }
 
 export interface DocumentWordsView {

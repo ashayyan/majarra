@@ -2175,6 +2175,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     threads,
     bots,
     queues,
+    documents: () => documents.map((d) => d.document),
     said: (threadId) => stored.get(threadId) ?? [],
     say: (threadId, text) => {
       sent.push({ threadId, text });
@@ -3106,8 +3107,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         if (!found) return { ok: false, error: { code: 'NOT_FOUND', message: 'Not found' } };
         const words = structuredClone(p.words) as DocumentWordsView;
         // Like main: a PDF takes Latin text only (the mock checks for Arabic and Hebrew).
-        const all = [words.title, ...(words.blocks ?? []).flatMap((b) => (b.kind === 'bullets' ? b.items : [b.text]))].join(' ');
-        if (found.document.format === 'pdf' && /[\u0590-\u08ff]/.test(all)) return { ok: true, data: { problem: 'pdf_latin' } };
+        if (found.document.format === 'pdf' && /[\u0590-\u08ff]/.test(JSON.stringify(words))) return { ok: true, data: { problem: 'pdf_latin' } };
         found.words = words;
         found.document = { ...found.document, title: words.title, kept: true };
         return { ok: true, data: { document: { ...found.document } } };
@@ -4738,11 +4738,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const p = (payload ?? {}) as Record<string, unknown>;
         if (options.fileView) return { ok: true, data: options.fileView(p) };
         if (p.pick === true) return { ok: true, data: { ok: false, problem: 'canceled' } };
-        const text = 'city,people\nRiyadh,7700000\nJeddah,3700000\n';
-        return {
-          ok: true,
-          data: { ok: true, file: { token: crypto.randomUUID(), name: 'cities.csv', format: 'csv', bytes: text.length, text, canSave: true, savesAs: false } },
-        };
+        const text = '# Opening day\n\nDoors at nine, first tour at ten.\n';
+        return { ok: true, data: { ok: true, file: { token: crypto.randomUUID(), name: 'opening-day.md', format: 'markdown', bytes: text.length, text, canSave: true, savesAs: false } } };
       }
       case 'fileView.save': {
         const p = payload as { token?: unknown; text?: unknown } | null;

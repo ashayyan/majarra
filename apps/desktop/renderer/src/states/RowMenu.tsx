@@ -1,5 +1,6 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { LineIcon, type LineIconName } from '../icons/LineIcon';
+import { entries, menuKey } from './menuKeys';
 
 export interface RowMenuItem {
   id: string;
@@ -72,39 +73,6 @@ export function RowMenu({ label, items, mark }: RowMenuProps) {
     buttonRef.current?.focus();
   };
 
-  const onKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    const all = entries(listRef.current);
-    const at = all.indexOf(document.activeElement as HTMLElement);
-    let to: number;
-    switch (e.key) {
-      case 'ArrowDown':
-        to = (at + 1) % all.length;
-        break;
-      case 'ArrowUp':
-        to = (at - 1 + all.length) % all.length;
-        break;
-      case 'Home':
-        to = 0;
-        break;
-      case 'End':
-        to = all.length - 1;
-        break;
-      case 'Escape':
-        // Only the menu closes, never the screen or the sheet around it.
-        e.preventDefault();
-        e.stopPropagation();
-        close();
-        return;
-      case 'Tab':
-        setOpen(false);
-        return;
-      default:
-        return;
-    }
-    e.preventDefault();
-    all[to]?.focus();
-  };
-
   return (
     <span ref={rootRef} className="row-menu" data-open={open || undefined}>
       <button
@@ -129,7 +97,7 @@ export function RowMenu({ label, items, mark }: RowMenuProps) {
         <LineIcon name="more" />
       </button>
       {open && (
-        <div ref={listRef} id={`${id}-list`} role="menu" aria-labelledby={`${id}-button`} className="menu row-menu-list" data-up={up || undefined} onKeyDown={onKey}>
+        <div ref={listRef} id={`${id}-list`} role="menu" aria-labelledby={`${id}-button`} className="menu row-menu-list" data-up={up || undefined} onKeyDown={(e) => menuKey(e, close, () => setOpen(false))}>
           {items.map((item) => (
             <button
               key={item.id}
@@ -154,5 +122,3 @@ export function RowMenu({ label, items, mark }: RowMenuProps) {
     </span>
   );
 }
-
-const entries = (list: HTMLElement | null): HTMLElement[] => [...(list?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? [])];

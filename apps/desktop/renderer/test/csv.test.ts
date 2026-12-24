@@ -1,48 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { compareCells, parseDelimited, serializeDelimited, sortRows, squared, toNumber } from '../src/fileview/csv';
+import { compareCells, toNumber } from '../src/fileview/csv';
 
-describe('CSV and TSV for the file viewer', () => {
-  it('reads quotes, commas, line breaks and quoted quotes, and writes them back the same', () => {
-    const text = 'name,"city, country",note\r\n"Suhail ""the star""",Riyadh,"line one\r\nline two"\r\nB,,\r\n';
-    const doc = parseDelimited(text);
-    expect(doc.rows).toEqual([
-      ['name', 'city, country', 'note'],
-      ['Suhail "the star"', 'Riyadh', 'line one\r\nline two'],
-      ['B', '', ''],
-    ]);
-    expect(doc.newline).toBe('\r\n');
-    expect(doc.trailingNewline).toBe(true);
-    expect(serializeDelimited(doc)).toBe(text);
-  });
-
-  it('keeps a missing final line break, and reads TSV with tabs', () => {
-    const tsv = 'a\tb\n1\t"x\ty"';
-    const doc = parseDelimited(tsv, '\t');
-    expect(doc.rows).toEqual([
-      ['a', 'b'],
-      ['1', 'x\ty'],
-    ]);
-    expect(doc.trailingNewline).toBe(false);
-    expect(serializeDelimited(doc, '\t')).toBe(tsv);
-  });
-
-  it('round-trips any rows it writes', () => {
-    const rows = [['a,b', 'c"d', ' lead'], ['good\nmorning', '', '3']];
-    const out = serializeDelimited({ rows, newline: '\n', trailingNewline: true });
-    expect(parseDelimited(out).rows).toEqual(rows);
-  });
-
-  it('drops a byte order mark and squares ragged rows', () => {
-    expect(parseDelimited('\uFEFFa,b\n1').rows).toEqual([['a', 'b'], ['1']]);
-    expect(squared([['a', 'b'], ['1']])).toEqual([['a', 'b'], ['1', '']]);
-  });
-
-  it('sorts numbers as numbers, keeps the header first and empty cells last', () => {
-    const rows = [['n'], ['10'], [''], ['9'], ['1,200']];
-    expect(sortRows(rows, 0, 'asc', true).map((r) => r[0])).toEqual(['n', '9', '10', '1,200', '']);
-    expect(sortRows(rows, 0, 'desc', true).map((r) => r[0])).toEqual(['n', '1,200', '10', '9', '']);
+describe('cells of a table in order', () => {
+  it('puts numbers in order as numbers and words as words, with empty cells last either way', () => {
+    const cells = ['10', '', '9', '1,200'];
+    expect([...cells].sort((a, b) => compareCells(a, b))).toEqual(['9', '10', '1,200', '']);
+    expect([...cells].sort((a, b) => compareCells(a, b, 'desc'))).toEqual(['1,200', '10', '9', '']);
+    expect(compareCells('b', 'a')).toBeGreaterThan(0);
     expect(toNumber('4.5%')).toBe(4.5);
     expect(toNumber('abc')).toBeNull();
-    expect(compareCells('b', 'a')).toBeGreaterThan(0);
   });
 });

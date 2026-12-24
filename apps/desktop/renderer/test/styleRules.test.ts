@@ -37,8 +37,8 @@ describe('every stylesheet', () => {
   });
 
   // The font's tabular figures slash the zero: "2026" and "$20.00" then read as code.
-  it('keeps tabular figures to columns of numbers: a usage table, a data table, the lines and cells of a file', () => {
-    expect(sheets.filter(([, css]) => /tabular-nums/.test(css)).map(([file]) => file).sort()).toEqual(['fileview/fileView.css', 'styles/usage.css', 'viz/viz.css']);
+  it('keeps tabular figures to columns of numbers: a usage table, a data table, the cells of a sheet', () => {
+    expect(sheets.filter(([, css]) => /tabular-nums/.test(css)).map(([file]) => file).sort()).toEqual(['styles/sheets.css', 'styles/usage.css', 'viz/viz.css']);
   });
 
   it('gives a shadow only to things that float', () => {
@@ -105,6 +105,7 @@ describe('focus', () => {
     const HELD: Readonly<Record<string, string>> = {
       '.chat-box:focus-visible': '.chat-composer:focus-within',
       '.plus-search-input': '.plus-search:focus-within',
+      '.sg:focus-visible': '.sg:focus .sg-cell[data-active]',
       '.day-chart-days': '.day-chart-days:focus-visible > [data-at] > .day-chart-slot',
     };
     for (const [file, css] of sheets) {
