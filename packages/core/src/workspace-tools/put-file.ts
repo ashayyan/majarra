@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { chmod, link, lstat, mkdir, rename, unlink, writeFile } from 'node:fs/promises';
+import { chmod, link, lstat, mkdir, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { moveInto } from './move-into.js';
 import type { PathGuard, PlacedPath } from './path-guard.js';
 
 /** `moved`: the path leads somewhere else now. `taken`: a file is there already. */
@@ -23,8 +24,7 @@ export async function putFile(guard: PathGuard, place: PlacedPath, bytes: string
     if (options.over) await chmod(temp, (await lstat(place.real)).mode & 0o7777);
     if (!(await guard.still(place))) return 'moved';
     if (options.over) {
-      await rename(temp, place.real);
-      return 'done';
+      return (await moveInto(temp, place.real, { still: () => guard.still(place) })) ? 'done' : 'moved';
     }
     try {
       // A hard link fails when the name exists, so nothing is ever written over.
@@ -37,7 +37,7 @@ export async function putFile(guard: PathGuard, place: PlacedPath, bytes: string
       if (there) return 'taken';
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw error;
       // This disk takes no hard links, and the name is free.
-      await rename(temp, place.real);
+      if (!(await moveInto(temp, place.real, { still: () => guard.still(place) }))) return 'moved';
     }
     return 'done';
   } finally {

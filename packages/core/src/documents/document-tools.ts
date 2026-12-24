@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { constants as fsConstants } from 'node:fs';
-import { copyFile, link, lstat, mkdir, realpath, rename, unlink, writeFile } from 'node:fs/promises';
+import { copyFile, link, lstat, mkdir, realpath, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
   DELIVERED_DOCUMENTS_MAX,
@@ -23,6 +23,7 @@ import {
 } from '@majarra/shared';
 import type { ServedTools } from '../browser/browser-tools.js';
 import type { McpToolHints } from '../mcp/client/mcp-client.js';
+import { moveInto } from '../workspace-tools/move-into.js';
 import { inspectDocument } from './inspect.js';
 import { documentHtml } from './html.js';
 import { pdfUnsupported, writeDocument, type DocumentWords as WrittenWords } from './write.js';
@@ -319,7 +320,7 @@ export class DocumentTools {
       const temp = path.join(path.dirname(full), `.majarra-${randomUUID()}.tmp`);
       await writeFile(temp, bytes);
       try {
-        if (spec.replace) await rename(temp, full);
+        if (spec.replace) await moveInto(temp, full);
         else if (!(await publishNew(temp, full))) {
           // Another write made the file while this one was printing.
           return failed(`The document was not written: ${spec.path} already exists. Pass "replace": true to write over it.`);

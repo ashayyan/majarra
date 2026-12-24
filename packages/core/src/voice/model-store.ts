@@ -1,8 +1,9 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { lstat, mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, open, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { VoiceDownload } from '@majarra/shared';
 import { isPinned, isVoiceDownloadHost, type VoiceModel } from './models.js';
+import { moveInto } from '../workspace-tools/move-into.js';
 
 /**
  * P12-B3: downloaded speech models under `<root>/<model id>/`. A model is written to a hidden
@@ -128,7 +129,7 @@ export class VoiceModelStore {
       try {
         await writeFile(path.join(temp, MARKER), JSON.stringify(markerFor(model)), { flag: 'wx' });
         await rm(this.dir(model), { recursive: true, force: true });
-        await rename(temp, this.dir(model));
+        await moveInto(temp, this.dir(model));
       } catch {
         throw new VoiceDownloadFailed('disk');
       }
