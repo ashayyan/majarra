@@ -7,7 +7,7 @@ import { filterCommands } from '../src/palette/fuzzy';
 import { MORE_PLACES } from '../src/shell/sidePlaces';
 import { createMockBridge, SAMPLE_BOTS } from '../src/mockBridge';
 import { TeamScreen, estimateText } from '../src/teams/TeamScreen';
-import { effortLevels, parseCap, readRun, rolesOf, starterDraft, teamProblems, withEngine, type TeamRoleDraft } from '../src/teams/model';
+import { draftOf, effortLevels, newRole, parseCap, readRun, readTeam, rolesOf, settled, starterDraft, teamProblems, withEngine, withKind, type TeamRoleDraft } from '../src/teams/model';
 import en from '../src/i18n/en.json';
 
 // Model teams: roles with their own engine, model, effort and cap; an estimate before the run.
@@ -31,7 +31,7 @@ describe('model team: draft and words', () => {
     expect(effortLevels('claude')).toEqual(['low', 'medium', 'high', 'max']);
     expect(effortLevels('openai')).toEqual(['low', 'medium', 'high']);
     expect(effortLevels('copilot')).toEqual([]);
-    const role = { kind: 'planner' as const, label: '', engine: 'claude' as const, model: '', effort: 'max' as const, cap: '' };
+    const role = newRole([], 'planner', 'claude', 'max');
     expect(withEngine(role, 'openai').effort).toBeNull();
     expect(withEngine({ ...role, effort: 'high' }, 'openai').effort).toBe('high');
     // A cap is money, so it goes with the key it was for.
@@ -50,6 +50,35 @@ describe('model team: draft and words', () => {
     const [a, b] = draft.roles as [TeamRoleDraft, TeamRoleDraft];
     expect(teamProblems({ ...draft, roles: [{ ...a, kind: 'custom', label: ' ' }, b] })).toEqual(['labelBlank']);
     expect(rolesOf({ ...draft, roles: [{ ...a, model: 'opus', cap: '2' }, b] })?.[0]).toMatchObject({ model: 'opus', capUsd: 2, effort: 'high' });
+  });
+
+  it('names each role, numbers a name that comes twice, and lets the reviewer send work back', () => {
+    const draft = { ...starterDraft('b', 'claude'), name: 'x' };
+    const more = [...draft.roles, newRole(draft.roles, 'builder', 'claude')];
+    expect(rolesOf({ ...draft, roles: more })?.map((r) => [r.id, r.label, r.stage, r.reviews])).toEqual([
+      ['r1', 'Planner', 0, null],
+      ['r2', 'Builder', 1, null],
+      ['r3', 'Reviewer', 2, { sendBacks: 2 }],
+      ['r4', 'Builder 2', 3, null],
+    ]);
+    // Steps close up when a role goes, and the first step has nothing to send back.
+    expect(settled(draft.roles.slice(2)).map((r) => [r.stage, r.reviews])).toEqual([[0, null]]);
+    expect(withKind(more[2] as TeamRoleDraft, 'planner').reviews).toBeNull();
+  });
+
+  it('opens and saves a team it cannot draw yet without losing a word of it', () => {
+    const role = { part: 'Read the docs', botId: SAMPLE_BOTS[1]?.id, engine: 'claude', model: 'opus', effort: null, reviews: null, backups: [{ engine: 'openai', model: 'gpt-x' }], capUsd: null, minutes: 20 };
+    const roles = [
+      { ...role, id: 'a', kind: 'researcher', label: 'Reader', stage: 0 },
+      { ...role, id: 'b', kind: 'executor', label: 'Doer', stage: 1 },
+      { ...role, id: 'c', kind: 'custom', label: 'Writer', stage: 1 },
+      { ...role, id: 'd', kind: 'sidekick', label: 'Helper', stage: null, backups: [] },
+    ];
+    const team = readTeam({ id: 't', name: 'Mine', botId: 'b', style: 'work', quick: true, asks: 4, roles, createdAt: 'x', updatedAt: 'x' });
+    if (team === null) throw new Error('not read');
+    expect(rolesOf(draftOf(team))).toEqual(roles);
+    expect(draftOf(team)).toMatchObject({ quick: true, asks: 4, style: 'work' });
+    expect(readTeam({ ...team, roles: [{ ...roles[0], engine: 'gone' }, ...roles.slice(1)] })).toBeNull();
   });
 
   it('says "no runs yet" and never makes a number up; a plan says minutes, never money', () => {
@@ -154,13 +183,16 @@ describe('model team screen', () => {
 
   it('a cap from before is said on a plan role and can go; a run on a key shows its cost', async () => {
     const mock = createMockBridge({ bots: [...SAMPLE_BOTS] });
-    const role = { label: '', model: null, effort: 'high' as const };
+    const role = { model: null, effort: 'high' as const, part: null, botId: null, reviews: null, backups: [], minutes: null };
     await mock.invoke('team.save', {
       name: 'Old team',
       botId: SAMPLE_BOTS[0]?.id,
+      style: 'work',
+      quick: false,
+      asks: 10,
       roles: [
-        { ...role, kind: 'planner', engine: 'claude', capUsd: 0.5 },
-        { ...role, kind: 'reviewer', engine: 'openai', capUsd: 2 },
+        { ...role, id: 'r1', label: 'Planner', stage: 0, kind: 'planner', engine: 'claude', capUsd: 0.5 },
+        { ...role, id: 'r2', label: 'Reviewer', stage: 1, kind: 'reviewer', engine: 'openai', capUsd: 2 },
       ],
     } as never);
     render(<TeamScreen bridge={mock} bots={SAMPLE_BOTS} onClose={vi.fn()} onStarted={vi.fn()} />);

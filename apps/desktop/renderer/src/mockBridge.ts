@@ -1,5 +1,5 @@
 import { hasFigures } from './askbar/figures';
-import { readRole, type TeamRoleView } from './teams/model';
+import { readRole, readTeam, type ModelTeamView, type TeamRoleView } from './teams/model';
 import {
   ASK_BAR_TEXT_MAX,
   BOT_FILES_MAX,
@@ -1326,7 +1326,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   const threads: ThreadSummary[] = (options.threads ?? []).map((t) => ({ ...t }));
   const bots: BotSummary[] = (options.bots ?? SAMPLE_BOTS).map((b) => ({ ...b }));
   // Model teams (team.*): saved teams and their runs, in memory.
-  let modelTeams: { id: string; name: string; botId: string; roles: TeamRoleView[]; createdAt: string; updatedAt: string }[] = [];
+  let modelTeams: ModelTeamView[] = [];
   let modelTeamRuns: { id: string; teamId: string; [key: string]: unknown }[] = [];
   const rooms: RoomSummary[] = (options.rooms ?? SAMPLE_ROOMS).map((r) => ({ ...r, memberIds: [...r.memberIds] }));
   const stored = new Map<string, StoredMessage[]>();
@@ -3149,16 +3149,12 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       case 'team.list':
         return { ok: true, data: { teams: modelTeams.map((t) => ({ ...t, roles: t.roles.map((r) => ({ ...r })) })) } };
       case 'team.save': {
-        const p = (payload ?? {}) as { id?: unknown; name?: unknown; botId?: unknown; roles?: unknown };
-        const roles = Array.isArray(p.roles) ? p.roles.map(readRole) : [];
-        const name = typeof p.name === 'string' ? p.name.trim() : '';
-        if (name.length < 1 || name.length > 60 || roles.length < 2 || roles.length > 5 || roles.some((r) => r === null)) return badSecret(channel);
-        if (!bots.some((b) => b.id === p.botId)) return botError('NOT_FOUND');
-        const at = now();
-        const existing = typeof p.id === 'string' ? modelTeams.find((t) => t.id === p.id) : undefined;
-        if (typeof p.id === 'string' && existing === undefined) return botError('NOT_FOUND');
-        const team = { id: existing?.id ?? crypto.randomUUID(), name, botId: p.botId as string, roles: roles as TeamRoleView[], createdAt: existing?.createdAt ?? at, updatedAt: at };
-        modelTeams = [team, ...modelTeams.filter((t) => t.id !== team.id)];
+        const p = (payload ?? {}) as { id?: unknown };
+        const id = typeof p.id === 'string' ? p.id : crypto.randomUUID();
+        const team = readTeam({ ...p, id, updatedAt: now() });
+        if (team === null || team.name.trim() === '' || team.roles.length < 1 || team.roles.length > 12) return badSecret(channel);
+        if (!bots.some((b) => b.id === team.botId) || (p.id !== undefined && !modelTeams.some((t) => t.id === id))) return botError('NOT_FOUND');
+        modelTeams = [team, ...modelTeams.filter((t) => t.id !== id)];
         return { ok: true, data: team };
       }
       case 'team.delete': {
@@ -3170,7 +3166,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       case 'team.estimate': {
         const p = (payload ?? {}) as { roles?: unknown };
         const roles = Array.isArray(p.roles) ? p.roles.map(readRole) : [];
-        if (roles.length < 2 || roles.some((r) => r === null)) return badSecret(channel);
+        if (roles.length < 1 || roles.some((r) => r === null)) return badSecret(channel);
         return { ok: true, data: mockTeamEstimate(roles as TeamRoleView[]) };
       }
       case 'team.run': {
@@ -3209,7 +3205,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const p = (payload ?? {}) as { teamId?: unknown };
         const team = modelTeams.find((t) => t.id === p.teamId);
         if (team === undefined) return botError('NOT_FOUND');
-        return { ok: true, data: { text: JSON.stringify({ format: 'majarra.team-pack', version: 1, name: team.name, roles: team.roles }, null, 2) } };
+        const { name, style, quick, asks } = team;
+        return { ok: true, data: { text: JSON.stringify({ format: 'majarra.team-pack', version: 2, name, style, quick, asks, roles: team.roles.map((r) => ({ ...r, botId: null })) }, null, 2) } };
       }
       case 'team.importPack': {
         const p = (payload ?? {}) as { text?: unknown; botId?: unknown };
@@ -3219,13 +3216,11 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         } catch {
           return botError('PACK_INVALID');
         }
-        const rec = (pack ?? {}) as { format?: unknown; name?: unknown; roles?: unknown };
-        const roles = Array.isArray(rec.roles) ? rec.roles.map(readRole) : [];
-        if (rec.format !== 'majarra.team-pack' || typeof rec.name !== 'string' || roles.length < 2 || roles.some((r) => r === null)) return botError('PACK_INVALID');
+        const rec = (pack ?? {}) as { format?: unknown; version?: unknown };
+        const team = readTeam({ ...rec, id: crypto.randomUUID(), botId: p.botId, updatedAt: now() });
+        if (rec.format !== 'majarra.team-pack' || rec.version !== 2 || team === null) return botError('PACK_INVALID');
         if (/sk-[A-Za-z0-9_-]{16,}/.test(p.text as string)) return botError('PACK_SECRET');
         if (!bots.some((b) => b.id === p.botId)) return botError('NOT_FOUND');
-        const at = now();
-        const team = { id: crypto.randomUUID(), name: rec.name, botId: p.botId as string, roles: roles as TeamRoleView[], createdAt: at, updatedAt: at };
         modelTeams = [team, ...modelTeams];
         return { ok: true, data: team };
       }

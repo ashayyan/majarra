@@ -216,6 +216,8 @@ export {
   OLD_TEAM_ROLES_MIN,
   OLD_TEAM_ROLES_MAX,
   oldTeamRoleSchema,
+  readTeamPack,
+  readTeamRoles,
   TEAM_STYLES,
   TEAM_PARALLEL_MAX,
   TEAM_PART_MAX,

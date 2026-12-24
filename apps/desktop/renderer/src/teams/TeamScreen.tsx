@@ -18,24 +18,29 @@ import { SuhailNote } from '../states/SuhailNote';
 import { ViewHead } from '../states/ViewHead';
 import { deleteTeam, estimateTeam, exportTeamPack, importTeamPack, listTeams, runTeam, saveTeam, teamRuns } from './api';
 import {
+  KIND_TEXT,
   TEAM_CAP_MAX_USD,
   TEAM_GOAL_MAX,
+  TEAM_LINE_MAX,
+  TEAM_LINE_MIN,
   TEAM_NAME_MAX,
   TEAM_PACK_TEXT_MAX,
-  TEAM_ROLES_MAX,
-  TEAM_ROLES_MIN,
   TEAM_ROLE_KINDS,
   TEAM_ROLE_LABEL_MAX,
   draftOf,
   effortLevels,
   minutesOf,
   moneyRange,
+  newRole,
+  roleLabel,
   roleProblems,
   rolesOf,
+  settled,
   startedAtWords,
   starterDraft,
   teamProblems,
   withEngine,
+  withKind,
   type ModelTeamView,
   type RoleEstimateView,
   type TeamDraft,
@@ -58,13 +63,6 @@ import {
  * the estimate. Teams are kept as presets and shared as packs without keys.
  */
 
-const KIND_TEXT: Readonly<Record<TeamRoleKind, MessageKey>> = {
-  planner: 'teamKindPlanner',
-  builder: 'teamKindBuilder',
-  reviewer: 'teamKindReviewer',
-  researcher: 'teamKindResearcher',
-  custom: 'teamKindCustom',
-};
 const EFFORT_TEXT: Readonly<Record<TeamEffort, MessageKey>> = {
   low: 'teamEffortLow',
   medium: 'teamEffortMedium',
@@ -86,6 +84,8 @@ const STATUS_TEXT: Readonly<Record<TeamRunStatus, MessageKey>> = {
   budget: 'teamStatusBudget',
   cap: 'teamStatusCap',
   sent_back_limit: 'teamStatusSentBack',
+  interrupted: 'teamStatusInterrupted',
+  refused: 'teamStatusRefused',
 };
 const ERROR_TEXT: Readonly<Record<string, MessageKey>> = {
   NOT_FOUND: 'teamErrorGone',
@@ -116,8 +116,6 @@ export function estimateText(t: T, e: RoleEstimateView): string {
   if (e.lowUsd === null || e.highUsd === null) return fillTemplate(t('teamEstUnpriced'), { min });
   return fillTemplate(t('teamEstCost'), { cost: range(t, e.lowUsd, e.highUsd), min, runs: String(e.runs) });
 }
-
-const roleName = (t: T, kind: TeamRoleKind, label: string): string => (kind === 'custom' ? label : t(KIND_TEXT[kind]));
 
 export function TeamScreen({
   bridge,
@@ -234,7 +232,7 @@ export function TeamScreen({
     setNote(null);
   };
   const changeRole = (index: number, next: (r: TeamRoleDraft) => TeamRoleDraft) =>
-    change((d) => ({ ...d, roles: d.roles.map((r, i) => (i === index ? next(r) : r)) }));
+    change((d) => ({ ...d, roles: settled(d.roles.map((r, i) => (i === index ? next(r) : r))) }));
 
   const problems = teamProblems(draft);
   const says = (problem: TeamProblem) => (tried && problems.includes(problem) ? t(PROBLEM_TEXT[problem]) : null);
@@ -273,7 +271,7 @@ export function TeamScreen({
       toProblem();
       return null;
     }
-    const saved = await saveTeam(bridge, { id: draft.id, name: draft.name, botId: draft.botId, roles });
+    const saved = await saveTeam(bridge, draft, roles);
     if (!alive.current) return null;
     if (!saved.ok) {
       fail(saved.code, 'teamErrorSave');
@@ -365,14 +363,14 @@ export function TeamScreen({
   };
 
   /** "Raise the cap": doubles the stopped role's cap (at most $100) and saves the team. */
-  const raiseCap = async (position: number, cap: number) => {
+  const raiseCap = async (roleId: string, cap: number) => {
     const raised = Math.min(TEAM_CAP_MAX_USD, Math.round(cap * 200) / 100);
-    const next = { ...draft, roles: draft.roles.map((r, i) => (i === position ? { ...r, cap: String(raised) } : r)) };
+    const next = { ...draft, roles: draft.roles.map((r) => (r.id === roleId ? { ...r, cap: String(raised) } : r)) };
     setDraft(next);
     setDirty(true);
     const nextRoles = rolesOf(next);
     if (nextRoles === null || next.id === null) return;
-    const saved = await saveTeam(bridge, { id: next.id, name: next.name, botId: next.botId, roles: nextRoles });
+    const saved = await saveTeam(bridge, next, nextRoles);
     if (!alive.current) return;
     if (saved.ok) {
       setTeams((list) => [saved.value, ...list.filter((x) => x.id !== saved.value.id)]);
@@ -384,12 +382,12 @@ export function TeamScreen({
   const addRole = () => {
     focusOn('kind');
     setOpenRole(draft.roles.length);
-    change((d) => ({ ...d, roles: [...d.roles, { kind: 'researcher', label: '', engine: d.roles.at(-1)?.engine ?? 'claude', model: '', effort: null, cap: '' }] }));
+    change((d) => ({ ...d, roles: settled([...d.roles, newRole(d.roles, 'researcher', d.roles.at(-1)?.engine ?? 'claude')]) }));
   };
   const removeRole = (index: number) => {
     focusOn(`role-${String(Math.max(0, index - 1))}`);
     setOpenRole(null);
-    change((d) => ({ ...d, roles: d.roles.filter((_, i) => i !== index) }));
+    change((d) => ({ ...d, roles: settled(d.roles.filter((_, i) => i !== index)) }));
   };
 
   const frame = (actions: ReactNode, body: ReactNode) => (
@@ -514,7 +512,7 @@ export function TeamScreen({
                 />
               </li>
             ))}
-            {draft.roles.length < TEAM_ROLES_MAX && (
+            {draft.roles.length < TEAM_LINE_MAX && (
               <li>
                 <button type="button" className="team-role team-role-add" onClick={addRole}>
                   <span className="team-seat" aria-hidden="true">
@@ -534,7 +532,7 @@ export function TeamScreen({
               role={role}
               estimate={estimate?.roles[openRole] ?? null}
               broken={roles === null}
-              canRemove={draft.roles.length > TEAM_ROLES_MIN}
+              canRemove={draft.roles.length > TEAM_LINE_MIN}
               tried={tried}
               onChange={(next) => changeRole(openRole, next)}
               onRemove={() => removeRole(openRole)}
@@ -644,7 +642,7 @@ export function TeamScreen({
         {draft.id !== null && (
           <>
             <EditorPart id={`${id}-runs`} title={t('teamRuns')}>
-              <RunList t={t} runs={runs} onRaise={(position, cap) => void raiseCap(position, cap)} />
+              <RunList t={t} runs={runs} onRaise={(roleId, cap) => void raiseCap(roleId, cap)} />
             </EditorPart>
             <EditorPart id={`${id}-this`} title={t('teamGroupThis')}>
               {pack?.mode === 'export' && packBox}
@@ -720,7 +718,7 @@ function RoleButton({
       {working ? <Planet color={color} size={96} state="thinking" label={t('teamStatusRunning')} /> : <Planet color={color} size={96} />}
       <span className="sr-only">{fillTemplate(t('teamRoleN'), { n: String(index + 1) })}</span>{' '}
       <span className="team-role-name" dir="auto">
-        {roleName(t, role.kind, role.label.trim()) || t(KIND_TEXT.custom)}
+        {roleLabel(role) ?? t(KIND_TEXT.custom)}
       </span>{' '}
       <span className="team-role-engine" data-bad={wrong || undefined}>
         {wrong ? t('teamProblemRole') : engineName(role.engine)}
@@ -769,8 +767,8 @@ function RolePanel({
       <div className="team-fields">
         <label className="field-group">
           <span className="field-label">{t('teamKind')}</span>
-          <select className="field" data-focus="kind" value={role.kind} onChange={(e) => onChange((r) => ({ ...r, kind: e.target.value as TeamRoleKind }))}>
-            {TEAM_ROLE_KINDS.map((k) => (
+          <select className="field" data-focus="kind" value={role.kind} onChange={(e) => onChange((r) => withKind(r, e.target.value as TeamRoleKind))}>
+            {TEAM_ROLE_KINDS.filter((k) => k !== 'sidekick' || role.kind === 'sidekick').map((k) => (
               <option key={k} value={k}>
                 {t(KIND_TEXT[k])}
               </option>
@@ -931,7 +929,7 @@ function actualText(t: T, r: TeamRoleRunView): string {
 const STOPPED: readonly TeamRunStatus[] = ['error', 'budget', 'cap', 'sent_back_limit'];
 
 /** The team's last runs: each role's estimate beside what it really took; a capped role can be raised. */
-function RunList({ t, runs, onRaise }: { t: T; runs: readonly TeamRunView[]; onRaise: (position: number, cap: number) => void }) {
+function RunList({ t, runs, onRaise }: { t: T; runs: readonly TeamRunView[]; onRaise: (roleId: string, cap: number) => void }) {
   if (runs.length === 0) return <p className="team-says">{t('teamRunsNone')}</p>;
   return (
     <ol className="team-runs">
@@ -945,16 +943,16 @@ function RunList({ t, runs, onRaise }: { t: T; runs: readonly TeamRunView[]; onR
             </time>
           </p>
           <ul>
-            {run.roles.map((r, i) => (
-              <li key={i} className="team-run-role" data-status={r.status}>
-                <bdi className="team-run-name">{roleName(t, r.kind, r.label)}</bdi>
+            {run.roles.map((r) => (
+              <li key={r.roleId} className="team-run-role" data-status={r.status}>
+                <bdi className="team-run-name">{r.label}</bdi>
                 <span>{actualText(t, r)}</span>
                 <span className="field-hint">{fillTemplate(t('teamEstShort'), { text: estimateText(t, r.estimate) })}</span>
                 {r.status === 'cap' && r.capUsd !== null && (
                   <span className="team-cap-stop">
-                    <span className="field-error">{fillTemplate(t('teamCapStopped'), { role: roleName(t, r.kind, r.label), cap: formatCost(r.capUsd) })}</span>
+                    <span className="field-error">{fillTemplate(t('teamCapStopped'), { role: r.label, cap: formatCost(r.capUsd) })}</span>
                     {runIndex === 0 && r.capUsd < TEAM_CAP_MAX_USD && (
-                      <button type="button" className="btn btn-small" onClick={() => onRaise(i, r.capUsd ?? 0)}>
+                      <button type="button" className="btn btn-small" onClick={() => onRaise(r.roleId, r.capUsd ?? 0)}>
                         {fillTemplate(t('teamRaiseCap'), { cap: formatCost(Math.min(TEAM_CAP_MAX_USD, (r.capUsd ?? 0) * 2)) })}
                       </button>
                     )}

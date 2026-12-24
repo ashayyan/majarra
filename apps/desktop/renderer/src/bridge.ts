@@ -7,8 +7,8 @@
  * imports when the renderer takes that dependency.
  */
 import { PLAN_UNIT_NAMES, type EnginePlanUnitsView, type PlanUnitName } from './galaxy/model';
-import type { TeamEffort, TeamRoleView } from './teams/model';
-import type { FeatureBridgeRequests, GodModeTarget, SecretOk } from './featureRequests';
+import type { TeamEffort } from './teams/model';
+import type { FeatureBridgeRequests, GodModeTarget, SecretOk, TeamDraft, TeamDraftRole } from './featureRequests';
 import type { MachineBridgeRequests } from './settings/machines';
 
 export const BRIDGE_CHANNELS = Object.freeze([
@@ -872,15 +872,15 @@ export interface BridgeRequests extends MachineBridgeRequests, FeatureBridgeRequ
   /** Model teams: saved teams, newest change first. Resolves { teams }, checked with teams/model.ts readTeam. */
   'team.list': Record<string, never>;
   /** Make a team, or change one by id. Resolves the team; NOT_FOUND when the bot is gone. */
-  'team.save': { id?: string; name: string; botId: string; roles: TeamRoleView[] };
+  'team.save': TeamDraft;
   'team.delete': { id: string };
   /** Per role and total, from the person's own runs in 30 days. Resolves a TeamEstimateView. */
-  'team.estimate': { roles: TeamRoleView[] };
+  'team.estimate': { roles: TeamDraftRole[] };
   /** Runs a saved team as a pipeline. Resolves { runId, threadIds }. */
   'team.run': { teamId: string; goal: string } & SecretOk;
   /** The team's last runs with estimate and real cost per role. Resolves { runs }. */
   'team.runs': { teamId: string };
-  /** The team as a pack: name and roles, never its bot or a key. Resolves { text }. */
+  /** The team as a pack: its design, never a bot or a key. Resolves { text }. */
   'team.exportPack': { teamId: string };
   /** A pack's text saved as a new team for the bot picked. PACK_INVALID or PACK_SECRET when refused. */
   'team.importPack': { text: string; botId: string };

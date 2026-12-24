@@ -120,7 +120,7 @@ import {
   type Bot,
   type ModelTeam,
   type TeamEstimate,
-  type OldTeamRole,
+  type TeamDraft,
   type TeamRun,
   type Room,
   type Routine,
@@ -524,9 +524,9 @@ function redactSecretError(error: unknown): Error {
 /** What main's team.* handlers need; core ModelTeams fits it (run returns once the first step starts). */
 export interface TeamService {
   list(): ModelTeam[];
-  save(input: { id?: string | undefined; name: string; botId: string; roles: readonly OldTeamRole[] }): ModelTeam;
+  save(input: TeamDraft): ModelTeam;
   delete(id: string): boolean;
-  estimate(roles: readonly OldTeamRole[]): TeamEstimate;
+  estimate(roles: TeamDraft['roles']): TeamEstimate;
   run(teamId: string, goal: string): { runId: string; threadIds: readonly string[] };
   runs(teamId: string): TeamRun[];
   exportPack(teamId: string): string;

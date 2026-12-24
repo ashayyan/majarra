@@ -272,6 +272,7 @@ export {
 } from './orchestrator/orchestrator.js';
 export { PLAIN_CHAT_INSTRUCTIONS, plainChatInstructionsFor, type PlainChatThreads } from './orchestrator/plain-chat.js';
 export { VISUALS_NOTE, withVisualsNote } from './orchestrator/visuals-note.js';
+export { SideQuestions, type SideQuestionsOptions } from './orchestrator/side-questions.js';
 export { ChatToolChoices, withChatToolChoices } from './mcp/chat-tools.js';
 export {
   APPROVAL_TIMEOUT_MS,

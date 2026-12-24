@@ -3,7 +3,7 @@
  * answers ok with what main sent (read by teams/model.ts) or a code.
  */
 import type { MajarraBridge } from '../bridge';
-import { readEstimate, readRun, readTeam, type ModelTeamView, type TeamEstimateView, type TeamRoleView, type TeamRunView } from './model';
+import { readEstimate, readRun, readTeam, type ModelTeamView, type TeamDraft, type TeamEstimateView, type TeamRoleView, type TeamRunView } from './model';
 
 export type TeamResult<T> = { ok: true; value: T } | { ok: false; code: string };
 
@@ -26,8 +26,8 @@ async function call<T>(bridge: MajarraBridge, channel: Parameters<MajarraBridge[
 export const listTeams = (bridge: MajarraBridge): Promise<TeamResult<ModelTeamView[]>> =>
   call(bridge, 'team.list', {}, (d) => (isRecord(d) && Array.isArray(d.teams) ? d.teams.flatMap((t) => readTeam(t) ?? []) : null));
 
-export const saveTeam = (bridge: MajarraBridge, input: { id: string | null; name: string; botId: string; roles: TeamRoleView[] }): Promise<TeamResult<ModelTeamView>> =>
-  call(bridge, 'team.save', { ...(input.id !== null && { id: input.id }), name: input.name.trim(), botId: input.botId, roles: input.roles }, readTeam);
+export const saveTeam = (bridge: MajarraBridge, { id, name, botId, style, quick, asks }: TeamDraft, roles: TeamRoleView[]): Promise<TeamResult<ModelTeamView>> =>
+  call(bridge, 'team.save', { ...(id !== null && { id }), name: name.trim(), botId, style, quick, asks, roles }, readTeam);
 
 export const deleteTeam = (bridge: MajarraBridge, id: string): Promise<TeamResult<boolean>> =>
   call(bridge, 'team.delete', { id }, (d) => (isRecord(d) && typeof d.deleted === 'boolean' ? d.deleted : null));

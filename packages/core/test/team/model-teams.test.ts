@@ -3,14 +3,16 @@
  * real orchestrator and store; estimates from the person's own past runs only.
  */
 import type { DatabaseSync } from 'node:sqlite';
-import type { EngineEvent, OldTeamRole } from '@majarra/shared';
+import type { EngineEvent, TeamDraft, TeamRole } from '@majarra/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FakeEngine, type FakeScript } from '../../src/engines/fake-engine.js';
 import type { EngineAdapter, EngineRunRequest } from '../../src/engines/types.js';
 import { Orchestrator } from '../../src/orchestrator/orchestrator.js';
 import { BotStore, ThreadStore, openDatabase, runMigrations } from '../../src/store/index.js';
-import { ModelTeamError, ModelTeams, spread } from '../../src/team/model-teams.js';
+import { ModelTeamError, ModelTeams } from '../../src/team/model-teams.js';
 import { Pipeline } from '../../src/team/pipeline.js';
+import { spread } from '../../src/team/team-figures.js';
+import { draftOf, role } from './team-roles.js';
 
 const done = { kind: 'emit', event: { type: 'result', status: 'completed' } } as const;
 const costly = (t: string, costUsd: number): FakeScript => [
@@ -54,7 +56,7 @@ let engine: Rules;
 let teams: ModelTeams;
 let botId: string;
 
-const role = (over: Partial<OldTeamRole> = {}): OldTeamRole => ({ kind: 'planner', label: '', engine: 'openai', model: 'gpt-x', effort: 'high', capUsd: null, ...over });
+const draft = (name: string, roles: TeamRole[], over: Partial<TeamDraft> = {}): TeamDraft => draftOf(botId, name, roles, over);
 
 beforeEach(() => {
   db = openDatabase(':memory:');
@@ -97,18 +99,18 @@ function pastRun(i: number, over: { engine: string; model: string | null; effort
 
 describe('ModelTeams', () => {
   it('saves, lists, changes and deletes teams; a gone bot is refused', () => {
-    const team = teams.save({ name: 'Ship it', botId, roles: [role(), role({ kind: 'reviewer', engine: 'claude', model: null, effort: 'max' })] });
+    const team = teams.save(draft('Ship it', [role(), role({ kind: 'reviewer', engine: 'claude', model: null, effort: 'max' })]));
     expect(teams.list().map((t) => t.name)).toEqual(['Ship it']);
-    const changed = teams.save({ id: team.id, name: 'Ship it 2', botId, roles: team.roles });
+    const changed = teams.save(draft('Ship it 2', team.roles, { id: team.id }));
     expect(changed.name).toBe('Ship it 2');
-    expect(() => teams.save({ name: 'x', botId: '00000000-0000-4000-8000-000000000009', roles: team.roles })).toThrow(ModelTeamError);
-    expect(() => teams.save({ id: '00000000-0000-4000-8000-000000000009', name: 'x', botId, roles: team.roles })).toThrow(/NOT_FOUND/);
+    expect(() => teams.save(draft('x', team.roles, { botId: '00000000-0000-4000-8000-000000000009' }))).toThrow(ModelTeamError);
+    expect(() => teams.save(draft('x', team.roles, { id: '00000000-0000-4000-8000-000000000009' }))).toThrow(/NOT_FOUND/);
     expect(teams.delete(team.id)).toBe(true);
     expect(teams.list()).toEqual([]);
   });
 
   it('a run whose team is deleted while it works ends without an error', async () => {
-    const team = teams.save({ name: 'Short', botId, roles: [role(), role({ kind: 'reviewer' })] });
+    const team = teams.save(draft('Short', [role(), role({ kind: 'reviewer' })]));
     const started = teams.run(team.id, 'Write it.');
     teams.delete(team.id);
     expect(await started.done).toMatchObject({ id: started.runId, status: 'done', roles: [] });
@@ -137,11 +139,9 @@ describe('ModelTeams', () => {
   });
 
   it('runs as a pipeline: each role on its own engine, model and effort, always as the team bot', async () => {
-    const team = teams.save({
-      name: 'Feature',
-      botId,
-      roles: [role(), role({ kind: 'builder', engine: 'codex', model: null, effort: 'max' }), role({ kind: 'reviewer', engine: 'claude', model: 'opus', effort: 'low' })],
-    });
+    const team = teams.save(
+      draft('Feature', [role(), role({ kind: 'builder', engine: 'codex', model: null, effort: 'max' }), role({ kind: 'reviewer', engine: 'claude', model: 'opus', effort: 'low' })]),
+    );
     const started = teams.run(team.id, 'Add a dark mode switch.');
     const run = await started.done;
     expect(run.status).toBe('done');
@@ -183,7 +183,7 @@ describe('ModelTeams', () => {
 
   it('the reviewer can still send the work back, at most twice', async () => {
     engine.byEngine = { claude: () => costly('SEND BACK: tighten it', 0.01) };
-    const team = teams.save({ name: 'Loop', botId, roles: [role({ kind: 'builder' }), role({ kind: 'reviewer', engine: 'claude', model: null })] });
+    const team = teams.save(draft('Loop', [role({ kind: 'builder' }), role({ kind: 'reviewer', engine: 'claude', model: null })]));
     const run = await teams.run(team.id, 'Write it.').done;
     expect(run.status).toBe('sent_back_limit');
     expect(run.sentBack).toBe(2);
@@ -202,7 +202,7 @@ describe('ModelTeams', () => {
         ],
       ],
     ];
-    const team = teams.save({ name: 'Capped', botId, roles: [role({ capUsd: 0.5 }), role({ kind: 'builder' }), role({ kind: 'reviewer' })] });
+    const team = teams.save(draft('Capped', [role({ capUsd: 0.5 }), role({ kind: 'builder' }), role({ kind: 'reviewer' })]));
     const run = await teams.run(team.id, 'Plan it.').done;
     expect(run.status).toBe('cap');
     expect(run.roles.map((r) => r.status)).toEqual(['cap', 'not_started', 'not_started']);
@@ -210,7 +210,7 @@ describe('ModelTeams', () => {
   });
 
   it('exports a pack with no bot or key and imports it for a bot the person picks', () => {
-    const team = teams.save({ name: 'Share me', botId, roles: [role(), role({ kind: 'custom', label: 'Translator', engine: 'claude', model: null, effort: null, capUsd: 2 })] });
+    const team = teams.save(draft('Share me', [role(), role({ kind: 'custom', label: 'Translator', engine: 'claude', model: null, effort: null, capUsd: 2 })]));
     const text = teams.exportPack(team.id);
     expect(text).not.toContain(botId);
     const other = bots.create({ name: 'Other', avatar: 'oasis' }).id;
@@ -221,5 +221,57 @@ describe('ModelTeams', () => {
     expect(() => teams.importPack(JSON.stringify(withKey), other)).toThrow(/PACK_SECRET/);
     expect(() => teams.importPack('{"format":"majarra.bot-pack"}', other)).toThrow(/PACK_INVALID/);
     expect(() => teams.importPack('not json', other)).toThrow(/PACK_INVALID/);
+  });
+
+  it('a version 1 and a version 2 pack both import; a version 3 pack is PACK_INVALID', () => {
+    const old = (kind: string, over = {}) => ({ kind, label: '', engine: 'claude', model: 'opus', effort: 'high', capUsd: 1, ...over });
+    const first = { format: 'majarra.team-pack', version: 1, name: 'From before', roles: [old('builder'), old('builder', { effort: null }), old('reviewer')] };
+    const team = teams.importPack(JSON.stringify(first), botId);
+    expect(team.roles.map((r) => [r.label, r.stage, r.capUsd, r.reviews])).toEqual([
+      ['Builder', 0, 1, null],
+      ['Builder 2', 1, 1, null],
+      ['Reviewer', 2, 1, { sendBacks: 2 }],
+    ]);
+    const second = JSON.parse(teams.exportPack(team.id)) as Record<string, unknown>;
+    expect(second).toMatchObject({ version: 2, style: 'work', quick: false, asks: 10 });
+    expect(teams.importPack(JSON.stringify(second), botId).roles).toEqual(team.roles);
+    expect(() => teams.importPack(JSON.stringify({ ...second, version: 3 }), botId)).toThrow(/PACK_INVALID/);
+  });
+
+  it("a pack leaves a role's own bot behind", () => {
+    const other = bots.create({ name: 'Other', avatar: 'oasis' }).id;
+    const team = teams.save(draft('Two bots', [role(), role({ kind: 'builder', botId: other })]));
+    const text = teams.exportPack(team.id);
+    expect(text).not.toContain(other);
+    expect(teams.importPack(text, botId).roles.map((r) => r.botId)).toEqual([null, null]);
+  });
+
+  it('a team from before saves again without an error, and one it cannot read is not listed as a shorter one', () => {
+    const old = [
+      { kind: 'builder', label: '', engine: 'claude', model: null, effort: null, capUsd: 3 },
+      { kind: 'builder', label: '', engine: 'openai', model: 'gpt-x', effort: null, capUsd: null },
+    ];
+    const insert = db.prepare("INSERT INTO model_team (id, name, bot_id, roles_json, created_at, updated_at) VALUES (?, ?, ?, ?, 'a', 'a')");
+    const id = '00000000-0000-4000-8000-000000000001';
+    insert.run(id, 'Old', botId, JSON.stringify(old));
+    insert.run('00000000-0000-4000-8000-000000000002', 'Broken', botId, JSON.stringify([old[0], { ...old[1], engine: 'gone' }]));
+    const [team, ...rest] = teams.list();
+    expect(rest).toEqual([]);
+    expect(team?.roles.map((r) => [r.id, r.label, r.capUsd])).toEqual([['r1', 'Builder', 3], ['r2', 'Builder 2', null]]);
+    if (team === undefined) throw new Error('not listed');
+    const { id: saved, name, style, quick, asks, roles } = team;
+    expect(teams.save({ id: saved, name, botId, style, quick, asks, roles }).roles).toEqual(roles);
+  });
+
+  it('a role with a bot of its own needs that bot; the refusal names the role', () => {
+    const gone = '00000000-0000-4000-8000-000000000009';
+    expect(() => teams.save(draft('x', [role(), role({ kind: 'builder', botId: gone })]))).toThrow(/BOT_GONE \(Builder\)/);
+  });
+
+  it('a pipeline runs a line of roles and refuses a team with more to it', () => {
+    const side = teams.save(draft('Side by side', [role({ stage: 0 }), role({ kind: 'builder', stage: 1 }), role({ kind: 'researcher', stage: 1 })]));
+    expect(() => teams.run(side.id, 'Go')).toThrow(expect.objectContaining({ code: 'BAD_STEPS' }));
+    expect(teams.runs(side.id)).toEqual([]);
+    expect(engine.seen).toEqual([]);
   });
 });

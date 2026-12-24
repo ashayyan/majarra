@@ -1,7 +1,7 @@
 /** The rows of v60: what a saved team, its runs, roles and turns keep, and what outlives what. */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
-import type { EngineEvent, OldTeamRole } from '@majarra/shared';
+import type { EngineEvent } from '@majarra/shared';
 import { FakeEngine, type FakeScript } from '../../src/engines/fake-engine.js';
 import type { EngineAdapter, EngineRunRequest } from '../../src/engines/types.js';
 import { Orchestrator } from '../../src/orchestrator/orchestrator.js';
@@ -10,8 +10,7 @@ import { ModelTeams } from '../../src/team/model-teams.js';
 import { Pipeline } from '../../src/team/pipeline.js';
 import { TEAM_LIVE_SQL, TeamRows, promptHash } from '../../src/team/team-rows.js';
 import { AT, fullV58, up } from '../store/full-v58.js';
-
-const role = (over: Partial<OldTeamRole> = {}): OldTeamRole => ({ kind: 'planner', label: '', engine: 'openai', model: 'gpt-x', effort: 'high', capUsd: null, ...over });
+import { draftOf, role } from './team-roles.js';
 
 let db: DatabaseSync;
 let threads: ThreadStore;
@@ -61,11 +60,13 @@ describe('TeamRows', () => {
   it('a team saved before v60 reads the same after it', () => {
     const old = fullV58();
     const id = '00000000-0000-4000-8000-000000000001';
-    const roles = [role(), role({ kind: 'reviewer', engine: 'claude', model: null, capUsd: 2 })];
+    const pick = { label: '', engine: 'claude', model: null, effort: null };
+    const roles = [{ ...pick, kind: 'planner', capUsd: null }, { ...pick, kind: 'reviewer', capUsd: 2 }];
     old.prepare('INSERT INTO model_team (id, name, bot_id, roles_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)').run(id, 'Old', 'b1', JSON.stringify(roles), AT, AT);
     up(old, 64);
     const team = new ModelTeams({ db: old, bots: new BotStore(old), pipeline: { start: () => { throw new Error('not run'); } }, book: { lookup: () => null } }).get(id);
-    expect(team).toEqual({ id, name: 'Old', botId: 'b1', roles, createdAt: AT, updatedAt: AT });
+    expect(team).toMatchObject({ id, name: 'Old', botId: 'b1', style: 'work', quick: false, asks: 10, createdAt: AT, updatedAt: AT });
+    expect(team?.roles.map((r) => [r.kind, r.stage, r.engine, r.model, r.capUsd])).toEqual([['planner', 0, 'claude', null, null], ['reviewer', 1, 'claude', null, 2]]);
     expect(new TeamRows(old).team(id)).toMatchObject({ style: 'work', quick: false, asks: 10 });
     old.close();
   });
@@ -80,7 +81,7 @@ describe('TeamRows', () => {
   });
 
   it('deleting a team keeps its runs and turns the team off in its chats', async () => {
-    const team = teams.save({ name: 'Ship it', botId, roles: [role(), role({ kind: 'reviewer' })] });
+    const team = teams.save(draftOf(botId, 'Ship it', [role(), role({ kind: 'reviewer' })]));
     const chat = threads.create({ title: 'With a team', botId }).id;
     db.prepare('UPDATE thread SET team_id = ? WHERE id = ?').run(team.id, chat);
     const { runId, done } = teams.run(team.id, 'Write it.');
@@ -92,7 +93,7 @@ describe('TeamRows', () => {
   });
 
   it("a role's cost, time and turns count this team run only, not everything its chat ever said", async () => {
-    const team = teams.save({ name: 'Ship it', botId, roles: [role(), role({ kind: 'reviewer' })] });
+    const team = teams.save(draftOf(botId, 'Ship it', [role(), role({ kind: 'reviewer' })]));
     const { runId, threadIds, done } = teams.run(team.id, 'Write it.');
     const first = threadIds[0] as string;
     await until(() => rows.turns(runId, 0)[0]?.endedAt != null);

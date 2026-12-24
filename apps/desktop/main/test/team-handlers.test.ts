@@ -6,7 +6,23 @@ import { createDefaultHandlers } from '../src/handlers.js';
 import { createIpcDispatcher } from '../src/ipc-router.js';
 
 const UNKNOWN = '00000000-0000-4000-8000-00000000ffff';
-const role = (over: Record<string, unknown> = {}) => ({ kind: 'planner', label: '', engine: 'claude', model: null, effort: 'high', capUsd: null, ...over });
+const role = (stage: number, over: Record<string, unknown> = {}) => ({
+  id: `r${String(stage + 1)}`,
+  kind: 'builder',
+  label: `Role ${String(stage + 1)}`,
+  part: null,
+  botId: null,
+  engine: 'claude',
+  model: null,
+  effort: 'high',
+  stage,
+  reviews: null,
+  backups: [],
+  capUsd: null,
+  minutes: null,
+  ...over,
+});
+const design = { style: 'work', quick: false, asks: 10 };
 
 let db: DatabaseSync;
 let threads: ThreadStore;
@@ -46,13 +62,13 @@ describe('team.* handlers', () => {
       }),
     );
     const botId = bots.create({ name: 'Lead', avatar: 'sky' }).id;
-    const saved = await dispatch('team.save', { name: 'Ship', botId, roles: [role(), role({ kind: 'reviewer', effort: 'max' })] });
+    const saved = await dispatch('team.save', { ...design, name: 'Ship', botId, roles: [role(0), role(1, { kind: 'reviewer', effort: 'max', reviews: { sendBacks: 2 } })] });
     expect(saved).toMatchObject({ ok: true, data: { name: 'Ship', botId } });
     const teamId = (saved as { data: { id: string } }).data.id;
-    expect(await dispatch('team.estimate', { roles: [role(), role()] })).toMatchObject({ ok: true, data: { unknownRoles: 2 } });
-    expect(await dispatch('team.save', { name: 'x', botId: UNKNOWN, roles: [role(), role()] })).toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
+    expect(await dispatch('team.estimate', { roles: [role(0), role(1)] })).toMatchObject({ ok: true, data: { unknownRoles: 2 } });
+    expect(await dispatch('team.save', { ...design, name: 'x', botId: UNKNOWN, roles: [role(0), role(1)] })).toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
     // Effort an engine does not have is refused by the schema before any handler.
-    expect(await dispatch('team.save', { name: 'x', botId, roles: [role({ engine: 'copilot' }), role()] })).toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
+    expect(await dispatch('team.save', { ...design, name: 'x', botId, roles: [role(0, { engine: 'copilot' }), role(1)] })).toMatchObject({ ok: false, error: { code: 'INVALID_PAYLOAD' } });
 
     const ran = await dispatch('team.run', { teamId, goal: 'plain' });
     expect(ran).toMatchObject({ ok: true });
