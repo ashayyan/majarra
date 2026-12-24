@@ -67,6 +67,7 @@ export class Row implements RowParts {
   readonly hidden: boolean;
   readonly count: number;
   #cells: readonly Cell[] | null;
+  #stale: boolean | null = null;
 
   constructor(
     private readonly codec: CellCodec,
@@ -85,6 +86,11 @@ export class Row implements RowParts {
 
   get cells(): readonly Cell[] {
     return (this.#cells ??= this.codec.read(this));
+  }
+
+  /** Whether a cell of it shows a result that is out of date. As the file writes a row, none does. */
+  get stale(): boolean {
+    return this.#cells !== null && (this.#stale ??= this.#cells.some((cell) => cell.mark === 'stale'));
   }
 
   cell(c: number): Cell | undefined {

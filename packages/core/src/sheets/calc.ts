@@ -2,6 +2,7 @@ import { initSync, Model } from '@ironcalc/wasm';
 import { type Area, sameName } from './address.js';
 import { type CalcFormula, type CalcValue, FormulaReader, type SheetCalc, UNREADABLE } from './calc-text.js';
 import type { Cell, CellKind, CellValue, Row } from './grid.js';
+import { leaning, placeKey, type Pointing } from './leaning.js';
 import type { Sheet } from './sheet.js';
 import type { CellResult, Workbook } from './workbook.js';
 
@@ -202,6 +203,10 @@ export class IronCalc implements SheetCalc {
   #tables = false;
   #unknown = new Set<string>();
   #cache = new Map<string, CalcValue>();
+  /** What each formula worked out here points at. */
+  #pointing = new Map<string, Pointing>();
+  /** The formulas that use a result which only Excel can bring up to date; null when not looked for yet. */
+  #leaning: Set<string> | null = null;
   /** Our result to the file's own number, where the two differ by a hair. */
   readonly #hairs = new Map<number, number>();
 
@@ -281,7 +286,8 @@ export class IronCalc implements SheetCalc {
 
   /** Gives the engine a formula; false when it has no way to read it. */
   private formula(sheet: string, r: number, cell: Cell, formula: CalcFormula): boolean {
-    const key = `${sheet} ${String(r)} ${String(cell.c)}`;
+    const key = placeKey(sheet, r, cell.c);
+    this.#pointing.set(key, { sheet, r, c: cell.c, areas: formula.areas, roams: formula.roams });
     if (formula.text === null) {
       this.#unknown.add(key);
       this.#engine?.put(sheet, r, cell.c, input(cell.k, cell.v));
@@ -309,6 +315,8 @@ export class IronCalc implements SheetCalc {
     const wide: { sheet: string; r: number; cell: Cell; formula: CalcFormula }[] = [];
     let changed = false;
     this.#book = book;
+    this.#leaning = null;
+    this.#cache.clear();
     for (const [i, sheet] of book.sheets.entries()) {
       const old = before.sheets[i];
       if (!old || old.rows === sheet.rows) continue;
@@ -317,7 +325,8 @@ export class IronCalc implements SheetCalc {
           if (cell === past || (cell && past && cell.k === past.k && cell.v === past.v && cell.f === past.f && !cell.mark === !past.mark)) continue;
           changed = true;
           if (!cell || cell.f === null || cell.mark) {
-            this.#unknown.delete(`${sheet.name} ${String(r)} ${String(c)}`);
+            this.#unknown.delete(placeKey(sheet.name, r, c));
+            this.#pointing.delete(placeKey(sheet.name, r, c));
             engine.put(sheet.name, r, c, cell ? input(cell.k, cell.v) : '');
             continue;
           }
@@ -329,7 +338,6 @@ export class IronCalc implements SheetCalc {
       });
     }
     if (!changed) return;
-    this.#cache.clear();
     engine.run();
     this.hold(wide);
   }
@@ -352,12 +360,24 @@ export class IronCalc implements SheetCalc {
     }
   }
 
+  /** The formulas whose results rest on one that is out of date. */
+  private outOfDate(book: Workbook): Set<string> {
+    const stale: { sheet: string; r: number; c: number }[] = [...this.#unknown].flatMap((key) => this.#pointing.get(key) ?? []);
+    for (const sheet of book.sheets) {
+      sheet.rows.each((row, r) => {
+        if (row.stale) for (const cell of row.cells) if (cell.mark === 'stale') stale.push({ sheet: sheet.name, r, c: cell.c });
+      });
+    }
+    return leaning(this.#pointing.values(), stale, (name) => book.sheet(name)?.size ?? { rows: 0, cols: 0 });
+  }
+
   value(sheet: string, r: number, c: number): CalcValue | undefined {
-    const key = `${sheet} ${String(r)} ${String(c)}`;
+    const key = placeKey(sheet, r, c);
     const known = this.#cache.get(key);
     if (known) return known;
-    const cell = this.#book?.cell(sheet, r, c);
-    if (!cell || !this.#engine || (cell.f === null && !cell.mark)) return undefined;
+    const book = this.#book;
+    const cell = book?.cell(sheet, r, c);
+    if (!book || !cell || !this.#engine || (cell.f === null && !cell.mark)) return undefined;
     let value: CalcValue;
     if (cell.mark) value = { k: cell.k, v: cell.v, stale: cell.mark === 'stale' };
     else if (this.#unknown.has(key)) value = { k: 'z', v: null, stale: true };
@@ -365,7 +385,8 @@ export class IronCalc implements SheetCalc {
       const ours = this.#engine.read(sheet, r, c);
       // The file's own number has more digits than the ones read back from the calculator.
       const close = typeof ours.v === 'number' && typeof cell.v === 'number' && (Math.abs(ours.v - cell.v) <= Math.abs(cell.v) * 1e-14 || this.#hairs.get(ours.v) === cell.v);
-      value = close ? { k: 'n', v: cell.v, stale: false } : { ...ours, stale: false };
+      const stale = (this.#leaning ??= this.outOfDate(book)).has(key);
+      value = close ? { k: 'n', v: cell.v, stale } : { ...ours, stale };
     }
     this.#cache.set(key, value);
     return value;
@@ -378,6 +399,8 @@ export class IronCalc implements SheetCalc {
     this.#reaches = new Map();
     this.#unknown = new Set();
     this.#cache = new Map();
+    this.#pointing = new Map();
+    this.#leaning = null;
     this.#tables = false;
   }
 }

@@ -11,7 +11,6 @@ import { type Area, boxName, colNumber, parseBox, sameName } from './address.js'
 import { CsvCells } from './csv-cells.js';
 import { csvText, type CsvFile, readCsv, writeCsv } from './csv.js';
 import { richText, XmlCells } from './cell-xml.js';
-import { shownFormula } from './formula-text.js';
 import { type Cell, type CellKind, type CellValue, Row, RowTable } from './grid.js';
 import { formatNumber, formatText } from './number-format.js';
 import { Parts } from './parts.js';
@@ -31,8 +30,8 @@ export interface CellResult {
 
 /** What the calculator says about a book that is being saved. */
 export interface Results {
-  /** Undefined leaves the result that is in the file. */
-  value(sheet: string, r: number, c: number): CellResult | undefined;
+  /** Undefined leaves the result that is in the file. `stale` ones are out of date until Excel works them out. */
+  value(sheet: string, r: number, c: number): (CellResult & { readonly stale?: boolean }) | undefined;
   /** Some results have to be worked out again by Excel. */
   readonly stale: boolean;
 }
@@ -230,7 +229,7 @@ export class Workbook implements BookParts {
     return k === 'e' ? v : formatText(v, code);
   }
 
-  /** The shown words of the sheets a person sees, a row a line, cut at `max` characters. */
+  /** The shown words of the sheets a person sees, a row a line, cut at `max` characters. A result that is out of date says so. */
   text(max: number, results?: Results): string {
     let out = '';
     for (const sheet of this.sheets) {
@@ -241,7 +240,12 @@ export class Workbook implements BookParts {
         const row = sheet.row(n);
         if (!row || row.width === 0) continue;
         const line: string[] = [];
-        for (const cell of row.cells) if (cell.c <= row.width) line[cell.c - 1] = this.shown(cell, (cell.f !== null && results?.value(sheet.name, n, cell.c)) || cell);
+        for (const cell of row.cells) {
+          if (cell.c > row.width) continue;
+          const result = cell.f === null ? undefined : results?.value(sheet.name, n, cell.c);
+          const shown = this.shown(cell, result ?? cell);
+          line[cell.c - 1] = (result?.stale ?? cell.mark === 'stale') ? `${shown} (out of date)`.trimStart() : shown;
+        }
         out += `${Array.from(line, (t) => (t ?? '').replace(/[\t\r\n]+/g, ' ')).join('\t')}\n`;
       }
     }
@@ -547,6 +551,3 @@ function openCsv(bytes: Uint8Array, kind: 'csv' | 'tsv', name: string): Opened {
   };
   return { ok: true, book: new Workbook({ kind, origin, parts: Parts.of(new Map()), sheets: [sheet], styles: new Styles(''), reformed: false }) };
 }
-
-/** A cell's formula as a person reads it, without the equals sign. */
-export const formulaOf = (cell: Cell): string | null => (cell.f === null ? null : shownFormula(cell.f));

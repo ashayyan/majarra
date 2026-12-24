@@ -115,15 +115,36 @@ describe('one open book', () => {
     person(of, set('One', { H1: 1 }));
     expect(marks()).toEqual(['kept', 'kept', undefined]);
     person(of, set('One', { E1: 3 }));
-    expect(marks()).toEqual(['kept', 'stale', undefined]);
+    expect(marks()).toEqual(['kept', 'stale', 'stale']);
     of.undo();
     expect(marks()).toEqual(['kept', 'kept', undefined]);
     person(of, set('One', { C1: 3 }));
-    expect(marks()).toEqual(['stale', 'stale', undefined]);
+    expect(marks()).toEqual(['stale', 'stale', 'stale']);
     expect([shownAt(of, 'One', 'A1'), shownAt(of, 'One', 'F1')]).toEqual(['40', '100']);
     const saved = open(of.bytes());
     expect(cell(saved, 'One', 'A1')).toMatchObject({ v: 40 });
     expect(saved.unsettled).toBe(false);
+  });
+
+  it('says of every total that uses such a value that it is out of date, however far away', () => {
+    const cells = '<c r="A1"><v>1</v></c><c r="B1"><v>2</v></c><c r="C1"><f>AGGREGATE(9,6,A1:B1)</f><v>3</v></c><c r="D1"><f>C1*2</f><v>6</v></c><c r="E1"><f>SUM(C1:D1)</f><v>9</v></c><c r="F1"><f>A1+B1</f><v>3</v></c>';
+    const of = sheetBook(hand(rows(`<row r="1">${cells}</row><row r="2"><c r="A2"><f>A3+1</f><v>11</v></c></row><row r="3"><c r="A3"><f>E1+1</f><v>10</v></c><c r="B3"><f>SUM(B:B)</f><v>2</v></c></row>`)));
+    of.settle();
+    const marks = () => ['C1', 'D1', 'E1', 'F1', 'A2', 'A3'].map((at) => cellAt(of, 'One', at)?.m);
+    expect(marks()).toEqual(['kept', undefined, undefined, undefined, undefined, undefined]);
+    person(of, set('One', { A1: 100 }));
+    expect(marks()).toEqual(['stale', 'stale', 'stale', undefined, 'stale', 'stale']);
+    expect(shownAt(of, 'One', 'F1')).toBe('102');
+    expect(of.text(1000).split('\n').slice(0, 2)).toEqual(['100\t2\t3 (out of date)\t6 (out of date)\t9 (out of date)\t102', '11 (out of date)']);
+    person(of, set('One', { D1: 7 }));
+    expect(marks()).toEqual(['stale', undefined, 'stale', undefined, 'stale', 'stale']);
+    person(of, set('One', { C1: 102 }));
+    expect(marks()).toEqual([undefined, undefined, undefined, undefined, undefined, undefined]);
+    person(of, set('One', { G1: { f: 'AGGREGATE(9,6,A1:B1)' }, H1: { f: 'G1+1' } }));
+    expect(['G1', 'H1'].map((at) => cellAt(of, 'One', at)?.m)).toEqual(['stale', 'stale']);
+    of.undo();
+    of.undo();
+    expect(marks()).toEqual(['stale', undefined, 'stale', undefined, 'stale', 'stale']);
   });
 
   it('never saves an error of its own over a value of the file', () => {
