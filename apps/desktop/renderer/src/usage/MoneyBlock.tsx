@@ -10,6 +10,7 @@ import { LimitGroup, LimitRow } from './PlanLimits';
 import { NEAR_PERCENT } from './limits';
 import { fetchMoney, MONEY_DAYS, type MoneyRow, type MoneyView } from './money';
 import { MoneyByBot } from './MoneyByBot';
+import { PriceRefresh } from './PriceRefresh';
 import { useLedger, type Ledger } from './useLedger';
 import type { UsageRunView } from './api';
 import { LoadError } from '../states/Blocks';
@@ -110,6 +111,7 @@ export function MoneyBlock({
         </>
       )}
       {today.capUsd === null && <p className="usage-part-line">{t('usageCapNone')}</p>}
+      <PriceRefresh bridge={bridge} />
     </section>
   );
 }

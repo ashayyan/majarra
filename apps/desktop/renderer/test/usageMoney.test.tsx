@@ -203,6 +203,34 @@ describe('MoneyBlock', () => {
     expect(await screen.findByRole('meter')).toHaveAttribute('aria-valuetext', '900K of 1M tokens');
   });
 
+  it('fetches the latest prices only on a press, and says what changed', async () => {
+    const user = userEvent.setup();
+    const inner = sample();
+    const invoke = vi.fn(inner.invoke);
+    show({ ...inner, invoke } as MajarraBridge, { keys: KEYS });
+    const button = await screen.findByRole('button', { name: en.priceRefresh });
+    expect(button).toHaveAccessibleDescription(en.priceRefreshHint);
+    const asked = () => invoke.mock.calls.filter(([c]) => c === 'usage.refreshPrices');
+    expect(asked()).toHaveLength(0);
+    await user.click(button);
+    expect(asked()).toEqual([['usage.refreshPrices', {}]]);
+    expect(await screen.findByText('Prices from models.dev, Thu 17 Dec: 1 changed, 4 new.')).toBeInTheDocument();
+    expect(screen.getByRole('listitem')).toHaveTextContent('claude-opus-5-5: input $3.00, was $4.00. Output $15.00, was $20.00.');
+    expect(button).toBeEnabled();
+  });
+
+  it('says why the prices could not be read, and that nothing changed when nothing did', async () => {
+    const user = userEvent.setup();
+    const refresh = (answer: Record<string, unknown>) => createMockBridge({ usage: sampleUsage(IDS, NOW), planValue: { refresh: answer } });
+    const { unmount } = show(refresh({ ok: false, reason: 'network' }), { keys: KEYS });
+    await user.click(await screen.findByRole('button', { name: en.priceRefresh }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(en.priceRefreshNetwork);
+    unmount();
+    show(refresh({ ok: true, source: { kind: 'fetched', name: 'models.dev', date: '2026-12-17' }, changes: [], changedCount: 0, addedCount: 0, modelCount: 3 }), { keys: KEYS });
+    await user.click(await screen.findByRole('button', { name: en.priceRefresh }));
+    expect(await screen.findByText(en.priceRefreshSame)).toBeInTheDocument();
+  });
+
   it('offers a retry when the ledger fails', async () => {
     const user = userEvent.setup();
     const inner = sample();

@@ -628,3 +628,20 @@
   color: var(--ink-2);
   font-weight: 400;
 }
+
+.price-refresh {
+  display: grid;
+  justify-items: start;
+  gap: var(--s-2);
+}
+
+/* Always there, so a screen reader hears what lands in it; it takes no room while it is empty. */
+.price-refresh > :empty {
+  position: absolute;
+}
+
+.price-refresh ul {
+  margin: 0;
+  padding-inline-start: var(--s-4);
+  color: var(--ink-2);
+}

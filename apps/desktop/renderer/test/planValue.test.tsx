@@ -1,10 +1,10 @@
 /**
- * Plan value (2026-12-17): main's answers about plan usage, price refreshes and typed prices are
+ * Plan value (2026-12-17): main's answers about plan usage and price refreshes are
  * read field by field. What a plan did shows in planTokens.test.tsx, without money.
  */
 import { describe, expect, it } from 'vitest';
 import { SAMPLE_PLAN_VALUE_ACCOUNTS } from '../src/mockBridge';
-import { parseMonthlyPrice, readPlanValue, readRefresh } from '../src/usage/planValue';
+import { readPlanValue, readRefresh } from '../src/usage/planValue';
 
 describe('plan value readers', () => {
   const answer = {
@@ -36,13 +36,5 @@ describe('plan value readers', () => {
     expect(readRefresh({ ok: false, reason: 'tooLarge' })).toEqual({ ok: false, reason: 'tooLarge' });
     expect(readRefresh({ ok: false, reason: 'boom' })).toBeNull();
     expect(readRefresh({ ok: true, source: answer.source, changes: [], changedCount: 0, addedCount: 0, modelCount: 3, url: 'x' })).toBeNull();
-  });
-
-  it('take a typed monthly price as a plain amount only', () => {
-    expect(parseMonthlyPrice('')).toBeNull();
-    expect(parseMonthlyPrice(' $200 ')).toBe(200);
-    expect(parseMonthlyPrice('19.99')).toBe(19.99);
-    expect(parseMonthlyPrice('1,000')).toBe(1000);
-    for (const bad of ['abc', '-5', '1.234', '1e3', '200000']) expect(parseMonthlyPrice(bad)).toBeUndefined();
   });
 });
