@@ -3,7 +3,7 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { moveInto } from '../../src/workspace-tools/move-into.js';
+import { moveInto, moveIntoNow } from '../../src/workspace-tools/move-into.js';
 
 const refused = (code: string) => Object.assign(new Error(`${code}: operation not permitted, rename`), { code });
 
@@ -69,4 +69,39 @@ describe('moveInto', () => {
     },
     30_000,
   );
+});
+
+describe('moveIntoNow', () => {
+  const held = (times: number, code = 'EPERM') => {
+    const move = vi.fn();
+    for (let i = 0; i < times; i++) move.mockImplementationOnce(() => { throw refused(code); });
+    return move;
+  };
+
+  it('moves a file over the one that is there', async () => {
+    const [from, to] = [path.join(dir, 'new'), path.join(dir, 'old')];
+    await writeFile(from, 'new');
+    await writeFile(to, 'old');
+    moveIntoNow(from, to);
+    expect(await readFile(to, 'utf8')).toBe('new');
+    expect(await readdir(dir)).toEqual(['old']);
+  });
+
+  it('on Windows tries again, really waiting, while another program holds the file', () => {
+    const move = held(2);
+    const start = performance.now();
+    moveIntoNow('a', 'b', { platform: 'win32', move });
+    expect(move).toHaveBeenCalledTimes(3);
+    expect(performance.now() - start).toBeGreaterThanOrEqual(35);
+  });
+
+  it('gives up after a fifth of a second, and at once for anything waiting cannot help', () => {
+    let waited = 0;
+    const wait = (ms: number) => void (waited += ms);
+    expect(() => moveIntoNow('a', 'b', { platform: 'win32', move: held(9), wait })).toThrow('EPERM');
+    expect(waited).toBe(200);
+    expect(() => moveIntoNow('a', 'b', { platform: 'win32', move: held(9, 'ENOENT'), wait })).toThrow('ENOENT');
+    expect(() => moveIntoNow('a', 'b', { platform: 'linux', move: held(9), wait })).toThrow('EPERM');
+    expect(waited).toBe(200);
+  });
 });

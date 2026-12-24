@@ -1,6 +1,7 @@
 import { createHash, createPublicKey, randomInt, randomUUID, timingSafeEqual, verify } from 'node:crypto';
-import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { moveIntoNow } from '@majarra/core';
 import {
   OWN_SERVER_HEADERS,
   PAIRING_CODE_ALPHABET,
@@ -30,7 +31,7 @@ export interface Device {
 const writeAtomic = (file: string, value: unknown): void => {
   const tmp = `${file}.${String(process.pid)}.tmp`;
   writeFileSync(tmp, JSON.stringify(value), { mode: 0o600 });
-  renameSync(tmp, file);
+  moveIntoNow(tmp, file);
 };
 
 const readJson = (file: string): unknown => {

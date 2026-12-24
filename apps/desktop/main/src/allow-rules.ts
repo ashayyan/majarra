@@ -1,6 +1,6 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { MemoryAllowRules, type AllowRuleStore } from '@majarra/core';
+import { MemoryAllowRules, moveIntoNow, type AllowRuleStore } from '@majarra/core';
 import { allowRuleSchema, type AllowRule, type AllowRuleEffect, type AllowScope } from '@majarra/shared';
 
 export const ALLOW_RULES_FILE = 'allow-rules.json';
@@ -35,7 +35,7 @@ export function openAllowRules(dataDir: string): AllowRuleStore {
       mkdirSync(dataDir, { recursive: true });
       const tmp = `${file}.tmp`;
       writeFileSync(tmp, `${JSON.stringify({ rules: memory.list() })}\n`);
-      renameSync(tmp, file);
+      moveIntoNow(tmp, file);
     } catch {
       // Kept for this session; the next change tries the file again.
     }

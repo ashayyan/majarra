@@ -1,4 +1,5 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { moveIntoNow } from '@majarra/core';
 
 /** Small JSON file next to the database for app settings that are not user content. */
 export const SETTINGS_FILE_NAME = 'settings.json';
@@ -24,7 +25,7 @@ export function writeSettingsKey(dataDir: string, file: string, key: string, val
     const next = { ...(readSettingsFile(file) ?? {}), [key]: value };
     const tmp = `${file}.tmp`;
     writeFileSync(tmp, JSON.stringify(next));
-    renameSync(tmp, file);
+    moveIntoNow(tmp, file);
   } catch {
     // Not fatal.
   }
