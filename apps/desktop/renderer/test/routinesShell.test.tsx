@@ -6,7 +6,7 @@ import { createMockBridge, SAMPLE_ROUTINES, SAMPLE_THREADS, type MockBridgeOptio
 import type { BridgeChannel, MajarraBridge } from '../src/bridge';
 import en from '../src/i18n/en.json';
 
-/** P5-F4: routines wired into the shell: rail comets, the editor, the palette, the fired notices. */
+/** P5-F4: routines wired into the shell: the rail, the editor, the palette, the fired notices. */
 
 async function renderShell(opts: { mock?: MockBridgeOptions } = {}) {
   const mock = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual', routines: SAMPLE_ROUTINES, ...opts.mock });
@@ -31,7 +31,7 @@ const [MORNING, WEEKLY, SERVERS] = SAMPLE_ROUTINES as [
 const THREAD = SAMPLE_THREADS[0] as (typeof SAMPLE_THREADS)[number];
 
 describe('routines in the rail', () => {
-  it('lists routine.list routines as comets with target, next run, paused and failed markers', async () => {
+  it('lists routine.list routines with target, next run, paused and failed markers', async () => {
     const { rail } = await renderShell();
     const region = await routinesRegion(rail);
     const morning = await within(region).findByRole('button', { name: `${MORNING.name}, routine: edit` });
@@ -69,10 +69,13 @@ describe('routines in the rail', () => {
     const { rail, user, calls } = await renderShell({ mock: { routines: [] } });
     const region = await routinesRegion(rail);
     await user.click(await within(region).findByRole('button', { name: en.routineNew }));
-    const dialog = screen.getByRole('dialog', { name: 'Set a new comet going' });
-    await user.keyboard('Evening summary');
+    const dialog = screen.getByRole('dialog', { name: en.routineEditorNew });
+    // Pasted, not typed a key at a time: the whole app draws again on each one.
+    await user.click(within(dialog).getByRole('textbox', { name: 'Name' }));
+    await user.paste('Evening summary');
     await user.click(within(dialog).getByRole('radio', { name: 'Researcher' }));
-    await user.type(within(dialog).getByRole('textbox', { name: 'The message' }), 'Summarise my day');
+    await user.click(within(dialog).getByRole('textbox', { name: 'The message' }));
+    await user.paste('Summarise my day');
     await user.type(within(dialog).getByRole('textbox', { name: en.routineScheduleLabel }), 'every day at 9am');
     await waitFor(() => expect(within(dialog).getByText(en.routineUnderstood)).toBeInTheDocument(), { timeout: 3000 });
     await user.click(within(dialog).getByRole('button', { name: 'Create routine' }));

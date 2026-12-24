@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import { ROOM_CAP_MAX_USD, ROOM_NAME_MAX, type BotSummary, type MajarraBridge, type RoomSummary } from '../bridge';
 import { BotTitle } from '../bots/BotTitle';
 import { botSpendsMoney, parseBudget } from '../bots/draft';
-import { CapField, describe, EditorConfirm, KeptCap, NameField } from '../bots/editorFields';
+import { CapField, capWords, describe, EditorConfirm, KeptCap, NameField } from '../bots/editorFields';
 import { EditorPart, EditorSheet, useSheetFocus } from '../bots/EditorSheet';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
@@ -357,7 +357,7 @@ export function RoomEditor({ bridge, room, bots, onDone, onClose, onNewChat }: R
             />
           ) : (
             <KeptCap
-              text={fillTemplate(t('roomCapKept'), { amount: draft.cap.trim() })}
+              text={fillTemplate(t('roomCapKept'), { amount: capWords(draft.cap) })}
               onRemove={() => {
                 change((d) => ({ ...d, noCap: true, cap: '' }));
                 focusOn('name');

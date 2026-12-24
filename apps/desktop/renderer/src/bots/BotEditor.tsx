@@ -34,7 +34,7 @@ import { SuhailNote } from '../states/SuhailNote';
 import { createBot, deleteBot, draftBotFromWords, exportBotPack, updateBot } from './api';
 import { BotPackImport, packErrorKey } from './BotPackImport';
 import { BotTitle } from './BotTitle';
-import { CapField, describe, EditorConfirm, KeptCap, NameField } from './editorFields';
+import { CapField, capWords, describe, EditorConfirm, KeptCap, NameField } from './editorFields';
 import { Choice, ChoiceRow, EditorPart, EditorSheet, FieldCount, useSheetFocus } from './EditorSheet';
 import { PlanRoom, usePlans } from './PlanRoom';
 import { useHiddenBots } from '../shell/hiddenBots';
@@ -757,7 +757,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
         {/* A cap from before still holds on a plan, so it is said, and can go. */}
         {!botSpendsMoney(draft) && !draft.noCap && (
           <KeptCap
-            text={fillTemplate(t('botCapKept'), { amount: draft.budget.trim() })}
+            text={fillTemplate(t('botCapKept'), { amount: capWords(draft.budget) })}
             onRemove={() => {
               setDraft((d) => ({ ...d, noCap: true, budget: '' }));
               setNote(null);
@@ -790,7 +790,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
       </EditorPart>
 
       {/* UX-13: everything a bot works without. The fold keeps its fields mounted, so nothing typed is lost when it closes. */}
-      <details className="editor-more" open={moreOpen} onToggle={(e) => setMoreOpen(e.currentTarget.open)}>
+      <details className="editor-fold editor-more" open={moreOpen} onToggle={(e) => setMoreOpen(e.currentTarget.open)}>
         <summary className="row" data-focus="more">
           <LineIcon name="chevron" size={16} className="editor-more-mark" />
           <span className="row-text">

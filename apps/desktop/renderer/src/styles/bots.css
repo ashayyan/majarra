@@ -195,14 +195,14 @@
   border-block-start: 1px solid var(--line);
 }
 
-.editor-more > summary {
+.editor-fold > summary {
   inline-size: auto;
   margin-inline: calc(-1 * var(--s-2));
   list-style: none;
   cursor: pointer;
 }
 
-.editor-more > summary::-webkit-details-marker {
+.editor-fold > summary::-webkit-details-marker {
   display: none;
 }
 
@@ -211,7 +211,7 @@
   transition: transform var(--dur-menu) var(--ease-out);
 }
 
-.editor-more[open] .editor-more-mark {
+.editor-fold[open] > summary .editor-more-mark {
   transform: rotate(90deg);
 }
 

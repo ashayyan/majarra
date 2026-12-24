@@ -12,30 +12,33 @@ const RUNS: PluralKeys = { one: 'runCostRunsOne', other: 'runCostRunsOther' };
 /**
  * P5-B2: the fair-use forecast in one plain line: how often it runs and what a run has cost
  * lately, whether it would pass its cap (or its bot's budget) today and around which run, and, on
- * a subscription CLI, that the dollars are the vendor's estimate while the plan's usage window is
- * the real limit. With no runs yet (or a new routine) it says there is no estimate.
+ * a subscription, that the runs count toward the plan's own limits, with no price. With no runs yet
+ * (or a new routine) on a key it says there is no estimate; what costs nothing says nothing.
  */
-export function forecastText(forecast: RoutineForecastView | null, t: (key: MessageKey) => string): string {
-  if (forecast === null || forecast.avgCostUsd === null) return t('routineForecastNone');
-  const cost = formatCost(forecast.avgCostUsd);
-  const perDay = forecast.runsNext24h;
-  const parts = [
-    perDay === null || perDay === 0
-      ? fillTemplate(t('routineForecastEach'), { cost })
-      : fillTemplate(t('routineForecastDaily'), { cost, runs: fillTemplate(t(pluralKey(perDay, RUNS)), { count: String(perDay) }) }),
-  ];
-  if (forecast.overCap && forecast.cap !== null && forecast.passesAtRun !== null) {
+export function forecastText(forecast: RoutineForecastView | null, t: (key: MessageKey) => string, money = true): string | null {
+  const perDay = forecast?.runsNext24h ?? 0;
+  const runs = perDay > 0 ? fillTemplate(t(pluralKey(perDay, RUNS)), { count: String(perDay) }) : null;
+  const parts: string[] = [];
+  if (forecast?.onPlan) {
+    if (runs !== null) parts.push(fillTemplate(t('routineForecastDailyPlan'), { runs }));
+    parts.push(t('routineForecastPlan'));
+  } else if (!forecast || forecast.avgCostUsd === null) {
+    return money ? t('routineForecastNone') : null;
+  } else {
+    const cost = formatCost(forecast.avgCostUsd);
+    parts.push(fillTemplate(t(runs === null ? 'routineForecastEach' : 'routineForecastDaily'), { cost, runs: runs ?? '' }));
+  }
+  if (forecast?.overCap && forecast.cap !== null && forecast.passesAtRun !== null) {
     const bot = forecast.cap.source === 'bot';
     const cap = formatUsd(forecast.cap.capUsd);
     if (forecast.passesAtRun === 1) parts.push(fillTemplate(t(bot ? 'routineForecastPassNextBot' : 'routineForecastPassNext'), { cap }));
     else parts.push(fillTemplate(t(bot ? 'routineForecastPassAtBot' : 'routineForecastPassAt'), { cap, n: String(forecast.passesAtRun) }));
   }
-  if (forecast.onPlan) parts.push(t('routineForecastPlan'));
   return parts.join(' ');
 }
 
-/** The line under the routine's cap. Nothing while it loads or when main has no usable answer. */
-export function RoutineForecastLine({ bridge, routineId, id }: { bridge: MajarraBridge; routineId: string | null; id?: string }) {
+/** The line itself. Nothing while it loads, or when there is nothing to say. `money`: a bot it wakes runs on a key. */
+export function RoutineForecastLine({ bridge, routineId, money }: { bridge: MajarraBridge; routineId: string | null; money: boolean }) {
   const t = useT();
   const [forecast, setForecast] = useState<RoutineForecastView | null | undefined>(routineId === null ? null : undefined);
   useEffect(() => {
@@ -48,10 +51,11 @@ export function RoutineForecastLine({ bridge, routineId, id }: { bridge: Majarra
       live = false;
     };
   }, [bridge, routineId]);
-  if (forecast === undefined) return null;
+  const text = forecast === undefined ? null : forecastText(forecast, t, money);
+  if (text === null) return null;
   return (
-    <p id={id} className="field-hint routine-forecast" data-testid="routine-forecast">
-      {forecastText(forecast, t)}
+    <p className="field-hint routine-forecast" data-testid="routine-forecast">
+      {text}
     </p>
   );
 }

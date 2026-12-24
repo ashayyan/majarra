@@ -124,6 +124,12 @@ export function CapField({
   );
 }
 
+/** A cap as said in a sentence: "2", "0.50". */
+export const capWords = (typed: string): string => {
+  const n = Number(typed.trim());
+  return Number.isInteger(n) ? String(n) : n.toFixed(2);
+};
+
 /** A cap from before still holds where only plans run now, so it is said, and can go. */
 export function KeptCap({ text, onRemove }: { text: string; onRemove: () => void }) {
   const t = useT();
