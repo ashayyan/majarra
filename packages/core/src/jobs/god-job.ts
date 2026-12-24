@@ -156,11 +156,6 @@ export class JobGod {
     return judged;
   }
 
-  /** The team that got the turn did not start it (its limits, its cap). */
-  teamRefused(runId: string): boolean {
-    return this.#db.prepare("SELECT 1 FROM model_team_run WHERE run_id = ? AND status = 'refused' LIMIT 1").get(runId) !== undefined;
-  }
-
   // -------------------------------------------------------------- the report
 
   /** Writes down what the bot, its team and its helpers chose in a turn. */

@@ -254,6 +254,124 @@ describe('the choices of the bot', () => {
   });
 });
 
+describe('an answer given while the step is at work', () => {
+  /** The browser writes down a sign-in, the person answers it at once, and the bot then stops there too. */
+  const answered = (reply: (kit: JobKit, entry: string) => void, then: (kit: JobKit) => string, first: (kit: JobKit) => string = () => blocked('login', 'Sign in to the shop')): JobKit => {
+    const kit: JobKit = kitOf([step('a'), step('b', { after: [0] })], () => ({
+      0: (turn) => {
+        if (kit.turns(0).length > 1) return then(kit);
+        createParkForPerson({ db: kit.god.db, godMode: kit.god.god, report: kit.god.store })(turn.threadId, { kind: 'login', text: 'Sign in to the shop' });
+        reply(kit, waitingOf(kit)[0] ?? '');
+        return first(kit);
+      },
+    }));
+    return kit;
+  };
+  const waitingOf = (kit: JobKit): string[] => (kit.god.db.prepare('SELECT id FROM god_entry WHERE parked IS NOT NULL AND answer IS NULL ORDER BY rowid').all() as { id: string }[]).map((r) => r.id);
+  const made = (kit: JobKit): string => (kit.write('a.md'), DONE);
+
+  it('words reach the next turn, and the step is not parked again', async () => {
+    const kit = answered((k, entry) => expect(k.runner.answerEntry(entry, 'text', 'Use the shop at blue.example')).toBe(true), made);
+    const { id, session } = await kit.carry('x');
+    expect(kit.job(id).status).toBe('done');
+    expect(kit.turns(0)).toHaveLength(2);
+    expect(kit.turns(0)[1]).toContain('Use the shop at blue.example');
+    expect(kit.god.store.pending(session)).toEqual([]);
+  });
+
+  it('done tells the bot that the person did it, and the same question after it is a failed try', async () => {
+    const kit = answered((k, entry) => k.runner.answerEntry(entry, 'done'), (k) => (k.turns(0).length === 2 ? blocked('login', 'Sign in to the shop') : made(k)));
+    const { id } = await kit.carry('x');
+    expect(kit.job(id).status).toBe('done');
+    expect(kit.turns(0)[1]).toContain('I did this myself: Sign in to the shop');
+    expect(kit.turns(0)).toHaveLength(3);
+    expect(kit.step(id, 0).attempts).toBe(2);
+  });
+
+  it('skip leaves the step out, also when the turn ends without asking', async () => {
+    for (const first of [undefined, () => 'It did not work'] as const) {
+      const kit = answered((k, entry) => k.runner.answerEntry(entry, 'skip'), made, first);
+      const { id } = await kit.carry('x');
+      expect(kit.turns(0)).toHaveLength(1);
+      expect(kit.job(id)).toMatchObject({ status: 'done' });
+      expect(kit.job(id).items.map((i) => [i.status, i.lastFailure])).toEqual([['failed', 'You skipped this step'], ['done', null]]);
+    }
+  });
+
+  it('a step that passes in that turn is done', async () => {
+    const kit = answered((k, entry) => k.runner.answerEntry(entry, 'skip'), made, made);
+    const { id } = await kit.carry('x');
+    expect(kit.job(id).items.map((i) => i.status)).toEqual(['done', 'done']);
+    expect(kit.step(id, 0).answer).toBeUndefined();
+  });
+
+  it('the words are kept while something else of the step still waits', async () => {
+    const both = async (): Promise<{ kit: JobKit; id: string }> => {
+      const kit: JobKit = kitOf([step('a')], () => ({
+        0: (turn) => {
+          if (kit.turns(0).length > 1) return made(kit);
+          const ask = createParkForPerson({ db: kit.god.db, godMode: kit.god.god, report: kit.god.store });
+          ask(turn.threadId, { kind: 'login', text: 'Sign in to the shop' });
+          ask(turn.threadId, { kind: 'captcha', text: 'Pass the check' });
+          kit.runner.answerEntry(waitingOf(kit)[0] ?? '', 'text', 'Use the shop at blue.example');
+          return blocked('captcha', 'Pass the check');
+        },
+      }));
+      return { kit, ...(await kit.carry('x')) };
+    };
+    for (const last of ['entry', 'step'] as const) {
+      const { kit, id } = await both();
+      expect(kit.step(id, 0).parked).toEqual({ kind: 'captcha', text: 'Pass the check' });
+      if (last === 'entry') kit.runner.answerEntry(waitingOf(kit)[0] ?? '', 'done');
+      else kit.runner.answer(id, 'I passed it', { position: 0 });
+      await kit.runner.idle();
+      expect(kit.job(id).status).toBe('done');
+      expect(kit.turns(0)[1]).toContain('Use the shop at blue.example');
+      expect(kit.turns(0)[1]).toContain(last === 'entry' ? 'I did this myself: Pass the check' : 'I passed it');
+    }
+  });
+
+  it('a step left out while it waits for its mail stops waiting', async () => {
+    const mail = { title: 'Ask the owner', evidence: { kind: 'mail', from: '@sky.example', hours: 48 } };
+    const kit: JobKit = kitOf([mail, step('b')], () => ({
+      0: (turn) => (createParkForPerson({ db: kit.god.db, godMode: kit.god.god, report: kit.god.store })(turn.threadId, { kind: 'login', text: 'Sign in' }), DONE),
+    }), {}, { mail: () => Promise.resolve(false) });
+    kit.sleep = () => new Promise((resolve) => setTimeout(resolve, 1));
+    kit.god.on(kit.chat);
+    const { id } = kit.runner.start({ threadId: kit.chat, goal: 'x' });
+    await expect.poll(() => kit.slept.length).toBeGreaterThan(2);
+    kit.runner.answerEntry(waitingOf(kit)[0] ?? '', 'skip');
+    await kit.runner.idle();
+    expect(kit.job(id).items.map((i) => [i.status, i.lastFailure])).toEqual([['failed', 'You skipped this step'], ['done', null]]);
+  });
+
+  it('a team that may not work now parks the step once, with what the person had said for it', async () => {
+    const kit: JobKit = kitOf([step('a')], () => ({
+      0: (turn) => (kit.turns(0).length === 1 ? blocked('login', 'Sign in') : (team(kit, turn, '', 'refused'), 'Executor cannot work now.')),
+    }));
+    const { id } = await kit.carry('x');
+    kit.runner.answer(id, 'Use blue.example', { position: 0 });
+    await kit.runner.idle();
+    expect(kit.turns(0)).toHaveLength(2);
+    expect(kit.step(id, 0).parked).toEqual({ kind: 'decision', text: 'Executor cannot work now.' });
+    expect(kit.step(id, 0).answer).toContain('Use blue.example');
+  });
+
+  it('words given while the step rests before a try are in that try', async () => {
+    const kit: JobKit = kitOf([step('a')], () => ({ 0: () => (kit.turns(0).length > 11 ? made(kit) : 'Not yet') }));
+    kit.sleep = () => {
+      if (kit.slept.length !== 1) return Promise.resolve();
+      const session = kit.god.god.state().sessions[0]?.id ?? '';
+      kit.god.store.add({ sessionId: session, kind: 'parked', parked: 'login', threadId: kit.chat, itemPosition: 0, text: 'Sign in' });
+      kit.runner.answerEntry(waitingOf(kit)[0] ?? '', 'text', 'Use blue.example');
+      return Promise.resolve();
+    };
+    const { id } = await kit.carry('x', { job: { tries: 'no_limit' } });
+    expect(kit.job(id).status).toBe('done');
+    expect(kit.turns(0)[10]).toContain('Use blue.example');
+  });
+});
+
 describe('what the judge kept for the person', () => {
   it('a step whose command waits is parked without using up its tries, and one Allow once lets it through', async () => {
     const force: Play = async (turn) => {
@@ -407,6 +525,30 @@ describe('time', () => {
     const { id } = await kit.carry('x');
     expect(kit.job(id).status).toBe('done');
     expect(kit.turns(0)).toHaveLength(1);
+  });
+
+  it('two steps that wait for mail are both looked at, and what needs only the second goes on', async () => {
+    const start = Date.now();
+    let passed = 0;
+    const looks: string[] = [];
+    const mail = (from: string): object => ({ title: `Ask ${from}`, evidence: { kind: 'mail', from: `${from}@sky.example`, hours: 2 } });
+    const kit: JobKit = kitOf(
+      [mail('sam'), mail('kim'), step('c', { after: [1] })],
+      () => ({ 0: () => DONE, 1: () => DONE }),
+      { now: () => start + passed, waitPollMs: 60_000 },
+      {
+        mail: ({ from }) => {
+          looks.push(`${String(from).slice(0, 3)} ${String(Math.round(passed / 60_000))}`);
+          return Promise.resolve(from === 'kim@sky.example' && passed >= 120_000);
+        },
+      },
+    );
+    kit.sleep = (ms) => ((passed += ms), Promise.resolve());
+    const { id } = await kit.carry('x');
+    expect(kit.job(id).items.map((i) => [i.status, i.parked?.kind])).toEqual([['open', 'stuck'], ['done', undefined], ['done', undefined]]);
+    expect(looks.slice(0, 6)).toEqual(['sam 0', 'kim 0', 'sam 1', 'kim 1', 'sam 2', 'kim 2']);
+    // Every minute once, to the end of its hours.
+    expect(looks.filter((l) => l.startsWith('sam'))).toHaveLength(121);
   });
 
   it('when God mode is over the goal says so once, and goes on with cards when told', async () => {

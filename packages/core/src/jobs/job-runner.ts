@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { BLOCK_PREPARED_MAX, CONNECT_APPS_MAX, JOB_GOAL_MAX, WAIT_HOURS_DEFAULT, appKey, type BotBlock, type Evidence, type GodModeSessionView, type JobBlock } from '@majarra/shared';
+import { BLOCK_PREPARED_MAX, BLOCK_QUESTION_MAX, CONNECT_APPS_MAX, JOB_GOAL_MAX, WAIT_HOURS_DEFAULT, appKey, type BotBlock, type Evidence, type GodModeSessionView, type JobBlock } from '@majarra/shared';
 import type { GodJudgement } from '../policy/god-mode.js';
 import type { AuditRecord } from '../audit/audit-log.js';
 import { BotBudgetReachedError } from '../ledger/bot-budget.js';
@@ -124,7 +124,9 @@ export class JobTriesError extends Error {
 const JOB_AUDIT_GOAL = 80;
 
 /** A turn on the thread. `limited`: the engine whose plan had no room for it, else null. */
-type Turn = { readonly outcome: RunOutcome; readonly reply: string; readonly runId: string; readonly limited: string | null } | { readonly blocked: JobBlock };
+type Turn = { readonly outcome: RunOutcome; readonly reply: string; readonly runId: string; readonly limited: string | null } | NoTurn;
+/** The turn was not done: what to ask the person. `refused`: why a team may not work now, which in God mode parks only its step. */
+type NoTurn = { readonly blocked: JobBlock; readonly refused?: string };
 
 /**
  * Goal mode (P11-B1): works a job to the end on its thread, one turn at a time through the
@@ -198,6 +200,10 @@ export class JobRunner {
   readonly #worked = new Map<string, Set<number>>();
   /** Parked steps the person answered, per job: the same question there is not parked again. */
   readonly #answeredSteps = new Map<string, Set<number>>();
+  /** Steps the person left out while they were at work, per job: closed once their turn is over. */
+  readonly #leaveOut = new Map<string, Set<number>>();
+  /** When each waiting step was last looked at, per job. */
+  readonly #looked = new Map<string, Map<number, number>>();
   /** Jobs that got an answer while their loop was ending. */
   readonly #again = new Set<string>();
   readonly #apps: () => readonly string[];
@@ -311,7 +317,8 @@ export class JobRunner {
     for (const item of parked) {
       for (const entry of this.#god.waiting(job, item.position)) this.#god.answer(entry.id, approve ? 'allow' : 'text', text);
       if (approve && item.parked?.kind === 'payment') add(this.#payApproved, job.id, item.position);
-      this.#open(job, item, approve ? [entryWords('allow', item.parked?.text ?? '', undefined), text].join('\n') : blockAnswer(item.parked?.kind, text));
+      const words = approve ? [entryWords('allow', item.parked?.text ?? '', undefined, false), text].join('\n') : blockAnswer(item.parked?.kind, text);
+      this.#open(job, item, [item.answer, words].filter((t) => t !== undefined).join('\n'));
     }
     this.#record(job, 'answered');
     this.#goOn(job);
@@ -328,20 +335,25 @@ export class JobRunner {
     if (place === null || !this.#god.answer(entryId, answer, text)) return false;
     const job = this.#store.unfinished().find((j) => place.chats.includes(j.threadId));
     const item = job?.items.find((i) => i.position === place.position);
-    // A step that is still at work reads the answer when it asks again.
-    if (job === undefined || item === undefined || (item.status === 'open' && !isParked(item)) || isSkipped(item)) return true;
+    if (job === undefined || item === undefined || isSkipped(item)) return true;
     // It passed without what waited: only a yes to that gives it another turn.
     if (item.status === 'done' && answer !== 'allow') return true;
-    const said = [item.answer, entryWords(answer, place.text, text)].filter((t) => t !== undefined).join('\n');
+    const atWork = item.status === 'open' && !isParked(item);
+    const said = [item.answer, entryWords(answer, place.text, text, atWork)].filter((t) => t !== undefined).join('\n');
     if (answer === 'allow' && place.kind === 'payment') add(this.#payApproved, job.id, item.position);
     if (this.#god.waiting(job, item.position).length > 0) {
       this.#store.keepItemAnswer(job.id, item.position, said);
       return true;
     }
-    if (answer === 'skip' && item.answer === undefined) {
-      this.#store.itemSkipped(job.id, item.position);
-      this.#record(job, `step ${item.position + 1} left out`);
-    } else this.#open(job, item, answer === 'allow' ? said : blockAnswer(place.kind, said));
+    const words = answer === 'allow' ? said : blockAnswer(place.kind, said);
+    if (atWork) {
+      // Its turn goes on without it; at its end the step goes on with these words, or is left out.
+      this.#store.keepItemAnswer(job.id, item.position, words);
+      if (answer === 'skip' && item.answer === undefined) add(this.#leaveOut, job.id, item.position);
+      return true;
+    }
+    if (answer === 'skip' && item.answer === undefined) this.#leave(job, item);
+    else this.#open(job, item, words);
     this.#goOn(job);
     return true;
   }
@@ -376,7 +388,44 @@ export class JobRunner {
 
   #open(job: Job, item: JobItem, words: string): void {
     this.#store.itemOpened(job.id, item.position, words);
+    this.#leaveOut.get(job.id)?.delete(item.position);
     add(this.#answeredSteps, job.id, item.position);
+  }
+
+  #leave(job: Job, item: JobItem): void {
+    this.#store.itemSkipped(job.id, item.position);
+    this.#record(job, `step ${item.position + 1} left out`);
+  }
+
+  /**
+   * The person answered the step while it was at work, and nothing of it waits any more: it goes on
+   * with their words, or is left out, in place of waiting for them. False when they did not.
+   */
+  #answeredMeanwhile(job: Job, item: JobItem): boolean {
+    if (this.#store.get(job.id)?.status !== job.status || this.#god.waiting(job, item.position).length > 0) return false;
+    const words = this.#wordsFor(job.id, item.position);
+    if (words === undefined) return false;
+    if (this.#leaveOut.get(job.id)?.delete(item.position) === true) this.#leave(job, item);
+    else this.#open(job, item, words);
+    this.#changed(job.id);
+    return true;
+  }
+
+  /** The person left the step out while it was at work: it is closed now. */
+  #leftOut(job: Job, item: JobItem): boolean {
+    return this.#leaveOut.get(job.id)?.has(item.position) === true && this.#answeredMeanwhile(job, item);
+  }
+
+  /** The person's words for the step's next turn, as they are now. */
+  #wordsFor(jobId: string, position: number): string | undefined {
+    return this.#store.get(jobId)?.items.find((i) => i.position === position)?.answer;
+  }
+
+  /** What a turn was given and did not use goes to the step's next one, ahead of what the person said since. */
+  #giveBack(job: Job, item: JobItem, answer: string | null, given: string | undefined): void {
+    if (answer === null) return;
+    const since = this.#wordsFor(job.id, item.position);
+    this.#store.keepItemAnswer(job.id, item.position, since === undefined || since === given ? answer : `${answer}\n${since}`);
   }
 
   /** An answer opened a step: a job that waited for just that goes on. */
@@ -450,7 +499,7 @@ export class JobRunner {
         this.#withoutGod.delete(jobId);
         if (this.#openConnected(job)) continue;
       }
-      const item = job.status === 'running' ? nextItem(job.items, session !== null) : undefined;
+      const item = job.status === 'running' ? nextItem(job.items, session !== null, this.#looked.get(jobId)) : undefined;
       if (job.status === 'running' && !item) {
         if (job.items.some(isParked)) return this.#block(job, parkedBlock(job.items));
         const end = job.items.every((i) => i.status === 'done' || isSkipped(i)) && job.items.some((i) => i.status === 'done') ? 'done' : 'failed';
@@ -619,11 +668,13 @@ export class JobRunner {
       const unsure = session ? this.#god.waiting(job, item.position).find((e) => e.kind === 'payment') : undefined;
       if (unsure) return this.#park(job, item, unsure);
       if (item.attempts >= REST_AFTER && !(await this.#rest(job, Math.min(REST_MINUTES_MAX, item.attempts - REST_AFTER + 1) * MINUTE_MS))) return;
+      if (this.#leftOut(job, item)) return;
       // P11-B8: a step that books or buys runs with a yes once; the yes is used up by this turn.
       const approved = this.#payApproved.get(job.id)?.delete(item.position) === true;
       const redo = session !== null && this.#worked.get(job.id)?.has(item.position) !== true && this.#store.workedBefore(job.id, item.position);
       add(this.#worked, job.id, item.position);
-      const answer = item.answer ?? job.answer;
+      const given = this.#wordsFor(job.id, item.position);
+      const answer = [given, job.answer].filter((t) => t !== undefined && t !== null).join('\n') || null;
       const task = item.parent === null ? undefined : job.items.find((i) => i.position === item.parent);
       const prompt = itemPrompt({
         goal: job.goal,
@@ -641,22 +692,26 @@ export class JobRunner {
         ...(session && { god: goalGodNote(session) }),
         ...(redo && { redo }),
       });
-      const next = await this.#turn(job, prompt, item.position, session !== null);
+      const next = await this.#turn(job, prompt, { position: item.position, given }, session !== null);
       if (!next) return;
-      if ('blocked' in next) return this.#block(job, { ...next.blocked, position: item.position });
+      if ('blocked' in next) {
+        if (next.refused !== undefined && session) this.#park(job, item, { kind: 'decision', text: next.refused }, session);
+        else this.#block(job, { ...next.blocked, position: item.position });
+        return this.#giveBack(job, item, answer, given);
+      }
       if (next.outcome === 'cancelled') return this.#stopped(job);
       if (next.limited !== null && (session || job.persist)) {
         // The turn did not happen: what it was given is there for the next one.
-        if (answer !== null) this.#store.keepItemAnswer(job.id, item.position, answer);
+        this.#giveBack(job, item, answer, given);
         if (approved) add(this.#payApproved, job.id, item.position);
         return this.#waitForRoom(job, next.limited);
       }
       const signal = next.outcome === 'done' ? readSignal(next.reply) : null;
       // God mode can end, or be turned on, while the bot works.
       session = this.#god.session(job.threadId);
+      if (session) this.#god.chose(session, job, item.position, next.runId);
+      if (signal?.kind === 'blocked' && this.#answeredMeanwhile(job, item)) return;
       if (session) {
-        this.#god.chose(session, job, item.position, next.runId);
-        if (this.#god.teamRefused(next.runId)) return this.#park(job, item, { kind: 'decision', text: next.reply.trim() || 'The team did not start.' }, session);
         if (signal?.kind === 'blocked') return this.#blockedUnderCover(job, item, session, signal.block, next.runId);
       } else if (item.pays && signal?.kind === 'blocked' && signal.block.kind === 'payment') {
         // God mode (2026-12-17): a purchase within its cap goes through with no yes, once.
@@ -761,16 +816,22 @@ export class JobRunner {
 
   /** The step waits for the person and the others go on. With `session` it also goes in the report. */
   #park(job: Job, item: JobItem, parked: ParkedStep, session: GodModeSessionView | null = null, why?: string, about?: string): void {
-    if (this.#store.get(job.id)?.status !== job.status) return;
+    if (this.#store.get(job.id)?.status !== job.status || this.#answeredMeanwhile(job, item)) return;
     const { kind, text, with: beside } = parked;
+    const said = this.#wordsFor(job.id, item.position);
     this.#store.itemParked(job.id, item.position, { kind, text, ...(beside !== undefined && { with: beside }) });
+    if (said !== undefined) this.#store.keepItemAnswer(job.id, item.position, said);
     if (session) this.#god.parked(session, job, item, parked, { why, about });
     this.#record(job, `step ${item.position + 1} waits (${kind})`);
     this.#changed(job.id);
   }
 
-  #passed(job: Job, item: JobItem, proof: string, session: GodModeSessionView | null): void {
+  #passed(job: Job, item: JobItem, found: string, session: GodModeSessionView | null): void {
+    const open = this.#store.objectionAt(job.id, item.position);
+    const proof = open === null ? found : `${found}. ${open.from} still asks for: ${oneLine(open.text)}`;
     this.#store.itemPassed(job.id, item.position, proof);
+    // A yes it did not need is not kept for a later turn.
+    this.#payApproved.get(job.id)?.delete(item.position);
     if (session) this.#god.done(session, job, item, proof);
     this.#record(job, `step ${item.position + 1} passed`);
     this.#changed(job.id);
@@ -823,25 +884,28 @@ export class JobRunner {
     const until = Date.parse(since) + hours * HOUR_MS;
     const controller = new AbortController();
     this.#checks.set(job.id, controller);
+    const looked = this.#looked.get(job.id) ?? new Map<number, number>();
+    this.#looked.set(job.id, looked);
     let result: EvidenceResult;
     try {
       for (;;) {
+        const last = looked.get(item.position);
+        if (last !== undefined && last >= Date.parse(since)) await this.#pause(Math.min(last + this.#waitPollMs, until) - this.#now(), controller.signal);
+        // Cancelled or quitting while it waited: the stored wait stays for resume().
+        if (controller.signal.aborted) return;
         result = await this.#checker.check(evidence, {
           signal: controller.signal,
           context: { approved: () => false, since },
         });
-        if (controller.signal.aborted || result.ok || result.wait !== true) break;
-        const left = until - this.#now();
-        if (left <= 0) break;
+        looked.set(item.position, this.#now());
+        if (result.ok || result.wait !== true || this.#now() >= until) break;
+        if (this.#leftOut(job, item)) return;
         // God mode: another step can go on meanwhile, so this one is looked at again after it.
-        if (session && nextItem(this.#store.get(job.id)?.items ?? [], true)?.position !== item.position) return;
-        await this.#pause(Math.min(this.#waitPollMs, left), controller.signal);
-        if (controller.signal.aborted) break;
+        if (session && nextItem(this.#store.get(job.id)?.items ?? [], true, looked)?.position !== item.position) return;
       }
     } finally {
       this.#checks.delete(job.id);
     }
-    // Cancelled or quitting while it waited: the stored wait stays for resume().
     if (this.#suspended || this.#store.get(job.id)?.status !== 'running') return;
     if (result.ok) return this.#passed(job, item, result.detail, session);
     if (result.wait === true) {
@@ -863,7 +927,7 @@ export class JobRunner {
 
   /** A pause the job's cancel or the app's quit can cut short. */
   async #pause(ms: number, signal: AbortSignal): Promise<void> {
-    if (signal.aborted) return;
+    if (signal.aborted || ms <= 0) return;
     let onAbort: (() => void) | undefined;
     const aborted = new Promise<void>((resolve) => {
       onAbort = () => resolve();
@@ -894,6 +958,7 @@ export class JobRunner {
    * parked instead, and at once when something of it already waits for them.
    */
   #failed(job: Job, item: JobItem, failure: string, session: GodModeSessionView | null = null, missing: readonly string[] = []): void {
+    if (this.#leftOut(job, item)) return;
     if (session) {
       const [waiting] = this.#god.waiting(job, item.position);
       if (waiting) return this.#park(job, item, waiting);
@@ -930,14 +995,17 @@ export class JobRunner {
     this.#changed(job.id);
   }
 
-  /** One turn on the job's thread; waits while the person is using the thread, with `patient` for as long as it takes. */
-  async #turn(job: Job, text: string, position: number | null, patient: boolean): Promise<Turn | null> {
+  /**
+   * One turn on the job's thread, for a step with the person's words `text` holds, or for the plan;
+   * waits while the person is using the thread, with `patient` for as long as it takes.
+   */
+  async #turn(job: Job, text: string, step: { readonly position: number; readonly given: string | undefined } | null, patient: boolean): Promise<Turn | null> {
     for (let tries = 0; ; tries++) {
       let started;
       try {
         // A step (not the planning turn) may run as the engine's own goal: Codex then keeps
         // working it across turns until it calls it done; the evidence check below still decides.
-        started = this.#orchestrator.send({ threadId: job.threadId, text, ...(position !== null && { goal: true }) });
+        started = this.#orchestrator.send({ threadId: job.threadId, text, ...(step !== null && { goal: true }) });
       } catch (error) {
         if (error instanceof ThreadBusyError && (patient || tries < this.#busyRetries)) {
           await this.#sleep(this.#busyWaitMs);
@@ -952,18 +1020,14 @@ export class JobRunner {
         }
         throw error;
       }
-      this.#store.linkRun(job.id, started.runId, position);
+      this.#store.linkRun(job.id, started.runId, step?.position ?? null);
       if (job.answer !== null) this.#store.clearAnswer(job.id);
-      if (position !== null) this.#store.clearItemAnswer(job.id, position);
+      if (step?.given !== undefined) this.#store.clearItemAnswer(job.id, step.position, step.given);
       const outcome = await started.done;
       if (this.#suspended) return null;
-      const reply = (
-        this.#db
-          .prepare("SELECT text FROM message WHERE run_id = ? AND role = 'assistant' ORDER BY created_at, rowid")
-          .all(started.runId) as { text: string }[]
-      )
-        .map((r) => r.text)
-        .join('\n');
+      const reply = this.#store.replyOf(started.runId);
+      const team = this.#store.teamEnd(started.runId);
+      if (team === 'budget' || team === 'cap' || team === 'refused') return teamStopped(team, reply);
       const { engine, error_code: code } = this.#db.prepare('SELECT engine, error_code FROM run WHERE id = ?').get(started.runId) as { engine: string; error_code: string | null };
       return { outcome, reply, runId: started.runId, limited: outcome === 'error' && code === 'RATE_LIMITED' ? engine : null };
     }
@@ -1002,6 +1066,8 @@ export class JobRunner {
     this.#withoutGod.delete(jobId);
     this.#worked.delete(jobId);
     this.#answeredSteps.delete(jobId);
+    this.#leaveOut.delete(jobId);
+    this.#looked.delete(jobId);
   }
 
   #decide(jobId: string, key: string, approve: boolean): void {
@@ -1052,9 +1118,20 @@ function add<T>(map: Map<string, Set<T>>, jobId: string, value: T): void {
 const nobodyThere = (question: string): string =>
   `you asked "${question.slice(0, 200)}", and nobody is there to answer: take the option you would recommend, write it down in a majarra-chose block and go on`;
 
-/** The person's answer to an entry of the report, as the step's next turn reads it. */
-function entryWords(answer: GodAnswer, what: string, text: string | undefined): string {
-  if (answer === 'allow') return `Yes, once: ${what}. Do exactly that step again.`;
+/** A reviewer's words on one line, without the blocks meant for the goal. */
+const oneLine = (text: string): string => text.replace(/```majarra-[\s\S]*?(?:```|$)/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
+
+/** A team that a limit or an engine's terms stopped did not do its turn: the person decides. The first paragraph of its reply says why. */
+function teamStopped(end: 'budget' | 'cap' | 'refused', reply: string): NoTurn {
+  const why = (reply.trim().split(/\n\s*\n/)[0] || 'The team did not start.').slice(0, BLOCK_QUESTION_MAX - 60);
+  return end === 'refused'
+    ? { blocked: { kind: 'decision', question: `${why} Change the team, then tell me to go on.` }, refused: why }
+    : { blocked: { kind: 'cap', question: `${why} Should the goal go on?` } };
+}
+
+/** The person's answer to an entry of the report, as the step's next turn reads it. `atWork`: the turn that asked may have done it meanwhile. */
+function entryWords(answer: GodAnswer, what: string, text: string | undefined, atWork: boolean): string {
+  if (answer === 'allow') return `Yes, once: ${what}. ${atWork ? 'If that has not gone through yet, do' : 'Do'} exactly that step again.`;
   if (answer === 'done') return `I did this myself: ${what}. Check that it went through and go on from there.`;
   if (answer === 'skip') return `Leave this out: ${what}. Do the rest of the step without it.`;
   return text ?? '';

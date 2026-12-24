@@ -3,6 +3,8 @@ import type { DatabaseSync } from 'node:sqlite';
 import { ThreadNotFoundError } from '../store/threads.js';
 import { RUN_COST_SQL, runCostDetail } from '../ledger/bot-budget.js';
 import { ChatFamily } from '../team/family.js';
+import { readObjection, type ReviewNotes } from '../team/role-brief.js';
+import type { TeamRunRow } from '../team/team-rows.js';
 import { APP_KEY, JOB_ITEMS_MAX, JOB_HELPERS_MAX, PARKED_KINDS, STEP_APPS_MAX, type JobHelperStatus, evidenceSchema, jobBlockSchema, type Evidence, type JobBlock, type JobPlan, type ParkedKind } from '@majarra/shared';
 import { STEP_SKIPPED } from './job-order.js';
 
@@ -321,6 +323,25 @@ export class JobStore {
     return this.get(id)?.planAttempts ?? 0;
   }
 
+  /** How the team that got a turn ended; null when no team did. */
+  teamEnd(runId: string): TeamRunRow['status'] | null {
+    return (this.#db.prepare('SELECT status FROM model_team_run WHERE run_id = ? LIMIT 1').get(runId) as Pick<TeamRunRow, 'status'> | undefined)?.status ?? null;
+  }
+
+  /** What a run said, as one text. */
+  replyOf(runId: string): string {
+    const rows = this.#db.prepare("SELECT text FROM message WHERE run_id = ? AND role = 'assistant' ORDER BY created_at, rowid").all(runId) as { text: string }[];
+    return rows.map((r) => r.text).join('\n');
+  }
+
+  /** What a team's reviewer still asked for when the last turn on a step ended without its yes; null otherwise. */
+  objectionAt(id: string, position: number): ReviewNotes | null {
+    const last = this.#db
+      .prepare('SELECT g.run_id AS id FROM goal_run g JOIN run r ON r.id = g.run_id WHERE g.job_id = ? AND g.position = ? ORDER BY r.rowid DESC LIMIT 1')
+      .get(id, position) as { id: string } | undefined;
+    return last !== undefined && this.teamEnd(last.id) === 'sent_back_limit' ? readObjection(this.replyOf(last.id)) : null;
+  }
+
   linkRun(id: string, runId: string, position: number | null): void {
     this.#db.prepare('INSERT OR IGNORE INTO goal_run (run_id, job_id, position) VALUES (?, ?, ?)').run(runId, id, position);
   }
@@ -337,11 +358,7 @@ export class JobStore {
          WHERE g.job_id = ? AND g.run_id <> ? AND r.status = 'done' ORDER BY r.started_at, r.rowid`,
       )
       .all(id, exceptRunId) as { run_id: string; position: number | null }[];
-    const text = this.#db.prepare("SELECT text FROM message WHERE run_id = ? AND role = 'assistant' ORDER BY created_at, rowid");
-    return runs.map((r) => ({
-      position: r.position,
-      reply: (text.all(r.run_id) as { text: string }[]).map((m) => m.text).join('\n'),
-    }));
+    return runs.map((r) => ({ position: r.position, reply: this.replyOf(r.run_id) }));
   }
 
   /** P12-D1: mark the step as waiting from `at`, or clear the wait with null. */
@@ -351,7 +368,7 @@ export class JobStore {
 
   itemPassed(id: string, position: number, proof: string): void {
     this.#db
-      .prepare("UPDATE goal_item SET status = 'done', attempts = attempts + 1, last_failure = NULL, proof_json = ?, wait_since = NULL, updated_at = ? WHERE job_id = ? AND position = ?")
+      .prepare("UPDATE goal_item SET status = 'done', attempts = attempts + 1, last_failure = NULL, proof_json = ?, wait_since = NULL, answer = NULL, updated_at = ? WHERE job_id = ? AND position = ?")
       .run(JSON.stringify({ detail: proof }), this.#stamp(), id, position);
     this.#openWith(id, position);
   }
@@ -384,9 +401,9 @@ export class JobStore {
     this.#db.prepare('UPDATE goal_item SET answer = ? WHERE job_id = ? AND position = ?').run(answer.slice(0, ITEM_ANSWER_MAX), id, position);
   }
 
-  /** The answer was given to a turn on the step; it is not repeated on the next one. */
-  clearItemAnswer(id: string, position: number): void {
-    this.#db.prepare('UPDATE goal_item SET answer = NULL WHERE job_id = ? AND position = ?').run(id, position);
+  /** This answer was given to a turn on the step and is not repeated on the next one; words that came since stay. */
+  clearItemAnswer(id: string, position: number, given: string): void {
+    this.#db.prepare('UPDATE goal_item SET answer = NULL WHERE job_id = ? AND position = ? AND answer = ?').run(id, position, given);
   }
 
   /** A turn worked on the step before this one. */

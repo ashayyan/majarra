@@ -65,6 +65,7 @@ let botId: string;
 let chat: string;
 let seen: Seen[];
 let answer: (turn: Seen) => FakeScript | string;
+let away: boolean;
 
 class Fake implements EngineAdapter {
   readonly #live = new Map<string, FakeEngine>();
@@ -111,7 +112,7 @@ const start = (extra: Partial<OrchestratorOptions> = {}): void => {
     family: new ChatFamily(db),
     machines: new MachineStore(db),
     figures: new TeamFigures({ db, book: { lookup: () => null } }),
-    policy: { unattended: () => false },
+    policy: { unattended: () => away },
   });
   jobs = new JobRunner({
     db,
@@ -130,6 +131,7 @@ beforeEach(() => {
   rows = new TeamRows(db);
   events = [];
   seen = [];
+  away = false;
   answer = ({ who, n }) => `${who} answer ${String(n + 1)}`;
   start();
   botId = bots.create({ name: 'Lead', avatar: 'sky', engine: 'claude', approvalLevel: 'ask_risky' }).id;
@@ -340,6 +342,131 @@ describe('a team that works a goal', () => {
     const told = seen.filter((s) => s.request.prompt.includes('End it with the block'));
     expect(told.map((s) => s.who)).toEqual(['Reviewer']);
   });
+});
+
+/** A bot with nothing left to spend today; its roles cannot start. */
+function broke(): string {
+  const id = bots.create({ name: 'Paid', avatar: 'sky', engine: 'openai', model: 'gpt-x', approvalLevel: 'ask_risky' }).id;
+  start({ budget: { check: (bot) => (bot === id && spent ? { botId: bot, capUsd: 1, spentUsd: 1 } : null), runCostUsd: () => 0 } });
+  return id;
+}
+let spent = true;
+beforeEach(() => {
+  spent = true;
+});
+const planner = () => role({ kind: 'planner', engine: 'claude', model: null, effort: null });
+
+describe('a team that a limit or the terms of an engine stopped', () => {
+  it('is no work done: the goal asks about the limit, though its file is there already', async () => {
+    const paid = broke();
+    ship();
+    teamOn([planner(), role({ kind: 'builder', botId: paid })]);
+    answer = play;
+    const job = jobs.start({ threadId: chat, goal: 'Change the title of the page', tries: 'no_limit' });
+    await until(() => jobOf()?.status !== 'running' && jobOf()?.status !== 'planning');
+    expect(jobOf()).toMatchObject({ status: 'blocked', block: { kind: 'cap', position: 0, question: 'A spending limit stopped Builder. Should the goal go on?' } });
+    expect(jobOf()?.items[0]).toMatchObject({ status: 'open', attempts: 0 });
+    expect(who()).toEqual(['Planner']);
+    spent = false;
+    expect(jobs.answer(job.id, 'Go on')).toBe(true);
+    await until(() => jobStatus(job.id) === 'done');
+    expect(who()).toEqual(['Planner', 'Builder']);
+  });
+
+  it('while planning, the goal asks about the limit and not what done looks like', async () => {
+    const paid = broke();
+    teamOn([{ ...planner(), engine: 'openai', model: 'gpt-x', botId: paid }, role({ kind: 'builder' })]);
+    jobs.start({ threadId: chat, goal: 'Put a page online' });
+    await until(() => jobOf()?.status === 'blocked');
+    expect(jobOf()?.block).toMatchObject({ kind: 'cap', question: 'A spending limit stopped Planner. Should the goal go on?' });
+    expect(chatRuns()).toHaveLength(1);
+  });
+
+  it("a role's own limit stops the goal the same way, and what the person had said is kept for the step", async () => {
+    let asked = false;
+    teamOn([planner(), role({ kind: 'builder', capUsd: 0.005 }), role({ kind: 'reviewer' })]);
+    answer = (turn) => {
+      if (turn.who !== 'Builder' || asked) return play(turn);
+      asked = true;
+      return fence('blocked', { kind: 'decision', question: 'Blue or green?' });
+    };
+    const job = jobs.start({ threadId: chat, goal: 'Put a page online' });
+    await until(() => jobOf()?.status === 'blocked');
+    answer = (turn) => (turn.who === 'Builder' ? `${'word '.repeat(5)}\n\n\`\`\`majarra-ask\nWhich green?\n\`\`\`` : play(turn));
+    rows.changeTeam(String((db.prepare('SELECT team_id AS id FROM thread WHERE id = ?').get(chat) as { id: string }).id), draftOf(botId, 'Crew', [planner(), role({ kind: 'builder', capUsd: 0.005 }), role({ kind: 'sidekick' })]));
+    jobs.answer(job.id, 'Green, like the logo');
+    await until(() => jobOf()?.status === 'blocked' && jobOf()?.block?.kind === 'cap');
+    expect(jobOf()?.block?.question).toBe('Builder reached the limit you set for it. Should the goal go on?');
+    expect(jobOf()?.items[0]?.answer).toBe('Green, like the logo');
+    answer = play;
+    seen = [];
+    ship();
+    jobs.answer(job.id, 'Yes, once more');
+    await until(() => jobStatus(job.id) === 'done');
+    expect(seen[0]?.request.prompt).toContain('Green, like the logo\nYes, once more');
+  });
+
+  it('refused by the terms of an engine, the goal asks with the team’s reason, also outside God mode', async () => {
+    ship();
+    teamOn([planner(), role({ kind: 'executor', engine: 'antigravity', model: null, effort: null })]);
+    answer = (turn) => {
+      away = true;
+      return play(turn);
+    };
+    jobs.start({ threadId: chat, goal: 'Change the title of the page' });
+    await until(() => jobOf()?.status !== 'running' && jobOf()?.status !== 'planning');
+    expect(newest().status).toBe('refused');
+    expect(jobOf()).toMatchObject({ status: 'blocked', block: { kind: 'decision', position: 0 } });
+    expect(jobOf()?.block?.question).toBe(
+      'Executor cannot work in this team now: its engine may only work while you are here, and none of its backups can take over. Change the team, then tell me to go on.',
+    );
+  });
+
+  it('ends the message as a stop: the queue is held and the reply says why', async () => {
+    const ended: string[] = [];
+    const paid = broke();
+    teamOn([role({ kind: 'builder', botId: paid }), role({ kind: 'reviewer' })]);
+    const started = send('One');
+    for (const text of ['Two', 'Three']) orch.queueMessage(chat, text);
+    ended.push(await started.done);
+    await until(() => orch.busyThreadCount === 0);
+    // A routine writes down this same end.
+    expect(ended).toEqual(['error']);
+    expect(replies()).toEqual(['A spending limit stopped Builder.']);
+    expect(orch.queuedMessages(chat).map((q) => q.text)).toEqual(['Two', 'Three']);
+    expect(newest().status).toBe('budget');
+  });
+
+  it('leaves no plan in plan mode', async () => {
+    const paid = broke();
+    teamOn([{ ...planner(), engine: 'openai', model: 'gpt-x', botId: paid }, role({ kind: 'builder' })]);
+    orch.setPlanMode(chat, true);
+    await send('Plan a trip').done;
+    expect(replies()).toEqual(['A spending limit stopped Planner.']);
+    expect(orch.planOf(chat).plan).toBeNull();
+  });
+});
+
+it('a goal whose reviewer never approved says so on the step', async () => {
+  teamOn(five());
+  answer = (turn) => (turn.who === 'Reviewer' ? `SEND BACK: the page shows\nthe wrong price${DONE}` : play(turn));
+  const job = jobs.start({ threadId: chat, goal: 'Put a page online' });
+  await until(() => jobStatus(job.id) === 'done');
+  expect(newest().status).toBe('sent_back_limit');
+  expect(jobOf()?.items[0]?.proof).toBe('site/index.html exists (11 bytes). Reviewer still asks for: the page shows the wrong price');
+});
+
+it("a role never answers on its bot's light model", async () => {
+  const api = bots.create({ name: 'Api', avatar: 'sky', engine: 'openai', model: 'gpt-x', lightModel: 'gpt-mini', approvalLevel: 'ask_risky' }).id;
+  chat = threads.create({ title: 'Api chat', botId: api }).id;
+  teamOn([role({ kind: 'builder', model: null }), role({ kind: 'sidekick' })], { asks: 1 });
+  answer = ({ who, n }) => (who === 'Builder' ? (n < 2 ? 'Hm\n\n```majarra-ask\nhow much?\n```' : 'The whole answer') : '42');
+  await send('Build the whole shop with a cart, a checkout page and an admin page').done;
+  expect(seen.filter((s) => s.who === 'Builder').map((s) => s.request.model)).toEqual(['gpt-x', 'gpt-x', 'gpt-x']);
+  // The bot's own chat still uses it.
+  db.prepare('UPDATE thread SET team_id = NULL WHERE id = ?').run(chat);
+  await send('Thanks').done;
+  expect(seen.at(-1)?.request.model).toBe('gpt-mini');
 });
 
 describe('a message to a chat whose team is on', () => {

@@ -1682,7 +1682,7 @@ export class Orchestrator {
 
   /** P3-B7 / P9-B8: the model this turn runs on: the bot's own, or its light model (light-router.ts). */
   #route(
-    input: { text: string; goal?: boolean; unattended?: boolean; attached?: boolean },
+    input: { threadId: string; text: string; goal?: boolean; unattended?: boolean; attached?: boolean },
     config: ThreadRunConfig,
     guard: RunGuard | null,
   ): { model: string | undefined; light: LightRouteReason | null } {
@@ -1691,7 +1691,8 @@ export class Orchestrator {
       engine: this.#engineIdOf(config),
       model: config.model,
       lightModel: config.lightModel,
-      pinned: config.pinned === true,
+      // A role's short messages come from its team, and the answer to one may be the whole work.
+      pinned: config.pinned === true || this.#family.isRole(input.threadId),
       kind: input.goal === true ? 'goal' : input.unattended === true ? 'routine' : 'chat',
       text: input.text,
       attached: input.attached === true,

@@ -5,6 +5,8 @@ import type { JobItem } from './job-store.js';
 export const STEP_SKIPPED = 'You skipped this step';
 /** Failed tries on one step after which, in God mode, the other steps get their turn first. */
 const ROUND_TRIES = 10;
+/** Steps that wait come after every step that can work; what is added is the time of their last look. */
+const WAITS = Number.MAX_SAFE_INTEGER / 2;
 
 export const isSkipped = (item: JobItem): boolean => item.status === 'failed' && item.lastFailure === STEP_SKIPPED;
 export const isParked = (item: JobItem): boolean => item.status === 'open' && item.parked !== undefined;
@@ -35,15 +37,16 @@ export function waitsFor(items: readonly JobItem[], item: JobItem): number[] {
  * subtasks come before the task they make up. Undefined when none can go on.
  *
  * God mode (2026-12-24): a parked step, and every step that needs one, is left out. With `goRound`
- * a step that keeps failing, or that waits for a mail, lets the others go first.
+ * a step that keeps failing, or that waits for a mail, lets the others go first, and of several that
+ * wait the one looked at longest ago comes first (`looked`: when, by position).
  */
-export function nextItem(items: readonly JobItem[], goRound = false): JobItem | undefined {
+export function nextItem(items: readonly JobItem[], goRound = false, looked: ReadonlyMap<number, number> = new Map()): JobItem | undefined {
   const free = items.filter((i) => i.status === 'open' && i.parked === undefined && items.every((c) => c.parent !== i.position || settled(c)));
   const ready = free.filter((i) => waitsFor(items, i).length === 0);
   // Nothing is parked and still nothing is ready: the plan's steps wait for each other in a ring.
   const list = ready.length === 0 && !items.some(isParked) ? free : ready;
   if (!goRound) return list[0];
-  const later = (i: JobItem): number => Math.floor(i.attempts / ROUND_TRIES) + (i.waitSince === null ? 0 : Number.MAX_SAFE_INTEGER / 2);
+  const later = (i: JobItem): number => (i.waitSince === null ? Math.floor(i.attempts / ROUND_TRIES) : WAITS + (looked.get(i.position) ?? 0));
   return list.reduce<JobItem | undefined>((best, i) => (best === undefined || later(i) < later(best) ? i : best), undefined);
 }
 
