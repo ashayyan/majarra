@@ -3,7 +3,8 @@ import { z } from 'zod';
 /**
  * P12-O1: documents and slide decks a bot writes as a job's result. The bot gives the words and
  * their shape; Majarra writes the file itself (Word, PowerPoint or PDF) into the workspace, so the
- * file always opens. Nothing here runs or links anywhere: text only.
+ * file always opens. Nothing here runs or links anywhere: words, tables and pictures from the chat's
+ * folder only.
  */
 export const DOCUMENT_FORMATS = ['docx', 'pptx', 'pdf'] as const;
 export type DocumentFormat = (typeof DOCUMENT_FORMATS)[number];
@@ -30,16 +31,29 @@ const documentPath = z
   .refine((p) => !p.startsWith('/') && !/^[a-z]:/i.test(p) && !p.split(/[\\/]/).includes('..'), 'a path inside the workspace')
   .refine((p) => /\.(docx|pptx|pdf)$/i.test(p), 'a .docx, .pptx or .pdf file');
 
+/** A PNG or JPEG in the folder of the chat. Main judges the path when the document is written. */
+const documentImagePath = z.string().trim().min(5).max(DOCUMENT_PATH_MAX).regex(/\.(?:png|jpe?g)$/i);
+const documentLook = z.enum(['plain', 'blue', 'green', 'red']);
+const pictureText = text(300);
+const TABLE_COLUMNS_MAX = 12;
+
 export const documentBlockSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('heading'), text: text(DOCUMENT_TITLE_MAX), level: z.union([z.literal(1), z.literal(2)]).optional() }),
   z.strictObject({ kind: z.literal('paragraph'), text: text(DOCUMENT_TEXT_MAX) }),
   z.strictObject({ kind: z.literal('bullets'), items: z.array(text(DOCUMENT_TEXT_MAX)).min(1).max(DOCUMENT_BULLETS_MAX) }),
+  z.strictObject({
+    kind: z.literal('table'),
+    header: z.array(z.string().max(300)).min(1).max(TABLE_COLUMNS_MAX),
+    rows: z.array(z.array(z.string().max(1000)).max(TABLE_COLUMNS_MAX)).min(1).max(200),
+  }),
+  z.strictObject({ kind: z.literal('image'), path: documentImagePath, alt: pictureText }),
 ]);
 export type DocumentBlock = z.infer<typeof documentBlockSchema>;
 
 export const slideSchema = z.strictObject({
   title: text(DOCUMENT_TITLE_MAX),
   bullets: z.array(text(SLIDE_LINE_MAX)).max(SLIDE_BULLETS_MAX).optional(),
+  image: z.strictObject({ path: documentImagePath, alt: pictureText }).optional(),
 });
 export type Slide = z.infer<typeof slideSchema>;
 
@@ -50,6 +64,8 @@ export const documentSpecSchema = z
     title: text(DOCUMENT_TITLE_MAX),
     blocks: z.array(documentBlockSchema).min(1).max(DOCUMENT_BLOCKS_MAX).optional(),
     slides: z.array(slideSchema).min(1).max(DOCUMENT_SLIDES_MAX).optional(),
+    /** The colour of the titles and headings. */
+    look: documentLook.optional(),
     /** Write over a file already at the path. */
     replace: z.boolean().optional(),
   })
@@ -66,8 +82,8 @@ export function documentFormatOf(path: string): DocumentFormat | null {
 
 /**
  * P12-O3b: documents a bot delivered, for the person to review and edit before keeping them. Only
- * the file's name crosses to the window, never its path. Edits change the file and nothing else:
- * they never go to the bot.
+ * the file's name crosses to the window, never its path. Edits change the file and nothing else: the
+ * bot sees them only when it reads the file again.
  */
 export const DELIVERED_DOCUMENTS_MAX = 20;
 
@@ -88,6 +104,8 @@ export const documentWordsSchema = z
     title: text(DOCUMENT_TITLE_MAX),
     blocks: z.array(documentBlockSchema).min(1).max(DOCUMENT_BLOCKS_MAX).optional(),
     slides: z.array(slideSchema).min(1).max(DOCUMENT_SLIDES_MAX).optional(),
+    /** Left out by the person's screen, a document keeps the look it had. */
+    look: documentLook.optional(),
   })
   .refine((w) => (w.blocks === undefined) !== (w.slides === undefined), { message: 'blocks or slides, not both' });
 export type DocumentWords = z.infer<typeof documentWordsSchema>;

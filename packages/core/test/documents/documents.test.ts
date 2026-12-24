@@ -181,10 +181,11 @@ describe('P12-O1 documents__write and document evidence', () => {
     expect(result.isError).toBe(true);
   });
 
-  it('offers one tool and marks it as one that writes', async () => {
+  it('offers a tool that writes and one that reads, and marks them so', async () => {
     const t = tools();
     const listed = await t.list();
-    expect(listed.map((x) => x.name)).toEqual(['documents__write']);
+    expect(listed.map((x) => x.name)).toEqual(['documents__write', 'documents__read']);
+    expect(t.hints('mcp__majarra__documents__read')?.hints.readOnly).toBe(true);
     expect(t.hints('mcp__majarra__documents__write')?.hints.readOnly).toBe(false);
   });
 });

@@ -260,10 +260,15 @@ describe('documents__write with a PDF printer', () => {
     expect(await readFile(path.join(work, 'report.pdf'), 'utf8')).toBe('the old report');
     expect(t.delivered()).toEqual([]);
     // A Latin PDF whose print was stopped does not fall back to the built-in writer either.
-    const latin = new DocumentTools({ workspaceDir: work, printPdf: () => Promise.reject(new Error('The print was stopped')) });
     const stopped = new AbortController();
-    stopped.abort();
-    const later = latin.write({ path: 'latin.pdf', title: 'Plain', blocks: [{ kind: 'paragraph', text: 'English only' }] }, stopped.signal);
+    const latin = new DocumentTools({
+      workspaceDir: work,
+      printPdf: () => {
+        stopped.abort();
+        return Promise.reject(new Error('The print was stopped'));
+      },
+    });
+    const later = latin.call('documents__write', { path: 'latin.pdf', title: 'Plain', blocks: [{ kind: 'paragraph', text: 'English only' }] }, stopped.signal);
     expect(await later).toMatchObject({ isError: true, text: 'The call was cancelled.' });
     expect((await readdir(work)).sort()).toEqual(['report.pdf']);
   });
