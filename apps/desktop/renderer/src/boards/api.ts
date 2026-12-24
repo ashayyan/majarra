@@ -173,6 +173,12 @@ export async function exportRows(bridge: MajarraBridge, payload: BridgeRequests[
   return isFields(data) && data.ok === true;
 }
 
+/** Main's sandboxed address for a bot's own page, or null. */
+export async function pageFrame(bridge: MajarraBridge, html: string): Promise<string | null> {
+  const data = await ask(bridge, 'viz.frame', { html });
+  return isFields(data) && isText(data.url) ? data.url : null;
+}
+
 /** Calls `then` when a board changes, from here or from a bot; returns how to stop. */
 export function onBoardChanged(bridge: MajarraBridge, then: (change: { boardId: string; rev: number }) => void): () => void {
   return (

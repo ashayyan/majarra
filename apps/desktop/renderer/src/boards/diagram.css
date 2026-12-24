@@ -272,6 +272,11 @@
   background: var(--pop-hover);
 }
 
+.dg-zooms {
+  display: flex;
+  align-items: center;
+}
+
 .dg-zoom {
   min-inline-size: 3.25rem;
   padding-inline: 4px;

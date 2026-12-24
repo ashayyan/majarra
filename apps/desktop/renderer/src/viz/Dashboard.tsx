@@ -15,6 +15,29 @@ export function changeTone(change: string): 'up' | 'down' | null {
   return null;
 }
 
+/** Big figures side by side, each with its name and how it changed. */
+export function Numbers({ items }: { items: readonly { label: string; value: string; change?: string | undefined }[] }) {
+  return (
+    <ul className="viz-kpis">
+      {items.map((k, i) => (
+        <li key={i} className="viz-kpi">
+          <span className="viz-kpi-label" dir="auto">
+            {k.label}
+          </span>
+          <span className="viz-kpi-value" dir="auto">
+            {k.value}
+          </span>
+          {k.change && (
+            <span className="viz-kpi-change" data-tone={changeTone(k.change) ?? undefined}>
+              {k.change}
+            </span>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /**
  * A bot's ```majarra-dashboard: KPI tiles, a grid of interactive charts and a sortable table.
  * Every chart and the table work the way they do alone.
@@ -43,25 +66,7 @@ export function Dashboard({ spec }: { spec: DashboardSpec }) {
           <div className="viz-actions">{kept}</div>
         </div>
       )}
-      {spec.kpis.length > 0 && (
-        <ul className="viz-kpis">
-          {spec.kpis.map((k, i) => (
-            <li key={i} className="viz-kpi">
-              <span className="viz-kpi-label" dir="auto">
-                {k.label}
-              </span>
-              <span className="viz-kpi-value" dir="auto">
-                {k.value}
-              </span>
-              {k.change && (
-                <span className="viz-kpi-change" data-tone={changeTone(k.change) ?? undefined}>
-                  {k.change}
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+      {spec.kpis.length > 0 && <Numbers items={spec.kpis} />}
       {spec.charts.length > 0 && (
         <div className="viz-dash-charts">
           {spec.charts.map((c, i) => (

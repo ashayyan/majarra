@@ -23,7 +23,8 @@ const COLUMN_NAME_MAX = 100;
 const FIGURE_MAX = 60;
 const PAGE_MAX = 300_000;
 
-const TABLE: DataView = { as: 'table', x: null, y: [], stacked: false, filters: [], sort: null };
+/** Rows as they came. */
+export const TABLE: DataView = { as: 'table', x: null, y: [], stacked: false, filters: [], sort: null };
 
 /** A name as main takes it: no control characters and no marks that turn text round. */
 // eslint-disable-next-line no-control-regex

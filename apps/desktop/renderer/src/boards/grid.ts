@@ -2,8 +2,8 @@ import type { BoardPlace } from '../featureRequests';
 
 /** The board's grid, with the smallest and largest tile main takes. */
 export const GRID_COLUMNS = 12;
-const SIDE_MIN = 3;
-const HEIGHT_MAX = 30;
+export const SIDE_MIN = 3;
+export const HEIGHT_MAX = 30;
 const LAST_ROW = 2000;
 
 export interface PlacedTile {
@@ -60,4 +60,30 @@ export function placeTile(tiles: readonly PlacedTile[], id: string, next: BoardP
     const place = now.get(t.id) ?? t.place;
     return same(place, t.place) ? [] : [{ id: t.id, place }];
   });
+}
+
+const placeOf = (tiles: readonly PlacedTile[], id: string): BoardPlace | undefined => tiles.find((t) => t.id === id)?.place;
+
+/** Where one tile ends up when it is put at `next`. */
+const landing = (tiles: readonly PlacedTile[], id: string, next: BoardPlace): BoardPlace | undefined => placeTile(tiles, id, next).find((t) => t.id === id)?.place ?? placeOf(tiles, id);
+
+/**
+ * One press of an arrow key: from `now`, the nearest place that way the tile really goes to, so a
+ * press is never undone by the gap it leaves closing. Null at the edge. With `resize` its size changes.
+ */
+export function stepTile(tiles: readonly PlacedTile[], id: string, now: BoardPlace, by: { x: number; y: number }, resize: boolean): BoardPlace | null {
+  if (resize) {
+    const next = { ...now, w: clamp(now.w + by.x, SIDE_MIN, GRID_COLUMNS - now.x), h: clamp(now.h + by.y, SIDE_MIN, HEIGHT_MAX) };
+    return same(next, now) ? null : next;
+  }
+  if (by.y === 0) {
+    const x = clamp(now.x + by.x, 0, GRID_COLUMNS - now.w);
+    return x === now.x ? null : (landing(tiles, id, { ...now, x }) ?? null);
+  }
+  const last = Math.max(0, ...tiles.map((t) => t.place.y + t.place.h));
+  for (let y = now.y + by.y; y >= 0 && y <= last; y += by.y) {
+    const at = landing(tiles, id, { ...now, y });
+    if (at && (at.y - now.y) * by.y > 0) return at;
+  }
+  return null;
 }
