@@ -2,11 +2,11 @@
 import { existsSync, readdirSync } from 'node:fs';
 import * as disk from 'node:fs/promises';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { documentHolds, inspectDocument, SheetTools } from '@majarra/core';
 import type { SheetBookView } from '@majarra/shared';
 import { NotFoundError } from '../src/ipc-router.js';
-import { SheetOriginals } from '../src/sheet-originals.js';
+import { sha256, SheetOriginals } from '../src/sheet-originals.js';
 import type { SheetService } from '../src/sheets.js';
 import { BOT, CHAT, onDisk, set, Setup, workbook } from './sheets-setup.js';
 
@@ -391,6 +391,165 @@ describe('a table saved as a file', () => {
   });
 });
 
+/** Files opened on the disk with `write` replaced. */
+const writing = (write: (of: disk.FileHandle, bytes: Uint8Array, from: number, length: number, position: number) => Promise<unknown>): Pick<typeof disk, 'open'> => ({
+  open: (async (...args: Parameters<typeof disk.open>) => {
+    const real = await disk.open(...args);
+    return new Proxy(real, {
+      get(of, key) {
+        if (key === 'write') return (...a: [Uint8Array, number, number, number]) => write(of, ...a);
+        const value: unknown = Reflect.get(of, key, of);
+        return typeof value === 'function' ? (value.bind(of) as unknown) : value;
+      },
+    });
+  }) as typeof disk.open,
+});
+const NOISE = Array.from({ length: 3_000 }, (_, n) => [`row ${String(n)} ${String((n * 7_919) % 104_729)}`, n]);
+
+describe('two writers of one file', () => {
+  it('take turns, and each that hears it worked had its bytes on the disk', async () => {
+    for (let round = 0; round < 12; round++) {
+      const name = `both${String(round)}.xlsx`;
+      const { file, book } = await at.opened(sheets, name, workbook(START));
+      await type(book, { B1: 950 });
+      let open = 0;
+      let most = 0;
+      const slow = writing(async (of, ...a) => {
+        await new Promise((r) => setTimeout(r, (round * 3) % 7));
+        return of.write(...a);
+      });
+      at.fs.open = (async (...args: Parameters<typeof disk.open>) => {
+        const handle = await slow.open(...args);
+        most = Math.max(most, ++open);
+        const close = handle.close.bind(handle);
+        handle.close = () => ((open -= 1), close());
+        return handle;
+      }) as typeof disk.open;
+      const save = async () => {
+        if (round % 2 === 1) await new Promise((r) => setTimeout(r, round));
+        return sheets.save({ token: book.token });
+      };
+      const [saved, wrote] = await Promise.all([save(), tool('write', { path: name, replace: true, sheets: [{ name: 'One', rows: [['new']] }] })]);
+      at.fs = {};
+      expect(most).toBe(1);
+      expect(wrote).toMatchObject({ isError: false });
+      if (!saved.ok) expect(saved.problem).toBe('changed');
+      expect([[['new']], [['Rent', 950], ['Food', 300], ['Total', 1250]]]).toContainEqual(onDisk(file));
+      if (!saved.ok) expect(onDisk(file)).toEqual([['new']]);
+    }
+  });
+});
+
+describe('a write that ends halfway', () => {
+  const fails = () => {
+    let writes = 0;
+    return writing((of, bytes, from, length, position) => {
+      writes++;
+      if (writes === 1) return of.write(bytes, from, Math.min(2_000, length), position);
+      return Promise.reject(Object.assign(new Error('full'), { code: 'ENOSPC' }));
+    });
+  };
+
+  it('goes back to the original, also when the file could not be put back', async () => {
+    const { file, book } = await budget();
+    const before = await disk.readFile(file);
+    await type(book, { A9: 'x'.repeat(5_000) });
+    at.fs = fails();
+    expect(await sheets.save({ token: book.token })).toEqual({ ok: false, problem: 'unwritable', detail: 'The disk is full. The file is damaged. Use Go back to the original.' });
+    expect((await disk.readFile(file)).equals(before)).toBe(false);
+    // Still full: it says so and keeps what it has.
+    expect(await sheets.resolve({ token: book.token, action: 'original' })).toMatchObject({ ok: false, problem: 'unwritable' });
+    at.fs = {};
+    expect(await sheets.resolve({ token: book.token, action: 'original' })).toMatchObject({ ok: true, book: { dirty: false } });
+    expect((await disk.readFile(file)).equals(before)).toBe(true);
+  });
+
+  it('saves again once there is room, and never keeps the damaged file as the original', async () => {
+    const { file, book } = await budget();
+    const before = await disk.readFile(file);
+    await type(book, { B1: 950, A9: 'x'.repeat(5_000) });
+    at.fs = fails();
+    await sheets.save({ token: book.token });
+    at.fs = {};
+    await sheets.look();
+    expect(await sheets.save({ token: book.token })).toMatchObject({ ok: true });
+    expect(onDisk(file)[0]).toEqual(['Rent', 950]);
+    expect(originals()).toHaveLength(1);
+    expect(await sheets.resolve({ token: book.token, action: 'original' })).toMatchObject({ ok: true });
+    expect((await disk.readFile(file)).equals(before)).toBe(true);
+  });
+
+  /** The app ends while a file is being written: that write never comes back, and a new service starts. */
+  const killed = async (book: SheetBookView, upTo: number): Promise<void> => {
+    let stopped = (): void => undefined;
+    const reached = new Promise<void>((resolve) => (stopped = resolve));
+    at.fs = writing(async (of, bytes, from, length, position) => {
+      await of.write(bytes, from, Math.min(upTo, length), position);
+      stopped();
+      return new Promise(() => undefined);
+    });
+    void sheets.save({ token: book.token });
+    await reached;
+    at.fs = {};
+    at.services.splice(0);
+    at.lose();
+    sheets = at.service();
+  };
+
+  it.each([
+    ['xlsx', () => workbook(NOISE), 9_000],
+    ['csv', () => NOISE.map((r) => r.join(',')).join('\n'), 9_000],
+  ] as const)('by the end of the app: the %s is as it was, with the edits still to save', async (ending, bytes, upTo) => {
+    const { file, book } = await at.opened(sheets, `big.${ending}`, bytes());
+    const before = await disk.readFile(file);
+    const sheet = book.tabs[0]?.name ?? '';
+    await type(book, { A1: 'Changed' }, sheet);
+    expect(await sheets.save({ token: book.token })).toMatchObject({ ok: true });
+    const saved = await disk.readFile(file);
+    await type(book, { A1: 'Changed again', A2: 'y'.repeat(200) }, sheet);
+    await killed(book, upTo);
+    expect((await disk.readFile(file)).equals(saved)).toBe(false);
+    const again = await at.open(sheets, file);
+    expect(again).toMatchObject({ dirty: true });
+    expect((await disk.readFile(file)).equals(saved)).toBe(true);
+    expect((await at.cells(sheets, again.token, sheet))[0]?.[0]).toBe('Changed again');
+    expect(await sheets.resolve({ token: again.token, action: 'original' })).toMatchObject({ ok: true });
+    expect((await disk.readFile(file)).equals(before)).toBe(true);
+    expect(originals()).toHaveLength(1);
+  });
+
+  it("after the last byte: the write counts as Majarra's own, and the original stays the first", async () => {
+    const { file, book } = await at.opened(sheets, 'big.xlsx', workbook(NOISE));
+    const before = await disk.readFile(file);
+    await type(book, { B2: 'done' });
+    const next = new SheetOriginals(path.join(at.base, 'originals'));
+    next.wrote = () => new Promise(() => undefined);
+    // The app ends after the bytes are there and before that is written down.
+    const old = at.service({ originals: next });
+    const { token } = await at.open(old, file);
+    await old.edit({ token, base: 0, ops: [set({ B2: 'done' })] });
+    void old.save({ token });
+    await vi.waitFor(async () => expect(onDisk(file)[1]?.[1]).toBe('done'), 5_000);
+    at.services.splice(0);
+    at.lose();
+    sheets = at.service();
+    const again = await at.open(sheets, file);
+    expect(onDisk(file)[1]?.[1]).toBe('done');
+    expect(await sheets.resolve({ token: again.token, action: 'original' })).toMatchObject({ ok: true });
+    expect((await disk.readFile(file)).equals(before)).toBe(true);
+  });
+
+  it('is left alone when another program wrote the file since', async () => {
+    const { file, book } = await at.opened(sheets, 'big.xlsx', workbook(NOISE));
+    await type(book, { A1: 'Changed' });
+    await killed(book, 9_000);
+    const theirs = workbook([['Theirs']]);
+    await disk.writeFile(file, theirs);
+    await at.open(sheets, file);
+    expect((await disk.readFile(file)).equals(Buffer.from(theirs))).toBe(true);
+  });
+});
+
 describe('the originals', () => {
   it('and the unsaved edits follow a file that is renamed with its folder', async () => {
     const dir = path.join(at.work, 'old');
@@ -413,15 +572,26 @@ describe('the originals', () => {
   it('keep the newest that fit, and a new one after another program wrote', async () => {
     const kept = new SheetOriginals(path.join(at.base, 'few'), { files: 2, bytes: 100 });
     const bytes = (n: number, fill: number) => new Uint8Array(n).fill(fill);
-    await kept.keep('a', 'xlsx', bytes(10, 1));
-    await kept.keep('b', 'xlsx', bytes(10, 2));
-    await kept.keep('b', 'xlsx', bytes(10, 3));
+    const keep = async (key: string, before: Uint8Array) => {
+      await kept.begin(key, 'xlsx', before, bytes(1, 9));
+      await kept.wrote(key, sha256(bytes(1, 9)));
+    };
+    await keep('a', bytes(10, 1));
+    await keep('b', bytes(10, 2));
+    await keep('b', bytes(10, 3));
     expect(await kept.get('b')).toEqual(Buffer.from(bytes(10, 3)));
-    await kept.keep('c', 'xlsx', bytes(10, 4));
+    await keep('c', bytes(10, 4));
     expect([await kept.get('a'), (await kept.get('b'))?.byteLength]).toEqual([null, 10]);
-    await kept.keep('d', 'xlsx', bytes(200, 5));
+    await keep('d', bytes(200, 5));
     const again = new SheetOriginals(path.join(at.base, 'few'), { files: 2, bytes: 100 });
     expect([await again.get('c'), (await again.get('d'))?.byteLength]).toEqual([null, 200]);
     expect(readdirSync(path.join(at.base, 'few'))).toHaveLength(2);
+  });
+
+  it('leave nothing behind when one of the two cannot be kept', async () => {
+    const dir = path.join(at.base, 'full');
+    const kept = new SheetOriginals(dir);
+    await expect(kept.begin('a', 'xlsx', new Uint8Array(10), null as never)).rejects.toThrow();
+    expect(readdirSync(dir)).toEqual([]);
   });
 });
