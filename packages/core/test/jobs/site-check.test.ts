@@ -34,8 +34,11 @@ describe('isPublicAddress', () => {
       expect(isPublicAddress(ip), ip).toBe(false);
     }
   });
+  it('refuses the IPv6 forms that carry another address, and the old site-local ones', () => {
+    for (const ip of ['::ffff:7f00:1', '::7f00:1', '::127.0.0.1', '64:ff9b::7f00:1', '64:ff9b:1::7f00:1', '2002:7f00:1::', '2001::1', 'fec0::1']) expect(isPublicAddress(ip), ip).toBe(false);
+  });
   it('allows public ones', () => {
-    for (const ip of [PUBLIC, '8.8.8.8', '172.32.0.1', '2606:4700::1111', '::ffff:8.8.8.8']) expect(isPublicAddress(ip), ip).toBe(true);
+    for (const ip of [PUBLIC, '8.8.8.8', '172.32.0.1', '2606:4700::1111', '2001:4860:4860::8888', '::ffff:8.8.8.8']) expect(isPublicAddress(ip), ip).toBe(true);
   });
 });
 
@@ -55,6 +58,8 @@ describe('fetchPublicPage', () => {
       ['https://localhost/', 'is not a public address'],
       ['https://router.lan/', 'is not a public address'],
       ['https://intranet/', 'is not a public address'],
+      ['https://localhost./', 'is not a public address'],
+      ['https://metadata.google.internal./', 'is not a public address'],
       ['https://127.0.0.1/', 'points to a private address'],
       ['https://[::1]/', 'points to a private address'],
       ['https://169.254.169.254/latest/', 'points to a private address'],
@@ -81,6 +86,19 @@ describe('fetchPublicPage', () => {
     const loop = web({ 'https://a.example/': [302, '', '/'] });
     await expect(fetchPublicPage('https://a.example/', { fetch: loop.fetch, lookup, maxRedirects: 3 })).rejects.toThrow('redirected too many times');
     expect(loop.fetched).toHaveLength(4);
+  });
+
+  it('hands on the addresses it checked, so the name is never looked up again', async () => {
+    const seen: (readonly string[])[] = [];
+    let asked = 0;
+    const lookup = (host: string) => Promise.resolve((asked += 1) === 1 || host === 'b.example' ? [PUBLIC, '2606:4700::1111'] : ['127.0.0.1']);
+    const fetch = (url: string, _init: RequestInit, addresses: readonly string[]) => {
+      seen.push(addresses);
+      return Promise.resolve(url === 'https://b.example/' ? new Response('end') : new Response(null, { status: 302, headers: { location: url === 'https://a.example/' ? 'https://8.8.8.8/' : 'https://b.example/' } }));
+    };
+    expect((await fetchPublicPage('https://a.example/', { fetch, lookup })).text).toBe('end');
+    expect(seen).toEqual([[PUBLIC, '2606:4700::1111'], ['8.8.8.8'], [PUBLIC, '2606:4700::1111']]);
+    expect(asked).toBe(2);
   });
 
   it('reads at most maxBytes of a page', async () => {

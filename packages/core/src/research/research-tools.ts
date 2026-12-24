@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { botAddressProblem } from '../browser/address-policy.js';
 import type { ServedTools } from '../browser/browser-tools.js';
+import { fetchAt } from '../jobs/fetch-at.js';
 import { fetchPublicPage, SiteCheckError, type SiteFetchOptions } from '../jobs/site-check.js';
 import type { McpToolHints } from '../mcp/client/mcp-client.js';
 import type { BridgeCallContext } from '../mcp/mcp-bridge.js';
@@ -203,7 +204,7 @@ export class ResearchTools {
 
   async #fetch(url: string, signal: AbortSignal): Promise<{ url: string; page: PageWords } | { problem: string }> {
     const late = AbortSignal.timeout(this.#o.pageMs ?? PAGE_WAIT_MS);
-    const send = this.#o.fetch ?? ((to: string, init: RequestInit) => fetch(to, init));
+    const send = this.#o.fetch ?? fetchAt;
     try {
       const got = await fetchPublicPage(url, {
         signal: AbortSignal.any([signal, late]),
@@ -211,9 +212,9 @@ export class ResearchTools {
         userAgent: 'Majarra web research',
         ...(this.#o.lookup && { lookup: this.#o.lookup }),
         // Called for every hop, so a redirect cannot lead past the person's network rules.
-        fetch: (to, init) => {
+        fetch: (to, init, addresses) => {
           const rule = botAddressProblem(to);
-          return rule === null ? send(to, init) : Promise.reject(new SiteCheckError(rule));
+          return rule === null ? send(to, init, addresses) : Promise.reject(new SiteCheckError(rule));
         },
       });
       if (got.status !== 200) return { problem: `it answered ${String(got.status)}` };

@@ -1,5 +1,5 @@
 import { isIP } from 'node:net';
-import { isPublicAddress } from '../../jobs/site-check.js';
+import { hostOf, isPublicAddress } from '../../jobs/site-check.js';
 
 /**
  * Where an API engine may send a prompt and its key (P3-B4, P3-B5). A cloud provider: an https
@@ -23,7 +23,7 @@ export function providerUrlProblem(raw: string, place: ProviderPlace): string | 
   }
   if (url.username !== '' || url.password !== '') return 'has a user name in it';
   if (url.search !== '' || url.hash !== '') return 'has a query or fragment in it';
-  const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  const host = hostOf(url);
   if (place === 'local') {
     if (url.protocol !== 'http:' && url.protocol !== 'https:') return 'is not an http address';
     return LOOPBACK.has(host) ? null : 'is not on this PC';

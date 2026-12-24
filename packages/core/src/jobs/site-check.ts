@@ -1,5 +1,6 @@
 import { lookup as dnsLookup } from 'node:dns/promises';
 import { BlockList, isIP } from 'node:net';
+import { fetchAt } from './fetch-at.js';
 
 /**
  * P11-B6: the check that a website job's live site is really up. A deploy counts only when the
@@ -9,7 +10,8 @@ import { BlockList, isIP } from 'node:net';
  *
  * The address comes from a bot, so it may only reach the public internet: a host that is a
  * private, loopback or link-local address, or a name that resolves to one, is refused before
- * anything is sent, at every redirect.
+ * anything is sent, at every redirect. The page is then asked for at the addresses that were
+ * checked, so a name that answers differently the next time leads nowhere new.
  */
 
 export const SITE_REDIRECTS_MAX = 5;
@@ -35,7 +37,8 @@ export interface SiteFetchOptions {
   readonly signal?: AbortSignal;
   /** Every address a host name resolves to. Default: the system resolver. */
   readonly lookup?: (host: string) => Promise<readonly string[]>;
-  readonly fetch?: (url: string, init: RequestInit) => Promise<Response>;
+  /** Asks for one page at the addresses that were checked. Default: fetchAt, which connects to nothing else. */
+  readonly fetch?: (url: string, init: RequestInit, addresses: readonly string[]) => Promise<Response>;
   readonly maxRedirects?: number;
   readonly maxBytes?: number;
   /** Sent as user-agent; default 'Majarra site check'. */
@@ -64,13 +67,18 @@ for (const [net, bits] of [
   blocked.addSubnet(net, bits, 'ipv4');
 }
 for (const [net, bits] of [
-  ['::', 128],
-  ['::1', 128],
+  // Nothing, this PC, and the old way to write an IPv4 address.
+  ['::', 96],
+  // An IPv4 address inside: translated (NAT64), 6to4 and Teredo.
   ['64:ff9b::', 96],
+  ['64:ff9b:1::', 48],
+  ['2002::', 16],
+  ['2001::', 32],
   ['100::', 64],
   ['2001:db8::', 32],
   ['fc00::', 7],
   ['fe80::', 10],
+  ['fec0::', 10],
   ['ff00::', 8],
 ] as const) {
   blocked.addSubnet(net, bits, 'ipv6');
@@ -87,18 +95,22 @@ export function isPublicAddress(address: string): boolean {
   return false;
 }
 
+/** The host an address names, without the dots a full name may end in: `example.com.` is `example.com`. */
+export const hostOf = (url: URL): string => url.hostname.replace(/^\[|\]$/g, '').replace(/\.+$/, '').toLowerCase();
+
 const LOCAL_NAME = /(^|\.)(localhost|local|internal|intranet|home\.arpa|lan)$/i;
 
 const systemLookup = async (host: string): Promise<readonly string[]> =>
   (await dnsLookup(host, { all: true, verbatim: true })).map((a) => a.address);
 
-async function assertPublic(url: URL, lookup: (host: string) => Promise<readonly string[]>): Promise<void> {
+/** The public addresses to ask for the page at; throws when the site is not on the public internet. */
+async function publicAddresses(url: URL, lookup: (host: string) => Promise<readonly string[]>): Promise<readonly string[]> {
   if (url.protocol !== 'https:') throw new SiteCheckError('is not an https address');
   if (url.username !== '' || url.password !== '') throw new SiteCheckError('has a user name in it');
-  const host = url.hostname.replace(/^\[|\]$/g, '');
+  const host = hostOf(url);
   if (isIP(host) !== 0) {
     if (!isPublicAddress(host)) throw new SiteCheckError('points to a private address');
-    return;
+    return [host];
   }
   if (LOCAL_NAME.test(host) || !host.includes('.')) throw new SiteCheckError('is not a public address');
   let addresses: readonly string[];
@@ -109,6 +121,7 @@ async function assertPublic(url: URL, lookup: (host: string) => Promise<readonly
   }
   if (addresses.length === 0) throw new SiteCheckError('has a name that does not resolve');
   if (!addresses.every(isPublicAddress)) throw new SiteCheckError('points to a private address');
+  return addresses;
 }
 
 async function readText(res: Response, maxBytes: number): Promise<string> {
@@ -132,7 +145,7 @@ async function readText(res: Response, maxBytes: number): Promise<string> {
 /** Reads a public https page, following redirects by hand so each hop is checked. */
 export async function fetchPublicPage(raw: string, options: SiteFetchOptions = {}): Promise<SitePage> {
   const lookup = options.lookup ?? systemLookup;
-  const fetcher = options.fetch ?? ((url: string, init: RequestInit) => fetch(url, init));
+  const fetcher = options.fetch ?? fetchAt;
   const maxRedirects = options.maxRedirects ?? SITE_REDIRECTS_MAX;
   let url: URL;
   try {
@@ -141,13 +154,14 @@ export async function fetchPublicPage(raw: string, options: SiteFetchOptions = {
     throw new SiteCheckError('is not an address');
   }
   for (let hop = 0; ; hop += 1) {
-    await assertPublic(url, lookup);
-    const res = await fetcher(url.href, {
+    const addresses = await publicAddresses(url, lookup);
+    const init: RequestInit = {
       method: 'GET',
       redirect: 'manual',
       headers: { accept: options.accept ?? 'text/html,*/*;q=0.8', 'user-agent': options.userAgent ?? 'Majarra site check' },
       ...(options.signal && { signal: options.signal }),
-    });
+    };
+    const res = await fetcher(url.href, init, addresses);
     const location = res.headers.get('location');
     if (res.status >= 300 && res.status < 400 && location !== null) {
       await res.body?.cancel().catch(() => undefined);

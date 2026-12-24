@@ -25,6 +25,14 @@ describe('bot network rules (P12-E2)', () => {
     expect(botAddressProblem('https://shop.example/')).toBeNull();
   });
 
+  it('a dot at the end of a name changes nothing', () => {
+    setBotNetworkRules({ allow: [], deny: ['blocked.com'] });
+    for (const url of ['https://blocked.com./', 'https://www.blocked.com./x']) expect(botAddressProblem(url), url).toContain('blocked sites');
+    for (const url of ['https://localhost./', 'https://metadata.google.internal./', 'https://intranet./']) expect(botAddressProblem(url), url).toBe('is not a public address');
+    setBotNetworkRules({ allow: ['fine.com'], deny: [] });
+    expect(botAddressProblem('https://fine.com./')).toBeNull();
+  });
+
   it('with an allow list, refuses every other site, public addresses by number too', () => {
     setBotNetworkRules({ allow: ['shop.example'], deny: [] });
     expect(botAddressProblem('https://shop.example/')).toBeNull();

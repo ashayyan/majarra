@@ -54,6 +54,7 @@ describe('providerUrlProblem', () => {
   it('takes public https addresses for a cloud provider', () => {
     expect(providerUrlProblem('https://api.openai.com/v1', 'cloud')).toBeNull();
     expect(providerUrlProblem('https://api.deepseek.com', 'cloud')).toBeNull();
+    expect(providerUrlProblem('https://localhost./v1', 'cloud')).toBe('is not a public address');
   });
   it.each([
     ['http://api.openai.com/v1', 'is not an https address'],

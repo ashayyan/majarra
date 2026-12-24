@@ -218,6 +218,23 @@ describe('reading pages', () => {
     expect(sources.list('t1')).toEqual([]);
   });
 
+  it('a page is asked for at the addresses that were checked', async () => {
+    said['t1'] = ['https://a.example/one'];
+    const at: (readonly string[])[] = [];
+    let looked = 0;
+    const t = new ResearchTools({
+      api: new SearchApi({ fetch: search }),
+      key: () => Promise.resolve(key),
+      sources,
+      personWords: (id) => said[id] ?? [],
+      lookup: () => Promise.resolve([(looked += 1) === 1 ? '93.184.216.34' : '127.0.0.1']),
+      fetch: (_url, _init, addresses) => (at.push(addresses), Promise.resolve(html('words'))),
+    });
+    expect((await read(t, ['https://a.example/one'])).isError).toBe(false);
+    expect(at).toEqual([['93.184.216.34']]);
+    expect(looked).toBe(1);
+  });
+
   it("the person's network rules hold at every redirect", async () => {
     setBotNetworkRules({ allow: [], deny: ['blocked.example'] });
     said['t1'] = ['https://jump.example/a https://blocked.example/'];
