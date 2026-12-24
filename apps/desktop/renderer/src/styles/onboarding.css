@@ -400,6 +400,38 @@
   }
 }
 
+/* So short that a sky would leave the step one line: the words take the window. */
+@media (max-width: 979.98px) and (max-height: 480px) {
+  .onb-sky {
+    display: none;
+  }
+
+  .onb-bar {
+    padding-block: var(--s-2) 0;
+  }
+
+  .onb-step {
+    padding-block-start: var(--s-2);
+  }
+
+  .onb-progress {
+    margin-block-end: var(--s-1);
+  }
+
+  .onb-lead,
+  .onb-aside {
+    margin-block-start: var(--s-2);
+  }
+
+  .onb-engine {
+    margin-block-start: var(--s-3);
+  }
+
+  .onb-nav {
+    padding-block: var(--s-3);
+  }
+}
+
 /* ---------- Motion: the orbits turn, and each bot arrives at its place ---------- */
 
 @media (prefers-reduced-motion: no-preference) {

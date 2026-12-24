@@ -199,6 +199,28 @@ test('360 px with reduced motion: one column, no sideways scroll, the sky holds 
   expect(await places()).toEqual(first);
 });
 
+test('a short window, such as 200 percent zoom: the words have the room, not the sky', async ({ page }) => {
+  await stubPreload(page);
+  await page.setViewportSize({ width: 640, height: 360 });
+  await page.goto('/');
+  const dialog = page.getByRole('dialog', { name: WORDS.dialog });
+  await expect(dialog).toBeVisible();
+  await expect(page.locator('.onb-sky')).toHaveCSS('display', 'none');
+  // What the step says is above the buttons, not under them.
+  const clear = async (sel: string) => {
+    const [part, nav] = [await dialog.locator(sel).first().boundingBox(), await dialog.locator('.onb-nav').boundingBox()];
+    expect((part?.y ?? 999) + (part?.height ?? 0), sel).toBeLessThanOrEqual((nav?.y ?? 0) + 1);
+  };
+  await clear('.onb-lead');
+  await clear('.onb-aside');
+  await dialog.getByRole('button', { name: WORDS.start }).click();
+  await clear('.onb-lead');
+  await clear('.engine-top');
+  await dialog.getByRole('button', { name: WORDS.next }).click();
+  await expect(dialog.locator('.onb-bot').first()).toBeVisible();
+  await clear('.onb-bot');
+});
+
 test("360 px: the last step's words and buttons keep equal inline margins", async ({ page }) => {
   await stubPreload(page, { done: false, step: 'message' });
   await page.setViewportSize({ width: 360, height: 800 });
