@@ -16,6 +16,7 @@ import type { NeedsYou } from './needsYou';
 import { PlanLine } from './PlanLine';
 import type { PlanUse } from './planUse';
 import { shortWhen, sinceWords } from './shortWhen';
+import { StopAll } from './StopAll';
 import { MORE_PLACES, SIDE_PLACES, type SideActions } from './sidePlaces';
 import { useFolded } from './useFolded';
 import { useMinute } from './useMinute';
@@ -58,6 +59,8 @@ export interface SidebarProps {
   onOpenUsage?: (() => void) | undefined;
   /** column: in the shell. drawer: over it, opened from Menu (under 760 px, or beside an open work panel under 1100). */
   mode: 'column' | 'drawer';
+  /** Something runs: the open drawer covers the title bar, so it carries Stop all itself. */
+  onStopAll?: (() => void) | undefined;
   drawerOpen: boolean;
   onCloseDrawer: () => void;
   /** The list of recent chats. */
@@ -82,7 +85,7 @@ export function Sidebar(props: SidebarProps) {
   // The drawer takes the focus, and gives it back to Menu unless what it opened took it.
   const wasModal = useRef(false);
   useEffect(() => {
-    if (modal) root.current?.querySelector<HTMLElement>('button')?.focus();
+    if (modal) root.current?.querySelector<HTMLElement>('button:not(.btn-stop)')?.focus();
     else if (wasModal.current && (document.activeElement === document.body || root.current?.contains(document.activeElement))) focusMenu();
     wasModal.current = modal;
   }, [modal]);
@@ -132,13 +135,14 @@ export function Sidebar(props: SidebarProps) {
 }
 
 /** The name, search (the palette) and New chat. */
-function SideTop({ onSearch, searchOpen, onNewChat, current }: SidebarProps) {
+function SideTop({ onSearch, searchOpen, onNewChat, current, mode, drawerOpen, onStopAll }: SidebarProps) {
   const t = useT();
   return (
     <div className="side-top">
       <div className="side-brand">
         <Sun size={20} />
         <h1 className="wordmark">{t('wordmark')}</h1>
+        {mode === 'drawer' && drawerOpen && onStopAll && <StopAll icon onStopAll={onStopAll} />}
         <button
           type="button"
           className="btn btn-icon"

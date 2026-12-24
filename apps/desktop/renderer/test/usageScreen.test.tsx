@@ -258,10 +258,10 @@ describe('opening the usage screen', () => {
     expect(open).toHaveAttribute('aria-current', 'page');
     expect(document.querySelector('.shell')).toHaveAttribute('data-view', 'usage');
     // Esc here leaves the screen; it never cancels a run.
-    expect(screen.getByRole('main')).not.toHaveAttribute('data-keymap-scope');
+    expect(document.querySelector('[data-keymap-scope]')).toBeNull();
     await user.click(screen.getByRole('button', { name: en.connBack }));
     expect(screen.queryByRole('heading', { name: /^Usage/, level: 2 })).toBeNull();
-    expect(screen.getByRole('main')).toHaveAttribute('data-keymap-scope', 'thread');
+    expect(document.querySelector('[data-keymap-scope="thread"]')).toContainElement(screen.getByRole('textbox', { name: en.chatPromptLabel }));
     expect(open).not.toHaveAttribute('aria-current');
   });
 

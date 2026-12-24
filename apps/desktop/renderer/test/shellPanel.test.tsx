@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../src/App';
@@ -36,13 +36,15 @@ const job = (over: Partial<JobView> = {}): JobView => ({
 });
 
 async function openChat(opts: Parameters<typeof createMockBridge>[0] = {}) {
-  const bridge = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual', ...opts });
+  const mock = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual', ...opts });
+  const invoke = vi.fn(mock.invoke);
+  const bridge = { ...mock, invoke };
   const user = userEvent.setup();
   render(<App bridge={bridge} />);
   const list = await screen.findByRole('list', { name: en.threadsNav });
   await user.click(within(list).getByRole('button', { name: new RegExp(thread.title) }));
   await screen.findByRole('heading', { level: 2, name: thread.title });
-  return { bridge, user };
+  return { bridge, user, invoke };
 }
 const panel = () => screen.getByRole('complementary', { name: en.workPanel, hidden: true });
 const isOpen = () => panel().getAttribute('data-open') === 'true';
@@ -179,10 +181,76 @@ describe('the title bar', () => {
     expect(within(bar as HTMLElement).queryAllByRole('button')).toEqual([]);
   });
 
-  it('holds the bars for the PC, God mode and recording in one quiet strip under it', () => {
+});
+
+describe('Esc and what it reaches', () => {
+  const live = (event: object) => ({ threadId: thread.id, event: { runId: 'r', ts: '2026-12-24T10:00:00.000Z', ...event } });
+  const sent = (invoke: { mock: { calls: readonly (readonly unknown[])[] } }, channel: string) => invoke.mock.calls.filter(([c]) => c === channel).map(([, p]) => p);
+  async function running() {
+    const { bridge, user, invoke } = await openChat();
+    act(() => bridge.emit(live({ type: 'tool_call', toolCallId: 'c', name: 'Bash', input: { command: 'pnpm build' }, seq: 0 })));
+    return { bridge, user, invoke };
+  }
+
+  it('on the panel\'s switch it puts the panel away, and the run goes on', async () => {
+    const { user, invoke } = await running();
+    await user.click(screen.getByRole('button', { name: en.workPanel }));
+    expect(isOpen()).toBe(true);
+    await user.keyboard('{Escape}');
+    expect(isOpen()).toBe(false);
+    expect(screen.getByRole('button', { name: en.workPanel })).toHaveFocus();
+    // Shut: nothing left to put away, and still nothing stops.
+    await user.keyboard('{Escape}');
+    act(() => screen.getByRole('button', { name: en.chatMore }).focus());
+    await user.keyboard('{Escape}');
+    expect(sent(invoke, 'run.cancel')).toEqual([]);
+  });
+
+  it('in the chat itself it still stops the run', async () => {
+    const { user, invoke } = await running();
+    await user.click(screen.getByRole('textbox', { name: en.chatPromptLabel }));
+    await user.keyboard('{Escape}');
+    expect(sent(invoke, 'run.cancel')).toEqual([{ threadId: thread.id }]);
+  });
+});
+
+describe('the bars for the PC, God mode and recording, and Stop all', () => {
+  it('stand in one quiet strip over the whole window, empty most of the time', () => {
     const { container } = render(<App bridge={createMockBridge({ reply: 'manual' })} />);
     const strip = container.querySelector('.status-strip');
-    expect(strip?.previousElementSibling).toBe(container.querySelector('.title-bar'));
+    expect(strip?.parentElement).toBe(container.querySelector('.shell'));
     expect(strip).toBeEmptyDOMElement();
+  });
+
+  it('stay in reach while the panel or the menu covers a narrow window', async () => {
+    win = fakeWindow(700);
+    const bridge = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' });
+    const user = userEvent.setup();
+    const stops = vi.fn();
+    const { container } = render(<App bridge={bridge} onStopAll={stops} />);
+    const menu = () => user.click(screen.getByRole('button', { name: en.railMenu }));
+    const reach = () => screen.getAllByRole('button', { name: en.stopAll }).filter((b) => !b.closest('[inert]'));
+    await menu();
+    await user.click(within(await screen.findByRole('list', { name: en.threadsNav })).getByRole('button', { name: new RegExp(thread.title) }));
+    act(() => bridge.emit({ threadId: thread.id, event: { runId: 'r', seq: 0, ts: '2026-12-24T10:00:00.000Z', type: 'text_delta', text: 'Hi' } }));
+    const strip = container.querySelector('.status-strip');
+
+    await user.click(await screen.findByRole('button', { name: en.workPanel }));
+    expect(screen.getByRole('main', { hidden: true })).toHaveAttribute('inert');
+    expect(strip?.closest('[inert]')).toBeNull();
+    expect(reach()).toHaveLength(1);
+    expect(panel()).toContainElement(reach()[0] as HTMLElement);
+    await user.click(reach()[0] as HTMLElement);
+    expect(isOpen()).toBe(true);
+    await user.click(within(panel()).getByRole('button', { name: en.workPanelClose }));
+
+    await menu();
+    expect(strip?.closest('[inert]')).toBeNull();
+    expect(reach()).toHaveLength(1);
+    // It never takes the drawer's first focus, and using it leaves the drawer open.
+    expect(reach()[0]).not.toHaveFocus();
+    await user.click(reach()[0] as HTMLElement);
+    expect(screen.getByRole('dialog', { name: en.railMenu })).toBeInTheDocument();
+    expect(stops).toHaveBeenCalledTimes(2);
   });
 });

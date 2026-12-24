@@ -8,6 +8,7 @@ import { GalaxyHome } from './galaxy/GalaxyHome';
 import { HomeLists } from './galaxy/HomeLists';
 import { useBotSpend } from './galaxy/useBotSpend';
 import { useSkyLive } from './galaxy/useSkyLive';
+import { approvalScope } from './approval/ApprovalCard';
 import { BriefCard } from './brief/BriefCard';
 import { ChatView, type RoomChat } from './chat/ChatView';
 import { EngineGate } from './engines/EngineGate';
@@ -171,6 +172,7 @@ export function App({
   const drawerOpen = drawerAsked && mode === 'drawer';
   const panelCovers = panelOpen && layout === 'narrow';
 
+  const running = sky.runs.length > 0 || planRunning;
   const trophies = useTrophies(bridge);
   /** The one place skills are listed (Dec 17 tidy-up): the pop-up over the chat. */
   const openSkills = () => {
@@ -293,6 +295,7 @@ export function App({
           data-side={mode}
           data-panel={panelOpen ? 'open' : 'shut'}
         >
+          <StatusStrip bridge={bridge} onDraft={() => setMemoryOpen(true)} />
           <Sidebar
             bots={bots}
             rooms={rooms}
@@ -332,6 +335,7 @@ export function App({
             plan={plan}
             onOpenUsage={bridge ? () => nav.show('usage') : undefined}
             mode={mode}
+            onStopAll={running ? onStopAll : undefined}
             drawerOpen={drawerOpen}
             onCloseDrawer={() => setDrawerOpen(false)}
           >
@@ -344,19 +348,19 @@ export function App({
             />
           </Sidebar>
 
-          {/* Esc cancels a run only while the thread is on screen; on a screen over it, Esc goes back. */}
-          <main className="content" data-view={view} inert={drawerOpen || panelCovers} {...(view === 'chat' ? threadScope : {})}>
+          {/* The title bar belongs to the chat for what the chat asks (Esc denies), not for stopping its run. */}
+          <main className="content" data-view={view} inert={drawerOpen || panelCovers} {...(view === 'chat' ? approvalScope : {})}>
             <TitleBar
               hosts={titleHosts}
               chatShown={view === 'chat'}
               onOpenMenu={mode === 'drawer' ? () => setDrawerOpen(true) : undefined}
               menuOpen={drawerOpen}
-              running={sky.runs.length > 0 || planRunning}
+              running={running}
               onStopAll={onStopAll}
             />
-            <StatusStrip bridge={bridge} onDraft={() => setMemoryOpen(true)} />
             {bridge && <TrophyUnlock trophies={trophies} paused={view === 'trophies'} onOpen={() => nav.show('trophies')} />}
-            <div className="content-body">
+            {/* Esc cancels a run only while the thread is on screen; on a screen over it, Esc goes back. */}
+            <div className="content-body" {...(view === 'chat' ? threadScope : {})}>
               {bridge && view !== 'chat' && (
                 <Screens
                   view={view}
@@ -458,7 +462,7 @@ export function App({
             </div>
           </main>
 
-          <WorkPanel layout={layout} hue={chatHue} away={drawerOpen} />
+          <WorkPanel layout={layout} hue={chatHue} away={drawerOpen} onStopAll={running ? onStopAll : undefined} />
 
           {paletteOpen && (
             <CommandPalette

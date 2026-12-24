@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useT } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
 import type { ShellLayout } from './useShellLayout';
+import { StopAll } from './StopAll';
 import { useWindowWidth } from './useWindowWidth';
 import { panelRoom, useThisWorkPanel, WORK_PANEL_MIN, WORK_TABS, WorkPanelContext, type WorkTab } from './workPanel';
 
@@ -18,6 +19,8 @@ interface WorkPanelProps {
   hue?: (el: HTMLElement | null) => void;
   /** Something modal is over it. */
   away?: boolean;
+  /** Something runs: over the title bar the panel carries Stop all itself. */
+  onStopAll?: (() => void) | undefined;
 }
 
 /**
@@ -26,7 +29,7 @@ interface WorkPanelProps {
  * stands beside the chat, under that it takes the sidebar's place, and under 760 px it covers the
  * screen: there Esc closes it and it takes the focus.
  */
-export function WorkPanel({ layout, hue, away = false }: WorkPanelProps) {
+export function WorkPanel({ layout, hue, away = false, onStopAll }: WorkPanelProps) {
   const t = useT();
   const id = useId();
   const panel = useThisWorkPanel();
@@ -110,6 +113,7 @@ export function WorkPanel({ layout, hue, away = false }: WorkPanelProps) {
               </button>
             ))}
           </div>
+          {covers && onStopAll && <StopAll icon onStopAll={onStopAll} />}
           <button type="button" className="btn btn-icon" aria-label={t('workPanelClose')} title={t('workPanelClose')} onClick={close}>
             <LineIcon name="close" />
           </button>

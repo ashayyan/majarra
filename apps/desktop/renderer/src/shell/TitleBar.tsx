@@ -1,8 +1,8 @@
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useT } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
-import { SHORTCUTS } from '../keymap/keymap';
+import { StopAll } from './StopAll';
 import { useThisWorkPanel } from './workPanel';
 
 /** Where the open chat puts its parts of the title bar. The same elements for the app's life. */
@@ -88,34 +88,35 @@ export function TitleBar({ hosts, chatShown, onOpenMenu, menuOpen, running, onSt
         </button>
       )}
       <div className="title-bar-chat" hidden={!chatShown} ref={hold(hosts.words)} />
-      {running && (
-        // Kill switch: one press, or Ctrl+Shift+. from anywhere, whether or not this shows.
-        <button
-          type="button"
-          className="btn btn-quiet btn-stop"
-          aria-keyshortcuts={SHORTCUTS.stopAll.aria}
-          title={`${t('stopAll')} (${SHORTCUTS.stopAll.keys.join('+')})`}
-          onClick={() => onStopAll()}
-        >
-          <span className="stop-glyph" aria-hidden="true" />
-          <span className="btn-stop-words">{t('stopAll')}</span>
-        </button>
-      )}
+      {running && <StopAll onStopAll={onStopAll} />}
       <div className="title-bar-actions" hidden={!chatShown} ref={hold(hosts.actions)} />
       <PanelSwitch />
     </div>
   );
 }
 
-/** Opens and closes the work panel; only there while the panel has something in it. */
+/** Opens and closes the work panel; only there while the panel has something in it. Esc on it closes the panel. */
 function PanelSwitch() {
   const t = useT();
   const panel = useThisWorkPanel();
+  const root = useRef<HTMLButtonElement>(null);
+  // Heard on the window, so a question that waits in the chat has Esc first (approval/ApprovalCard.tsx).
+  const onEsc = useEffectEvent((e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || e.defaultPrevented || !panel?.open || e.target !== root.current) return;
+    e.preventDefault();
+    panel.close();
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => onEsc(e);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   if (!panel || panel.covered || panel.tabs.length === 0) return null;
   const asks = panel.needsYou && !panel.open;
   const name = t(asks ? 'workPanelNeedsYou' : 'workPanel');
   return (
     <button
+      ref={root}
       type="button"
       className="btn btn-icon panel-switch"
       data-panel-toggle=""

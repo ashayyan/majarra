@@ -16,13 +16,13 @@ function renderShell(
 const rail = () => screen.getByRole('navigation', { name: en.sideNav });
 
 describe('shell structure', () => {
-  it('is the sidebar, the main surface with its title bar, and the work panel, in that order', () => {
+  it('is what acts on the whole PC, the sidebar, the main surface with its title bar, and the work panel, in that order', () => {
     const { container } = renderShell({ galaxy: SAMPLE_GALAXY });
     const shell = one(container, '.shell');
-    expect(Array.from(shell.children).map((el) => el.className.split(' ')[0])).toEqual(['side', 'content', 'work-panel']);
-    expect(shell.children[0]).toContainElement(rail());
+    expect(Array.from(shell.children).map((el) => el.className.split(' ')[0])).toEqual(['status-strip', 'side', 'content', 'work-panel']);
+    expect(shell.children[1]).toContainElement(rail());
     const main = screen.getByRole('main');
-    expect(shell.children[1]).toBe(main);
+    expect(shell.children[2]).toBe(main);
     expect(main.firstElementChild).toHaveClass('title-bar');
     // The panel is there and shut: no fake run, nothing to reach in it.
     const panel = screen.getByRole('complementary', { name: en.workPanel, hidden: true });

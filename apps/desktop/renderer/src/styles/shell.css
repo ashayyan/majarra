@@ -14,7 +14,8 @@
   isolation: isolate;
   display: grid;
   grid-template-columns: var(--side-w) minmax(0, 1fr) 0px;
-  grid-template-rows: minmax(0, 1fr);
+  /* What acts on the whole PC, the app, and the notices. */
+  grid-template-rows: auto minmax(0, 1fr) auto;
   block-size: 100vh;
   block-size: 100dvh;
   /* Clip, not hidden: a hidden box still scrolls when something in it is brought into view. */
@@ -47,6 +48,7 @@
 /* ---------- Sidebar ---------- */
 
 .side {
+  grid-row: 2;
   grid-column: 1;
   z-index: 3;
   inline-size: var(--side-w);
@@ -54,8 +56,11 @@
   background: var(--side);
 }
 
+/* A drawer, its veil and a covering panel lie over the app and leave the strip over the window free. */
 .side[data-mode='drawer'] {
-  position: fixed;
+  position: absolute;
+  grid-row: 2 / -1;
+  grid-column: 1 / -1;
   inset-block: 0;
   inset-inline-start: 0;
   z-index: 16;
@@ -74,7 +79,9 @@
 }
 
 .side-veil {
-  position: fixed;
+  position: absolute;
+  grid-row: 2 / -1;
+  grid-column: 1 / -1;
   inset: 0;
   z-index: 15;
   background: var(--veil);
@@ -530,6 +537,7 @@
 
 .content {
   position: relative;
+  grid-row: 2 / -1;
   grid-column: 2;
   display: flex;
   flex-direction: column;
@@ -790,6 +798,13 @@ span.chat-head-mark {
   border-radius: 2px;
 }
 
+/* Alone, with no word beside it. */
+.btn-icon > .stop-glyph {
+  inline-size: 12px;
+  block-size: 12px;
+  border-radius: 3px;
+}
+
 .title-bar > .btn-stop {
   padding-inline: 11px;
 }
@@ -818,7 +833,7 @@ span.chat-head-mark {
   }
 }
 
-/* A phone-wide bar: the state goes under the title, and beside a title the stop is a filled sign. Its
+/* A phone-wide bar: the state goes under the title, and beside a title the stop is its sign alone. Its
    word stays for a screen reader. */
 @container title-bar (max-width: 440px) {
   .title-bar .chat-head-words {
@@ -851,27 +866,17 @@ span.chat-head-mark {
   }
 
   .title-bar-chat:not([hidden]):has(.chat-head) ~ .btn-stop .stop-glyph {
-    display: grid;
-    place-items: center;
-    inline-size: 18px;
-    block-size: 18px;
-    background: currentColor;
-    border: 0;
-    border-radius: 50%;
-  }
-
-  .title-bar-chat:not([hidden]):has(.chat-head) ~ .btn-stop .stop-glyph::after {
-    content: '';
-    inline-size: 7px;
-    block-size: 7px;
-    background: var(--bg);
-    border-radius: 2px;
+    inline-size: 12px;
+    block-size: 12px;
+    border-radius: 3px;
   }
 }
 
-/* ---------- What acts on the whole PC, under the title bar ---------- */
+/* ---------- What acts on the whole PC, over the whole window ---------- */
 
 .status-strip {
+  grid-row: 1;
+  grid-column: 1 / -1;
   display: flex;
   flex: none;
   flex-direction: column;
@@ -884,6 +889,7 @@ span.chat-head-mark {
 /* ---------- Work panel ---------- */
 
 .work-panel {
+  grid-row: 2 / -1;
   grid-column: 3;
   position: relative;
   min-inline-size: 0;
@@ -904,7 +910,8 @@ span.chat-head-mark {
 }
 
 .shell--narrow .work-panel {
-  position: fixed;
+  position: absolute;
+  grid-column: 1 / -1;
   inset: 0;
   z-index: 14;
   background: var(--side);
