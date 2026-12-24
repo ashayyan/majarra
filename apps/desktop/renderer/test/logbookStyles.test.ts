@@ -40,7 +40,7 @@ describe('P4-F1 logbook styles', () => {
     expect(rule('.logbook-filters > select')).toMatch(/min-inline-size:\s*0/);
   });
 
-  it('lines the times up with tabular figures', () => {
-    expect(rule('.logbook-time')).toMatch(/font-variant-numeric:\s*tabular-nums/);
+  it('writes its times in plain figures: the tabular ones have a slashed zero, and are for columns of numbers', () => {
+    for (const file of ['logbook.css', 'documents.css', 'trophies.css', 'jobs.css', 'runpanel.css']) expect(sheet(file), file).not.toMatch(/tabular-nums/);
   });
 });

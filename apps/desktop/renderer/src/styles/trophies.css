@@ -220,7 +220,6 @@
   color: var(--mute);
   font-size: var(--t-small);
   line-height: 18px;
-  font-variant-numeric: tabular-nums;
 }
 
 :is(.trophy-row-end, .season-reward-end, .season-challenge-points) {

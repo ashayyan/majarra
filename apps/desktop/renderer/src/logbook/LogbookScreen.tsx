@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import type { AuditEntry, BotSummary, MajarraBridge, RoomSummary, ThreadSummary } from '../bridge';
+import { toolWords } from '../chat/toolWords';
 import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
@@ -274,7 +275,7 @@ function Line({ template, parts }: { template: string; parts: Readonly<Record<st
   );
 }
 
-/** Engine text (a tool's target): always left to right. */
+/** Engine text (a tool's own name and what it was given): always left to right. */
 function Detail({ text }: { text: string }) {
   return (
     <p className="logbook-detail" title={text}>
@@ -304,9 +305,9 @@ function HappeningNow({ steps, names }: { steps: readonly LiveStep[]; names: Nam
             </span>
             <Who botId={s.botId} roomId={null} names={names} chat />
             <span className="logbook-now-what">
-              <Line template={t(s.kind === 'approval' ? 'logNowWaiting' : 'logNowUsing')} parts={{ tool: { text: s.tool, ltr: true } }} />
+              {s.kind === 'approval' ? <Line template={t('logNowWaiting')} parts={{ what: { text: toolWords(s.tool, 'thing') } }} /> : toolWords(s.tool, 'doing')}
             </span>
-            {s.target && <Detail text={s.target} />}
+            <Detail text={s.target ? `${s.tool}: ${s.target}` : s.tool} />
           </li>
         ))}
       </ul>

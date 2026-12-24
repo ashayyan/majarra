@@ -162,7 +162,7 @@ test('logbook 1280: palette, days, live line and the run in progress, filter, sa
   await expect(entries(page)).toHaveCount(13);
   await expect(entries(page).first()).toHaveAttribute('data-fresh', 'true');
   await expect(page.getByRole('region', { name: 'Happening now' })).toContainText(
-    'Waiting for your approval: Bash',
+    'Needs your approval for a command',
   );
   expect(await overflow(page)).toBeLessThanOrEqual(0);
   await shot(page, 'log-1280.png', info);

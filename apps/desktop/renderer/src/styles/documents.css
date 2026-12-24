@@ -193,7 +193,6 @@
 
 .documents-slide-number {
   color: var(--mute);
-  font-variant-numeric: tabular-nums;
 }
 
 /* The caret comes into view above the buttons that stay at the foot, in the window or in the page. */

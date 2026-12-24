@@ -56,7 +56,7 @@ describe('P4-F1 logbook screen', () => {
     // Newest first: the key removed at 08:50 today leads.
     expect(lines()[0]).toBe('Removed the key openai');
     const approved = entries().find((e) => e.dataset.kind === 'approval_decision');
-    expect(approved?.querySelector('.logbook-line')?.textContent).toBe('You allowed Bash');
+    expect(approved?.querySelector('.logbook-line')?.textContent).toBe('You allowed a command');
     expect(approved?.querySelector('time')).toHaveTextContent('08:42');
     expect(approved?.querySelector('.logbook-tag')).toHaveTextContent('Approval');
     // The bot's name is isolated, beside its colour.
@@ -132,8 +132,8 @@ describe('P4-F1 logbook screen', () => {
     const thread = SAMPLE_THREADS[0]?.id ?? '';
     act(() => bridge.emit({ threadId: thread, botId: OPERATOR?.id, event: { runId: 'r9', seq: 0, type: 'tool_call', toolCallId: 'a', name: 'Bash', input: { command: 'dir' } } }));
     const now = () => screen.queryByRole('region', { name: en.logNowTitle });
-    expect(now()).toHaveTextContent('Using Bash');
-    expect(now()).toHaveTextContent('dir');
+    expect(now()).toHaveTextContent('Running a command');
+    expect(now()).toHaveTextContent('Bash: dir');
     expect(now()).toHaveTextContent(OPERATOR?.name ?? '');
     act(() =>
       bridge.emit({
@@ -142,7 +142,7 @@ describe('P4-F1 logbook screen', () => {
         event: { runId: 'r9', seq: 1, type: 'approval_request', approvalId: 'p', toolCallId: 'b', tool: 'Bash', summary: 'del build', risk: 'high' },
       }),
     );
-    expect(now()).toHaveTextContent('Waiting for your approval: Bash');
+    expect(now()).toHaveTextContent('Needs your approval for a command');
     act(() => bridge.emit({ threadId: thread, event: { runId: 'r9', seq: 2, type: 'result', status: 'completed' } }));
     expect(now()).toBeNull();
   });
@@ -182,7 +182,7 @@ describe('P4-F1 logbook screen', () => {
       await answered;
     });
     const now = () => screen.queryByRole('region', { name: en.logNowTitle });
-    await waitFor(() => expect(now()).toHaveTextContent('Waiting for your approval: Bash'));
+    await waitFor(() => expect(now()).toHaveTextContent('Needs your approval for a command'));
     expect(now()?.querySelectorAll('li')).toHaveLength(1);
     // Its result still clears it.
     act(() => mock.emit({ threadId: first?.id ?? '', event: { runId: 'r-wait', seq: 9, type: 'result', status: 'completed' } }));
