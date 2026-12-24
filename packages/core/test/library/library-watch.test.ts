@@ -1,0 +1,106 @@
+import { mkdir, mkdtemp, realpath, rm, symlink, utimes, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { BotStore, LibraryStore, LibraryWatch, openDatabase, runMigrations, ThreadStore, writeDocx } from '../../src/index.js';
+import { createRedactor } from '../../src/secrets/redact.js';
+
+const STARTED = '2026-12-24T10:00:00.000Z';
+const ENDED = '2026-12-24T10:05:00.000Z';
+let db: DatabaseSync;
+let dir: string;
+let library: LibraryStore;
+let watch: LibraryWatch;
+let copy: boolean;
+let chats: { botId: string; threadId: string }[];
+
+beforeEach(async () => {
+  dir = await realpath(await mkdtemp(path.join(tmpdir(), 'majarra-watch-')));
+  db = openDatabase(':memory:');
+  runMigrations(db);
+  copy = false;
+  chats = ['Atlas', 'Nova'].map((name) => {
+    const botId = new BotStore(db).create({ name, avatar: 'sky' }).id;
+    return { botId, threadId: new ThreadStore(db).create({ title: name, botId }).id };
+  });
+  library = new LibraryStore({ db, redactor: createRedactor() });
+  watch = new LibraryWatch({ db, library, folderFor: () => ({ dir, copy }), sheetWords: () => Promise.resolve('Rent 900') });
+});
+afterEach(async () => {
+  db.close();
+  await rm(dir, { recursive: true, force: true });
+});
+
+let runs = 0;
+function run(chat: number, { from = STARTED, to = ENDED as string | null, calls = [] as string[] } = {}): { threadId: string; runId: string } {
+  const { botId, threadId } = chats[chat] ?? { botId: '', threadId: '' };
+  const runId = `run-${String(++runs)}`;
+  db.prepare('INSERT INTO run (id, thread_id, bot_id, engine, status, started_at, ended_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(runId, threadId, botId, 'claude', to === null ? 'running' : 'done', from, to);
+  for (const [i, input] of calls.entries())
+    db.prepare('INSERT INTO tool_run (id, run_id, tool, input_json, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(`${runId}-${String(i)}`, runId, 'Write', input, 'done', from, from);
+  return { threadId, runId };
+}
+async function put(name: string, data: string | Uint8Array = name, at = '2026-12-24T10:01:00.000Z'): Promise<void> {
+  const file = path.join(dir, name);
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(file, data);
+  await utimes(file, new Date(at), new Date(at));
+}
+const names = () => library.list().items.map((i) => i.name);
+
+describe('after a run', () => {
+  it('finds what changed since it began, with its kind and its words', async () => {
+    await put('old.md', 'x', '2026-12-24T09:59:00.000Z');
+    await put('notes/plan.md', 'pack the bags');
+    await put('report.docx', writeDocx({ title: 'Report', blocks: [{ kind: 'paragraph', text: 'Sales grew' }] }), '2026-12-24T10:02:00.000Z');
+    await put('costs.xlsx', 'x', '2026-12-24T10:03:00.000Z');
+    await put('page.html', '<style>p{color:red}</style><p>Hello <b>there</b></p>', '2026-12-24T10:00:30.000Z');
+    await put('program.exe');
+    expect(await watch.runEnded(run(0))).toBe(4);
+    expect(library.list().items.map((i) => [i.name, i.kind, i.botId, i.threadId])).toEqual(
+      [['costs.xlsx', 'sheet'], ['report.docx', 'document'], ['plan.md', 'text'], ['page.html', 'page']].map((x) => [...x, chats[0]?.botId, chats[0]?.threadId]),
+    );
+    expect(['bags', 'grew', '900', 'there', 'color'].map((find) => library.list({ find }).items.map((i) => i.name))).toEqual([['plan.md'], ['report.docx'], ['costs.xlsx'], ['page.html'], []]);
+    expect(await watch.runEnded(run(0))).toBe(0);
+  });
+
+  it("leaves out hidden files, secrets, packages, links and other chats' copies", async () => {
+    for (const name of ['.env', '.git/a.md', 'node_modules/a/readme.md', 'worktrees/t2/a.md', 'handovers/t2/b.md', 'credentials.json', '.majarra-1.tmp', 'src/worktrees/ok.md']) await put(name);
+    await symlink(path.join(dir, 'src'), path.join(dir, 'linked'), process.platform === 'win32' ? 'junction' : 'dir');
+    await watch.runEnded(run(0));
+    expect(names()).toEqual(['ok.md']);
+  });
+
+  it('takes only documents and tables from a copy of a git project', async () => {
+    copy = true;
+    for (const name of ['readme.md', 'src/app.ts', 'report.pdf', 'out/data.csv']) await put(name);
+    await watch.runEnded(run(0));
+    expect(names().toSorted()).toEqual(['data.csv', 'report.pdf']);
+  });
+
+  it('looks at no more than its share of a large folder and records the newest', async () => {
+    await mkdir(path.join(dir, 'many'));
+    await Promise.all(Array.from({ length: 230 }, (_, i) => put(`many/f${String(i)}.txt`, String(i), new Date(Date.parse(STARTED) + i * 1000).toISOString())));
+    expect(await watch.runEnded(run(0))).toBe(200);
+    expect(library.list().items[0]?.name).toBe('f229.txt');
+    expect(library.list({ find: 'f29' }).items).toEqual([]);
+  });
+
+  it('does not guess the bot when two runs shared the folder', async () => {
+    await put('ours.md');
+    await put('theirs.md');
+    await put('unknown.md');
+    run(1, { from: '2026-12-24T10:04:00.000Z', to: null, calls: [JSON.stringify({ file_path: path.join(dir, 'theirs.md') })] });
+    await watch.runEnded(run(0, { calls: [JSON.stringify({ file_path: 'ours.md', content: 'x' })] }));
+    const by = Object.fromEntries(library.list().items.map((i) => [i.name, [i.botId, i.threadId]]));
+    expect(by).toEqual({ 'ours.md': [chats[0]?.botId, chats[0]?.threadId], 'theirs.md': [chats[1]?.botId, chats[1]?.threadId], 'unknown.md': [null, null] });
+  });
+
+  it('looks nowhere for a chat that works on another machine', async () => {
+    await put('a.md');
+    const far = new LibraryWatch({ db, library, folderFor: () => null, sheetWords: () => Promise.resolve(null) });
+    expect(await far.runEnded(run(0))).toBe(0);
+    expect(await watch.runEnded({ threadId: chats[0]?.threadId ?? '', runId: 'none' })).toBe(0);
+  });
+});
