@@ -323,6 +323,22 @@ describe('undo and redo', () => {
     expect(store.undo(board)).toEqual({ ok: false, problem: 'nothing' });
   });
 
+  it('gives an old name that a bot took since a number, so that no step is stuck', () => {
+    const board = kept('Notes', note('mine'));
+    const { id: tileId } = tileOf(board, 'Notes');
+    change(board, { op: 'place', tileId, place: { x: 3, y: 0, w: 9, h: 10 } });
+    change(board, { op: 'name', tileId, name: 'Old notes' });
+    drawn(draw({ board: board.name, tile: 'Notes', content: note('theirs') }));
+    expect(tileOf(ok(store.undo(board.id)), 'Notes (2)').id).toBe(tileId);
+    expect(tileOf(ok(store.redo(board.id)), 'Old notes').id).toBe(tileId);
+    store.undo(board.id);
+    expect(tileOf(ok(store.undo(board.id)), 'Notes (2)').place).toEqual(tileOf(board, 'Notes').place);
+    const was = current(board.id).name;
+    store.rename(board.id, 'Shop');
+    drawn(draw({ board: was, tile: 'Other', content: note('x') }));
+    expect(ok(store.undo(board.id)).name).toBe(`${was} (2)`);
+  });
+
   it('undo over a later bot update answers changed, and force puts it back', () => {
     const { board, tile } = drawn(draw({ content: note('one') }));
     change(current(board), { op: 'content', tileId: tile, contentRev: 0, content: note('two') });

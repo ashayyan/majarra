@@ -2,6 +2,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { EngineEvent } from '@majarra/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { BoardStore } from '../../src/boards/board-store.js';
 import { FakeEngine } from '../../src/engines/fake-engine.js';
 import type { EngineAdapter } from '../../src/engines/types.js';
 import { findFollowUps } from '../../src/followups/follow-ups.js';
@@ -143,6 +144,19 @@ describe('a deleted chat is gone', () => {
     expect(sent).toEqual([]);
     live.cancel(run.runId);
     await run.done;
+  });
+
+  it('from the boards it drew on', () => {
+    const boards = new BoardStore({ db });
+    const made = boards.draw({ board: 'Sales', tile: 'Notes', botId, threadId: id, content: { kind: 'note', text: 'x' } });
+    const seen = () => {
+      const tile = boards.find('Sales')?.tiles[0];
+      return { chats: boards.list()[0]?.threadIds, threadId: tile?.threadId, canRefresh: tile?.canRefresh };
+    };
+    expect(made.ok).toBe(true);
+    expect(seen()).toEqual({ chats: [id], threadId: id, canRefresh: true });
+    remove();
+    expect(seen()).toEqual({ chats: [], threadId: null, canRefresh: false });
   });
 
   it('for a helper or another bot asked from it', () => {

@@ -211,7 +211,8 @@ export class BoardStore {
       )
       .all() as { id: string; name: string; updated_at: string; tiles: number; by_bot: number }[];
     const chats = this.#db.prepare(
-      'SELECT thread_id AS id FROM board_tile WHERE board_id = ? AND thread_id IS NOT NULL GROUP BY thread_id ORDER BY max(content_at) DESC LIMIT ?',
+      `SELECT t.thread_id AS id FROM board_tile t JOIN thread c ON c.id = t.thread_id AND c.deleted_at IS NULL
+       WHERE t.board_id = ? GROUP BY t.thread_id ORDER BY max(t.content_at) DESC LIMIT ?`,
     );
     return rows.map((r) => ({
       id: r.id,
@@ -233,6 +234,8 @@ export class BoardStore {
     const board = this.#board(boardId);
     if (!board) return null;
     const versions = this.#versions(boardId);
+    const chat = this.#db.prepare('SELECT id FROM thread WHERE id = ? AND deleted_at IS NULL');
+    const chatOf = (r: TileRow): string | null => (chat.get(r.thread_id) as { id: string } | undefined)?.id ?? null;
     const label = (undone: 0 | 1): string | null => {
       const row = this.#db
         .prepare(`SELECT label FROM board_step WHERE board_id = ? AND actor = 'person' AND undone = ? ORDER BY seq ${undone === 0 ? 'DESC' : 'ASC'} LIMIT 1`)
@@ -252,10 +255,10 @@ export class BoardStore {
         contentRev: r.content_rev,
         changedBy: r.changed_by,
         botId: r.bot_id,
-        threadId: r.thread_id,
+        threadId: chatOf(r),
         routineId: r.routine_id,
         contentAt: r.content_at,
-        canRefresh: r.kind !== 'sheet' && (r.routine_id !== null || r.thread_id !== null),
+        canRefresh: r.kind !== 'sheet' && (r.routine_id !== null || chatOf(r) !== null),
         canPutBack: versions.get(r.id)?.has(mark(r.content_json)) ?? false,
       })),
       undo: label(0),
@@ -461,7 +464,7 @@ export class BoardStore {
       .run(boardId, BOARD_STEPS_MAX, BOARD_HISTORY_BYTES_MAX);
   }
 
-  /** Undo (to 1) or redo (to 0): swaps what the step holds with what is there now. */
+  /** Undo (to 1) or redo (to 0): swaps what the step holds with what is there now. A name that was taken since gets a number. */
   #turn(boardId: string, to: 0 | 1, force: boolean): BoardResult {
     return this.#write('person', null, () => {
       this.#live(boardId);
@@ -471,6 +474,8 @@ export class BoardStore {
       if (!step) throw new Refused('nothing');
       const was = (JSON.parse(step.patches_json) as Patch[]).reverse();
       const swapped = was.map((patch) => {
+        if (patch.field === 'board') return this.#put(boardId, { ...patch, value: this.#freeName(patch.value, (n) => this.#nameTaken(n, boardId)) });
+        if (patch.field === 'name') return this.#put(boardId, { ...patch, value: this.#freeName(patch.value, (n) => this.#tileNamed(boardId, n, patch.tileId)) });
         if (patch.field === 'content' && !force && mark(this.#tile(boardId, patch.tileId).content_json) !== patch.now) throw new Refused('changed');
         return this.#put(boardId, patch);
       });
@@ -593,7 +598,7 @@ export class BoardStore {
       case 'name': {
         const name = cleanName(patch.value);
         if (name === tile.name) return null;
-        if (this.#tiles(boardId).some((t) => t.id !== tileId && t.name_key === boardNameKey(name))) throw new Refused('name_taken');
+        if (this.#tileNamed(boardId, name, tileId)) throw new Refused('name_taken');
         this.#db.prepare('UPDATE board_tile SET name = ?, name_key = ? WHERE id = ?').run(name, boardNameKey(name), tileId);
         return { field: 'name', tileId, value: tile.name };
       }
@@ -622,8 +627,7 @@ export class BoardStore {
 
   /** A tile whose name was taken since gets a number, and a bot, chat or routine that is gone is left out. */
   #insertTile(boardId: string, tileId: string, tile: TileValue): void {
-    const taken = new Set(this.#tiles(boardId).map((t) => t.name_key));
-    const name = this.#freeName(tile.name, (n) => taken.has(boardNameKey(n)));
+    const name = this.#freeName(tile.name, (n) => this.#tileNamed(boardId, n, tileId));
     const { x, y, w, h } = tile.place;
     this.#db
       .prepare(
@@ -659,6 +663,11 @@ export class BoardStore {
   /** The board's tiles in reading order. */
   #tiles(boardId: string): TileRow[] {
     return this.#db.prepare('SELECT * FROM board_tile WHERE board_id = ? ORDER BY y, x, created_at, id').all(boardId) as unknown as TileRow[];
+  }
+
+  /** Whether another tile of the board has this name. */
+  #tileNamed(boardId: string, name: string, tileId: string): boolean {
+    return this.#db.prepare('SELECT 1 FROM board_tile WHERE board_id = ? AND name_key = ? AND id <> ?').get(boardId, boardNameKey(name), tileId) !== undefined;
   }
 
   #tile(boardId: string, tileId: string): TileRow {
