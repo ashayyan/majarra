@@ -153,7 +153,8 @@ function lookedAt(app: string, rest: string): string | null {
   return `${/^[aeiou]/i.test(app) ? 'an' : 'a'} ${app} ${words}`;
 }
 
-function read(tool: string): { act: Act; name: string } {
+/** `step`: what is done in the app or tool group, in its own name's words, where `act` does not say it. */
+function read(tool: string): { act: Act; name: string; step?: string } {
   const [prefix, ...rest] = tool.split('__');
   // "mcp__vercel__get_deployment", "mcp__majarra__notion__search", or the bridge's own "notion__search".
   const parts = prefix === 'mcp' ? rest : [prefix ?? '', ...rest];
@@ -162,20 +163,31 @@ function read(tool: string): { act: Act; name: string } {
   if (known) return { act: known, name: '' };
   if (parts.length < 2) return { act: 'Other', name: plainName(parts[0] ?? '') || translate('toolUnnamed') };
   const group = GROUPS[parts[0] ?? ''];
-  if (group) return { act: parts[1] === 'read_pages' ? 'WebRead' : group, name: '' };
+  const step = plainName(parts.slice(group ? 1 : -1).join(' ')).toLowerCase();
+  if (group) return parts[1] === 'read_pages' ? { act: 'WebRead', name: '' } : { act: group, name: '', step };
   if (parts[0] === 'api_plugin' && parts.length > 2) parts.shift();
   const app = appName(parts[0] ?? '');
   const does = parts.slice(1).join('_');
   const seen = LOOK.exec(does);
   const thing = seen ? lookedAt(app, seen[1] ?? '') : null;
   if (thing) return { act: 'AppLook', name: thing };
-  return { act: SEARCH.test(does) ? 'AppSearch' : SEND.test(does) ? 'AppSend' : 'App', name: app };
+  if (SEND.test(does)) return { act: 'AppSend', name: app };
+  return { act: SEARCH.test(does) ? 'AppSearch' : 'App', name: app, step };
 }
 
 /** The step in plain words. */
 export function toolWords(tool: string, tense: ToolTense): string {
   const { act, name } = read(tool);
   return fillTemplate(translate(`${PREFIX[tense]}${act}` as MessageKey), { name });
+}
+
+/** What the step does inside an app or a tool group: "create refund". Null when its words already say it. */
+export const toolStep = (tool: string): string | null => read(tool).step || null;
+
+/** The step as a thing, with what it does there: "a step in Stripe (create refund)". */
+export function toolThing(tool: string): string {
+  const step = toolStep(tool);
+  return step === null ? toolWords(tool, 'thing') : `${toolWords(tool, 'thing')} (${step})`;
 }
 
 /** Whether the step has words of its own; an unknown tool is only named. */

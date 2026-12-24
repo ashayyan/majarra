@@ -95,12 +95,11 @@ async function sendPrompt(page: Page): Promise<void> {
 async function expectShellCard(page: Page): Promise<Locator> {
   const c = card(page);
   await expect(c).toBeVisible();
-  await expect(c.locator('.approval-tool')).toHaveText('shell');
   await expect(c.locator('.approval-command')).toHaveText('dir');
   await expect(c.locator('.approval-risk')).toHaveText(UI.riskShell);
   await expect(c.locator('.approval-risk')).toHaveAttribute('data-risk', 'shell');
-  // P1-F2a: focus starts on Deny, the safe choice.
-  await expect(denyButton(c)).toBeFocused();
+  // The cursor stays in the message box: a sentence begun as the question arrives answers nothing.
+  await expect(composer(page)).toBeFocused();
   return c;
 }
 
@@ -171,6 +170,7 @@ test.describe('approval card (P1-F2b + P1-B6)', () => {
     await sendPrompt(page);
     const c = await expectShellCard(page);
     await page.waitForTimeout(SETTLE_MS);
+    await denyButton(c).focus();
     await page.keyboard.press('Space');
     await expectDenied(page, launched, c);
   });
@@ -181,8 +181,8 @@ test.describe('approval card (P1-F2b + P1-B6)', () => {
 
     // Press Space right after sending and keep it down (auto-repeat) until the card has mounted,
     // and taken focus, then release inside the guard window. A Space keyup on a focused button is
-    // a click, so without the F2b guard this would Deny. The cursor is out of the box first: words
-    // being written there would keep it (ChatViewApproval.test.tsx).
+    // a click, so without the F2b guard this would Deny. The cursor is out of the box first: a box
+    // keeps it (ChatViewApproval.test.tsx).
     await sendPrompt(page);
     await composer(page).blur();
     await page.keyboard.down('Space');
@@ -254,8 +254,7 @@ test.describe('approval card (P1-F2b + P1-B6)', () => {
     const c = card(page);
     await expect(c).toBeVisible();
     await expect(card(page)).toHaveCount(1);
-    await expect(c.locator('.approval-tool')).toHaveText('shell');
-    await expect(c.locator('.approval-command')).toHaveText('dir');
+      await expect(c.locator('.approval-command')).toHaveText('dir');
     await expect(c).not.toHaveAttribute('data-decision', /.+/);
     // The run is still live: the composer holds and the run line says it waits on the card.
     await expect(status(page)).toHaveText(UI.waiting);

@@ -23,17 +23,11 @@ exports[`ApprovalCard (P1-F2a) > matches the snapshot 1`] = `
       >
         It runs on this PC
       </span>
-      <code
-        class="approval-tool"
-        dir="ltr"
-        translate="no"
-      >
-        Bash
-      </code>
     </p>
     <pre
       aria-label="Command"
       class="approval-command"
+      id="ID"
       role="region"
       tabindex="0"
     >

@@ -37,8 +37,18 @@
 
   .chat-dock .approval-words {
     /* What is left once the title bar, the buttons and the message box have their room. */
+    gap: var(--s-1);
     max-block-size: max(72px, calc(100vh - 252px));
     overflow-y: auto;
+  }
+
+  /* While the whole command is open to read, it has the message box's room too. */
+  .chat-dock:has([data-fold='open']) > .chat-composer {
+    display: none;
+  }
+
+  .chat-dock .approval-words:has(> [data-fold='open']) {
+    max-block-size: max(72px, calc(100vh - 160px));
   }
 
   /* The question says which step it is about; the bar over it gives its room back. */
@@ -47,7 +57,7 @@
   }
 
   .chat-dock .approval-command {
-    max-block-size: none;
+    --lines: 2;
   }
 
   .chat-dock .approval-mark {

@@ -13,6 +13,7 @@ import {
   type AllowScopeKind,
   type AllowScopeView,
 } from './alwaysAllow';
+import { toolThing } from '../chat/toolWords';
 import { useT, type MessageKey } from '../i18n';
 import { Skeleton } from '../states/Skeleton';
 import { EDITABLE_ACTIONS, getAutoReview, getYesRules, setAutoReview, setYesRules, type EditableAction } from './yesRules';
@@ -251,8 +252,12 @@ function AllowRulesList({ bridge }: { bridge: MajarraBridge }) {
 
   if (rules === null) return null;
   const names = new Map(bots.map((b) => [b.id, b.name]));
-  const scopeText = (rule: AllowRuleView) =>
-    fillTemplate(t((rule.effect === 'ask' ? ASK_RULE_COPY : RULE_COPY)[rule.scope.kind]), { tool: rule.scope.tool, value: rule.scope.value });
+  // An Ask first rule keeps the tool name the person typed; an Always allow one is said in words.
+  const scopeText = (rule: AllowRuleView) => {
+    if (rule.effect === 'ask') return fillTemplate(t(ASK_RULE_COPY[rule.scope.kind]), { tool: rule.scope.tool, value: rule.scope.value });
+    const words = fillTemplate(t(RULE_COPY[rule.scope.kind]), { tool: toolThing(rule.scope.tool), value: rule.scope.value });
+    return words.charAt(0).toUpperCase() + words.slice(1);
+  };
   const whoText = (rule: AllowRuleView) => {
     if (rule.botId === null) return t('allowRuleNoBot');
     if (rule.botId === ALLOW_ANY && rule.effect === 'ask') return t('askRuleEveryBot');

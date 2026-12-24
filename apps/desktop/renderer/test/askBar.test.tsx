@@ -541,11 +541,10 @@ describe('approvals in the bar (P12-B5)', () => {
     return { ...r, card };
   };
 
-  it('shows the card the run stopped at, with Deny in focus and the state line waiting', async () => {
+  it('shows the card the run stopped at, with the cursor left in the box and the state line waiting', async () => {
     const { card } = await waiting();
-    expect(within(card).getByText('shell')).toBeInTheDocument();
     expect(within(card).getByRole('region', { name: en.approvalCommand })).toHaveTextContent('dir');
-    expect(within(card).getByRole('button', { name: en.approvalDeny })).toHaveFocus();
+    expect(screen.getByRole('textbox', { name: en.askBarLabel })).toHaveFocus();
     expect(screen.getByRole('status')).toHaveTextContent(en.askBarStateApproval);
   });
 
@@ -559,7 +558,7 @@ describe('approvals in the bar (P12-B5)', () => {
     expect(screen.getByRole('textbox', { name: en.askBarLabel })).toHaveFocus();
   });
 
-  it('Ctrl+Enter is the yes from the box too, and hands no draft over; Esc in the box hides the bar and decides nothing', async () => {
+  it('Ctrl+Enter is the yes from the empty box and a draft from one with words; Esc in the box hides the bar and decides nothing', async () => {
     const { invoke, user } = await waiting();
     const box = screen.getByRole('textbox', { name: en.askBarLabel });
     await user.type(box, 'next thing');
@@ -568,9 +567,12 @@ describe('approvals in the bar (P12-B5)', () => {
     expect(invoke).toHaveBeenCalledWith('askBar.close', {});
     expect(invoke.mock.calls.filter(([c]) => c === 'approval.decide')).toHaveLength(0);
     await user.keyboard('{Control>}{Enter}{/Control}');
+    await waitFor(() => expect(invoke.mock.calls.filter(([c]) => c === 'askBar.submit')).toHaveLength(1));
+    expect(invoke.mock.calls.filter(([c]) => c === 'approval.decide')).toHaveLength(0);
+    await user.clear(box);
+    await user.keyboard('{Control>}{Enter}{/Control}');
     expect(invoke).toHaveBeenCalledWith('approval.decide', { approvalId: 'ap-shell', decision: 'approve' });
-    expect(invoke.mock.calls.filter(([c]) => c === 'askBar.submit')).toHaveLength(0);
-    expect(box).toHaveValue('next thing');
+    expect(invoke.mock.calls.filter(([c]) => c === 'askBar.submit')).toHaveLength(1);
   });
 
   it('Deny stops the step', async () => {

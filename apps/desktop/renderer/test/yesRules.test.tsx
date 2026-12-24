@@ -128,7 +128,7 @@ describe('Always allow list (P12-L2)', () => {
     const list = await screen.findByRole('region', { name: en.allowRulesTitle });
     expect(within(list).getByText('Commands that start with “npm test”')).toBeVisible();
     expect(within(list).getByText(en.allowRuleNoBot)).toBeVisible();
-    expect(within(list).getByText('Fetch on example.com')).toBeVisible();
+    expect(within(list).getByText('Reading a web page on example.com')).toBeVisible();
     expect(within(list).getByText(en.allowRuleGoneBot)).toBeVisible();
     await user.click(within(list).getByRole('button', { name: `Remove Commands that start with “npm test” for ${en.allowRuleNoBot}` }));
     await waitFor(() => expect(within(list).queryByText('Commands that start with “npm test”')).toBeNull());

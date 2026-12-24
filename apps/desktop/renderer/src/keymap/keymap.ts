@@ -15,8 +15,9 @@
  * layout. Plain keys other than Esc are never bound, so typing in a text field is never taken over;
  * Ctrl combos work everywhere.
  *
- * Every action only moves, shows or stops. No key sends a message, pays or approves anything:
- * those wait for the person's click (keymap.test.ts checks every key and modifier mix).
+ * Every action only moves, shows or stops. No key here sends a message, pays or approves anything
+ * (keymap.test.ts checks every key and modifier mix). A waiting question has two keys of its own,
+ * heard by its card and not by this table: Ctrl+Enter allows it once and Esc denies it (approval/ApprovalCard.tsx).
  */
 
 import type { MessageKey } from '../i18n';
@@ -66,6 +67,12 @@ export const SHORTCUTS = {
   shortcuts: { keys: ['Ctrl', '/'], aria: 'Control+/' },
   stopAll: { keys: ['Ctrl', 'Shift', '.'], aria: 'Control+Shift+Period' },
   cancelRun: { keys: ['Esc'], aria: 'Escape' },
+} as const satisfies Record<string, Shortcut>;
+
+/** The keys a waiting question answers to, while its chat is on show. */
+export const QUESTION_KEYS = {
+  allowOnce: { keys: ['Ctrl', 'Enter'], aria: 'Control+Enter' },
+  deny: { keys: ['Esc'], aria: 'Escape' },
 } as const satisfies Record<string, Shortcut>;
 
 /** Rail threads reachable by Ctrl+digit. */
@@ -132,9 +139,9 @@ export function isSheetToggle(e: KeyLike): boolean {
   return !e.isComposing && only(e, { ctrl: true, shift: false }) && e.code === 'Slash';
 }
 
-/** One row of the shortcuts sheet. `id` is a SHORTCUTS name, or 'thread' for Ctrl+1..9. */
+/** One row of the shortcuts sheet. `id` is a SHORTCUTS or QUESTION_KEYS name, or 'thread' for Ctrl+1..9. */
 export interface SheetRow {
-  id: keyof typeof SHORTCUTS | 'thread';
+  id: keyof typeof SHORTCUTS | keyof typeof QUESTION_KEYS | 'thread';
   label: MessageKey;
   shortcut: Shortcut;
 }
@@ -161,6 +168,13 @@ export const SHEET: readonly SheetGroup[] = [
       { id: 'focusComposer', label: 'cmdFocusComposer', shortcut: SHORTCUTS.focusComposer },
       { id: 'cancelRun', label: 'keyCancelRun', shortcut: SHORTCUTS.cancelRun },
       { id: 'stopAll', label: 'stopAll', shortcut: SHORTCUTS.stopAll },
+    ],
+  },
+  {
+    title: 'shortcutsAnswer',
+    rows: [
+      { id: 'allowOnce', label: 'keyAllowOnce', shortcut: QUESTION_KEYS.allowOnce },
+      { id: 'deny', label: 'keyDeny', shortcut: QUESTION_KEYS.deny },
     ],
   },
   {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { toolWords } from '../src/chat/toolWords';
+import { toolStep, toolThing, toolWords } from '../src/chat/toolWords';
 
 describe('a step in plain words', () => {
   it.each([
@@ -46,6 +46,15 @@ describe('a step in plain words', () => {
   it('something sent through an app is called that', () => {
     expect(toolWords('mcp__majarra__gmail__send_email', 'do')).toBe('send this with Gmail');
     expect(toolWords('mcp__majarra__gmail__send_email', 'did')).toBe('Sent something with Gmail');
+  });
+
+  it('says what is done inside an app, where the words only name the app', () => {
+    expect(toolStep('mcp__stripe__create_refund')).toBe('create refund');
+    expect(toolStep('mcp__majarra__web_browser__click')).toBe('click');
+    expect(toolStep('mcp__majarra__github__search_issues')).toBe('search issues');
+    for (const said of ['Bash', 'mcp__gmail__send_message', 'mcp__vercel__get_deployment', 'mcp__majarra__memory', 'some_new_tool', '', 'mcp__']) expect(toolStep(said)).toBeNull();
+    expect(toolThing('mcp__stripe__create_refund')).toBe('a step in Stripe (create refund)');
+    expect(toolThing('Edit')).toBe('a change to a file');
   });
 
   it('never leaves a slot or an engine name behind', () => {

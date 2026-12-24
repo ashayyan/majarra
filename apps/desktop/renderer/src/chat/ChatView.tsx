@@ -929,8 +929,8 @@ export function ChatView({
         placeholder={placeholder}
         boxRef={boxRef}
         boxProps={{ ...mentions.boxProps, ...slashMenu.boxProps }}
-        // With a question docked above, Ctrl+Enter answers it; the words here stay.
-        onKey={(e) => (Boolean(question) && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) || slashMenu.onKeyDown(e) || mentions.onKeyDown(e)}
+        // With a question docked above and nothing written here, Ctrl+Enter answers it (the card hears it).
+        onKey={(e) => (Boolean(question) && draft.trim() === '' && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) || slashMenu.onKeyDown(e) || mentions.onKeyDown(e)}
         onCaret={mentions.sync}
         plus={{ sections: plus.sections, onOpen: plus.onOpen }}
         goal={goalShown ? { on: goalOn, onChange: setGoalOn, disabled: job.busy || goalStarting } : undefined}

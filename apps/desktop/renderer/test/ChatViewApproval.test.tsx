@@ -50,12 +50,11 @@ afterEach(() => {
 });
 
 describe('ChatView approvals (P1-F2b)', () => {
-  it('shows the card with the tool, the command and the reason, and focuses Deny', async () => {
-    const { card } = await waitingOnApproval();
-    expect(within(card).getByText('shell')).toBeInTheDocument();
+  it('shows the card with the command and the reason, and leaves the cursor in the message box', async () => {
+    const { card, box } = await waitingOnApproval();
     expect(within(card).getByRole('region', { name: en.approvalCommand })).toHaveTextContent('dir');
     expect(within(card).getByText(en.riskShell)).toHaveAttribute('data-risk', 'shell');
-    expect(within(card).getByRole('button', { name: en.approvalDeny })).toHaveFocus();
+    expect(box).toHaveFocus();
     // UX-3: the run line says the bot is waiting on this card.
     expect(screen.getByRole('status')).toHaveTextContent(en.runWaiting);
     expect(screen.getByRole('button', { name: en.chatQueue })).toHaveAttribute('aria-disabled', 'true'); // P7-B1: a new message would wait
@@ -138,7 +137,7 @@ describe('the question at the message box', () => {
   const guard = () => act(() => new Promise<void>((r) => setTimeout(r, 340)));
   const ask = { type: 'approval_request', approvalId: 'ap-shell', toolCallId: 'tc-shell', tool: 'shell', summary: 'dir', risk: 'high' };
 
-  it('keeps the draft and the cursor when it arrives; plain Enter decides nothing, Ctrl+Enter allows once', async () => {
+  it('keeps the draft and the cursor when it arrives; with words in the box Ctrl+Enter sends them and allows nothing', async () => {
     const bridge = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' });
     render(<ChatView bridge={bridge} threadId={THREAD.id} />);
     const user = userEvent.setup();
@@ -146,22 +145,34 @@ describe('the question at the message box', () => {
     await waitFor(() => expect(screen.getByRole('status')).not.toHaveTextContent(en.chatLoading));
     await user.type(box, 'go{Enter}');
     await waitFor(() => expect(bridge.sent).toHaveLength(1));
-    await user.type(box, 'And then check the links');
+    await user.type(box, 'wait, do not');
     box.setSelectionRange(4, 4);
     emit(bridge, { seq: 0, ...ask });
     expect(screen.getByRole('region', CARD)).toBeInTheDocument();
     expect(box).toHaveFocus();
-    expect(box).toHaveValue('And then check the links');
+    expect(box).toHaveValue('wait, do not');
     expect(box.selectionStart).toBe(4);
     await guard();
-    await user.keyboard('{Shift>}{Enter}{/Shift}');
+    await user.keyboard('{Shift>}{Enter}{/Shift}{Backspace}');
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    // The words wait behind the run, as with Enter; the question still stands.
+    expect(await within(await screen.findByTestId('chat-queue')).findByText('wait, do not')).toBeInTheDocument();
+    expect(box).toHaveValue('');
     expect(bridge.decisions).toEqual([]);
+    expect(screen.getByRole('region', CARD)).toBeInTheDocument();
+    // The box is empty now: the same keys answer the question.
     await user.keyboard('{Control>}{Enter}{/Control}');
     await record('approved');
     expect(bridge.decisions).toEqual([{ approvalId: 'ap-shell', decision: 'approve' }]);
-    // Ctrl+Enter answered the question; the words stay in the box, unsent.
-    expect(bridge.sent).toHaveLength(1);
-    expect((box as HTMLTextAreaElement).value).toContain('check the links');
+  });
+
+  it('typing a sentence as it arrives keeps every letter and answers nothing', async () => {
+    const { bridge, user, box } = await waitingOnApproval();
+    await user.keyboard('yes ');
+    await guard();
+    await user.keyboard('run it');
+    expect(box).toHaveValue('yes run it');
+    expect(bridge.decisions).toEqual([]);
   });
 
   it('Esc in the message box denies the step', async () => {

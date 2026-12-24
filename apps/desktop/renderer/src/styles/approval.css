@@ -49,19 +49,10 @@
   color: var(--ink-2);
 }
 
-.approval-tool {
-  margin-inline-start: var(--s-2);
-  color: var(--mute);
-  font: 400 var(--t-small)/18px var(--mono);
-  overflow-wrap: anywhere;
-}
-
-.approval-tool:first-child {
-  margin-inline-start: 0;
-}
-
-/* The whole command must stay visible: wrap long lines rather than hide them behind a scroll. */
+/* Long lines wrap. A command that goes on is cut in the middle of a line, with a button that says how
+   many lines follow and shows them. */
 .approval-command {
+  --lines: 8;
   margin: 0;
   padding: var(--s-2) var(--s-3);
   max-block-size: min(40vh, 320px);
@@ -73,6 +64,41 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   border-radius: var(--r-row);
+}
+
+.approval-command[data-fold='shut'] {
+  max-block-size: calc(var(--s-2) + (var(--lines) + 0.55) * 1.5em);
+  overflow: hidden;
+}
+
+/* Open, the question scrolls as one and its buttons stay under it. */
+.approval-command[data-fold='open'] {
+  max-block-size: none;
+  overflow: visible;
+}
+
+.approval-words:has(> [data-fold='open']) {
+  max-block-size: min(560px, calc(100vh - 340px));
+  overflow-y: auto;
+}
+
+.approval-more {
+  gap: 6px;
+  margin-inline-end: auto;
+}
+
+.approval-more > svg {
+  rotate: 90deg;
+  transition: rotate var(--dur-hover);
+}
+
+.approval-more[aria-expanded='true'] > svg {
+  rotate: -90deg;
+}
+
+.approval-card[data-decision] .approval-more {
+  align-self: flex-start;
+  margin-inline: 28px 0;
 }
 
 .approval-command:focus-visible {
@@ -153,12 +179,18 @@
 }
 
 .approval-card[data-decision] .approval-command {
+  --lines: 3;
   margin-inline-start: 28px;
-  max-block-size: 160px;
 }
 
 @container approval (max-width: 360px) {
   .approval-actions .btn {
     flex: 1 1 auto;
+  }
+
+  /* On a line of its own, right under the command it is about. */
+  .approval-actions .approval-more {
+    flex: 1 0 100%;
+    justify-content: flex-start;
   }
 }

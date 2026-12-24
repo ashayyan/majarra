@@ -141,8 +141,9 @@ test('1280: the steps follow the run through the approval to the end', async ({ 
 
 test('1280: Stop this run cancels it and the timeline ends as stopped', async ({ page }) => {
   await openAndSend(page, 1280);
-  // The question takes the focus when it comes: only then does the keyboard go on to the panel.
-  await expect(page.getByRole('button', { name: 'Deny', exact: true })).toBeFocused();
+  // The question leaves the cursor in the message box when it comes.
+  await expect(page.getByRole('button', { name: 'Deny', exact: true })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Your message' })).toBeFocused();
   const panel = await openPanel(page);
   const stop = panel.getByRole('button', { name: 'Stop this run' });
   await stop.focus();
@@ -212,7 +213,7 @@ for (const width of [1280, 390]) {
   test(`${width}: a row under Needs you goes to the question and keeps what is being written, from the chat and from a screen over it`, async ({ page }) => {
     await openAndSend(page, 1280);
     const deny = page.getByRole('button', { name: 'Deny', exact: true });
-    await expect(deny).toBeFocused();
+    await expect(deny).toBeVisible();
     await page.setViewportSize({ width, height: 800 });
     const box = page.getByRole('textbox', { name: 'Your message' });
     await box.fill('not sent yet');
@@ -324,7 +325,34 @@ for (const [width, height] of [[640, 360], [360, 640]] as const) {
     });
     await expect(card.getByRole('button', { name: 'Deny' })).toBeInViewport({ ratio: 1 });
     await expect(card.getByRole('button', { name: 'Run this command' })).toBeInViewport({ ratio: 1 });
-    const box = await page.locator('main .chat-composer').boundingBox();
-    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(height);
+    const boxFits = async () => {
+      const box = await page.locator('main .chat-composer').boundingBox();
+      expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(height);
+    };
+    await boxFits();
+    // It says that more follows, cut in the middle of a line, and shows all of it on a press.
+    const more = card.getByRole('button', { name: /^\d+ more lines$/ });
+    await expect(more).toBeInViewport({ ratio: 1 });
+    const cut = await card.locator('.approval-command').evaluate((el) => {
+      const { lineHeight, paddingTop } = getComputedStyle(el);
+      return ((el.clientHeight - parseFloat(paddingTop)) / parseFloat(lineHeight)) % 1;
+    });
+    expect(cut).toBeGreaterThan(0.3);
+    expect(cut).toBeLessThan(0.8);
+    await more.click();
+    const words = card.locator('.approval-words');
+    await words.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    const last = await card.locator('.approval-command').evaluate((el) => {
+      const range = document.createRange();
+      range.setStart(el.firstChild as Text, (el.textContent ?? '').lastIndexOf('copy part-29'));
+      range.setEnd(el.firstChild as Text, (el.textContent ?? '').length);
+      return range.getBoundingClientRect().toJSON() as { top: number; bottom: number };
+    });
+    const seen = await words.evaluate((el) => el.getBoundingClientRect().toJSON() as { top: number; bottom: number });
+    expect(last.top).toBeGreaterThanOrEqual(seen.top);
+    expect(last.bottom).toBeLessThanOrEqual(seen.bottom);
+    await expect(card.getByRole('button', { name: 'Run this command' })).toBeInViewport({ ratio: 1 });
+    await card.getByRole('button', { name: 'Show less' }).click();
+    await boxFits();
   });
 }

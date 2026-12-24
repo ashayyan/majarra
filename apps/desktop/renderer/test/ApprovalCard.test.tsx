@@ -34,10 +34,10 @@ async function pressUnderFakeTimers(user: ReturnType<typeof userEvent.setup>, ke
 }
 
 describe('ApprovalCard (P1-F2a)', () => {
-  it('is a named region that shows the tool, the risk class and the command', () => {
+  it('is a named region that shows the risk class and the command, and no engine name', () => {
     renderCard();
     const card = screen.getByRole('region', CARD);
-    expect(within(card).getByText('Bash')).toBeInTheDocument();
+    expect(card).not.toHaveTextContent('Bash');
     expect(within(card).getByText(en.riskShell)).toHaveAttribute('data-risk', 'shell');
     const block = within(card).getByRole('region', { name: en.approvalCommand });
     expect(block.tagName).toBe('PRE');
@@ -80,6 +80,14 @@ describe('ApprovalCard (P1-F2a)', () => {
     renderCard({ tool: 'some_new_tool', risk: null });
     expect(screen.getByRole('region', { name: askOf('some_new_tool') })).toHaveTextContent('some new tool');
     expect(screen.getByRole('button', { name: en.approvalApprove })).toBeInTheDocument();
+  });
+
+  it('says in words what a step does inside an app, since the title only names the app', () => {
+    renderCard({ tool: 'mcp__stripe__create_refund', risk: null, command: '{"charge":"ch_1"}', alwaysScope: { kind: 'tool', tool: 'mcp__stripe__create_refund', value: '' }, onAlwaysAllow: vi.fn() });
+    const card = screen.getByRole('region', { name: askOf('mcp__stripe__create_refund') });
+    expect(within(card).getByText(en.approvalStep.replace('{step}', 'create refund'))).toBeVisible();
+    expect(card).toHaveTextContent('a step in Stripe (create refund)');
+    expect(card).not.toHaveTextContent('mcp__');
   });
 
   it('gives the buttons screen-reader names', () => {
@@ -147,9 +155,48 @@ describe('ApprovalCard (P1-F2a)', () => {
     // useId values depend on test order, so they are replaced before comparing.
     const card = container.firstElementChild?.cloneNode(true) as Element;
     for (const el of [card, ...card.querySelectorAll('*')]) {
-      for (const attr of ['id', 'aria-labelledby']) if (el.hasAttribute(attr)) el.setAttribute(attr, 'ID');
+      for (const attr of ['id', 'aria-labelledby', 'aria-controls']) if (el.hasAttribute(attr)) el.setAttribute(attr, 'ID');
     }
     expect(card).toMatchSnapshot();
+  });
+});
+
+describe('ApprovalCard with a long command', () => {
+  const LINE = 20;
+  const styled = window.getComputedStyle.bind(window);
+  /** jsdom lays nothing out: a box `lines` high, in lines of 20 px. */
+  const layOut = (lines: number) => {
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(lines * LINE + 16);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el) => {
+      const style = styled(el);
+      return el.classList.contains('approval-command')
+        ? ({ lineHeight: `${LINE}px`, paddingBlockStart: '8px', paddingBlockEnd: '8px', getPropertyValue: (name: string) => (name === '--lines' ? '8' : '') } as unknown as CSSStyleDeclaration)
+        : style;
+    });
+  };
+  afterEach(() => vi.restoreAllMocks());
+
+  it('says how many lines are out of sight, and shows them on a press', async () => {
+    layOut(28);
+    const { user, onApprove, onDeny } = renderCard();
+    const more = screen.getByRole('button', { name: en.approvalMoreLines.replace('{n}', '20') });
+    const box = screen.getByRole('region', { name: en.approvalCommand });
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    expect(more).toHaveAttribute('aria-controls', box.id);
+    expect(box).toHaveAttribute('data-fold', 'shut');
+    expect(box).toHaveTextContent(COMMAND);
+    await user.click(more);
+    expect(box).toHaveAttribute('data-fold', 'open');
+    expect(screen.getByRole('button', { name: en.approvalFewerLines })).toHaveAttribute('aria-expanded', 'true');
+    expect(onApprove).not.toHaveBeenCalled();
+    expect(onDeny).not.toHaveBeenCalled();
+  });
+
+  it.each([1, 9])('folds nothing when all %i lines fit', (lines) => {
+    layOut(lines);
+    renderCard();
+    expect(screen.getAllByRole('button')).toHaveLength(2);
+    expect(screen.getByRole('region', { name: en.approvalCommand })).not.toHaveAttribute('data-fold');
   });
 });
 
@@ -213,13 +260,19 @@ describe('ApprovalCard from anywhere in its chat', () => {
     expect(box).toHaveValue('half a thought');
   });
 
-  it('takes the focus from an empty message box', () => {
-    renderInChat('');
-    expect(screen.getByRole('button', { name: en.approvalDeny })).toHaveFocus();
+  it('leaves the cursor in an empty message box too: a sentence begun as it arrives answers nothing', async () => {
+    const { user, box, onApprove, onDeny } = renderInChat('');
+    expect(box).toHaveFocus();
+    await user.keyboard('yes ');
+    await arm();
+    await user.keyboard('run it');
+    expect(box).toHaveValue('yes run it');
+    expect(onDeny).not.toHaveBeenCalled();
+    expect(onApprove).not.toHaveBeenCalled();
   });
 
-  it('Ctrl+Enter allows once from the message box, plain Enter does nothing', async () => {
-    const { user, onApprove, onDeny } = renderInChat('half a thought');
+  it('Ctrl+Enter allows once from an empty message box, plain Enter does nothing', async () => {
+    const { user, onApprove, onDeny } = renderInChat('');
     await arm();
     await user.keyboard('{Enter}');
     expect(onApprove).not.toHaveBeenCalled();
@@ -227,6 +280,17 @@ describe('ApprovalCard from anywhere in its chat', () => {
     await user.keyboard('{Control>}{Enter}{/Control}');
     expect(onApprove).toHaveBeenCalledTimes(1);
     expect(onDeny).not.toHaveBeenCalled();
+  });
+
+  it('Ctrl+Enter from a box that holds words is about the words: it allows nothing', async () => {
+    const { user, onApprove, onDeny } = renderInChat('wait, do not');
+    await arm();
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    expect(onApprove).not.toHaveBeenCalled();
+    expect(onDeny).not.toHaveBeenCalled();
+    screen.getByRole('button', { name: en.approvalDeny }).focus();
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    expect(onApprove).toHaveBeenCalledTimes(1);
   });
 
   it('Esc declines, and the chat does not hear it as Stop', async () => {
@@ -256,10 +320,37 @@ describe('ApprovalCard from anywhere in its chat', () => {
     expect(onDeny).not.toHaveBeenCalled();
   });
 
-  it('hears no key pressed outside its chat', async () => {
+  it('still answers after a click on plain text, which leaves the focus on the page', async () => {
     const { user, onDeny } = renderInChat('');
     await arm();
     (document.activeElement as HTMLElement).blur();
+    expect(document.body).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(onDeny).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['hidden', 'inert', 'dialog'])('hears no key on the page while its chat is not the view on show (%s)', async (how) => {
+    const { user, onApprove, onDeny, container } = renderInChat('');
+    await arm();
+    (document.activeElement as HTMLElement).blur();
+    if (how === 'dialog') {
+      const dialog = document.createElement('div');
+      dialog.setAttribute('role', 'dialog');
+      dialog.setAttribute('aria-modal', 'true');
+      container.append(dialog);
+    } else container.setAttribute(how, '');
+    await user.keyboard('{Escape}{Control>}{Enter}{/Control}');
+    container.removeAttribute(how);
+    expect(onDeny).not.toHaveBeenCalled();
+    expect(onApprove).not.toHaveBeenCalled();
+  });
+
+  it('hears no key pressed in another part of the window', async () => {
+    const { user, onDeny, container } = renderInChat('');
+    await arm();
+    const other = document.createElement('button');
+    container.append(other);
+    other.focus();
     await user.keyboard('{Escape}');
     expect(onDeny).not.toHaveBeenCalled();
   });
@@ -344,6 +435,10 @@ describe('ApprovalCard layout at 360px', () => {
     expect(main).toContain("import './styles/approval.css'");
   });
 
+  it('cuts a folded command in the middle of a line, so it reads as going on', () => {
+    expect(rule(".approval-command[data-fold='shut']")).toMatch(/var\(--lines\) \+ 0\.\d+/);
+  });
+
   it('wraps a long command instead of pushing the card wider', () => {
     const pre = rule('.approval-command');
     expect(pre).toMatch(/white-space:\s*pre-wrap/);
@@ -377,10 +472,10 @@ describe('ApprovalCard colours', () => {
     const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
     return ((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05);
   };
-  it('the reason, the tool and the command text pass 4.5:1', () => {
+  it('the reason, the lines under it and the command text pass 4.5:1', () => {
     const block = tokens.slice(tokens.indexOf(':root {'));
-    // The reason and the tool sit on the card's own fill; the command has a fill of its own.
-    const pairs = [['.approval-risk', '.approval-card'], ['.approval-tool', '.approval-card'], ['.approval-command', '.approval-command']] as const;
+    // The reason and the lines sit on the card's own fill; the command has a fill of its own.
+    const pairs = [['.approval-risk', '.approval-card'], ['.approval-line', '.approval-card'], ['.approval-command', '.approval-command']] as const;
     for (const [selector, surface] of pairs) {
       const fg = /(?:^|[\s;{])color:\s*var\(--([\w-]+)\)/.exec(rule(selector))?.[1];
       const bg = /background:\s*var\(--([\w-]+)\)/.exec(rule(surface))?.[1];

@@ -231,8 +231,8 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
       return true;
     }
     if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return false;
-    // While the run waits for a yes, Ctrl+Enter is that yes (the card hears it).
-    if (!waits) {
+    // While the run waits for a yes and nothing is written, Ctrl+Enter is that yes (the card hears it).
+    if (!waits || text.trim() !== '') {
       event.preventDefault();
       void draft();
     }
