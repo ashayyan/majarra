@@ -226,6 +226,21 @@
   }
 }
 
+/* Seven or eight in one line would break their names in the middle of a word: four to a line. */
+.room-line:has(> .room-member:nth-of-type(7)) {
+  flex-wrap: wrap;
+  /* Four of 140 and the three gaps, so a fifth never fits. */
+  max-inline-size: 596px;
+}
+
+.room-line:has(> .room-member:nth-of-type(7)) > .room-member:nth-of-type(4n + 1)::before {
+  content: none;
+}
+
+.room-line:has(> .room-member:nth-of-type(7)) > .room-member {
+  flex: 0 1 calc((100% - 3 * var(--join)) / 4);
+}
+
 /* Four to a line where there is less room. The first of a new line has nobody before it to be joined to. */
 @container room (max-width: 600px) {
   .room-line {
