@@ -34,7 +34,7 @@ const RANK_GAP = { down: 64, right: 96 } as const;
 const ROW_MAX = 2400;
 const BAND_MAX = 8000;
 /** The farthest place main saves a box at. */
-const PLACE_MAX = 20_000;
+export const PLACE_MAX = 20_000;
 const SEARCH_STEP = 32;
 const SWEEPS = 4;
 
@@ -393,4 +393,37 @@ export function linkLines(diagram: Diagram, boxes: ReadonlyMap<string, Box>): Li
     const [from, to] = [edge(a, shapeA, pa, pb), edge(b, shapeB, pb, pa)];
     return [{ link, d: `M${String(from.x)} ${String(from.y)} L${String(to.x)} ${String(to.y)}`, x: tenth((from.x + to.x) / 2), y: tenth((from.y + to.y) / 2) }];
   });
+}
+
+/** How far a store's lid bends. */
+const LID = 8;
+
+/** The outline of a box as an SVG path. */
+export function shapePath(shape: DiagramNode['shape'], { x, y, w, h }: Pick<Box, 'x' | 'y' | 'w' | 'h'>): string {
+  const [cx, cy, right, foot] = [x + w / 2, y + h / 2, x + w, y + h];
+  switch (shape) {
+    case 'decision':
+      return `M${String(cx)} ${String(y)} L${String(right)} ${String(cy)} L${String(cx)} ${String(foot)} L${String(x)} ${String(cy)} Z`;
+    case 'circle': {
+      const half = (to: number) => `A${String(w / 2)} ${String(h / 2)} 0 0 1 ${String(to)} ${String(cy)}`;
+      return `M${String(x)} ${String(cy)} ${half(right)} ${half(x)} Z`;
+    }
+    case 'store': {
+      const arc = (sweep: 0 | 1, to: number) => `A${String(w / 2)} ${String(LID)} 0 0 ${String(sweep)} ${String(to)}`;
+      const [top, low] = [y + LID, foot - LID];
+      return `M${String(x)} ${String(top)} ${arc(1, right)} ${String(top)} V${String(low)} ${arc(1, x)} ${String(low)} Z M${String(x)} ${String(top)} ${arc(0, right)} ${String(top)}`;
+    }
+    default: {
+      const r = shape === 'round' ? Math.min(h / 2, 24) : 6;
+      const turn = (dx: number, dy: number) => `a${String(r)} ${String(r)} 0 0 1 ${String(dx)} ${String(dy)}`;
+      return `M${String(x + r)} ${String(y)} H${String(right - r)} ${turn(r, r)} V${String(foot - r)} ${turn(-r, r)} H${String(x + r)} ${turn(-r, -r)} V${String(y + r)} ${turn(r, -r)} Z`;
+    }
+  }
+}
+
+/** The box at a point, the one drawn last first. */
+export function boxAt(boxes: ReadonlyMap<string, Box>, p: Point): string | null {
+  let found: string | null = null;
+  for (const [id, b] of boxes) if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) found = id;
+  return found;
 }

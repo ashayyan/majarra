@@ -1,5 +1,5 @@
 import { shownRows } from './chartData';
-import { GROUP_HEIGHT, layoutDiagram, LINE_HEIGHT, linkLines, type Box } from './layout';
+import { GROUP_HEIGHT, layoutDiagram, LINE_HEIGHT, linkLines, shapePath, type Box } from './layout';
 import { oneLine, type BoardData, type Cell, type DataView, type Diagram, type DiagramLink, type DiagramNode, type Positions } from './types';
 
 const OPEN: Readonly<Record<DiagramNode['shape'], readonly [string, string]>> = {
@@ -56,24 +56,7 @@ const NOT_XML = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\u
 const ENTITY: Readonly<Record<string, string>> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
 const xml = (text: string): string => text.replace(NOT_XML, '').replace(/[&<>"]/g, (ch) => ENTITY[ch] ?? ch);
 
-function outline(shape: DiagramNode['shape'], { x, y, w, h }: Box): string {
-  const look = `fill="${PAPER}" stroke="${INK}" stroke-width="1.5"`;
-  const [cx, cy] = [x + w / 2, y + h / 2];
-  const cap = 8;
-  switch (shape) {
-    case 'decision':
-      return `<path d="M${String(cx)} ${String(y)} L${String(x + w)} ${String(cy)} L${String(cx)} ${String(y + h)} L${String(x)} ${String(cy)} Z" ${look}/>`;
-    case 'circle':
-      return `<ellipse cx="${String(cx)}" cy="${String(cy)}" rx="${String(w / 2)}" ry="${String(h / 2)}" ${look}/>`;
-    case 'store': {
-      const arc = (sweep: 0 | 1, to: number) => `A${String(w / 2)} ${String(cap)} 0 0 ${String(sweep)} ${String(to)}`;
-      const [top, foot] = [y + cap, y + h - cap];
-      return `<path d="M${String(x)} ${String(top)} ${arc(1, x + w)} ${String(top)} V${String(foot)} ${arc(1, x)} ${String(foot)} Z M${String(x)} ${String(top)} ${arc(0, x + w)} ${String(top)}" ${look}/>`;
-    }
-    default:
-      return `<rect x="${String(x)}" y="${String(y)}" width="${String(w)}" height="${String(h)}" rx="${String(shape === 'round' ? Math.min(h / 2, 24) : 4)}" ${look}/>`;
-  }
-}
+const outline = (shape: DiagramNode['shape'], box: Box): string => `<path d="${shapePath(shape, box)}" fill="${PAPER}" stroke="${INK}" stroke-width="1.5"/>`;
 
 function drawnBox(node: DiagramNode, box: Box): string {
   const cx = String(box.x + box.w / 2);

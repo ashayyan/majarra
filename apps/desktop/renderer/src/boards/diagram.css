@@ -1,0 +1,313 @@
+/* A diagram: boxes over one drawing of its links, on a canvas that pans and zooms. Grey only; what
+   is chosen has the text colour round it. */
+
+.dg {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.dg-canvas {
+  position: relative;
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow: clip;
+  border-radius: var(--r-row);
+  cursor: grab;
+  user-select: none;
+}
+
+.dg[data-full] > .dg-canvas {
+  touch-action: none;
+}
+
+.dg-canvas:active {
+  cursor: grabbing;
+}
+
+.dg-canvas[data-linking] {
+  cursor: crosshair;
+}
+
+.dg-layer {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  transform-origin: 0 0;
+}
+
+.dg-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: var(--s-5);
+  color: var(--mute);
+  text-align: center;
+  text-wrap: balance;
+  pointer-events: none;
+}
+
+/* In a reply it has a height of its own. */
+.dg-in-reply .dg-canvas {
+  block-size: 340px;
+}
+
+/* ---------- Boxes ---------- */
+
+.dg-box {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  color: var(--ink);
+  font: 500 var(--t-ui)/20px var(--font);
+  white-space: pre;
+  background: none;
+  border: 0;
+  border-radius: var(--r-small);
+  cursor: inherit;
+  touch-action: none;
+}
+
+.dg-shape {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: visible;
+}
+
+.dg-shape > path {
+  fill: var(--hover);
+  stroke: var(--control);
+  stroke-width: 1;
+  transition: fill var(--dur-hover);
+}
+
+.dg-box:hover > .dg-shape > path {
+  fill: var(--press);
+}
+
+.dg-box:is([aria-pressed='true'], [data-over]) > .dg-shape > path {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.dg-box:focus-visible {
+  outline: calc(var(--focus-width) / var(--zoom)) solid var(--ink);
+  outline-offset: calc(3px / var(--zoom));
+}
+
+.dg-line,
+.dg-group {
+  position: relative;
+}
+
+.dg-group {
+  overflow: hidden;
+  max-inline-size: calc(100% - 16px);
+  color: var(--ink-2);
+  font: 400 var(--t-small)/18px var(--font);
+  text-overflow: ellipsis;
+}
+
+/* ---------- Links ---------- */
+
+.dg-links {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: visible;
+}
+
+.dg-links path {
+  fill: none;
+}
+
+.dg-links .dg-head {
+  fill: context-stroke;
+}
+
+.dg-link {
+  cursor: pointer;
+}
+
+/* The line itself gets thick; a contrast theme still shows the ring. */
+.dg-link:focus-visible {
+  outline-color: transparent;
+}
+
+/* A line two pixels wide is hard to hit. */
+.dg-link-reach {
+  stroke: transparent;
+  stroke-width: 18;
+  pointer-events: stroke;
+}
+
+.dg-link-line {
+  stroke: var(--control);
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+
+.dg-link-line[data-line='dashed'] {
+  stroke-dasharray: 6 5;
+}
+
+.dg-link-line[data-line='thick'] {
+  stroke-width: 3;
+}
+
+.dg-link:hover > .dg-link-line {
+  stroke: var(--ink-2);
+}
+
+:is(.dg-link[data-chosen], .dg-link:focus-visible) > .dg-link-line,
+.dg-link-new {
+  stroke: var(--ink);
+  stroke-width: 2.5;
+}
+
+.dg-link:focus-visible > .dg-link-reach {
+  stroke: var(--hover);
+}
+
+.dg-link-label {
+  fill: var(--ink-2);
+  stroke: var(--dg-surface, var(--raise));
+  stroke-width: 5;
+  stroke-linejoin: round;
+  font: 400 var(--t-small)/1 var(--font);
+  text-anchor: middle;
+  paint-order: stroke;
+}
+
+.dg-guide {
+  stroke: var(--ink-2);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+/* ---------- What is there while something is done ---------- */
+
+.dg-dot {
+  position: absolute;
+  inline-size: 24px;
+  block-size: 24px;
+  margin: -12px;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.dg-dot::before {
+  content: '';
+  position: absolute;
+  inset: 7px;
+  background: var(--ink);
+  border: 2px solid var(--dg-surface, var(--raise));
+  border-radius: 50%;
+  transition: transform var(--dur-hover);
+}
+
+.dg-dot:hover::before {
+  transform: scale(1.4);
+}
+
+.dg-marquee {
+  position: absolute;
+  background: color-mix(in oklab, var(--ink) 10%, transparent);
+  border: 1px solid var(--control);
+}
+
+.dg-name {
+  position: absolute;
+  display: block;
+  padding-block: 7px;
+  padding-inline: 10px;
+  color: var(--ink);
+  font: 500 var(--t-ui)/20px var(--font);
+  text-align: center;
+  background: var(--side);
+  border: 0;
+  border-radius: var(--r-small);
+  outline: var(--focus-width) solid var(--ink);
+  resize: none;
+  field-sizing: content;
+  user-select: text;
+}
+
+/* ---------- Tools: one quiet row at the foot ---------- */
+
+.dg-foot {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.dg-tools,
+.dg-picks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  max-inline-size: calc(100% - 16px);
+  padding: 3px;
+  background: var(--pop);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-pop);
+  pointer-events: auto;
+}
+
+:is(.dg-tools, .dg-picks) .btn-icon:hover {
+  background: var(--pop-hover);
+}
+
+.dg-tools-gap {
+  inline-size: 1px;
+  block-size: 18px;
+  margin-inline: 4px;
+  background: var(--line);
+}
+
+.dg-pick > path {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dg-pick > path[data-line='dashed'] {
+  stroke-dasharray: 4 4;
+}
+
+.dg-pick > path[data-line='thick'] {
+  stroke-width: 3.5;
+}
+
+.dg-hint {
+  position: absolute;
+  inset-block-start: 10px;
+  inset-inline: 0;
+  inline-size: fit-content;
+  max-inline-size: calc(100% - 16px);
+  margin: 0;
+  margin-inline: auto;
+  padding: 5px 12px;
+  color: var(--ink);
+  font: 400 var(--t-small)/20px var(--font);
+  background: var(--pop);
+  border-radius: var(--r-row);
+  box-shadow: var(--shadow-pop);
+  pointer-events: none;
+}
