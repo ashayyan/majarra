@@ -136,10 +136,10 @@ test('1280: the steps follow the run through the approval to the end', async ({ 
 
 test('1280: Stop this run cancels it and the timeline ends as stopped', async ({ page }) => {
   await openAndSend(page, 1280);
+  // The approval takes the focus when it arrives, so wait for it before the panel's own button takes it.
+  await expect(page.getByRole('button', { name: 'Deny' })).toBeFocused();
   const panel = await openPanel(page);
   const stop = panel.getByRole('button', { name: 'Stop this run' });
-  // The approval takes the focus when it arrives, so wait for it first.
-  await expect(page.getByRole('button', { name: 'Deny' })).toBeFocused();
   await stop.focus();
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Tab');
