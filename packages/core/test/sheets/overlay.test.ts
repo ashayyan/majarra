@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SheetOp } from '@majarra/shared';
 import { newWorkbook, type SheetBook } from '../../src/index.js';
-import { apply, cell, cellAt, open, seeded, set, sheetBook, shownAt } from './helpers.js';
+import { apply, cell, cellAt, hand, open, rows, seeded, set, sheetBook, shownAt } from './helpers.js';
 
 const BOT = '5b0c7c62-6f5b-4e0e-9f43-0d6c5b1f1a11';
 const BATCH = '0d0f8f6e-1c58-4a35-8a3b-7d0a2f6f9c01';
@@ -130,6 +130,13 @@ describe('a bot edits the file under unsaved edits', () => {
     of.undo();
     of.undo();
     expect([of.info().clashes, shownAt(of, 'One', 'B2')]).toEqual([[{ sheet: 'One', at: 'B1', mine: '950', theirs: '999' }], '300']);
+  });
+
+  it('keeps a filled error an error', () => {
+    const of = sheetBook(hand(rows('<row r="1"><c r="A1" t="e"><v>#N/A</v></c><c r="B1" t="b"><f>ISNA(A2)</f><v>0</v></c><c r="C1"><v>1</v></c></row>')));
+    of.edit([{ op: 'fill', sheet: 'One', from: 'A1:A1', to: 'A1:A2' }], null);
+    bot(of, set('One', { C1: 2 }));
+    expect([cellAt(of, 'One', 'A2')?.k, shownAt(of, 'One', 'B1'), shownAt(of, 'One', 'C1')]).toEqual(['e', 'TRUE', '2']);
   });
 
   it('keeps the last thing typed in a cell the bot changed too, and undoes to the one before', () => {

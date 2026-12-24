@@ -173,6 +173,11 @@ export class XmlCells implements CellCodec {
     return { ...cell('z', null, null, this.formulaText(f, spill)), f, spill };
   }
 
+  /** A cell that holds an error itself, not as the result of a formula. */
+  makeError(r: number, old: Cell, v: string): Cell {
+    return this.withResult(this.make(r, old.c, old.s, 0, old), 'e', v);
+  }
+
   private formulaText(f: string, spill: string | null, open = `<${this.p}f>`): string {
     let tag = open.replace(/\s*\/>$/, '>');
     for (const name of ['si', 'ref', 't']) tag = withAttr(tag, name, null);

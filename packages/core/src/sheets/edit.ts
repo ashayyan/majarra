@@ -185,6 +185,7 @@ function fill(book: Workbook, sheet: Sheet, op: Op<'fill'>): Changed | Refused {
   };
   const names = book.nameSet;
   const entries: Entry[] = [];
+  const errors: { r: number; c: number }[] = [];
   for (let r = to.r1; r <= to.r2; r++) {
     for (let c = to.c1; c <= to.c2; c++) {
       if (inBox(from, r, c)) continue;
@@ -195,18 +196,36 @@ function fill(book: Workbook, sheet: Sheet, op: Op<'fill'>): Changed | Refused {
       const step = stepOf(down ? sc : sr);
       const v = step ? Number((step.first + step.by * (down ? r - from.r1 : c - from.c1)).toPrecision(15)) : contentOf(cell, r - sr, c - sc, names);
       entries.push({ r, c, v, look });
+      if (isError(cell)) errors.push({ r, c });
     }
   }
   const filled = write(book, sheet, entries);
   if (!filled.ok || book.csv) return filled;
+  const next = withErrors(filled.book, sheet.name, errors);
   // A fill copies the look over whatever the place had.
-  const now = filled.book.sheet(sheet.name) ?? sheet;
+  const now = next.sheet(sheet.name) ?? sheet;
   const codec = now.codec as XmlCells;
   const puts = entries.flatMap(({ r, c, look = 0 }): Put[] => {
     const cell = now.cell(r, c);
     return cell && cell.s !== look ? [{ r, c, cell: codec.withLook(cell, look) }] : [];
   });
-  return changed(filled.book.withSheet(put(now, puts)), [{ sheet: sheet.name, ...to }]);
+  return changed(next.withSheet(put(now, puts)), [{ sheet: sheet.name, ...to }]);
+}
+
+export const isError = (cell: Cell | undefined): boolean => cell?.k === 'e' && cell.f === null;
+
+/** Makes errors of the words an edit wrote for them. A table's heading stays words. */
+export function withErrors(book: Workbook, name: string, places: readonly { readonly r: number; readonly c: number }[]): Workbook {
+  const sheet = book.sheet(name);
+  if (!sheet || places.length === 0 || !(sheet.codec instanceof XmlCells)) return book;
+  const { codec } = sheet;
+  const headed = tablesOf(book.parts, sheet.part).filter((t) => t.header);
+  const puts = places.flatMap(({ r, c }): Put[] => {
+    const cell = sheet.cell(r, c);
+    if (typeof cell?.v !== 'string' || headed.some(({ box }) => r === box.r1 && c >= box.c1 && c <= box.c2)) return [];
+    return [{ r, c, cell: codec.makeError(r, cell, cell.v) }];
+  });
+  return book.withSheet(put(sheet, puts));
 }
 
 /** Two or more numbers in even steps go on in the same steps. */

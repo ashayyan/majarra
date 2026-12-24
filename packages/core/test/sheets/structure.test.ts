@@ -1,7 +1,7 @@
 /** Sheets Task 4: rows, columns and sheets move, and everything that points at them follows. */
 import { describe, expect, it } from 'vitest';
 import type { SheetOp } from '@majarra/shared';
-import { applyOp, cellName, lockOf, type Workbook } from '../../src/index.js';
+import { applyOp, cellName, lockOf, type Workbook, writeZip } from '../../src/index.js';
 import { apply, cell, fixture, fixtureNames, hand, libreOffice, NS, open, partsOf, partText, rows, seeded, set, shown, SOFFICE } from './helpers.js';
 
 const MADE = ['openpyxl.xlsx', 'libreoffice.xlsx'];
@@ -100,6 +100,12 @@ describe.each(MADE)('%s: everything follows', (file) => {
     expect([...partsOf(other.toBytes()).keys()].filter((n) => /chart|drawing/.test(n))).toEqual([]);
     expect(other.names.map((n) => n.name)).toEqual(['TAX2025']);
   });
+
+  it.runIf(SOFFICE)('LibreOffice shows a total that is wrong, whatever result the file has for it', () => {
+    const right = apply(fixture(file), lines('insert', 'row', 3, 2)).toBytes();
+    const wrong = writeZip([...partsOf(right)].map(([name, data]) => ({ name, data: Buffer.from(data.toString('latin1').replace('SUM(D2:D8)', 'SUM(D2:D3)'), 'latin1') })));
+    expect(libreOffice(wrong, 'xlsx').find((l) => l[0] === 'Sum')?.[3]).toBe('50');
+  }, 60_000);
 
   it.runIf(SOFFICE)('LibreOffice opens each result and finds the same totals', () => {
     const at = (book: Workbook, name: string, row: number, col: number) => libreOffice(book.toBytes(), 'xlsx').find((l) => l[0] === name)?.[col] ?? `no ${name} in ${String(row)}`;

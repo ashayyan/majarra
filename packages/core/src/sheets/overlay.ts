@@ -1,7 +1,7 @@
 import type { CellIn, SheetOp } from '@majarra/shared';
 import { type Area, type Box, boxName, cellName, parseBox, sameName } from './address.js';
 import type { Refused, ValueOf } from './change.js';
-import { applyOp, contentOf } from './edit.js';
+import { applyOp, contentOf, isError, withErrors } from './edit.js';
 import type { Cell, Row } from './grid.js';
 import { type LineShift, shiftFormula, shiftLine } from './refs.js';
 import { shiftBox } from './shift-xml.js';
@@ -178,6 +178,7 @@ export function layOver(target: Workbook, steps: readonly Step[], shifts: Shifts
     if (op.op === 'set' || op.op === 'append' || op.op === 'fill') {
       const changes = cellChanges(step.before, step.after) ?? [];
       const cells: { at: string; v: CellIn }[] = [];
+      const errors: { r: number; c: number }[] = [];
       const looks: { r: number; c: number; cell: Cell }[] = [];
       for (const { r, c, was, now } of changes) {
         const place = placeIn(own, r, c);
@@ -198,9 +199,11 @@ export function layOver(target: Workbook, steps: readonly Step[], shifts: Shifts
         }
         mine.put(cell);
         cells.push({ at: cellName(place.r, place.c), v });
+        if (isError(now)) errors.push(place);
         if (now && now.s !== (was?.s ?? 0)) looks.push({ ...place, cell: now });
       }
       if (cells.length > 0) refused = run({ op: 'set', sheet: op.sheet, cells });
+      if (!refused) book = withErrors(book, op.sheet, errors);
       if (!refused && looks.length > 0) book = withLooks(book, op.sheet, looks, step.after);
       const last = out.at(-1);
       if (last && last.after !== book && cells.length > 0) out[out.length - 1] = { ...last, after: book };

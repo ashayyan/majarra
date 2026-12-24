@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { CellIn, SheetOp } from '@majarra/shared';
@@ -51,10 +51,15 @@ export const NS = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/m
 export const rows = (data: string, after = ''): string => `<worksheet ${NS}><sheetData>${data}</sheetData>${after}</worksheet>`;
 
 export const SOFFICE = ['/usr/bin/soffice', '/usr/local/bin/soffice'].find((p) => existsSync(p));
+/** Has LibreOffice work every formula out, where it would show the results a file came with. */
+const RECALCULATE = `<?xml version="1.0" encoding="UTF-8"?>
+<oor:items xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><item oor:path="/org.openoffice.Office.Calc/Formula/Load"><prop oor:name="OOXMLRecalcMode" oor:op="fuse"><value>0</value></prop></item></oor:items>`;
 /** A sheet, counted from 1, as LibreOffice shows it. */
 export function libreOffice(bytes: Uint8Array, extension: string, sheet = 1): string[][] {
   const dir = mkdtempSync(path.join(tmpdir(), 'majarra-sheet-'));
   try {
+    mkdirSync(path.join(dir, 'profile/user'), { recursive: true });
+    writeFileSync(path.join(dir, 'profile/user/registrymodifications.xcu'), RECALCULATE);
     writeFileSync(path.join(dir, `book.${extension}`), bytes);
     const filter = `csv:Text - txt - csv (StarCalc):9,34,76,1,,0,false,true,true,false,false,${String(sheet)}`;
     execFileSync(SOFFICE ?? '', [`-env:UserInstallation=file://${dir}/profile`, '--headless', '--convert-to', filter, '--outdir', dir, path.join(dir, `book.${extension}`)], { stdio: 'ignore' });

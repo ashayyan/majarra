@@ -265,8 +265,8 @@ describe('one open book', () => {
         [3, 'pear', { f: 'A1*TAX2025' }, { f: 'IF(A1>2,"","low")' }],
         [1.5, 'apple', { f: "SUM('Costs 2026'!A1:F40)" }, { f: 'VLOOKUP("pear",B1:C3,2,FALSE)' }],
         [2, 'fig', { f: 'SUMPRODUCT(A1:A3*2)' }, { f: 'COUNTA(Kinds[])' }],
-        [null, null, { f: 'DATE(2026,2,30)' }, { f: 'TEXT(A2/7,"0.000")&"|"&UPPER(B2)' }],
-        [null, null, { f: 'XLOOKUP("fig",B1:B3,A1:A3)' }, { f: '1/0' }],
+        [null, null, { f: 'DATE(2026,2,30)-DATE(2026,1,1)' }, { f: 'TEXT(A2/7,"0.000")&"|"&UPPER(B2)' }],
+        [null, null, { f: 'INDEX(A1:A3,MATCH("fig",B1:B3,0))' }, { f: '1/0' }],
       ],
     });
     of.edit([{ op: 'insert', sheet: 'Sums', axis: 'row', at: 2, count: 1 }, { op: 'sort', sheet: 'Plan', col: 1, dir: 'desc', header: true }], BOT, { batch: BATCH });
@@ -277,6 +277,12 @@ describe('one open book', () => {
     const near = (text: string) => (/^-?[\d.]+$/.test(text) ? Number(text).toPrecision(8) : text);
     expect(ours.map((r) => r.map(near))).toEqual(theirs.slice(0, 6).map((r) => [0, 1, 2, 3].map((i) => near(r[i] ?? ''))));
     expect(ours.flat().filter(Boolean).length).toBeGreaterThan(12);
+  });
+
+  // LibreOffice 24.2 has no XLOOKUP, and gives a date its own format.
+  it('works out XLOOKUP and a day past the end of its month', () => {
+    const of = book([[3, 'pear'], [2, 'fig'], [{ f: 'XLOOKUP("fig",B1:B2,A1:A2)' }, { f: 'DATE(2026,2,30)' }]]);
+    expect([shownAt(of, 'One', 'A3'), shownAt(of, 'One', 'B3')]).toEqual(['2', '46083']);
   });
 
   it('undoes 200 edits of two hands back to the start', () => {

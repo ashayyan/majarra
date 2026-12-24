@@ -1,7 +1,7 @@
 /** Sheets Task 3: open a workbook, change a cell, save it, and lose nothing. */
 import { describe, expect, it } from 'vitest';
 import { applyOp, newWorkbook, openWorkbook, writeZip, type Workbook } from '../../src/index.js';
-import { apply, bytesOf, cell, fixtureNames as names, hand, libreOffice, NS, open, partsOf, rows, set, shown, SOFFICE } from './helpers.js';
+import { apply, bytesOf, cell, fixtureNames as names, hand, libreOffice, NS, open, partsOf, partText, rows, set, shown, SOFFICE } from './helpers.js';
 
 describe('files saved by Excel', () => {
   it.each(names)('%s: no edit gives the same bytes', (name) => {
@@ -125,6 +125,29 @@ describe('what a cell keeps', () => {
     expect(saved.styles.look(1).code).toBe('m/d/yyyy');
     expect(saved.tabs()[0]?.widths).toEqual({ 2: 140 });
     expect(cell(saved, 'One', 'B1')?.f).toBe('A1+1');
+  });
+});
+
+describe('a fill', () => {
+  const errors = '<c r="A1" t="e"><v>#N/A</v></c><c r="B1" t="str"><v>#N/A</v></c><c r="C1"><v>5</v></c>';
+
+  it('copies an error as an error, and the same words as words', () => {
+    const start = open(hand(rows(`<row r="1">${errors}</row><row r="2"><c r="A2" t="inlineStr"><is><t>old</t></is></c></row>`)));
+    const book = open(apply(start, { op: 'fill', sheet: 'One', from: 'A1:B1', to: 'A1:B3' }).toBytes());
+    for (const at of ['A2', 'A3']) expect(cell(book, 'One', at)).toMatchObject({ k: 'e', v: '#N/A', f: null });
+    expect(cell(book, 'One', 'B2')).toMatchObject({ k: 's', v: '#N/A' });
+  });
+
+  it('keeps the heading of a table as words', () => {
+    const file = hand(rows('<row r="1"><c r="A1" t="inlineStr"><is><t>Name</t></is></c><c r="B1" t="e"><v>#N/A</v></c></row><row r="2"><c r="A2"><v>1</v></c></row>', '<tableParts xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" count="1"><tablePart r:id="rId1"/></tableParts>'), {
+      parts: {
+        'xl/worksheets/_rels/sheet1.xml.rels': '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/table" Target="../tables/table1.xml"/></Relationships>',
+        'xl/tables/table1.xml': `<table ${NS} id="1" name="T" displayName="T" ref="A1:A2"><tableColumns count="1"><tableColumn id="1" name="Name"/></tableColumns></table>`,
+      },
+    });
+    const book = apply(open(file), { op: 'fill', sheet: 'One', from: 'B1:B1', to: 'A1:B1' });
+    expect(cell(book, 'One', 'A1')).toMatchObject({ k: 's', v: '#N/A' });
+    expect(partText(book, 'xl/tables/table1.xml')).toContain('name="#N/A"');
   });
 });
 
