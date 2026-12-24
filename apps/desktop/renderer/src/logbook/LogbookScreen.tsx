@@ -266,7 +266,7 @@ function Line({ template, parts }: { template: string; parts: Readonly<Record<st
         const part = slot === undefined ? undefined : parts[slot];
         if (!part) return piece;
         return (
-          <bdi key={i} className={part.ltr ? 'logbook-code' : 'logbook-name'} dir={part.ltr ? 'ltr' : undefined} translate={part.ltr ? 'no' : undefined}>
+          <bdi key={i} className={part.ltr ? 'logbook-code' : part.plain ? undefined : 'logbook-name'} dir={part.ltr ? 'ltr' : undefined} translate={part.ltr ? 'no' : undefined}>
             {part.text}
           </bdi>
         );
@@ -305,7 +305,7 @@ function HappeningNow({ steps, names }: { steps: readonly LiveStep[]; names: Nam
             </span>
             <Who botId={s.botId} roomId={null} names={names} chat />
             <span className="logbook-now-what">
-              {s.kind === 'approval' ? <Line template={t('logNowWaiting')} parts={{ what: { text: toolWords(s.tool, 'thing') } }} /> : toolWords(s.tool, 'doing')}
+              {s.kind === 'approval' ? <Line template={t('logNowWaiting')} parts={{ what: { text: toolWords(s.tool, 'thing'), plain: true } }} /> : toolWords(s.tool, 'doing')}
             </span>
             <Detail text={s.target ? `${s.tool}: ${s.target}` : s.tool} />
           </li>

@@ -109,6 +109,8 @@ export interface LinePart {
   text: string;
   /** Engine or system text (a tool name, a key label): written left to right. */
   ltr?: boolean;
+  /** Our own words, not a name: they read as part of the sentence. */
+  plain?: boolean;
 }
 
 export interface EntryWords {
@@ -298,14 +300,14 @@ export function describeEntry(entry: AuditEntry): EntryWords {
     case 'tool_call': {
       // What it did in words; the engine's own name for it and what it was given stay under the line.
       const tool = toolOf(s);
-      return { tag, icon: toolKind(tool), template: 'logUsedTool', parts: { what: { text: toolWords(tool, 'did') } }, detail: s };
+      return { tag, icon: toolKind(tool), template: 'logUsedTool', parts: { what: { text: toolWords(tool, 'did'), plain: true } }, detail: s };
     }
     case 'approval_decision': {
       const m = /^(.+): (approved|denied) by (\w+)$/s.exec(s);
       const key = m ? DECISION[`${m[2]} ${m[3]}`] : undefined;
       if (!m || !key) return raw(entry, tag, icon);
       const tool = m[1] ?? '';
-      return { tag, icon, template: key, parts: { what: { text: toolWords(tool, 'thing') } }, detail: tool };
+      return { tag, icon, template: key, parts: { what: { text: toolWords(tool, 'thing'), plain: true } }, detail: tool };
     }
     case 'run_stop': {
       const kill = /^kill switch: (\d+) running$/.exec(s);
