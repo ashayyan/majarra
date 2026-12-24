@@ -62,7 +62,7 @@ colours, with the same states.
 | Bot | Planet | Word beside it |
 |---|---|---|
 | Idle | turns slowly | Idle |
-| Working | turns fast; from 40px up, one moon per working helper, six at most | Working, and for how long |
+| Working | turns fast; from 28px up, one moon per working helper, six at most | Working, and for how long |
 | Needs you | an eclipse: dark face, yellow ring | Needs you |
 | Limit reached, paused, failed | grey and still | the same word |
 

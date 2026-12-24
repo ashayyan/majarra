@@ -3,7 +3,7 @@ import { MAX_BOTS, type ThreadSummary } from '../bridge';
 import { ChatMenu } from '../chat/ChatMenu';
 import type { ToolAct } from '../chat/tools';
 import { APP_LANG, useT, type MessageKey } from '../i18n';
-import { fillTemplate, roomMembers, STATE_WORD, type BotView, type RoomView } from '../galaxy/model';
+import { fillTemplate, helperWords, roomMembers, STATE_WORD, type BotView, type RoomView } from '../galaxy/model';
 import { LineIcon } from '../icons/LineIcon';
 import { SHORTCUTS } from '../keymap/keymap';
 import { Planet } from '../planets/Planet';
@@ -431,6 +431,7 @@ function BotRow({ bot, chats, run, actions, now, selectedId, onOpenThread }: Bot
   const listId = useId();
   const [open, setOpen] = useState(false);
   const word = t(STATE_WORD[bot.state]);
+  const helpers = helperWords(bot, t);
   const last = chats[0];
   const line = doingLine(run, t) ?? (bot.state === 'idle' ? (last?.title ?? t('sideNoChats')) : word);
   const when = run ? sinceWords(run.since, now, t) : last ? shortWhen(last.updatedAt, now) : '';
@@ -450,6 +451,7 @@ function BotRow({ bot, chats, run, actions, now, selectedId, onOpenThread }: Bot
         </span>
         {/* What it does says its state; what it did last does not. */}
         {line !== word && <span className="sr-only">{word}</span>}
+        {helpers && <span className="sr-only">{helpers}</span>}
         <span className="side-line" dir="auto">
           {line}
         </span>

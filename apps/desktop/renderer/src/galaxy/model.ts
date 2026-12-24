@@ -8,6 +8,7 @@
  */
 import { BOT_AVATARS } from '../bridge';
 import type { MessageKey } from '../i18n';
+import { pluralKey } from '../i18n/plural';
 import type { PlanetColor } from '../planets/looks';
 
 export type BotState = 'idle' | 'thinking' | 'waiting' | 'limit' | 'paused' | 'error';
@@ -85,6 +86,12 @@ export const EMPTY_GALAXY: GalaxyView = Object.freeze({
 export function planetColorFor(index: number): PlanetColor {
   const n = BOT_AVATARS.length;
   return BOT_AVATARS[((index % n) + n) % n] ?? 'sky';
+}
+
+/** "2 helpers", said wherever a planet shows them as moons; null while there are none. */
+export function helperWords(bot: BotView, t: (key: MessageKey) => string): string | null {
+  const n = bot.helpers ?? 0;
+  return n === 0 ? null : fillTemplate(t(pluralKey(n, { one: 'galaxyHelpersOne', other: 'galaxyHelpersOther' })), { n: String(n) });
 }
 
 export function roomMembers(room: RoomView, bots: readonly BotView[]): BotView[] {

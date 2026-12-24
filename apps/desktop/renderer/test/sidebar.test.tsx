@@ -267,3 +267,26 @@ describe('sidebar: under 760 px it is a drawer', () => {
     expect(screen.queryByRole('button', { name: en.railMenu })).toBeNull();
   });
 });
+
+describe('sidebar: helpers', () => {
+  it('gives a bot’s planet one moon per helper at work, and says how many', async () => {
+    const at = new Date().toISOString();
+    const bot = SAMPLE_BOTS[0];
+    if (!bot) throw new Error('no sample bot');
+    const thread = { id: '00000000-0000-4000-8000-0000000000b1', title: 'Site', createdAt: at, updatedAt: at, botId: bot.id };
+    const { bridge } = setup({ threads: [thread] });
+    await ready();
+    const row = within(side()).getByText(bot.name).closest('li') as HTMLElement;
+    expect(row.querySelector('[data-moons]')).toBeNull();
+    const helper = (n: number, status: string) => ({ title: `Part ${n}`, status, threadId: `h${n}`, costUsd: 0 });
+    act(() =>
+      bridge.emitJobUpdated({
+        id: 'j1', threadId: thread.id, goal: 'Site', status: 'running', budgetUsd: null, block: null, items: [], spentUsd: 0, spentEstimated: false,
+        usage: { inputTokens: 0, outputTokens: 0, workMs: 0, runs: 1 }, createdAt: at, updatedAt: at,
+        helpers: [helper(1, 'running'), helper(2, 'running'), helper(3, 'done')],
+      }),
+    );
+    expect(row.querySelector('.planet')).toHaveAttribute('data-moons', '2');
+    expect(within(row).getByText(en.galaxyHelpersOther.replace('{n}', '2'))).toBeInTheDocument();
+  });
+});

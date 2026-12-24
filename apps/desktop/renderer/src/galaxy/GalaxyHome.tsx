@@ -11,7 +11,6 @@ import {
 import { APP_LANG, useT, type MessageKey } from '../i18n';
 import type { ThreadSummary } from '../bridge';
 import { LineIcon } from '../icons/LineIcon';
-import { pluralKey } from '../i18n/plural';
 import { Planet } from '../planets/Planet';
 import { botPlanetState } from '../planets/state';
 import { Sun } from '../planets/Sun';
@@ -24,7 +23,7 @@ import { useMinute } from '../shell/useMinute';
 import { useWindowHeight } from '../shell/useWindowWidth';
 import type { EquippedView } from '../bridge';
 import { MenuList, type MenuEntry } from './MenuList';
-import { fillTemplate, formatUsd, STATE_WORD, type BotState, type BotView, type RoomView } from './model';
+import { fillTemplate, formatUsd, helperWords, STATE_WORD, type BotState, type BotView, type RoomView } from './model';
 import type { Handoff } from './live';
 import { SkyMenu } from './SkyMenu';
 import {
@@ -298,8 +297,8 @@ export function GalaxyHome({
   };
   const named = (b: BotView) => {
     const name = fillTemplate(t('galaxyPlanetName'), { name: b.name, state: stateWords(b) });
-    const n = b.helpers ?? 0;
-    return n === 0 ? name : `${name}, ${fillTemplate(t(pluralKey(n, { one: 'galaxyHelpersOne', other: 'galaxyHelpersOther' })), { n: String(n) })}`;
+    const helpers = helperWords(b, t);
+    return helpers ? `${name}, ${helpers}` : name;
   };
   const saying = skySaying(bots, t);
 

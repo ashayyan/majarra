@@ -56,6 +56,17 @@ export function HomeLists({ bots, rooms, threads, needs, routines, routinesFaile
   );
 }
 
+/** "Operator, 4m" or "Tomorrow at 9:00, Operator": a name in another script keeps its own direction. */
+function Line({ who, first, rest }: { who: string; first?: string; rest?: string }) {
+  return (
+    <span>
+      {first !== undefined && `${first}, `}
+      <bdi>{who}</bdi>
+      {rest !== undefined && `, ${rest}`}
+    </span>
+  );
+}
+
 function Part({ heading, children }: { heading: MessageKey; children: ReactNode }) {
   const t = useT();
   const id = useId();
@@ -104,7 +115,7 @@ function Needs({ needs, bots, threads, now, onOpen }: NeedsProps) {
                   {bot ? <Planet color={bot.color} id={bot.id} size={36} state="waiting" label={t('botStateWaiting')} moons={bot.helpers ?? 0} /> : <WorkMark state="waiting" />}
                 </span>
                 <span className="row-text">
-                  <span dir="auto">{line}</span> <span dir="auto">{fillTemplate(t('homeWhoWhen'), { who, when: sinceWords(need.since, now, t) })}</span>
+                  <span dir="auto">{line}</span> <Line who={who} rest={sinceWords(need.since, now, t)} />
                 </span>
                 <LineIcon name="chevron" className="row-end home-go" />
               </button>
@@ -171,7 +182,7 @@ function ComingUp({ routines, failed, bots, rooms, now, onOpen, onNew, onAll, on
                 </span>
                 <span className="row-text">
                   <span dir="auto">{routine.name}</span>{' '}
-                  <span className="home-when">{fillTemplate(t('homeWhoWhen'), { who: when, when: bot?.name ?? room?.name ?? t('routineTargetMissing') })}</span>
+                  <Line who={bot?.name ?? room?.name ?? t('routineTargetMissing')} first={when} />
                 </span>
                 <LineIcon name="chevron" className="row-end home-go" />
               </button>

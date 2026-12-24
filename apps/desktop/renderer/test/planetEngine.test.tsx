@@ -170,12 +170,12 @@ describe('the painter', () => {
     expect(picturesIn(1000)).toBe(1);
   });
 
-  it('draws one moon per helper from 40 pixels up, and none on a smaller planet', async () => {
+  it('draws one moon per helper from 28 pixels up, and none on a smaller planet', async () => {
     const Planet = await freshPlanet();
-    const { rerender } = render(<Planet color="sky" size={40} moons={3} reducedMotion />);
+    const { rerender } = render(<Planet color="sky" size={28} moons={3} reducedMotion />);
     wait(500);
     expect(graphics.moons).toBe(3);
-    rerender(<Planet color="sky" size={34} moons={3} reducedMotion />);
+    rerender(<Planet color="sky" size={24} moons={3} reducedMotion />);
     wait(500);
     expect(graphics.moons).toBe(0);
   });

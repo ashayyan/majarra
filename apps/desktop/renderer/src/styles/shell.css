@@ -17,7 +17,8 @@
   grid-template-rows: minmax(0, 1fr);
   block-size: 100vh;
   block-size: 100dvh;
-  overflow: hidden;
+  /* Clip, not hidden: a hidden box still scrolls when something in it is brought into view. */
+  overflow: clip;
   background: var(--side);
   transition: grid-template-columns var(--dur-panel) var(--ease-out);
 }

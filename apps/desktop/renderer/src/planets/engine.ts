@@ -40,7 +40,7 @@ const SLOWEST_FRAME_MS = 100;
 const STEP_PIXELS = 0.35;
 const MAX_PIXELS = 512;
 /** Below this many CSS pixels a moon is a speck of dust, so it is left out. */
-const MOONS_FROM = 40;
+const MOONS_FROM = 28;
 /** Painting gets one part in this many of the page's time: on a slow graphics chip planets drop frames, scrolling does not. */
 const SHARE = 7;
 /** While some planets still wait for their first picture, painting gets a bigger part. */

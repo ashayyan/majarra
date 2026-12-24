@@ -32,7 +32,7 @@ describe('Needs you on Home', () => {
     const { onOpenNeed } = show({ needs: [one] });
     const row = part('sideNeedsYou').getByRole('button');
     expect(row).toHaveTextContent('Buy northlight.studio');
-    expect(row).toHaveTextContent(fillTemplate(translate('homeWhoWhen'), { who: 'Operator', when: '4m' }));
+    expect(row).toHaveTextContent('Operator, 4m');
     await userEvent.setup().click(row);
     expect(onOpenNeed).toHaveBeenCalledWith(one);
   });

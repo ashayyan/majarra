@@ -13,7 +13,7 @@ interface PlanetBase {
   size?: number;
   /** The bot's id: the same bot turns in step everywhere it is shown. */
   id?: string | undefined;
-  /** One moon per helper the bot has working. Seen from 40 pixels up. */
+  /** One moon per helper the bot has working. Seen from 28 pixels up, so in lists and the title bar too. */
   moons?: number;
   /** A season reward this bot wears. */
   skin?: PlanetSkin | null | undefined;
