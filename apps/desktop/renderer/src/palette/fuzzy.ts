@@ -38,13 +38,15 @@ export interface Filterable {
   label: string;
   /** Other words that also find it. Ranked below the label. */
   alt: readonly string[];
+  /** A bot or room inside the label. Where the query matches it, every row about it scores the same. */
+  bot?: { name: string };
 }
 
 /** Rows that match, best first; ties keep the given order. */
 export function filterCommands<C extends Filterable>(items: readonly C[], query: string): C[] {
   const scored: { item: C; score: number; order: number }[] = [];
   items.forEach((item, order) => {
-    const main = fuzzyScore(query, item.label);
+    const main = (item.bot && fuzzyScore(query, item.bot.name)) ?? fuzzyScore(query, item.label);
     const alts = item.alt.map((a) => fuzzyScore(query, a)).filter((s): s is number => s !== null);
     const best = main ?? (alts.length > 0 ? Math.max(...alts) - 500 : null);
     if (best !== null) scored.push({ item, score: best, order });

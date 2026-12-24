@@ -152,7 +152,7 @@ describe('UX-5 palette commands in the shell', () => {
     expect(labels('New')).toEqual(['New chat', 'New pipeline', 'Model team', 'New bot', 'New room', 'New routine']);
     expect(labels('Go to')).toEqual([
       'Go to the message box',
-      'Galaxy',
+      en.cmdGalaxy,
       'Memory: what Majarra remembers',
       'Open usage',
       'Open the logbook',
@@ -172,6 +172,31 @@ describe('UX-5 palette commands in the shell', () => {
     const threads = within(screen.getByRole('group', { name: 'Conversations' })).getAllByRole('option');
     expect(threads.map((o) => o.querySelector('bdi')?.textContent)).toEqual(RAIL);
     expect(threads.map((o) => o.getAttribute('aria-keyshortcuts'))).toEqual(['Control+1', 'Control+2', 'Control+3']);
+  });
+
+  it('shows each bot as itself beside its new chat, and that comes before editing it', async () => {
+    await renderShell();
+    ctrlK();
+    const rows = await waitFor(() => {
+      const bots = within(screen.getByRole('group', { name: en.botsNav })).getAllByRole('option');
+      expect(bots.length).toBeGreaterThan(1);
+      return bots;
+    });
+    expect(rows[0]).toHaveTextContent(en.botChatWith.replace('{name}', 'General'));
+    expect(rows[0]?.querySelector('.planet')).not.toBeNull();
+    expect(rows[1]).toHaveTextContent(en.cmdEditBot.replace('{name}', 'General'));
+    expect(rows[1]?.querySelector('.planet')).toBeNull();
+  });
+
+  it('a bot found by its name offers the chat first, then the edit', async () => {
+    const user = await renderShell();
+    ctrlK();
+    const combo = within(screen.getByRole('dialog')).getByRole('combobox');
+    await waitFor(() => expect(screen.getByRole('group', { name: en.botsNav })).toBeInTheDocument());
+    await user.type(combo, 'research');
+    const [first, second] = screen.getAllByRole('option');
+    expect(first).toHaveTextContent(en.botChatWith.replace('{name}', 'Researcher'));
+    expect(second).toHaveTextContent(en.cmdEditBot.replace('{name}', 'Researcher'));
   });
 
   it('jumps to a thread found by a query', async () => {
