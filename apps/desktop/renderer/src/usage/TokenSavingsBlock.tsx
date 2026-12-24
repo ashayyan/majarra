@@ -59,11 +59,11 @@ export function TokenSavingsBlock({ bridge }: { bridge: MajarraBridge }) {
       <h3 id={titleId} className="usage-h3">
         {t('usageSavingsTitle')}
       </h3>
-      <p className="sand small">{t('usageSavingsIntro')}</p>
-      {load.status === 'loading' && <p className="sand small">{t('usageLoading')}</p>}
+      <p className="usage-part-line">{t('usageSavingsIntro')}</p>
+      {load.status === 'loading' && <p className="usage-part-line">{t('usageLoading')}</p>}
       {load.status === 'error' && (
-        <div className="usage-bots-error">
-          <p className="sand small">{t('usageSavingsLoadFailed')}</p>
+        <div className="usage-retry" role="alert">
+          <p>{t('usageSavingsLoadFailed')}</p>
           <button
             type="button"
             className="btn"
@@ -79,30 +79,32 @@ export function TokenSavingsBlock({ bridge }: { bridge: MajarraBridge }) {
       {load.status === 'ready' && (
         <>
           <div className="usage-savings-item" data-tool-output-store={load.savings.toolOutputStore}>
-            <label className="phone-check">
+            <label className="setting">
+              <span>{t('usageSavingsToolOutput')}</span>
               <input
                 type="checkbox"
+                role="switch"
                 checked={load.savings.toolOutputStore}
                 disabled={busy}
                 aria-describedby={hintId}
                 onChange={(e) => void save({ ...load.savings, toolOutputStore: e.target.checked })}
               />
-              <span>{t('usageSavingsToolOutput')}</span>
             </label>
             <p id={hintId} className="field-hint">
               {t('usageSavingsToolOutputHint')}
             </p>
           </div>
           <div className="usage-savings-item" data-output-trim={load.savings.outputTrim}>
-            <label className="phone-check">
+            <label className="setting">
+              <span>{t('usageSavingsOutputTrim')}</span>
               <input
                 type="checkbox"
+                role="switch"
                 checked={load.savings.outputTrim}
                 disabled={busy}
                 aria-describedby={trimHintId}
                 onChange={(e) => void save({ ...load.savings, outputTrim: e.target.checked })}
               />
-              <span>{t('usageSavingsOutputTrim')}</span>
             </label>
             <p id={trimHintId} className="field-hint">
               {t('usageSavingsOutputTrimHint')}
@@ -111,7 +113,7 @@ export function TokenSavingsBlock({ bridge }: { bridge: MajarraBridge }) {
         </>
       )}
       {failed && (
-        <p className="connections-error" role="alert">
+        <p className="field-error" role="alert">
           {t('usageSavingsSaveFailed')}
         </p>
       )}

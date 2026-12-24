@@ -75,8 +75,8 @@ describe('focus', () => {
       '.kpi-open:focus-visible': '.kpi-today:has(.kpi-open:focus-visible)',
       '.plus-search-input': '.plus-search:focus-within',
       '.chip input:focus-visible': '.chip:has(input:focus-visible)',
-      '.member-choice input:focus-visible': '.member-choice:has(input:focus-visible)',
       '.approval-choice input:focus-visible': '.approval-choice:has(input:focus-visible)',
+      '.day-chart-day': '.day-chart-day:focus-visible > .day-chart-slot',
     };
     for (const [file, css] of sheets) {
       for (const [, selectors = '', body = ''] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {

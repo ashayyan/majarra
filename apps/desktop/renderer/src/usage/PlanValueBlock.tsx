@@ -2,10 +2,10 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { MajarraBridge } from '../bridge';
 import { engineName } from '../bots/engineNames';
 import { formatCost } from '../chat/replyMeta';
-import { fillTemplate } from '../galaxy/model';
+import { fillTemplate, type TodayUsage } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
 import { useReducedMotion } from '../motion/reducedMotion';
-import { ESTIMATE_MARK, formatCount, formatDayLong } from './format';
+import { ESTIMATE_MARK, formatCount, formatDayCost, formatDayLong } from './format';
 import {
   fetchPlanValue,
   parseMonthlyPrice,
@@ -46,7 +46,7 @@ const estimate = (usd: number): string => `${ESTIMATE_MARK}${money(usd)}`;
  * up to their value; Refresh prices fetches the latest list only when pressed, with a living
  * progress bar, and says what changed. Everything at rest under reduced motion.
  */
-export function PlanValueBlock({ bridge }: { bridge: MajarraBridge }) {
+export function PlanValueBlock({ bridge, today }: { bridge: MajarraBridge; today?: TodayUsage }) {
   const t = useT();
   const still = useReducedMotion();
   const titleId = useId();
@@ -89,10 +89,15 @@ export function PlanValueBlock({ bridge }: { bridge: MajarraBridge }) {
       <h3 id={titleId} className="usage-h3">
         {t('planValueTitle')}
       </h3>
-      <p className="sand small">{t('planValueIntro')}</p>
-      <p className="sand small plan-value-honest">{t('planValueOnlyMajarra')}</p>
+      <p className="usage-part-line">{t('planValueIntro')}</p>
+      <p className="usage-part-line plan-value-honest">{t('planValueOnlyMajarra')}</p>
+      {today?.listPriceUsd !== undefined && (today.listPricedRuns ?? 0) > 0 && (
+        <p className="usage-part-line" data-list-price>
+          {fillTemplate(t('usageListPrice'), { n: formatCount(today.listPricedRuns ?? 0), cost: formatDayCost(today.listPriceUsd) })}
+        </p>
+      )}
       {source && (
-        <p className="sand small plan-value-source" data-source={source.kind}>
+        <p className="usage-part-line plan-value-source" data-source={source.kind}>
           {fillTemplate(t(source.kind === 'fetched' ? 'planValueSourceFetched' : 'planValueSourcePinned'), {
             source: source.name,
             date: formatDayLong(source.date),
@@ -109,20 +114,20 @@ export function PlanValueBlock({ bridge }: { bridge: MajarraBridge }) {
             <span className="plan-value-progress-track" aria-hidden="true">
               <span className="plan-value-progress-bar" />
             </span>
-            <span className="sand small">{t('planValueRefreshing')}</span>
+            <span className="usage-part-line">{t('planValueRefreshing')}</span>
           </div>
         )}
         {refresh.status === 'failed' && (
-          <p className="connections-error" role="alert">
+          <p className="field-error" role="alert">
             {t(FAILURE_TEXT[refresh.reason])}
           </p>
         )}
         {refresh.status === 'done' && <RefreshSummary result={refresh.result} />}
       </div>
-      {load.status === 'loading' && <p className="sand small">{t('usageLoading')}</p>}
+      {load.status === 'loading' && <p className="usage-part-line">{t('usageLoading')}</p>}
       {load.status === 'error' && (
-        <div className="usage-bots-error">
-          <p className="sand small">{t('planValueLoadFailed')}</p>
+        <div className="usage-retry" role="alert">
+          <p>{t('planValueLoadFailed')}</p>
           <button
             type="button"
             className="btn"
@@ -135,7 +140,7 @@ export function PlanValueBlock({ bridge }: { bridge: MajarraBridge }) {
           </button>
         </div>
       )}
-      {load.status === 'ready' && load.value.accounts.length === 0 && <p className="sand small">{t('planValueEmpty')}</p>}
+      {load.status === 'ready' && load.value.accounts.length === 0 && <p className="usage-part-line">{t('planValueEmpty')}</p>}
       {load.status === 'ready' &&
         load.value.accounts.map((a) => <AccountValue key={a.engine} account={a} bridge={bridge} still={still} onSaved={read} />)}
     </section>
@@ -153,7 +158,7 @@ function RefreshSummary({ result }: { result: Extract<RefreshResult, { ok: true 
   const rest = result.changes.slice(CHANGES_SHOWN);
   return (
     <div className="plan-value-changes" role="status">
-      <p className="sand small">{result.changedCount === 0 && result.addedCount === 0 ? t('planValueRefreshSame') : lead}</p>
+      <p className="usage-part-line">{result.changedCount === 0 && result.addedCount === 0 ? t('planValueRefreshSame') : lead}</p>
       {shown.length > 0 && (
         <ul className="plan-value-change-list">
           {shown.map((c) => (
@@ -162,7 +167,7 @@ function RefreshSummary({ result }: { result: Extract<RefreshResult, { ok: true 
         </ul>
       )}
       {rest.length > 0 && (
-        <details>
+        <details className="usage-more">
           <summary>{fillTemplate(t('planValueRefreshMore'), { count: formatCount(rest.length) })}</summary>
           <ul className="plan-value-change-list">
             {rest.map((c) => (
@@ -177,11 +182,11 @@ function RefreshSummary({ result }: { result: Extract<RefreshResult, { ok: true 
 
 function ChangeRow({ model, before, after }: { model: string; before: ListPriceView; after: ListPriceView }) {
   const t = useT();
-  const pair = (a: number, b: number) => (a === b ? money(b) : `${money(a)} → ${money(b)}`);
+  const pair = (a: number, b: number) => (a === b ? money(b) : fillTemplate(t('planValueWas'), { now: money(b), before: money(a) }));
   return (
     <li>
       <bdi className="plan-value-model">{model}</bdi>{' '}
-      <span className="sand small">
+      <span className="usage-part-line">
         {fillTemplate(t('planValueChangeLine'), { input: pair(before.input, after.input), output: pair(before.output, after.output) })}
       </span>
     </li>
@@ -252,15 +257,15 @@ function AccountValue({
         </span>
       </p>
       {account.monthlyUsd !== null && account.monthlyUsd > 0 && account.listUsd > 0 && (
-        <p className="sand small plan-value-times">
+        <p className="usage-part-line plan-value-times">
           {fillTemplate(t('planValueTimes'), { times: (account.listUsd / account.monthlyUsd).toFixed(1) })}
         </p>
       )}
       {account.costUsd > 0 && (
-        <p className="sand small">{fillTemplate(t('planValueReported'), { cost: money(account.costUsd) })}</p>
+        <p className="usage-part-line">{fillTemplate(t('planValueReported'), { cost: money(account.costUsd) })}</p>
       )}
       {account.unpricedTokens > 0 && (
-        <p className="sand small">{fillTemplate(t('planValueUnpriced'), { tokens: formatCount(account.unpricedTokens) })}</p>
+        <p className="usage-part-line">{fillTemplate(t('planValueUnpriced'), { tokens: formatCount(account.unpricedTokens) })}</p>
       )}
       {account.models.length > 0 && <ModelTable models={account.models} engine={engine} />}
       {!editing && (
@@ -307,7 +312,7 @@ function AccountValue({
         </form>
       )}
       {problem && (
-        <p className="connections-error" role="alert">
+        <p className="field-error" role="alert">
           {t(problem)}
         </p>
       )}
@@ -318,9 +323,9 @@ function AccountValue({
 function ModelTable({ models, engine }: { models: readonly PlanValueModelView[]; engine: string }) {
   const t = useT();
   const cell = (tokens: number, usd: number | null) => (
-    <td>
-      <span className="plan-value-usd">{usd === null ? '—' : money(usd)}</span>
-      <span className="sand small plan-value-tokens">{fillTemplate(t('planValueTokens'), { tokens: formatCount(tokens) })}</span>
+    <td className="num">
+      {usd !== null && <span className="plan-value-usd">{money(usd)}</span>}
+      <span className="usage-part-line plan-value-tokens">{fillTemplate(t('planValueTokens'), { tokens: formatCount(tokens) })}</span>
     </td>
   );
   return (
@@ -329,11 +334,21 @@ function ModelTable({ models, engine }: { models: readonly PlanValueModelView[];
         <thead>
           <tr>
             <th scope="col">{t('planValueColModel')}</th>
-            <th scope="col">{t('planValueColInput')}</th>
-            <th scope="col">{t('planValueColOutput')}</th>
-            <th scope="col">{t('planValueColCacheRead')}</th>
-            <th scope="col">{t('planValueColCacheWrite')}</th>
-            <th scope="col">{t('planValueColTotal')}</th>
+            <th scope="col" className="num">
+              {t('planValueColInput')}
+            </th>
+            <th scope="col" className="num">
+              {t('planValueColOutput')}
+            </th>
+            <th scope="col" className="num">
+              {t('planValueColCacheRead')}
+            </th>
+            <th scope="col" className="num">
+              {t('planValueColCacheWrite')}
+            </th>
+            <th scope="col" className="num">
+              {t('planValueColTotal')}
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -341,14 +356,13 @@ function ModelTable({ models, engine }: { models: readonly PlanValueModelView[];
             <tr key={m.model} data-priced={m.listUsd !== null}>
               <th scope="row">
                 <bdi className="plan-value-model">{m.model === '' ? t('planValueNoModel') : m.model}</bdi>
-                {m.listUsd === null && <span className="sand small plan-value-tokens">{t('planValueNoPrice')}</span>}
               </th>
               {cell(m.inputTokens, m.inputUsd)}
               {cell(m.outputTokens, m.outputUsd)}
               {cell(m.cacheReadTokens, m.cacheReadUsd)}
               {cell(m.cacheWriteTokens, m.cacheWriteUsd)}
-              <td>
-                <span className="plan-value-usd">{m.listUsd === null ? '—' : estimate(m.listUsd)}</span>
+              <td className="num">
+                <span className="plan-value-usd">{m.listUsd === null ? t('planValueNoPrice') : estimate(m.listUsd)}</span>
               </td>
             </tr>
           ))}

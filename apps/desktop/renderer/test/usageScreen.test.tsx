@@ -11,6 +11,7 @@ import { sampleUsage } from '../src/usage/sampleUsage';
 import { runSpeed } from '../src/usage/format';
 import { formatRate } from '../src/chat/speed';
 import { UsageScreen } from '../src/usage/UsageScreen';
+import en from '../src/i18n/en.json';
 
 // P1-F3: the usage screen. A fixed "now" keeps the sample ledger the same on every run.
 const NOW = new Date(2026, 11, 11, 18, 30);
@@ -29,9 +30,6 @@ function renderScreen(bridge: MajarraBridge, onClose = vi.fn(), today: TodayUsag
   );
   return { ...utils, onClose };
 }
-
-const chart = () => screen.getByRole('figure', { name: 'Last 14 days' });
-const bars = () => [...chart().querySelectorAll<HTMLElement>('.usage-bar-btn')];
 
 describe('usage readers', () => {
   const run = sampleUsage(IDS, NOW).runs[IDS[1] ?? '']?.[0] as UsageRun;
@@ -85,69 +83,24 @@ describe('usage readers', () => {
 });
 
 describe('UsageScreen', () => {
-  it('leads with today: the cost largest, tokens and runs beside it, then the cap meter', async () => {
-    renderScreen(sampleBridge());
-    const today = await screen.findByRole('group', { name: 'Today' });
-    expect(within(today).getByText('$0.09')).toHaveClass('figure', 'figure-main');
-    expect(within(today).getByText('82.8K')).toHaveClass('figure');
-    expect(within(today).getByText('3')).toHaveClass('figure');
-    const meter = within(today).getByRole('meter', { name: 'Daily cap' });
-    expect(meter).toHaveAttribute('aria-valuenow', '5');
-    expect(meter).toHaveAttribute('aria-valuetext', '5% of the $2.00 cap');
-  });
-
-  it('says there is no cap in words when none is set', async () => {
-    renderScreen(sampleBridge(), vi.fn(), { ...TODAY, capUsd: null });
-    const today = await screen.findByRole('group', { name: 'Today' });
-    expect(within(today).queryByRole('meter')).toBeNull();
-    expect(within(today).getByText('No daily cap yet. Spending is counted, never stopped.')).toBeInTheDocument();
-  });
-
-  it('draws 14 day bars, today picked, with the takeaway as the chart description', async () => {
-    renderScreen(sampleBridge());
-    const figure = await screen.findByRole('figure', { name: 'Last 14 days' });
-    expect(figure).toHaveAccessibleDescription(/^Cost over the last 14 days: \$1\.00 in total\. Most on Wed 9 Dec: \$0\.17\. Today: \$0\.09\.$/);
-    const days = bars();
-    expect(days).toHaveLength(14);
-    const today = days.at(-1);
-    expect(today).toHaveAttribute('aria-pressed', 'true');
-    expect(today).toHaveAccessibleName('Fri 11 Dec: $0.092, 82,778 tokens, 3 runs');
-    expect(days.filter((b) => b.getAttribute('aria-pressed') === 'true')).toHaveLength(1);
-    // Bars stand in whole 4 px art pixels.
-    for (const slot of figure.querySelectorAll<HTMLElement>('.usage-bar-slot')) {
-      expect(Number.parseInt(slot.style.getPropertyValue('--h'), 10) % 4).toBe(0);
-    }
-  });
-
-  it('switches the bars to tokens; the numbers table holds every day', async () => {
-    const user = userEvent.setup();
-    renderScreen(sampleBridge());
-    const figure = await screen.findByRole('figure', { name: 'Last 14 days' });
-    await user.click(within(figure).getByRole('button', { name: 'Tokens' }));
-    expect(within(figure).getByRole('button', { name: 'Tokens' })).toHaveAttribute('aria-pressed', 'true');
-    expect(figure).toHaveAccessibleDescription(/^Tokens over the last 14 days: /);
-    const table = within(figure).getByRole('table', { hidden: true });
-    expect(within(table).getAllByRole('row', { hidden: true })).toHaveLength(15);
-  });
-
-  it("lists the picked day's runs as a table, with the cross-check in words", async () => {
-    const user = userEvent.setup();
+  it("lists today's runs as a table, with who paid and the cross-check in words", async () => {
     renderScreen(sampleBridge());
     const runs = await screen.findByRole('table', { name: 'Runs on Fri 11 Dec' });
     const heads = within(runs).getAllByRole('columnheader').map((h) => h.textContent);
-    expect(heads).toEqual(['Time', 'Conversation', 'Model', 'Input', 'Output', 'Cache read', 'Cache write', 'Cost', 'Check']);
+    expect(heads).toEqual(['Time', 'Conversation', 'Model', 'Input', 'Output', 'Cache', 'Paid by']);
     const rows = within(runs).getAllByRole('row').slice(1);
     expect(rows).toHaveLength(3);
     // Newest first; the thread title is the row header.
-    expect(within(rows[0] as HTMLElement).getByRole('rowheader')).toHaveTextContent('Fix CI on Windows runner');
-    expect(within(rows[0] as HTMLElement).getByText('Match')).toHaveAttribute('title', "OTel's cost agrees with the run's own result, within 2%.");
-
-    // Another day: the table follows.
-    const wed = bars().find((b) => b.getAttribute('aria-label')?.startsWith('Wed 9 Dec'));
-    await user.click(wed as HTMLElement);
-    expect(wed).toHaveAttribute('aria-pressed', 'true');
-    const other = screen.getByRole('table', { name: 'Runs on Wed 9 Dec' });
-    expect(within(other).getAllByRole('row')).toHaveLength(7);
+    const first = rows[0] as HTMLElement;
+    expect(within(first).getByRole('rowheader')).toHaveTextContent('Fix CI on Windows runner');
+    expect(within(first).getByText('Match')).toHaveAttribute('title', en.usageCheckMatchHint);
+    // A plan's run says so; only an API key's run has a price.
+    const paid = [...runs.querySelectorAll<HTMLElement>('.usage-paid')];
+    expect(paid.map((c) => c.dataset['payer'])).toContain('plan');
+    for (const cell of paid) {
+      if (cell.dataset['payer'] === 'key') expect(cell).toHaveTextContent('$');
+      else expect(cell).toHaveTextContent(en.usagePaidPlan);
+    }
   });
 
   it('gives each finished run its writing speed under its output, and the rest none (P11-F4)', async () => {
@@ -183,46 +136,42 @@ describe('UsageScreen', () => {
     expect(runSpeed({ ...run, endedAt: 'not a time' })).toBeNull();
   });
 
-  it('explains all four checks in a legend', async () => {
+  it('explains all four checks behind a fold', async () => {
+    const user = userEvent.setup();
     renderScreen(sampleBridge());
-    const legend = await screen.findByRole('region', { name: 'How each run is checked' });
+    const summary = await screen.findByText(en.usageLegendTitle);
+    const fold = summary.closest('details') as HTMLDetailsElement;
+    expect(fold.open).toBe(false);
+    await user.click(summary);
+    expect(fold.open).toBe(true);
     for (const word of ['Match', 'Mismatch', 'Result only', 'OTel only']) {
-      expect(within(legend).getByText(word)).toBeInTheDocument();
+      expect(within(fold).getByText(word)).toBeInTheDocument();
     }
   });
 
-  it('says a quiet day had no runs', async () => {
-    const user = userEvent.setup();
-    renderScreen(sampleBridge());
-    await screen.findByRole('figure', { name: 'Last 14 days' });
-    const quiet = bars().find((b) => b.getAttribute('aria-label')?.includes(', 0 runs'));
-    await user.click(quiet as HTMLElement);
-    expect(screen.getByText(/^No runs on .+\. Pick another day above\.$/)).toBeInTheDocument();
-  });
-
-  it('shows Suhail and one sentence when nothing was counted yet', async () => {
+  it('keeps the plans and the savings, and says so in a sentence, when nothing ran yet', async () => {
     renderScreen(createMockBridge({ threads: SAMPLE_THREADS }));
-    expect(await screen.findByRole('heading', { name: 'No runs counted yet.' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: en.usageEmptyTitle })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: en.usagePlansTitle })).toBeInTheDocument();
+    expect(await screen.findByRole('switch', { name: en.usageSavingsToolOutput })).toBeInTheDocument();
+    expect(screen.queryByRole('tablist')).toBeNull();
     expect(screen.queryByRole('figure')).toBeNull();
     expect(screen.queryByRole('table')).toBeNull();
   });
 
-  it('says when the ledger cannot be read, and tries again', async () => {
-    const user = userEvent.setup();
-    const inner = sampleBridge();
-    let failDaily = true;
-    const bridge: MajarraBridge = {
-      channels: inner.channels,
-      invoke: (channel, payload) =>
-        channel === 'usage.daily' && failDaily
-          ? Promise.resolve({ ok: false, error: { code: 'INTERNAL', message: 'x' } })
-          : inner.invoke(channel, payload),
-    };
+  it('says what it is doing while the plans load', () => {
+    const bridge = { channels: [], invoke: () => new Promise(() => undefined) } as unknown as MajarraBridge;
     renderScreen(bridge);
-    expect(await screen.findByRole('alert')).toHaveTextContent("I couldn't read the usage ledger. Try again in a moment.");
-    failDaily = false;
-    await user.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByRole('figure', { name: 'Last 14 days' })).toBeInTheDocument();
+    expect(screen.getByText(en.usageLeadLoading)).toBeInTheDocument();
+  });
+
+  it('puts money after the plans, and before what the bots did', async () => {
+    renderScreen(sampleBridge());
+    const money = await screen.findByRole('heading', { name: en.usageMoneyTitle });
+    const plans = screen.getByRole('group', { name: en.usagePlansTitle });
+    const parts = screen.getByRole('tablist');
+    expect(plans.compareDocumentPosition(money) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(money.compareDocumentPosition(parts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('reads the ledger again after a usage.updated push', async () => {
@@ -237,11 +186,13 @@ describe('UsageScreen', () => {
       onUsageUpdated: (listener) => inner.onUsageUpdated(listener),
     };
     renderScreen(bridge);
-    await screen.findByRole('figure', { name: 'Last 14 days' });
-    const before = calls.filter((c) => c === 'usage.daily').length;
+    await screen.findByRole('table', { name: 'Runs on Fri 11 Dec' });
+    const count = () => calls.filter((c) => c === 'usage.series').length;
+    const before = count();
     act(() => inner.emitUsageUpdated({ tokens: 1, costUsd: 0.1, backgroundCostUsd: 0, capUsd: 2 }));
-    await waitFor(() => expect(calls.filter((c) => c === 'usage.daily').length).toBe(before + 1));
-    expect(screen.getByRole('figure', { name: 'Last 14 days' })).toBeInTheDocument();
+    await waitFor(() => expect(count()).toBe(before * 2));
+    // What was on screen stays while the new answer comes in.
+    expect(screen.getByRole('table', { name: 'Runs on Fri 11 Dec' })).toBeInTheDocument();
   });
 
   it('starts at its title and goes back on Esc or the back button', async () => {
@@ -250,7 +201,7 @@ describe('UsageScreen', () => {
     expect(screen.getByRole('heading', { name: 'Usage', level: 2 })).toHaveFocus();
     await user.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalledTimes(1);
-    await user.click(screen.getByRole('button', { name: 'Back to the conversation' }));
+    await user.click(screen.getByRole('button', { name: en.usageBack }));
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
@@ -265,12 +216,10 @@ describe('UsageScreen', () => {
     ];
     const { container } = renderScreen(sampleBridge({ usage: { ...sampleUsage(IDS, NOW), plans } }));
     await screen.findByRole('table', { name: 'Runs on Fri 11 Dec' });
-    // P12-O4: the spend-by-bot section loads on its own; wait for it so the snapshot is stable.
-    // Both sit in groups not shown at first, so they are found with hidden on.
-    await screen.findByRole('group', { name: 'This week', hidden: true });
-    await screen.findByText(/no limit seen lately/);
-    // P5-F1: so is the trend.
-    await screen.findByRole('figure', { name: 'Cost per day, last 30 days', hidden: true });
+    // The other parts load on their own, in groups not shown at first: found with hidden on.
+    await screen.findByRole('heading', { name: 'Tokens by bot, last 30 days', hidden: true });
+    await waitFor(() => expect(container.querySelector('.usage-table--bots')).not.toBeNull());
+    await screen.findByRole('figure', { name: 'API key spending, last 14 days' });
     // Plan value: wait for its figures to finish rolling up.
     await screen.findByText("At API prices this month's usage would cost ≈$581.60.", undefined, { timeout: 3000 });
     await screen.findByText('At API prices this month\'s usage would cost ≈$32.50.', undefined, { timeout: 3000 });
@@ -294,7 +243,7 @@ describe('opening the usage screen', () => {
     expect(document.querySelector('.shell')).toHaveAttribute('data-view', 'usage');
     // Esc here leaves the screen; it never cancels a run.
     expect(screen.getByRole('main')).not.toHaveAttribute('data-keymap-scope');
-    await user.click(screen.getByRole('button', { name: 'Back to the conversation' }));
+    await user.click(screen.getByRole('button', { name: en.usageBack }));
     expect(screen.queryByRole('heading', { name: 'Usage', level: 2 })).toBeNull();
     expect(screen.getByRole('main')).toHaveAttribute('data-keymap-scope', 'thread');
     expect(open).not.toHaveAttribute('aria-current');

@@ -90,7 +90,8 @@ describe('PlanValueBlock', () => {
     // A model no list names shows a dash and its tokens are counted apart, never $0.
     const codex = screen.getByRole('region', { name: 'Codex: tokens by model at API prices' });
     const mini = within(codex).getByRole('row', { name: /codex-mini-preview/ });
-    expect(within(mini).getAllByText('—').length).toBeGreaterThan(0);
+    expect(within(mini).getByText(en.planValueNoPrice)).toBeInTheDocument();
+    expect(mini.textContent).not.toContain('$');
     expect(screen.getByText('120,000 tokens from models no price list names are left out.')).toBeTruthy();
   });
 
@@ -123,7 +124,7 @@ describe('PlanValueBlock', () => {
     expect(container.querySelector('.plan-value-progress-bar')).toBeTruthy();
     expect(screen.getByRole('button', { name: en.planValueRefresh })).toHaveProperty('disabled', true);
     expect(await screen.findByText(/Prices refreshed \(.*\): 1 changed, 4 new\./)).toBeTruthy();
-    expect(screen.getByText(/input \$4\.00 → \$3\.00, output \$20\.00 → \$15\.00 per million tokens/)).toBeTruthy();
+    expect(screen.getByText(/input \$3\.00 \(was \$4\.00\), output \$15\.00 \(was \$20\.00\) per million tokens/)).toBeTruthy();
     await waitFor(() => expect(screen.getByText(/Prices: models\.dev, refreshed/)).toBeTruthy());
     expect(container.querySelector('.plan-value')?.getAttribute('data-motion')).toBe('live');
   });
