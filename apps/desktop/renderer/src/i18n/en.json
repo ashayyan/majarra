@@ -207,7 +207,7 @@
   "paletteHintClose": "close",
   "cmdFocusComposer": "Go to the message box",
   "chatEmptyTitle": "Nothing here yet. Write the first message below.",
-  "chatEmptyHint": "Ask in your own words. Each reply shows what it cost and how long it took.",
+  "chatEmptyHint": "Ask in your own words. The bot shows each step and asks before a risky one.",
   "chatStartersLabel": "Or start from one of these",
   "chatStarter1": "Explain how this project is organised.",
   "chatStarter2": "Find the failing tests and fix them.",

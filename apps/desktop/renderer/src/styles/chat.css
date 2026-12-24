@@ -912,8 +912,8 @@
 
 .chat-room-owner .chat-pick-select {
   inline-size: auto;
-  min-inline-size: 12rem;
   max-inline-size: 100%;
+  min-block-size: 32px;
 }
 
 .chat-room-owner-log {
@@ -1079,46 +1079,34 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
 }
 
+/* A line of words with a hairline under it, not a box. */
 .starter {
-  display: flex;
-  align-items: center;
-  gap: var(--s-3);
   inline-size: 100%;
-  min-block-size: 44px;
-  padding-block: var(--s-2);
-  padding-inline: var(--s-4);
+  min-block-size: 40px;
+  padding: var(--s-2);
+  margin-inline: calc(-1 * var(--s-2));
   font: 400 var(--t-ui)/22px var(--font);
   color: var(--ink);
   text-align: start;
-  background: var(--bg);
-  border: 1px solid var(--line);
+  background: none;
+  border: 0;
   border-radius: var(--r-row);
-  box-shadow: none;
   cursor: pointer;
+}
+
+.starters-list li + li {
+  border-block-start: 1px solid var(--line);
 }
 
 .starter:hover {
   background: var(--hover);
-  border-color: var(--control);
 }
 
 .starter:focus-visible {
   outline: var(--focus-width) solid var(--ink);
-  outline-offset: 2px;
-}
-
-.starter:active {
-  transform: translate(-2px, 2px);
-  box-shadow: none;
-}
-
-.starter-mark {
-  flex: none;
+  outline-offset: -2px;
 }
 
 @media (prefers-reduced-motion: reduce) {

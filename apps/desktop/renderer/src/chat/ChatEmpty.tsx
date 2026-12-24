@@ -1,6 +1,5 @@
 import { useId } from 'react';
 import { useT, type MessageKey } from '../i18n';
-import { LineIcon } from '../icons/LineIcon';
 import { Planet } from '../planets/Planet';
 import type { PlanetColor } from '../planets/looks';
 import { motionStyle, useReducedMotion } from '../motion/reducedMotion';
@@ -39,8 +38,7 @@ export function ChatEmpty({ avatar, onPick }: { avatar?: PlanetColor | undefined
             {STARTERS.map((key) => (
               <li key={key}>
                 <button type="button" className="starter" onClick={() => onPick(t(key))}>
-                  <LineIcon name="spark" className="starter-mark" />
-                  <span>{t(key)}</span>
+                  {t(key)}
                 </button>
               </li>
             ))}
