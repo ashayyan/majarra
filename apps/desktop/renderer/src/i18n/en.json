@@ -616,7 +616,7 @@
   "usageMoneyOther": "Other providers",
   "usageMoneyTotal": "Total",
   "priceRefresh": "Refresh prices",
-  "priceRefreshHint": "Reads the latest price list from models.dev, only when you press it, and says what changed for a million tokens. The estimates here use the list built into Majarra.",
+  "priceRefreshHint": "Reads the latest price list from models.dev when you press it and says what changed for a million tokens. The estimates here use the list built into Majarra.",
   "priceRefreshing": "Reading the latest prices from models.dev…",
   "priceRefreshDone": "Prices from {source}, {date}: {changed} changed, {added} new.",
   "priceRefreshSame": "Nothing changed since the last list.",

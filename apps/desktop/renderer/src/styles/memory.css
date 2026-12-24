@@ -5,11 +5,11 @@
 .memory-scopes {
   flex: none;
   display: flex;
+  /* Everyone is in view: a second row, not one that scrolls away past the edge. */
+  flex-wrap: wrap;
   gap: var(--s-1);
-  overflow-x: auto;
   padding-block: var(--s-2);
   padding-inline: var(--s-5);
-  scrollbar-width: thin;
 }
 
 .scope-tab {
@@ -263,7 +263,31 @@
   }
 
   .memory-scopes {
+    gap: 2px;
     padding-inline: var(--s-3);
+  }
+
+  /* Name beside mark: eight bots take a few short rows instead of tall ones. */
+  .scope-tab {
+    flex-direction: row;
+    gap: 6px;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    padding-block: 5px;
+    padding-inline: 6px 10px;
+  }
+
+  .scope-mark {
+    inline-size: 24px;
+    block-size: 24px;
+  }
+
+  .scope-tab .planet {
+    margin: -5px;
+  }
+
+  .scope-name {
+    -webkit-line-clamp: 1;
   }
 
   .memory-import-row .btn {

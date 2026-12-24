@@ -1,5 +1,6 @@
-import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useT, type MessageKey } from '../i18n';
+import { LineIcon } from '../icons/LineIcon';
 
 interface GroupTabsProps<G extends string> {
   groups: readonly G[];
@@ -12,7 +13,10 @@ interface GroupTabsProps<G extends string> {
   onSelect?: (group: G) => void;
   /** The group it opens on when it is kept here; the first of them without one. */
   first?: G | undefined;
-  /** The names stand in a list beside the panel, for a screen with many groups. Up and down walk it too. */
+  /**
+   * The names stand in a list beside the panel, for a screen with many groups. Up and down walk it too.
+   * Where there is no room beside the panel, one button names the open group and shows the list (settings.css).
+   */
   side?: boolean;
 }
 
@@ -30,12 +34,28 @@ export function GroupTabs<G extends string>({ groups, names, label, panels, sele
   const setGroup = (next: G) => {
     setOwn(next);
     onSelect?.(next);
-    // On a narrow window the names are one row that scrolls: the chosen one comes into it.
-    if (side) tabs.current.get(next)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  };
+
+  // --- The one button of a narrow window -------------------------------------------------------
+  const menu = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  useLayoutEffect(() => {
+    if (open && group !== undefined) tabs.current.get(group)?.focus();
+    // Only when it opens: the arrows then walk the list themselves.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  const fold = () => {
+    setOpen(false);
+    menu.current?.focus();
   };
 
   const onTabKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (group === undefined) return;
+    if (e.key === 'Escape' && open) {
+      e.preventDefault();
+      e.stopPropagation();
+      return fold();
+    }
     const at = groups.indexOf(group);
     const count = groups.length;
     const to: Record<string, number> = {
@@ -55,10 +75,12 @@ export function GroupTabs<G extends string>({ groups, names, label, panels, sele
 
   const list = (
     <div
+      id={`${id}-list`}
       role="tablist"
       aria-label={label}
       aria-orientation={side ? 'vertical' : undefined}
       className={side ? 'group-list' : 'group-tabs'}
+      data-open={open || undefined}
       onKeyDown={onTabKey}
     >
       {groups.map((g) => (
@@ -75,7 +97,10 @@ export function GroupTabs<G extends string>({ groups, names, label, panels, sele
           aria-selected={group === g}
           aria-controls={`${id}-${g}`}
           tabIndex={group === g ? 0 : -1}
-          onClick={() => setGroup(g)}
+          onClick={() => {
+            setGroup(g);
+            if (open) fold();
+          }}
         >
           {t(names[g])}
         </button>
@@ -98,7 +123,14 @@ export function GroupTabs<G extends string>({ groups, names, label, panels, sele
 
   return side ? (
     <div className="group-side">
-      {list}
+      <div className="group-names">
+        <button ref={menu} type="button" className="btn group-menu" aria-expanded={open} aria-controls={`${id}-list`} onClick={() => setOpen(!open)}>
+          <span className="sr-only">{`${label}:`}</span>{' '}
+          {group !== undefined && t(names[group])}
+          <LineIcon name="chevron" size={14} />
+        </button>
+        {list}
+      </div>
       <div className="group-main">{shown}</div>
     </div>
   ) : (

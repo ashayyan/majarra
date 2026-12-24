@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import en from '../src/i18n/en.json' with { type: 'json' };
 import { SAMPLE_BOTS, SAMPLE_ROOMS, SAMPLE_ROUTINES, SAMPLE_THREADS } from '../src/mockBridge';
+import { sampleUsage } from '../src/usage/sampleUsage';
 import { expectNoAxeViolations } from './axe';
 import { sampleApp } from './sampleApp';
 import { openMore, openSide, planLine } from './side';
@@ -179,5 +180,54 @@ for (const width of [1440, 390]) {
       await page.getByRole('menuitem', { name: en.godOpen }).click();
       await expectOpen(page, { title: en.godTitle, over: true }, 'God mode');
     });
+  });
+}
+
+// No name hides past an edge: Settings keeps its list beside the group while there is room, then one
+// button names the open one; other tabs and the people in Memory take a second row.
+for (const [width, height] of [[1000, 800], [390, 844], [360, 640]] as const) {
+  test(`every tab of a screen is in view at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const [bot] = SAMPLE_BOTS;
+    if (!bot) throw new Error('no sample bot');
+    const names = ['General', 'Researcher', 'Computer operator', 'Translator', 'Writer', 'Accountant', 'Tester', 'Coordinator'];
+    await sampleApp(page, { usage: sampleUsage(SAMPLE_THREADS.map((t) => t.id), new Date()), bots: names.map((name, i) => ({ ...bot, id: `00000000-0000-4000-8000-0000000001${String(i).padStart(2, '0')}`, name })) });
+    await page.goto('/');
+    await page.locator('.title-bar').waitFor();
+    const cut = () =>
+      page.getByRole('tablist').evaluateAll((lists) =>
+        lists
+          .filter((l) => l.checkVisibility())
+          .flatMap((l) => [...l.querySelectorAll('[role=tab]')])
+          .filter((el) => {
+            const r = el.getBoundingClientRect();
+            const box = (el.parentElement as HTMLElement).getBoundingClientRect();
+            return r.left < box.left - 12 || r.right > Math.min(box.right, innerWidth) + 1;
+          })
+          .map((el) => el.textContent),
+      );
+    for (const name of [en.cmdConnections, en.cmdUsage, en.cmdTrophies, en.cmdMemory, en.cmdSkills]) {
+      await fromPalette(page, name);
+      await expect(page.getByRole('tab').first()).toBeAttached();
+      // Memory opens on the person, then names the bots once it has read them.
+      if (name === en.cmdMemory) await expect(page.getByRole('tab', { name: 'Coordinator' })).toBeAttached();
+      expect(await cut(), name).toEqual([]);
+      await leave(page, name);
+    }
+    await fromPalette(page, en.cmdSettings);
+    const list = page.getByRole('tablist', { name: en.settingsGroups });
+    const menu = page.getByRole('button', { name: new RegExp(`^${en.settingsGroups}`) });
+    if (width === 1000) {
+      await expect(menu).toBeHidden();
+      const [first, panel] = [await list.boundingBox(), await page.getByRole('tabpanel').boundingBox()];
+      expect((first?.x ?? 0) + (first?.width ?? 0)).toBeLessThan(panel?.x ?? 0);
+    } else {
+      await expect(list).toBeHidden();
+      await menu.click();
+      expect(await cut()).toEqual([]);
+      await list.getByRole('tab', { name: en.settingsGroupMachines }).click();
+      await expect(list).toBeHidden();
+      await expect(menu).toContainText(en.settingsGroupMachines);
+    }
   });
 }

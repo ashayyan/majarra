@@ -13,9 +13,17 @@
 }
 
 /* The names stay while a long group scrolls. */
-.group-list {
+.group-names {
   position: sticky;
   inset-block-start: var(--s-3);
+}
+
+/* Only where the list has no room beside the group. */
+.group-menu {
+  display: none;
+}
+
+.group-list {
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -51,6 +59,7 @@
 }
 
 .group-main {
+  container: settings-group / inline-size;
   min-inline-size: 0;
 }
 
@@ -451,29 +460,48 @@
   gap: var(--s-2);
 }
 
-/* ---------- A narrow window: the names become one row that scrolls, above the group ---------- */
+/* ---------- A narrow window: a slimmer list, then one button that names the open group and shows the list ---------- */
 
-@container settings (inline-size < 720px) {
+@container settings (inline-size < 760px) {
+  .group-side {
+    grid-template-columns: 176px minmax(0, 1fr);
+    gap: var(--s-6);
+  }
+}
+
+@container settings (inline-size < 640px) {
   .group-side {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--s-5);
   }
 
-  .group-list {
+  .group-names {
     position: static;
-    flex-direction: row;
-    margin: -4px -10px;
-    padding: 4px 0;
-    overflow-x: auto;
-    scrollbar-width: none;
   }
 
-  .group-list > [role='tab'] {
-    white-space: nowrap;
+  .group-menu {
+    display: inline-flex;
+    gap: var(--s-2);
+  }
+
+  .group-menu > svg {
+    rotate: 90deg;
+  }
+
+  .group-menu[aria-expanded='true'] > svg {
+    rotate: -90deg;
+  }
+
+  .group-list {
+    margin: var(--s-2) 0 0;
+  }
+
+  .group-list:not([data-open]) {
+    display: none;
   }
 }
 
-@container settings (inline-size < 520px) {
+@container settings-group (inline-size < 520px) {
   .yes-rule {
     display: flex;
     flex-wrap: wrap;

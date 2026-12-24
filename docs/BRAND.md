@@ -37,7 +37,7 @@ The tray wears the mark in four shapes, so the state does not rest on colour. Th
 | Tray | Shape | Tooltip |
 |---|---|---|
 | Nothing runs | sun, orbit, planet | Majarra is open in the background |
-| Something runs | the planet leaves a bright trail | Majarra is working |
+| Something runs | the sun moves to the middle and the planet leaves a broad, bright trail most of the way round it | Majarra is working |
 | Routines are paused | two bars | Majarra, routines are paused |
 | A question waits | an eclipse: a dark planet in a yellow ring | Majarra needs you |
 

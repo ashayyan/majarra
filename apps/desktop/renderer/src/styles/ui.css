@@ -679,13 +679,10 @@ input[role='switch']:disabled {
 .tabs,
 .group-tabs {
   display: flex;
+  /* A second row before any name hides past the edge. */
+  flex-wrap: wrap;
   gap: 2px;
   max-inline-size: 100%;
-  overflow-x: auto;
-  scrollbar-width: none;
-  /* Room for the focus ring, which a scroller would cut. */
-  margin: -4px;
-  padding: 4px;
 }
 
 :is(.tabs, .group-tabs) > [role='tab'] {
