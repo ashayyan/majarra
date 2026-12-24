@@ -11,6 +11,8 @@ interface PickMenuProps<V> {
   name: string;
   /** What is in force: the button's words. */
   current: string;
+  /** The button's words where they say more than `current`. They hold it, and `name` too. */
+  words?: string | undefined;
   /** What is in force, among the options; undefined when it is none of them. */
   value: V | undefined;
   options: readonly PickOption<V>[];
@@ -32,7 +34,7 @@ interface PickMenuProps<V> {
  * Menu button pattern with radio items: arrows, Home and End move, Enter or Space picks, Escape and
  * Tab close. The focus goes back to the chip.
  */
-export function PickMenu<V extends string | null>({ name, current, value, options, onPick, icon, align = 'start', note, ask }: PickMenuProps<V>) {
+export function PickMenu<V extends string | null>({ name, current, words, value, options, onPick, icon, align = 'start', note, ask }: PickMenuProps<V>) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -103,8 +105,8 @@ export function PickMenu<V extends string | null>({ name, current, value, option
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? `${id}-list` : undefined}
-        aria-label={`${name}: ${current}`}
-        title={`${name}: ${current}`}
+        aria-label={words ?? `${name}: ${current}`}
+        title={words ?? `${name}: ${current}`}
         onClick={() => (open ? shut() : setOpen(true))}
         onKeyDown={(e) => {
           if (open || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
@@ -113,7 +115,7 @@ export function PickMenu<V extends string | null>({ name, current, value, option
         }}
       >
         {icon && <LineIcon name={icon} size={16} />}
-        <span className="pick-words">{current}</span>
+        <span className="pick-words">{words ?? current}</span>
       </button>
       {open && (
         <div ref={popRef} className="menu pick-pop" onKeyDown={onKey}>

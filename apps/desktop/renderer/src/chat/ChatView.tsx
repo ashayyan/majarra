@@ -30,7 +30,7 @@ import { listSkills } from '../skills/api';
 import { ModelSlash } from './ModelSlash';
 import { routeRoomMessage } from '../rooms/mentions';
 import { RoomOwner } from '../rooms/RoomOwner';
-import { RoomSky, type Speaker } from '../rooms/RoomSky';
+import { RoomMembers, type Speaker } from '../rooms/RoomSky';
 import { useMentions } from '../rooms/useMentions';
 import { useJob } from '../jobs/useJob';
 import { JobPanel } from '../jobs/JobPanel';
@@ -791,15 +791,8 @@ export function ChatView({
         />
       )}
       {room && room.members.length > 0 && (
-        // The room's constellation: its members, the lead crowned. Said in words for everyone.
         <div className="chat-room">
-          <RoomSky members={room.members} leadId={leadId} size="head" />
-          <p className="chat-room-members">
-            {fillTemplate(t('roomHeadMembers'), {
-              names: names(room.members.map((m) => m.id)),
-              lead: speakerOf(leadId)?.name ?? '',
-            })}
-          </p>
+          <RoomMembers members={room.members} leadId={room.leadId} ownerId={leadId} />
           {state.threadId && (
             <RoomOwner
               bridge={bridge}

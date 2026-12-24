@@ -1,4 +1,3 @@
-import { Fragment } from 'react';
 import type { BotAvatar } from '../bridge';
 import { useT } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
@@ -12,43 +11,26 @@ export interface Speaker {
   avatar: BotAvatar;
 }
 
-interface RoomSkyProps {
-  members: readonly Speaker[];
-  leadId: string | null;
-  /** The chat header's strip: planets only, the names are in words beside it. */
-  size: 'head';
-  className?: string;
-}
+/** Past this many the row shows planets alone: each name is in its tooltip and for a screen reader. */
+const NAMES_SHOWN = 5;
 
-/**
- * A room in the chat header: its members in order, joined by dotted lines, the lead under a crown.
- * Decorative: the caller says the members and the lead in words.
- */
-export function RoomSky({ members, leadId, size, className }: RoomSkyProps) {
+/** Who is in the room, in one row: each member's planet and name, a crown at the lead, the owner of this chat in full ink. */
+export function RoomMembers({ members, leadId, ownerId }: { members: readonly Speaker[]; leadId: string | null; ownerId: string | null }) {
+  const t = useT();
   return (
-    <div className={['room-sky', className ?? ''].filter(Boolean).join(' ')} data-size={size} aria-hidden="true">
-      {members.map((m, i) => (
-        <Fragment key={m.id}>
-          {i > 0 && <SkyLink rise={i % 2 === 1 ? 'up' : 'down'} />}
-          <span className="room-sky-star" data-lead={m.id === leadId || undefined} data-lift={i % 2 === 1 || undefined}>
-            <span className="room-sky-crown">{m.id === leadId && <LineIcon name="crown" />}</span>
-            <Planet color={m.avatar} size={34} id={m.id} reducedMotion />
-          </span>
-        </Fragment>
-      ))}
-    </div>
-  );
-}
-
-/** A dotted line between two stars: four dots stepping up or down to the next star. */
-function SkyLink({ rise }: { rise: 'up' | 'down' }) {
-  return (
-    <span className="room-sky-link" data-rise={rise}>
-      <i />
-      <i />
-      <i />
-      <i />
-    </span>
+    <ul className="room-members" aria-label={t('roomMembersLabel')} data-many={members.length > NAMES_SHOWN || undefined}>
+      {members.map((m) => {
+        const owns = m.id === ownerId && ownerId !== leadId;
+        return (
+          <li key={m.id} title={m.name} data-owner={m.id === ownerId || undefined}>
+            <Planet color={m.avatar} size={22} id={m.id} reducedMotion />
+            <bdi className="room-member-name">{m.name}</bdi>
+            {m.id === leadId && <LineIcon name="crown" size={14} />}
+            {(m.id === leadId || owns) && <span className="sr-only"> {t(owns ? 'roomIsOwner' : 'roomIsLead')}</span>}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

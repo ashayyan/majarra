@@ -902,45 +902,89 @@
 .chat-room {
   display: flex;
   flex-wrap: wrap;
+  container: chat-room / inline-size;
   align-items: center;
-  gap: var(--s-2) var(--s-4);
-  flex: none;
-  padding-block: var(--s-1) var(--s-3);
-  border-block-end: 1px solid var(--line);
+  justify-content: space-between;
+  gap: 0 var(--s-3);
+  min-inline-size: 0;
+  padding-block-end: var(--s-1);
 }
 
-.chat-room .room-sky {
-  padding-block-start: var(--lift);
-}
-
-.chat-room-members {
-  flex: 1 1 14rem;
+.room-members {
+  display: flex;
+  flex: 1 1 0;
+  gap: var(--s-1) 14px;
+  min-inline-size: 0;
   margin: 0;
   font-size: var(--t-ui);
   line-height: 1.5;
   color: var(--ink-2);
 }
 
-.chat-room-owner {
+.room-members > li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s-1) var(--s-2);
 }
 
-.chat-room-owner .chat-pick-select {
-  inline-size: auto;
-  max-inline-size: 100%;
-  min-block-size: 32px;
+.room-members > li > :is(.planet, svg) {
+  flex: none;
 }
 
-.chat-room-owner-log {
-  margin: 0;
+.room-members > [data-owner] {
+  color: var(--ink);
+}
+
+.room-member-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.room-members[data-many] {
+  gap: var(--s-1);
+}
+
+.room-members[data-many] .room-member-name {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  clip-path: inset(50%);
+}
+
+@container chat-room (max-width: 520px) {
+  .room-members {
+    gap: var(--s-1) 6px;
+  }
+
+  .room-member-name {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    clip-path: inset(50%);
+  }
+}
+
+.chat-room > .pick {
+  flex: 0 1 auto;
+  max-inline-size: 60%;
+}
+
+.chat-room > .connections-error {
   flex-basis: 100%;
 }
 
 .speaker {
   display: flex;
+  margin: 0;
+}
+
+/* A short window with a question open: the question and the message box have this row's room. */
+@media (max-height: 520px) {
+  .chat:has(> .chat-dock > .approval-card) > .chat-room {
+    display: none;
+  }
   align-items: center;
   gap: var(--s-2);
   margin: 0;

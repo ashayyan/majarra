@@ -164,15 +164,26 @@
   position-anchor: --pick;
   position-area: block-start span-inline-end;
   inset-inline: 0 var(--s-2);
-  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline, --pick-over, --pick-under;
   inline-size: max-content;
-  max-inline-size: min(20rem, 90vw);
+  max-inline-size: min(20rem, 100vw - 2 * var(--s-2));
   margin-block: 6px;
 }
 
 .pick[data-align='end'] .pick-pop {
   position-area: block-start span-inline-start;
   inset-inline: var(--s-2) 0;
+}
+
+/* No side has the width: over or under the whole row, clear of both edges of the window. */
+@position-try --pick-over {
+  position-area: block-start span-all;
+  inset-inline: var(--s-2);
+}
+
+@position-try --pick-under {
+  position-area: block-end span-all;
+  inset-inline: var(--s-2);
 }
 
 .pick-title {

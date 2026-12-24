@@ -172,11 +172,12 @@ describe('who spoke and whose turn', () => {
     });
   });
 
-  it('the header draws the constellation and says members and lead in words', async () => {
+  it('one row under the title names each member and marks the lead', async () => {
     renderRoom();
-    await screen.findByText('Members: General, Researcher, and Computer operator. General leads.');
-    expect(document.querySelectorAll('.chat-room .room-sky-star')).toHaveLength(3);
-    expect(document.querySelector('.chat-room .room-sky-star[data-lead] .room-sky-crown svg')).not.toBeNull();
+    const row = await screen.findByRole('list', { name: en.roomMembersLabel });
+    expect(within(row).getAllByRole('listitem').map((li) => li.textContent)).toEqual([`General ${en.roomIsLead}`, 'Researcher', 'Computer operator']);
+    expect(row.querySelectorAll('.line-icon')).toHaveLength(1);
+    expect(document.querySelector('.room-sky-link')).toBeNull();
   });
 });
 
@@ -218,15 +219,29 @@ describe('room notices', () => {
   });
 });
 
+const ownerIs = (name: string) => en.roomOwnerIs.replace('{name}', name);
+
 describe('P12-H3 the chat owner', () => {
   it('starts as the lead; handing it on is said, crowned, and untagged messages go there', async () => {
     const { bridge, user } = renderRoom();
-    const pick = await screen.findByRole('combobox', { name: 'Owns this chat' });
-    expect(pick).toHaveValue(GENERAL.id);
-    await user.selectOptions(pick, RESEARCHER.id);
-    expect(await screen.findByText(`Handed from General to ${RESEARCHER.name}.`)).toBeInTheDocument();
-    expect(pick).toHaveValue(RESEARCHER.id);
-    await screen.findByText(`Members: General, Researcher, and Computer operator. ${RESEARCHER.name} leads.`);
+    await user.click(await screen.findByRole('button', { name: ownerIs(GENERAL.name) }));
+    expect(screen.getByRole('menuitemradio', { name: GENERAL.name })).toBeChecked();
+    await user.click(screen.getByRole('menuitemradio', { name: RESEARCHER.name }));
+    const pick = await screen.findByRole('button', { name: ownerIs(RESEARCHER.name) });
+    expect(pick).toHaveFocus();
+    // Said once out loud, and there to read where the owner is picked.
+    const moved = `Handed from General to ${RESEARCHER.name}.`;
+    expect(screen.getByText(moved)).toHaveAttribute('role', 'status');
+    await user.click(pick);
+    expect(document.querySelector('.pick-note')).toHaveTextContent(moved);
+    await user.keyboard('{Escape}');
+    // The lead stays the lead; the row says who owns the work now.
+    const row = screen.getByRole('list', { name: en.roomMembersLabel });
+    expect(within(row).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      `General ${en.roomIsLead}`,
+      `Researcher ${en.roomIsOwner}`,
+      'Computer operator',
+    ]);
     await act(async () => {
       expect(await bridge.invoke('room.owner', { threadId: THREAD.id })).toMatchObject({
         ok: true,
@@ -242,15 +257,15 @@ describe('P12-H3 the chat owner', () => {
 
   it('says when a change fails', async () => {
     const { user } = renderRoom({ mock: { fail: { 'room.setOwner': 'INTERNAL' } } });
-    const pick = await screen.findByRole('combobox', { name: 'Owns this chat' });
-    await user.selectOptions(pick, OPERATOR.id);
+    await user.click(await screen.findByRole('button', { name: ownerIs(GENERAL.name) }));
+    await user.click(screen.getByRole('menuitemradio', { name: OPERATOR.name }));
     expect(await screen.findByRole('alert')).toHaveTextContent('The owner could not be changed. Try again.');
-    expect(pick).toHaveValue(GENERAL.id);
+    expect(screen.getByRole('button', { name: ownerIs(GENERAL.name) })).toBeInTheDocument();
   });
 
   it('a new room chat has no owner pick until it exists', async () => {
     renderRoom({ threadId: null });
     await screen.findByText(/A message with no @name goes to/);
-    expect(screen.queryByRole('combobox', { name: 'Owns this chat' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Owner:/ })).toBeNull();
   });
 });
