@@ -261,7 +261,7 @@
   gap: var(--s-2);
 }
 
-@media (max-width: 599.98px) {
+@media (max-width: 760px) {
   .memory-body {
     padding-inline: var(--s-4);
   }

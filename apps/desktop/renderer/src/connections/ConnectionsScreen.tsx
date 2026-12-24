@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { CONNECTION_NAME_MAX, OWN_SECTION_URLS, type ConnectionView, type MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
@@ -24,6 +24,11 @@ interface ConnectionsScreenProps {
 }
 
 const errorWords = connectErrorKey;
+
+const NO_CONNECTIONS: readonly ConnectionView[] = [];
+
+/** Over two hundred rows: typing an address below the gallery must not draw it again. */
+const Gallery = memo(GallerySection);
 
 export const CONNECTION_GROUPS = ['apps', 'own', 'local', 'catalogue'] as const;
 export type ConnectionGroup = (typeof CONNECTION_GROUPS)[number];
@@ -222,12 +227,18 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
     else onClose();
   };
 
-  const openOwn = (app: OwnApp) => {
+  const openOwn = useCallback((app: OwnApp) => {
     ownFocus.current = app;
     setGroup('own');
-  };
+  }, []);
+  const latestSignIn = useRef(signIn);
+  useEffect(() => {
+    latestSignIn.current = signIn;
+  });
+  const connectFromGallery = useCallback((serverUrl: string, label: string) => void latestSignIn.current(serverUrl, label, 'gallery'), []);
+  const galleryProblem = useMemo(() => galleryError && { url: galleryError.url, words: t(galleryError.words) }, [galleryError, t]);
 
-  const items = list.status === 'ready' ? list.items : [];
+  const items = list.status === 'ready' ? list.items : NO_CONNECTIONS;
   const busy = pending !== null;
 
   return (
@@ -297,14 +308,14 @@ export function ConnectionsScreen({ bridge, onClose }: ConnectionsScreenProps) {
                 onOpenOwn={openOwn}
               />
 
-              <GallerySection
+              <Gallery
                 bridge={bridge}
                 query={query}
                 noteId={ids.note}
                 connections={items}
                 pending={pending}
-                error={galleryError && { url: galleryError.url, words: t(galleryError.words) }}
-                onConnect={(serverUrl, label) => void signIn(serverUrl, label, 'gallery')}
+                error={galleryProblem}
+                onConnect={connectFromGallery}
                 onOpenOwn={openOwn}
               />
 

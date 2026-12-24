@@ -193,7 +193,9 @@
   .skills-tabs {
     padding-inline: calc(var(--s-4) - 11px);
   }
+}
 
+@media (max-width: 599.98px) {
   /* A row with more than one thing to press keeps them on a line of their own, the menu at its end. */
   .skills-pane .app-row:has(.row-menu) .app-end,
   .skills-ask .app-end {
