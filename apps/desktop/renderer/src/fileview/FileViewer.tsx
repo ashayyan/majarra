@@ -3,11 +3,9 @@ import { createPortal } from 'react-dom';
 import type { MajarraBridge } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
 import { fillTemplate } from '../galaxy/model';
-import { Message } from '../messages/Message';
-import { openFileView, saveFileView, sizeLabel, type FileViewData, type FileViewProblem, type FileViewRequest } from './api';
-import { CsvGrid } from './CsvGrid';
+import { openFileView, saveFileView, type FileViewData, type FileViewProblem, type FileViewRequest } from './api';
 import { parseDelimited, serializeDelimited, squared, type Delimited } from './csv';
-import './fileView.css';
+import { FileContent, FileHead, FileQuestion, type FileLook } from './FileParts';
 
 const TABBABLE = 'button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), iframe, summary, [tabindex]';
 
@@ -21,15 +19,6 @@ export const PROBLEM_KEYS: Readonly<Record<FileViewProblem, MessageKey>> = {
   changed: 'fileViewChanged',
   unwritable: 'fileViewUnwritable',
 };
-
-const FORMAT_KEYS = {
-  csv: 'fileViewFormatCsv',
-  tsv: 'fileViewFormatTsv',
-  text: 'fileViewFormatText',
-  markdown: 'fileViewFormatMarkdown',
-  json: 'fileViewFormatJson',
-  pdf: 'fileViewFormatPdf',
-} as const;
 
 type Loaded = { kind: 'loading' } | { kind: 'failed'; problem: FileViewProblem } | { kind: 'open'; file: FileViewData };
 
@@ -52,7 +41,7 @@ export function FileViewer({ bridge, request, onClose }: { bridge: MajarraBridge
   const [asking, setAsking] = useState<'save' | 'close' | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [view, setView] = useState<'page' | 'text' | 'preview'>('page');
+  const [view, setView] = useState<FileLook>('page');
 
   useLayoutEffect(() => {
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -141,136 +130,53 @@ export function FileViewer({ bridge, request, onClose }: { bridge: MajarraBridge
     }
   };
 
-  const title = file?.name ?? t('fileViewTitle');
+  const edited = () => {
+    setDirty(true);
+    setStatus(null);
+  };
   return createPortal(
     <div className="fv-layer">
       <div className="fv-scrim" onClick={tryClose} />
       <div ref={sheet} role="dialog" aria-modal="true" aria-labelledby={titleId} className="fv-dialog" tabIndex={-1} onKeyDown={onKeyDown}>
-        <header className="fv-head">
-          <div className="fv-head-text">
-            <h2 id={titleId} className="fv-title" dir="auto">
-              {title}
-            </h2>
-            {file && (
-              <p className="muted small fv-meta">
-                {t(FORMAT_KEYS[file.format])} · <span>{sizeLabel(file.bytes)}</span>
-                {dirty && <> · {t('fileViewUnsaved')}</>}
-              </p>
-            )}
-          </div>
-          {file?.canSave && (
-            <button type="button" className="btn btn-primary btn-small" disabled={!dirty || busy} onClick={() => setAsking('save')}>
-              {file.savesAs ? t('fileViewSaveAs') : t('fileViewSave')}
-            </button>
-          )}
-          <button type="button" className="btn btn-small" onClick={tryClose}>
-            {t('fileViewClose')}
-          </button>
-        </header>
-
+        <FileHead titleId={titleId} file={file} dirty={dirty} busy={busy} asking={asking !== null} onSave={() => setAsking('save')} onClose={tryClose} />
         {asking && file && (
-          <div className="fv-confirm" role="alertdialog" aria-label={asking === 'save' ? t('fileViewSave') : t('fileViewClose')}>
-            <p dir="auto">
-              {asking === 'save'
-                ? fillTemplate(t(file.savesAs ? 'fileViewConfirmSaveAs' : 'fileViewConfirmSave'), { name: file.name })
-                : t('fileViewConfirmClose')}
-            </p>
-            {asking === 'save' ? (
-              <button type="button" className="btn btn-primary btn-small" disabled={busy} autoFocus onClick={() => void save()}>
-                {file.savesAs ? t('fileViewSaveAs') : t('fileViewReplace')}
-              </button>
-            ) : (
-              <button type="button" className="btn btn-primary btn-small" autoFocus onClick={close}>
-                {t('fileViewDiscard')}
-              </button>
-            )}
-            <button type="button" className="btn btn-small" onClick={() => setAsking(null)}>
-              {t('fileViewKeepEditing')}
-            </button>
-          </div>
+          <FileQuestion asking={asking} file={file} busy={busy} onSave={() => void save()} onDiscard={close} onKeep={() => setAsking(null)} />
         )}
         {status && (
-          <p className="muted small fv-status" role="status">
+          <p className="fv-status" role="status">
             {status}
           </p>
         )}
-
         <div className="fv-body">
-          {loaded.kind === 'loading' && <p className="muted">{t('fileViewLoading')}</p>}
+          {loaded.kind === 'loading' && (
+            <p className="fv-status" role="status">
+              {t('fileViewLoading')}
+            </p>
+          )}
           {loaded.kind === 'failed' && (
             <p role="alert" className="fv-problem">
               {t(PROBLEM_KEYS[loaded.problem])}
             </p>
           )}
-          {file && grid && (
-            <>
-              <label className="fv-check small">
-                <input type="checkbox" checked={header} onChange={(e) => setHeader(e.target.checked)} />
-                {t('fileViewHeaderRow')}
-              </label>
-              <CsvGrid
-                rows={grid.rows}
-                header={header}
-                label={file.name}
-                onChange={(rows) => {
-                  setGrid({ ...grid, rows });
-                  setDirty(true);
-                  setStatus(null);
-                }}
-              />
-            </>
-          )}
-          {file?.format === 'pdf' && (
-            <>
-              <div className="fv-toolbar" role="group" aria-label={t('fileViewPdfViews')}>
-                <button type="button" className="btn btn-small" aria-pressed={view === 'page'} onClick={() => setView('page')}>
-                  {t('fileViewPdfPages')}
-                </button>
-                <button type="button" className="btn btn-small" aria-pressed={view === 'text'} onClick={() => setView('text')}>
-                  {t('fileViewPdfText')}
-                </button>
-              </div>
-              {view === 'page' && file.frameUrl ? (
-                <iframe className="fv-pdf" src={file.frameUrl} title={file.name} />
-              ) : (
-                <pre className="fv-pdf-text" dir="auto" tabIndex={0}>
-                  {file.text || t('fileViewPdfNoText')}
-                </pre>
-              )}
-            </>
-          )}
-          {file && !grid && file.format !== 'pdf' && (
-            <>
-              {file.format === 'markdown' && (
-                <div className="fv-toolbar" role="group" aria-label={t('fileViewMarkdownViews')}>
-                  <button type="button" className="btn btn-small" aria-pressed={view !== 'preview'} onClick={() => setView('page')}>
-                    {t('fileViewEdit')}
-                  </button>
-                  <button type="button" className="btn btn-small" aria-pressed={view === 'preview'} onClick={() => setView('preview')}>
-                    {t('fileViewPreview')}
-                  </button>
-                </div>
-              )}
-              {file.format === 'markdown' && view === 'preview' ? (
-                <div className="fv-preview">
-                  <Message role="assistant" text={text} />
-                </div>
-              ) : (
-                <textarea
-                  className="fv-editor"
-                  dir="auto"
-                  spellCheck={false}
-                  value={text}
-                  aria-label={fillTemplate(t('fileViewEditorLabel'), { name: file.name })}
-                  onChange={(e) => {
-                    setText(e.target.value);
-                    setDirty(true);
-                    setStatus(null);
-                  }}
-                />
-              )}
-              {jsonProblem && <p className="muted small">{t('fileViewJsonInvalid')}</p>}
-            </>
+          {file && (
+            <FileContent
+              file={file}
+              text={text}
+              rows={grid?.rows ?? null}
+              header={header}
+              jsonProblem={jsonProblem}
+              look={view}
+              onLook={setView}
+              onHeader={setHeader}
+              onRows={(rows) => {
+                if (grid) setGrid({ ...grid, rows });
+                edited();
+              }}
+              onText={(value) => {
+                setText(value);
+                edited();
+              }}
+            />
           )}
         </div>
       </div>

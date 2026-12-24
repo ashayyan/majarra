@@ -76,3 +76,30 @@ describe('the file viewer', () => {
     expect(screen.getByText('Hello PDF')).toBeInTheDocument();
   });
 });
+
+describe('the file viewer as a tool', () => {
+  it('says which row and column its tools work on', async () => {
+    const { user } = open();
+    const cell = await screen.findByRole('textbox', { name: fill(en.fileViewCell, { row: '2', column: '2' }) });
+    await user.click(cell);
+    const tools = screen.getByRole('group', { name: en.fileViewGridTools });
+    expect(tools).toHaveTextContent(fill(en.fileViewAtRow, { row: '2' }));
+    expect(tools).toHaveTextContent(fill(en.fileViewAtColumn, { column: '2' }));
+    // Numbers line up at their end; names do not.
+    expect(cell.closest('td')).toHaveAttribute('data-number');
+    expect(screen.getByRole('textbox', { name: fill(en.fileViewCell, { row: '2', column: '1' }) }).closest('td')).not.toHaveAttribute('data-number');
+  });
+
+  it('has one filled button at a time, and says what is unsaved without a middle dot', async () => {
+    const { user } = open();
+    await user.type(await screen.findByRole('textbox', { name: fill(en.fileViewCell, { row: '2', column: '1' }) }), 'x');
+    expect(document.querySelector('.fv-meta')?.textContent).toMatch(new RegExp(`^${en.fileViewFormatCsv}, .+, ${en.fileViewUnsaved}$`));
+    const filled = () => [...document.querySelectorAll('.btn-primary, .btn-bad-fill')].map((b) => b.textContent);
+    expect(filled()).toEqual([en.fileViewSave]);
+    await user.keyboard('{Control>}s{/Control}');
+    expect(filled()).toEqual([en.fileViewReplace]);
+    await user.click(screen.getByRole('button', { name: en.fileViewKeepEditing }));
+    await user.click(screen.getByRole('button', { name: en.fileViewClose }));
+    expect(filled()).toEqual([en.fileViewDiscard]);
+  });
+});

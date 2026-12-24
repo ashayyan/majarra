@@ -1,28 +1,37 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useT } from '../i18n';
 import { fillTemplate } from '../galaxy/model';
+import { LineIcon } from '../icons/LineIcon';
 import { sortRows } from './csv';
 
 /** Rows drawn at once; the rest stay in the file and are saved as they are. */
 export const GRID_ROWS_SHOWN = 300;
 
+const NUMBER = /^[-+]?[$€£]?\d[\d,]*(?:\.\d+)?%?$/;
+
 interface CsvGridProps {
   rows: string[][];
   header: boolean;
+  onHeader: (header: boolean) => void;
   onChange: (rows: string[][]) => void;
   label: string;
 }
 
 /**
  * CSV or TSV as an editable grid: every cell is a box, rows and columns are added or removed at
- * the selected cell, and a column sorts (the header row stays first). Up and Down move between
+ * the selected cell (the tools say which), and a column sorts (the header row stays first). Up and Down move between
  * rows; Tab moves along a row.
  */
-export function CsvGrid({ rows, header, onChange, label }: CsvGridProps) {
+export function CsvGrid({ rows, header, onHeader, onChange, label }: CsvGridProps) {
   const t = useT();
   const [at, setAt] = useState<{ r: number; c: number }>({ r: header ? 1 : 0, c: 0 });
   const width = Math.max(1, ...rows.map((r) => r.length));
   const shown = rows.slice(0, GRID_ROWS_SHOWN);
+  // A column of numbers lines up at its end, so its digits can be compared.
+  const numeric = useMemo(() => {
+    const body = rows.slice(header ? 1 : 0, GRID_ROWS_SHOWN);
+    return Array.from({ length: width }, (_, c) => body.some((row) => row[c]) && body.every((row) => !row[c] || NUMBER.test(row[c])));
+  }, [rows, header, width]);
 
   const setCell = (r: number, c: number, value: string) => onChange(rows.map((row, i) => (i === r ? row.map((cell, j) => (j === c ? value : cell)) : row)));
   const addRow = () => {
@@ -54,28 +63,31 @@ export function CsvGrid({ rows, header, onChange, label }: CsvGridProps) {
 
   return (
     <div className="fv-grid">
-      <div className="fv-toolbar" role="toolbar" aria-label={t('fileViewGridTools')}>
-        <button type="button" className="btn btn-small" onClick={addRow}>
-          {t('fileViewAddRow')}
-        </button>
-        <button type="button" className="btn btn-small" disabled={rows.length <= 1} onClick={deleteRow}>
-          {t('fileViewDeleteRow')}
-        </button>
-        <button type="button" className="btn btn-small" onClick={addColumn}>
-          {t('fileViewAddColumn')}
-        </button>
-        <button type="button" className="btn btn-small" disabled={width <= 1} onClick={deleteColumn}>
-          {t('fileViewDeleteColumn')}
-        </button>
-        <button type="button" className="btn btn-small" onClick={() => sort('asc')}>
-          {t('fileViewSortAsc')}
-        </button>
-        <button type="button" className="btn btn-small" onClick={() => sort('desc')}>
-          {t('fileViewSortDesc')}
-        </button>
-        <span className="muted small fv-at" aria-live="polite">
-          {fillTemplate(t('fileViewAt'), { row: String(at.r + 1), column: String(at.c + 1) })}
-        </span>
+      <div className="fv-toolbar" role="group" aria-label={t('fileViewGridTools')}>
+        <div className="fv-tools">
+          <span className="fv-at">{fillTemplate(t('fileViewAtRow'), { row: String(at.r + 1) })}</span>
+          <button type="button" className="btn btn-icon" aria-label={t('fileViewAddRow')} title={t('fileViewAddRow')} onClick={addRow}>
+            <LineIcon name="plus" size={16} />
+          </button>
+          <button type="button" className="btn btn-icon" aria-label={t('fileViewDeleteRow')} title={t('fileViewDeleteRow')} disabled={rows.length <= 1} onClick={deleteRow}>
+            <LineIcon name="trash" size={16} />
+          </button>
+        </div>
+        <div className="fv-tools">
+          <span className="fv-at">{fillTemplate(t('fileViewAtColumn'), { column: String(at.c + 1) })}</span>
+          <button type="button" className="btn btn-icon" aria-label={t('fileViewAddColumn')} title={t('fileViewAddColumn')} onClick={addColumn}>
+            <LineIcon name="plus" size={16} />
+          </button>
+          <button type="button" className="btn btn-icon" aria-label={t('fileViewDeleteColumn')} title={t('fileViewDeleteColumn')} disabled={width <= 1} onClick={deleteColumn}>
+            <LineIcon name="trash" size={16} />
+          </button>
+          <button type="button" className="btn btn-quiet btn-small" aria-label={t('fileViewSortAsc')} title={t('fileViewSortAsc')} onClick={() => sort('asc')}>
+            {t('fileViewAtoZ')}
+          </button>
+          <button type="button" className="btn btn-quiet btn-small" aria-label={t('fileViewSortDesc')} title={t('fileViewSortDesc')} onClick={() => sort('desc')}>
+            {t('fileViewZtoA')}
+          </button>
+        </div>
       </div>
       <div className="fv-grid-scroll">
         <table className="fv-table" aria-label={label}>
@@ -86,7 +98,7 @@ export function CsvGrid({ rows, header, onChange, label }: CsvGridProps) {
                   {r + 1}
                 </th>
                 {Array.from({ length: width }, (_, c) => (
-                  <td key={c} data-selected={at.r === r && at.c === c ? 'true' : undefined}>
+                  <td key={c} data-number={numeric[c] ? 'true' : undefined} data-selected={at.r === r && at.c === c ? 'true' : undefined}>
                     <input
                       className="fv-cell"
                       dir="auto"
@@ -112,7 +124,11 @@ export function CsvGrid({ rows, header, onChange, label }: CsvGridProps) {
           </tbody>
         </table>
       </div>
-      {rows.length > GRID_ROWS_SHOWN && <p className="muted small">{fillTemplate(t('fileViewRowsHidden'), { shown: String(GRID_ROWS_SHOWN), count: String(rows.length) })}</p>}
+      <label className="check fv-check">
+        <input type="checkbox" checked={header} onChange={(e) => onHeader(e.target.checked)} />
+        {t('fileViewHeaderRow')}
+      </label>
+      {rows.length > GRID_ROWS_SHOWN && <p className="fv-note">{fillTemplate(t('fileViewRowsHidden'), { shown: String(GRID_ROWS_SHOWN), count: String(rows.length) })}</p>}
     </div>
   );
 }
