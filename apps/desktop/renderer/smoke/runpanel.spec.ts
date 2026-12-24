@@ -131,7 +131,7 @@ test('1280: the steps follow the run through the approval to the end', async ({ 
   // UX-14: the chat with its work panel and an approval waiting.
   await expectNoAxeViolations(page, 'chat with work panel and approval');
 
-  await page.getByRole('button', { name: 'Run this command' }).click();
+  await page.getByRole('button', { name: 'Run this command', exact: true }).click();
   await expect(steps.last()).toContainText('Finished');
   await expect(panel.getByRole('group', { name: 'Usage of this run' })).toContainText('2,252');
   await expect(panel.getByRole('button', { name: 'Stop this run' })).toHaveCount(0);
@@ -324,7 +324,7 @@ for (const [width, height] of [[640, 360], [360, 640]] as const) {
       el.textContent = Array.from({ length: 30 }, (_, i) => `copy part-${i} to the server`).join('\n');
     });
     await expect(card.getByRole('button', { name: 'Deny' })).toBeInViewport({ ratio: 1 });
-    await expect(card.getByRole('button', { name: 'Run this command' })).toBeInViewport({ ratio: 1 });
+    await expect(card.getByRole('button', { name: 'Run this command', exact: true })).toBeInViewport({ ratio: 1 });
     const boxFits = async () => {
       const box = await page.locator('main .chat-composer').boundingBox();
       expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(height);
@@ -351,7 +351,7 @@ for (const [width, height] of [[640, 360], [360, 640]] as const) {
     const seen = await words.evaluate((el) => el.getBoundingClientRect().toJSON() as { top: number; bottom: number });
     expect(last.top).toBeGreaterThanOrEqual(seen.top);
     expect(last.bottom).toBeLessThanOrEqual(seen.bottom);
-    await expect(card.getByRole('button', { name: 'Run this command' })).toBeInViewport({ ratio: 1 });
+    await expect(card.getByRole('button', { name: 'Run this command', exact: true })).toBeInViewport({ ratio: 1 });
     await card.getByRole('button', { name: 'Show less' }).click();
     await boxFits();
   });

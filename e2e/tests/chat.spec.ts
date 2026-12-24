@@ -24,6 +24,7 @@ const UI = {
   steerNote: say('chatSteerNote'),
   writing: say('chatWriting'),
   done: say('chatReplyDone'),
+  sendAgain: say('chatSendAgain'),
   waiting: say('runWaiting'),
   rateLimited: say('runErrRateLimited'),
   kept: say('runErrKept'),
@@ -268,7 +269,7 @@ test('error: a rate limit shows the alert, keeps the partial reply and writes no
 
   await sendPrompt(page, PROMPT);
   // UX-6: Suhail says what stopped the bot and that its partial reply is kept.
-  await expect(page.getByRole('alert')).toHaveText(`${UI.rateLimited}${UI.kept}`);
+  await expect(page.getByRole('alert')).toHaveText(`${UI.rateLimited}${UI.kept}${UI.sendAgain}`);
   await expect(botMessages(page).first()).toHaveText(REPLY.error);
   await expect(streamingReply(page)).toHaveCount(0);
   // The run is over: Send is live again once there is a new prompt.

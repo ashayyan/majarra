@@ -148,7 +148,7 @@ test('AC8: an expired sign-in shows the "sign in again" message, never the engin
   const box = composer(page);
   await box.fill('Hello');
   await box.press('Enter');
-  await expect(page.getByRole('alert')).toHaveText(say('runErrAuth'));
+  await expect(page.getByRole('alert')).toHaveText(`${say('runErrAuth')}${say('accSignIn')}${say('chatSendAgain')}`);
   await expect(page.getByText(RAW_AUTH_MESSAGE)).toHaveCount(0);
   expect(await page.locator('body').textContent()).not.toContain('OAuth');
 
@@ -156,7 +156,7 @@ test('AC8: an expired sign-in shows the "sign in again" message, never the engin
   await page.reload();
   await expect(composer(page)).toBeVisible();
   await page.getByRole('list', { name: say('threadsNav'), exact: true }).getByRole('button').first().click();
-  await expect(page.getByRole('alert')).toHaveText(say('runErrAuth'));
+  await expect(page.getByRole('alert')).toHaveText(`${say('runErrAuth')}${say('accSignIn')}${say('chatSendAgain')}`);
   expect(await page.locator('body').textContent()).not.toContain('OAuth');
 
   const runs = await readRuns(launched);

@@ -22,8 +22,8 @@ const UI = {
   done: say('chatReplyDone'),
   // A plain chat has no bot to name.
   approvalTitle: say('approvalTitle', { name: say('approvalSomeone'), act: say('toolDoCommand') }),
-  denied: say('approvalDenied', { what: say('toolThingCommand') }),
-  approved: say('approvalApproved', { what: say('toolThingCommand') }),
+  denied: say('toolDenied'),
+  ran: say('toolDidCommand'),
   threads: say('threadsNav'),
   waiting: say('runWaiting'),
   // P7-B1: while a run is live, the composer's button queues the next message.
@@ -81,8 +81,16 @@ const botMessages = (page: Page) => page.locator('.chat-log .msg--assistant');
 const card = (page: Page) => page.getByRole('region', { name: UI.approvalTitle, exact: true });
 const denyButton = (c: Locator) => c.getByRole('button', { name: UI.deny, exact: true });
 const approveButton = (c: Locator) => c.getByRole('button', { name: UI.approve, exact: true });
-/** The settled card: a record in the chat, with no button left on it. */
-const record = (page: Page, name: string) => page.locator('.chat-log').getByRole('region', { name, exact: true });
+/** The step the question was about: its row in the thread keeps the decision, said once. */
+const step = (page: Page) => page.locator('.chat-log .tool-row');
+async function expectStep(page: Page, words: string, status: string): Promise<void> {
+  await expect(step(page)).toHaveCount(1);
+  await expect(step(page)).toContainText(words);
+  await expect(step(page)).toContainText('dir');
+  await expect(step(page)).toHaveAttribute('data-status', status);
+  // Nothing left to decide, and no second record beside it.
+  await expect(page.locator('.chat-log .approval-card')).toHaveCount(0);
+}
 
 async function sendPrompt(page: Page): Promise<void> {
   const box = composer(page);
@@ -123,10 +131,8 @@ async function readStore(app: LaunchedApp): Promise<Stored> {
 
 /** Deny was final: the command never ran, the thread says so, nothing was billed. */
 async function expectDenied(page: Page, app: LaunchedApp, c: Locator): Promise<void> {
-  // The question leaves the message box; the thread keeps a record of it that can't be decided again.
-  await expect(record(page, UI.denied)).toHaveAttribute('data-decision', 'denied');
-  await expect(record(page, UI.denied).locator('.approval-command')).toHaveText('dir');
-  await expect(record(page, UI.denied).getByRole('button')).toHaveCount(0);
+  // The question leaves the message box; its step in the thread says what was decided.
+  await expectStep(page, UI.denied, 'denied');
   await expect(c).toHaveCount(0);
   await expect(status(page)).toHaveText(UI.done);
   await expect(botMessages(page).last()).toHaveText(BEFORE_GATE + DENIED_TEXT);
@@ -181,10 +187,10 @@ test.describe('approval card (P1-F2b + P1-B6)', () => {
 
     // Press Space right after sending and keep it down (auto-repeat) until the card has mounted,
     // and taken focus, then release inside the guard window. A Space keyup on a focused button is
-    // a click, so without the F2b guard this would Deny. The cursor is out of the box first: a box
-    // keeps it (ChatViewApproval.test.tsx).
+    // a click, so without the F2b guard this would Deny. The cursor is out of the box as soon as the
+    // message is sent, before the card can come: a box keeps it (ChatViewApproval.test.tsx).
+    await composer(page).evaluate((box: HTMLElement) => box.addEventListener('keyup', (e) => e.key === 'Enter' && box.blur()));
     await sendPrompt(page);
-    await composer(page).blur();
     await page.keyboard.down('Space');
     const c = card(page);
     const deadline = Date.now() + 10_000;
@@ -223,7 +229,7 @@ test.describe('approval card (P1-F2b + P1-B6)', () => {
     await page.waitForTimeout(SETTLE_MS);
     await approveButton(c).click();
 
-    await expect(record(page, UI.approved)).toHaveAttribute('data-decision', 'approved');
+    await expectStep(page, UI.ran, 'allowed');
     await expect(status(page)).toHaveText(UI.done);
     await expect(botMessages(page).last()).toHaveText(BEFORE_GATE + APPROVED_TEXT);
     await expect(page.getByText(DENIED_TEXT)).toHaveCount(0);
@@ -264,7 +270,7 @@ test.describe('approval card (P1-F2b + P1-B6)', () => {
     await page.waitForTimeout(SETTLE_MS);
     await denyButton(c).click();
 
-    await expect(record(page, UI.denied)).toHaveAttribute('data-decision', 'denied');
+    await expectStep(page, UI.denied, 'denied');
     await expect(status(page)).toHaveText(UI.done);
     // Only what came after the gate streams into the reopened view; the store keeps the whole reply.
     await expect(botMessages(page).last()).toContainText(DENIED_TEXT);
