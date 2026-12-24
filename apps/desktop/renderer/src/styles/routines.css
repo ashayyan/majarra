@@ -50,11 +50,12 @@
 .routine-row-time {
   flex: none;
   /* As wide as "10:30 PM", so either way of writing a time lines up. */
-  inline-size: 62px;
+  inline-size: 74px;
   color: var(--ink);
   font: 560 var(--t-ui)/20px var(--font);
   font-variant-numeric: tabular-nums;
   text-align: end;
+  white-space: nowrap;
 }
 
 .routine-row .routine-mark {
@@ -262,10 +263,16 @@
   /* The last run's word goes under the name instead of squeezing it. */
   .routine-row-mark {
     flex-basis: 100%;
-    padding-inline-start: 128px;
+    /* The time, the planet and the space after each. */
+    padding-inline-start: calc(74px + 42px + 2 * var(--s-3));
   }
 
   .routine-row .row-text {
     flex: 1 1 0;
+  }
+
+  /* Who and when wrap here: cut short, the time in the other zone would be lost. */
+  .routine-row .row-text > span:last-child {
+    white-space: normal;
   }
 }
