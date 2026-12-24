@@ -1,5 +1,7 @@
 /** Sheets, the library and folders in the mock bridge (package 4): one sample book and a few made things. */
-import { answer, fields, notReady, type MockPackage } from './packages';
+import type { SheetOp } from '../featureRequests';
+import { answer, fields, refuse, stamp, type MockPackage } from './packages';
+import { apply, kept, numberCell as number, recount, widthOf, type MockCell, type MockFilter, type MockSheet } from './sheetBook';
 
 const BOOK = '5ee70000-0000-4000-8000-000000000001';
 const WORK = 'work';
@@ -7,10 +9,9 @@ const THREAD = '3f1c2a8e-6b1d-4c1e-9f3a-1a2b3c4d5e01';
 const BOT = '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a01';
 const BOARD = 'b0a2d000-0000-4000-8000-000000000001';
 
-const text = (t: string) => ({ t, k: 's' });
-const head = (t: string) => ({ ...text(t), b: true });
-const number = (n: number) => ({ t: n.toLocaleString('en'), k: 'n', v: String(n) });
-const ROWS = [
+const text = (t: string): MockCell => ({ t, k: 's' });
+const head = (t: string): MockCell => ({ ...text(t), b: true });
+const ROWS: MockCell[][] = [
   [head('Item'), head('Planned'), head('Spent')],
   [text('Rent'), number(4000), number(4000)],
   [text('Boxes'), number(600), number(745)],
@@ -55,58 +56,215 @@ export const SAMPLE_LIBRARY = [
   item(3, 'board', 'Shop at a glance', 'Shop at a glance', { source: 'board', boardId: BOARD, bytes: null }),
   item(4, 'image', 'Shop front', 'shop-front.png', { missing: true }),
 ];
-const ROOTS = { roots: [{ id: WORK, name: 'Workspace', removable: false }, { id: `chat:${THREAD}`, name: 'This chat', removable: false }] };
-const FOLDER = {
-  ok: true,
-  entries: [
-    { name: 'site', folder: true, bytes: null, at: '2026-12-22T10:00:00.000Z', opens: true },
-    { name: 'Budget.xlsx', folder: false, bytes: 18_000, at: '2026-12-23T10:00:00.000Z', opens: true },
-    { name: 'backup.zip', folder: false, bytes: 2_400_000, at: '2026-12-20T10:00:00.000Z', opens: false },
-  ],
-  more: false,
-};
+const ROOTS = [{ id: WORK, name: 'Workspace', removable: false }, { id: `chat:${THREAD}`, name: 'This chat', removable: false }];
+const ENTRIES = [
+  { name: 'site', folder: true, bytes: null, at: '2026-12-22T10:00:00.000Z', opens: true },
+  { name: 'Budget.xlsx', folder: false, bytes: 18_000, at: '2026-12-23T10:00:00.000Z', opens: true },
+  { name: 'backup.zip', folder: false, bytes: 2_400_000, at: '2026-12-20T10:00:00.000Z', opens: false },
+];
 
-function rows(p: Record<string, unknown>) {
-  const [from, count, col, cols] = [p.from, p.count, p.col, p.cols].map(Number) as [number, number, number, number];
-  const all = p.sheet === 'December' ? ROWS : [];
-  const page = all.slice(from - 1, from - 1 + count).map((cells, i) => ({ n: from + i, cells: Array.from({ length: cols }, (_, c) => cells[col - 1 + c] ?? null) }));
-  return { rev: SAMPLE_BOOK.rev, total: all.length, rows: page };
+interface Book {
+  token: string;
+  name: string;
+  rev: number;
+  dirty: boolean;
+  sheets: MockSheet[];
+  undo: MockSheet[][];
+  redo: MockSheet[][];
+  views: Map<string, { sheet: string; rows: number[] }>;
 }
 
-export const createSheetsMock: MockPackage = () => (channel, payload) => {
-  const p = fields(payload);
-  switch (channel) {
-    case 'sheets.create':
-      return answer({ book: SAMPLE_BOOK });
-    case 'sheets.rows':
-      return answer(rows(p));
-    case 'sheets.close':
+const madeBook = (token: string, name: string, sheets: MockSheet[], rev = 0): Book => ({ token, name, rev, dirty: false, sheets, undo: [], redo: [], views: new Map() });
+const sampleBook = (token: string): Book =>
+  madeBook(
+    token,
+    SAMPLE_BOOK.name,
+    [
+      { name: 'December', rows: structuredClone(ROWS), widths: { '1': 180 }, frozenRows: 1 },
+      { name: 'Notes', rows: [], widths: {}, frozenRows: 0 },
+    ],
+    SAMPLE_BOOK.rev,
+  );
+const emptyBook = (name: string): Book => madeBook(crypto.randomUUID(), name, [{ name: 'Sheet1', rows: [], widths: {}, frozenRows: 0 }]);
+const viewOf = (b: Book) => ({
+  ...SAMPLE_BOOK,
+  token: b.token,
+  name: b.name,
+  rev: b.rev,
+  dirty: b.dirty,
+  tabs: b.sheets.map((s) => ({ name: s.name, rows: s.rows.length, cols: widthOf(s), frozenRows: s.frozenRows, frozenCols: 0, widths: s.widths, hiddenRows: 0, merges: [], lock: null })),
+});
+
+export const createSheetsMock: MockPackage = ({ push }) => {
+  const books = new Map([[BOOK, sampleBook(BOOK)]]);
+  let library = structuredClone(SAMPLE_LIBRARY);
+  let roots = ROOTS;
+  const folders = new Map([[WORK, structuredClone(ENTRIES)]]);
+  const bad = (problem: string) => answer({ ok: false, problem });
+  /** A new version of a book, told to whoever shows it. */
+  const changed = (b: Book, touched: number, dirty = true) => {
+    b.rev += 1;
+    b.dirty = dirty;
+    for (const s of b.sheets) recount(s);
+    push('files.changed', { kind: 'book', token: b.token, book: structuredClone(viewOf(b)), by: null, batch: null, touched });
+    return answer({ ok: true, book: viewOf(b), touched });
+  };
+  const opened = (b: Book) => {
+    books.set(b.token, b);
+    return answer({ ok: true, file: { token: b.token, name: b.name, format: 'sheet', bytes: 18_000, text: '', canSave: true, savesAs: false, book: viewOf(b) } });
+  };
+  const addToLibrary = (kind: string, name: string) => {
+    const made = { ...item(9, kind, name.replace(/\.[a-z]+$/, ''), name), id: crypto.randomUUID(), at: stamp(), bytes: 4_000 };
+    library = [made, ...library];
+    push('files.changed', { kind: 'library' });
+    return made.id;
+  };
+
+  /** What a call on an open book answers. */
+  const onBook = (channel: string, p: Record<string, unknown>) => {
+    const book = books.get(String(p.token));
+    if (channel === 'sheets.close') {
+      if (p.token !== BOOK) books.delete(String(p.token));
       return answer({ closed: true });
-    case 'library.list':
-      return answer({
-        items: SAMPLE_LIBRARY.filter((i) => (p.kind === undefined || i.kind === p.kind) && (typeof p.find !== 'string' || i.title.toLowerCase().includes(p.find.toLowerCase()))),
-        more: false,
-      });
-    case 'folder.roots':
-      return answer(ROOTS);
-    case 'folder.list':
-      return answer(p.path === '' ? FOLDER : { ok: true, entries: [], more: false });
-    case 'fileView.open':
-      return p.libraryId !== undefined || p.root !== undefined ? notReady : undefined;
-    case 'sheets.edit':
-    case 'sheets.undo':
-    case 'sheets.view':
-    case 'sheets.values':
-    case 'sheets.save':
-    case 'sheets.resolve':
-    case 'sheets.export':
-    case 'library.act':
-    case 'folder.add':
-    case 'folder.remove':
-    case 'folder.act':
-    case 'documents.preview':
-      return notReady;
-    default:
-      return undefined;
-  }
+    }
+    const sheet = book?.sheets.find((s) => s.name === p.sheet);
+    switch (channel) {
+      case 'sheets.rows': {
+        if (!book || !sheet) return refuse('NOT_FOUND');
+        const [from, count, col, cols] = [p.from, p.count, p.col, p.cols].map(Number) as [number, number, number, number];
+        const all = book.views.get(String(p.view))?.rows ?? sheet.rows.map((_, i) => i + 1);
+        const page = all.slice(from - 1, from - 1 + count).map((n) => ({ n, cells: Array.from({ length: cols }, (_, c) => sheet.rows[n - 1]?.[col - 1 + c] ?? null) }));
+        return answer({ rev: book.rev, total: all.length, rows: page });
+      }
+      case 'sheets.view': {
+        if (!book || !sheet) return refuse('NOT_FOUND');
+        const filters = p.filters as MockFilter[];
+        if (filters.length === 0) return answer({ view: null, total: sheet.rows.length });
+        const view = crypto.randomUUID();
+        const rows = kept(sheet, filters);
+        book.views.set(view, { sheet: sheet.name, rows });
+        return answer({ view, total: rows.length });
+      }
+      case 'sheets.values': {
+        if (!sheet) return refuse('NOT_FOUND');
+        const find = typeof p.find === 'string' ? p.find.toLowerCase() : '';
+        const counts = new Map<string, number>();
+        for (const row of sheet.rows.slice(Math.max(1, sheet.frozenRows))) {
+          const t = row[Number(p.col) - 1]?.t ?? '';
+          if (t.toLowerCase().includes(find)) counts.set(t, (counts.get(t) ?? 0) + 1);
+        }
+        return answer({ values: [...counts].map(([t, count]) => ({ t, count })), more: false });
+      }
+    }
+    if (!book) return bad('gone');
+    if (channel === 'sheets.save') {
+      book.dirty = false;
+      return answer({ ok: true, book: viewOf(book) });
+    }
+    const same = answer({ ok: true, book: viewOf(book), touched: 0 });
+    if (channel === 'sheets.resolve') {
+      const [first] = book.undo;
+      // No other version to choose from here: only the edits that are not saved can go.
+      if (!first || (p.action !== 'discard' && p.action !== 'original')) return same;
+      book.sheets = first;
+      book.undo = [];
+      book.redo = [];
+      return changed(book, 1, false);
+    }
+    if (channel === 'sheets.undo') {
+      const [from, to] = p.redo === true ? [book.redo, book.undo] : [book.undo, book.redo];
+      const was = from.pop();
+      if (!was) return same;
+      to.push(book.sheets);
+      book.sheets = was;
+      return changed(book, 1, book.undo.length > 0);
+    }
+    if (p.base !== book.rev) return bad('changed');
+    const next = structuredClone(book.sheets);
+    let touched = 0;
+    for (const op of p.ops as SheetOp[]) {
+      const did = apply(next, op);
+      if (did === null) return bad('bad_op');
+      touched += did;
+    }
+    book.undo.push(book.sheets);
+    book.redo = [];
+    book.sheets = next;
+    book.views.clear();
+    return changed(book, touched);
+  };
+
+  return (channel, payload) => {
+    const p = fields(payload);
+    switch (channel) {
+      case 'sheets.create': {
+        const name = `${String(p.name).trim()}.xlsx`;
+        const book = emptyBook(name);
+        books.set(book.token, book);
+        addToLibrary('sheet', name);
+        return answer({ book: viewOf(book) });
+      }
+      case 'sheets.export':
+        return answer({ ok: true, libraryId: addToLibrary('sheet', `${String(p.name).trim()}.${String(p.as)}`) });
+      case 'sheets.rows':
+      case 'sheets.edit':
+      case 'sheets.undo':
+      case 'sheets.view':
+      case 'sheets.values':
+      case 'sheets.save':
+      case 'sheets.resolve':
+      case 'sheets.close':
+        return onBook(channel, p);
+      case 'fileView.open': {
+        const name = p.libraryId !== undefined ? library.find((i) => i.id === p.libraryId)?.name : typeof p.path === 'string' && p.root !== undefined ? p.path.split('/').at(-1) : undefined;
+        if (p.libraryId !== undefined && name === undefined) return bad('gone');
+        // A sheet opens as a book; any other file as the main mock has it.
+        return name !== undefined && /\.(?:xlsx|xlsm)$/.test(name) ? opened(name === SAMPLE_BOOK.name ? (books.get(BOOK) ?? sampleBook(BOOK)) : emptyBook(name)) : undefined;
+      }
+      case 'library.list': {
+        const find = typeof p.find === 'string' ? p.find.toLowerCase() : '';
+        const items = library.filter((i) => (p.kind === undefined || i.kind === p.kind) && (p.botId === undefined || i.botId === p.botId) && (p.before === undefined || i.at < String(p.before)) && i.title.toLowerCase().includes(find));
+        return answer({ items: items.slice(0, 50), more: items.length > 50 });
+      }
+      case 'library.act': {
+        const made = library.find((i) => i.id === p.id);
+        if (!made) return refuse('NOT_FOUND');
+        if (p.action === 'keep') made.kept = true;
+        if (p.action === 'trash' || p.action === 'forget') library = library.filter((i) => i !== made);
+        if (p.action !== 'reveal') push('files.changed', { kind: 'library' });
+        return answer({ done: true });
+      }
+      case 'folder.roots':
+        return answer({ roots: roots.filter((r) => !r.id.startsWith('chat:') || r.id === `chat:${String(p.threadId)}`) });
+      case 'folder.add': {
+        const id = crypto.randomUUID();
+        roots = [...roots, { id, name: 'Shop papers', removable: true }];
+        folders.set(id, [{ name: 'Invoices.csv', folder: false, bytes: 3_200, at: '2026-12-22T10:00:00.000Z', opens: true }]);
+        return answer({ roots });
+      }
+      case 'folder.remove':
+        roots = roots.filter((r) => !r.removable || r.id !== p.id);
+        return answer({ roots });
+      case 'folder.list':
+        if (!roots.some((r) => r.id === p.root)) return bad('gone');
+        return answer({ ok: true, entries: p.path === '' ? (folders.get(String(p.root)) ?? []) : [], more: false });
+      case 'folder.act': {
+        const list = folders.get(String(p.root)) ?? [];
+        const entry = list.find((e) => e.name === p.path);
+        if (!entry) return bad('gone');
+        if (p.action === 'trash') list.splice(list.indexOf(entry), 1);
+        if (p.action === 'rename') {
+          const name = String(p.name).trim();
+          if (/[\\/:*?"<>|]/.test(name)) return bad('bad_name');
+          if (list.some((e) => e !== entry && e.name.toLowerCase() === name.toLowerCase())) return bad('taken');
+          entry.name = name;
+        }
+        return answer({ ok: true });
+      }
+      case 'documents.preview':
+        return answer({ url: `app://majarra/frames/${crypto.randomUUID()}.pdf` });
+      default:
+        return undefined;
+    }
+  };
 };

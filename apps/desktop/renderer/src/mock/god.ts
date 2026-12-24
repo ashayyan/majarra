@@ -1,5 +1,5 @@
 /** God mode's report and history, and Never rules, in the mock bridge (package 1). */
-import { answer, fields, notReady, type MockPackage } from './packages';
+import { answer, fields, refuse, type MockPackage } from './packages';
 
 const SESSION = '6d0de000-0000-4000-8000-000000000001';
 const THREAD = '3f1c2a8e-6b1d-4c1e-9f3a-1a2b3c4d5e01';
@@ -71,26 +71,35 @@ const HISTORY = {
   ],
 };
 
-export const createGodMock: MockPackage = () => (channel, payload) => {
-  const p = fields(payload);
-  switch (channel) {
-    case 'godMode.report':
-      return answer(p.id === SESSION ? SAMPLE_GOD_REPORT : null);
-    case 'godMode.history':
-      return answer(HISTORY);
-    case 'godMode.enable':
-      return fields(p.target).kind === 'machine' || p.minutes === 720 || p.minutes === 4320 ? notReady : undefined;
-    case 'settings.setAutoReview':
-      return p.allowLow === true ? notReady : undefined;
-    case 'job.answer':
-      return p.position !== undefined ? notReady : undefined;
-    case 'godMode.confirm':
-    case 'godMode.answer':
-    case 'godMode.openPage':
-    case 'godMode.restore':
-    case 'settings.addNeverRule':
-      return notReady;
-    default:
-      return undefined;
-  }
+const ANSWERS = ['allow', 'done', 'skip', 'text'];
+
+export const createGodMock: MockPackage = () => {
+  const report = structuredClone(SAMPLE_GOD_REPORT) as unknown as { session: { waiting: number }; items: Record<string, unknown>[]; entries: Record<string, unknown>[] };
+  const parked = (id: unknown) => report.entries.find((e) => e.id === id && e.kind === 'parked');
+  return (channel, payload) => {
+    const p = fields(payload);
+    switch (channel) {
+      case 'godMode.report':
+        return answer(p.id === SESSION ? report : null);
+      case 'godMode.history':
+        return answer({ sessions: HISTORY.sessions.slice(0, Number(p.limit)).map((s) => (s.id === SESSION ? { ...s, waiting: report.session.waiting } : s)) });
+      case 'godMode.answer': {
+        const waits = parked(p.entryId);
+        if (!waits || !ANSWERS.includes(String(p.answer))) return refuse('NOT_FOUND');
+        if (waits.answer !== null) return answer({ answered: false });
+        waits.answer = p.answer;
+        report.session.waiting -= 1;
+        // A step that was skipped stays undone; the others go on.
+        const step = report.items.find((i) => i.position === waits.itemPosition);
+        if (step) delete step.parked;
+        return answer({ answered: true });
+      }
+      case 'godMode.openPage':
+        return answer({ opened: parked(p.entryId)?.hasPage === true });
+      case 'godMode.restore':
+        return p.sessionId === SESSION && report.entries.some((e) => e.snapshotId === p.snapshotId) ? answer({ putBack: 3, keptNewer: 1 }) : refuse('NOT_FOUND');
+      default:
+        return undefined;
+    }
+  };
 };

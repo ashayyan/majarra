@@ -1,5 +1,5 @@
 /** Teams at work in the mock bridge (package 2). The first sample chat has a team; the others have none. */
-import { answer, fields, notReady, type MockPackage } from './packages';
+import { answer, fields, refuse, type MockPackage } from './packages';
 
 const THREAD = '3f1c2a8e-6b1d-4c1e-9f3a-1a2b3c4d5e01';
 const claude = { engine: 'claude', model: null };
@@ -24,22 +24,37 @@ export const SAMPLE_TEAM_LIVE = {
   asks: { used: 3, max: 10 },
 };
 
-export const createOrchestraMock: MockPackage = () => (channel, payload) => {
-  const p = fields(payload);
-  switch (channel) {
-    case 'team.live':
-      return answer({ live: p.threadId === THREAD ? SAMPLE_TEAM_LIVE : null });
-    case 'team.check':
-      return answer({ ok: true, problems: [] });
-    case 'room.update':
-      return p.pick !== undefined ? notReady : undefined;
-    case 'approval.listPending':
-      return p.family !== undefined ? notReady : undefined;
-    case 'thread.setTeam':
-    case 'team.continue':
-    case 'team.keep':
-      return notReady;
-    default:
-      return undefined;
-  }
+export const createOrchestraMock: MockPackage = ({ threads, push }) => {
+  const live = structuredClone(SAMPLE_TEAM_LIVE) as { status: string };
+  const chat = (id: unknown) => threads.find((t) => t.id === id);
+  return (channel, payload) => {
+    const p = fields(payload);
+    switch (channel) {
+      case 'team.live':
+        return answer({ live: p.threadId === THREAD ? live : null });
+      case 'team.check':
+        return answer({ ok: true, problems: [] });
+      case 'thread.setTeam': {
+        const thread = chat(p.threadId);
+        if (!thread || thread.roomId !== undefined) return refuse('NOT_FOUND');
+        if (p.teamId === null) delete thread.teamId;
+        else thread.teamId = String(p.teamId);
+        return answer(thread);
+      }
+      case 'team.continue':
+        if (p.teamRunId !== SAMPLE_TEAM_LIVE.teamRunId) return refuse('NOT_FOUND');
+        live.status = 'running';
+        push('team.updated', structuredClone(live));
+        return answer({ runId: crypto.randomUUID() });
+      case 'team.keep': {
+        const thread = chat(THREAD);
+        if (!thread || p.teamRunId !== SAMPLE_TEAM_LIVE.teamRunId || !SAMPLE_TEAM_LIVE.roles.some((r) => r.roleId === p.roleId)) return refuse('NOT_FOUND');
+        live.status = 'done';
+        push('team.updated', structuredClone(live));
+        return answer(thread);
+      }
+      default:
+        return undefined;
+    }
+  };
 };

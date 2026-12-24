@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { boardResponseSchemas } from '../../../../packages/shared/src/board';
-import { chatHitSchema, contextViewSchema, planViewSchema, savedPromptSchema } from '../../../../packages/shared/src/chat-essentials';
+import { boardChangedPayloadSchema, boardResponseSchemas } from '../../../../packages/shared/src/board';
+import { chatHitSchema, contextViewSchema, planViewSchema, savedPromptSchema, sideEventPayloadSchema } from '../../../../packages/shared/src/chat-essentials';
+import { composerResponseSchemas } from '../../../../packages/shared/src/composer';
 import { godModeResponseSchemas } from '../../../../packages/shared/src/god-mode';
 import { ipcRequestSchemas } from '../../../../packages/shared/src/ipc';
 import { libraryResponseSchemas } from '../../../../packages/shared/src/library';
 import { modelToolsResponseSchemas } from '../../../../packages/shared/src/model-tools';
-import { sheetResponseSchemas } from '../../../../packages/shared/src/sheets';
+import { filesChangedPayloadSchema, sheetResponseSchemas } from '../../../../packages/shared/src/sheets';
 import { teamLiveSchema } from '../../../../packages/shared/src/team-live';
 import type { BridgeChannel, MajarraBridge } from '../src/bridge';
 import type { FeatureBridgeRequests } from '../src/featureRequests';
@@ -114,11 +115,12 @@ const ask = (bridge: MajarraBridge, channel: string, payload: unknown) => bridge
 const read = async (channel: keyof FeatureBridgeRequests) => (await ask(createMockBridge({ threads: SAMPLE_THREADS }), channel, REQUESTS[channel])).data as Record<string, unknown>;
 
 describe('the mock bridge and the channels of packages 1 to 6', () => {
-  it.each(Object.entries(REQUESTS))('%s takes what main takes, and answers in main shape or says it is not ready', async (channel, payload) => {
+  it.each(Object.entries(REQUESTS))('%s takes what main takes, and answers in main shape', async (channel, payload) => {
     expect(ipcRequestSchemas[channel as keyof FeatureBridgeRequests].safeParse(payload).success).toBe(true);
     const answer = await ask(createMockBridge({ threads: SAMPLE_THREADS }), channel, payload);
     if (!answer.ok) {
-      expect(answer).toEqual({ ok: false, error: { code: 'NOT_IMPLEMENTED', message: 'Not implemented yet' } });
+      // A made-up id: what the screens show then is for them.
+      expect(['NOT_FOUND', 'PLAN_CONFLICT']).toContain(answer.error?.code);
       return;
     }
     const schema = RESPONSES[channel as BridgeChannel];
@@ -135,27 +137,28 @@ describe('the mock bridge and the channels of packages 1 to 6', () => {
     expect(savedPromptSchema.array().safeParse((await read('prompt.list')).prompts).success).toBe(true);
   });
 
-  it('an old channel says so when a field it does not know yet is there', async () => {
+  it('an old channel takes the field it grew', async () => {
     const god = { scope: { kind: 'chat', threadId }, minutes: 60, untilJobEnd: true, cap: 10, currency: 'USD', phrase: 'I take the risk' };
-    const bridge = createMockBridge({ threads: SAMPLE_THREADS });
-    for (const [channel, payload] of [
-      ['godMode.enable', { ...god, target: { kind: 'machine', machineId: ID } }],
-      ['godMode.enable', { ...god, minutes: 720 }],
-      ['settings.setAutoReview', { enabled: true, allowLow: true }],
-      ['job.answer', { jobId: 'j', text: 'Done', position: 0 }],
-      ['thread.send', { threadId, text: 'Hi', research: true }],
-      ['thread.setModel', { threadId, model: null, engine: 'codex' }],
-      ['thread.fork', { threadId, messageId: ID }],
-      ['thread.get', { threadId, limit: 20, around: ID }],
-      ['approval.listPending', { threadId, family: true }],
-      ['room.update', { roomId: ID, pick: 'best' }],
-      ['fileView.open', { libraryId: ID }],
-    ] as const) {
-      await expect(ask(bridge, channel, payload), channel).resolves.toMatchObject({ ok: false, error: { code: 'NOT_IMPLEMENTED' } });
-    }
-    expect(bridge.sent).toEqual([]);
-    await expect(ask(bridge, 'godMode.enable', { ...god, target: { kind: 'pc' } })).resolves.toMatchObject({ ok: true, data: { sessions: [{ target: { kind: 'pc' }, status: 'on', waiting: 0 }] } });
-    await expect(ask(bridge, 'thread.send', { threadId, text: 'Hi', secretOk: true })).resolves.toMatchObject({ ok: true });
+    const target = { kind: 'machine', machineId: ID };
+    const bridge = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual', messages: { [threadId]: ['a', 'b', 'c', 'd', 'e'].map((text, i) => ({ role: i % 2 ? ('assistant' as const) : ('user' as const), text })) } });
+    const of = async (channel: BridgeChannel, payload: unknown) => {
+      const { ok, data } = await ask(bridge, channel, payload);
+      expect(ok, channel).toBe(true);
+      return data;
+    };
+    expect(await of('godMode.enable', { ...god, minutes: 720, target })).toMatchObject({ sessions: [{ target, status: 'on', waiting: 0 }] });
+    expect(await of('settings.setAutoReview', { enabled: true, allowLow: true })).toEqual({ enabled: true, allowLow: true });
+    expect(await of('settings.getAutoReview', {})).toEqual({ enabled: true, allowLow: true });
+    await of('thread.send', { threadId, text: 'Hi', research: true, secretOk: true });
+    expect(bridge.sent).toEqual([{ threadId, text: 'Hi', research: true }]);
+    expect(await of('thread.setModel', { threadId, model: null, engine: 'codex', effort: 'high' })).toMatchObject({ engine: 'codex', effort: 'high' });
+    expect(await of('thread.setModel', { threadId, model: null, engine: null })).not.toHaveProperty('engine');
+    expect(await of('approval.listPending', { threadId, family: true })).toEqual({ approvals: [] });
+    const page = (await of('thread.get', { threadId, limit: 2, around: `${threadId}-m1` })) as { messages: { text: string }[] };
+    expect(page).toMatchObject({ messages: [{ text: 'b' }, { text: 'c' }], hasMore: true, newer: true });
+    const fork = (await of('thread.fork', { threadId, messageId: `${threadId}-m1` })) as { thread: { id: string } };
+    expect(fork).toMatchObject({ thread: { forkedFrom: { threadId, messageId: `${threadId}-m1` } }, message: null });
+    expect(await of('thread.get', { threadId: fork.thread.id })).toMatchObject({ messages: [{ text: 'a' }, { text: 'b' }] });
   });
 
   it('pushes reach the listener of their own channel until it lets go', () => {
@@ -170,5 +173,137 @@ describe('the mock bridge and the channels of packages 1 to 6', () => {
       bridge.emitPush(channel, {});
       expect(listener).toHaveBeenCalledTimes(1);
     }
+  });
+});
+
+// A screen can be built against these: what it asks for is there the next time it looks.
+describe('the mock keeps what the person did', () => {
+  const start = (options: Parameters<typeof createMockBridge>[0] = {}) => {
+    const bridge = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual', ...options });
+    const on = <T = Record<string, never>>(channel: BridgeChannel, payload: unknown = {}) => ask(bridge, channel, payload).then((a) => a.data as T);
+    return { bridge, on };
+  };
+
+  it('a chat is renamed, pinned, archived, deleted and brought back', async () => {
+    const { bridge, on } = start();
+    const changed = vi.fn();
+    bridge.onThreadChanged(changed);
+    const list = async () => (await on<{ id: string; title: string }[]>('thread.list')).map((t) => t.id);
+    const last = SAMPLE_THREADS.at(-1)?.id ?? '';
+    await on('thread.pin', { threadId: last, on: true });
+    expect((await list())[0]).toBe(last);
+    expect(await on('thread.rename', { threadId, title: ' Plans ' })).toMatchObject({ title: 'Plans' });
+    await on('thread.archive', { threadId, on: true });
+    expect(await list()).not.toContain(threadId);
+    expect(await on('thread.search', { query: 'plans' })).toEqual({ hits: [] });
+    expect(await on('thread.search', { query: 'plans', archived: true })).toMatchObject({ hits: [{ threadId, archived: true }] });
+    await on('thread.archive', { threadId, on: false });
+    expect(await on('thread.delete', { threadId, forgetFacts: false })).toMatchObject({ threadIds: [threadId] });
+    expect(await list()).not.toContain(threadId);
+    await on('thread.restore', { threadId });
+    expect(await list()).toContain(threadId);
+    expect(changed).toHaveBeenCalledTimes(6);
+  });
+
+  it('a plan is edited and approved, and an old one is refused', async () => {
+    const { bridge, on } = start();
+    const { plan } = await on<{ plan: { id: string } }>('plan.get', { threadId });
+    await on('plan.save', { threadId, planId: plan.id, text: 'Shorter' });
+    expect(await on('plan.get', { threadId })).toMatchObject({ on: true, plan: { text: 'Shorter', status: 'draft' } });
+    expect(await on('plan.approve', { threadId, planId: plan.id, text: 'Shorter' })).toMatchObject({ message: { role: 'user', text: 'Do this plan:\n\nShorter' } });
+    expect(await on('plan.get', { threadId })).toMatchObject({ on: false, plan: { status: 'approved' } });
+    expect((await ask(bridge, 'plan.save', { threadId, planId: plan.id, text: 'Late' })).error?.code).toBe('PLAN_CONFLICT');
+  });
+
+  it('a side question is answered in pieces, and Stop ends it', async () => {
+    vi.useFakeTimers();
+    try {
+      const { bridge, on } = start();
+      const events: { type: string; seq: number }[] = [];
+      bridge.onSideEvent((e) => {
+        expect(sideEventPayloadSchema.safeParse(e).success).toBe(true);
+        events.push(e as { type: string; seq: number });
+      });
+      const { sideId } = await on<{ sideId: string }>('side.ask', { threadId, sideId: null, text: 'Why?' });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(events.map((e) => e.type)).toEqual(['delta', 'delta', 'delta', 'done']);
+      await on('side.ask', { threadId, sideId, text: 'And then?' });
+      await on('side.stop', { sideId });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(events.map((e) => e.seq)).toEqual([0, 1, 2, 3, 4]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a board changes in steps that undo and redo, and refuses an old edit', async () => {
+    const { bridge, on } = start();
+    const changed = vi.fn();
+    bridge.onBoardChanged(changed);
+    type Result = { ok: boolean; problem?: string; board: { rev: number; undo: string | null; redo: string | null; tiles: { id: string; name: string; contentRev: number; place: unknown }[] } };
+    const { board } = await on<Result>('board.keep', { board: { id: boardId }, threadId, tiles: [{ name: 'Idea', content: { kind: 'note', text: 'One' }, view: {} }] });
+    const note = board.tiles.at(-1);
+    expect(board.undo).toBe('Keep Idea');
+    const place = { x: 0, y: 20, w: 5, h: 4 };
+    const moved = await on<Result>('board.change', { boardId, changes: [{ op: 'place', tileId: note?.id, place }] });
+    expect(moved.board.tiles.at(-1)?.place).toEqual(place);
+    const undone = await on<Result>('board.undo', { boardId });
+    expect(undone.board.tiles.at(-1)?.place).toEqual(note?.place);
+    expect(undone.board.redo).toMatch(/Idea$/);
+    expect((await on<Result>('board.redo', { boardId })).board.tiles.at(-1)?.place).toEqual(place);
+    const edit = { op: 'content', tileId: note?.id, contentRev: 1, content: { kind: 'note', text: 'Two' } };
+    await on('board.change', { boardId, changes: [edit] });
+    expect(await on('board.change', { boardId, changes: [edit] })).toEqual({ ok: false, problem: 'changed' });
+    const back = await on<Result>('board.undo', { boardId, tileId: note?.id });
+    expect(back.board.tiles.at(-1)).toMatchObject({ content: { text: 'One' }, contentRev: 3 });
+    for (const [payload] of changed.mock.calls) expect(boardChangedPayloadSchema.safeParse(payload).success).toBe(true);
+    await on('board.remove', { boardId });
+    expect(await on('board.get', { boardId })).toBeNull();
+    await on('board.restore', { boardId });
+    expect(boardResponseSchemas['board.get'].safeParse(await on('board.get', { boardId })).success).toBe(true);
+  });
+
+  it('a sheet is edited, worked out again, filtered, undone and saved', async () => {
+    const { bridge, on } = start();
+    const changed = vi.fn();
+    bridge.onFilesChanged(changed);
+    type Rows = { total: number; rows: { n: number; cells: ({ t: string; f?: string } | null)[] }[] };
+    const rows = (view: string | null = null) => on<Rows>('sheets.rows', { token, sheet: 'December', view, from: 1, count: 50, col: 1, cols: 3 });
+    const libraryId = (await on<{ items: { id: string }[] }>('library.list')).items[0]?.id;
+    const opened = await on('fileView.open', { libraryId });
+    expect(composerResponseSchemas['fileView.open'].safeParse(opened).error?.issues ?? []).toEqual([]);
+    expect(opened).toMatchObject({ file: { token, format: 'sheet', book: { rev: 3 } } });
+    const edit = { token, base: 3, ops: [{ op: 'set', sheet: 'December', cells: [{ at: 'B3', v: 1600 }] }] };
+    expect(await on('sheets.edit', edit)).toMatchObject({ ok: true, touched: 1, book: { rev: 4, dirty: true } });
+    expect((await rows()).rows[4]?.cells[1]).toMatchObject({ t: '7,100', f: 'SUM(B2:B4)' });
+    expect(await on('sheets.edit', edit)).toEqual({ ok: false, problem: 'changed' });
+    const { view, total } = await on<{ view: string; total: number }>('sheets.view', { token, sheet: 'December', filters: [{ col: 2, min: 1550 }] });
+    expect((await rows(view)).rows.map((r) => r.n)).toEqual([1, 2, 3, 5]);
+    expect(total).toBe(4);
+    await on('sheets.undo', { token });
+    expect((await rows()).rows[4]?.cells[1]?.t).toBe('6,100');
+    await on('sheets.edit', { token, base: 5, ops: [{ op: 'sort', sheet: 'December', col: 2, dir: 'desc', header: true }] });
+    expect((await rows()).rows.map((r) => r.cells[0]?.t)).toEqual(['Item', 'Total', 'Rent', 'Ads', 'Boxes']);
+    expect(await on('sheets.save', { token })).toMatchObject({ ok: true, book: { dirty: false } });
+    for (const [payload] of changed.mock.calls) expect(filesChangedPayloadSchema.safeParse(payload).error?.issues ?? []).toEqual([]);
+  });
+
+  it('a parked step is answered once, a tool is installed, a team is put on a chat', async () => {
+    const { bridge, on } = start();
+    type Report = { session: { waiting: number }; items: { parked?: unknown }[]; entries: { id: string; kind: string; answer: string | null }[] };
+    const login = (await on<Report>('godMode.report', { id: session })).entries.find((e) => e.kind === 'parked');
+    expect(await on('godMode.answer', { entryId: login?.id, answer: 'done' })).toEqual({ answered: true });
+    expect(await on('godMode.answer', { entryId: login?.id, answer: 'done' })).toEqual({ answered: false });
+    const after = await on<Report>('godMode.report', { id: session });
+    expect(godModeResponseSchemas['godMode.report'].safeParse(after).success).toBe(true);
+    expect(after.session.waiting).toBe(1);
+    expect(after.items.some((i) => i.parked)).toBe(false);
+    expect(await on('toolInstall.start', { id: 'codex', action: 'install', line: 'npm install codex' })).toEqual({ ok: false, problem: 'changed' });
+    expect(await on('toolInstall.start', { id: 'codex', action: 'install', line: 'npm install -g @openai/codex' })).toEqual({ ok: true });
+    expect(await on('thread.setTeam', { threadId, teamId: ID })).toMatchObject({ teamId: ID });
+    const updated = vi.fn();
+    bridge.onTeamUpdated(updated);
+    await on('team.continue', { teamRunId: '0c4e0000-0000-4000-8000-000000000100' });
+    expect(teamLiveSchema.safeParse(updated.mock.calls[0]?.[0]).success).toBe(true);
   });
 });

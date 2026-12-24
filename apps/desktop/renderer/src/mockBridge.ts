@@ -184,6 +184,7 @@ export const SAMPLE_THREADS: readonly ThreadSummary[] = Object.freeze([
     title: 'Launch plan for version one',
     createdAt: '2026-12-08T09:00:00.000Z',
     updatedAt: '2026-12-10T05:40:00.000Z',
+    planMode: true,
   },
   {
     id: '3f1c2a8e-6b1d-4c1e-9f3a-1a2b3c4d5e02',
@@ -1174,7 +1175,7 @@ export interface MockBridge extends MajarraBridge {
   /** Every accepted audit.export, in order (P4-F1). The mock writes no file. */
   readonly exports: readonly { from: number; through: number; kinds?: readonly AuditKind[]; botId?: string; count: number }[];
   /** Every thread.send call, in order. */
-  readonly sent: readonly { threadId: string; text: string; attachments?: string[] }[];
+  readonly sent: readonly { threadId: string; text: string; attachments?: string[]; research?: true }[];
   /** Every accepted thread.fork (P7-B1), in order: the source, the edited message, the new chat. */
   readonly forks: readonly { threadId: string; messageId: string; text: string; newThreadId: string }[];
   /** Every approval.decide call that was accepted, in order. With reply 'manual' every call is. */
@@ -1355,7 +1356,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     const last = options.usage?.daily(1)[0];
     return last ? { tokens: last.tokens, costUsd: last.costUsd, backgroundCostUsd: last.backgroundCostUsd, capUsd: 2 } : null;
   };
-  const sent: { threadId: string; text: string; attachments?: string[] }[] = [];
+  const sent: { threadId: string; text: string; attachments?: string[]; research?: true }[] = [];
   const forks: { threadId: string; messageId: string; text: string; newThreadId: string }[] = [];
   // P12-O3b: documents the bots delivered, newest first.
   let documents = structuredClone(options.documents ?? []);
@@ -1377,6 +1378,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   let stops = 0;
   let onboarding: OnboardingState = { ...(options.onboarding ?? { done: true, step: 'meet' }) };
   let autoReview = options.autoReview === true;
+  let allowLow = false;
   let allowRules: unknown[] = [...(options.allowRules ?? [])];
   // P8-B3: saved skills, kept in memory for the mock.
   type MockSkill = {
@@ -1829,7 +1831,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     bots.some((b) => b.id !== except && nameKey(b.name) === nameKey(name));
   const botError = (code: string) => ({ ok: false, error: { code, message: 'Request failed' } });
   // Rooms (P2-B2): the same rules as the shared schemas and RoomStore.
-  const ROOM_KEYS = ['roomId', 'name', 'memberIds', 'leadBotId', 'capDaily'];
+  const ROOM_KEYS = ['roomId', 'name', 'memberIds', 'leadBotId', 'capDaily', 'pick'];
   const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
   /** A checked room.create / room.update payload, or null when a field is off. */
   function roomPayload(payload: unknown, required: readonly string[]): Record<string, unknown> | null {
@@ -1842,6 +1844,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       if (name === '' || name.length > ROOM_NAME_MAX) return null;
       p.name = name;
     }
+    if ('pick' in p && p.pick !== 'lead' && p.pick !== 'best') return null;
     if ('memberIds' in p) {
       const ids = p.memberIds;
       if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_ROOM_MEMBERS || !ids.every(isUuid)) return null;
@@ -2168,7 +2171,20 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     for (const listener of [...(pushListeners.get(channel) ?? [])]) listener(payload);
   };
   // One line for each package: it answers its own channels in its own file.
-  const world: MockWorld = { threads, bots, push: emitPush };
+  const world: MockWorld = {
+    threads,
+    bots,
+    queues,
+    said: (threadId) => stored.get(threadId) ?? [],
+    say: (threadId, text) => {
+      sent.push({ threadId, text });
+      const message = store(threadId, 'user', text);
+      const reply = options.reply ?? SAMPLE_REPLY;
+      if (reply !== 'manual') play(threadId, reply);
+      return message;
+    },
+    push: emitPush,
+  };
   const packages = [
     createGodMock(world),
     createOrchestraMock(world),
@@ -2234,11 +2250,12 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         return { ok: true, data: { ...thread } };
       }
       case 'thread.get': {
-        const { threadId, limit, before, ...rest } = payload as { threadId: string; limit?: unknown; before?: unknown };
+        const { threadId, limit, before, around, ...rest } = payload as { threadId: string; limit?: unknown; before?: unknown; around?: unknown };
         const badPage =
           Object.keys(rest).length > 0 ||
           (limit !== undefined && !(Number.isInteger(limit) && (limit as number) >= 1 && (limit as number) <= THREAD_PAGE_MAX)) ||
-          (before !== undefined && (typeof before !== 'string' || limit === undefined));
+          (before !== undefined && (typeof before !== 'string' || limit === undefined)) ||
+          (around !== undefined && (typeof around !== 'string' || limit === undefined || before !== undefined));
         if (badPage) return { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid payload for thread.get' } };
         const thread = threads.find((t) => t.id === threadId);
         if (!thread) return { ok: true, data: null };
@@ -2249,22 +2266,33 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           end = all.findIndex((m) => m.id === before);
           if (end < 0) return { ok: true, data: { ...thread, messages: [], hasMore: false } };
         }
+        if (typeof around === 'string') {
+          // The page that holds the message, with about half of it after the message.
+          const at = all.findIndex((m) => m.id === around);
+          if (at >= 0) end = Math.min(all.length, at + 1 + Math.floor(Number(limit) / 2));
+        }
         const start = typeof limit === 'number' ? Math.max(0, end - limit) : 0;
         const failed = before === undefined ? runErrors.get(threadId) : undefined;
         return {
           ok: true,
-          data: { ...thread, messages: all.slice(start, end).map(messageView), hasMore: start > 0, ...(failed && { lastRunError: failed }) },
+          data: { ...thread, messages: all.slice(start, end).map(messageView), hasMore: start > 0, ...(around !== undefined && end < all.length && { newer: true }), ...(failed && { lastRunError: failed }) },
         };
       }
       case 'thread.setModel': {
         // P8-F2 /model: like main, only a plain chat; a model id or null for the default.
-        if (!hasKeys(payload, ['threadId', 'model'])) return badSecret(channel);
-        const { threadId, model } = payload as { threadId: unknown; model: unknown };
+        const { engine, effort, ...rest } = payload as Record<string, unknown>;
+        if (!hasKeys(rest, ['threadId', 'model'])) return badSecret(channel);
+        const { threadId, model } = rest as { threadId: unknown; model: unknown };
         if (model !== null && (typeof model !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:[\]-]{0,99}$/.test(model))) return badSecret(channel);
         const thread = threads.find((t) => t.id === threadId);
         if (!thread || thread.botId !== undefined || thread.roomId !== undefined) return botError('NOT_FOUND');
         if (model === null) delete (thread as { model?: string }).model;
         else Object.assign(thread, { model });
+        // Left out: as it was. null: the bot's own.
+        for (const [key, value] of Object.entries({ engine, effort })) {
+          if (value === null) Reflect.deleteProperty(thread, key);
+          else if (value !== undefined) Object.assign(thread, { [key]: value });
+        }
         modelSets.push({ threadId: thread.id, model });
         return { ok: true, data: { ...thread } };
       }
@@ -2316,7 +2344,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         return { ok: true, data: null };
       }
       case 'thread.send': {
-        const { threadId, text, attachments } = payload as { threadId: string; text: string; attachments?: string[] };
+        const { threadId, text, attachments, research } = payload as { threadId: string; text: string; attachments?: string[]; research?: true };
+        const out = { threadId, text, ...(attachments && { attachments }), ...(research && { research }) };
         // P2-B2: a room thread routes like main; a room with no member left is ROOM_EMPTY, nothing stored.
         const roomId = threads.find((t) => t.id === threadId)?.roomId;
         if (roomId !== undefined) {
@@ -2328,13 +2357,13 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
             // P12-H3: the chat's owner, if it handed on and is still a member, else the room's lead.
             leadBotId: ((o) => (o !== undefined && room?.memberIds.includes(o) ? o : null))(roomOwners.get(threadId)) ?? room?.leadBotId ?? null,
           });
-          sent.push({ threadId, text, ...(attachments && { attachments }) });
+          sent.push(out);
           const message = store(threadId, 'user', text);
           const reply = options.reply ?? SAMPLE_REPLY;
           if (reply !== 'manual') playRoom(threadId, route, typeof reply === 'string' ? SAMPLE_REPLY : reply);
           return { ok: true, data: message };
         }
-        sent.push({ threadId, text, ...(attachments && { attachments }) });
+        sent.push(out);
         const message = store(threadId, 'user', text);
         const reply = options.reply ?? SAMPLE_REPLY;
         if (reply !== 'manual') play(threadId, reply);
@@ -2342,14 +2371,15 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       }
       case 'thread.fork': {
         // P7-B1: like main's ThreadStore.fork. Words only, never a room, and the source is untouched.
-        const { threadId, messageId, text } = payload as { threadId: string; messageId: string; text: string };
+        const { threadId, messageId, text } = payload as { threadId: string; messageId: string; text?: string };
         // Main wants a uuid; the mock's seeded messages have readable ids, so any id is looked up.
-        if (typeof text !== 'string' || text.trim() === '' || typeof messageId !== 'string' || messageId === '') return badSecret(channel);
+        if ((text !== undefined && (typeof text !== 'string' || text.trim() === '')) || typeof messageId !== 'string' || messageId === '') return badSecret(channel);
         const source = threads.find((t) => t.id === threadId);
         if (!source || source.roomId !== undefined) return botError('NOT_FOUND');
         const history = stored.get(threadId) ?? [];
         const at = history.findIndex((m) => m.id === messageId);
-        if (at < 0 || history[at]?.role !== 'user') return botError('NOT_FOUND');
+        // Without words the copy keeps the message it was made at, whoever wrote it, and sends nothing.
+        if (at < 0 || (text !== undefined && history[at]?.role !== 'user')) return botError('NOT_FOUND');
         const created = now();
         const copy: ThreadSummary = {
           id: crypto.randomUUID(),
@@ -2360,12 +2390,15 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           // Like main: the copy keeps the source's own mode and model.
           ...(source.mode !== undefined && { mode: source.mode }),
           ...(source.model !== undefined && { model: source.model }),
+          ...(source.engine !== undefined && { engine: source.engine }),
+          ...(source.effort !== undefined && { effort: source.effort }),
+          forkedFrom: { threadId, messageId },
         };
         threads.push(copy);
         stored.set(
           copy.id,
           // Words only: the copies carry no tool rows, as main copies no runs.
-          history.slice(0, at).map((m) => ({
+          history.slice(0, text === undefined ? at + 1 : at).map((m) => ({
             id: crypto.randomUUID(),
             threadId: copy.id,
             role: m.role,
@@ -2374,6 +2407,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
             ...(m.botId !== undefined && { botId: m.botId }),
           })),
         );
+        if (text === undefined) return { ok: true, data: { thread: { ...copy }, message: null } };
         forks.push({ threadId, messageId, text, newThreadId: copy.id });
         const message = store(copy.id, 'user', text);
         const reply = options.reply ?? SAMPLE_REPLY;
@@ -2391,7 +2425,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         const always = d.always === true && d.decision === 'approve';
         decisions.push(always ? { approvalId: d.approvalId, decision: d.decision, always: true } : { approvalId: d.approvalId, decision: d.decision });
         let saved = false;
-        const allowCount = allowRules.filter((rule) => (rule as { effect?: unknown }).effect !== 'ask').length;
+        const allowCount = allowRules.filter((rule) => !['ask', 'never'].includes(String((rule as { effect?: unknown }).effect))).length;
         if (always && options.alwaysOffer && allowCount < 20) {
           allowRuleIds += 1;
           allowRules = [
@@ -2644,16 +2678,18 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         allowRules = allowRules.filter((rule) => !(typeof rule === 'object' && rule !== null && (rule as { id?: unknown }).id === p.id));
         return { ok: true, data: { removed: allowRules.length !== before } };
       }
+      case 'settings.addNeverRule':
       case 'settings.addAskRule': {
+        const effect = channel === 'settings.addNeverRule' ? 'never' : 'ask';
         const p = payload as Record<string, unknown>;
         if (!hasKeys(payload, ['botId', 'scope']) || (p.botId !== null && typeof p.botId !== 'string')) return badSecret(channel);
-        if (allowRules.filter((rule) => (rule as { effect?: unknown }).effect === 'ask').length >= 20) return { ok: true, data: { rule: null } };
+        if (allowRules.filter((rule) => (rule as { effect?: unknown }).effect === effect).length >= 20) return { ok: true, data: { rule: null } };
         allowRuleIds += 1;
         const rule = {
           id: `00000000-0000-4000-8000-${String(allowRuleIds).padStart(12, '0')}`,
           botId: p.botId,
           scope: p.scope,
-          effect: 'ask',
+          effect,
           createdAt: '2026-12-12T00:00:00.000Z',
         };
         allowRules = [...allowRules, rule];
@@ -2680,12 +2716,14 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         return { ok: true, data: { ...yesRules } };
       }
       case 'settings.getAutoReview':
-        return { ok: true, data: { enabled: autoReview, allowLow: false } };
+        return { ok: true, data: { enabled: autoReview, allowLow } };
       case 'settings.setAutoReview': {
         const p = payload as Record<string, unknown> | null;
-        if (!hasKeys(payload, p?.allowLow === false ? ['enabled', 'allowLow'] : ['enabled']) || typeof p?.enabled !== 'boolean') return badSecret(channel);
+        if (!hasKeys(payload, p?.allowLow === undefined ? ['enabled'] : ['enabled', 'allowLow']) || typeof p?.enabled !== 'boolean') return badSecret(channel);
+        if (p.allowLow !== undefined && typeof p.allowLow !== 'boolean') return badSecret(channel);
         autoReview = p.enabled;
-        return { ok: true, data: { enabled: autoReview, allowLow: false } };
+        allowLow = p.allowLow ?? allowLow;
+        return { ok: true, data: { enabled: autoReview, allowLow } };
       }
       case 'settings.getOnboarding':
         return { ok: true, data: { ...onboarding } };
@@ -2825,16 +2863,17 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         return { ok: true, data: { warmed: true } };
       }
       case 'approval.listPending': {
-        // Same strict shape as main's schema: { threadId } and nothing else.
+        // Same strict shape as main's schema: { threadId } and, to ask for its roles and helpers too, family.
         const p = payload as Record<string, unknown> | null;
         const keys = p && typeof p === 'object' ? Object.keys(p) : [];
-        if (!p || keys.length !== 1 || keys[0] !== 'threadId' || typeof p.threadId !== 'string') {
+        const family = p?.family === true;
+        if (!p || keys.length !== (family ? 2 : 1) || typeof p.threadId !== 'string') {
           return { ok: false, error: { code: 'INVALID_PAYLOAD', message: 'Invalid payload for approval.listPending' } };
         }
         // Like main: only approvals whose card already went out and nobody has decided.
         const request = APPROVAL_SCRIPT.before[2];
         const approvals: PendingApproval[] = [...waiting]
-          .filter(([, w]) => w.threadId === p.threadId && w.shown)
+          .filter(([, w]) => w.shown && (w.threadId === p.threadId || (family && threads.some((x) => x.id === w.threadId && x.parentThreadId === p.threadId))))
           .map(([runId, w]) => ({
             approvalId: w.approvalId,
             runId,
@@ -2842,6 +2881,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
             tool: request.tool,
             summary: request.summary,
             risk: request.risk,
+            ...(family && { threadId: w.threadId }),
           }));
         return { ok: true, data: { approvals } };
       }
@@ -3792,6 +3832,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         Object.assign(room, {
           ...(p.name !== undefined && { name: p.name as string }),
           ...(p.capDaily !== undefined && { capDaily: p.capDaily as number | null }),
+          ...(p.pick !== undefined && { pick: p.pick as 'lead' | 'best' }),
           memberIds: [...memberIds],
           leadBotId: keep !== null && memberIds.includes(keep) ? keep : (memberIds[0] ?? null),
           updatedAt: now(),
@@ -3927,7 +3968,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         if (
           !p ||
           typeof p !== 'object' ||
-          !Object.keys(p).every((k) => k === 'jobId' || k === 'text' || k === 'budgetUsd' || k === 'approve') ||
+          !Object.keys(p).every((k) => ['jobId', 'text', 'budgetUsd', 'approve', 'position'].includes(k)) ||
+          (p.position !== undefined && !Number.isInteger(p.position)) ||
           (p.approve !== undefined && typeof p.approve !== 'boolean') ||
           !isJobRef(p.jobId) ||
           typeof p.text !== 'string' ||
@@ -3939,6 +3981,16 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         }
         const job = jobs.find((j) => j.id === p.jobId);
         if (!job) return botError('NOT_FOUND');
+        if (p.position !== undefined) {
+          // God mode: the answer to one parked step, while the job goes on around it.
+          const step = job.items.find((i) => i.position === p.position && i.parked !== undefined);
+          if (step) {
+            const open = { ...step };
+            delete open.parked;
+            touchJob(job, { items: job.items.map((i) => (i === step ? open : i)) });
+          }
+          return { ok: true, data: { answered: step !== undefined } };
+        }
         if (job.status !== 'blocked') return { ok: true, data: { answered: false } };
         jobAnswers.push({
           jobId: job.id,
@@ -4948,13 +5000,15 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       case 'godMode.enable': {
         const { target, ...p } = payload as Record<string, unknown>;
         if (!hasKeys(p, ['scope', 'minutes', 'untilJobEnd', 'cap', 'currency', 'phrase'])) return badSecret(channel);
-        if (target !== undefined && (target as { kind?: unknown } | null)?.kind !== 'pc') return badSecret(channel);
+        const place = (target ?? { kind: 'pc' }) as { kind: 'pc' } | { kind: 'machine'; machineId: string };
+        if (place.kind !== 'pc' && (place.kind !== 'machine' || typeof place.machineId !== 'string')) return badSecret(channel);
         const scope = p.scope as Record<string, unknown> | null;
         const scopeOk =
           typeof scope === 'object' && scope !== null && ((scope.kind === 'chat' && typeof scope.threadId === 'string') || (scope.kind === 'bot' && typeof scope.botId === 'string'));
         if (
           !scopeOk ||
-          !(GOD_MODE_WINDOWS as readonly unknown[]).includes(p.minutes) ||
+          // Main takes the long windows too; the screen does not offer them yet.
+          ![...GOD_MODE_WINDOWS, 720, 4320].includes(p.minutes as number) ||
           typeof p.untilJobEnd !== 'boolean' ||
           typeof p.cap !== 'number' ||
           p.cap < 0 ||
@@ -4970,7 +5024,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         godSessions = godSessions.filter((g) => !same(g));
         const now = Date.now();
         godSessions.push({
-          target: { kind: 'pc' },
+          target: { ...place },
           status: 'on',
           waiting: 0,
           id: `god-${++godIds}`,
@@ -4983,6 +5037,13 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           spent: 0,
         });
         audit('god_mode', `on: ${String(p.minutes)} min, cap ${String(p.cap)} ${String(p.currency)}`);
+        return { ok: true, data: godView() };
+      }
+      case 'godMode.confirm': {
+        const { id } = payload as { id?: unknown };
+        if (!godSessions.some((g) => g.id === id)) return botError('NOT_FOUND');
+        godSessions = godSessions.map((g) => (g.id === id ? { ...g, status: 'on' } : g));
+        audit('god_mode', 'carried on');
         return { ok: true, data: godView() };
       }
       case 'godMode.stop': {
