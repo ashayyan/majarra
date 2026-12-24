@@ -176,6 +176,8 @@ describe('sidebar: needs you', () => {
     await user.type(box(), 'Half a thought');
     const row = within(within(side()).getByRole('list', { name: en.sideNeedsYou })).getByRole('button', { name: /Buy the domain/ });
     expect(row).toHaveAttribute('aria-current', 'true');
+    // One place at a time is marked: its row in Recent is the same chat.
+    expect(side().querySelectorAll('.side-scroll [aria-current]')).toHaveLength(1);
     await user.click(row);
     expect(box()).toHaveValue('Half a thought');
     expect(screen.getByRole('button', { name: en.approvalDeny })).toHaveFocus();

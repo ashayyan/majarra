@@ -344,7 +344,8 @@ export function App({
           >
             <ThreadList
               bridge={bridge}
-              selectedId={view === 'chat' ? chat.threadId : null}
+              // Marked once: under Needs you while it is there.
+              selectedId={view === 'chat' && !needs.some((n) => n.threadId === chat.threadId) ? chat.threadId : null}
               reloadKey={reloadKey}
               onLoaded={setThreads}
               onSelect={bridge ? (thread) => nav.openThread(thread, false) : undefined}

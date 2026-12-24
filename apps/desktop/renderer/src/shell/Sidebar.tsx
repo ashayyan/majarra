@@ -97,6 +97,8 @@ export function Sidebar(props: SidebarProps) {
     onCloseDrawer();
   };
 
+  // One row at a time is marked: a chat that needs the person is marked there, not in the lists under it too.
+  const listed = needs.some((n) => n.threadId === props.selectedId) ? null : props.selectedId;
   // What a row opens shows in the app, so the drawer gets out of its way. Folds and menus only change the drawer.
   const onClick = (e: MouseEvent) => {
     const button = modal && e.target instanceof Element ? e.target.closest('button') : null;
@@ -121,9 +123,9 @@ export function Sidebar(props: SidebarProps) {
           <SideTop {...props} />
           <div className="side-scroll">
             {needs.length > 0 && <NeedsYouList needs={needs} bots={bots} threads={threads} actions={props.botActions} now={now} selectedId={props.selectedId} onOpenNeed={props.onOpenNeed} />}
-            <BotList bots={bots} needs={needs} threads={threads} runs={runs} actions={props.botActions} now={now} selectedId={props.selectedId} onOpenThread={onOpenThread} />
+            <BotList bots={bots} needs={needs} threads={threads} runs={runs} actions={props.botActions} now={now} selectedId={listed} onOpenThread={onOpenThread} />
             {(rooms.length > 0 || props.roomActions) && (
-              <RoomList rooms={rooms} bots={bots} threads={threads} runs={runs} actions={props.roomActions} selectedId={props.selectedId} onOpenThread={onOpenThread} />
+              <RoomList rooms={rooms} bots={bots} threads={threads} runs={runs} actions={props.roomActions} selectedId={listed} onOpenThread={onOpenThread} />
             )}
             {children}
           </div>
