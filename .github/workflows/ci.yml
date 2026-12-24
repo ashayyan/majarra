@@ -304,11 +304,11 @@ jobs:
   electron-close:
     name: Electron closing early (measurement ${{ matrix.how }})
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        how: [bare, encryption, later, window]
+        how: [check, no-output, reporter, no-sync, print-only, debugger]
     defaults:
       run:
         shell: pwsh
@@ -321,6 +321,8 @@ jobs:
           cache: pnpm
       - name: Install (frozen lockfile)
         run: pnpm install --frozen-lockfile
+      - name: Folder for dumps
+        run: New-Item C:\dumps -ItemType Directory -Force | Out-Null
       - name: Measure
         working-directory: apps/desktop/main
         env:
@@ -329,7 +331,7 @@ jobs:
       - name: Where it crashed
         if: always()
         run: |
-          $dumps = Get-ChildItem "$env:APPDATA" -Recurse -Filter *.dmp -ErrorAction SilentlyContinue
+          $dumps = Get-ChildItem "$env:APPDATA", C:\dumps -Recurse -Filter *.dmp -ErrorAction SilentlyContinue
           "DUMPS $($dumps.Count)"
           $cdb = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe'
           "CDB $(Test-Path $cdb)"
