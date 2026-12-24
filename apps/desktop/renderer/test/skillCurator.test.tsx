@@ -103,11 +103,11 @@ describe('skills list: stale marks, undo and the archive (P8-B4)', () => {
       await user.keyboard('{Escape}');
     }
     expect(offered).toBe(1);
-    await user.click(within(list).getByRole('button', { name: 'More for invoice' }));
+    await user.click(within(list).getByRole('button', { name: 'More for Invoice' }));
     await user.click(within(list).getByRole('menuitem', { name: 'Undo last change' }));
     expect(called(invoke, 'skills.undo')[0]?.[1]).toEqual({ name: 'invoice', botId: null });
-    expect(await screen.findByText('invoice is back to version 1.')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'More for invoice' }));
+    expect(await screen.findByText('Invoice is back to version 1.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'More for Invoice' }));
     expect(screen.queryByRole('menuitem', { name: 'Undo last change' })).toBeNull();
     expect(screen.getByRole('menuitem', { name: 'Remove' })).toBeInTheDocument();
   });
@@ -115,12 +115,12 @@ describe('skills list: stale marks, undo and the archive (P8-B4)', () => {
   it('lists archived skills behind a disclosure and brings one back', async () => {
     const { user, invoke } = skills(null, { skills: SEED });
     const list = await screen.findByRole('list', { name: 'Skills' });
-    expect(within(list).queryByText('old-greeting')).toBeNull();
+    expect(within(list).queryByText('Old greeting')).toBeNull();
     await user.click(await screen.findByText('Archived skills (1)'));
-    await user.click(screen.getByRole('button', { name: 'Bring back old-greeting' }));
+    await user.click(screen.getByRole('button', { name: 'Bring back Old greeting' }));
     expect(called(invoke, 'skills.unarchive')[0]?.[1]).toEqual({ name: 'old-greeting', botId: null });
-    expect(await screen.findByText('old-greeting is back in your skills.')).toBeInTheDocument();
-    expect(await within(await screen.findByRole('list', { name: 'Skills' })).findByText('old-greeting')).toBeInTheDocument();
+    expect(await screen.findByText('Old greeting is back in your skills.')).toBeInTheDocument();
+    expect(await within(await screen.findByRole('list', { name: 'Skills' })).findByText('Old greeting')).toBeInTheDocument();
     expect(screen.queryByText(/Archived skills/)).toBeNull();
   });
 

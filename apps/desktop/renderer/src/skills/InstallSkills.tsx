@@ -16,6 +16,7 @@ import {
 import { PROBLEM_TEXT } from './problem-text';
 import { Steps } from './Steps';
 import { STARTER_SKILLS } from './starters';
+import { skillTitle } from './skillTitle';
 
 type Way = 'starters' | 'write' | 'file';
 const WAYS: readonly { id: Way; words: MessageKey }[] = [
@@ -68,7 +69,7 @@ export function InstallSkills({ bridge, onUse }: { bridge: MajarraBridge; onUse?
 
   const fail = (key: MessageKey) => setNote({ text: t(key), alert: true });
   const kept = (name: string) => {
-    setNote({ text: fillTemplate(t('skillSaved'), { name }), alert: false, use: name });
+    setNote({ text: fillTemplate(t('skillSaved'), { name: skillTitle(name) }), alert: false, use: name });
     setHave((now) => new Set([...now, name]));
   };
 
@@ -172,7 +173,7 @@ export function InstallSkills({ bridge, onUse }: { bridge: MajarraBridge; onUse?
             <button
               type="button"
               className="btn btn-small"
-              aria-label={fillTemplate(t('actionNamed'), { action: t('skillsUse'), name: note.use })}
+              aria-label={fillTemplate(t('actionNamed'), { action: t('skillsUse'), name: skillTitle(note.use) })}
               onClick={() => onUse(note.use ?? '')}
             >
               {t('skillsUse')}
@@ -188,7 +189,7 @@ export function InstallSkills({ bridge, onUse }: { bridge: MajarraBridge; onUse?
             {STARTER_SKILLS.map((s) => (
               <li key={s.name} className="app-row" data-plain data-land tabIndex={-1}>
                 <div className="app-words">
-                  <span className="connection-name skills-name">{s.name}</span>
+                  <span className="connection-name skills-name">{skillTitle(s.name)}</span>
                   <span className="app-state">{s.description}</span>
                 </div>
                 <div className="app-end">
@@ -199,7 +200,7 @@ export function InstallSkills({ bridge, onUse }: { bridge: MajarraBridge; onUse?
                       type="button"
                       className="btn btn-small"
                       disabled={busy}
-                      aria-label={fillTemplate(t('skillsStarterAddLabel'), { name: s.name })}
+                      aria-label={fillTemplate(t('skillsStarterAddLabel'), { name: skillTitle(s.name) })}
                       onClick={() => addStarter(s.name)}
                     >
                       {t('skillsStarterAdd')}
@@ -294,7 +295,7 @@ export function InstallSkills({ bridge, onUse }: { bridge: MajarraBridge; onUse?
                 <li key={s.name}>
                   <label className="check">
                     <input type="checkbox" checked={can && ticked.has(s.name)} disabled={!can} onChange={() => toggle(s.name)} />
-                    <span>{fillTemplate(t('skillsFileTick'), { name: s.name })}</span>
+                    <span>{fillTemplate(t('skillsFileTick'), { name: skillTitle(s.name) })}</span>
                   </label>
                   {s.problem !== null && (
                     <p className="field-error">{t(PROBLEM_TEXT[s.problem])}</p>

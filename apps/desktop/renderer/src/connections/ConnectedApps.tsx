@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { OWN_SECTION_URLS, type ConnectionView } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
@@ -30,10 +30,12 @@ const matches = (app: ConnectionView, query: string): boolean => {
     .every((word) => text.includes(word));
 };
 
-/** The apps the bots can already use, first on the screen: one row each, one action when it needs the person, the rest in its menu. */
+/** The apps the bots can already use, first on the screen: one row each, one action when it needs the person, the rest, its address too, in its menu. */
 export function ConnectedApps({ items, query, pending, confirming, onConfirm, error, onSignIn, onRemove, onOpenOwn }: ConnectedAppsProps) {
   const t = useT();
   const id = useId();
+  /** The row whose address shows. */
+  const [addressOf, setAddressOf] = useState<string | null>(null);
   const shown = items.filter((c) => matches(c, query));
   const busy = pending !== null;
   if (shown.length === 0) return null;
@@ -73,9 +75,14 @@ export function ConnectedApps({ items, query, pending, confirming, onConfirm, er
                 <span className="connection-name">
                   <bdi>{c.name}</bdi>
                 </span>
-                <span className="connection-url" title={c.serverUrl}>
-                  {c.serverUrl}
-                </span>
+                {/* What it is for; an app the person added by its address has only that. */}
+                {known ? (
+                  <span className="app-state">{t(known.purpose)}</span>
+                ) : (
+                  <span className="connection-url" title={c.serverUrl}>
+                    {c.serverUrl}
+                  </span>
+                )}
               </div>
               <div className="app-end">
                 <span className="connection-tag" data-status={c.status}>
@@ -103,11 +110,21 @@ export function ConnectedApps({ items, query, pending, confirming, onConfirm, er
                     <RowMenu
                       label={fillTemplate(t('moreFor'), { name: c.name })}
                       mark={c.id}
-                      items={[{ id: 'remove', label: t('connRemove'), icon: 'trash', bad: true, disabled: waiting, run: () => onConfirm(c.id) }]}
+                      items={[
+                        ...(known
+                          ? [{ id: 'address', label: t(addressOf === c.id ? 'connHideAddress' : 'connShowAddress'), icon: 'link' as const, run: () => setAddressOf(addressOf === c.id ? null : c.id) }]
+                          : []),
+                        { id: 'remove', label: t('connRemove'), icon: 'trash', bad: true, disabled: waiting, run: () => onConfirm(c.id) },
+                      ]}
                     />
                   </>
                 )}
               </div>
+              {known && addressOf === c.id && (
+                <p className="app-more connection-url" role="status">
+                  {c.serverUrl}
+                </p>
+              )}
               {confirming === c.id && (
                 <div className="app-more app-ask">
                   <button type="button" className="btn btn-small btn-bad" data-confirm onClick={() => onRemove(c)}>

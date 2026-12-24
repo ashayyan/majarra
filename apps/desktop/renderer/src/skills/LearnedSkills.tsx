@@ -17,6 +17,7 @@ import {
 } from './api';
 import { PROBLEM_TEXT } from './problem-text';
 import { Steps } from './Steps';
+import { skillTitle } from './skillTitle';
 
 const DATES = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium' });
 const ORIGIN_WORDS: Readonly<Record<SkillView['origin'], MessageKey>> = {
@@ -124,7 +125,7 @@ export function LearnedSkills({ bridge, botId, onUse, onAdd }: LearnedSkillsProp
       if (result.problem === 'gone' || result.problem === 'replay') settle();
       return;
     }
-    say('skillsApproved', p.skillName ?? '');
+    say('skillsApproved', skillTitle(p.skillName ?? ''));
     settle();
   };
 
@@ -134,7 +135,7 @@ export function LearnedSkills({ bridge, botId, onUse, onAdd }: LearnedSkillsProp
     const dropped = await discardProposal(bridge, p.id);
     setBusy(false);
     if (!dropped) return say('learnSaveFailed', null, true);
-    say('skillsNotNowDone', p.skillName ?? '');
+    say('skillsNotNowDone', skillTitle(p.skillName ?? ''));
     settle();
   };
 
@@ -155,7 +156,7 @@ export function LearnedSkills({ bridge, botId, onUse, onAdd }: LearnedSkillsProp
     setBusy(false);
     if (!result.ok) return say('skillSaveError', null, true);
     if ('problem' in result.value) return say(PROBLEM_TEXT[result.value.problem], null, true);
-    say('skillSaved', editing.name);
+    say('skillSaved', skillTitle(editing.name));
     setEditing(null);
     settle();
   };
@@ -166,7 +167,7 @@ export function LearnedSkills({ bridge, botId, onUse, onAdd }: LearnedSkillsProp
     const result = await archiveSkill(bridge, { name: s.name, botId: s.botId });
     setBusy(false);
     if (!result.ok || !result.value) return say('skillsActionError', null, true);
-    say('skillsTurnedOff', s.name);
+    say('skillsTurnedOff', skillTitle(s.name));
     settle();
   };
 
@@ -176,7 +177,7 @@ export function LearnedSkills({ bridge, botId, onUse, onAdd }: LearnedSkillsProp
     const result = await unarchiveSkill(bridge, { name: s.name, botId: s.botId });
     setBusy(false);
     if (!result.ok || !result.value) return say('skillsActionError', null, true);
-    say('skillsTurnedOn', s.name);
+    say('skillsTurnedOn', skillTitle(s.name));
     settle();
   };
 
@@ -187,7 +188,7 @@ export function LearnedSkills({ bridge, botId, onUse, onAdd }: LearnedSkillsProp
     setBusy(false);
     setConfirming(null);
     if (!result.ok || !result.value) return say('skillRemoveError', null, true);
-    say('skillsDeleted', s.name);
+    say('skillsDeleted', skillTitle(s.name));
     settle();
   };
 
@@ -244,7 +245,7 @@ export function LearnedSkills({ bridge, botId, onUse, onAdd }: LearnedSkillsProp
               <li key={p.id} className="app-row skills-ask" data-plain>
                 <div className="app-words">
                   <span className="app-title">
-                    <span className="connection-name skills-name">{p.skillName}</span>
+                    <span className="connection-name skills-name">{skillTitle(p.skillName ?? '')}</span>
                     {p.botName && (
                       <span className="app-state">
                         <bdi>{fillTemplate(t('learnForBot'), { name: p.botName })}</bdi>
@@ -293,7 +294,7 @@ export function LearnedSkills({ bridge, botId, onUse, onAdd }: LearnedSkillsProp
                   <li key={key} className="skills-editing">
                     <form
                       className="skills-form"
-                      aria-label={fillTemplate(t('skillsEditLabel'), { name: s.name })}
+                      aria-label={fillTemplate(t('skillsEditLabel'), { name: skillTitle(s.name) })}
                       onSubmit={(e) => {
                         e.preventDefault();
                         void saveEdit();
@@ -307,7 +308,10 @@ export function LearnedSkills({ bridge, botId, onUse, onAdd }: LearnedSkillsProp
                         }
                       }}
                     >
-                      <span className="connection-name skills-name">{s.name}</span>
+                      <div className="app-words">
+                        <span className="connection-name skills-name">{skillTitle(s.name)}</span>
+                        <span className="app-state">{fillTemplate(t('skillsTyped'), { name: s.name })}</span>
+                      </div>
                       <div className="field-group">
                         <label className="field-label" htmlFor={`${editId}-d`}>
                           {t('skillDescriptionLabel')}
@@ -351,7 +355,7 @@ export function LearnedSkills({ bridge, botId, onUse, onAdd }: LearnedSkillsProp
                 <li key={key} className="app-row" data-plain>
                   <div className="app-words">
                     <span className="app-title">
-                      <span className="connection-name skills-name">{s.name}</span>
+                      <span className="connection-name skills-name">{skillTitle(s.name)}</span>
                       <span className="app-state">{t(ORIGIN_WORDS[s.origin])}</span>
                       {s.botId !== null && <span className="tag">{t('skillsForBot')}</span>}
                     </span>
@@ -362,16 +366,16 @@ export function LearnedSkills({ bridge, botId, onUse, onAdd }: LearnedSkillsProp
                   </div>
                   <div className="app-end">
                     {onUse ? (
-                      <button type="button" className="btn btn-small" aria-label={fillTemplate(t('actionNamed'), { action: t('skillsUse'), name: s.name })} onClick={() => onUse(s.name)}>
+                      <button type="button" className="btn btn-small" aria-label={fillTemplate(t('actionNamed'), { action: t('skillsUse'), name: skillTitle(s.name) })} onClick={() => onUse(s.name)}>
                         {t('skillsUse')}
                       </button>
                     ) : (
-                      <button type="button" className="btn btn-small" disabled={busy} aria-label={fillTemplate(t('skillsEditLabel'), { name: s.name })} onClick={() => void startEdit(s)}>
+                      <button type="button" className="btn btn-small" disabled={busy} aria-label={fillTemplate(t('skillsEditLabel'), { name: skillTitle(s.name) })} onClick={() => void startEdit(s)}>
                         {t('skillsEditOne')}
                       </button>
                     )}
                     <RowMenu
-                      label={fillTemplate(t('moreFor'), { name: s.name })}
+                      label={fillTemplate(t('moreFor'), { name: skillTitle(s.name) })}
                       mark={key}
                       items={[
                         ...(onUse ? [{ id: 'edit', label: t('skillsEditOne'), icon: 'edit' as const, disabled: busy, run: () => void startEdit(s) }] : []),
@@ -391,7 +395,7 @@ export function LearnedSkills({ bridge, botId, onUse, onAdd }: LearnedSkillsProp
                         keep();
                       }}
                     >
-                      <p>{fillTemplate(t('skillsDeleteQuestion'), { name: s.name })}</p>
+                      <p>{fillTemplate(t('skillsDeleteQuestion'), { name: skillTitle(s.name) })}</p>
                       <div className="app-ask">
                         <button ref={confirmButton} type="button" className="btn btn-small btn-bad" disabled={busy} onClick={() => void remove(s)}>
                           {t('skillsDeleteConfirm')}
@@ -417,13 +421,13 @@ export function LearnedSkills({ bridge, botId, onUse, onAdd }: LearnedSkillsProp
             {data.off.map((s) => (
               <li key={keyOf(s)} className="app-row" data-plain data-off>
                 <div className="app-words">
-                  <span className="connection-name skills-name">{s.name}</span>
+                  <span className="connection-name skills-name">{skillTitle(s.name)}</span>
                   <span className="app-state" dir="auto">
                     {s.description}
                   </span>
                 </div>
                 <div className="app-end">
-                  <button type="button" className="btn btn-small" disabled={busy} aria-label={fillTemplate(t('skillsTurnOnLabel'), { name: s.name })} onClick={() => void turnOn(s)}>
+                  <button type="button" className="btn btn-small" disabled={busy} aria-label={fillTemplate(t('skillsTurnOnLabel'), { name: skillTitle(s.name) })} onClick={() => void turnOn(s)}>
                     {t('skillsTurnOn')}
                   </button>
                 </div>

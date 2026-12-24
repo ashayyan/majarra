@@ -6,6 +6,7 @@ import { LineIcon } from '../icons/LineIcon';
 import { SuhailNote } from '../states/SuhailNote';
 import { applyClaudeImport, pickClaudeImport, type ClaudeImportPreview, type ClaudeSkillCandidate } from './api';
 import { PROBLEM_TEXT } from './problem-text';
+import { skillTitle } from './skillTitle';
 
 interface ClaudeImportProps {
   bridge: MajarraBridge;
@@ -135,7 +136,7 @@ export function ClaudeImport({ bridge, botId, onDone }: ClaudeImportProps) {
                     onChange={() => setSkills((prev) => flip(prev, s.name))}
                   />
                   <span>
-                    <span className="connection-name">{s.name}</span>
+                    <span className="connection-name">{skillTitle(s.name)}</span>
                     <span dir="auto" className="app-state">
                       {' '}
                       {s.description}

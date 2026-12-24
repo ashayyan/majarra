@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { BridgeChannel, LearnProposalView, MajarraBridge } from '../src/bridge';
+import { skillTitle } from '../src/skills/skillTitle';
 import en from '../src/i18n/en.json';
 import { createMockBridge, type MockBridgeOptions } from '../src/mockBridge';
 import { SkillsPopup } from '../src/skills/SkillsPopup';
@@ -63,6 +64,12 @@ async function fromMenu(user: ReturnType<typeof userEvent.setup>, name: string, 
 
 const rowOf = (name: string) => screen.getByText(name, { selector: '.skills-name' }).closest('li') as HTMLElement;
 
+it('writes a skill’s name as words, and keeps the name to type for its edit', () => {
+  expect(skillTitle('expense-report')).toBe('Expense report');
+  expect(skillTitle('weekly_numbers')).toBe('Weekly numbers');
+  expect(skillTitle('greet')).toBe('Greet');
+});
+
 describe('Skills pop-up: the dialog', () => {
   it('is a labelled modal dialog with two tabs, opens on Learned, and Esc closes it and gives focus back', async () => {
     const user = userEvent.setup();
@@ -82,7 +89,7 @@ describe('Skills pop-up: the dialog', () => {
   it('keeps Tab inside the dialog', async () => {
     const user = userEvent.setup();
     setup();
-    await screen.findByText('expense-report');
+    await screen.findByText('Expense report');
     const dialog = screen.getByRole('dialog');
     screen.getByRole('button', { name: en.memoryClose }).focus();
     await user.tab({ shift: true });
@@ -105,13 +112,13 @@ describe('Skills pop-up: Learned tab', () => {
     const proposed = await screen.findByRole('heading', { name: en.skillsProposedTitle });
     const saved = screen.getByRole('heading', { name: en.skillsSavedTitle });
     expect(proposed.compareDocumentPosition(saved) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const learned = rowOf('expense-report');
+    const learned = rowOf('Expense report');
     expect(within(learned).getByText(en.skillsStateLearned)).toBeInTheDocument();
     expect(within(learned).getByText('Used 3 times, last used 10 Dec 2026')).toBeInTheDocument();
-    expect(within(rowOf('greet')).getByText(en.skillsStateUser)).toBeInTheDocument();
-    expect(within(rowOf('greet')).getByText(en.skillsNotUsed)).toBeInTheDocument();
+    expect(within(rowOf('Greet')).getByText(en.skillsStateUser)).toBeInTheDocument();
+    expect(within(rowOf('Greet')).getByText(en.skillsNotUsed)).toBeInTheDocument();
     // A turned-off skill is listed apart, with Turn on.
-    expect(within(rowOf('old-one')).getByRole('button', { name: fill(en.skillsTurnOnLabel, { name: 'old-one' }) })).toBeInTheDocument();
+    expect(within(rowOf('Old one')).getByRole('button', { name: fill(en.skillsTurnOnLabel, { name: 'Old one' }) })).toBeInTheDocument();
   });
 
   it('Approve keeps a suggestion and Not now drops it; nothing is kept without the press', async () => {
@@ -119,11 +126,11 @@ describe('Skills pop-up: Learned tab', () => {
     const { called } = setup({ learn: { proposals: [proposal, { ...proposal, id: 'p2', skillName: 'tidy-up' }] } });
     await screen.findByRole('heading', { name: en.skillsProposedTitle });
     expect(called('learn.keep')).toHaveLength(0);
-    const first = rowOf('weekly-update');
+    const first = rowOf('Weekly update');
     await user.click(within(first).getByRole('button', { name: en.skillsApprove }));
     expect(called('learn.keep')).toEqual([['learn.keep', { id: 'p1' }]]);
-    expect(await screen.findByRole('status')).toHaveTextContent(fill(en.skillsApproved, { name: 'weekly-update' }));
-    await user.click(within(rowOf('tidy-up')).getByRole('button', { name: en.skillsNotNow }));
+    expect(await screen.findByRole('status')).toHaveTextContent(fill(en.skillsApproved, { name: 'Weekly update' }));
+    await user.click(within(rowOf('Tidy up')).getByRole('button', { name: en.skillsNotNow }));
     expect(called('learn.discard')).toEqual([['learn.discard', { id: 'p2' }]]);
     await waitFor(() => expect(screen.queryByRole('heading', { name: en.skillsProposedTitle })).toBeNull());
   });
@@ -131,45 +138,46 @@ describe('Skills pop-up: Learned tab', () => {
   it('Delete asks before removing; Esc keeps the skill and the dialog', async () => {
     const user = userEvent.setup();
     const { called, onClose } = setup();
-    await screen.findByText('greet');
-    await fromMenu(user, 'greet', en.skillsDelete);
-    expect(within(rowOf('greet')).getByRole('button', { name: en.skillsDeleteConfirm })).toHaveFocus();
+    await screen.findByText('Greet');
+    await fromMenu(user, 'Greet', en.skillsDelete);
+    expect(within(rowOf('Greet')).getByRole('button', { name: en.skillsDeleteConfirm })).toHaveFocus();
     await user.keyboard('{Escape}');
     expect(onClose).not.toHaveBeenCalled();
-    expect(within(rowOf('greet')).queryByRole('alert')).toBeNull();
-    expect(within(rowOf('greet')).getByRole('button', { name: 'More for greet' })).toHaveFocus();
-    await fromMenu(user, 'greet', en.skillsDelete);
+    expect(within(rowOf('Greet')).queryByRole('alert')).toBeNull();
+    expect(within(rowOf('Greet')).getByRole('button', { name: 'More for Greet' })).toHaveFocus();
+    await fromMenu(user, 'Greet', en.skillsDelete);
     expect(called('skills.remove')).toHaveLength(0);
-    expect(within(rowOf('greet')).getByRole('alert')).toHaveTextContent(fill(en.skillsDeleteQuestion, { name: 'greet' }));
-    await user.click(within(rowOf('greet')).getByRole('button', { name: en.skillsDeleteConfirm }));
+    expect(within(rowOf('Greet')).getByRole('alert')).toHaveTextContent(fill(en.skillsDeleteQuestion, { name: 'Greet' }));
+    await user.click(within(rowOf('Greet')).getByRole('button', { name: en.skillsDeleteConfirm }));
     expect(called('skills.remove')).toEqual([['skills.remove', { name: 'greet', botId: null }]]);
-    await waitFor(() => expect(screen.queryByText('greet', { selector: '.skills-name' })).toBeNull());
+    await waitFor(() => expect(screen.queryByText('Greet', { selector: '.skills-name' })).toBeNull());
   });
 
   it('Turn off moves a skill out of the bots’ sight and Turn on brings it back', async () => {
     const user = userEvent.setup();
     const { called } = setup();
-    await screen.findByText('greet');
-    await fromMenu(user, 'greet', en.skillsTurnOff);
+    await screen.findByText('Greet');
+    await fromMenu(user, 'Greet', en.skillsTurnOff);
     expect(called('skills.archive')).toEqual([['skills.archive', { name: 'greet', botId: null }]]);
     const off = await screen.findByRole('heading', { name: en.skillsOffTitle });
-    await waitFor(() => expect(within(off.closest('section') as HTMLElement).getByText('greet')).toBeInTheDocument());
-    await user.click(within(rowOf('old-one')).getByRole('button', { name: fill(en.skillsTurnOnLabel, { name: 'old-one' }) }));
+    await waitFor(() => expect(within(off.closest('section') as HTMLElement).getByText('Greet')).toBeInTheDocument());
+    await user.click(within(rowOf('Old one')).getByRole('button', { name: fill(en.skillsTurnOnLabel, { name: 'Old one' }) }));
     expect(called('skills.unarchive')).toEqual([['skills.unarchive', { name: 'old-one', botId: null }]]);
   });
 
   it('Edit saves the person’s words as a new version; Esc backs out of the edit only', async () => {
     const user = userEvent.setup();
     const { called, onClose } = setup();
-    await screen.findByText('greet');
-    await fromMenu(user, 'greet', en.skillsEditOne);
+    await screen.findByText('Greet');
+    await fromMenu(user, 'Greet', en.skillsEditOne);
+    expect(screen.getByText(fill(en.skillsTyped, { name: 'greet' }))).toBeInTheDocument();
     const steps = await screen.findByLabelText(en.skillStepsLabel);
     expect(steps).toHaveValue('Say hello.');
     await user.keyboard('{Escape}');
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.queryByLabelText(en.skillStepsLabel)).toBeNull();
-    expect(within(rowOf('greet')).getByRole('button', { name: 'More for greet' })).toHaveFocus();
-    await fromMenu(user, 'greet', en.skillsEditOne);
+    expect(within(rowOf('Greet')).getByRole('button', { name: 'More for Greet' })).toHaveFocus();
+    await fromMenu(user, 'Greet', en.skillsEditOne);
     const box = await screen.findByLabelText(en.skillStepsLabel);
     await user.clear(box);
     await user.type(box, 'Say hello warmly.');
@@ -179,9 +187,9 @@ describe('Skills pop-up: Learned tab', () => {
 
   it('is plain rows: one visible action, the rest in the menu', async () => {
     setup();
-    await screen.findByText('greet');
-    const buttons = within(rowOf('greet')).getAllByRole('button');
-    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([`${en.skillsUse}, greet`, 'More for greet']);
+    await screen.findByText('Greet');
+    const buttons = within(rowOf('Greet')).getAllByRole('button');
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([`${en.skillsUse}, Greet`, 'More for Greet']);
     const css = readFileSync(resolve(process.cwd(), 'src/styles/skills.css'), 'utf8');
     expect(css).not.toMatch(/--raise|--sun-wash|1px solid var\(--control\)/);
   });
@@ -197,8 +205,8 @@ describe('Skills pop-up: Learned tab', () => {
   it('Use in this chat hands the skill name to the composer with one press', async () => {
     const user = userEvent.setup();
     const { onUse } = setup();
-    await screen.findByText('greet');
-    await user.click(screen.getByRole('button', { name: `${en.skillsUse}, greet` }));
+    await screen.findByText('Greet');
+    await user.click(screen.getByRole('button', { name: `${en.skillsUse}, Greet` }));
     expect(onUse).toHaveBeenCalledWith('greet');
   });
 });
@@ -221,10 +229,10 @@ describe('Skills pop-up: Install tab', () => {
     await openInstall(user);
     const first = STARTER_SKILLS[0];
     if (!first) throw new Error('no starter');
-    await user.click(await screen.findByRole('button', { name: fill(en.skillsStarterAddLabel, { name: first.name }) }));
+    await user.click(await screen.findByRole('button', { name: fill(en.skillsStarterAddLabel, { name: skillTitle(first.name) }) }));
     expect(called('skills.save')).toEqual([['skills.save', { name: first.name, description: first.description, body: first.steps, botId: null }]]);
-    expect(await within(rowOf(first.name)).findByText(en.skillsStarterAdded)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: `${en.skillsUse}, ${first.name}` }));
+    expect(await within(rowOf(skillTitle(first.name))).findByText(en.skillsStarterAdded)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: `${en.skillsUse}, ${skillTitle(first.name)}` }));
     expect(onUse).toHaveBeenCalledWith(first.name);
   });
 
@@ -243,7 +251,7 @@ describe('Skills pop-up: Install tab', () => {
     await user.type(screen.getByLabelText(en.skillNameLabel), 'picnic-plan');
     await user.click(screen.getByRole('button', { name: en.skillsWriteSave }));
     expect(called('skills.save')).toEqual([['skills.save', { name: 'picnic-plan', description: 'Plan a picnic', body: '1. Check the weather.', botId: null }]]);
-    expect(await screen.findByRole('status')).toHaveTextContent(fill(en.skillSaved, { name: 'picnic-plan' }));
+    expect(await screen.findByRole('status')).toHaveTextContent(fill(en.skillSaved, { name: skillTitle('picnic-plan') }));
     expect(screen.getByLabelText(en.skillNameLabel)).toHaveValue('');
   });
 });
@@ -268,10 +276,10 @@ describe('Skills pop-up: import confirm step', () => {
     expect(screen.getByText(en.skillImportDropped)).toBeInTheDocument();
     expect(called('skills.importApply')).toHaveLength(0);
     // A refused one shows why and can't be ticked; one already here can't replace it.
-    expect(screen.getByRole('checkbox', { name: fill(en.skillsFileTick, { name: 'pay' }) })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: fill(en.skillsFileTick, { name: 'Pay' }) })).toBeDisabled();
     expect(screen.getByText(en.skillProblemSecret)).toBeInTheDocument();
     expect(screen.queryByText('Card 4242 4242 4242 4242')).toBeNull();
-    expect(screen.getByRole('checkbox', { name: fill(en.skillsFileTick, { name: 'greet' }) })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: fill(en.skillsFileTick, { name: 'Greet' }) })).toBeDisabled();
     expect(screen.getByText(en.skillImportTaken)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: fill(en.skillsFileKeep, { count: '1' }) }));
     expect(called('skills.importApply')).toEqual([['skills.importApply', expect.objectContaining({ skills: ['tidy-inbox'], facts: [], botId: null })]]);
@@ -284,7 +292,7 @@ describe('Skills pop-up: import confirm step', () => {
     await user.click(screen.getByRole('tab', { name: en.skillsTabInstall }));
     await user.click(screen.getByRole('button', { name: en.skillsWayFile }));
     await user.click(screen.getByRole('button', { name: en.skillsFilePickFolder }));
-    const tick = await screen.findByRole('checkbox', { name: fill(en.skillsFileTick, { name: 'tidy-inbox' }) });
+    const tick = await screen.findByRole('checkbox', { name: fill(en.skillsFileTick, { name: 'Tidy inbox' }) });
     await user.click(tick);
     expect(screen.getByRole('button', { name: fill(en.skillsFileKeep, { count: '0' }) })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: en.skillsFileCancel }));

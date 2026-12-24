@@ -22,6 +22,7 @@ import {
 import { ClaudeImport } from './ClaudeImport';
 import { PROBLEM_TEXT } from './problem-text';
 import { recordedDraft, setRecordedDraft, useRecordedDraft } from './recorded-draft';
+import { skillTitle } from './skillTitle';
 
 type ListState = { state: 'loading' } | { state: 'error' } | { state: 'ready'; skills: SkillView[] };
 type View =
@@ -163,7 +164,7 @@ export function SkillsSection({
       return;
     }
     if (view.kind === 'edit' && view.recorded) setRecordedDraft(null);
-    setStatus(fillTemplate(t('skillSaved'), { name: result.value.saved.name }));
+    setStatus(fillTemplate(t('skillSaved'), { name: skillTitle(result.value.saved.name) }));
     setView({ kind: 'list' });
     setReload((n) => n + 1);
   };
@@ -176,7 +177,7 @@ export function SkillsSection({
       setProblem('skillRemoveError');
       return;
     }
-    setStatus(fillTemplate(t('skillRemoved'), { name }));
+    setStatus(fillTemplate(t('skillRemoved'), { name: skillTitle(name) }));
     setView({ kind: 'list' });
     setReload((n) => n + 1);
   };
@@ -190,7 +191,7 @@ export function SkillsSection({
       setProblem('skillUndoError');
       return;
     }
-    setStatus(fillTemplate(t('skillUndone'), { name: skill.name, version: String(result.value.version) }));
+    setStatus(fillTemplate(t('skillUndone'), { name: skillTitle(skill.name), version: String(result.value.version) }));
     setReload((n) => n + 1);
   };
 
@@ -203,7 +204,7 @@ export function SkillsSection({
       setProblem('skillRestoreError');
       return;
     }
-    setStatus(fillTemplate(t('skillRestored'), { name: skill.name }));
+    setStatus(fillTemplate(t('skillRestored'), { name: skillTitle(skill.name) }));
     setReload((n) => n + 1);
   };
 
@@ -237,17 +238,17 @@ export function SkillsSection({
                   {shown.map((skill) => (
                     <li key={skill.name} className="app-row" data-plain>
                       <div className="app-words">
-                        <span className="connection-name skills-name">{skill.name}</span>
+                        <span className="connection-name skills-name">{skillTitle(skill.name)}</span>
                         <span className="app-state">{skill.description}</span>
                         <span className="app-state">{fillTemplate(t('skillMeta'), { version: String(skill.version), uses: String(skill.uses) })}</span>
                         {skill.idle !== 'active' && <span className="app-state">{t(skill.idle === 'due' ? 'skillIdleDue' : 'skillIdleStale')}</span>}
                       </div>
                       <div className="app-end">
-                        <button type="button" className="btn btn-small" disabled={busy} aria-label={fillTemplate(t('skillsEditLabel'), { name: skill.name })} onClick={() => void edit(skill)}>
+                        <button type="button" className="btn btn-small" disabled={busy} aria-label={fillTemplate(t('skillsEditLabel'), { name: skillTitle(skill.name) })} onClick={() => void edit(skill)}>
                           {t('skillEdit')}
                         </button>
                         <RowMenu
-                          label={fillTemplate(t('moreFor'), { name: skill.name })}
+                          label={fillTemplate(t('moreFor'), { name: skillTitle(skill.name) })}
                           items={[
                             ...(skill.version > 1 && bridge.channels.includes('skills.undo')
                               ? [{ id: 'undo', label: t('skillUndo'), icon: 'undo' as const, disabled: busy, run: () => void undo(skill) }]
@@ -311,7 +312,7 @@ export function SkillsSection({
                 {archived.map((skill) => (
                   <li key={skill.name} className="app-row" data-plain data-off>
                     <div className="app-words">
-                      <span className="connection-name skills-name">{skill.name}</span>
+                      <span className="connection-name skills-name">{skillTitle(skill.name)}</span>
                       <span className="app-state">{skill.description}</span>
                     </div>
                     <div className="app-end">
@@ -319,7 +320,7 @@ export function SkillsSection({
                         type="button"
                         className="btn btn-small"
                         disabled={busy}
-                        aria-label={fillTemplate(t('skillRestoreLabel'), { name: skill.name })}
+                        aria-label={fillTemplate(t('skillRestoreLabel'), { name: skillTitle(skill.name) })}
                         onClick={() => void restore(skill)}
                       >
                         {t('skillRestore')}
@@ -452,7 +453,7 @@ export function SkillsSection({
 
       {view.kind === 'confirm' && (
         <div className="confirm" role="group" aria-label={t('skillRemove')}>
-          <p>{fillTemplate(t('skillRemoveQuestion'), { name: view.name })}</p>
+          <p>{fillTemplate(t('skillRemoveQuestion'), { name: skillTitle(view.name) })}</p>
           <div className="app-ask">
             <button type="button" className="btn btn-bad-fill btn-small" disabled={busy} onClick={() => void remove(view.name)}>
               {t('skillRemove')}

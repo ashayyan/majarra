@@ -168,6 +168,23 @@ describe('P6-F1 connections reader', () => {
 });
 
 describe('P6-F1 connections screen', () => {
+  it('says what an app is for in its row, and keeps its address in its menu; one of your own shows the address', async () => {
+    const notion = { ...NOTION, serverUrl: 'https://mcp.notion.com/mcp' };
+    const own = { ...NOTION, id: '00000000-0000-4000-8000-0000000000aa', name: 'Our wiki', serverUrl: 'https://wiki.example.com/mcp' };
+    const { bridge } = fakeBridge({ 'connection.list': () => ok({ connections: [notion, own] }) });
+    renderScreen(bridge);
+    const user = userEvent.setup();
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    const [first, second] = rows() as HTMLElement[];
+    if (!first || !second) throw new Error('no rows');
+    expect(first).toHaveTextContent(en.galAppNotion);
+    expect(first).not.toHaveTextContent(notion.serverUrl);
+    await user.click(within(first).getByRole('button', { name: /^More/ }));
+    await user.click(within(first).getByRole('menuitem', { name: en.connShowAddress }));
+    expect(first.querySelector('.connection-url')).toHaveTextContent(notion.serverUrl);
+    expect(second.querySelector('.connection-url')).toHaveTextContent(own.serverUrl);
+  });
+
   it('lists each app with its name, address and state, and says when there are none', async () => {
     const { bridge } = fakeBridge({ 'connection.list': () => ok({ connections: [NOTION, LINEAR] }) });
     renderScreen(bridge);
