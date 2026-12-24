@@ -29,7 +29,7 @@ import type { AuditLog } from '../audit/audit-log.js';
 import type { BackgroundScheduler } from '../background/background-queue.js';
 import type { RecoveryContextSource } from '../context/context-budgeter.js';
 import { buildRecoveryPrompt } from '../engines/recovery-prompt.js';
-import { EngineInputError, type EngineAdapter, type EngineFallback, type EnginePicture, type EngineTimingMark, type HistoryTurn } from '../engines/types.js';
+import { EngineInputError, type EngineAdapter, type EngineContextReading, type EngineFallback, type EnginePicture, type EngineTimingMark, type HistoryTurn } from '../engines/types.js';
 import { checkEngineUse, holdsAccess, isSubscriptionEngine } from '../engines/engine-policy.js';
 import { routeTurn, type LightRouteReason } from '../engines/light-router.js';
 import type { PlanRoomSource } from '../engines/plan-headroom.js';
@@ -45,6 +45,7 @@ import { RoomConversation, buildRoomCatchUp, roomMemberInstructions, unseenTurns
 import type { ThreadBotConfig } from '../store/bots.js';
 import { QueueError, type QueuedMessages } from '../store/queued-messages.js';
 import type { RoomMemberConfig, RoomRouting } from '../store/rooms.js';
+import type { ThreadContextStore } from '../store/thread-context.js';
 import { ThreadNotFoundError, type ThreadChoice, type ThreadStore } from '../store/threads.js';
 import { ChatFamily } from '../team/family.js';
 
@@ -165,6 +166,8 @@ export interface OrchestratorOptions {
    * threadConfigFor: the model once per thread, the mode at every run start, uncached.
    */
   threadChoiceFor?: (threadId: string) => ThreadChoice | undefined;
+  /** Keeps how full each chat's context is, as its newest run's engine says. Absent: nobody reads it. */
+  contextReadings?: ThreadContextStore;
   /**
    * Small-model jobs off the critical path (P1.5-B6). Told when each reply starts and ends, so
    * jobs wait while one is in flight, and of each run that ended with `result: completed`.
@@ -493,6 +496,7 @@ export class Orchestrator {
   readonly #godMode: OrchestratorOptions['godMode'];
   readonly #instructionsFor: ((threadId: string) => string | undefined) | undefined;
   readonly #instructionsNote: string | undefined;
+  readonly #contextReadings: ThreadContextStore | undefined;
   readonly #threadConfigFor: OrchestratorOptions['threadConfigFor'];
   readonly #threadChoiceFor: OrchestratorOptions['threadChoiceFor'];
   readonly #botToBot: OrchestratorOptions['botToBot'];
@@ -528,6 +532,7 @@ export class Orchestrator {
     this.#newId = options.newId ?? (() => randomUUID());
     this.#instructionsFor = options.instructionsFor;
     this.#instructionsNote = options.instructionsNote;
+    this.#contextReadings = options.contextReadings;
     this.#threadConfigFor = options.threadConfigFor;
     this.#threadChoiceFor = options.threadChoiceFor;
     this.#botToBot = options.botToBot;
@@ -1697,6 +1702,14 @@ export class Orchestrator {
       // P3-B12: a backup took the turn before it started because the bot's plan was out of room.
       ...(config.planSkip !== undefined && { fallback: config.planSkip }),
     };
+    const onContext = (reading: EngineContextReading | null): void => {
+      try {
+        this.#contextReadings?.put(threadId, { engine: ran.engine, model: ran.model }, reading);
+      } catch {
+        // Store gone (app quit): the reading is for the screen only.
+      }
+    };
+    onContext(null);
     let why: ReplyWhy | null = null;
     const onEngineSwitch = (switchedEngine: string, switchedModel: string | undefined, reason: EngineErrorCode): void => {
       // P3-B12: the engine that gave up the turn hit its plan's limit.
@@ -1704,6 +1717,7 @@ export class Orchestrator {
       const gaveUp = ran.engine;
       ran.engine = switchedEngine;
       ran.model = switchedModel ?? null;
+      onContext(null);
       // P3-B7: the chat says which backup answered and why; a code outside the list reads as "not available".
       ran.fallback = { engine: switchedEngine, reason: (FALLBACK_REASONS as readonly string[]).includes(reason) ? (reason as FallbackReason) : 'UNKNOWN' };
       // The first reason stands: a full plan, or the engine that gave the turn up first and its code.
@@ -1727,6 +1741,7 @@ export class Orchestrator {
       ...(lastEngine !== undefined && { lastEngine }),
       onToolResult,
       onTiming,
+      onContext,
       ...(instructions !== undefined && { instructions }),
       ...(model !== undefined && { model }),
       ...(effort !== undefined && { effort }),

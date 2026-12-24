@@ -182,6 +182,9 @@ interface Run {
   /** Thread token total before this turn's first model call, and the latest total in the turn. */
   startTokens: Tokens | null;
   endTokens: Tokens | null;
+  readonly onContext: EngineRunRequest['onContext'];
+  /** Codex has summed the thread up, and no call since has said how long it is now. */
+  compacted: boolean;
   /** The last `error` notification that will not be retried. */
   lastError: unknown;
   ended: boolean;
@@ -639,6 +642,19 @@ export class CodexEngine implements EngineAdapter {
       // The total before this turn's first model call is that call's total minus its own usage.
       run.startTokens ??= last ? subtractTokens(total, last) : total;
       run.endTokens = total;
+      if (last && last.totalTokens > 0) {
+        const window = usage['modelContextWindow'];
+        run.onContext?.({
+          usedTokens: last.totalTokens,
+          windowTokens: typeof window === 'number' && window > 0 ? window : null,
+          ...(run.compacted && { compacted: true as const }),
+        });
+        run.compacted = false;
+      }
+      return;
+    }
+    if (method === METHOD.itemCompleted && isRecord(params['item']) && params['item']['type'] === 'contextCompaction') {
+      run.compacted = true;
       return;
     }
     run.inbox.push({ kind: 'note', method, params });
@@ -768,6 +784,8 @@ export class CodexEngine implements EngineAdapter {
       interruptWanted: false,
       startTokens: null,
       endTokens: null,
+      onContext: request.onContext,
+      compacted: false,
       lastError: null,
       ended: false,
       goal: null,
@@ -1119,6 +1137,9 @@ export class CodexEngine implements EngineAdapter {
                   reported.add(toolCallId);
                   request.onToolResult?.(toolCallId, 'done');
                 }
+              } else if (method === METHOD.commandOutputDelta) {
+                const { itemId, delta } = params;
+                if (typeof itemId === 'string' && typeof delta === 'string' && delta !== '') request.onToolOutput?.(toolCallIdFor(itemId), delta);
               } else if (method === METHOD.agentMessageDelta) {
                 const itemId = typeof params['itemId'] === 'string' ? params['itemId'] : '';
                 if (typeof params['delta'] === 'string') {
@@ -1145,7 +1166,7 @@ export class CodexEngine implements EngineAdapter {
                   }
                 }
               }
-              // Reasoning, plans, command output and the rest carry no reply text.
+              // Reasoning, plans and the rest carry no reply text.
               break;
             }
           }

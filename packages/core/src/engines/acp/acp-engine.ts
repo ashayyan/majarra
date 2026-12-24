@@ -25,6 +25,7 @@ import {
   acpFingerprint,
   isRecord,
   mergeToolInfo,
+  parseContext,
   parseCostUsd,
   parsePermissionOptions,
   parsePromptUsage,
@@ -908,6 +909,8 @@ export class AcpEngine implements EngineAdapter {
               const kind = u['sessionUpdate'];
               if (kind === 'usage_update') {
                 if (parseCostUsd(u) !== undefined) costReported = true;
+                const reading = parseContext(u);
+                if (reading) request.onContext?.(reading);
                 break;
               }
               if (cancelling) break;

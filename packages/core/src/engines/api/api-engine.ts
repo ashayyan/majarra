@@ -380,6 +380,8 @@ export class ApiEngine implements EngineAdapter {
   readonly #controllers = new Set<AbortController>();
   /** Models that refused a picture and took the same message without it, until the app closes. */
   readonly #blind = new Set<string>();
+  /** Chats whose conversation grew too long to keep: the next turn starts over from their summary. */
+  readonly #outgrown = new Set<string>();
 
   constructor(options: ApiEngineOptions) {
     this.id = options.id;
@@ -468,7 +470,10 @@ export class ApiEngine implements EngineAdapter {
 
   async forgetThread(threadId: string): Promise<void> {
     await this.#busy.ended(threadId);
-    for (const id of threadsOf(threadId, this.#sessions.keys())) this.#sessions.delete(id);
+    for (const id of threadsOf(threadId, [...this.#sessions.keys(), ...this.#outgrown])) {
+      this.#sessions.delete(id);
+      this.#outgrown.delete(id);
+    }
   }
 
   async closeAll(): Promise<void> {
@@ -548,6 +553,7 @@ export class ApiEngine implements EngineAdapter {
         turns = [asked(first)];
       }
       this.#sessions.delete(request.threadId);
+      let startedOver = this.#outgrown.delete(request.threadId);
 
       const { tools, byWire } = await this.#offered(request.threadId, access);
 
@@ -596,6 +602,12 @@ export class ApiEngine implements EngineAdapter {
         // It was the picture: this model gets none from now on.
         if (withheld) this.#blind.add(model);
         if (end.usage) yield stamp(this.#usageBody(end.usage, request.model === undefined ? (end.model ?? model) : model));
+        if (end.usage) {
+          const { input, cacheRead, cacheWrite, output } = end.usage;
+          request.onContext?.({ usedTokens: input + cacheRead + cacheWrite + output, windowTokens: null, ...(startedOver && { compacted: true as const }) });
+          startedOver = false;
+        }
+        if (end.cutOff === 'context') this.#outgrown.add(request.threadId);
         if (end.cutOff === 'context' || (end.cutOff === 'reply' && (end.calls.length === 0 || toolsOff))) {
           // Not a finished reply, and no tool call to send again in parts: the thread starts over.
           yield fail('UNKNOWN', `${provider.id} cut the reply off at its length limit`, false);
@@ -625,6 +637,8 @@ export class ApiEngine implements EngineAdapter {
           if (charsOf(turns) <= SESSION_MAX_CHARS) {
             this.#sessions.set(request.threadId, { fingerprint, turns });
             kept = true;
+          } else {
+            this.#outgrown.add(request.threadId);
           }
           yield stamp({ type: 'result', status: 'completed' });
           return;

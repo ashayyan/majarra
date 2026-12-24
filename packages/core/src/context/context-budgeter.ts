@@ -228,15 +228,16 @@ export class ContextBudgeter implements RecoveryContextSource, SummaryJobSource<
   /**
    * Called after a run's `result: completed` (background queue). Null while the turns the
    * summary does not cover fit SUMMARY_TRIGGER_RATIO of the cap. With `botId` (a room member's
-   * run, P2-B2) the plan is that member's own summary over its view of the room.
+   * run, P2-B2) the plan is that member's own summary over its view of the room. With `force`
+   * (the person asked) it does not wait for the share, and a short chat keeps its last exchange only.
    */
-  prepareSummary(threadId: string, botId?: string): SummaryPlan | null {
+  prepareSummary(threadId: string, botId?: string, options: { readonly force?: true } = {}): SummaryPlan | null {
     const previous = this.summaryOf(threadId, botId);
     const after = previous?.coveredThroughId ?? null;
     const rows = botId === undefined ? this.#uncovered(threadId, after, null) : this.#member(threadId, botId, after, null);
     const costs = rows.map((r) => estimateTokens(encode(r)));
     const total = costs.reduce((a, b) => a + b, 0);
-    if (total <= this.#cap * SUMMARY_TRIGGER_RATIO) return null;
+    if (options.force !== true && total <= this.#cap * SUMMARY_TRIGGER_RATIO) return null;
 
     let keep = 0;
     let kept = 0;
@@ -246,8 +247,9 @@ export class ContextBudgeter implements RecoveryContextSource, SummaryJobSource<
       keep += 1;
       kept += c;
     }
+    if (options.force === true && keep === rows.length) keep = MIN_RECENT_MESSAGES;
     // Redacted once here: the index, the prompt and the stored summary all come from `fold`.
-    const fold = rows.slice(0, rows.length - keep).map((r) => ({ ...r, text: this.#redactor.text(r.text) }));
+    const fold = rows.slice(0, Math.max(0, rows.length - keep)).map((r) => ({ ...r, text: this.#redactor.text(r.text) }));
     const last = fold.at(-1);
     if (!last) return null;
     return {

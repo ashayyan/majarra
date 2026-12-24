@@ -20,6 +20,7 @@ export {
   type ThreadPage,
   type ThreadStoreOptions,
 } from './threads.js';
+export { ThreadContextStore, type ThreadContext } from './thread-context.js';
 export { RunEventLog, type RunEvent, type RunEventKind, type RunEventLogOptions, type ThreadReplay } from './run-events.js';
 export {
   BotStore,

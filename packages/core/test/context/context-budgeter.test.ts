@@ -56,6 +56,17 @@ const historyOf = (threadId: string): HistoryTurn[] =>
 const MODEL_OUTPUT = 'SUMMARY:\nThe user is debugging a crash in the orchestrator.\nDECISIONS:\n- Keep SQLite\n- Ship on Friday';
 
 describe('ContextBudgeter summaries (P2-B4)', () => {
+  it('asked by the person, sums a short chat up to its last exchange, and has nothing to do for one that is all new', () => {
+    const budgeter = new ContextBudgeter({ db });
+    const { threadId, ids } = seed(6, 100, false);
+    expect(budgeter.prepareSummary(threadId)).toBeNull();
+    const plan = budgeter.prepareSummary(threadId, undefined, { force: true });
+    expect(plan?.fold.map((m) => m.id)).toEqual(ids.slice(0, 4));
+    if (plan) expect(budgeter.applySummary(plan, MODEL_OUTPUT)).toBe(true);
+    expect(budgeter.prepareSummary(threadId, undefined, { force: true })).toBeNull();
+    expect(budgeter.prepareSummary(seed(1, 100, false).threadId, undefined, { force: true })).toBeNull();
+  });
+
   it('plans nothing while the unsummarized history is under the trigger', () => {
     const budgeter = new ContextBudgeter({ db, capTokens: 16_000 });
     const { threadId } = seed(10, 200);

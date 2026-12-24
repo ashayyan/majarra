@@ -195,6 +195,8 @@ interface Session {
    * so the next turn's cost is its total minus this; a new process starts at 0.
    */
   costBaselineUsd: number;
+  /** The model's context window, once a result line has named it. */
+  contextWindow: number | null;
   /** This process's OTel token (P0-B6); revoked once the process is gone. */
   readonly lease: TelemetryLease | null;
 }
@@ -456,6 +458,7 @@ export class ClaudeAdapter implements EngineAdapter {
       closed: false,
       closing: false,
       costBaselineUsd: 0,
+      contextWindow: null,
       lease,
     };
     // Process events go to whichever turn is running; between turns there is no one to tell.
@@ -656,7 +659,7 @@ export class ClaudeAdapter implements EngineAdapter {
 
     writeLine(child, { type: 'user', message: { role: 'user', content } });
 
-    const mapper = new ClaudeStreamMapper({ costBaselineUsd: session.costBaselineUsd });
+    const mapper = new ClaudeStreamMapper({ costBaselineUsd: session.costBaselineUsd, contextWindow: session.contextWindow });
     let cancelling = false;
     // Speed telemetry (P1.5-B5): only the turn that started the process reports its init. A turn
     // on a prewarmed process reports neither spawn nor init: both were paid off the critical path.
@@ -732,6 +735,10 @@ export class ClaudeAdapter implements EngineAdapter {
         }
         const mapped = mapper.map(item.line);
         if (mapped.costTotalUsd !== undefined) session.costBaselineUsd = mapped.costTotalUsd;
+        if (mapped.context !== undefined) {
+          session.contextWindow = mapped.context.windowTokens;
+          request.onContext?.(mapped.context);
+        }
         if (mapped.unsupportedControl !== undefined) {
           writeLine(child, {
             type: 'control_response',

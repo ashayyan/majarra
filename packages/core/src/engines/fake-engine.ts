@@ -8,7 +8,7 @@ import {
   type EngineInput,
 } from '@majarra/shared';
 import { LiveThreads, threadsOf } from './live-threads.js';
-import { EngineInputError, type EngineAdapter, type EngineRunRequest, type EngineTimingMark, type HistoryTurn } from './types.js';
+import { EngineInputError, type EngineAdapter, type EngineContextReading, type EngineRunRequest, type EngineTimingMark, type HistoryTurn } from './types.js';
 
 type ApprovalBody = Extract<EngineEventBody, { type: 'approval_request' }>;
 
@@ -19,6 +19,10 @@ export type FakeStep =
   | { readonly kind: 'tool_result'; readonly toolCallId: string; readonly status: 'done' | 'error' }
   /** A process milestone (P1.5-B5); reported through `onTiming`, never as an event. */
   | { readonly kind: 'timing'; readonly mark: EngineTimingMark }
+  /** How full the context is; reported through `onContext`, never as an event. */
+  | { readonly kind: 'context'; readonly reading: EngineContextReading }
+  /** A piece of a running command's output; reported through `onToolOutput`, never as an event. */
+  | { readonly kind: 'output'; readonly toolCallId: string; readonly chunk: string }
   /** P3-Q1: one text_delta saying what this thread's session remembers (fakeRecallText). */
   | { readonly kind: 'recall' }
   /**
@@ -393,6 +397,14 @@ export class FakeEngine implements EngineAdapter {
         }
         if (step.kind === 'tool_result') {
           request.onToolResult?.(step.toolCallId, step.status);
+          continue;
+        }
+        if (step.kind === 'context') {
+          request.onContext?.(step.reading);
+          continue;
+        }
+        if (step.kind === 'output') {
+          request.onToolOutput?.(step.toolCallId, step.chunk);
           continue;
         }
         if (step.kind === 'timing') {

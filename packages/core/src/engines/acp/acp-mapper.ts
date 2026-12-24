@@ -5,6 +5,7 @@
  */
 import { createHash } from 'node:crypto';
 import type { PolicyRisk } from '../../policy/approval-policy.js';
+import type { EngineContextReading } from '../types.js';
 
 /** The ACP major version this client speaks (`initialize.protocolVersion`). */
 export const ACP_PROTOCOL_VERSION = 1;
@@ -179,6 +180,13 @@ export function parseCostUsd(update: Record<string, unknown>): number | undefine
   const currency = str(cost['currency']);
   if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0) return undefined;
   return currency?.toUpperCase() === 'USD' ? amount : undefined;
+}
+
+/** `usage_update.used` and `.size`: how full the session is. Undefined when the agent sends a cost only. */
+export function parseContext(update: Record<string, unknown>): EngineContextReading | undefined {
+  const { used, size } = update;
+  if (typeof used !== 'number' || !Number.isInteger(used) || used < 0) return undefined;
+  return { usedTokens: used, windowTokens: typeof size === 'number' && Number.isInteger(size) && size > 0 ? size : null };
 }
 
 export interface PermissionOption {

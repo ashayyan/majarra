@@ -353,6 +353,8 @@ export const METHOD = {
   itemStarted: 'item/started',
   itemCompleted: 'item/completed',
   agentMessageDelta: 'item/agentMessage/delta',
+  /** A piece of a running command's output: `{ threadId, turnId, itemId, delta }`. */
+  commandOutputDelta: 'item/commandExecution/outputDelta',
   /** P8-F2: the agent's plan (its todo list) changed: `{ explanation, plan: [{ step, status }] }`. */
   turnPlanUpdated: 'turn/plan/updated',
   tokenUsageUpdated: 'thread/tokenUsage/updated',
