@@ -8,6 +8,7 @@ import {
   type JobStore,
   type Orchestrator,
   type SideQuestions,
+  type TeamRunner,
   type ThreadStore,
   type WorktreeManager,
 } from '@majarra/core';
@@ -18,11 +19,12 @@ import type { TerminalService } from './terminals.js';
 export const STOP_WAIT_MS = 10_000;
 
 export interface ChatDeleteDeps {
-  readonly threads: Pick<ThreadStore, 'list' | 'deleteInfo' | 'markDeleted' | 'restore' | 'deletedBefore' | 'erase'>;
+  readonly threads: Pick<ThreadStore, 'summary' | 'deleteInfo' | 'markDeleted' | 'restore' | 'deletedBefore' | 'erase'>;
   readonly orchestrator: Pick<Orchestrator, 'cancelThread' | 'forgetThread' | 'isBusy' | 'idle'>;
   /** The engine the orchestrator runs on: it drops what every engine and profile keeps of the chat. */
   readonly engine: Pick<EngineAdapter, 'forgetThread'>;
   readonly jobs: Pick<JobRunner, 'cancel'> & { readonly store: Pick<JobStore, 'openFor'> };
+  readonly teams: Pick<TeamRunner, 'stop'>;
   readonly terminals?: Pick<TerminalService, 'killThread'> | undefined;
   readonly worktrees: Pick<WorktreeManager, 'view' | 'discard'>;
   readonly godMode: Pick<GodMode, 'state' | 'stop'>;
@@ -62,6 +64,7 @@ export function createChatDelete(deps: ChatDeleteDeps) {
 
   const stop = (id: string): void => {
     attempt('run', () => orchestrator.cancelThread(id));
+    attempt('team', () => deps.teams.stop(id));
     attempt('job', () => {
       const job = deps.jobs.store.openFor(id);
       if (job) deps.jobs.cancel(job.id);
@@ -74,13 +77,13 @@ export function createChatDelete(deps: ChatDeleteDeps) {
     attempt('config', () => orchestrator.forgetThread(id));
   };
 
-  /** False when the chat's run or its process has not ended in time. */
+  /** False when the chat's run, its team or its process has not ended in time. */
   const ended = async (id: string): Promise<boolean> => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<false>((resolve) => {
       timer = setTimeout(() => resolve(false), STOP_WAIT_MS);
     });
-    const done = Promise.all([orchestrator.idle(id), deps.engine.forgetThread?.(id)]).then(() => true);
+    const done = Promise.all([orchestrator.idle(id), deps.engine.forgetThread?.(id), deps.teams.stop(id)]).then(() => true);
     try {
       return await Promise.race([done, late]);
     } finally {
@@ -168,7 +171,7 @@ export function createChatDelete(deps: ChatDeleteDeps) {
         clearTimeout(waiting.get(chat));
         waiting.delete(chat);
       }
-      const summary = back.length === 0 ? undefined : threads.list({ archived: true }).find((chat) => chat.id === id);
+      const summary = back.length === 0 ? undefined : threads.summary(id);
       if (!summary) throw new ThreadNotFoundError();
       deps.onChanged(id);
       return summary;

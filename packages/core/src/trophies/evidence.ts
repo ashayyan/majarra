@@ -31,6 +31,11 @@ const SKILL_USE = `substr(tool, -11) = 'skills__use'`;
 /** A chat with a team on has a run of its own that only waits for the roles: it is no engine. */
 const notTeam = (run: string): string => `${run}.engine <> '${TEAM_ENGINE_ID}'`;
 
+/** A routine's firing is the runs in its own chat; those of the helpers and roles that worked for it are part of it. */
+const ownFiring = (run: string): string =>
+  `NOT EXISTS (SELECT 1 FROM delegate_task d WHERE d.child_thread_id = ${run}.thread_id)
+   AND NOT EXISTS (SELECT 1 FROM model_team_role_run m WHERE m.thread_id = ${run}.thread_id)`;
+
 export class Evidence {
   readonly #db: DatabaseSync;
   readonly #tables = new Map<string, boolean>();
@@ -123,7 +128,7 @@ export class Evidence {
   routinesOnTime(w: Window, withSkill = false): number {
     return this.#count(
       `SELECT COUNT(*) AS n FROM routine_run rr JOIN run r ON r.id = rr.run_id ${withSkill ? 'JOIN routine ro ON ro.id = rr.routine_id' : ''}
-       WHERE rr.trigger = 'schedule' AND r.status = 'done' AND rr.created_at >= ? AND rr.created_at < ?
+       WHERE rr.trigger = 'schedule' AND r.status = 'done' AND ${ownFiring('r')} AND rr.created_at >= ? AND rr.created_at < ?
        ${withSkill ? `AND substr(ltrim(ro.prompt), 1, 1) = '/'` : ''}`,
       w.from,
       w.to,
@@ -133,7 +138,7 @@ export class Evidence {
   routinesOnEvent(w: Window): number {
     return this.#count(
       `SELECT COUNT(*) AS n FROM routine_run rr JOIN run r ON r.id = rr.run_id
-       WHERE rr.trigger = 'event' AND r.status = 'done' AND rr.created_at >= ? AND rr.created_at < ?`,
+       WHERE rr.trigger = 'event' AND r.status = 'done' AND ${ownFiring('r')} AND rr.created_at >= ? AND rr.created_at < ?`,
       w.from,
       w.to,
     );
@@ -151,7 +156,7 @@ export class Evidence {
   cleanRoutineMonth(): boolean {
     const onTime = (
       this.#db
-        .prepare(`SELECT rr.created_at AS at FROM routine_run rr JOIN run r ON r.id = rr.run_id WHERE rr.trigger = 'schedule' AND r.status = 'done'`)
+        .prepare(`SELECT rr.created_at AS at FROM routine_run rr JOIN run r ON r.id = rr.run_id WHERE rr.trigger = 'schedule' AND r.status = 'done' AND ${ownFiring('r')}`)
         .all() as Array<{ at: string }>
     ).map((r) => Date.parse(r.at));
     if (onTime.length < CLEAN_MONTH_RUNS) return false;
@@ -160,7 +165,7 @@ export class Evidence {
         this.#db
           .prepare(
             `SELECT rr.created_at AS at FROM routine_run rr JOIN run r ON r.id = rr.run_id
-             WHERE rr.trigger = 'catch_up' OR (rr.trigger = 'schedule' AND r.status = 'error')
+             WHERE ${ownFiring('r')} AND (rr.trigger = 'catch_up' OR (rr.trigger = 'schedule' AND r.status = 'error'))
              UNION ALL SELECT at FROM trophy_note WHERE kind = 'routine_missed'`,
           )
           .all() as Array<{ at: string }>

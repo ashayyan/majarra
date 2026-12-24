@@ -41,6 +41,7 @@ beforeEach(() => {
     orchestrator: { cancelThread: note('cancel', true), forgetThread: note('forget', undefined), isBusy: () => false, idle: async () => undefined },
     engine: { forgetThread: async (at) => note('engine', undefined)(at) },
     jobs: { store: { openFor: (at) => (at === id ? ({ id: 'job-1' } as never) : null) }, cancel: note('job', true) },
+    teams: { stop: async (at) => note('team', undefined)(at) },
     terminals: { killThread: async (at) => note('terminals', 1)(at) },
     worktrees: { view: async () => null, discard: async (at) => note('copy', { removed: true, problem: null })(at) },
     godMode: {
@@ -64,12 +65,12 @@ describe('delete', () => {
     const chats = make();
     expect(chats.delete(id, { forgetFacts: false })).toEqual({ threadIds: [id], undoMs: CHAT_UNDO_MS });
     expect(threads.list().map((t) => t.id)).toEqual([other]);
-    expect(calls).toEqual(['cancel chat', 'job job-1', 'god god-1', 'terminals chat', 'sides chat', 'forget chat', 'changed chat']);
+    expect(calls).toEqual(['cancel chat', 'team chat', 'job job-1', 'god god-1', 'terminals chat', 'sides chat', 'forget chat', 'changed chat']);
     calls = [];
     await vi.advanceTimersByTimeAsync(CHAT_UNDO_MS - 1);
     expect(calls).toEqual([]);
     await vi.advanceTimersByTimeAsync(1);
-    expect(calls).toEqual(['engine chat', 'copy chat', `rm ${path.join(WORK, 'handovers', id)}`]);
+    expect(calls).toEqual(['engine chat', 'team chat', 'copy chat', `rm ${path.join(WORK, 'handovers', id)}`]);
     expect([rowsOf('thread'), rowsOf('message')]).toEqual([1, 1]);
   });
 
@@ -104,7 +105,30 @@ describe('delete', () => {
   });
 });
 
+describe('a team at work', () => {
+  it('is stopped, and nothing is erased while a role of it is still ending', async () => {
+    let roleEnded = (): void => undefined;
+    const ends = new Promise<void>((resolve) => (roleEnded = resolve));
+    const chats = make({ teams: { stop: () => ends } });
+    chats.delete(id, { forgetFacts: false });
+    await undoTimeOver();
+    await vi.advanceTimersByTimeAsync(STOP_WAIT_MS);
+    expect(rowsOf('thread')).toBe(2);
+    expect(calls).not.toContain('copy chat');
+    roleEnded();
+    await undoTimeOver();
+    expect(rowsOf('thread')).toBe(1);
+  });
+});
+
 describe('Undo', () => {
+  it('brings an archived chat back to the archive', () => {
+    const chats = make();
+    threads.archive(id, true);
+    chats.delete(id, { forgetFacts: false });
+    expect(chats.restore(id).archivedAt).toBeDefined();
+  });
+
   it('at 29 seconds brings the chat back, and no file was touched then or later', async () => {
     const chats = make();
     chats.delete(id, { forgetFacts: true });

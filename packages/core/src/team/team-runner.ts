@@ -235,6 +235,8 @@ export class TeamRunner {
   readonly #helper: StatementSync;
   /** Working time of each role at work, by its chat. */
   readonly #working = new Map<string, Seat>();
+  /** The team runs at work, each with its stop and its end. */
+  readonly #active = new Set<{ readonly threadId: string; readonly stop: AbortController; readonly ended: Promise<unknown> }>();
 
   constructor(options: TeamRunnerOptions) {
     this.#db = options.db;
@@ -279,7 +281,22 @@ export class TeamRunner {
   }
 
   /** Runs a prepared team to its end. Never rejects. */
-  async run(prepared: PreparedRun, turn: TeamTurn, signal: AbortSignal): Promise<TeamOutcome> {
+  run(prepared: PreparedRun, turn: TeamTurn, signal: AbortSignal): Promise<TeamOutcome> {
+    const stop = new AbortController();
+    const ended = this.#run(prepared, turn, AbortSignal.any([signal, stop.signal]));
+    const active = { threadId: prepared.threadId, stop, ended };
+    this.#active.add(active);
+    return ended.finally(() => this.#active.delete(active));
+  }
+
+  /** Stops the team at work for a chat, whatever became of the chat's own run. Resolves once every role has ended; never rejects. */
+  async stop(threadId: string): Promise<void> {
+    const mine = [...this.#active].filter((a) => a.threadId === threadId);
+    for (const { stop } of mine) stop.abort();
+    await Promise.all(mine.map((a) => a.ended));
+  }
+
+  async #run(prepared: PreparedRun, turn: TeamTurn, signal: AbortSignal): Promise<TeamOutcome> {
     const stop = (): void => {
       for (const seat of prepared.seats) this.#stop(seat.threadId);
     };

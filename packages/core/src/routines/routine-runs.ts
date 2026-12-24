@@ -3,6 +3,7 @@ import type { RoutineTrigger, SpendingCapFigures } from '@majarra/shared';
 import { RUN_COST_SQL, runCostFrom } from '../ledger/bot-budget.js';
 import type { CapRun, SpendingCapSource } from '../ledger/spending-caps.js';
 import { localDay } from '../ledger/usage-ledger.js';
+import { ChatFamily } from '../team/family.js';
 
 /**
  * P5-B1: which thread a routine is firing in right now, the run → routine link, and the routine
@@ -10,7 +11,8 @@ import { localDay } from '../ledger/usage-ledger.js';
  *
  * The scheduler binds a thread to its routine just before it sends the routine's prompt, and
  * unbinds it once the message's runs settled. The orchestrator allows one message per thread at a
- * time (ThreadBusyError), so while a thread is bound every run in it is the routine's:
+ * time (ThreadBusyError), so while a thread is bound every run in it is the routine's, and so is
+ * every run of a helper or a team's role that works for that thread:
  * - `runStarted` (the orchestrator's onRunStarted) writes routine_run for each, so the ledger's
  *   rollupDay counts their cost into cap_spend_daily (day, 'routine', routine id);
  * - `capsFor` gives the orchestrator the routine's daily cap with today's spend, so a routine at
@@ -38,6 +40,7 @@ export class RoutineRuns implements SpendingCapSource {
   readonly #cap: StatementSync;
   readonly #spent: StatementSync;
   readonly #run: StatementSync;
+  readonly #family: ChatFamily;
   /** Thread id → the routine firing in it, and what fired it. */
   readonly #bound = new Map<string, { routineId: string; trigger: RoutineTrigger }>();
 
@@ -47,6 +50,7 @@ export class RoutineRuns implements SpendingCapSource {
     this.#cap = this.#db.prepare(CAP_SQL);
     this.#spent = this.#db.prepare(SPENT_SQL);
     this.#run = this.#db.prepare(RUN_COST_SQL);
+    this.#family = new ChatFamily(this.#db);
   }
 
   /** The routine's message is about to be sent in this thread. */
@@ -59,16 +63,21 @@ export class RoutineRuns implements SpendingCapSource {
     this.#bound.delete(threadId);
   }
 
-  /** The routine firing in this thread now, if any. */
+  /** The routine firing now in this thread, or in the chat this thread works for, if any. */
   routineFor(threadId: string): string | undefined {
-    return this.#bound.get(threadId)?.routineId;
+    return this.#boundFor(threadId)?.routineId;
+  }
+
+  #boundFor(threadId: string): { routineId: string; trigger: RoutineTrigger } | undefined {
+    if (this.#bound.size === 0) return undefined;
+    return this.#bound.get(threadId) ?? this.#bound.get(this.#family.topChat(threadId));
   }
 
   /** Orchestrator onRunStarted: link a bound thread's run to its routine. Never throws. */
   runStarted(run: { readonly threadId: string; readonly runId: string }): void {
-    const bound = this.#bound.get(run.threadId);
-    if (!bound) return;
     try {
+      const bound = this.#boundFor(run.threadId);
+      if (!bound) return;
       this.#db
         .prepare('INSERT OR IGNORE INTO routine_run (run_id, routine_id, trigger, created_at) VALUES (?, ?, ?, ?)')
         .run(run.runId, bound.routineId, bound.trigger, this.#now().toISOString());

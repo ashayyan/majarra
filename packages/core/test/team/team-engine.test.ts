@@ -20,12 +20,16 @@ import { UsageLedger } from '../../src/ledger/usage-ledger.js';
 import { MachineStore } from '../../src/machines/machine-store.js';
 import { endCutShortRuns } from '../../src/orchestrator/cut-short.js';
 import { Orchestrator, type OrchestratorOptions } from '../../src/orchestrator/orchestrator.js';
+import { RoutineForecaster } from '../../src/routines/forecast.js';
+import { RoutineRuns } from '../../src/routines/routine-runs.js';
+import { RoutineStore } from '../../src/routines/routine-store.js';
 import { BotStore, QueuedMessages, ThreadStore, openDatabase, runMigrations } from '../../src/store/index.js';
 import { ChatFamily } from '../../src/team/family.js';
 import { chatTeams, withTeams } from '../../src/team/team-engine.js';
 import { TeamFigures } from '../../src/team/team-figures.js';
 import { TeamRows } from '../../src/team/team-rows.js';
 import { TeamRunner } from '../../src/team/team-runner.js';
+import { EVER, Evidence } from '../../src/trophies/evidence.js';
 import { fence } from '../jobs/job-god-kit.js';
 import { draftOf, role } from './team-roles.js';
 
@@ -512,6 +516,20 @@ describe('a message to a chat whose team is on', () => {
     expect([running(), orch.busyThreadCount, seen.length, newest().status]).toEqual([0, 0, 2, 'cancelled']);
   });
 
+  it('a stop for the chat ends its team and is answered once every role has ended', async () => {
+    teamOn([role({ kind: 'builder', stage: 0 }), role({ kind: 'executor', stage: 0 }), role({ kind: 'reviewer', stage: 1 })]);
+    answer = () => forever;
+    const started = send('Write the page');
+    await until(() => seen.length === 2);
+    await runner.stop(threads.create({ title: 'Another' }).id);
+    expect(newest().status).toBe('running');
+    await runner.stop(chat);
+    expect([newest().status, seen.length]).toEqual(['cancelled', 2]);
+    expect(await started.done).toBe('cancelled');
+    expect(running()).toBe(0);
+    await runner.stop(chat);
+  });
+
   it("today's money for the chat is the roles' sum, once", async () => {
     teamOn(five());
     answer = ({ who }) => say(`${who} done`, 0, 0.25);
@@ -632,6 +650,43 @@ describe('a message to a chat whose team is on', () => {
   it('is never warmed ahead', async () => {
     teamOn([role({ kind: 'builder' })]);
     expect(await orch.prewarm(chat)).toBe(false);
+  });
+});
+
+describe("a routine that writes in a chat whose team is on", () => {
+  let routineRuns: RoutineRuns;
+  let routineId: string;
+  beforeEach(() => {
+    routineRuns = new RoutineRuns({ db });
+    routineId = new RoutineStore(db).create({ name: 'Daily', botId, prompt: 'Report', schedule: { kind: 'cron', expr: '0 * * * *' }, capDaily: 0.015 }).id;
+    const ledger = new UsageLedger({ db });
+    start({ caps: routineRuns, onRunEnded: (run) => ledger.runChanged(run.runId), onRunStarted: (run) => routineRuns.runStarted(run) });
+    routineRuns.bind(chat, routineId, 'schedule');
+  });
+  const three = () => [role({ kind: 'planner', engine: 'openai', model: 'gpt-x' }), role({ kind: 'builder', engine: 'openai', model: 'gpt-x' }), role({ kind: 'reviewer', engine: 'gemini', model: 'gemini-x', effort: null })];
+
+  it("is held to the routine's own daily cap for what the roles spend", async () => {
+    teamOn(three());
+    expect(await send('Report').done).toBe('error');
+    expect(who()).toEqual(['Planner', 'Builder']);
+    expect(newest().status).toBe('budget');
+    expect(routineRuns.capsFor({ threadId: chat, botId })).toEqual([{ scope: 'routine', scopeId: routineId, capUsd: 0.015, spentUsd: 0.02 }]);
+    // A message of the person later is not the routine's.
+    routineRuns.unbind(chat);
+    seen = [];
+    await send('Go on').done;
+    expect(who()).toContain('Reviewer');
+    expect(routineRuns.capsFor({ threadId: chat, botId })).toEqual([]);
+  });
+
+  it('counts as one firing for the forecast and for the trophies', async () => {
+    new RoutineStore(db).update(routineId, { capDaily: null });
+    teamOn(three());
+    for (const text of ['Report', 'Report again']) expect(await send(text).done).toBe('done');
+    expect(seen).toHaveLength(6);
+    const forecast = new RoutineForecaster({ db, routines: new RoutineStore(db) }).forecast(routineId);
+    expect(forecast).toMatchObject({ runsAveraged: 2, avgCostUsd: 0.03 });
+    expect(new Evidence(db).routinesOnTime(EVER)).toBe(2);
   });
 });
 
