@@ -198,11 +198,8 @@ function pathsOf(input: unknown, also?: string): string[] {
   return out.filter((path) => path.trim() !== '');
 }
 
-/** One of a list of changes that says it deletes its file (Codex: `kind` as a word or as `{ type }`). */
-const deletes = (change: unknown): boolean => {
-  const kind = isRecord(change) ? change['kind'] : undefined;
-  return kind === 'delete' || (isRecord(kind) && kind['type'] === 'delete');
-};
+/** One of a list of changes that deletes its file (codex-mapper.ts). */
+const deletes = (change: unknown): boolean => isRecord(change) && change['kind'] === 'delete';
 
 async function files(changes: readonly FileChange[], ctx: StepContext): Promise<StepJudgement> {
   const { place, reader } = ctx;

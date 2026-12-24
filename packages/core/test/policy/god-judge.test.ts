@@ -105,10 +105,15 @@ describe('Codex: what its items become', () => {
     expect(await line('cmd /c del a.txt')).toBe('copy:folder');
   });
 
-  it('a change that says it deletes its file is judged as a delete', async () => {
-    for (const kind of ['delete', { type: 'delete' }]) {
-      expect(await short(call('edit_file', { changes: [{ path: `${JOB}/a.ts`, kind }, { path: `${JOB}/b.ts` }] }), SERVER)).toBe('copy:folder');
-    }
+  it.each([
+    ['deletes a file in the job folder', { path: `${JOB}/a.ts`, kind: { type: 'delete' } }, 'copy:folder'],
+    ['deletes a file, in the older shape', { path: `${JOB}/a.ts`, kind: 'delete' }, 'copy:folder'],
+    ['deletes a file outside it', { path: '/srv/other/data.db', kind: { type: 'delete' } }, 'send_back'],
+    ['moves a file in the job folder', { path: `${JOB}/a.ts`, kind: { type: 'update', move_path: `${JOB}/c.ts` } }, 'go'],
+    ['moves a file out of it', { path: `${JOB}/a.ts`, kind: { type: 'update', move_path: '/opt/other/a.ts' } }, 'copy:system'],
+    ['moves a file onto a key file', { path: `${JOB}/a.ts`, kind: { type: 'update', move_path: '/home/me/.ssh/config' } }, 'refuse:credential'],
+  ])('a change that %s', async (_name, change, expected) => {
+    expect(await short(codex({ type: 'fileChange', changes: [change, { path: `${JOB}/b.ts`, kind: { type: 'update', move_path: null } }] }), SERVER)).toBe(expected);
   });
 });
 

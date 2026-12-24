@@ -12,6 +12,12 @@ const PLAIN_COMMAND =
 const LOOKS = /^\s*((ls|pwd|dir|cat|head|tail|wc|grep|rg|get-childitem|get-content)\b|git\s+(status|diff|log|show)\b)/i;
 /** The file tools Claude Code and the engines behind an API run without asking, inside the folder. */
 const QUIET_READS: ReadonlySet<string> = new Set(['Read', 'Glob', 'Grep']);
+const DELETE_OR_MOVE = /delete|move/i;
+/** A list of changes (Codex) with a file that is deleted or moved. */
+const takesAFileAway = (input: unknown): boolean => {
+  const changes = (input as { changes?: unknown } | null)?.changes;
+  return Array.isArray(changes) && changes.some((c: unknown) => DELETE_OR_MOVE.test(String((c as { kind?: unknown } | null)?.kind)));
+};
 /** Anything that joins, redirects or fills in a second command. */
 const MORE_THAN_ONE = /[;&|<>`\n\r]|\$[({]/;
 
@@ -26,7 +32,7 @@ export async function mayBeLowRisk(call: ApprovalCall, yesRules: YesRules, works
   if (action !== null) return action.cls === 'write' && action.kind === 'write' && yesRules.write !== 'ask';
   // No class for a tool of an app: it reads. One whose name cannot be read is anything.
   if (call.tool.startsWith('mcp__')) return connectorTool(call.tool) !== null;
-  if (!godScan.isShell(call.tool)) return godScan.isWrite(call.tool) && !/delete|move/i.test(call.tool);
+  if (!godScan.isShell(call.tool)) return godScan.isWrite(call.tool) && !DELETE_OR_MOVE.test(call.tool) && !takesAFileAway(call.input);
   return harmless(call, PLAIN_COMMAND, workspaceDirs);
 }
 
