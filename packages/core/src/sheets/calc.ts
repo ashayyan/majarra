@@ -1,4 +1,4 @@
-import { initSync, Model } from '@ironcalc/wasm';
+import { type InitOutput, initSync, Model } from '@ironcalc/wasm';
 import { type Area, sameName } from './address.js';
 import { type CalcFormula, type CalcValue, FormulaReader, type SheetCalc, UNREADABLE } from './calc-text.js';
 import type { Cell, CellKind, CellValue, Row } from './grid.js';
@@ -13,7 +13,21 @@ const TEXT = 2;
 const BOOLEAN = 4;
 const ERROR = 16;
 
-let started = false;
+/** What the calculator takes for a cell, and the most to ask for at once. */
+const CELL_BYTES = 800;
+const ROOM_MAX = 512 * 1024 * 1024;
+
+let started: InitOutput | null = null;
+
+/**
+ * Has the calculator's memory grow once for so many cells. Left alone it grows in hundreds of small
+ * steps, and at each of them Node may look through everything it holds, which takes minutes for a
+ * large book.
+ */
+function makeRoom(cells: number): void {
+  const bytes = Math.min(cells * CELL_BYTES, ROOM_MAX);
+  if (started && bytes > 0) started.__wbindgen_free(started.__wbindgen_malloc(bytes, 1), bytes, 1);
+}
 
 /** A number without an exponent, which the calculator would read as a format too. */
 function plain(n: number): string {
@@ -177,15 +191,18 @@ function feed(engine: Engine, book: Workbook, entries: readonly Entry[], formula
   const all = entries.some((e) => e.formula.roams);
   const reaches = new Map<string, Reach | null>(book.sheets.map((s) => [s.name, all ? null : new Reach(s.size)]));
   for (const { formula } of entries) for (const area of formula.areas) reaches.get(area.sheet)?.add(area);
-  for (const sheet of book.sheets) {
-    const reach = reaches.get(sheet.name);
-    sheet.rows.each((row, r) => {
-      for (const cell of row.cells) {
-        if (cell.k === 'z' || (cell.f !== null && !cell.mark && !formulasToo) || reach?.has(r, cell.c) === false) continue;
-        engine.put(sheet.name, r, cell.c, input(cell.k, cell.v));
-      }
-    });
-  }
+  const given = (visit: (sheet: string, r: number, cell: Cell) => void): void => {
+    for (const sheet of book.sheets) {
+      const reach = reaches.get(sheet.name);
+      sheet.rows.each((row, r) => {
+        for (const cell of row.cells) if (cell.k !== 'z' && (cell.f === null || cell.mark || formulasToo) && reach?.has(r, cell.c) !== false) visit(sheet.name, r, cell);
+      });
+    }
+  };
+  let count = entries.length;
+  given(() => count++);
+  makeRoom(count);
+  given((sheet, r, cell) => engine.put(sheet, r, cell.c, input(cell.k, cell.v)));
   return reaches;
 }
 
@@ -212,8 +229,7 @@ export class IronCalc implements SheetCalc {
 
   /** `wasm` holds the bytes of the package's `wasm_bg.wasm`; the first call of a process uses them. */
   constructor(wasm: Uint8Array) {
-    if (!started) initSync({ module: wasm as Uint8Array<ArrayBuffer> });
-    started = true;
+    started ??= initSync({ module: wasm as Uint8Array<ArrayBuffer> });
   }
 
   check(book: Workbook): Area[] {
