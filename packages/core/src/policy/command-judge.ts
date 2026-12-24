@@ -24,7 +24,10 @@ import { godFloorFor, type GodFloor } from './god-mode.js';
 
 export type JudgeFloor = GodFloor | 'wipe' | 'own_app';
 
-/** What is kept before the step goes ahead: the job folder, single files, or the system's settings and packages. */
+/**
+ * What is kept before the step goes ahead: the job folder, single files, or the system's settings
+ * and packages. For `system` the paths are files of a server, or registry keys of this PC.
+ */
 export interface Keep {
   readonly of: 'folder' | 'file' | 'system';
   readonly paths: readonly string[];
@@ -659,7 +662,7 @@ class Judge {
     const { scope, at } = start;
     switch (act.act) {
       case 'is':
-        return this.#say(act.kind, await this.#here(at, scope), { ...(act.note !== undefined && { note: act.note }), ...(act.keeps !== undefined && { keeps: act.keeps }) });
+        return this.#say(act.kind, await this.#here(at, scope), { ...(act.note !== undefined && { note: act.note }), ...(act.keeps !== undefined && { keeps: act.keeps }), ...(act.key !== undefined && { path: act.key }) });
       case 'floor':
         return this.#refuse(act.floor);
       case 'names':

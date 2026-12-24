@@ -168,7 +168,8 @@ cmdlet('set-itemproperty new-itemproperty remove-itemproperty clear-itemproperty
   const [at, name] = path ? [path, p.values('name')[0] ?? p.rest[0]] : [p.rest[0], p.values('name')[0] ?? p.rest[1]];
   if (!at) return [unread()];
   // The value's name belongs to the key it is in.
-  return places([/^(hk|registry)/i.test(at.text) ? { ...at, text: `${at.text}\\${name?.text ?? ''}`, known: at.known && name?.known !== false } : at], 'write');
+  if (REGISTRY.test(at.text)) return at.known && name?.known !== false ? registry(at.text, false, name?.text) : [unread()];
+  return places([at], 'write');
 });
 cmdlet('compress-archive expand-archive', ({ args }) => {
   const p = new Params(args, 'update');

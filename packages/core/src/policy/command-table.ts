@@ -91,7 +91,8 @@ export interface Mount {
 }
 
 export type Act =
-  | { readonly act: 'is'; readonly kind: Kind; readonly note?: string; readonly keeps?: string }
+  /** `key`: the registry key that is changed. */
+  | { readonly act: 'is'; readonly kind: Kind; readonly note?: string; readonly keeps?: string; readonly key?: string }
   | { readonly act: 'floor'; readonly floor: FloorName }
   /** `deep` reads everything under a folder, hidden files too. */
   | { readonly act: 'read'; readonly paths: readonly Arg[]; readonly deep?: boolean }
@@ -138,6 +139,8 @@ export interface Call {
 export type Handler = (call: Call) => Act[];
 
 export const is = (kind: Kind, note?: string): Act => ({ act: 'is', kind, ...(note !== undefined && { note }) });
+/** The person's own variables on Windows. */
+export const userVariables: Act = { act: 'is', kind: 'settings', key: 'hkcu\\environment' };
 export const floor = (name: FloorName): Act => ({ act: 'floor', floor: name });
 export const unread = (note?: string): Act => is('unread', note);
 export const go = is('plain');

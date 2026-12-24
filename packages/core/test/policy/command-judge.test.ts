@@ -375,6 +375,19 @@ describe('hidden commands', () => {
   );
 });
 
+it.each([
+  ['Set-ItemProperty -Path HKCU:\\Software\\X -Name a -Value 1', 'hkcu\\software\\x'],
+  ['reg add "HKEY_CURRENT_USER\\Software\\X" /v a /d 1 /f', 'hkcu\\software\\x'],
+  ['reg copy HKLM\\Software\\A HKCU\\Software\\B /s', 'hkcu\\software\\b'],
+  ['setx SITE_NAME demo', 'hkcu\\environment'],
+])('names the registry key to keep: %s', async (command, key) => {
+  expect((await onPc(command, 'powershell')).verdict).toEqual({ do: 'snapshot', copies: [{ of: 'system', paths: [key] }] });
+});
+
+it('a registry key copied to the settings of the whole computer waits for the person', async () => {
+  expect((await onPc('reg copy HKCU\\Software\\A HKLM\\Software\\B /s', 'cmd')).verdict.do).toBe('park');
+});
+
 describe('links and dots', () => {
   it.each([
     ['rm -rf dist/../../other', 'send_back'],

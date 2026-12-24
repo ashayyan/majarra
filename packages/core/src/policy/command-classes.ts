@@ -13,6 +13,7 @@ import {
   plainArgs,
   under,
   unread,
+  userVariables,
   words,
   type Act,
   type Call,
@@ -909,25 +910,30 @@ define('gsettings dconf defaults xdg-mime xdg-settings', ({ args }) => [/^(get|l
 define('setx', ({ args }) => {
   const name = args[0]?.text ?? '';
   if (args.some((a) => /^\/{1,2}[ms]$/i.test(a.text))) return [is('admin')];
-  return [changesWhatRuns(name) && !/^path$/i.test(name) ? unread(ENV_NOTE) : is('settings')];
+  return [changesWhatRuns(name) && !/^path$/i.test(name) ? unread(ENV_NOTE) : userVariables];
 });
 define('reg', ({ args }) => {
-  const [verb, key] = args;
+  const [verb, first, second] = args;
+  const key = lower(verb) === 'copy' ? second : first;
   if (lower(verb) === 'query' || lower(verb) === 'compare') return [go];
   if (/^(export|save)$/.test(lower(verb))) return [{ act: 'write', paths: args.slice(2, 3) }];
-  return /^(add|delete|copy)$/.test(lower(verb)) && key?.known === true ? registry(key.text, lower(verb) === 'delete') : [unread()];
+  return /^(add|delete|copy)$/.test(lower(verb)) && key?.known === true && args.every((a) => a.known) ? registry(key.text, lower(verb) === 'delete', args[args.findIndex((a) => /^\/{1,2}v$/i.test(a.text)) + 1]?.text) : [unread()];
 });
-/** A change to one key of the registry. */
-export function registry(key: string, deletes: boolean): Act[] {
+/** Keys of the person that start programs, or decide which one starts. */
+const STARTS_PROGRAMS =
+  /\\currentversion\\(run|policies\\explorer\\run|windows\\(load|run)|app paths)|userinitmprlogonscript|\\winlogon|\\command processor|\\software\\classes\\|shell folders|image file execution|scrnsave|\\policies\\system\\shell|\\silentprocessexit/;
+/** A change to one key of the registry, or to the value `name` in it. */
+export function registry(key: string, deletes: boolean, name = ''): Act[] {
   const k = key
     .replace(/[\\/]+/g, '\\')
     .replace(/^(microsoft\.powershell\.core\\)?registry::\\?/i, '')
     .replace(':', '')
     .toLowerCase();
   if (/enablelua|windows defender|windowsfirewall|windowsupdate|smartscreen/.test(k)) return [floor('security_off')];
-  if (!/^(hkcu|hkey_current_user)(\\|$)/.test(k)) return [is('admin')];
+  if (!/^(hkcu|hkey_current_user)(\\|$)/.test(k) || /executionpolicy/i.test(name)) return [is('admin')];
   if (deletes && k.split('\\').filter((p) => p !== '').length < 3) return [floor('wipe')];
-  return [is(/\\currentversion\\(run|policies\\explorer\\run)|userinitmprlogonscript|\\winlogon/.test(k) ? 'keeps_running' : 'settings')];
+  if (/\\environment$/.test(k) && changesWhatRuns(name) && !/^path$/i.test(name)) return [unread(ENV_NOTE)];
+  return [STARTS_PROGRAMS.test(`${k}\\${name.toLowerCase()}`) ? is('keeps_running') : { act: 'is', kind: 'settings', key: k.replace(/^hkey_current_user/, 'hkcu') }];
 }
 define(
   'regedit regini secedit bcdedit bcdboot bootrec dism runas gpupdate gpedit lgpo efibootmgr fsutil powercfg nvram kextload tccutil auditpol wusa sfc chkdsk pnputil compact mount umount losetup swapoff swapon fsck e2fsck',

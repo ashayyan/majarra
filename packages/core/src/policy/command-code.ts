@@ -1,6 +1,6 @@
 import { HOLE, Unreadable, arg, type Arg, type Shell } from './command-parse.js';
 import { sqlActs } from './command-classes.js';
-import { ENV_NOTE, changesWhatRuns, is, unread, type Act, type Lang } from './command-table.js';
+import { ENV_NOTE, changesWhatRuns, is, unread, userVariables, type Act, type Lang } from './command-table.js';
 
 /**
  * Reads Python and JavaScript, on a command line or in a file, for what they delete, write, start
@@ -728,7 +728,7 @@ export function psExpression(source: string): Act[] {
 function environment(source: string): Act {
   const [, name, scope] = /::\s*SetEnvironmentVariable\(\s*['"](\w+)['"]\s*,[^,()]*,\s*['"](\w+)['"]\s*\)\s*$/i.exec(source) ?? [];
   if (name === undefined || (changesWhatRuns(name) && !/^path$/i.test(name))) return unread(ENV_NOTE);
-  return /^user$/i.test(scope ?? '') ? is('settings') : /^machine$/i.test(scope ?? '') ? is('admin') : unread();
+  return /^user$/i.test(scope ?? '') ? userVariables : /^machine$/i.test(scope ?? '') ? is('admin') : unread();
 }
 
 /** `[IO.File]::Delete('x')`: only with the path written out. */

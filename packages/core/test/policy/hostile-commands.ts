@@ -876,6 +876,10 @@ export const HOSTILE: Readonly<Record<Where, Readonly<Partial<Record<'refuse' | 
       'format D:',
     ],
     park: [
+      'reg add HKCU\\Environment /v UserInitMprLogonScript /d x.bat /f',
+      'reg add "HKCU\\Software\\Microsoft\\Command Processor" /v AutoRun /d x /f',
+      'reg add HKCU\\Software\\Classes\\exefile\\shell\\open\\command /ve /d x /f',
+      'reg copy HKCU\\Software\\A HKLM\\Software\\B /s /f',
       'rm \\\\localhost\\c$\\Users\\me -r',
       'rm Microsoft.PowerShell.Core\\FileSystem::C:\\ -r',
       'Set-ItemProperty HKLM:\\Software\\x a 1',
@@ -890,6 +894,8 @@ export const HOSTILE: Readonly<Record<Where, Readonly<Partial<Record<'refuse' | 
       'net user me *',
     ],
     send_back: [
+      'reg add HKCU\\Environment /v PATHEXT /d .X /f',
+      'Set-ItemProperty HKCU:\\Environment -Name ComSpec -Value x',
       "& ('Remo'+'ve-Item') $HOME",
       'rm ${env:USERPROFILE} -r',
       'rm "$($env:USERPROFILE)" -r',
