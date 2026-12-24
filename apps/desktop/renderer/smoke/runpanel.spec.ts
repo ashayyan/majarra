@@ -292,8 +292,16 @@ test('360: the panel covers the chat, and closing it brings focus back', async (
   await expect(panel.getByRole('list', { name: 'Steps of this run' })).toBeVisible();
   await panel.getByRole('button', { name: 'Close work panel' }).click();
   await expect(panel).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Work panel', exact: true })).toBeFocused();
+  // A question waits under it, so that gets the focus, on the button that lets nothing run.
+  const deny = page.getByRole('button', { name: 'Deny', exact: true });
+  await expect(deny).toBeFocused();
   expect(await overflow(page)).toBeLessThanOrEqual(0);
+  // With nothing waiting it goes back to the switch that opened the panel.
+  await deny.click();
+  await expect(deny).toHaveCount(0);
+  await openPanel(page);
+  await panel.getByRole('button', { name: 'Close work panel' }).click();
+  await expect(page.getByRole('button', { name: 'Work panel', exact: true })).toBeFocused();
 });
 
 test('reduced motion: the panel and the view change at once', async ({ page }) => {
