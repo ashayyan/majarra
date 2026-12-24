@@ -97,7 +97,7 @@ describe('thread list states', () => {
     expect(container.querySelector('.skeleton')).toHaveAttribute('aria-hidden', 'true');
   });
 
-  it('says what to do when there are no conversations', async () => {
+  it('says what to do when there are no chats', async () => {
     render(<ThreadList bridge={createMockBridge()} />);
     expect(await screen.findByText(COPY.threadsEmpty)).toBeInTheDocument();
   });

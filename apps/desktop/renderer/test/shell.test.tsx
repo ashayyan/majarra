@@ -142,9 +142,9 @@ describe('galaxy rail', () => {
 
   it('keeps the thread list in the rail, after the galaxy', async () => {
     renderShell({ galaxy: SAMPLE_GALAXY, bridge: createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' }) });
-    const region = screen.getByRole('region', { name: 'Conversations' });
+    const region = screen.getByRole('region', { name: en.threadsNav });
     expect(region.closest('nav.rail')).not.toBeNull();
-    const list = await within(region).findByRole('list', { name: 'Conversations' });
+    const list = await within(region).findByRole('list', { name: en.threadsNav });
     expect(within(list).getAllByRole('listitem')).toHaveLength(SAMPLE_THREADS.length);
     const bots = within(rail()).getByRole('list', { name: 'Bots' });
     expect(bots.compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

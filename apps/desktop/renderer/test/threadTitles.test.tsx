@@ -5,6 +5,7 @@ import { readThreadUpdated, type ThreadSummary } from '../src/bridge';
 import { ChatView } from '../src/chat/ChatView';
 import { createMockBridge, SAMPLE_THREADS } from '../src/mockBridge';
 import { ThreadList } from '../src/ThreadList';
+import en from '../src/i18n/en.json';
 
 // thread.updated (P1.5-B6): main pushes a generated title; the rail and the chat header follow.
 
@@ -29,7 +30,7 @@ describe('thread titles follow thread.updated', () => {
     render(
       <ThreadList bridge={bridge} onLoaded={(threads) => loads.push(threads)} />,
     );
-    const list = await screen.findByRole('list', { name: 'Conversations' });
+    const list = await screen.findByRole('list', { name: en.threadsNav });
     // The list can paint before its listener is in; a push before that is not this test's case.
     await waitFor(() => expect(bridge.titleListenerCount()).toBe(1));
     act(() => bridge.renameThread(OTHER.id, 'Windows CI fix'));
@@ -43,7 +44,7 @@ describe('thread titles follow thread.updated', () => {
     render(
       <ThreadList bridge={bridge} />,
     );
-    const list = await screen.findByRole('list', { name: 'Conversations' });
+    const list = await screen.findByRole('list', { name: en.threadsNav });
     act(() => bridge.emitThreadUpdated({ threadId: OTHER.id, title: '' }));
     act(() => bridge.emitThreadUpdated({ threadId: crypto.randomUUID(), title: 'stranger' }));
     expect(within(list).getByText(OTHER.title)).toBeInTheDocument();
@@ -55,7 +56,7 @@ describe('thread titles follow thread.updated', () => {
     const { unmount } = render(
       <ThreadList bridge={bridge} />,
     );
-    await screen.findByRole('list', { name: 'Conversations' });
+    await screen.findByRole('list', { name: en.threadsNav });
     expect(bridge.titleListenerCount()).toBe(1);
     unmount();
     expect(bridge.titleListenerCount()).toBe(0);

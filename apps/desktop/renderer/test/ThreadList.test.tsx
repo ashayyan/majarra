@@ -28,14 +28,14 @@ function deferredBridge() {
 describe('ThreadList', () => {
   it('is a labelled region', async () => {
     renderList(createMockBridge());
-    expect(screen.getByRole('region', { name: 'Conversations' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: en.threadsNav })).toBeInTheDocument();
     await screen.findByText(en.threadsEmpty);
   });
 
   it('shows a busy loading state while thread.list is pending', async () => {
     const { bridge, resolve } = deferredBridge();
     renderList(bridge);
-    const region = screen.getByRole('region', { name: 'Conversations' });
+    const region = screen.getByRole('region', { name: en.threadsNav });
     expect(region).toHaveAttribute('aria-busy', 'true');
     expect(within(region).getByRole('status')).toHaveTextContent(en.threadsLoading);
     resolve({ ok: true, data: [] });
@@ -45,7 +45,7 @@ describe('ThreadList', () => {
 
   it('lists threads newest first, each with its update time', async () => {
     renderList(createMockBridge({ threads: SAMPLE_THREADS }));
-    const list = await screen.findByRole('list', { name: 'Conversations' });
+    const list = await screen.findByRole('list', { name: en.threadsNav });
     const items = within(list).getAllByRole('listitem');
     expect(items).toHaveLength(SAMPLE_THREADS.length);
     const [newest] = [...SAMPLE_THREADS].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -56,7 +56,7 @@ describe('ThreadList', () => {
 
   it('lets each title pick its own direction inside <bdi>, while the row sets none', async () => {
     renderList(createMockBridge({ threads: SAMPLE_THREADS }));
-    const list = await screen.findByRole('list', { name: 'Conversations' });
+    const list = await screen.findByRole('list', { name: en.threadsNav });
     for (const title of within(list).getAllByTestId('thread-title')) {
       // <bdi> isolates the title's own direction; the row keeps the app's.
       expect(title).not.toHaveAttribute('dir');
@@ -80,7 +80,7 @@ describe('ThreadList', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(en.threadsError);
     await user.click(within(alert).getByRole('button', { name: en.retry }));
-    expect(await screen.findByRole('list', { name: 'Conversations' })).toBeInTheDocument();
+    expect(await screen.findByRole('list', { name: en.threadsNav })).toBeInTheDocument();
     expect(invoke).toHaveBeenCalledTimes(2);
   });
 

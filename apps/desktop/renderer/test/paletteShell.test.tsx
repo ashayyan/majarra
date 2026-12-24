@@ -169,7 +169,7 @@ describe('UX-5 palette commands in the shell', () => {
       'Show the welcome again',
       'Stop all bots',
     ]);
-    const threads = within(screen.getByRole('group', { name: 'Conversations' })).getAllByRole('option');
+    const threads = within(screen.getByRole('group', { name: en.threadsNav })).getAllByRole('option');
     expect(threads.map((o) => o.querySelector('bdi')?.textContent)).toEqual(RAIL);
     expect(threads.map((o) => o.getAttribute('aria-keyshortcuts'))).toEqual(['Control+1', 'Control+2', 'Control+3']);
   });
