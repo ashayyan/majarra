@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { EngineRouter } from '../../src/engines/engine-router.js';
 import { FakeEngine, type FakeScript } from '../../src/engines/fake-engine.js';
 import type { EngineAdapter, EngineRunRequest } from '../../src/engines/types.js';
+import { REDO_NOTE } from '../../src/jobs/job-protocol.js';
 import { MachineStore } from '../../src/machines/machine-store.js';
 import { Orchestrator } from '../../src/orchestrator/orchestrator.js';
 import { BotStore, QueuedMessages, ThreadStore, openDatabase, runMigrations } from '../../src/store/index.js';
@@ -455,6 +456,14 @@ describe('TeamRunner', () => {
     expect(states()[0]).toBe('Researcher done done');
   });
 
+  it('a goal step that says the app was restarted is the same step', async () => {
+    const team = teamOf(crew());
+    await cutShort(team);
+    await run(team, { text: `Ship the page\n\n${REDO_NOTE}` });
+    expect(seen.map((s) => s.who)).toEqual(['Executor', 'Reviewer']);
+    expect(prompts('Executor')[0]).toContain(REDO_NOTE);
+  });
+
   it('a role whose pick changed since, and what comes after it, runs again', async () => {
     const team = teamOf(crew());
     await cutShort(team);
@@ -524,19 +533,23 @@ describe('TeamRunner', () => {
     expect(machines.machineOf(at)).toBeNull();
   });
 
-  it('planning reaches only the first planner, which can only read', async () => {
+  it('planning reaches only the first planner, which can only read in plan mode', async () => {
     const team = teamOf([role({ kind: 'researcher' }), role({ kind: 'planner' }), role({ kind: 'builder' })]);
-    expect(await run(team, { phase: 'plan', text: 'Write the plan as JSON' })).toMatchObject({ status: 'done', reply: 'Planner answer 1' });
+    expect(await run(team, { phase: 'plan', access: 'read', text: 'Write the plan as JSON' })).toMatchObject({ status: 'done', reply: 'Planner answer 1' });
     expect(seen.map((s) => [s.who, s.request.access, s.prompt])).toEqual([['Planner', 'read', 'Write the plan as JSON']]);
     seen = [];
     await run(team, { phase: 'step', text: 'Do step 1' });
     expect(seen.map((s) => s.who)).toEqual(['Researcher', 'Builder']);
     const agent = teamOf([role({ kind: 'planner', engine: 'antigravity', model: null, effort: null }), role({ kind: 'builder' })]);
     seen = [];
-    expect(await run(agent, { phase: 'plan' })).toMatchObject({ status: 'refused', stoppedAt: 'Planner' });
+    expect(await run(agent, { phase: 'plan', access: 'read' })).toMatchObject({ status: 'refused', stoppedAt: 'Planner' });
     expect(seen).toEqual([]);
+    // A goal's planning turn is a turn like any other: no engine is refused for it.
+    expect(await run(agent, { phase: 'plan', text: 'Plan the goal' })).toMatchObject({ status: 'done', reply: 'Planner answer 1' });
+    expect(seen.map((s) => [s.engine, s.request.access])).toEqual([['antigravity', undefined]]);
+    seen = [];
     const backups = [{ engine: 'claude', model: null }, { engine: 'openai', model: 'gpt-x' }] as TeamRole['backups'];
-    expect(await run({ ...agent, roles: agent.roles.map((r, i) => (i === 0 ? { ...r, backups } : r)) }, { phase: 'plan' })).toMatchObject({ status: 'done' });
+    expect(await run({ ...agent, roles: agent.roles.map((r, i) => (i === 0 ? { ...r, backups } : r)) }, { phase: 'plan', access: 'read' })).toMatchObject({ status: 'done' });
     expect(seen.map((s) => [s.engine, s.request.access])).toEqual([['claude', 'read']]);
   });
 
@@ -568,6 +581,24 @@ describe('TeamRunner', () => {
     expect(outcome.reply).not.toMatch(/account|key|sign/i);
     expect(seen).toEqual([]);
     expect(newest().status).toBe('refused');
+  });
+
+  it('a message sent with nobody there is held to the same terms, also outside God mode', async () => {
+    const team = teamOf([role({ kind: 'executor', engine: 'antigravity', model: null, effort: null })]);
+    expect(await run(team, { unattended: true })).toMatchObject({ status: 'refused', stoppedAt: 'Executor' });
+    expect(await run(team)).toMatchObject({ status: 'done' });
+  });
+
+  it('each role gets what the person attached, once', async () => {
+    const pictures = [{ data: new Uint8Array([1]), mimeType: 'image/png' as const, name: 'a.png' }];
+    answer = ({ who, n }) => (who === 'Sidekick' ? 'a fact' : who === 'Builder' && n === 0 ? ask('How big?') : `${who} done`);
+    await run(teamOf([role({ kind: 'builder' }), role({ kind: 'reviewer' }), role({ kind: 'sidekick' })]), { pictures });
+    expect(seen.map((s) => [s.who, s.request.pictures?.length ?? 0])).toEqual([
+      ['Builder', 1],
+      ['Sidekick', 0],
+      ['Builder', 0],
+      ['Reviewer', 1],
+    ]);
   });
 
   it('checks again before each step when the person leaves during the run', async () => {

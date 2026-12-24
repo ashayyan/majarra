@@ -206,7 +206,8 @@ const BROWSER_GOD = `If no connected app can do this step and you have Majarra's
 /** God mode (2026-12-24): what the plan says about the order, since a step that waits holds back only those that need it. */
 const AFTER_HELP = `Give each step that needs an earlier one "after": the indexes (from 0) of the steps it needs done first, and only those: [{"title": "…", "evidence": {…}}, {"title": "…", "evidence": {…}, "after": [0]}]. A step that has to wait for the person holds back only the steps that name it, so a wrong "after" stops work that could go on. Plan the whole goal, from the first step to the last, with what the person has to do as steps of their own. An app that is not connected does not stop the goal: the step is first tried another way. Do not ask anything now: where the goal leaves something open, choose, and write the choice down.`;
 
-const REDO_NOTE = 'You worked on this step before Majarra was restarted, and nobody wrote down how far you came. Look at what is already done before you do any of it again: files, installed programs, sent mail, orders.';
+/** Told to a step that was cut off by a restart. */
+export const REDO_NOTE = 'You worked on this step before Majarra was restarted, and nobody wrote down how far you came. Look at what is already done before you do any of it again: files, installed programs, sent mail, orders.';
 
 const CHOSE_HELP = `\`\`\`majarra-chose
 {"question": "what was open", "choice": "what you took", "why": "in one sentence", "instead": ["the other options"]}

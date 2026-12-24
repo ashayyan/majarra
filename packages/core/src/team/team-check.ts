@@ -1,5 +1,5 @@
 import type { TEAM_ROLE_PROBLEMS, TeamRole, TeamRoleProblem } from '@majarra/shared';
-import { checkEngineUse, enginePolicy } from '../engines/engine-policy.js';
+import { checkEngineUse, enginePolicy, holdsAccess } from '../engines/engine-policy.js';
 
 /**
  * Which roles of a team may work. The terms row of each engine is the only source: a role that may
@@ -32,17 +32,40 @@ export function checkTeam(roles: readonly TeamRole[], use: TeamUse): TeamRolePro
   });
 }
 
+type RoleEngines = Pick<TeamRole, 'engine' | 'model' | 'effort' | 'backups'>;
+
 /** What a role runs on, and what may still take over from it. */
-export interface RolePick extends Pick<TeamRole, 'engine' | 'model' | 'effort' | 'backups'> {
+export interface RolePick extends RoleEngines {
   /** Why it is not the role's own pick; null when it is. */
   readonly code: RoleProblemCode | null;
 }
 
 /** The role's own pick when it may work, else its first backup that may; null when none may. A backup has no effort of its own. */
-export function allowedPick(role: Pick<TeamRole, 'engine' | 'model' | 'effort' | 'backups'>, use: TeamUse): RolePick | null {
+export function allowedPick(role: RoleEngines, use: TeamUse): RolePick | null {
   const backups = role.backups.filter((b) => pickProblem(b, use) === null);
   const code = pickProblem(role, use);
   if (code === null) return { engine: role.engine, model: role.model, effort: role.effort, backups, code };
   const [first, ...rest] = backups;
   return first === undefined ? null : { engine: first.engine, model: first.model, effort: null, backups: rest, code };
+}
+
+/** For a turn that only reads: the first engine Majarra can hold to that, and the backups it can too. Null with none. */
+export function readingPick(role: RoleEngines): RoleEngines | null {
+  const backups = role.backups.filter((b) => holdsAccess(b.engine));
+  if (holdsAccess(role.engine)) return { engine: role.engine, model: role.model, effort: role.effort, backups };
+  const [first, ...rest] = backups;
+  return first === undefined ? null : { engine: first.engine, model: first.model, effort: null, backups: rest };
+}
+
+/** The role that plans for a team: its first planner, else its first role. A sidekick is in no step and never plans. */
+export function planningRole(roles: readonly TeamRole[]): TeamRole | null {
+  const inOrder = roles.filter((r) => r.stage !== null).sort((a, b) => (a.stage ?? 0) - (b.stage ?? 0));
+  return inOrder.find((r) => r.kind === 'planner') ?? inOrder[0] ?? null;
+}
+
+/** What plans and side questions of a team's chat run on while the person is there; null when nothing it has can be held to reading. */
+export function planningPick(roles: readonly TeamRole[]): RolePick | null {
+  const role = planningRole(roles);
+  const reading = role === null ? null : readingPick(role);
+  return reading === null ? null : allowedPick(reading, { unattended: false });
 }

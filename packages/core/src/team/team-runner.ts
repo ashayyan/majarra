@@ -13,8 +13,8 @@ import {
   type TeamLiveState,
   type TeamRole,
 } from '@majarra/shared';
-import { holdsAccess } from '../engines/engine-policy.js';
 import { FALLBACK_CODES } from '../engines/engine-router.js';
+import { REDO_NOTE, readSignal } from '../jobs/job-protocol.js';
 import { BotBudgetReachedError } from '../ledger/bot-budget.js';
 import { SpendingCapReachedError } from '../ledger/spending-caps.js';
 import type { MachineStore } from '../machines/machine-store.js';
@@ -41,7 +41,7 @@ import {
   type TeamCrew,
   type TeamTurn,
 } from './role-brief.js';
-import { allowedPick, pickProblem, type RolePick, type RoleProblemCode } from './team-check.js';
+import { allowedPick, pickProblem, planningRole, readingPick, type RolePick, type RoleProblemCode } from './team-check.js';
 import type { TeamFigures } from './team-figures.js';
 import { TeamRows, promptHash, type TeamRunRow } from './team-rows.js';
 
@@ -67,6 +67,8 @@ export interface TeamOutcome {
   readonly reply: string;
   /** The name of the role the team stopped at; null when it finished or was stopped as a whole. */
   readonly stoppedAt: string | null;
+  /** With status 'error': what the role's engine said, when it said it. */
+  readonly code?: EngineErrorCode;
 }
 
 /** BOT_GONE: the role works as a bot that was deleted. */
@@ -363,8 +365,10 @@ export class TeamRunner {
 
   #begin(prepared: PreparedRun, turn: TeamTurn, signal: AbortSignal): Work {
     const { id, threadId, team, previous } = prepared;
-    const goesOn = previous !== null && GOES_ON.has(previous.status) && previous.promptHash === promptHash(turn.text) ? previous : null;
-    this.#rows.setPrompt(id, { runId: turn.runId, prompt: turn.text, resumedFrom: goesOn?.id ?? null });
+    // A goal's step after a restart is the same step with a note about it.
+    const prompt = turn.text.replace(`\n\n${REDO_NOTE}`, '');
+    const goesOn = previous !== null && GOES_ON.has(previous.status) && previous.promptHash === promptHash(prompt) ? previous : null;
+    this.#rows.setPrompt(id, { runId: turn.runId, prompt, resumedFrom: goesOn?.id ?? null });
     const seats = prepared.seats.map((s): Seat => ({
       ...s,
       pick: { engine: s.role.engine, model: s.role.model, effort: s.role.effort, backups: s.role.backups, code: null },
@@ -377,14 +381,18 @@ export class TeamRunner {
       sentBack: 0,
     }));
     const inOrder = seats.filter((s) => s.role.stage !== null).sort((a, b) => (a.role.stage ?? 0) - (b.role.stage ?? 0) || a.position - b.position);
-    const planner = inOrder.find((s) => s.role.kind === 'planner');
-    const withoutPlanner = inOrder.filter((s) => s !== planner);
-    const plansAlone = turn.phase === 'step' && planner !== undefined && withoutPlanner.length > 0;
-    const crew = turn.phase === 'plan' ? inOrder.filter((s) => s === (planner ?? inOrder[0])) : plansAlone ? withoutPlanner : inOrder;
+    const helper = seats.find((s) => s.role.kind === 'sidekick');
+    const leads = planningRole(team.roles);
+    const lead = inOrder.find((s) => s.role === leads);
+    const afterPlan = inOrder.filter((s) => s !== lead);
+    const planned = turn.phase === 'step' && lead?.role.kind === 'planner' && afterPlan.length > 0;
+    const crew = turn.phase === 'quick' && helper !== undefined ? [helper] : turn.phase === 'plan' && lead !== undefined ? [lead] : planned ? afterPlan : inOrder;
     // The plan it made is what this step works from.
-    if (plansAlone) this.#rows.setState(id, planner.position, 'done');
+    if (planned) this.#rows.setState(id, lead.position, 'done');
     if (goesOn !== null) this.#keep(id, goesOn, crew);
-    const sidekick = turn.phase === 'plan' ? null : (seats.find((s) => s.role.kind === 'sidekick') ?? null);
+    const sidekick = turn.phase === 'plan' || turn.phase === 'quick' ? null : (helper ?? null);
+    const why: ReplyWhy = turn.phase === 'quick' && helper !== undefined ? { code: 'short_message', detail: helper.role.label } : { code: 'team', detail: team.name };
+    this.#db.prepare('UPDATE run SET why_json = ? WHERE id = ?').run(JSON.stringify(why), turn.runId);
     return {
       id,
       threadId,
@@ -442,6 +450,9 @@ export class TeamRunner {
       const todo = step.filter((s) => s.answer === null && !s.stopped);
       const ends = await Promise.all(todo.map((seat) => this.#part(work, seat)));
       if (work.signal.aborted) return { status: 'cancelled', reply: '', stoppedAt: null };
+      // A step of a goal that needs the person: their answer starts it again.
+      const blocked = work.turn.phase === 'step' ? todo.find((s) => s.answer !== null && readSignal(s.answer).kind === 'blocked') : undefined;
+      if (blocked !== undefined) return { status: 'done', reply: blocked.answer ?? '', stoppedAt: blocked.role.label };
       const worst = WORST.find((status) => ends.some((e) => e.status === status));
       const index = ends.findIndex((e) => e.status === worst);
       const stopped = todo[index];
@@ -470,10 +481,10 @@ export class TeamRunner {
 
   /** What each role still to work runs on, by the terms as they are now. A role with nothing to run on ends the team. */
   #assign(work: Work): TeamOutcome | null {
-    const use = { unattended: this.#o.policy.unattended(this.#o.family.topChat(work.threadId)) };
+    const use = { unattended: work.turn.unattended === true || this.#o.policy.unattended(this.#o.family.topChat(work.threadId)) };
     for (const seat of [...work.seats, ...(work.sidekick === null ? [] : [work.sidekick])]) {
       if (seat.answer !== null || seat.stopped) continue;
-      const from = work.turn.phase === 'plan' ? readingPick(seat.pick) : seat.pick;
+      const from = work.turn.access === 'read' ? readingPick(seat.pick) : seat.pick;
       const pick = from === null ? null : allowedPick(from, use);
       if (from === null || pick === null) {
         const reason = REFUSED[from === null ? 'READS_ONLY' : (pickProblem(from, use) ?? 'ENGINE_TERMS_NOT_CHECKED')];
@@ -522,7 +533,8 @@ export class TeamRunner {
       cancelled: `${label} was stopped, so the team stopped.`,
     };
     const soFar = joined(stepsOf(work.seats).findLast((step) => step.some((s) => s.answer !== null)) ?? []);
-    return { status: end.status, reply: [why[end.status], ...(soFar === '' ? [] : ['What the team has so far:', soFar])].join('\n\n'), stoppedAt: label };
+    const reply = [why[end.status], ...(soFar === '' ? [] : ['What the team has so far:', soFar])].join('\n\n');
+    return { status: end.status, reply, stoppedAt: label, ...(end.status === 'error' && end.code && { code: end.code }) };
   }
 
   // --- One role ------------------------------------------------------------------------------
@@ -620,7 +632,8 @@ export class TeamRunner {
           text: brief.text,
           ...(brief.context !== '' && { context: { source: `the team "${work.crew.name}"`, text: brief.context, brief: true } }),
           ...(turn.unattended === true && { unattended: true }),
-          ...(turn.phase === 'plan' && { access: 'read' as const }),
+          ...(turn.access === 'read' && { access: 'read' as const }),
+          ...(brief.pictures !== undefined && { pictures: brief.pictures }),
         });
       } catch (error) {
         if (error instanceof BotBudgetReachedError || error instanceof SpendingCapReachedError) return { status: 'budget', reply: '' };
@@ -757,14 +770,6 @@ export class TeamRunner {
       });
     });
   }
-}
-
-/** A pick for a turn that only reads: its first engine that Majarra can hold to that, and the backups it can too. Null with none. */
-function readingPick(pick: RolePick): RolePick | null {
-  const backups = pick.backups.filter((b) => holdsAccess(b.engine));
-  if (holdsAccess(pick.engine)) return { ...pick, backups };
-  const [first, ...rest] = backups;
-  return first === undefined ? null : { engine: first.engine, model: first.model, effort: null, backups: rest, code: null };
 }
 
 /** Seats by step, in order. */

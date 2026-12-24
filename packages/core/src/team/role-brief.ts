@@ -1,5 +1,5 @@
 import type { ModelTeam, TeamRole, TeamRoleKind } from '@majarra/shared';
-import type { HistoryTurn } from '../engines/types.js';
+import type { EnginePicture, HistoryTurn } from '../engines/types.js';
 
 /**
  * What a team's role is told, and how its answer is read. The person's words are the only
@@ -37,10 +37,14 @@ export interface TeamTurn {
   /** The person's words, or a goal's prompt. */
   readonly text: string;
   readonly history: readonly HistoryTurn[];
-  /** `plan`: the first planner alone, reading only. `step`: a goal's step, without that planner. */
-  readonly phase: 'chat' | 'plan' | 'step';
+  /** `plan`: the planner alone, with the words as they are. `step`: a goal's step, without that planner. `quick`: the sidekick alone. */
+  readonly phase: 'chat' | 'plan' | 'step' | 'quick';
+  /** The chat is in plan mode: every role that works only reads. */
+  readonly access?: 'read';
   /** The chat's message was sent with nobody there: every send a role makes waits for a card. */
   readonly unattended?: true;
+  /** What the person attached; each role gets it with its part. */
+  readonly pictures?: readonly EnginePicture[];
 }
 
 /** The team as it works in one run: `roles` are only those that take part, the sidekick too. */
@@ -61,6 +65,7 @@ export interface RoleBrief {
   readonly text: string;
   /** Quoted data for the message; '' for none. */
   readonly context: string;
+  readonly pictures?: readonly EnginePicture[];
 }
 
 const cut = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max)}…` : text);
@@ -99,17 +104,18 @@ export function roleBrief(input: {
   const { role, team, turn, earlier, notes } = input;
   const stage = role.stage ?? 0;
   const history = historyText(turn.history);
-  if (turn.phase === 'plan') return { text: turn.text, context: history };
+  const pictures = turn.pictures === undefined ? {} : { pictures: turn.pictures };
+  if (turn.phase === 'plan') return { text: turn.text, context: history, ...pictures };
   const near = stepBefore(team.roles, stage);
-  if (team.style === 'compare' && near.length === 0) return { text: `${turn.text}\n\nAnswer only: do not change files.`, context: history };
+  if (team.style === 'compare' && near.length === 0) return { text: `${turn.text}\n\nAnswer only: do not change files.`, context: history, ...pictures };
 
   const beside = team.roles.filter((r) => r.stage === stage && r.id !== role.id);
   const steps = team.roles.flatMap((r) => (r.stage !== null && r.stage > stage ? [r.stage] : []));
   const next = team.roles.filter((r) => r.stage !== null && r.stage === Math.min(...steps));
-  const sidekick = team.roles.find((r) => r.kind === 'sidekick');
+  const sidekick = team.roles.find((r) => r.kind === 'sidekick' && r.id !== role.id);
   const handOn =
     next.length === 0
-      ? 'Your answer goes to the person as the answer of the team, so give the final result.'
+      ? `Your answer goes to the person as the answer of the team, so give the final result.${turn.phase === 'step' ? ' End it with the block the words above ask for.' : ''}`
       : `Your answer goes to ${names(next)}, not straight to the person. Give what they need.`;
   const lines = [
     `You are ${role.label} in the team "${team.name}". ${rolePart(role)}`,
@@ -133,7 +139,7 @@ export function roleBrief(input: {
     ...earlier.filter(isNear).map((e) => answered(e, NEAR_ANSWER_MAX)),
     ...notes.map((n) => `Notes of ${n.from}\n\n${cut(n.text, NEAR_ANSWER_MAX)}`),
   ];
-  return { text: lines.join('\n\n'), context: context.filter((c) => c !== '').join('\n\n') };
+  return { text: lines.join('\n\n'), context: context.filter((c) => c !== '').join('\n\n'), ...pictures };
 }
 
 /** What the sidekick is asked, for one role. */
