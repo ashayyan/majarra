@@ -8,6 +8,23 @@ export {
   runMigrations,
   type Migration,
 } from './migrations.js';
+export { pauseEverything } from './pause-everything.js';
+export {
+  SafetyCopyDamagedError,
+  SafetyCopyFailedError,
+  copyBeforeMigrating,
+  finishOpening,
+  listSafetyCopies,
+  makeSafetyCopy,
+  openMigrated,
+  openSafetyCopy,
+  safetyCopyWords,
+  type OpenedDatabase,
+  type SafetyCopy,
+  type SafetyCopyDeps,
+  type SafetyCopyFailure,
+  type SafetyCopyResult,
+} from './safety-copy.js';
 export { BotPcApps } from './bot-pc-apps.js';
 export { QueueError, QueuedMessages, type QueuedMessagesOptions } from './queued-messages.js';
 export { BotFiles, type BotFileAdd, type BotFileRef } from './bot-files.js';
