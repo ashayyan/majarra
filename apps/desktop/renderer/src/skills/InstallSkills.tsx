@@ -1,7 +1,8 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
+import { useLandFocus } from '../states/useLandFocus';
 import {
   applySkillInstall,
   listSkills,
@@ -60,6 +61,10 @@ export function InstallSkills({ bridge, onUse }: { bridge: MajarraBridge; onUse?
       live = false;
     };
   }, [bridge, reload]);
+
+  // Add turns into the word Added.
+  const root = useRef<HTMLDivElement>(null);
+  useLandFocus(root);
 
   const fail = (key: MessageKey) => setNote({ text: t(key), alert: true });
   const kept = (name: string) => {
@@ -140,7 +145,7 @@ export function InstallSkills({ bridge, onUse }: { bridge: MajarraBridge; onUse?
     });
 
   return (
-    <div className="skills-pane">
+    <div className="skills-pane" ref={root}>
       <p className="app-part-intro">{t('skillsInstallIntro')}</p>
       <div className="chip-row skills-ways" role="group" aria-label={t('skillsInstallWays')}>
         {WAYS.map((w) => (
@@ -167,7 +172,7 @@ export function InstallSkills({ bridge, onUse }: { bridge: MajarraBridge; onUse?
             <button
               type="button"
               className="btn btn-small"
-              aria-label={fillTemplate(t('skillsUseLabel'), { name: note.use })}
+              aria-label={fillTemplate(t('actionNamed'), { action: t('skillsUse'), name: note.use })}
               onClick={() => onUse(note.use ?? '')}
             >
               {t('skillsUse')}
@@ -181,7 +186,7 @@ export function InstallSkills({ bridge, onUse }: { bridge: MajarraBridge; onUse?
           <p className="field-hint">{t('skillsStarterNote')}</p>
           <ul className="app-rows">
             {STARTER_SKILLS.map((s) => (
-              <li key={s.name} className="app-row" data-plain>
+              <li key={s.name} className="app-row" data-plain data-land tabIndex={-1}>
                 <div className="app-words">
                   <span className="connection-name skills-name">{s.name}</span>
                   <span className="app-state">{s.description}</span>

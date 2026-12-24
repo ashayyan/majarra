@@ -37,7 +37,7 @@ describe('Import from Claude Code (P8-B7)', () => {
     const { bridge, invoke } = bridgeFor({ claudeFolder: FOLDER, skills: [{ name: 'greet', description: 'Mine', body: 'My steps.' }] });
     const user = userEvent.setup();
     show(bridge);
-    await user.click(await screen.findByRole('button', { name: en.skillImportButton }));
+    await user.click(await screen.findByRole('button', { name: new RegExp(`^${en.skillImportButton}`) }));
     const region = await screen.findByRole('region', { name: fill(en.skillImportFound, { skills: '3', facts: '2' }) });
     expect(region).toHaveTextContent(en.skillImportDropped);
     expect(region).toHaveTextContent(fill(en.memoryImportInstructions, { count: '1' }));
@@ -72,7 +72,7 @@ describe('Import from Claude Code (P8-B7)', () => {
     const { bridge, invoke } = bridgeFor({ claudeFolder: { skills: [], facts: [] } });
     const user = userEvent.setup();
     show(bridge);
-    await user.click(await screen.findByRole('button', { name: en.skillImportButton }));
+    await user.click(await screen.findByRole('button', { name: new RegExp(`^${en.skillImportButton}`) }));
     expect(await screen.findByText(en.skillImportNothing)).toBeInTheDocument();
     expect(called(invoke, 'skills.importApply')).toHaveLength(0);
   });
@@ -81,16 +81,16 @@ describe('Import from Claude Code (P8-B7)', () => {
     const closed = bridgeFor({ claudeFolder: null });
     const user = userEvent.setup();
     const { unmount } = show(closed.bridge);
-    await user.click(await screen.findByRole('button', { name: en.skillImportButton }));
+    await user.click(await screen.findByRole('button', { name: new RegExp(`^${en.skillImportButton}`) }));
     expect(called(closed.invoke, 'skills.importPick')).toHaveLength(1);
     expect(screen.queryByRole('region', { name: /in that folder/ })).toBeNull();
     unmount();
 
     const open = bridgeFor({ claudeFolder: FOLDER });
     show(open.bridge);
-    await user.click(await screen.findByRole('button', { name: en.skillImportButton }));
+    await user.click(await screen.findByRole('button', { name: new RegExp(`^${en.skillImportButton}`) }));
     await user.click(await screen.findByRole('button', { name: en.memoryCancel }));
     expect(called(open.invoke, 'skills.importApply')).toHaveLength(0);
-    expect(screen.getByRole('button', { name: en.skillImportButton })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: new RegExp(`^${en.skillImportButton}`) })).toBeInTheDocument();
   });
 });

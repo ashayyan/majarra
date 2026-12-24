@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { AccountChatView, AccountView, BridgeChannel, MajarraBridge } from '../src/bridge';
 import { AccountsSection } from '../src/accounts/AccountsSection';
+import { ModelApisSection } from '../src/settings/ModelApisSection';
 import { AccountSwitchNotice } from '../src/accounts/AccountSwitchNotice';
 import { listAccounts, readAccount, readAccountChat } from '../src/accounts/api';
 import { SAMPLE_ACCOUNTS, createMockBridge } from '../src/mockBridge';
@@ -29,9 +30,9 @@ function renderSection(bridge: MajarraBridge) {
   return userEvent.setup();
 }
 
-/** Opens a row's menu and presses one of its items. */
+/** Opens a row's menu and presses one of its items. A subscription's menu has a name of its own, apart from its account's. */
 async function fromMenu(user: ReturnType<typeof userEvent.setup>, row: HTMLElement, name: string, item: string) {
-  await user.click(within(row).getByRole('button', { name: fill(en.moreFor, { name }) }));
+  await user.click(within(row).getByRole('button', { name: fill(row.dataset.subscription === undefined ? en.moreFor : en.subsMenuFor, { name }) }));
   await user.click(within(row).getByRole('menuitem', { name: item }));
 }
 
@@ -173,13 +174,56 @@ describe('Accounts section', () => {
     const row = cards()[0] as HTMLElement;
     expect(within(row).getByRole('meter')).toHaveAttribute('data-near', 'true');
     expect(within(cards()[1] as HTMLElement).getByRole('meter')).not.toHaveAttribute('data-near');
-    const again = within(row).getByRole('button', { name: 'Sign in to Claude Max' });
-    expect(again).toHaveTextContent(en.accNeedsSignIn);
+    const again = within(row).getByRole('button', { name: `${en.accNeedsSignIn}, Claude Max` });
     await user.click(again);
     await waitFor(() => expect(invoke).toHaveBeenCalledWith('accounts.signIn', { accountId: first.accountId }));
     // Its limits are still there, in the menu.
     await fromMenu(user, row, 'Claude Max', en.accLimits);
     expect(within(row).getByRole('slider')).toBeVisible();
+  });
+
+  it('says a key was refused, keeps its limits in place and leads to where the key is pasted', async () => {
+    const [first, , key] = SAMPLE_ACCOUNTS as unknown as [AccountView, AccountView, AccountView];
+    const { bridge, invoke } = spy({ accounts: [first, { ...key, needsSignIn: true }] });
+    render(
+      <main>
+        <AccountsSection bridge={bridge} />
+        <ModelApisSection bridge={bridge} />
+      </main>,
+    );
+    const user = userEvent.setup();
+    await screen.findByRole('list', { name: en.accListLabel });
+    await waitFor(() => expect(document.querySelector('[data-model-api="openai"]')).not.toBeNull());
+    const row = cards()[1] as HTMLElement;
+    expect(within(row).getByText(en.accKeyRefused)).toHaveAttribute('data-tone', 'needs-you');
+    expect(within(row).getByText(en.accKeyRefusedHow)).toBeVisible();
+    // There is no sign-in to open for a key.
+    expect(within(row).queryByRole('button', { name: new RegExp(en.accNeedsSignIn) })).toBeNull();
+    expect(within(row).getByRole('button', { name: fill(en.accLimitsNamed, { name: key.label }) })).toBeVisible();
+    await user.click(within(row).getByRole('button', { name: `${en.accGoToKey}, ${key.label}` }));
+    const openai = document.querySelector<HTMLElement>('[data-model-api="openai"]') as HTMLElement;
+    expect(within(openai).getByRole('button', { name: en.modelApiPasteKey })).toHaveFocus();
+    expect(openai.closest('details')).toHaveAttribute('open');
+    expect(invoke).not.toHaveBeenCalledWith('accounts.signIn', expect.anything());
+  });
+
+  it('draws no meter where nothing was reported, only the sentence', async () => {
+    const [first] = SAMPLE_ACCOUNTS as unknown as [AccountView];
+    renderSection(spy({ accounts: [{ ...first, usage: { ...first.usage, percent: null } }] }).bridge);
+    await screen.findByRole('list', { name: en.accListLabel });
+    const row = cards()[0] as HTMLElement;
+    expect(within(row).queryByRole('meter')).toBeNull();
+    expect(row.querySelector('.account-bar')).toBeNull();
+    expect(within(row).getByText(en.accUsageNoReport)).toBeVisible();
+  });
+
+  it('names the two menus of one plan apart', async () => {
+    renderSection(spy().bridge);
+    await screen.findByRole('list', { name: en.accListLabel });
+    for (const name of ['Claude Max', 'Codex Pro']) {
+      expect(screen.getByRole('button', { name: fill(en.moreFor, { name }) })).toBeVisible();
+      expect(screen.getByRole('button', { name: fill(en.subsMenuFor, { name }) })).toBeVisible();
+    }
   });
 
   it('keeps the list on screen while another bot order loads, without checking the sign-ins again', async () => {
@@ -256,14 +300,14 @@ describe('Subscriptions (owner, 2026-12-19)', () => {
     expect(within(row('google_plan')).getByText(en.subsNotAdded)).toBeInTheDocument();
     expect(within(row('google_plan')).getByText(en.subsTermsAntigravity)).toBeInTheDocument();
     expect(within(row('cursor_plan')).getByText(en.subsTermsCursor)).toBeInTheDocument();
-    expect(within(row('claude_plan')).queryByRole('button', { name: fill(en.subsSignInNamed, { name: 'Claude Code' }) })).toBeNull();
+    expect(within(row('claude_plan')).queryByRole('button', { name: `${en.accSignIn}, Claude Code` })).toBeNull();
   });
 
   it('Sign in on a provider with no account adds it and runs its own sign-in; Check again asks for that account only', async () => {
     const { bridge, invoke } = spy();
     const user = renderSection(bridge);
     await screen.findByRole('heading', { name: en.subsTitle });
-    await user.click(within(row('google_plan')).getByRole('button', { name: fill(en.subsSignInNamed, { name: 'Google Antigravity' }) }));
+    await user.click(within(row('google_plan')).getByRole('button', { name: `${en.accSignIn}, Google Antigravity` }));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith('accounts.add', { kind: 'google_plan', engine: 'antigravity', label: 'Google Antigravity' }));
     expect(await screen.findByText(fill(en.subsSignInStarted, { name: 'Google Antigravity' }))).toBeInTheDocument();
     expect(invoke).toHaveBeenCalledWith('accounts.signIn', { accountId: expect.any(String) });
@@ -289,18 +333,21 @@ describe('Subscriptions (owner, 2026-12-19)', () => {
     );
     renderSection({ channels: mock.channels, invoke: invoke as unknown as MajarraBridge['invoke'] });
     await screen.findByRole('heading', { name: en.subsTitle });
-    expect(await within(row('claude_plan')).findByRole('button', { name: 'Sign in to Claude Code' })).toBeEnabled();
+    expect(await within(row('claude_plan')).findByRole('button', { name: `${en.accSignIn}, Claude Code` })).toBeEnabled();
     expect(within(row('claude_plan')).getByText(en.subsSignedOut)).toHaveAttribute('data-tone', 'needs-you');
     expect(within(row('codex_plan')).getByText(fill(en.subsInstallFirst, { name: 'Codex' }))).toBeVisible();
-    expect(within(row('codex_plan')).getByRole('button', { name: 'Check Codex again' })).toBeEnabled();
+    expect(within(row('codex_plan')).getByRole('button', { name: `${en.subsCheckAgain}, Codex` })).toBeEnabled();
   });
 
   it('connects Devin with a copied token, adds its account once, and never shows a sign-in for it', async () => {
     const { bridge, invoke } = spy({ devinClipboard: 'cog_abcdefghijklmnopqrstuvwxyz012345' });
     const user = renderSection(bridge);
-    const paste = await screen.findByRole('button', { name: en.subsDevinPasteNamed });
+    const paste = await screen.findByRole('button', { name: `${en.devinPasteToken}, Devin` });
     expect(within(row('devin')).getByText(en.subsNotAdded)).toBeInTheDocument();
+    // Who bills, where it runs and what happens to the clipboard are said before the paste.
+    expect(within(row('devin')).getByText(en.subsDevinCost)).toBeInTheDocument();
     expect(within(row('devin')).getByText(en.subsDevinHow)).toBeInTheDocument();
+    expect(within(row('devin')).getByText(en.subsDevinVault)).toBeInTheDocument();
     expect(within(row('devin')).queryByText(en.accSignIn)).toBeNull();
     await user.click(paste);
     await waitFor(() => expect(invoke).toHaveBeenCalledWith('accounts.add', { kind: 'devin', engine: 'devin', label: 'Devin' }));
@@ -320,7 +367,7 @@ describe('Subscriptions (owner, 2026-12-19)', () => {
     expect(await screen.findByText(en.devinTokenSavedState)).toBeInTheDocument();
     await fromMenu(user, row('devin'), 'Devin', en.subsCheckAgain);
     expect(await within(row('devin')).findByText(en.devinHealthKeyRefused)).toBeInTheDocument();
-    await user.click(within(row('devin')).getByRole('button', { name: en.subsDevinPasteNamed }));
+    await user.click(within(row('devin')).getByRole('button', { name: `${en.devinPasteToken}, Devin` }));
     expect(await screen.findByText(en.devinErrKeyShape)).toBeInTheDocument();
     expect(invoke).not.toHaveBeenCalledWith('accounts.add', expect.anything());
   });

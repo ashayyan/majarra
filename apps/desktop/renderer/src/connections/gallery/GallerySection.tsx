@@ -5,6 +5,7 @@ import { useT, type MessageKey } from '../../i18n';
 import { useReducedMotion } from '../../motion/reducedMotion';
 import { searchCatalogue } from '../catalogueApi';
 import { GALLERY_APPS, GALLERY_CATEGORIES, type GalleryApp, type GalleryCategory, type OwnApp } from './galleryApps';
+import { EmptyNote } from '../../states/Blocks';
 import { AppLogo } from './AppLogo';
 import { CATEGORY_NAME, filterApps, statusByUrl, tileState, tileUrl, type TileState } from './galleryModel';
 
@@ -49,13 +50,6 @@ const END_WORDS: Readonly<Record<TileState, MessageKey>> = {
   needs_sign_in: 'connReconnect',
   connect: 'connConnect',
   set_up: 'galSetUp',
-  unavailable: 'galUnavailable',
-};
-
-const ACTION_NAME: Readonly<Record<Exclude<TileState, 'connected'>, MessageKey>> = {
-  needs_sign_in: 'galReconnectName',
-  connect: 'catConnectName',
-  set_up: 'galSetUpName',
   unavailable: 'galUnavailable',
 };
 
@@ -188,9 +182,7 @@ export function GallerySection({ bridge, query, noteId, connections, pending, on
       </p>
 
       {shown === 0 ? (
-        <p className="connections-empty" data-gallery-empty="true">
-          {fillTemplate(t('galNoMatch'), { query: query.trim() })}
-        </p>
+        <EmptyNote icon="search">{fillTemplate(t('galNoMatch'), { query: query.trim() })}</EmptyNote>
       ) : (
         <div className="gallery-groups" ref={groupsRef} data-intro={intro || undefined}>
           {groups.map((group) => (
@@ -206,34 +198,34 @@ export function GallerySection({ bridge, query, noteId, connections, pending, on
                     const words = (url !== null && error?.url === url && error.words) || (lookupError?.id === app.id && lookupError.words) || null;
                     const checked = app.connect.kind === 'own' || app.connect.kind === 'vetted';
                     const style: Style = { '--i': Math.min(index++, GALLERY_STAGGER_CAP) };
-                    const purposeId = `${ids.title}-${app.id}`;
+                    const resting = state !== 'set_up' && busy;
+                    // The words in the row name its button, so what is read out is what is seen. The
+                    // spaces between them take no room in the grid.
                     const inside = (
                       <>
                         <AppLogo id={app.id} name={app.name} />
                         <span className="gallery-words">
                           <span className="gallery-name">
-                            <bdi>{app.name}</bdi>
+                            <bdi>{app.name}</bdi>{' '}
                             {checked && <span className="gallery-checked">{t('galChecked')}</span>}
-                          </span>
-                          <span className="gallery-purpose" id={purposeId}>
-                            {t(app.purpose)}
-                          </span>
-                        </span>
+                          </span>{' '}
+                          <span className="gallery-purpose">{t(app.purpose)}</span>
+                        </span>{' '}
                         <span className="gallery-end">{endWords(app, state)}</span>
                       </>
                     );
                     return (
-                      <li key={app.id} className="gallery-item" data-app={app.id} data-state={state} data-kind={app.connect.kind} style={style}>
+                      <li key={app.id} className="gallery-item" data-app={app.id} data-state={state} data-kind={app.connect.kind} style={style} data-land tabIndex={-1}>
                         {state === 'connected' ? (
                           <div className="gallery-row">{inside}</div>
                         ) : (
                           <button
                             type="button"
                             className="gallery-row"
-                            disabled={state !== 'set_up' && busy}
-                            aria-label={fillTemplate(t(ACTION_NAME[state]), { name: app.name })}
-                            aria-describedby={purposeId}
-                            onClick={() => press(app)}
+                            aria-disabled={resting || undefined}
+                            onClick={() => {
+                              if (!resting) press(app);
+                            }}
                           >
                             {inside}
                           </button>

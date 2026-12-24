@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { GOOGLE_APPS, GOOGLE_CLIENT_ID_MAX, GOOGLE_CLIENT_ID_PATTERN, type GmailClientView, type GoogleApp, type MajarraBridge } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
+import { LoadError } from '../states/Blocks';
 import { SetupFold } from './SetupFold';
 import { AppLogo } from './gallery/AppLogo';
 import { ownAppName } from './gallery/galleryModel';
@@ -119,19 +120,14 @@ export function GmailClientSection({ bridge, onChanged, refresh = 0 }: { bridge:
   if (load.status === 'error') {
     return (
       <section className="phone" aria-label={t('gmailTitle')}>
-        <div className="catalogue-sync">
-          <p className="sand small">{t('gmailLoadFailed')}</p>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              setLoad({ status: 'loading' });
-              void getGmailClient(bridge).then(show);
-            }}
-          >
-            {t('connRetry')}
-          </button>
-        </div>
+        <LoadError
+          onRetry={() => {
+            setLoad({ status: 'loading' });
+            void getGmailClient(bridge).then(show);
+          }}
+        >
+          {t('gmailLoadFailed')}
+        </LoadError>
       </section>
     );
   }

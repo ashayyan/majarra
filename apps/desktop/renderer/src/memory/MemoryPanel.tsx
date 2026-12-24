@@ -3,11 +3,11 @@ import { createPortal } from 'react-dom';
 import { listBots, MEMORY_TEXT_MAX, type BotSummary, type MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
-import { SHORTCUTS } from '../keymap/keymap';
-import { Keys } from '../palette/CommandPalette';
 import { Planet } from '../planets/Planet';
 import { Sun } from '../planets/Sun';
 import { useReducedMotion } from '../motion/reducedMotion';
+import { EmptyNote, LoadError } from '../states/Blocks';
+import { CloseButton } from '../states/CloseButton';
 import { Skeleton } from '../states/Skeleton';
 import { SuhailNote } from '../states/SuhailNote';
 import {
@@ -56,9 +56,9 @@ const TABBABLE = 'button:not([disabled]), textarea:not([disabled]), input:not([d
 /**
  * Memory panel (P2-F3): what Majarra remembers about you (user scope, read by every bot) and per
  * bot (bot scope). Add a fact, edit one (the old wording stays as an earlier version) or forget
- * one (deleted with every earlier version; no undo, and the question says so). A modal sheet that
- * opens on the inline-start side, where the Sun sits in the rail. Mount it only while open: it
- * remembers what had focus and gives it back on close.
+ * one (deleted with every earlier version; no undo, and the question says so). The same dialog as
+ * Skills: in the middle, closed by the cross at its top end. Mount it only while open: it remembers
+ * what had focus and gives it back on close.
  */
 
 /** Within one scope: what is remembered, or the skills. */
@@ -347,32 +347,22 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine, onOpe
   const describedBy = [addHintId, addCountId, blank ? addErrorId : ''].filter(Boolean).join(' ');
 
   return createPortal(
-    <div className="memory-layer">
-      <div className="memory-backdrop" data-testid="memory-backdrop" onClick={close} />
+    <div className="sheet-layer">
+      <div className="sheet-veil" data-testid="memory-backdrop" data-motion={still ? 'still' : undefined} onClick={close} />
       <div
         ref={sheet}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="memory-sheet"
-        data-motion={still ? 'still' : 'step'}
+        className="sheet dialog-tall"
+        data-motion={still ? 'still' : 'ease'}
         onKeyDown={onSheetKey}
       >
-        <header className="memory-head">
-          <h2 id={titleId} className="memory-title">
+        <header className="sheet-head">
+          <h2 id={titleId} className="sheet-title">
             {t('memoryTitle')}
           </h2>
-          <button
-            type="button"
-            className="btn btn-small memory-close"
-            aria-keyshortcuts={SHORTCUTS.cancelRun.aria}
-            onClick={close}
-          >
-            {t('memoryClose')}
-            <span aria-hidden="true">
-              <Keys keys={SHORTCUTS.cancelRun.keys} />
-            </span>
-          </button>
+          <CloseButton onClose={close} />
         </header>
 
         <div role="tablist" aria-label={t('memoryScopes')} className="memory-scopes" onKeyDown={onTabKey}>
@@ -405,15 +395,7 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine, onOpe
         >
           <p className="memory-hint">{hint}</p>
           {botsFailed && (
-            <SuhailNote
-              action={
-                <button type="button" className="btn btn-small" onClick={() => setBotsReload((n) => n + 1)}>
-                  {t('retry')}
-                </button>
-              }
-            >
-              <p className="suhail-note-text">{t('memoryBotsError')}</p>
-            </SuhailNote>
+            <LoadError onRetry={() => setBotsReload((n) => n + 1)}>{t('memoryBotsError')}</LoadError>
           )}
 
           <div role="tablist" aria-label={t('memoryViews')} className="tabs memory-views" onKeyDown={onViewKey}>
@@ -479,7 +461,8 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine, onOpe
                 <span id={addCountId} className="field-count num-small">
                   {fillTemplate(t('memoryCount'), { count: String(draft.length), max: String(MEMORY_TEXT_MAX) })}
                 </span>
-                <button type="submit" className="btn btn-primary" aria-disabled={busy || undefined}>
+                {/* One main button at a time: while a fact is being edited, that is its Save. */}
+                <button type="submit" className={mode?.kind === 'edit' ? 'btn' : 'btn btn-primary'} aria-disabled={busy || undefined}>
                   {t('memoryAdd')}
                 </button>
               </div>
@@ -520,20 +503,10 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine, onOpe
               </div>
             )}
             {list.state === 'error' && (
-              <SuhailNote
-                action={
-                  <button type="button" className="btn btn-small" onClick={() => setListReload((n) => n + 1)}>
-                    {t('retry')}
-                  </button>
-                }
-              >
-                <p className="suhail-note-text">{t('memoryListError')}</p>
-              </SuhailNote>
+              <LoadError onRetry={() => setListReload((n) => n + 1)}>{t('memoryListError')}</LoadError>
             )}
             {list.state === 'ready' && entries.length === 0 && (
-              <div className="memory-empty">
-                                <p>{empty}</p>
-              </div>
+              <EmptyNote icon="memory">{empty}</EmptyNote>
             )}
             {list.state === 'ready' && entries.length > 0 && (
               <ol className="memory-facts" aria-label={t('memoryList')}>
@@ -594,7 +567,7 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine, onOpe
         </div>
 
         {view === 'facts' && (
-          <footer className="memory-foot">
+          <footer className="sheet-foot">
             <label className="memory-check">
               <input type="checkbox" checked={showEarlier} onChange={(e) => setShowEarlier(e.target.checked)} />
               <span>{t('memoryShowEarlier')}</span>

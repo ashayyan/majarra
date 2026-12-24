@@ -143,7 +143,7 @@ export function Subscriptions({ bridge, accounts, full, onChanged, say, notice }
                     type="button"
                     className="btn btn-small"
                     disabled={signInBlocked}
-                    aria-label={fillTemplate(t('subsSignInNamed'), { name })}
+                    aria-label={fillTemplate(t('actionNamed'), { action: t('accSignIn'), name })}
                     onClick={() => void signIn(account, kind)}
                   >
                     {t('accSignIn')}
@@ -153,7 +153,7 @@ export function Subscriptions({ bridge, accounts, full, onChanged, say, notice }
                   <button
                     type="button"
                     className="btn btn-small"
-                    aria-label={fillTemplate(t('subsCheckAgainNamed'), { name })}
+                    aria-label={fillTemplate(t('actionNamed'), { action: t('subsCheckAgain'), name })}
                     onClick={() => void check(account.accountId)}
                   >
                     {t('subsCheckAgain')}
@@ -161,7 +161,7 @@ export function Subscriptions({ bridge, accounts, full, onChanged, say, notice }
                 )}
                 {account !== null && (
                   <RowMenu
-                    label={fillTemplate(t('moreFor'), { name: account.label })}
+                    label={fillTemplate(t('subsMenuFor'), { name: account.label })}
                     items={[
                       ...(next === 'check'
                         ? []

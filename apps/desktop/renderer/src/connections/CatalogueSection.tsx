@@ -5,8 +5,8 @@ import { useT } from '../i18n';
 import { AppSearch } from './AppSearch';
 import { AppLogo } from './gallery/AppLogo';
 import { appAt } from './gallery/galleryModel';
+import { EmptyNote, LoadError } from '../states/Blocks';
 import { Skeleton } from '../states/Skeleton';
-import { SuhailNote } from '../states/SuhailNote';
 import { isStale, refreshCatalogue, searchCatalogue } from './catalogueApi';
 
 /** Entries per page; "Show more" asks for the next one. */
@@ -186,21 +186,11 @@ export function CatalogueSection({ bridge, connected, pending, onConnect, error,
       )}
 
       {results.status === 'error' && (
-        <SuhailNote
-          action={
-            <button type="button" className="btn" onClick={() => void runSearch(query)}>
-              {t('connRetry')}
-            </button>
-          }
-        >
-          {t('catFailed')}
-        </SuhailNote>
+        <LoadError onRetry={() => void runSearch(query)}>{t('catFailed')}</LoadError>
       )}
 
       {results.status === 'ready' && results.entries.length === 0 && (
-        <p className="connections-empty" data-catalogue-empty="true">
-          {results.query.trim() === '' ? t('catEmpty') : fillTemplate(t('catNoMatch'), { query: results.query.trim() })}
-        </p>
+        <EmptyNote icon="search">{results.query.trim() === '' ? t('catEmpty') : fillTemplate(t('catNoMatch'), { query: results.query.trim() })}</EmptyNote>
       )}
 
       {results.status === 'ready' && results.entries.length > 0 && (
@@ -213,7 +203,7 @@ export function CatalogueSection({ bridge, connected, pending, onConnect, error,
               const isConnected = connected.has(entry.url);
               const waiting = pending === entry.url;
               return (
-                <li key={entry.id} className="app-row" data-entry={entry.id} data-tier={entry.tier}>
+                <li key={entry.id} className="app-row" data-entry={entry.id} data-tier={entry.tier} data-land tabIndex={-1}>
                   <AppLogo id={appAt(entry.url)?.id ?? null} name={entry.title} />
                   <div className="app-words">
                     <span className="app-title">
@@ -242,10 +232,11 @@ export function CatalogueSection({ bridge, connected, pending, onConnect, error,
                       <button
                         type="button"
                         className="btn btn-small"
-                        disabled={pending !== null}
                         aria-disabled={pending !== null || undefined}
-                        aria-label={fillTemplate(t('catConnectName'), { name: entry.title })}
-                        onClick={() => onConnect(entry)}
+                        aria-label={fillTemplate(t('actionNamed'), { action: t(waiting ? 'connConnecting' : 'connConnect'), name: entry.title })}
+                        onClick={() => {
+                          if (pending === null) onConnect(entry);
+                        }}
                       >
                         {waiting ? t('connConnecting') : t('connConnect')}
                       </button>

@@ -107,10 +107,10 @@ describe('P11-F3 find an app to connect', () => {
     const bridge = createMockBridge();
     renderScreen(bridge);
     await waitFor(() => expect(entries().length).toBe(SAMPLE_CATALOGUE.length));
-    await userEvent.click(screen.getByRole('button', { name: 'Connect Notion' }));
+    await userEvent.click(screen.getByRole('button', { name: `${en.connConnect}, Notion` }));
     await waitFor(() => expect(bridge.connections.map((c) => [c.serverUrl, c.name])).toEqual([[NOTION.url, 'Notion']]));
     await waitFor(() => expect(within(entries()[0] as HTMLElement).getByText('Connected')).toBeTruthy());
-    expect(within(entries()[0] as HTMLElement).queryByRole('button', { name: 'Connect Notion' })).toBeNull();
+    expect(within(entries()[0] as HTMLElement).queryByRole('button', { name: `${en.connConnect}, Notion` })).toBeNull();
   });
 
   it('keeps the saved copy and says so when the update fails', async () => {

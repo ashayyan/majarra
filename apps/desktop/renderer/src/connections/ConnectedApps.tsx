@@ -67,7 +67,7 @@ export function ConnectedApps({ items, query, pending, confirming, onConfirm, er
           const ended = c.status === 'needs_sign_in';
           const waiting = pending === c.serverUrl;
           return (
-            <li key={c.id} className="app-row" {...(own === null ? { 'data-connection': c.id } : { 'data-own-connection': own })} data-status={c.status}>
+            <li key={c.id} className="app-row" {...(own === null ? { 'data-connection': c.id } : { 'data-own-connection': own })} data-status={c.status} data-land tabIndex={-1}>
               <AppLogo id={known?.id ?? null} name={c.name} />
               <div className="app-words">
                 <span className="connection-name">
@@ -88,7 +88,15 @@ export function ConnectedApps({ items, query, pending, confirming, onConfirm, er
                 ) : (
                   <>
                     {ended && (
-                      <button type="button" className="btn btn-small" disabled={busy} aria-disabled={busy || undefined} onClick={() => onSignIn(c)}>
+                      <button
+                        type="button"
+                        className="btn btn-small"
+                        aria-disabled={busy || undefined}
+                        aria-label={fillTemplate(t('actionNamed'), { action: t(waiting ? 'connConnecting' : 'connReconnect'), name: c.name })}
+                        onClick={() => {
+                          if (!busy) onSignIn(c);
+                        }}
+                      >
                         {waiting ? t('connConnecting') : t('connReconnect')}
                       </button>
                     )}

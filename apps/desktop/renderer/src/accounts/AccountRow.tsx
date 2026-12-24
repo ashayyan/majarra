@@ -7,6 +7,7 @@ import { LineIcon } from '../icons/LineIcon';
 import { RowMenu } from '../states/RowMenu';
 import { AccountLogo } from './AccountLogo';
 import { removeAccount, signInAccount, updateAccount } from './api';
+import { showKeyField, showTokenRow } from './keyField';
 import { KIND_WORDS, SIGN_IN_KINDS, TOKEN_CAP_KINDS, USD_CAP_KINDS, type Say } from './kinds';
 
 type Style = CSSProperties & Record<`--${string}`, string | number>;
@@ -57,6 +58,9 @@ export function AccountRow({ bridge, account, index, count, dragging, onMove, on
   const percent = account.usage.percent;
   const near = percent !== null && percent >= account.limitPercent;
   const usd = USD_CAP_KINDS.includes(account.kind);
+  const signsIn = SIGN_IN_KINDS.includes(account.kind);
+  /** A key, a token or a server on this PC has no sign-in to open: say what refused it, and lead to where it is set. */
+  const refused = account.needsSignIn && !signsIn;
   const engine = account.kind === 'api_key' || account.kind === 'local' ? engineName(account.engine) : null;
 
   // A limit saved elsewhere (or put back after a failed save) moves the slider with it.
@@ -116,7 +120,7 @@ export function AccountRow({ bridge, account, index, count, dragging, onMove, on
     else say('accSaveFailed', {}, true);
   };
 
-  const fill: Style = { '--used': percent === null ? 0 : percent / 100, '--limit': account.limitPercent / 100 };
+  const fill: Style = { '--used': (percent ?? 0) / 100, '--limit': account.limitPercent / 100 };
 
   return (
     <li
@@ -169,11 +173,16 @@ export function AccountRow({ bridge, account, index, count, dragging, onMove, on
             )}
           </span>
           {account.ownProfile && <span className="tag">{t('accOwnSignIn')}</span>}
+          {refused && (
+            <span className="tag account-word" data-tone="needs-you">
+              {t(account.kind === 'local' ? 'accServerRefused' : account.kind === 'devin' ? 'subsTokenRefused' : 'accKeyRefused')}
+            </span>
+          )}
         </span>
       </div>
       <div className="app-end">
-        {account.needsSignIn ? (
-          <button type="button" className="btn btn-small" aria-label={fillTemplate(t('subsSignInNamed'), { name: account.label })} onClick={() => void signIn()}>
+        {account.needsSignIn && signsIn ? (
+          <button type="button" className="btn btn-small" aria-label={fillTemplate(t('actionNamed'), { action: t('accNeedsSignIn'), name: account.label })} onClick={() => void signIn()}>
             {t('accNeedsSignIn')}
           </button>
         ) : (
@@ -194,28 +203,46 @@ export function AccountRow({ bridge, account, index, count, dragging, onMove, on
           items={[
             { id: 'up', label: t('accMoveUp'), icon: 'down', flip: true, disabled: index === 0, run: () => onMove(index - 1) },
             { id: 'down', label: t('accMoveDown'), icon: 'down', disabled: index === count - 1, run: () => onMove(index + 1) },
-            ...(account.needsSignIn ? [{ id: 'limits', label: t('accLimits'), icon: 'edit' as const, run: () => setShowing('limits') }] : []),
-            ...(SIGN_IN_KINDS.includes(account.kind) && !account.needsSignIn
+            ...(account.needsSignIn && signsIn ? [{ id: 'limits', label: t('accLimits'), icon: 'edit' as const, run: () => setShowing('limits') }] : []),
+            ...(signsIn && !account.needsSignIn
               ? [{ id: 'sign-in', label: t('accSignIn'), icon: 'external' as const, run: () => void signIn() }]
               : []),
             { id: 'remove', label: t('accRemove'), icon: 'trash', bad: true, run: () => setShowing('remove') },
           ]}
         />
       </div>
+      {refused && (
+        <div className="app-more account-refused">
+          <p className="app-state">{t(account.kind === 'local' ? 'accServerRefusedHow' : account.kind === 'devin' ? 'accTokenRefusedHow' : 'accKeyRefusedHow')}</p>
+          {account.kind !== 'local' && (
+            <button
+              type="button"
+              className="btn btn-small"
+              aria-label={fillTemplate(t('actionNamed'), { action: t(account.kind === 'devin' ? 'accGoToToken' : 'accGoToKey'), name: account.label })}
+              onClick={() => (account.kind === 'devin' ? showTokenRow() : showKeyField(account.engine))}
+            >
+              {t(account.kind === 'devin' ? 'accGoToToken' : 'accGoToKey')}
+            </button>
+          )}
+        </div>
+      )}
       <div className="app-more account-use">
-        <span
-          className="bar account-bar"
-          role="meter"
-          style={fill}
-          data-near={near || undefined}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={percent === null ? undefined : Math.round(percent)}
-          aria-valuetext={usageWords(t, account)}
-          aria-label={fillTemplate(t('accMeterLabel'), { name: account.label })}
-        >
-          <span className="account-bar-limit" aria-hidden="true" />
-        </span>
+        {/* Nothing reported is not nothing used: without a figure there is no meter, only the sentence. */}
+        {percent !== null && (
+          <span
+            className="bar account-bar"
+            role="meter"
+            style={fill}
+            data-near={near || undefined}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(percent)}
+            aria-valuetext={usageWords(t, account)}
+            aria-label={fillTemplate(t('accMeterLabel'), { name: account.label })}
+          >
+            <span className="account-bar-limit" aria-hidden="true" />
+          </span>
+        )}
         <p className="account-usage">
           <span>{usageWords(t, account)}</span>
           <span>{fillTemplate(t('accSwitchesAt'), { percent: String(limit) })}</span>

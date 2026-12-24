@@ -13,7 +13,7 @@ const FAKE_TOKEN = ['cog', 'x'.repeat(30)].join('_');
 /** Devin signs in where every other plan does: its row among the subscriptions in Settings, under Accounts. */
 async function renderRow(bridge: MajarraBridge) {
   render(<AccountsSection bridge={bridge} />);
-  await screen.findByRole('button', { name: en.subsDevinPasteNamed });
+  await screen.findByRole('button', { name: `${en.devinPasteToken}, Devin` });
   const row = document.querySelector<HTMLElement>('[data-subscription="devin"]');
   if (!row) throw new Error('no Devin row');
   return within(row);
@@ -47,7 +47,7 @@ describe('Devin among the subscriptions', () => {
     const paste = async (clipboard: string) => {
       cleanup();
       const row = await renderRow(createMockBridge({ devinClipboard: clipboard, devinHealth: 'ready' }));
-      await user.click(row.getByRole('button', { name: en.subsDevinPasteNamed }));
+      await user.click(row.getByRole('button', { name: `${en.devinPasteToken}, Devin` }));
       return row;
     };
     await paste('');

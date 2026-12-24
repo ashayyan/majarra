@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent } f
 import { ACCOUNTS_MAX, listBots, type AccountSettingsView, type AccountView, type BotSummary, type MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
+import { EmptyNote, LoadError } from '../states/Blocks';
 import { useMotionStill } from '../motion/motionSetting';
 import { Skeleton } from '../states/Skeleton';
 import { AccountRow } from './AccountRow';
@@ -125,19 +126,14 @@ export function AccountsSection({ bridge }: { bridge: MajarraBridge }) {
   if (load.status === 'error') {
     return (
       <section className="phone" aria-label={t('accTitle')}>
-        <div className="catalogue-sync">
-          <p className="sand small">{t('accLoadFailed')}</p>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              setLoad({ status: 'loading' });
-              reload();
-            }}
-          >
-            {t('connRetry')}
-          </button>
-        </div>
+        <LoadError
+          onRetry={() => {
+            setLoad({ status: 'loading' });
+            reload();
+          }}
+        >
+          {t('accLoadFailed')}
+        </LoadError>
       </section>
     );
   }
@@ -252,7 +248,7 @@ export function AccountsSection({ bridge }: { bridge: MajarraBridge }) {
         </div>
 
         {ready.accounts.length === 0 ? (
-          <p className="connections-empty">{t('accEmpty')}</p>
+          <EmptyNote icon="person">{t('accEmpty')}</EmptyNote>
         ) : (
           <ol className="app-rows accounts-list" ref={list} aria-label={t('accListLabel')} aria-busy={pending || undefined}>
             {ready.accounts.map((account, index) => (

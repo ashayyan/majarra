@@ -29,7 +29,7 @@ describe('the composer opens the skills pop-up', () => {
     const dialog = await screen.findByRole('dialog', { name: en.skillsPopupTitle });
     expect(bridge.sent).toEqual([]);
     expect(box).toHaveValue('');
-    await user.click(await within(dialog).findByRole('button', { name: fill(en.skillsUseLabel, { name: 'greet' }) }));
+    await user.click(await within(dialog).findByRole('button', { name: `${en.skillsUse}, greet` }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(box).toHaveValue('/greet ');
     expect(box).toHaveFocus();
@@ -60,7 +60,7 @@ describe('the composer opens the skills pop-up', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     rerender(<ChatView bridge={bridge} threadId={null} skillsAsked onSkillsClosed={onSkillsClosed} />);
     expect(screen.getByRole('dialog', { name: en.skillsPopupTitle })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: en.skillsPopupClose }));
+    await user.click(screen.getByRole('button', { name: en.memoryClose }));
     expect(onSkillsClosed).toHaveBeenCalledOnce();
   });
 });

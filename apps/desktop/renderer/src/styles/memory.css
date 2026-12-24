@@ -1,4 +1,4 @@
-/* Memory: what Majarra remembers, per person and per bot. The sheet itself is in ui.css. */
+/* Memory: what Majarra remembers, per person and per bot. The dialog itself is in ui.css and states.css. */
 
 /* ---------- Whose memory: you (the Sun) or one of your planets ---------- */
 
@@ -52,11 +52,16 @@
   block-size: 34px;
 }
 
+/* A long name takes a second line, then is cut. */
 .scope-name {
+  display: -webkit-box;
   max-inline-size: 100%;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 /* ---------- Body ---------- */
@@ -197,22 +202,13 @@
   color: var(--mute);
 }
 
-/* ---------- Empty and loading ---------- */
-
-.memory-empty p {
-  max-inline-size: 48ch;
-  margin: 0;
-  color: var(--ink-2);
-  text-wrap: pretty;
-}
+/* ---------- Loading ---------- */
 
 .memory-loading {
   display: flex;
   flex-direction: column;
   gap: var(--s-2);
 }
-
-/* ---------- Narrow: the sheet takes the window ---------- */
 
 /* ---------- Import from another assistant (P12-M2) ---------- */
 

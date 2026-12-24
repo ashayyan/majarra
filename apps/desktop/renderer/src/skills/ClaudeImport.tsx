@@ -90,10 +90,10 @@ export function ClaudeImport({ bridge, botId, onDone }: ClaudeImportProps) {
   if (!preview) {
     return (
       <div className="memory-import">
-        <button type="button" className="row" aria-label={t('skillImportButton')} aria-describedby={hintId} aria-disabled={busy || undefined} onClick={() => void pick()}>
+        <button type="button" className="row" aria-describedby={hintId} aria-disabled={busy || undefined} onClick={() => void pick()}>
           <LineIcon name="download" />
           <span className="row-text">
-            <b>{t('skillImportButton')}</b>
+            <b>{t('skillImportButton')}</b>{' '}
             <small id={hintId}>{t('skillImportButtonHint')}</small>
           </span>
         </button>

@@ -119,6 +119,19 @@
 
 /* ---------- How much is used, and where Majarra moves on ---------- */
 
+.account-refused {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-3);
+}
+
+.account-refused > p {
+  flex: 1 1 260px;
+  margin: 0;
+}
+
 .account-bar {
   position: relative;
 }

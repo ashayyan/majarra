@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import type { MajarraBridge } from '../bridge';
 import { useT } from '../i18n';
 import { useReducedMotion } from '../motion/reducedMotion';
+import { CloseButton } from '../states/CloseButton';
 import { InstallSkills } from './InstallSkills';
 import { LearnedSkills } from './LearnedSkills';
 
@@ -99,7 +100,7 @@ export function SkillsPopup({ bridge, botId, onUse, onClose, initialTab = 'learn
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="sheet skills-dialog"
+        className="sheet dialog-tall"
         data-motion={still ? 'still' : 'ease'}
         onKeyDown={onKeyDown}
       >
@@ -107,9 +108,7 @@ export function SkillsPopup({ bridge, botId, onUse, onClose, initialTab = 'learn
           <h2 id={titleId} className="sheet-title">
             {t('skillsPopupTitle')}
           </h2>
-          <button type="button" className="btn btn-small" onClick={close}>
-            {t('skillsPopupClose')}
-          </button>
+          <CloseButton onClose={close} />
         </header>
         <div role="tablist" aria-label={t('skillsPopupTabs')} className="tabs skills-tabs" onKeyDown={onTabKey}>
           {TABS.map((id) => (

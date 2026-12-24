@@ -84,7 +84,7 @@ describe('Skills pop-up: the dialog', () => {
     setup();
     await screen.findByText('expense-report');
     const dialog = screen.getByRole('dialog');
-    screen.getByRole('button', { name: en.skillsPopupClose }).focus();
+    screen.getByRole('button', { name: en.memoryClose }).focus();
     await user.tab({ shift: true });
     expect(dialog).toContainElement(document.activeElement as HTMLElement);
     for (let i = 0; i < 40; i += 1) await user.tab();
@@ -181,7 +181,7 @@ describe('Skills pop-up: Learned tab', () => {
     setup();
     await screen.findByText('greet');
     const buttons = within(rowOf('greet')).getAllByRole('button');
-    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([fill(en.skillsUseLabel, { name: 'greet' }), 'More for greet']);
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([`${en.skillsUse}, greet`, 'More for greet']);
     const css = readFileSync(resolve(process.cwd(), 'src/styles/skills.css'), 'utf8');
     expect(css).not.toMatch(/--raise|--sun-wash|1px solid var\(--control\)/);
   });
@@ -198,7 +198,7 @@ describe('Skills pop-up: Learned tab', () => {
     const user = userEvent.setup();
     const { onUse } = setup();
     await screen.findByText('greet');
-    await user.click(screen.getByRole('button', { name: fill(en.skillsUseLabel, { name: 'greet' }) }));
+    await user.click(screen.getByRole('button', { name: `${en.skillsUse}, greet` }));
     expect(onUse).toHaveBeenCalledWith('greet');
   });
 });
@@ -224,7 +224,7 @@ describe('Skills pop-up: Install tab', () => {
     await user.click(await screen.findByRole('button', { name: fill(en.skillsStarterAddLabel, { name: first.name }) }));
     expect(called('skills.save')).toEqual([['skills.save', { name: first.name, description: first.description, body: first.steps, botId: null }]]);
     expect(await within(rowOf(first.name)).findByText(en.skillsStarterAdded)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: fill(en.skillsUseLabel, { name: first.name }) }));
+    await user.click(screen.getByRole('button', { name: `${en.skillsUse}, ${first.name}` }));
     expect(onUse).toHaveBeenCalledWith(first.name);
   });
 

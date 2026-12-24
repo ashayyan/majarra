@@ -129,6 +129,26 @@
   gap: var(--s-2);
 }
 
+/* ---------- Memory and Skills ----------
+   One dialog for both. It keeps its height, so nothing jumps between its tabs; a small window it fills. */
+
+.dialog-tall {
+  inset-block-start: 8vh;
+  inline-size: min(680px, 100vw - 24px);
+  block-size: 84vh;
+  max-block-size: 84vh;
+}
+
+@media (max-width: 599.98px) {
+  .dialog-tall {
+    inset-block-start: 0;
+    inline-size: 100vw;
+    block-size: 100vh;
+    max-block-size: 100vh;
+    border-radius: 0;
+  }
+}
+
 /* ---------- Closing a dialog (states/CloseButton.tsx) ---------- */
 
 .close-button {

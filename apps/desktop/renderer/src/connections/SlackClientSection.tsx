@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { SLACK_CLIENT_ID_MAX, SLACK_CLIENT_ID_PATTERN, SLACK_REDIRECT_URI, type MajarraBridge, type SlackClientView } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
+import { LoadError } from '../states/Blocks';
 import { SetupFold } from './SetupFold';
 import { AppLogo } from './gallery/AppLogo';
 import { ownAppName } from './gallery/galleryModel';
@@ -91,19 +92,14 @@ export function SlackClientSection({
   if (load.status === 'error') {
     return (
       <section className="phone" aria-label={t('slackMcpTitle')}>
-        <div className="catalogue-sync">
-          <p className="sand small">{t('slackMcpLoadFailed')}</p>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              setLoad({ status: 'loading' });
-              void getSlackClient(bridge).then(show);
-            }}
-          >
-            {t('connRetry')}
-          </button>
-        </div>
+        <LoadError
+          onRetry={() => {
+            setLoad({ status: 'loading' });
+            void getSlackClient(bridge).then(show);
+          }}
+        >
+          {t('slackMcpLoadFailed')}
+        </LoadError>
       </section>
     );
   }
