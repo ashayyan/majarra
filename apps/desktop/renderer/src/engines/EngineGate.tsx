@@ -69,6 +69,7 @@ export function EngineGate({ bridge }: { bridge: MajarraBridge }) {
     <div className="engine-gate" data-testid="engine-gate" aria-busy={status.kind === 'checking'}>
       {!ready && (
         <EngineConnect
+          bridge={bridge}
           engine={engine}
           status={status}
           onRecheck={() => {

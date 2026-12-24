@@ -154,6 +154,13 @@ export interface ReplyMeta {
   tokensPerSecond?: number;
 }
 
+/** Why a reply came from another model or bot than the chat's own (shared team-live.ts, ReplyWhy). */
+export const REPLY_WHY_CODES = ['backup', 'plan_full', 'short_message', 'room_match', 'team'] as const;
+export interface ReplyWhy {
+  code: (typeof REPLY_WHY_CODES)[number];
+  detail: string;
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
@@ -165,6 +172,7 @@ export interface ChatMessage {
   botId?: string;
   /** P7-B1: the person's note handed to a run while it worked (read at its next step). */
   steering?: true;
+  why?: ReplyWhy;
   /** A goal's turn, written by main around the person's words: not theirs to edit. Set only for the log. */
   byMain?: true;
   /** When main stored it. A message sent or streamed in this view has none yet. */

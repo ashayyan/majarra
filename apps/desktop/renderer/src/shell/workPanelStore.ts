@@ -13,10 +13,13 @@ import type { ShellLayout } from './useShellLayout';
 /** To add a tab, add a line here; the chat fills it with `<WorkPanelSlot tab="…">`. */
 export const WORK_TABS = [
   { id: 'plan', name: 'workTabPlan' },
+  { id: 'team', name: 'teamTab' },
   { id: 'browser', name: 'workTabBrowser' },
   { id: 'files', name: 'workTabFiles' },
+  { id: 'board', name: 'boardTab' },
   { id: 'changes', name: 'codeOpen' },
   { id: 'terminal', name: 'terminalOpen' },
+  { id: 'side', name: 'chatSideTab' },
 ] as const satisfies readonly { id: string; name: MessageKey }[];
 
 export type WorkTab = (typeof WORK_TABS)[number]['id'];

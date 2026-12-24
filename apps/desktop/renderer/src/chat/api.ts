@@ -1,5 +1,5 @@
 import { CHAT_MODES, type ChatMode, type MajarraBridge, type PendingApproval } from '../bridge';
-import type { CapFigures, ChatMessage, EngineErrorCode, RunEvent, ToolEntry } from './chatState';
+import { REPLY_WHY_CODES, type CapFigures, type ChatMessage, type EngineErrorCode, type ReplyWhy, type RunEvent, type ToolEntry } from './chatState';
 
 /** Same limit main applies to a thread title (thread.create). */
 export const TITLE_MAX = 60;
@@ -185,6 +185,13 @@ function readStoredTool(v: unknown): ToolEntry | null {
   };
 }
 
+/** Why a stored reply came from elsewhere, or null when absent or off-shape. */
+function readWhy(v: unknown): ReplyWhy | null {
+  if (!isRecord(v) || !isText(v.detail)) return null;
+  const code = REPLY_WHY_CODES.find((c) => c === v.code);
+  return code === undefined ? null : { code, detail: v.detail };
+}
+
 export async function getThread(
   bridge: MajarraBridge,
   threadId: string,
@@ -205,6 +212,8 @@ export async function getThread(
     const message: ChatMessage = { id: m.id, role: m.role, text: m.text, ...(isText(m.createdAt) && { at: m.createdAt }) };
     // P2-B2: who wrote a reply in a room.
     if (m.role === 'assistant' && isId(m.botId)) message.botId = m.botId;
+    const why = m.role === 'assistant' ? readWhy(m.why) : null;
+    if (why) message.why = why;
     // P7-B1: a note the person handed a run while it worked.
     if (m.role === 'user' && m.steering === true) message.steering = true;
     if (m.role === 'assistant' && m.tools !== undefined) {
@@ -328,12 +337,19 @@ export async function sendPrompt(
   threadId: string,
   text: string,
   attachments?: readonly string[],
+  extra: { research?: boolean; secretOk?: boolean } = {},
 ): Promise<
   | { ok: true; messageId?: string }
   | { ok: false; code: string; budget?: { capUsd: number; spentUsd: number; botId?: string }; cap?: CapFigures }
 > {
   // P12-O3: attached files go by id only; main reads their text as outside text.
-  const payload = attachments && attachments.length > 0 ? { threadId, text, attachments: [...attachments] } : { threadId, text };
+  const payload = {
+    threadId,
+    text,
+    ...(attachments && attachments.length > 0 && { attachments: [...attachments] }),
+    ...(extra.research && { research: true as const }),
+    ...(extra.secretOk && { secretOk: true as const }),
+  };
   const r = await call(() => bridge.invoke('thread.send', payload));
   // P7-B1: the stored prompt's id, so the person can edit from it without reopening the chat.
   if (r.ok) return isRecord(r.data) && isId(r.data.id) ? { ok: true, messageId: r.data.id } : { ok: true };
@@ -352,8 +368,9 @@ export async function forkThread(
   threadId: string,
   messageId: string,
   text: string,
+  secretOk = false,
 ): Promise<{ ok: true; threadId: string; title: string; messageId: string } | { ok: false; code: string }> {
-  const r = await call(() => bridge.invoke('thread.fork', { threadId, messageId, text }));
+  const r = await call(() => bridge.invoke('thread.fork', { threadId, messageId, text, ...(secretOk && { secretOk: true as const }) }));
   if (!r.ok) return { ok: false, code: r.code };
   const d = r.data;
   if (!isRecord(d) || !isRecord(d.thread) || !isRecord(d.message)) return { ok: false, code: 'BAD_RESPONSE' };

@@ -9,14 +9,20 @@ import { HomeLists } from './galaxy/HomeLists';
 import { useBotSpend } from './galaxy/useBotSpend';
 import { useSkyLive } from './galaxy/useSkyLive';
 import { approvalScope } from './approval/ApprovalCard';
+import type { BoardTarget } from './boards/BoardsScreen';
+import { BOARDS_READY } from './boards/ready';
 import { BriefCard } from './brief/BriefCard';
+import { ChatRowMenu } from './chat/ChatRowMenu';
+import { CHAT_READY } from './chat/ready';
 import { ChatView, type RoomChat } from './chat/ChatView';
 import { EngineGate } from './engines/EngineGate';
+import type { FileViewRequest } from './fileview/api';
 import { JobNotices } from './jobs/JobNotices';
 import type { KeyAction } from './keymap/keymap';
 import { focusComposer, threadScope, useKeymap } from './keymap/useKeymap';
 import { ShortcutsSheet } from './keymap/ShortcutsSheet';
 import { preloadScreensWhenIdle } from './lazyScreen';
+import { LIBRARY_READY } from './library/ready';
 import { OfferNotices } from './offers/OfferNotices';
 import { useOnboarding } from './onboarding/useOnboarding';
 import { CommandPalette } from './palette/CommandPalette';
@@ -94,6 +100,16 @@ export function App({
   const openSettings = (group?: SettingsGroup) => {
     setSettingsGroup(group);
     nav.show('settings');
+  };
+  const [boardTarget, setBoardTarget] = useState<BoardTarget | undefined>();
+  const openBoards = (target?: BoardTarget) => {
+    setBoardTarget(target);
+    nav.show('boards');
+  };
+  const [libraryFile, setLibraryFile] = useState<FileViewRequest | undefined>();
+  const openLibrary = (file?: FileViewRequest) => {
+    setLibraryFile(file);
+    nav.show('library');
   };
   // Speed pass: fetch the terminal's code (left out of the start) once the shell is up and the window is idle.
   useEffect(() => preloadScreensWhenIdle(), []);
@@ -190,6 +206,8 @@ export function App({
   const places: SideActions = bridge
     ? {
         ...(liveRoutines && { routines: () => nav.show('routines') }),
+        ...(BOARDS_READY && { boards: () => openBoards() }),
+        ...(LIBRARY_READY && { library: () => openLibrary() }),
         connections: () => nav.show('connections'),
         settings: () => openSettings(),
         memory: () => setMemoryOpen(true),
@@ -226,6 +244,21 @@ export function App({
     if (thread) nav.openThread(thread, false);
     else nav.open({ threadId });
   };
+  /** What a chat's row in the sidebar can do besides opening it. */
+  const chatMenu =
+    CHAT_READY && bridge
+      ? (thread: ThreadSummary) => (
+          <ChatRowMenu
+            bridge={bridge}
+            thread={thread}
+            onRename={refreshList}
+            onDeleted={(ids) => {
+              if (chat.threadId && ids.includes(chat.threadId)) nav.newChat();
+              refreshList();
+            }}
+          />
+        )
+      : undefined;
   /** A row under Needs you: its chat, at the question. */
   const openNeed = (need: NeedsYou) => {
     if (need.kind === 'approval' && need.threadId === chat.threadId) return nav.toQuestion();
@@ -314,6 +347,7 @@ export function App({
             selectedId={view === 'chat' ? chat.threadId : null}
             onOpenThread={bridge ? openThreadId : undefined}
             onOpenNeed={bridge ? openNeed : undefined}
+            chatMenu={chatMenu}
             onSearch={() => setPaletteOpen(true)}
             searchOpen={paletteOpen}
             onNewChat={bridge ? nav.newChat : undefined}
@@ -355,6 +389,7 @@ export function App({
               reloadKey={reloadKey}
               onLoaded={setThreads}
               onSelect={bridge ? (thread) => nav.openThread(thread, false) : undefined}
+              menu={chatMenu}
             />
           </Sidebar>
 
@@ -384,6 +419,11 @@ export function App({
                   onOpenSkills={openSkills}
                   settingsGroup={settingsGroup}
                   onStarted={openStarted}
+                  boardTarget={boardTarget}
+                  libraryFile={libraryFile}
+                  onOpenThread={openThreadId}
+                  onOpenBoard={openBoards}
+                  onDraft={nav.startDraft}
                 />
               )}
               {/* The chat stays under a screen, so a reply keeps streaming and a draft keeps its words. */}
@@ -418,6 +458,9 @@ export function App({
                     onSkillsClosed={() => setSkillsAsked(false)}
                     onOpenHelp={() => setShortcutsOpen(true)}
                     onOpenThread={openThreadId}
+                    jumpTo={chat.messageId}
+                    onOpenBoard={BOARDS_READY ? openBoards : undefined}
+                    onFullView={LIBRARY_READY ? openLibrary : undefined}
                     onBotLimit={sky.atLimit}
                     liveRun={chatRun}
                     onSignIn={() => openSettings('accounts')}
@@ -495,7 +538,9 @@ export function App({
                   openLogbook: () => nav.show('logbook'),
                   openConnections: () => nav.show('connections'),
                   openSettings: () => openSettings(),
-                  openDocuments: () => nav.show('documents'),
+                  ...(BOARDS_READY && { boards: { open: () => openBoards(), newBoard: () => openBoards('new') } }),
+                  // The Library has the documents in it.
+                  ...(LIBRARY_READY ? { openLibrary: () => openLibrary() } : { openDocuments: () => openLibrary() }),
                   openMeetings: () => nav.show('meetings'),
                   openTrophies: () => nav.show('trophies'),
                   openSkills,

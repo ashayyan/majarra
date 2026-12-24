@@ -6,6 +6,7 @@ import { SuhailNote } from '../states/SuhailNote';
 import type { ChatState } from './chatState';
 import { RUN_ERROR_COPY } from './runErrorCopy';
 import { useCapRoomName } from './useChatRun';
+import { GOD_READY } from '../godmode/ready';
 
 /** Why the chat stands still, over the composer: a run that failed, a cap, an account that changed, a send that did not go. */
 export function ChatNotes({
@@ -32,7 +33,9 @@ export function ChatNotes({
   const running = state.run !== null;
   const capNote = useCapRoomName(bridge, state.budget?.cap);
   const undecided = state.approvals.some((a) => a.status === 'pending' && a.failures > 0);
-  const unsent = !undecided && state.sendError !== null && state.sendError !== 'BUSY' && !state.budget && state.sendError !== 'ROOM_EMPTY';
+  // A secret in the words is said by the notice in the message box.
+  const held = GOD_READY && state.sendError === 'SECRET_IN_TEXT';
+  const unsent = !held && !undecided && state.sendError !== null && state.sendError !== 'BUSY' && !state.budget && state.sendError !== 'ROOM_EMPTY';
   const alert = undecided ? t('approvalSendFailed') : state.sendError === 'BUSY' ? t('chatBusy') : unsent ? t('chatSendFailed') : null;
   const signIn = state.runError === 'AUTH_REQUIRED' ? onSignIn : undefined;
   return (

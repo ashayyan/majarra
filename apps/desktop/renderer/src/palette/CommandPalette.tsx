@@ -26,6 +26,8 @@ export type PaletteIcon =
   | 'room'
   | 'routine'
   | 'document'
+  | 'board'
+  | 'library'
   | 'meeting'
   | 'skill'
   | 'trophy'
@@ -67,6 +69,8 @@ const ICONS: Readonly<Record<PaletteIcon, LineIconName>> = {
   room: 'room',
   routine: 'routine',
   document: 'document',
+  board: 'board',
+  library: 'library',
   meeting: 'calendar',
   skill: 'spark',
   trophy: 'trophy',

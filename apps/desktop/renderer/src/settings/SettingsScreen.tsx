@@ -18,6 +18,16 @@ import { BotSessionsSection } from './BotSessionsSection';
 import { VoiceSection } from './VoiceSection';
 import { ModelApisSection } from './ModelApisSection';
 import { MachinesSection } from './MachinesSection';
+import { ArchivedChats } from './ArchivedChats';
+import { KeysSection } from './KeysSection';
+import { PictureMakerSection } from './PictureMakerSection';
+import { ReadAloudSection } from './ReadAloudSection';
+import { ResearchKeySection } from './ResearchKeySection';
+import { CHAT_READY } from '../chat/ready';
+import { NeverRulesSection } from '../godmode/NeverRulesSection';
+import { PastSessionsSection } from '../godmode/PastSessionsSection';
+import { GOD_READY } from '../godmode/ready';
+import { RESEARCH_READY } from '../research/ready';
 import { UpdatesSection } from './UpdatesSection';
 import { LearnedSection } from './LearnedSection';
 import { AccountsSection } from '../accounts/AccountsSection';
@@ -123,6 +133,8 @@ export function SettingsScreen({
             {t('settingsReduceMotionHint')}
           </p>
         </section>
+        {CHAT_READY && <KeysSection bridge={bridge} />}
+        {CHAT_READY && <ArchivedChats bridge={bridge} />}
         <BackgroundSection bridge={bridge} />
         <UpdatesSection bridge={bridge} />
       </>
@@ -137,13 +149,16 @@ export function SettingsScreen({
       <>
         <AskBarSection bridge={bridge} />
         <VoiceSection bridge={bridge} />
+        {RESEARCH_READY && <ReadAloudSection bridge={bridge} />}
       </>
     ),
     bots: (
       <>
         <YesRulesSection bridge={bridge} />
+        {GOD_READY && <NeverRulesSection bridge={bridge} />}
         <BotToBotSection bridge={bridge} />
         <BotSessionsSection bridge={bridge} />
+        {GOD_READY && <PastSessionsSection bridge={bridge} />}
       </>
     ),
     learn: <LearnedSection bridge={bridge} {...(onOpenSkills ? { onOpenSkills } : {})} />,
@@ -151,6 +166,8 @@ export function SettingsScreen({
     accounts: (
       <>
         <AccountsSection bridge={bridge} />
+        {RESEARCH_READY && <ResearchKeySection bridge={bridge} />}
+        {RESEARCH_READY && <PictureMakerSection bridge={bridge} />}
         <ModelApisSection bridge={bridge} />
       </>
     ),

@@ -1,5 +1,10 @@
 import { useCallback, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { MajarraBridge } from '../bridge';
+import { BoardTab } from '../boards/BoardTab';
+import type { BoardTarget } from '../boards/BoardsScreen';
+import { DiagramBlock } from '../boards/DiagramBlock';
+import { KeepButton } from '../boards/KeepButton';
+import { BOARDS_READY } from '../boards/ready';
 import { APP_LANG, useT, type MessageKey } from '../i18n';
 import { ApprovalRecord, approvalScope, type ApprovalCardDecision } from '../approval/ApprovalCard';
 import { OfferedApprovalCard } from '../approval/OfferedApprovalCard';
@@ -51,19 +56,49 @@ import { WorkPanelSlot } from '../shell/WorkPanel';
 import type { LiveRun } from '../shell/liveRuns';
 import { focusQuestion } from '../keymap/useKeymap';
 import { useThisWorkPanel, WorkPanelContext, type WorkTab } from '../shell/workPanelStore';
-import { FileViewer, keptFile } from '../fileview/FileViewer';
+import { keptFile } from '../fileview/FileViewer';
 import type { FileViewRequest } from '../fileview/api';
 import { Message } from '../messages/Message';
 import { MessageToolsContext, type MessageTools } from '../messages/messageTools';
 import { GodModeScreen } from '../godmode/GodModeScreen';
+import { GodReport } from '../godmode/GodReport';
+import { PastedKeyNotice } from '../godmode/PastedKeyNotice';
+import { GOD_READY } from '../godmode/ready';
+import { useGodReport } from '../godmode/useGodReport';
+import { LIBRARY_READY } from '../library/ready';
+import { PictureResult } from '../research/PictureResult';
+import { researchPlus } from '../research/plus';
+import { RESEARCH_READY } from '../research/ready';
+import { ResearchChip } from '../research/ResearchChip';
+import { SourceList } from '../research/SourceList';
+import { SourceMark } from '../research/SourceMark';
+import { FilesTab } from '../sheets/FilesTab';
+import { sheetPlus } from '../sheets/plus';
+import { CompareReply } from '../teams/CompareReply';
+import { teamPlus } from '../teams/plus';
+import { TEAMS_READY } from '../teams/ready';
+import { TeamChip } from '../teams/TeamChip';
+import { TeamPanel } from '../teams/TeamPanel';
+import { useChatTeam } from '../teams/useChatTeam';
+import { useFamilyApproval } from '../teams/useFamilyApproval';
+import { ReadAloudButton } from '../voice/ReadAloudButton';
 // Speed pass: the terminal loads apart from the start (screens.ts).
 import { TerminalPanel } from '../screens';
 import { useEngineUsage } from '../usage/RunCostLine';
 import { useChatPlan } from '../usage/useChatPlan';
 import { withTranscript } from '../voice/api';
+import { PlanButton } from './PlanButton';
+import { PlanCard } from './PlanCard';
+import { promptPlus } from './plus';
+import type { PlusContext } from './PlusMenu';
+import { CHAT_READY } from './ready';
+import { ReplyActions } from './ReplyActions';
+import { SidePanel } from './SidePanel';
 import { AttachTray, useAttachments } from './useAttachments';
 import { useChatRun } from './useChatRun';
 import { useChatSettings, useSlashCommands } from './useChatSettings';
+import { useJumpTo } from './useJumpTo';
+import { usePlanMode } from './usePlanMode';
 import { usePlusSections } from './usePlusSections';
 import { useQueue, WaitingList } from './Waiting';
 import { useWarmEngine } from './useWarmEngine';
@@ -156,6 +191,12 @@ interface ChatViewProps {
   onSignIn?: (() => void) | undefined;
   /** Stops this chat's run and nothing else. */
   onStop?: ((threadId: string) => void) | undefined;
+  /** A message to bring on screen, found by a search. */
+  jumpTo?: string | undefined;
+  /** Gives a board the main surface. Left out until Boards is ready. */
+  onOpenBoard?: ((target: BoardTarget) => void) | undefined;
+  /** Gives the open file the main surface. Left out until the Library is ready. */
+  onFullView?: ((request: FileViewRequest) => void) | undefined;
 }
 
 /**
@@ -189,6 +230,9 @@ export function ChatView({
   liveRun = null,
   onSignIn,
   onStop,
+  jumpTo,
+  onOpenBoard,
+  onFullView,
 }: ChatViewProps) {
   const t = useT();
   const headingId = useId();
@@ -228,6 +272,14 @@ export function ChatView({
 
   const live = Boolean(bridge?.onRunEvent);
 
+  useJumpTo({ bridge: CHAT_READY ? bridge : null, messageId: jumpTo, state });
+  const planMode = usePlanMode(CHAT_READY && !room ? bridge : null, state.threadId);
+  const godReport = useGodReport(GOD_READY ? bridge : null, state.threadId);
+  const chatTeam = useChatTeam(TEAMS_READY && !room ? bridge : null, state.threadId);
+  const familyAsk = useFamilyApproval({ bridge: TEAMS_READY && !room ? bridge : null, threadId: state.threadId, onAnswered: () => boxRef.current?.focus() });
+  // Web research for the next message only.
+  const [research, setResearch] = useState(false);
+
   // P11-F1: goal mode on a saved thread; the panel sits between the header and the log.
   const job = useJob(bridge, state.threadId);
   const [jobForm, setJobForm] = useState(false);
@@ -235,8 +287,8 @@ export function ChatView({
   const [goalOn, setGoalOn] = useState(false);
   const [goalStarting, setGoalStarting] = useState(false);
   const [helpersOpen, setHelpersOpen] = useState(false);
-  // Goal mode is offered where no goal is in progress (a room's chat has no single bot).
-  const goalShown = Boolean(bridge && !room && !(job.job && isJobActive(job.job)));
+  // Goal mode is offered where no goal is in progress (a room's chat has no single bot), and not while the bot only plans.
+  const goalShown = Boolean(bridge && !room && !planMode.on && !(job.job && isJobActive(job.job)));
   // The panel beside the chat; null where a chat stands on its own, and then its parts show in place.
   const panel = useThisWorkPanel();
   // A plan opens the panel by itself, once per chat; so does each question it cannot go on without.
@@ -391,7 +443,7 @@ export function ChatView({
    * new words; main puts them in a new chat and the source chat stays as it was. A refusal brings
    * the source back on screen with the edit still in the box.
    */
-  const forkFrom = async (edit: { viewId: string; messageId: string }) => {
+  const forkFrom = async (edit: { viewId: string; messageId: string }, secretOk: boolean) => {
     const source = state.threadId;
     if (!bridge || !canSend || !source) return;
     const text = draft;
@@ -403,7 +455,7 @@ export function ChatView({
     logToEnd();
     boxRef.current?.focus();
     chat.hold();
-    const r = await forkThread(bridge, source, edit.messageId, text);
+    const r = await forkThread(bridge, source, edit.messageId, text, secretOk);
     const early = chat.release(r.ok ? r.threadId : null);
     if (!r.ok) {
       dispatch({ type: 'forkFailed', ...before, code: r.code });
@@ -470,9 +522,25 @@ export function ChatView({
     },
   });
   const canAttach = (!queueing || attach.files.length > 0) && editing === null;
-  const view = (request: FileViewRequest) => {
-    setViewing(request);
-    panel?.show('files');
+  const showPanelTab = panel?.show;
+  const view = useCallback(
+    (request: FileViewRequest) => {
+      setViewing(request);
+      showPanelTab?.('files');
+    },
+    [showPanelTab],
+  );
+  const plusContext: PlusContext | null = bridge && {
+    bridge,
+    threadId: state.threadId,
+    botId: chatBotId,
+    roomId: room?.id ?? null,
+    busy: running,
+    openTab: (tab) => panel?.show(tab),
+    openFile: view,
+    setDraft,
+    setResearch,
+    pickTeam: () => chatTeam.setPicking(true),
   };
   const showCodeRow = bridge && state.threadId && !room;
   const plus = usePlusSections({
@@ -486,6 +554,14 @@ export function ChatView({
     draft,
     setDraft,
     skillNames,
+    tools: plusContext
+      ? [
+          ...(LIBRARY_READY ? sheetPlus(plusContext) : []),
+          ...(TEAMS_READY ? teamPlus(plusContext) : []),
+          ...(CHAT_READY ? promptPlus(plusContext) : []),
+          ...(RESEARCH_READY ? researchPlus(plusContext) : []),
+        ]
+      : [],
     onSkills: () => setSkillsOwn(true),
     onUsed: () => setSlashNote(null),
   });
@@ -498,7 +574,7 @@ export function ChatView({
       ? await createThread(bridge, text, { roomId: room.id })
       : await createThread(bridge, text, bot?.id, picksPayload(settings.picks, bot !== undefined));
     // Composer: the apps the person turned off before the first message, set before it runs.
-    if (created.ok && !room) await plus.settle(created.threadId);
+    if (created.ok && !room) await Promise.all([plus.settle(created.threadId), chatTeam.settle(created.threadId)]);
     return created;
   };
   const openChat = (id: string) => {
@@ -531,23 +607,26 @@ export function ChatView({
 
   /**
    * Send the box's words, or `override` (P8-F2: a clarify card's answer, sent as the person's next
-   * message; the box and its files stay as they are).
+   * message; the box and its files stay as they are). `secretOk`: the person read that it looks like
+   * a secret and wants it sent.
    */
-  const submit = async (override?: string) => {
+  const submit = async (override?: string, secretOk = false) => {
     const own = override === undefined;
     if (own && runSlash(draft)) return;
     if (own && goalShown && goalOn && !editing) return void startGoal();
-    if (own && editing) return forkFrom(editing);
+    if (own && editing) return forkFrom(editing, secretOk);
     if (own && queueing) return void queue.queue();
     if (!bridge || (own ? !canSend : !canSendNow || override.trim() === '')) return;
     // `//words` goes as `/words`: the way to send a message that starts with a slash.
     const text = own ? unescapeSlash(draft) : override;
     const files = own ? [...attach.files] : [];
+    const withResearch = own && research;
     const localId = `local-${crypto.randomUUID()}`;
     if (files.length > 0) setWithFiles((now) => new Set(now).add(localId));
     setSlashNote(null);
     if (own) {
       setDraft('');
+      setResearch(false);
       attach.clear();
     }
     // P2-F2: in a room, who answers and in what order, by main's own rules (mentions, else the lead).
@@ -563,6 +642,7 @@ export function ChatView({
       const limited = budget && (budget.botId ?? chatBotId);
       if (limited) onBotLimit?.(limited);
       setDraft((now) => (now === '' ? text : now));
+      if (withResearch) setResearch(true);
       // P12-O3: the files stay with the message, unless main no longer keeps them.
       if (files.length === 0) return;
       if (code === 'NOT_FOUND') attach.setNote(t('chatAttachGone'));
@@ -575,7 +655,7 @@ export function ChatView({
       id = created.threadId;
       openChat(id);
     }
-    const sent = await sendPrompt(bridge, id, text, files.map((f) => f.id));
+    const sent = await sendPrompt(bridge, id, text, files.map((f) => f.id), { research: withResearch, secretOk });
     if (!sent.ok) return giveBack(sent.code, sent.budget, sent.cap);
     const stored = sent.messageId;
     if (stored !== undefined) setStoredIds((now) => new Map(now).set(localId, stored));
@@ -622,6 +702,45 @@ export function ChatView({
     // Caret at the end, ready to add to the starter or send it.
     requestAnimationFrame(() => box.setSelectionRange(text.length, text.length));
   };
+
+  // What a reply's visuals, links and rows may ask of this chat. The same object until the chat
+  // changes, so text streaming in draws only its own block again.
+  const inRoom = room !== undefined;
+  const messageTools = useMemo((): MessageTools => {
+    if (!bridge) return {};
+    const id = state.threadId;
+    return {
+      ...(id !== null && !inRoom && { openFile: (path: string) => view({ threadId: id, path }) }),
+      frame: async (html: string) => {
+        try {
+          const answer = (await bridge.invoke('viz.frame', { html })) as { ok?: unknown; data?: { url?: unknown } } | null;
+          return answer?.ok === true && typeof answer.data?.url === 'string' ? answer.data.url : null;
+        } catch {
+          return null;
+        }
+      },
+      ...(BOARDS_READY && {
+        blocks: { mermaid: (code: string) => <DiagramBlock code={code} /> },
+        keep: (tiles) => <KeepButton bridge={bridge} threadId={id} tiles={tiles} />,
+      }),
+      ...(id !== null && {
+        ...(RESEARCH_READY && { cite: (n: number) => <SourceMark bridge={bridge} threadId={id} n={n} /> }),
+        actions: (message) => (
+          <>
+            {RESEARCH_READY && <ReadAloudButton text={message.text} />}
+            {CHAT_READY && !inRoom && <ReplyActions bridge={bridge} threadId={id} message={message} onOpenThread={onOpenThread} />}
+          </>
+        ),
+        below: (message) => (
+          <>
+            {TEAMS_READY && <CompareReply bridge={bridge} threadId={id} message={message} />}
+            {RESEARCH_READY && <PictureResult bridge={bridge} threadId={id} message={message} />}
+            {RESEARCH_READY && <SourceList bridge={bridge} threadId={id} message={message} />}
+          </>
+        ),
+      }),
+    };
+  }, [bridge, state.threadId, inRoom, view, onOpenThread]);
 
   if (!bridge || !live) {
     return (
@@ -697,7 +816,7 @@ export function ChatView({
       onDeny={() => void decide(asked.approvalId, 'deny')}
     />
   ) : (
-    yesNo && <JobAsk key={`${plan?.id}-${yesNo.question}`} block={yesNo} state={job} mark={askerMark} onAnswered={() => boxRef.current?.focus()} />
+    ((yesNo && <JobAsk key={`${plan?.id}-${yesNo.question}`} block={yesNo} state={job} mark={askerMark} onAnswered={() => boxRef.current?.focus()} />) ?? familyAsk)
   );
   /**
    * P8-F2: a reply's questions can be answered while it is the chat's last message and nothing is
@@ -724,7 +843,7 @@ export function ChatView({
   };
   // One header menu instead of a row of buttons; a chat without a git copy can start one here too.
   const menuItems: ChatMenuItem[] = [];
-  if (state.threadId && !(job.job && isJobActive(job.job))) {
+  if (state.threadId && !planMode.on && !(job.job && isJobActive(job.job))) {
     const formShown = jobForm && (!panel || onTab('plan'));
     menuItems.push({
       id: 'job',
@@ -766,20 +885,6 @@ export function ChatView({
   }
   if (threadId && onNewChat) menuItems.push({ id: 'new', label: t('chatNew'), run: onNewChat });
 
-  // What a reply's visuals and file links may ask of this chat.
-  const messageTools: MessageTools = {
-    ...(bridge && state.threadId && !room && { openFile: (path: string) => view({ threadId: state.threadId as string, path }) }),
-    ...(bridge && {
-      frame: async (html: string) => {
-        try {
-          const answer = (await bridge.invoke('viz.frame', { html })) as { ok?: unknown; data?: { url?: unknown } } | null;
-          return answer?.ok === true && typeof answer.data?.url === 'string' ? answer.data.url : null;
-        } catch {
-          return null;
-        }
-      },
-    }),
-  };
   return (
     <MessageToolsContext.Provider value={messageTools}>
     <section ref={chatHue} {...approvalScope} className="card chat" aria-labelledby={headingId} aria-busy={state.load === 'loading' || running}>
@@ -831,8 +936,9 @@ export function ChatView({
       {helpersOpen && bridge && state.threadId && !room && (
         <HelperLimits bridge={bridge} threadId={state.threadId} onClose={() => setHelpersOpen(false)} />
       )}
-      {(plan || jobForm || (activity && (state.threadId || panelView))) && (
-        <WorkPanelSlot tab="plan" needsYou={askKey !== null}>
+      {(plan || jobForm || planMode.plan || godReport || (activity && (state.threadId || panelView))) && (
+        <WorkPanelSlot tab="plan" needsYou={askKey !== null || planMode.plan?.status === 'draft'}>
+          {planMode.plan && state.threadId && <PlanCard bridge={bridge} threadId={state.threadId} mode={planMode} />}
           <JobPanel
             state={job}
             formOpen={jobForm}
@@ -842,6 +948,7 @@ export function ChatView({
             plan={planPays !== false}
             bot={avatar ? { color: avatar, id: chatBotId ?? undefined } : undefined}
           />
+          {godReport && <GodReport bridge={bridge} sessionId={godReport} />}
           {activity}
         </WorkPanelSlot>
       )}
@@ -888,6 +995,18 @@ export function ChatView({
         </WorkPanelSlot>
       )}
       <BrowserPanel bridge={bridge} botId={room ? null : chatBotId} />
+      {TEAMS_READY && state.threadId && !room && <TeamPanel bridge={bridge} threadId={state.threadId} onOpenThread={onOpenThread} />}
+      {BOARDS_READY && state.threadId && <BoardTab bridge={bridge} threadId={state.threadId} onOpenBoard={onOpenBoard} />}
+      {CHAT_READY && state.threadId && !room && (
+        <SidePanel
+          bridge={bridge}
+          threadId={state.threadId}
+          onAddToChat={(text) => {
+            setDraft((now) => (now.trim() === '' ? text : `${now.trimEnd()}\n\n${text}`));
+            boxRef.current?.focus();
+          }}
+        />
+      )}
 
       {state.load === 'error' && <LoadError onRetry={chat.reload}>{t('chatLoadError')}</LoadError>}
 
@@ -966,6 +1085,13 @@ export function ChatView({
         plus={{ sections: plus.sections, onOpen: plus.onOpen }}
         goal={goalShown ? { on: goalOn, onChange: setGoalOn, disabled: job.busy || goalStarting } : undefined}
         ask={!room && <AskPick mode={settings.mode} forBot={botChat} onPick={settings.pickMode} />}
+        chips={
+          <>
+            {TEAMS_READY && !room && <TeamChip bridge={bridge} threadId={state.threadId} botId={chatBotId} team={chatTeam} />}
+            {CHAT_READY && !room && <PlanButton mode={planMode} />}
+            {RESEARCH_READY && <ResearchChip on={research} onChange={setResearch} />}
+          </>
+        }
         model={
           !room &&
           !botChat && <ModelPick model={settings.modelPick} current={settings.modelName} costs={engineUsage} onPick={settings.pickModel} />
@@ -1048,6 +1174,15 @@ export function ChatView({
           </div>
         )}
         {!room && <WaitingList waiting={state.waiting} running={running} held={!running && state.notice !== 'done'} queue={queue} />}
+        {GOD_READY && (
+          <PastedKeyNotice
+            bridge={bridge}
+            draft={draft}
+            setDraft={setDraft}
+            refused={state.sendError === 'SECRET_IN_TEXT'}
+            onSendAsIs={() => void submit(undefined, true)}
+          />
+        )}
         <AttachTray attach={attach} onOpen={(f) => view({ attachmentId: f.id })} />
         {slashOpen && <ModelSlash current={settings.model} costs={engineUsage} onPick={(m) => void settings.typedModel(m, draft)} />}
         {settings.note && (
@@ -1063,11 +1198,7 @@ export function ChatView({
       </Composer>
       </div>
       {showHome && home?.below}
-      {viewing && bridge && (
-        <WorkPanelSlot tab="files">
-          <FileViewer bridge={bridge} request={viewing} onClose={closeFile} onKeep={setViewing} chat={state.threadId} />
-        </WorkPanelSlot>
-      )}
+      <FilesTab bridge={bridge} threadId={state.threadId} request={viewing} onOpen={setViewing} onClose={closeFile} onFullView={onFullView} />
     </section>
     </MessageToolsContext.Provider>
   );

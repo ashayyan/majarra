@@ -12,7 +12,8 @@ export type ScreenView =
   | 'settings'
   | 'pipeline'
   | 'team'
-  | 'documents'
+  | 'boards'
+  | 'library'
   | 'meetings'
   | 'trophies';
 export type MainView = 'chat' | ScreenView;
@@ -30,6 +31,8 @@ export interface OpenChat {
   roomId?: string;
   /** P5-F2: text the new composer starts with (the welcome's starter suggestion). */
   draft?: string;
+  /** A message in the chat to bring on screen, found by a search. */
+  messageId?: string;
   /** P2-F1: opened as the galaxy (palette): focus goes to the sky, not the composer. */
   focusGalaxy?: boolean;
 }
@@ -74,6 +77,7 @@ export function useNavigation() {
     // The chat that is open already: only what covers it goes, so a message being written stays.
     if (target.threadId !== null && target.threadId === here.current.threadId) {
       const write = target.focusComposer === true;
+      if (target.messageId !== undefined) setChat((c) => ({ ...c, messageId: target.messageId as string }));
       if (here.current.view === 'chat') {
         if (write) focusComposer();
         return;

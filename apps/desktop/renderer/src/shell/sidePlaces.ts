@@ -2,9 +2,8 @@ import type { LineIconName } from '../icons/LineIcon';
 import type { MessageKey } from '../i18n';
 
 /**
- * The places at the foot of the sidebar, in order. To add one (Boards, Library, Archived chats,
- * Tasks), add its line here and give the shell what opens it: a place with nothing to open it is
- * not shown.
+ * The places at the foot of the sidebar, in order. To add one, add its line here and give the shell
+ * what opens it: a place with nothing to open it is not shown.
  */
 export interface SidePlace {
   id: string;
@@ -14,6 +13,8 @@ export interface SidePlace {
 
 export const SIDE_PLACES = [
   { id: 'routines', name: 'routinesNav', icon: 'time' },
+  { id: 'boards', name: 'boardTitle', icon: 'board' },
+  { id: 'library', name: 'libraryTitle', icon: 'library' },
   { id: 'connections', name: 'connTitle', icon: 'apps' },
   { id: 'more', name: 'sideMore', icon: 'more' },
   { id: 'settings', name: 'settingsTitle', icon: 'settings' },

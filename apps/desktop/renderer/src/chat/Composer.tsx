@@ -44,6 +44,8 @@ export interface ComposerProps {
   goal?: { on: boolean; onChange: (on: boolean) => void; disabled?: boolean } | undefined;
   /** When to ask, at the start of the row after Goal: a <PickMenu>. */
   ask?: ReactNode;
+  /** What is on for the next message or the chat, after `ask`: its team, plan mode, web research. */
+  chips?: ReactNode;
   /** The model, at the end of the row before the microphone: a <PickMenu>. */
   model?: ReactNode;
   /** The microphone. It shows only once voice input is ready. */
@@ -78,6 +80,7 @@ export function Composer({
   plus,
   goal,
   ask,
+  chips,
   model,
   mic,
   beside,
@@ -165,6 +168,7 @@ export function Composer({
         )}
         {goal && <GoalToggle {...goal} />}
         {ask}
+        {chips}
         {hint && (
           <div id={`${id}-hint`} className="chat-hint">
             {hint}

@@ -3,12 +3,15 @@ import { useT } from '../i18n';
 import { fillTemplate } from '../galaxy/model';
 import { LineIcon } from '../icons/LineIcon';
 import { Message } from '../messages/Message';
+import { useMessageTools } from '../messages/messageTools';
 import { SpeakerTag, type Speaker } from '../rooms/RoomSky';
 import type { ApprovalEntry, ChatMessage, ChatState, ToolEntry } from './chatState';
 import { LoadedClarify, LoadedTodo, type ClarifyState } from './ChatCards';
 import { isClarifyTool } from './clarify';
 import { LiveSpeed } from './LiveSpeed';
 import { MessageActions } from './MessageActions';
+import { CHAT_READY } from './ready';
+import { WhyMark } from './WhyMark';
 import { FallbackNote } from './ReplyChips';
 import { Steps } from './Steps';
 import { isTodoTool, readTodos } from './todos';
@@ -198,6 +201,7 @@ export interface ChatLogProps {
 /** Everything said in a chat, oldest first. Only the rows in the window are built (P1.5-F2). */
 export function ChatLog({ ref, state, rows, room, speakerOf, details, editableId, onEdit, clarifyStateOf, onAnswer, approval, result, money, onOlder, onJump }: ChatLogProps) {
   const t = useT();
+  const tools = useMessageTools();
   // The row holding focus stays mounted when it scrolls out of the window.
   const [focusKey, setFocusKey] = useState<string | null>(null);
   const keep: string[] = [];
@@ -246,8 +250,12 @@ export function ChatLog({ ref, state, rows, room, speakerOf, details, editableId
           {m.role === 'assistant' && (
             <ReplyCards tools={m.tools} approvals={state.approvals} details={details} clarify={clarifyStateOf(m.id)} onAnswer={onAnswer} />
           )}
+          {m.role === 'assistant' && tools.below?.(m)}
           {m.meta && <FallbackNote meta={m.meta} />}
-          <MessageActions text={m.text} meta={m.meta} money={money(m)} onEdit={editId === undefined ? undefined : () => onEdit(m, editId)} />
+          {CHAT_READY && m.why && <WhyMark why={m.why} />}
+          <MessageActions text={m.text} meta={m.meta} money={money(m)} onEdit={editId === undefined ? undefined : () => onEdit(m, editId)}>
+            {m.role === 'assistant' && tools.actions?.(m)}
+          </MessageActions>
         </>
       );
     } else if (row.kind === 'approval') {

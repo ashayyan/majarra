@@ -24,6 +24,9 @@ const NAMES: Readonly<Record<WorkTab, string>> = {
   files: en.workTabFiles,
   changes: en.codeOpen,
   terminal: en.terminalOpen,
+  team: en.teamTab,
+  board: en.boardTab,
+  side: en.chatSideTab,
 };
 
 /** Counts how often it was put on screen from nothing: a terminal that is unmounted loses its shell. */
@@ -79,7 +82,7 @@ afterEach(() => {
 
 describe('work panel: tabs', () => {
   it('lists its tabs as data, in the order of the design', () => {
-    expect(WORK_TABS.map((t) => t.id)).toEqual(['plan', 'browser', 'files', 'changes', 'terminal']);
+    expect(WORK_TABS.map((t) => t.id)).toEqual(['plan', 'team', 'browser', 'files', 'board', 'changes', 'terminal', 'side']);
     for (const tab of WORK_TABS) expect(en[tab.name], tab.id).toBe(NAMES[tab.id]);
   });
 

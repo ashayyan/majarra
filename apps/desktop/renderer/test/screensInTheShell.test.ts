@@ -52,6 +52,8 @@ describe('screens in the shell', () => {
       openTrophies: nothing,
       openSkills: nothing,
       openTeam: nothing,
+      openLibrary: nothing,
+      boards: { open: nothing, newBoard: nothing },
       routines: { list: [], open: nothing, newRoutine: nothing, edit: nothing },
     }).map((c) => (c.id === 'model-team' ? 'team' : c.id));
     for (const place of [...SIDE_PLACES, ...MORE_PLACES]) if (place.id !== 'more') expect(list).toContain(place.id);

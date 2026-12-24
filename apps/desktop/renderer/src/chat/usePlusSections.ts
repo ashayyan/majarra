@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { MajarraBridge } from '../bridge';
 import { useT } from '../i18n';
 import { getChatTools, setChatTools, toggled, type ChatToolView } from './chatTools';
-import type { PlusSection } from './PlusMenu';
+import type { PlusEntry, PlusSection } from './PlusMenu';
 import { hasSkillRef, withoutSkillRef, withSkillRef } from './slash';
 import type { Attachments } from './useAttachments';
 
@@ -18,6 +18,8 @@ interface PlusInput {
   draft: string;
   setDraft: (change: (now: string) => string) => void;
   skillNames: ReadonlySet<string>;
+  /** What the other parts of the app offer here: sheets, teams, saved prompts, web research. */
+  tools: PlusEntry[];
   onSkills: () => void;
   /** A row was used: what an earlier command said goes away. */
   onUsed: () => void;
@@ -27,7 +29,7 @@ interface PlusInput {
  * The composer's "+" menu (composer, 2026-12-19): what goes with the message, where the chat works,
  * and the skills and connected apps it uses.
  */
-export function usePlusSections({ bridge, threadId, room, canAttach, attach, code, onOpenFile, draft, setDraft, skillNames, onSkills, onUsed }: PlusInput) {
+export function usePlusSections({ bridge, threadId, room, canAttach, attach, code, onOpenFile, draft, setDraft, skillNames, tools, onSkills, onUsed }: PlusInput) {
   const t = useT();
   const [chatTools, setChatToolsView] = useState<ChatToolView[]>([]);
   // The apps turned off before a new chat has an id, set right before its first run.
@@ -79,6 +81,7 @@ export function usePlusSections({ bridge, threadId, room, canAttach, attach, cod
         ...(bridge ? [{ id: 'open-file', icon: 'open' as const, label: t('composerOpenFile'), run: onOpenFile }] : []),
       ],
     },
+    { id: 'tools', label: t('chatPlusTools'), entries: tools },
     {
       id: 'skills',
       label: t('composerSecSkills'),

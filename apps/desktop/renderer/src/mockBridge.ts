@@ -616,7 +616,7 @@ export interface MockBridgeOptions {
   threads?: readonly ThreadSummary[];
   /** Stored messages per thread id, oldest first. */
   messages?: Readonly<
-    Record<string, readonly { role: StoredRole; text: string; tools?: readonly MockStoredTool[]; botId?: string }[]>
+    Record<string, readonly { role: StoredRole; text: string; tools?: readonly MockStoredTool[]; botId?: string; why?: StoredMessage['why'] }[]>
   >;
   /**
    * Make a channel answer with this main-side error code. The object form adds main's budget
@@ -1302,6 +1302,8 @@ interface StoredMessage {
   botId?: string;
   /** P7-B1: a note handed to a run while it worked. */
   steering?: true;
+  /** Why a reply came from another model or bot than the chat's own. */
+  why?: { code: string; detail: string };
 }
 
 /** A stored message as thread.get answers it: tools as summaries, never their input. */
@@ -1341,6 +1343,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         createdAt: now(),
         ...(m.tools ? { tools: m.tools.map((t) => ({ ...t, id: crypto.randomUUID() })) } : {}),
         ...(m.botId ? { botId: m.botId } : {}),
+        ...(m.why ? { why: m.why } : {}),
       })),
     );
   }

@@ -1,7 +1,10 @@
 import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import type { MajarraBridge } from '../bridge';
+import type { FileViewRequest } from '../fileview/api';
 import { useT } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
 import { foldText } from '../palette/foldText';
+import type { WorkTab } from '../shell/workPanelStore';
 import { PlusIcon, type PlusIconName } from './plusIcons';
 import './plusMenu.css';
 
@@ -16,6 +19,26 @@ export interface PlusEntry {
   /** An on/off entry may leave the menu open, so several can be changed in one go. */
   keepOpen?: boolean | undefined;
   run: () => void;
+}
+
+/** The chat a package's entries are for (`<package>/plus.ts`). */
+export interface PlusContext {
+  bridge: MajarraBridge;
+  /** null: a new chat, with nothing sent yet. */
+  threadId: string | null;
+  botId: string | null;
+  roomId: string | null;
+  /** A bot works in it now. */
+  busy: boolean;
+  openTab: (tab: WorkTab) => void;
+  /** Shows a file or a sheet in the Files tab. */
+  openFile: (request: FileViewRequest) => void;
+  /** Changes the words in the message box. */
+  setDraft: (change: (now: string) => string) => void;
+  /** Web research for the next message. */
+  setResearch: (on: boolean) => void;
+  /** Opens the team picker. */
+  pickTeam: () => void;
 }
 
 export interface PlusSection {

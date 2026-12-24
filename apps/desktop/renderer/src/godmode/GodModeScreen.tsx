@@ -12,6 +12,8 @@ import { fillTemplate } from '../galaxy/model';
 import { APP_LANG, useT, type MessageKey } from '../i18n';
 import { clockTime } from '../i18n/clock';
 import { keepTab } from '../states/keepTab';
+import { TEAMS_READY } from '../teams/ready';
+import { TeamCheck } from '../teams/TeamCheck';
 import { GOD_MODE_CAP_MAX, GOD_MODE_CURRENCIES, GOD_MODE_WINDOWS, enableGodMode, getGodMode, godPhraseMatches } from './api';
 
 const MAY: readonly MessageKey[] = ['godMay1', 'godMay2', 'godMay3', 'godMay4', 'godMay5', 'godMay6'];
@@ -43,6 +45,7 @@ export function GodModeScreen({ bridge, threadId, botId, onClose, onEnabled }: G
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [paymentReady, setPaymentReady] = useState(true);
+  const [teamOk, setTeamOk] = useState(true);
 
   useEffect(() => {
     headingRef.current?.focus();
@@ -64,7 +67,7 @@ export function GodModeScreen({ bridge, threadId, botId, onClose, onEnabled }: G
 
   const capNumber = Number(cap);
   const capOk = cap.trim() !== '' && Number.isFinite(capNumber) && capNumber >= 0 && capNumber <= GOD_MODE_CAP_MAX;
-  const ready = godPhraseMatches(phrase) && capOk && !busy;
+  const ready = godPhraseMatches(phrase) && capOk && teamOk && !busy;
   const money = (amount: number) => new Intl.NumberFormat(APP_LANG, { style: 'currency', currency, trailingZeroDisplay: 'stripIfInteger' }).format(amount);
 
   const onKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -146,6 +149,7 @@ export function GodModeScreen({ bridge, threadId, botId, onClose, onEnabled }: G
               {t('godUntilJob')}
             </label>
           </fieldset>
+          {TEAMS_READY && <TeamCheck bridge={bridge} threadId={threadId} minutes={minutes} onCheck={setTeamOk} />}
           <div className="god-field">
             <div className="god-money">
               <label className="field-group">

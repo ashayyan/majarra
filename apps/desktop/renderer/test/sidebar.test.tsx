@@ -47,7 +47,7 @@ describe('sidebar: order and names', () => {
   });
 
   it('keeps its places and the More list as data, so a new one is one line', () => {
-    expect(SIDE_PLACES.map((p) => p.id)).toEqual(['routines', 'connections', 'more', 'settings']);
+    expect(SIDE_PLACES.map((p) => p.id)).toEqual(['routines', 'boards', 'library', 'connections', 'more', 'settings']);
     expect(MORE_PLACES.map((p) => p.id)).toEqual(['memory', 'skills', 'team', 'logbook', 'trophies']);
   });
 

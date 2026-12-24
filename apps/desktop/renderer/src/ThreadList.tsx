@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from 'react';
 import { listThreads, onThreadUpdated, type MajarraBridge, type ThreadSummary } from './bridge';
 import { useT } from './i18n';
 import { dayAndClock } from './i18n/clock';
@@ -23,6 +23,8 @@ interface ThreadListProps {
   reloadKey?: number;
   /** Each list read that succeeds, in rail order (UX-5: Ctrl+1..9 and the palette use it). */
   onLoaded?: ((threads: readonly ThreadSummary[]) => void) | undefined;
+  /** What else a chat's row can do, put after the row. */
+  menu?: ((thread: ThreadSummary) => ReactNode) | undefined;
 }
 
 /** A chat with the helpers its bot handed parts to (P8-B5). */
@@ -73,14 +75,16 @@ function Pick({
   onSelect,
   selectedId,
   helper = false,
+  menu,
 }: {
   thread: ThreadSummary;
   onSelect: ((thread: ThreadSummary) => void) | undefined;
   selectedId: string | null;
   helper?: boolean;
+  menu: ThreadListProps['menu'];
 }) {
   if (!onSelect) return <ThreadRow thread={thread} helper={helper} />;
-  return (
+  const pick = (
     <button
       type="button"
       className="thread-pick"
@@ -91,9 +95,16 @@ function Pick({
       <ThreadRow thread={thread} helper={helper} />
     </button>
   );
+  if (!menu) return pick;
+  return (
+    <div className="side-row">
+      {pick}
+      <span className="side-acts">{menu(thread)}</span>
+    </div>
+  );
 }
 
-export function ThreadList({ bridge, onSelect, selectedId = null, reloadKey = 0, onLoaded }: ThreadListProps) {
+export function ThreadList({ bridge, onSelect, selectedId = null, reloadKey = 0, onLoaded, menu }: ThreadListProps) {
   const t = useT();
   const headingId = useId();
   const [attempt, setAttempt] = useState(0);
@@ -184,12 +195,12 @@ export function ThreadList({ bridge, onSelect, selectedId = null, reloadKey = 0,
         <ul className="thread-list" aria-labelledby={headingId}>
           {groupThreads(state.threads).map(({ thread, helpers }) => (
             <li key={thread.id} className="thread-item">
-              <Pick thread={thread} onSelect={onSelect} selectedId={selectedId} />
+              <Pick thread={thread} onSelect={onSelect} selectedId={selectedId} menu={menu} />
               {helpers.length > 0 && (
                 <ul className="thread-list thread-helpers" aria-label={t('threadHelpers')}>
                   {helpers.map((h) => (
                     <li key={h.id} className="thread-item thread-item-helper">
-                      <Pick thread={h} onSelect={onSelect} selectedId={selectedId} helper />
+                      <Pick thread={h} onSelect={onSelect} selectedId={selectedId} helper menu={menu} />
                     </li>
                   ))}
                 </ul>

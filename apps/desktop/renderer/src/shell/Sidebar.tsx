@@ -47,6 +47,8 @@ export interface SidebarProps {
   onOpenThread?: ((threadId: string) => void) | undefined;
   /** Opens what waits for the person, at its question. */
   onOpenNeed?: ((need: NeedsYou) => void) | undefined;
+  /** What else a chat's row can do, put after the row. */
+  chatMenu?: ((thread: ThreadSummary) => ReactNode) | undefined;
   onSearch: () => void;
   searchOpen: boolean;
   onNewChat?: (() => void) | undefined;
@@ -75,7 +77,7 @@ const focusMenu = () => document.querySelector<HTMLElement>('[data-menu]')?.focu
  * its place; as a drawer it only slides in over the app.
  */
 export function Sidebar(props: SidebarProps) {
-  const { bots, rooms, threads, runs, needs, mode, drawerOpen, onCloseDrawer, onOpenThread, children } = props;
+  const { bots, rooms, threads, runs, needs, mode, drawerOpen, onCloseDrawer, onOpenThread, chatMenu, children } = props;
   const t = useT();
   const root = useRef<HTMLDivElement>(null);
   const now = useMinute();
@@ -123,9 +125,9 @@ export function Sidebar(props: SidebarProps) {
           <SideTop {...props} />
           <div className="side-scroll">
             {needs.length > 0 && <NeedsYouList needs={needs} bots={bots} threads={threads} actions={props.botActions} now={now} selectedId={props.selectedId} onOpenNeed={props.onOpenNeed} />}
-            <BotList bots={bots} needs={needs} threads={threads} runs={runs} actions={props.botActions} now={now} selectedId={listed} onOpenThread={onOpenThread} />
+            <BotList bots={bots} needs={needs} threads={threads} runs={runs} actions={props.botActions} now={now} selectedId={listed} onOpenThread={onOpenThread} chatMenu={chatMenu} />
             {(rooms.length > 0 || props.roomActions) && (
-              <RoomList rooms={rooms} bots={bots} threads={threads} runs={runs} actions={props.roomActions} selectedId={listed} onOpenThread={onOpenThread} />
+              <RoomList rooms={rooms} bots={bots} threads={threads} runs={runs} actions={props.roomActions} selectedId={listed} onOpenThread={onOpenThread} chatMenu={chatMenu} />
             )}
             {children}
           </div>
@@ -298,7 +300,7 @@ function NeedsYouList({
 }
 
 /** The chats a bot or a room had last, under its row. */
-function RecentChats({ id, name, chats, selectedId, onOpenThread }: { id: string; name: string; chats: readonly ThreadSummary[] } & Pick<SidebarProps, 'selectedId' | 'onOpenThread'>) {
+function RecentChats({ id, name, chats, selectedId, onOpenThread, chatMenu }: { id: string; name: string; chats: readonly ThreadSummary[] } & Pick<SidebarProps, 'selectedId' | 'onOpenThread' | 'chatMenu'>) {
   const t = useT();
   if (chats.length === 0) {
     return (
@@ -310,12 +312,13 @@ function RecentChats({ id, name, chats, selectedId, onOpenThread }: { id: string
   return (
     <ul id={id} className="rows side-chats" aria-label={name}>
       {chats.slice(0, RECENT_MAX).map((chat) => (
-        <li key={chat.id}>
+        <li key={chat.id} className={chatMenu && 'side-row'}>
           <button type="button" className="row" title={chat.title} aria-current={chat.id === selectedId ? 'true' : undefined} onClick={() => onOpenThread?.(chat.id)}>
             <span className="side-cut" dir="auto">
               {chat.title}
             </span>
           </button>
+          {chatMenu && <span className="side-acts">{chatMenu(chat)}</span>}
         </li>
       ))}
     </ul>
@@ -337,11 +340,11 @@ function doingLine(run: LiveRun | undefined, t: (key: MessageKey) => string): st
   return t(run.doing === 'writing' ? 'sideWriting' : 'sideThinking');
 }
 
-interface ListProps extends Pick<SidebarProps, 'threads' | 'runs' | 'selectedId' | 'onOpenThread'> {
+interface ListProps extends Pick<SidebarProps, 'threads' | 'runs' | 'selectedId' | 'onOpenThread' | 'chatMenu'> {
   actions: SideListActions | undefined;
 }
 
-function BotList({ bots, needs, threads, runs, actions, now, selectedId, onOpenThread }: ListProps & { bots: readonly BotView[]; needs: readonly NeedsYou[]; now: number }) {
+function BotList({ bots, needs, threads, runs, actions, now, selectedId, onOpenThread, chatMenu }: ListProps & { bots: readonly BotView[]; needs: readonly NeedsYou[]; now: number }) {
   const t = useT();
   const headingId = useId();
   const fullId = useId();
@@ -409,6 +412,7 @@ function BotList({ bots, needs, threads, runs, actions, now, selectedId, onOpenT
               now={now}
               selectedId={selectedId}
               onOpenThread={onOpenThread}
+              chatMenu={chatMenu}
             />
           ))}
         </ul>
@@ -423,7 +427,7 @@ function BotList({ bots, needs, threads, runs, actions, now, selectedId, onOpenT
   );
 }
 
-interface BotRowProps extends Pick<SidebarProps, 'selectedId' | 'onOpenThread'> {
+interface BotRowProps extends Pick<SidebarProps, 'selectedId' | 'onOpenThread' | 'chatMenu'> {
   bot: BotView;
   chats: readonly ThreadSummary[];
   run: LiveRun | undefined;
@@ -432,7 +436,7 @@ interface BotRowProps extends Pick<SidebarProps, 'selectedId' | 'onOpenThread'> 
 }
 
 /** A bot: its planet, its name, and what it does now or did last. Opens to its recent chats. */
-function BotRow({ bot, chats, run, actions, now, selectedId, onOpenThread }: BotRowProps) {
+function BotRow({ bot, chats, run, actions, now, selectedId, onOpenThread, chatMenu }: BotRowProps) {
   const t = useT();
   const listId = useId();
   const [open, setOpen] = useState(false);
@@ -487,7 +491,7 @@ function BotRow({ bot, chats, run, actions, now, selectedId, onOpenThread }: Bot
         </button>
         <BotButtons bot={bot} word={word} actions={actions} />
       </div>
-      {open && <RecentChats id={listId} name={fillTemplate(t('sideChatsOf'), { name: bot.name })} chats={chats} selectedId={selectedId} onOpenThread={onOpenThread} />}
+      {open && <RecentChats id={listId} name={fillTemplate(t('sideChatsOf'), { name: bot.name })} chats={chats} selectedId={selectedId} onOpenThread={onOpenThread} chatMenu={chatMenu} />}
     </li>
   );
 }
@@ -564,7 +568,7 @@ function HiddenBots({ bots }: { bots: readonly BotView[] }) {
   );
 }
 
-function RoomList({ rooms, bots, threads, runs, actions, selectedId, onOpenThread }: ListProps & { rooms: readonly RoomView[]; bots: readonly BotView[] }) {
+function RoomList({ rooms, bots, threads, runs, actions, selectedId, onOpenThread, chatMenu }: ListProps & { rooms: readonly RoomView[]; bots: readonly BotView[] }) {
   const t = useT();
   const headingId = useId();
   const [folded, toggleFold] = useFolded('rooms');
@@ -599,6 +603,7 @@ function RoomList({ rooms, bots, threads, runs, actions, selectedId, onOpenThrea
               actions={actions}
               selectedId={selectedId}
               onOpenThread={onOpenThread}
+              chatMenu={chatMenu}
             />
           ))}
         </ul>
@@ -612,7 +617,7 @@ function RoomList({ rooms, bots, threads, runs, actions, selectedId, onOpenThrea
   );
 }
 
-interface RoomRowProps extends Pick<SidebarProps, 'runs' | 'selectedId' | 'onOpenThread'> {
+interface RoomRowProps extends Pick<SidebarProps, 'runs' | 'selectedId' | 'onOpenThread' | 'chatMenu'> {
   room: RoomView;
   members: readonly BotView[];
   chats: readonly ThreadSummary[];
@@ -620,7 +625,7 @@ interface RoomRowProps extends Pick<SidebarProps, 'runs' | 'selectedId' | 'onOpe
 }
 
 /** A room: its name, and once opened who is in it and its recent chats. */
-function RoomRow({ room, members, chats, runs, actions, selectedId, onOpenThread }: RoomRowProps) {
+function RoomRow({ room, members, chats, runs, actions, selectedId, onOpenThread, chatMenu }: RoomRowProps) {
   const t = useT();
   const listId = useId();
   const [open, setOpen] = useState(false);
@@ -674,7 +679,7 @@ function RoomRow({ room, members, chats, runs, actions, selectedId, onOpenThread
               {names}
             </p>
           )}
-          <RecentChats id={listId} name={fillTemplate(t('sideChatsIn'), { name: room.name })} chats={chats} selectedId={selectedId} onOpenThread={onOpenThread} />
+          <RecentChats id={listId} name={fillTemplate(t('sideChatsIn'), { name: room.name })} chats={chats} selectedId={selectedId} onOpenThread={onOpenThread} chatMenu={chatMenu} />
         </>
       )}
     </li>

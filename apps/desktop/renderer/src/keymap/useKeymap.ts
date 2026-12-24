@@ -1,4 +1,5 @@
 import { useEffectEvent, useLayoutEffect } from 'react';
+import { endHeld, overlayOpen } from './escapeOrder';
 import { contextFor, resolveKey, THREAD_SCOPE, THREAD_SCOPE_ATTR, type KeyAction } from './keymap';
 
 /** Any open modal dialog (today the palette) takes the keyboard; only the kill switch gets past it. */
@@ -18,8 +19,18 @@ export function useKeymap(onAction: (action: KeyAction) => boolean): void {
       const action = resolveKey(e, contextFor(e.target, modalOpen()));
       if (action && act(action)) e.preventDefault();
     };
+    // Seen before anything on the page: a drag or a voice ends, and Escape does nothing else.
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.isComposing || overlayOpen() || !endHeld()) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener('keydown', onEscape, true);
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onEscape, true);
+      window.removeEventListener('keydown', onKey);
+    };
   }, []);
 }
 

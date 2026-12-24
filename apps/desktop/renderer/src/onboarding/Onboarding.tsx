@@ -237,6 +237,7 @@ function EngineStep({ bridge, status, ready, onCheck }: { bridge: MajarraBridge;
       <p className="onb-lead">{t('onbEngineBody')}</p>
       <div className="onb-engine" aria-busy={status.kind === 'checking'}>
         <EngineConnect
+          bridge={bridge}
           engine={engine}
           status={status}
           onRecheck={onCheck}

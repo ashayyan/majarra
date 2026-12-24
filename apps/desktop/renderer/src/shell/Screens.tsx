@@ -1,9 +1,12 @@
+import type { BoardTarget } from '../boards/BoardsScreen';
 import type { MajarraBridge, ThreadSummary } from '../bridge';
+import type { FileViewRequest } from '../fileview/api';
 import type { BotView, TodayUsage } from '../galaxy/model';
 import { RoutinesScreen } from '../routines/RoutinesScreen';
 import {
+  BoardsScreen,
   ConnectionsScreen,
-  DocumentsScreen,
+  LibraryScreen,
   LogbookScreen,
   MeetingsScreen,
   PipelineScreen,
@@ -32,10 +35,17 @@ interface ScreensProps {
   settingsGroup?: SettingsGroup | undefined;
   /** P12-H4: a pipeline or a team started; its first step's chat opens. */
   onStarted: (threadIds: readonly string[]) => void;
+  /** What Boards opens on, when it was opened for one thing. */
+  boardTarget?: BoardTarget | undefined;
+  /** The file the Library opens on, when it was opened for one. */
+  libraryFile?: FileViewRequest | undefined;
+  onOpenThread: (threadId: string) => void;
+  onOpenBoard: (target: BoardTarget) => void;
+  onDraft: (text: string) => void;
 }
 
 /** The screen that covers the chat. */
-export function Screens({ view, bridge, onClose, today, threads, team, bots, trophies, onShowBrief, onOpenSkills, settingsGroup, onStarted }: ScreensProps) {
+export function Screens({ view, bridge, onClose, today, threads, team, bots, trophies, onShowBrief, onOpenSkills, settingsGroup, onStarted, boardTarget, libraryFile, onOpenThread, onOpenBoard, onDraft }: ScreensProps) {
   const close = { bridge, onClose };
   switch (view) {
     case 'usage':
@@ -62,8 +72,19 @@ export function Screens({ view, bridge, onClose, today, threads, team, bots, tro
       return <PipelineScreen {...close} bots={team.bots ?? []} onStarted={onStarted} />;
     case 'team':
       return <TeamScreen {...close} bots={team.bots ?? []} onStarted={onStarted} />;
-    case 'documents':
-      return <DocumentsScreen {...close} />;
+    case 'boards':
+      return (
+        <BoardsScreen
+          {...close}
+          open={boardTarget}
+          bots={team.bots ?? []}
+          onOpenThread={onOpenThread}
+          onNewRoutine={(start) => team.editRoutine(null, start)}
+          onDraft={onDraft}
+        />
+      );
+    case 'library':
+      return <LibraryScreen {...close} file={libraryFile} bots={team.bots ?? []} onOpenThread={onOpenThread} onOpenBoard={onOpenBoard} />;
     case 'meetings':
       return <MeetingsScreen {...close} />;
     case 'trophies':

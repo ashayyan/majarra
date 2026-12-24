@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useT } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
 import type { ReplyMeta } from './chatState';
@@ -11,7 +11,20 @@ const COPIED_MS = 1600;
  * What can be done with one message, and what a reply took: under it, out of the way until the
  * message is pointed at or something in the row has the focus.
  */
-export function MessageActions({ text, meta, money, onEdit }: { text: string; meta?: ReplyMeta | undefined; money: boolean; onEdit?: (() => void) | undefined }) {
+export function MessageActions({
+  text,
+  meta,
+  money,
+  onEdit,
+  children,
+}: {
+  text: string;
+  meta?: ReplyMeta | undefined;
+  money: boolean;
+  onEdit?: (() => void) | undefined;
+  /** What else can be done with it, after Copy. */
+  children?: ReactNode;
+}) {
   const t = useT();
   const [copied, setCopied] = useState<'yes' | 'no' | null>(null);
   useEffect(() => {
@@ -39,6 +52,7 @@ export function MessageActions({ text, meta, money, onEdit }: { text: string; me
           <LineIcon name={copied === 'yes' ? 'check' : 'copy'} size={16} />
         </button>
       )}
+      {children}
       <span className="msg-actions-said" aria-live="polite">
         {copied && t(copied === 'yes' ? 'chatCopied' : 'chatCopyFailed')}
       </span>

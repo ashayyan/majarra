@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { JobView, MajarraBridge, ThreadSummary } from '../bridge';
+import { CHAT_READY } from '../chat/ready';
+import { usePlanDrafts } from '../chat/usePlanDrafts';
+import { GOD_READY } from '../godmode/ready';
+import { useParked } from '../godmode/useParked';
 import { getJob, onJobUpdated } from '../jobs/api';
 import type { LiveRun } from './liveRuns';
 
@@ -51,6 +55,8 @@ function withJob(was: ReadonlyMap<string, JobView>, job: JobView): ReadonlyMap<s
 /** What waits for the person anywhere in the app, whether a plan is being worked on, and how many helpers each bot has at work. */
 export function useNeedsYou(bridge: MajarraBridge | null, threads: readonly ThreadSummary[], runs: readonly LiveRun[]) {
   const jobs = useOpenJobs(bridge, threads);
+  const parked = useParked(GOD_READY ? bridge : null, threads);
+  const drafts = usePlanDrafts(CHAT_READY ? bridge : null, threads);
   return useMemo(() => {
     const botOf = new Map(threads.map((t) => [t.id, t.botId ?? null]));
     const list = new Map<string, NeedsYou>();
@@ -61,7 +67,9 @@ export function useNeedsYou(bridge: MajarraBridge | null, threads: readonly Thre
       if (botId && atWork > 0) helpers.set(botId, (helpers.get(botId) ?? 0) + atWork);
       if (job.status === 'blocked') list.set(job.threadId, { threadId: job.threadId, botId: botOf.get(job.threadId) ?? null, line: job.block?.question ?? job.goal, kind: 'plan', since: Date.parse(job.updatedAt) });
     }
+    // One row for a chat: what stops its goal comes before a parked step or a plan to read.
+    for (const need of [...parked, ...drafts]) if (!list.has(need.threadId)) list.set(need.threadId, need);
     for (const run of runs) if (run.doing === 'waiting') list.set(run.threadId, { threadId: run.threadId, botId: run.botId, line: run.line ?? '', kind: 'approval', since: run.asked ?? run.since });
     return { needs: [...list.values()], planRunning: [...jobs.values()].some((j) => j.status !== 'blocked'), helpers };
-  }, [jobs, runs, threads]);
+  }, [jobs, parked, drafts, runs, threads]);
 }

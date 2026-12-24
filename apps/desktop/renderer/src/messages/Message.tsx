@@ -1,4 +1,4 @@
-import { memo, useMemo, useState, type ReactNode } from 'react';
+import { createContext, Fragment, memo, use, useMemo, useState, type ReactNode } from 'react';
 import { useT } from '../i18n';
 import { useReducedMotion } from '../motion/reducedMotion';
 import { createBlockStream } from './blockStream';
@@ -9,11 +9,17 @@ import { DataTable } from '../viz/DataTable';
 
 export type MessageRole = 'user' | 'assistant';
 
-interface MessageProps {
-  role: MessageRole;
+/** Whether `[n]` names a page here: in what a bot wrote, never in the person's own words. */
+const CitesContext = createContext(false);
+
+interface MarkdownBlocksProps {
   /** Full text so far. While streaming it only grows. */
   text: string;
   streaming?: boolean;
+}
+
+interface MessageProps extends MarkdownBlocksProps {
+  role: MessageRole;
 }
 
 /** One inline Markdown piece with its formatting. Code reads left to right in any text. */
@@ -22,7 +28,11 @@ function Piece({ piece }: { piece: Inline }): ReactNode {
     case 'code':
       return <code dir="ltr">{piece.text}</code>;
     case 'strong':
-      return <strong>{piece.text}</strong>;
+      return (
+        <strong>
+          <Plain text={piece.text} />
+        </strong>
+      );
     case 'link':
       return (
         <a href={piece.href} target="_blank" rel="noreferrer noopener">
@@ -32,8 +42,16 @@ function Piece({ piece }: { piece: Inline }): ReactNode {
     case 'file':
       return <FileLink path={piece.path} text={piece.text} />;
     default:
-      return piece.text;
+      return <Plain text={piece.text} />;
   }
+}
+
+/** Plain words, with each page they name in place of its `[n]`. */
+function Plain({ text }: { text: string }) {
+  const { cite } = useMessageTools();
+  if (!use(CitesContext) || !cite) return text;
+  // Every second part is the number between the brackets.
+  return text.split(/\[(\d{1,3})\]/).map((part, i) => <Fragment key={i}>{i % 2 === 1 ? cite(Number(part)) : part}</Fragment>);
 }
 
 /** A file a reply named: opens in the file viewer where the chat offers one, else plain text. */
@@ -67,11 +85,35 @@ function Line({ text, caret }: { text: string; caret?: Caret }) {
   );
 }
 
-interface BlockViewProps {
-  block: Block;
+interface BlockViewProps<B extends Block = Block> {
+  block: B;
   index: number;
   /** Set on the last block of a reply that is still being written. */
   caret?: Caret;
+}
+
+/** A fenced block: drawn, once it is finished, where the chat can draw its language; else its code. */
+function CodeBlock({ block, index, caret }: BlockViewProps<Extract<Block, { kind: 'code' }>>) {
+  const { blocks } = useMessageTools();
+  const lang = block.lang.toLowerCase();
+  const draw = !block.open && blocks && Object.hasOwn(blocks, lang) ? blocks[lang] : undefined;
+  if (draw)
+    return (
+      <div className="msg-viz" data-block={index}>
+        {draw(block.code)}
+      </div>
+    );
+  return (
+    <div className="msg-code" data-block={index}>
+      {block.lang && <span className="msg-code-lang">{block.lang}</span>}
+      <pre data-open={block.open ? 'true' : 'false'} tabIndex={0}>
+        <code>
+          {block.code}
+          <CaretMark at={caret} />
+        </code>
+      </pre>
+    </div>
+  );
 }
 
 // Memoised per block: while a reply streams only the last block changes, so earlier blocks
@@ -86,17 +128,7 @@ const BlockView = memo(function BlockView({ block, index, caret }: BlockViewProp
             <VizBlock lang={block.lang} code={block.code} />
           </div>
         );
-      return (
-        <div className="msg-code" data-block={index}>
-          {block.lang && <span className="msg-code-lang">{block.lang}</span>}
-          <pre data-open={block.open ? 'true' : 'false'} tabIndex={0}>
-            <code>
-              {block.code}
-              <CaretMark at={caret} />
-            </code>
-          </pre>
-        </div>
-      );
+      return <CodeBlock block={block} index={index} caret={caret} />;
     case 'table':
       return (
         <div className="msg-table" data-block={index} dir="auto">
@@ -146,23 +178,28 @@ function sameBlock(a: BlockViewProps, b: BlockViewProps) {
   return a.index === b.index && a.caret === b.caret && (a.block === b.block || JSON.stringify(a.block) === JSON.stringify(b.block));
 }
 
-export function Message({ role, text, streaming = false }: MessageProps) {
-  const t = useT();
+/** Markdown as a reply shows it, without the article around it. */
+export function MarkdownBlocks({ text, streaming = false }: MarkdownBlocksProps) {
   // While streaming, finished blocks are parsed once and only the open last block again (P1.5-F1).
   const [stream] = useState(createBlockStream);
   const blocks = useMemo(() => stream.update(text), [stream, text]);
   // UX-3: the caret blinks after the last word; with reduced motion it is a still block.
   const still = useReducedMotion();
   const caret: Caret = !streaming ? undefined : still ? 'still' : 'blink';
+  return blocks.map((block, i) => <BlockView key={i} block={block} index={i} caret={i === blocks.length - 1 ? caret : undefined} />);
+}
+
+export function Message({ role, text, streaming = false }: MessageProps) {
+  const t = useT();
   return (
     <article
       className={`msg msg--${role}`}
       aria-label={t(role === 'assistant' ? 'msgFromBot' : 'msgFromYou')}
       aria-busy={streaming}
     >
-      {blocks.map((block, i) => (
-        <BlockView key={i} block={block} index={i} caret={i === blocks.length - 1 ? caret : undefined} />
-      ))}
+      <CitesContext value={role === 'assistant'}>
+        <MarkdownBlocks text={text} streaming={streaming} />
+      </CitesContext>
     </article>
   );
 }

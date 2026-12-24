@@ -33,6 +33,10 @@ export interface AppCommandInput {
   openTeam?: () => void;
   /** P12-O3b: review the documents the bots delivered. Left out without the app bridge. */
   openDocuments?: () => void;
+  /** The boards, and a new one. Left out without the app bridge, and until Boards is ready. */
+  boards?: { open: () => void; newBoard: () => void };
+  /** What the bots made, documents to review included. Left out without the app bridge, and until the Library is ready. */
+  openLibrary?: () => void;
   /** P7-F1: open the open chat's git copy panel. Only for a saved chat outside a room. */
   openCode?: () => void;
   /** P12-J3/J4: read and forget the meetings the bots recorded. Left out without the app bridge. */
@@ -178,6 +182,15 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
       ...named('cmdDocuments', 'cmdDocumentsAlt'),
       run: input.openDocuments,
     });
+  }
+  if (input.boards) {
+    commands.push(
+      { id: 'boards', group: 'go', icon: 'board', ...named('boardTitle', 'boardTitleAlt'), run: input.boards.open },
+      { id: 'new-board', group: 'create', icon: 'new', ...named('boardNew', 'boardNewAlt'), run: input.boards.newBoard },
+    );
+  }
+  if (input.openLibrary) {
+    commands.push({ id: 'library', group: 'go', icon: 'library', ...named('libraryTitle', 'libraryTitleAlt'), run: input.openLibrary });
   }
   if (input.openCode) {
     commands.push({

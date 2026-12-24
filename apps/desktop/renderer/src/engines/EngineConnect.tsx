@@ -1,8 +1,11 @@
 import { Fragment, useId, useState, type MouseEvent } from 'react';
 import { AccountLogo } from '../accounts/AccountLogo';
+import type { MajarraBridge } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
+import { RESEARCH_READY } from '../research/ready';
 import type { EngineDetectResult, EngineInfo } from './detect';
+import { ToolInstall } from './ToolInstall';
 
 export type ConnectStatus =
   | { kind: 'checking' }
@@ -10,6 +13,8 @@ export type ConnectStatus =
   | { kind: 'detected'; result: EngineDetectResult };
 
 interface EngineConnectProps {
+  /** Installs and updates the tool from here. Left out where there is no app to do it. */
+  bridge?: MajarraBridge | undefined;
   engine: EngineInfo;
   status: ConnectStatus;
   onRecheck: () => void;
@@ -37,7 +42,7 @@ interface EngineConnectProps {
  * state needs. Sign-in always happens in the vendor's own CLI: this shows the command to type and
  * never has a password or token field.
  */
-export function EngineConnect({ engine, status, onRecheck, onOpenInstall, onCopy, slim }: EngineConnectProps) {
+export function EngineConnect({ bridge, engine, status, onRecheck, onOpenInstall, onCopy, slim }: EngineConnectProps) {
   const t = useT();
   // The strip stands on its own page, right under its name; the card is inside a step of the welcome.
   const Heading = slim ? 'h2' : 'h3';
@@ -91,6 +96,9 @@ export function EngineConnect({ engine, status, onRecheck, onOpenInstall, onCopy
         ) : (
           <p className="engine-more">{t('engineNotInstalledHint')}</p>
         ))}
+      {RESEARCH_READY && bridge && (state === 'not_installed' || state === 'unsupported_version') && (
+        <ToolInstall bridge={bridge} engine={engine.id} action={state === 'not_installed' ? 'install' : 'update'} onDone={onRecheck} />
+      )}
       {state === 'signed_out' &&
         (slim ? (
           <details className="engine-more engine-how">
