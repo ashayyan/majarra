@@ -215,6 +215,36 @@ describe('UX-4 run panel: status in words', () => {
     expect(within(aside).getByTestId('run-elapsed')).toHaveTextContent('0:02');
   });
 
+  it('reads from how the run stands, to its steps, to what it used', () => {
+    renderSnapshot(scripted('approved'));
+    const aside = screen.getByRole('complementary', { name: en.runPanelLabel });
+    const order = [within(aside).getByTestId('run-elapsed'), within(aside).getByRole('list', { name: en.runPanelSteps }), within(aside).getByRole('group', { name: en.runPanelUsage })];
+    for (let i = 1; i < order.length; i += 1) {
+      expect((order[i - 1] as HTMLElement).compareDocumentPosition(order[i] as HTMLElement) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    // What a step was about can be read whole even where the row cuts it.
+    expect(within(aside).getAllByText('dir')[0]).toHaveAttribute('title', 'dir');
+  });
+
+  it.each([
+    [true, 0.4, false],
+    [undefined, 0.4, true],
+    [false, 0.4, true],
+    [undefined, null, false],
+    [false, null, true],
+  ] as const)('plan %s, cost %s: money shown %s', (plan, costUsd, shown) => {
+    const view = activityView(scripted('approved'));
+    if (!view) throw new Error('no view');
+    const usage = { inputTokens: 10, outputTokens: 5, cacheTokens: 0, costUsd, costEstimated: false, planUnits: [{ unit: 'premium_request' as const, amount: 2 }] };
+    const store = createRunPanelStore();
+    store.set({ threadId: 't', view: { ...view, usage }, hasHistory: true, ...(plan !== undefined && { plan }) });
+    render(<RunPanel store={store} layout="wide" onStop={() => undefined} />);
+    const group = screen.getByRole('group', { name: en.runPanelUsage });
+    expect(within(group).queryByText(en.runPanelCost) !== null).toBe(shown);
+    expect((group.textContent ?? '').includes('$')).toBe(shown && costUsd !== null);
+    expect(group).toHaveTextContent(en.runPanelPlanUse);
+  });
+
   it('speaks in Suhail’s voice when the thread has no run yet', () => {
     const store = createRunPanelStore();
     render(
