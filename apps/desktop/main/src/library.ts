@@ -127,6 +127,11 @@ export class LibraryService {
     await this.#watch.runEnded(run).catch((error: unknown) => this.#log({ event: 'library-watch-failed', runId: run.runId, error: String(error) }));
   }
 
+  /** Once after a start, before any run: takes in what the runs made that the end of the app cut short. */
+  async recover(): Promise<void> {
+    await this.#watch.recover().catch((error: unknown) => this.#log({ event: 'library-watch-failed', error: String(error) }));
+  }
+
   async #onDisk({ source, ref }: LibraryEntry, action: 'reveal' | 'trash'): Promise<void> {
     if (source !== 'file' || !(await isThere(ref))) throw new NotFoundError();
     if (action === 'reveal') return this.#deps.showItemInFolder(ref);

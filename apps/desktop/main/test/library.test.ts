@@ -1,5 +1,5 @@
 /** The library and its folders on a real disk: what main shows, and what it refuses. */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
@@ -160,6 +160,12 @@ describe('the library', () => {
     put(path.join(chat, 'report.md'), 'Ready');
     await library.runEnded({ threadId, runId: 'r1' });
     expect(await ask('library.list', { find: 'ready' })).toMatchObject({ items: [{ name: 'report.md', botId, threadId }] });
+    await library.recover();
+    db.prepare("INSERT INTO run (id, thread_id, bot_id, engine, status, started_at) VALUES ('r2', ?, ?, 'fake', 'running', ?)").run(threadId, botId, new Date(Date.now() + 1).toISOString());
+    const late = put(path.join(chat, 'cut short.md'), 'Halfway');
+    utimesSync(late, new Date(Date.now() + 5_000), new Date(Date.now() + 5_000));
+    await make().recover();
+    expect(await ask('library.list', { find: 'halfway' })).toMatchObject({ items: [{ name: 'cut short.md', botId, threadId }] });
     const log = vi.fn();
     library = make({ log, folderFor: () => { throw new Error('no folder'); } });
     await expect(library.runEnded({ threadId, runId: 'r1' })).resolves.toBeUndefined();

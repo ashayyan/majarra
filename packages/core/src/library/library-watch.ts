@@ -8,6 +8,9 @@ import { floorFor } from '../policy/approval-policy.js';
 import { LIBRARY_BODY_MAX, type LibraryStore } from './library-store.js';
 import { type FoundFile, walkFiles } from './walk-files.js';
 
+/** When `recover` last looked: no run that began before is still going. */
+const LOOKED = 'library_looked_at';
+
 /** Finds the files a run made or changed, whatever tool made them, and puts them in the library. */
 
 const KINDS: Readonly<Record<string, string>> = {
@@ -72,6 +75,30 @@ export class LibraryWatch {
     return done;
   }
 
+  /**
+   * After a start, before any run: takes in what the runs made that the end of the app cut short.
+   * Each is looked at once, and those from before there was a library not at all.
+   */
+  recover(): Promise<number> {
+    const { db } = this.#options;
+    const last = this.#lookedAt();
+    const runs = (last === null ? [] : db.prepare("SELECT id, thread_id FROM run WHERE started_at > ? AND status IN ('running', 'cancelled') ORDER BY started_at").all(last)) as unknown as Run[];
+    const now = new Date().toISOString();
+    const done = this.#turn.then(async () => {
+      let recorded = 0;
+      for (const run of runs) recorded += await this.#look(run.thread_id, run.id).catch(() => 0);
+      db.prepare('INSERT INTO app_meta (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at').run(LOOKED, now, now);
+      return recorded;
+    });
+    this.#turn = done.catch(() => undefined);
+    return done;
+  }
+
+  #lookedAt(): string | null {
+    const row = this.#options.db.prepare('SELECT value FROM app_meta WHERE key = ?').get(LOOKED) as { value: string } | undefined;
+    return row?.value ?? null;
+  }
+
   /** The size, the hash and the words of a file, for the item made of it. */
   async wordsOf(file: Pick<FoundFile, 'path' | 'bytes'>): Promise<FileWords> {
     const { bytes } = file;
@@ -130,8 +157,8 @@ export class LibraryWatch {
   #beside(run: Run, dir: string): Run[] {
     const { db, folderFor } = this.#options;
     const others = db
-      .prepare("SELECT id, thread_id, bot_id, started_at, ended_at FROM run WHERE thread_id <> ? AND started_at <= ? AND (ended_at >= ? OR (ended_at IS NULL AND status = 'running'))")
-      .all(run.thread_id, run.ended_at ?? new Date().toISOString(), run.started_at) as unknown as Run[];
+      .prepare("SELECT id, thread_id, bot_id, started_at, ended_at FROM run WHERE thread_id <> ? AND started_at <= ? AND (ended_at >= ? OR (ended_at IS NULL AND status = 'running' AND started_at > ?))")
+      .all(run.thread_id, run.ended_at ?? new Date().toISOString(), run.started_at, this.#lookedAt() ?? '') as unknown as Run[];
     return others.filter((other) => folderFor(other.thread_id)?.dir === dir);
   }
 
@@ -141,5 +168,17 @@ export class LibraryWatch {
   }
 }
 
-/** Whether a call's input holds the file's name. A path in it is written as JSON. */
-const names = (call: string, rel: string): boolean => call.includes(JSON.stringify(path.posix.basename(rel)).slice(1, -1));
+const ESCAPED = /\\(u[0-9a-f]{4}|.)/gi;
+const NAME_BEFORE = /[^\s/\\"'`=:;,|&<>(]/;
+const NAME_AFTER = /^(?:[\p{L}\p{N}_-]|\.[\p{L}\p{N}])/u;
+
+/** Whether a call's input, which is JSON, holds the file's name by itself and not as a part of another. */
+function names(call: string, rel: string): boolean {
+  const name = path.posix.basename(rel);
+  const text = call.replace(ESCAPED, (_, code: string) => ('nrt'.includes(code) ? ' ' : code));
+  for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + 1)) {
+    const end = at + name.length;
+    if (!NAME_BEFORE.test(text.charAt(at - 1)) && !NAME_AFTER.test(text.slice(end, end + 3))) return true;
+  }
+  return false;
+}

@@ -91,10 +91,40 @@ describe('after a run', () => {
     await put('ours.md');
     await put('theirs.md');
     await put('unknown.md');
-    run(1, { from: '2026-12-24T10:04:00.000Z', to: null, calls: [JSON.stringify({ file_path: path.join(dir, 'theirs.md') })] });
-    await watch.runEnded(run(0, { calls: [JSON.stringify({ file_path: 'ours.md', content: 'x' })] }));
+    await put('report.csv');
+    await put('my-report.csv');
+    await put('plan.md');
+    await put('plan.md.txt');
+    run(1, { from: '2026-12-24T10:04:00.000Z', to: null, calls: [JSON.stringify({ file_path: path.join(dir, 'theirs.md') }), JSON.stringify({ command: 'python make.py\nreport.csv is next: echo a>my-report.csv' })] });
+    await watch.runEnded(run(0, { calls: [JSON.stringify({ file_path: 'ours.md', content: 'x' }), JSON.stringify({ command: `cat "${dir}\\my-report.csv"; mv x plan.md.txt` })] }));
     const by = Object.fromEntries(library.list().items.map((i) => [i.name, [i.botId, i.threadId]]));
-    expect(by).toEqual({ 'ours.md': [chats[0]?.botId, chats[0]?.threadId], 'theirs.md': [chats[1]?.botId, chats[1]?.threadId], 'unknown.md': [null, null] });
+    expect(by).toEqual({ 'ours.md': [chats[0]?.botId, chats[0]?.threadId], 'theirs.md': [chats[1]?.botId, chats[1]?.threadId], 'unknown.md': [null, null], 'report.csv': [chats[1]?.botId, chats[1]?.threadId], 'my-report.csv': [null, null], 'plan.md': [null, null], 'plan.md.txt': [chats[0]?.botId, chats[0]?.threadId] });
+  });
+
+  it('finds after a start what the end of the app cut short, once', async () => {
+    const minute = (n: number) => new Date(Date.now() + n * 60_000).toISOString();
+    await put('before.md', 'x', minute(1));
+    run(0, { from: minute(0), to: null });
+    // The first start with a library: what is older stays out of it.
+    expect(await watch.recover()).toBe(0);
+    run(0, { from: minute(1), to: null, calls: [JSON.stringify({ file_path: 'crashed.md' })] });
+    const quit = run(1, { from: minute(1), to: minute(3) });
+    db.prepare("UPDATE run SET status = 'cancelled' WHERE id = ?").run(quit.runId);
+    run(1, { from: minute(1), to: minute(2) });
+    await put('crashed.md', 'x', minute(2));
+    await put('before.md', 'x', minute(0.5));
+    expect(await watch.recover()).toBe(1);
+    expect(library.list().items.map((i) => [i.name, i.botId])).toEqual([['crashed.md', chats[0]?.botId]]);
+    expect(await new LibraryWatch({ db, library, folderFor: () => ({ dir, copy }), sheetWords: () => Promise.resolve(null) }).recover()).toBe(0);
+  });
+
+  it('counts no run beside another that the end of the app cut short long ago', async () => {
+    run(1, { to: null });
+    await watch.recover();
+    const from = new Date(Date.now() + 1_000).toISOString();
+    await put('mine.md', 'x', new Date(Date.now() + 2_000).toISOString());
+    await watch.runEnded(run(0, { from, to: new Date(Date.now() + 3_000).toISOString() }));
+    expect(library.list().items.map((i) => i.botId)).toEqual([chats[0]?.botId]);
   });
 
   it('looks nowhere for a chat that works on another machine', async () => {
