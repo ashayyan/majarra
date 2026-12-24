@@ -15,10 +15,10 @@ import { say } from '../team.js';
 // messages into it (a chat of 1,000, a short chat, and 30 older chats of 300) and launches again
 // on the FakeEngine `stream` script. Measured in the renderer, on its own clock, to the frame:
 //   - cold start: main's process start to the shell's first paint (performance.timeOrigin of both);
-//   - thread switch: click on a chat in the rail to its newest message painted, 1,000 and 10 messages;
+//   - thread switch: click on a chat in the sidebar to its newest message painted, 1,000 and 10 messages;
 //   - three chats streaming at once: every frame's time, and the time from each key typed in the
 //     message box to the frame that shows it;
-//   - Settings and Connected apps: click in the rail to the screen's title painted, first open included.
+//   - Settings and Connected apps: click in the sidebar to the screen's title painted, first open included.
 // The numbers go to the GitHub job summary before the budget is asserted (perf-budget.ts).
 //
 // Proving the guard: with MAJARRA_E2E_PERF_JANK_MS=<ms> (CI: run the workflow by hand with the
@@ -34,6 +34,7 @@ const SWITCH_ROUNDS = 6;
 const UI = {
   promptLabel: say('chatPromptLabel'),
   newChat: say('chatNew'),
+  home: say('galaxyHomeTitle'),
   settings: say('settingsTitle'),
   connections: say('connTitle'),
 } as const;
@@ -125,12 +126,12 @@ async function coldStart(app: LaunchedApp): Promise<number> {
   return painted - mainOrigin;
 }
 
-/** Click the chat with `title` in the rail; ms until `marker` is in the chat log and painted. */
+/** Click the chat with `title` in the sidebar; ms until `marker` is in the chat log and painted. */
 function switchTo(page: Page, title: string, marker: string): Promise<number> {
   return page.evaluate(
     async ({ title, marker }) => {
       const pick = [...document.querySelectorAll<HTMLButtonElement>('.thread-pick')].find((b) => b.textContent?.includes(title));
-      if (!pick) throw new Error(`no chat titled ${title} in the rail`);
+      if (!pick) throw new Error(`no chat titled ${title} in the sidebar`);
       const start = performance.now();
       pick.click();
       const shown = () =>
@@ -151,16 +152,16 @@ function switchTo(page: Page, title: string, marker: string): Promise<number> {
   );
 }
 
-/** Click a place at the rail's foot; ms until the screen's title is painted. */
+/** Click a place at the sidebar's foot; ms until the screen's title is painted. */
 function openPlace(page: Page, name: string): Promise<number> {
   return page.evaluate(async (name) => {
-    const place = [...document.querySelectorAll<HTMLButtonElement>('.rail-place')].find((b) => b.textContent?.trim() === name);
-    if (!place) throw new Error(`no ${name} in the rail`);
+    const place = [...document.querySelectorAll<HTMLButtonElement>('.side-foot button')].find((b) => b.textContent?.trim() === name);
+    if (!place) throw new Error(`no ${name} in the sidebar`);
     const start = performance.now();
     place.click();
     await new Promise<void>((resolve, reject) => {
       const tick = () => {
-        if ([...document.querySelectorAll('.connections-title')].some((h) => h.textContent?.trim() === name)) resolve();
+        if ([...document.querySelectorAll('.view-head h2')].some((h) => h.textContent?.trim() === name)) resolve();
         else if (performance.now() - start > 10_000) reject(new Error(`${name} did not open`));
         else requestAnimationFrame(tick);
       };
@@ -247,8 +248,8 @@ test('perf (P7-Q1): start, thread switch, three streams, typing and screens stay
   const { page } = launched;
   const coldStartMs = await coldStart(launched);
   const marks = await mainMarks(launched);
-  // The same wide window on every runner: Windows' smaller screen opens the window under 1024 px,
-  // where the rail shows planets only (no New chat or chat list), and the numbers would not compare.
+  // The same wide window on every runner: Windows' smaller screen opens the window under 1100 px,
+  // where the shell lays out another way, and the numbers would not compare.
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect(page.locator('.shell.shell--wide')).toBeVisible();
 
@@ -275,6 +276,8 @@ test('perf (P7-Q1): start, thread switch, three streams, typing and screens stay
   const composer = page.getByRole('textbox', { name: UI.promptLabel, exact: true });
   for (let i = 1; i <= 3; i += 1) {
     await page.getByRole('button', { name: UI.newChat, exact: true }).first().click();
+    // `fill` presses no key, so it could still write in the chat that is fading out.
+    await expect(page.getByRole('heading', { name: UI.home, exact: true })).toBeVisible();
     await composer.fill(`Write a long reply, number ${i}`);
     await composer.press('Enter');
     await expect(page.locator('.chat-log .msg--assistant[aria-busy="true"]')).toHaveCount(1);

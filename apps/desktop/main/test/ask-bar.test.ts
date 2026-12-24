@@ -16,10 +16,12 @@ import {
   sendAskBarDraft,
   sendAskBarOpen,
   type AskBarChoice,
+  type AskBarRoom,
   type AskBarSettings,
   type AskBarWindowLike,
   joinAskBarContexts,
 } from '../src/ask-bar.js';
+import { buildAskBarWindowOptions } from '../src/security.js';
 
 const dirs: string[] = [];
 const tempDir = () => {
@@ -52,13 +54,15 @@ class FakeWindow implements AskBarWindowLike {
   visible = false;
   destroyed = false;
   presented = 0;
-  tall: boolean[] = [];
-  setTall = (tall: boolean) => {
-    this.tall.push(tall);
+  /** How tall the bar was made, each time it was given room, on a large screen. */
+  heights: number[] = [];
+  setRoom = (room: AskBarRoom) => {
+    this.heights.push(askBarBounds({ x: 0, y: 0, width: 1920, height: 1040 }, room).height);
   };
   isDestroyed = () => this.destroyed;
   isVisible = () => this.visible;
-  present = () => {
+  present = (room: AskBarRoom) => {
+    this.setRoom(room);
     this.presented += 1;
     this.visible = true;
   };
@@ -113,6 +117,7 @@ const POINTING: AskBarChoice = { enabled: true, accelerator: 'Control+Alt+Space'
 interface AskWiring {
   startAsk?: NonNullable<ConstructorParameters<typeof AskBar>[0]['startAsk']>;
   openThread?: NonNullable<ConstructorParameters<typeof AskBar>[0]['openThread']>;
+  pickFiles?: NonNullable<ConstructorParameters<typeof AskBar>[0]['pickFiles']>;
 }
 
 function setup(start?: AskBarChoice, pointer?: PcPointer, pointTimeoutMs?: number, wiring: AskWiring = {}) {
@@ -339,6 +344,19 @@ describe('askBarBounds (P12-B1)', () => {
   it('fits a narrow screen', () => {
     expect(askBarBounds({ x: 0, y: 0, width: 400, height: 300 })).toEqual({ x: 16, y: 75, width: 368, height: 168 });
   });
+
+  it('gives the item, attached files and an answer the room they need, inside the screen', () => {
+    const screen = { x: 0, y: 0, width: 1920, height: 1040 };
+    expect(askBarBounds(screen, { item: true }).height).toBe(200);
+    expect(askBarBounds(screen, { files: true }).height).toBe(248);
+    expect(askBarBounds(screen, { item: true, files: true }).height).toBe(292);
+    expect(askBarBounds(screen, { item: true, files: true, answer: true }).height).toBe(420);
+    expect(askBarBounds({ x: 0, y: 0, width: 640, height: 260 }, { item: true, files: true })).toEqual({ x: 16, y: 0, width: 608, height: 260 });
+  });
+
+  it('is the height the window is made with', () => {
+    expect(buildAskBarWindowOptions('/app/dist/preload.cjs').height).toBe(askBarBounds({ x: 0, y: 0, width: 1920, height: 1040 }).height);
+  });
 });
 
 describe('ask bar pointing (P12-F1)', () => {
@@ -519,7 +537,7 @@ describe('ask bar answers (P12-B4)', () => {
     // The item went with this question only; the bar stays open, now tall.
     expect(bar.item()).toBeNull();
     expect(windows[0]?.visible).toBe(true);
-    expect(windows[0]?.tall).toEqual([true]);
+    expect(windows[0]?.heights).toEqual([200, 420]);
     expect(logs).toContainEqual({ event: 'ask-bar-ask', length: 14, item: true, files: false, bot: false, job: false });
     expect(JSON.stringify(logs)).not.toContain('Invoice');
   });
@@ -530,15 +548,15 @@ describe('ask bar answers (P12-B4)', () => {
     bar.ask('Is this right?');
     bar.close();
     await bar.open();
-    expect(windows[0]?.tall).toEqual([true, false, true]);
+    expect(windows[0]?.heights).toEqual([200, 420, 420]);
     bar.runEnded('another-run');
     bar.close();
     await bar.open();
-    expect(windows[0]?.tall).toEqual([true, false, true, false, true]);
+    expect(windows[0]?.heights).toEqual([200, 420, 420, 420]);
     bar.runEnded(RUN);
     bar.close();
     await bar.open();
-    expect(windows[0]?.tall).toEqual([true, false, true, false, true, false]);
+    expect(windows[0]?.heights).toEqual([200, 420, 420, 420, 200]);
   });
 
   it('asks the bot the person picked (P12-B4b)', async () => {
@@ -564,7 +582,7 @@ describe('ask bar answers (P12-B4)', () => {
     expect(logs).toContainEqual({ event: 'ask-bar-ask', length: 12, item: true, files: false, bot: false, job: true });
     bar.close();
     await bar.open();
-    expect(windows[0]?.tall).toEqual([true, false]);
+    expect(windows[0]?.heights).toEqual([200, 420, 200]);
   });
 
   it('adds the figures read from the item to a fact-check, and logs only their count (P12-B6)', async () => {
@@ -600,12 +618,14 @@ describe('ask bar answers (P12-B4)', () => {
     expect(plain.asked[0]?.context).toBeNull();
   });
 
-  it('closing goes back to the short bar', async () => {
-    const { bar, windows } = asking();
+  it('opens short again once an answer is over and nothing is pointed at', async () => {
+    const { bar, windows } = asking({ ...POINTING, point: false });
     await bar.open();
     bar.ask('Is this right?');
+    bar.runEnded(RUN);
     bar.close();
-    expect(windows[0]?.tall).toEqual([true, false]);
+    await bar.open();
+    expect(windows[0]?.heights).toEqual([168, 420, 168]);
   });
 
   it('says it cannot ask where no chat can start, and refuses empty text', async () => {
@@ -701,6 +721,7 @@ describe('ask bar attached files (P12-O3b)', () => {
         return win;
       },
       sendDraft: () => true,
+      startAsk: () => ({ threadId: THREAD, runId: RUN }),
       pointer: new FakePointer({ pointer: notepad() }),
       pickFiles: () =>
         new Promise((resolve) => {
@@ -716,10 +737,36 @@ describe('ask bar attached files (P12-O3b)', () => {
     await expect(bar.attach()).resolves.toEqual({ files: [], refused: [] });
     finish({ files: [{ id: '33333333-3333-4333-8333-333333333333', name: 'plan.txt' }], refused: [] });
     await expect(picking).resolves.toEqual({ files: [{ id: '33333333-3333-4333-8333-333333333333', name: 'plan.txt' }], refused: [] });
+    // The files stay on the bar until they are sent, so it keeps their room when it comes back.
+    expect(win?.heights).toEqual([200, 292]);
     expect(s.logs).toContainEqual({ event: 'ask-bar-attach', files: 1, refused: 0 });
     expect(JSON.stringify(s.logs)).not.toContain('plan.txt');
     bar.blur();
     expect(win?.visible).toBe(false);
+    await bar.open();
+    expect(win?.heights).toEqual([200, 292, 292]);
+    bar.ask('What is due?', true, null, false, false, FILES);
+    bar.runEnded(RUN);
+    bar.close();
+    await bar.open();
+    expect(win?.heights).toEqual([200, 292, 292, 420, 200]);
+  });
+
+  it('gains no room when the dialog was closed without a file', async () => {
+    const s = setup(undefined, undefined, undefined, { pickFiles: () => Promise.resolve({ files: [], refused: [] }) });
+    await s.bar.open();
+    await s.bar.attach();
+    expect(s.windows[0]?.heights).toEqual([168]);
+  });
+
+  it('keeps the room of an answer that is over when files are picked under it', async () => {
+    const files = [{ id: '33333333-3333-4333-8333-333333333333', name: 'plan.txt' }];
+    const s = setup(undefined, undefined, undefined, { startAsk: () => ({ threadId: THREAD, runId: RUN }), pickFiles: () => Promise.resolve({ files, refused: [] }) });
+    await s.bar.open();
+    s.bar.ask('Is this right?');
+    s.bar.runEnded(RUN);
+    await s.bar.attach();
+    expect(s.windows[0]?.heights).toEqual([168, 420, 420]);
   });
 
   it('has no dialog where main gives none', async () => {

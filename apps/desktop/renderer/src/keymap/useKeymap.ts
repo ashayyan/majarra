@@ -35,3 +35,11 @@ export function focusComposer(): boolean {
   box?.focus();
   return box !== null;
 }
+
+/** Bring the chat's waiting question on screen, with the cursor on its safe answer. False when it has none. */
+export function focusQuestion(): boolean {
+  const card = document.querySelector<HTMLElement>(`[${THREAD_SCOPE_ATTR}="${THREAD_SCOPE}"] .approval-card:not([data-decision])`);
+  card?.scrollIntoView?.({ block: 'center' });
+  card?.querySelector<HTMLElement>('[data-deny]')?.focus({ preventScroll: true });
+  return card !== null;
+}

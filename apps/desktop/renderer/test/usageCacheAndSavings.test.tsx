@@ -1,6 +1,6 @@
 /**
  * P9-F1: cache share per bot (a column of the per-bot table) and per conversation (a collapsed
- * part of the same block, read only when opened), and the "Ways to save tokens" switch group.
+ * part of the same block, read only when opened), and the "Make a plan last longer" switches.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
@@ -11,6 +11,7 @@ import { readTokenSavings, readUsageThread } from '../src/usage/api';
 import { BotUsage } from '../src/usage/BotUsage';
 import { TokenSavingsBlock } from '../src/usage/TokenSavingsBlock';
 import { sampleUsage } from '../src/usage/sampleUsage';
+import { fillTemplate } from '../src/galaxy/model';
 import en from '../src/i18n/en.json';
 
 const NOW = new Date(2026, 11, 11, 18, 30);
@@ -57,7 +58,7 @@ describe('cache share per bot', () => {
     renderBots(createMockBridge({ threads: SAMPLE_THREADS, usage: sample }));
     const table = await screen.findByRole('table');
     expect(within(table).getByRole('columnheader', { name: en.usageColCacheShare })).toBeTruthy();
-    const first = sample.bots?.(30)[0];
+    const first = [...(sample.bots?.(30) ?? [])].sort((a, b) => b.tokens - a.tokens)[0];
     expect(first).toBeDefined();
     if (!first) return;
     const share = Math.round((first.cacheReadTokens / (first.inputTokens + first.cacheReadTokens + first.cacheWriteTokens)) * 100);
@@ -65,15 +66,14 @@ describe('cache share per bot', () => {
     expect(row?.querySelector('[data-cache-share]')?.textContent).toBe(`${share}%`);
   });
 
-  it('shows a dash, not 0%, for a bot with no input at all', async () => {
+  it('says so, not 0%, for a bot with no input at all', async () => {
     const sample = sampleUsage(IDS, NOW, BOT_IDS);
     const bots = () =>
       (sample.bots?.(30) ?? []).slice(0, 1).map((b) => ({ ...b, inputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, tokens: b.outputTokens }));
     renderBots(createMockBridge({ threads: SAMPLE_THREADS, usage: { ...sample, bots } }));
     const table = await screen.findByRole('table');
     const cell = within(table).getAllByRole('row')[1]?.querySelector('[data-cache-share]');
-    expect(cell?.textContent).toContain(en.usageNoValueMark);
-    expect(cell?.textContent).toContain(en.usageNotReported);
+    expect(cell?.textContent).toBe(en.usageNoValue);
   });
 });
 
@@ -110,10 +110,10 @@ describe('cache share per conversation', () => {
     renderBots({ ...mock, invoke } as unknown as MajarraBridge);
     await screen.findByText(en.usageThreadsSummary);
     await userEvent.click(screen.getByText(en.usageThreadsSummary));
-    const retry = await screen.findByRole('button', { name: en.usageRetry });
+    const retry = await screen.findByRole('button', { name: en.retry });
     failing = false;
     await userEvent.click(retry);
-    await waitFor(() => expect(screen.getByText('No conversation used tokens in the last 30 days.')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(fillTemplate(en.usageThreadsEmpty, { period: '30 days' }))).toBeTruthy());
   });
 
   it('names the threads region', async () => {
@@ -123,7 +123,7 @@ describe('cache share per conversation', () => {
   });
 });
 
-describe('Ways to save tokens', () => {
+describe('Make a plan last longer', () => {
   const renderBlock = (opts: MockBridgeOptions = {}) => {
     const mock = createMockBridge(opts);
     render(
@@ -134,7 +134,7 @@ describe('Ways to save tokens', () => {
 
   it('is off by default, says it is not measured yet and what it does, and saves through main', async () => {
     const { mock, user } = renderBlock();
-    const box = await screen.findByRole('checkbox', { name: en.usageSavingsToolOutput });
+    const box = await screen.findByRole('switch', { name: en.usageSavingsToolOutput });
     expect(box).not.toBeChecked();
     expect(screen.getByText(en.usageSavingsIntro)).toBeInTheDocument();
     expect(screen.getByText(en.usageSavingsToolOutputHint)).toBeInTheDocument();
@@ -148,7 +148,7 @@ describe('Ways to save tokens', () => {
 
   it('has an output-trimming switch for Claude (P9-B3), off by default, saved without touching the other', async () => {
     const { mock, user } = renderBlock({ tokenSavings: { toolOutputStore: true } });
-    const trim = await screen.findByRole('checkbox', { name: en.usageSavingsOutputTrim });
+    const trim = await screen.findByRole('switch', { name: en.usageSavingsOutputTrim });
     expect(trim).not.toBeChecked();
     expect(screen.getByText(en.usageSavingsOutputTrimHint)).toBeInTheDocument();
     expect(en.usageSavingsOutputTrimHint).toMatch(/not measured/i);
@@ -156,14 +156,14 @@ describe('Ways to save tokens', () => {
     await user.click(trim);
     expect(trim).toBeChecked();
     expect(mock.tokenSavings()).toEqual({ toolOutputStore: true, outputTrim: true });
-    expect(screen.getByRole('checkbox', { name: en.usageSavingsToolOutput })).toBeChecked();
+    expect(screen.getByRole('switch', { name: en.usageSavingsToolOutput })).toBeChecked();
   });
 
   it('only offers the switches that are built', async () => {
     renderBlock({ tokenSavings: { toolOutputStore: true, outputTrim: true } });
-    expect(await screen.findByRole('checkbox', { name: en.usageSavingsToolOutput })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: en.usageSavingsOutputTrim })).toBeChecked();
-    expect(screen.getAllByRole('checkbox')).toHaveLength(2);
+    expect(await screen.findByRole('switch', { name: en.usageSavingsToolOutput })).toBeChecked();
+    expect(screen.getByRole('switch', { name: en.usageSavingsOutputTrim })).toBeChecked();
+    expect(screen.getAllByRole('switch')).toHaveLength(2);
   });
 
   it('keeps the box as it was and says so when a save fails', async () => {
@@ -178,7 +178,7 @@ describe('Ways to save tokens', () => {
     render(
       <TokenSavingsBlock bridge={bridge} />,
     );
-    const box = await screen.findByRole('checkbox', { name: en.usageSavingsToolOutput });
+    const box = await screen.findByRole('switch', { name: en.usageSavingsToolOutput });
     await userEvent.click(box);
     expect(await screen.findByRole('alert')).toHaveTextContent(en.usageSavingsSaveFailed);
     expect(box).not.toBeChecked();
@@ -195,8 +195,8 @@ describe('Ways to save tokens', () => {
 
   it('shows both switches with the plain warning', async () => {
     renderBlock({});
-    expect(await screen.findByRole('checkbox', { name: en.usageSavingsToolOutput })).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: en.usageSavingsOutputTrim })).toBeInTheDocument();
+    expect(await screen.findByRole('switch', { name: en.usageSavingsToolOutput })).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: en.usageSavingsOutputTrim })).toBeInTheDocument();
     expect(screen.getByText(en.usageSavingsIntro)).toBeInTheDocument();
     expect(en.usageSavingsOutputTrimHint).toMatch(/not measured|not been measured/i);
     expect(en.usageSavingsIntro).toMatch(/not measured|not been measured/i);

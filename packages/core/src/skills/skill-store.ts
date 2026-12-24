@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { moveIntoNow } from '../workspace-tools/move-into.js';
 import { findPrivateData } from '../policy/public-check.js';
 
 /**
@@ -467,9 +468,9 @@ export class SkillStore {
       const stamp = this.#now().getTime();
       let aside = path.join(archive, `${name}.${String(stamp)}`);
       for (let n = 1; existsSync(aside); n++) aside = path.join(archive, `${name}.${String(stamp)}-${String(n)}`);
-      renameSync(target, aside);
+      moveIntoNow(target, aside);
     }
-    renameSync(path.join(this.#dir(botId), name), target);
+    moveIntoNow(path.join(this.#dir(botId), name), target);
     return true;
   }
 
@@ -493,7 +494,7 @@ export class SkillStore {
     if (existsSync(path.join(live, name))) return false;
     if (this.list(botId).length >= SKILLS_MAX) return false;
     mkdirSync(live, { recursive: true });
-    renameSync(path.join(from, name), path.join(live, name));
+    moveIntoNow(path.join(from, name), path.join(live, name));
     return true;
   }
 
@@ -595,6 +596,6 @@ export class SkillStore {
   #write(file: string, text: string): void {
     const tmp = `${file}.tmp`;
     writeFileSync(tmp, text);
-    renameSync(tmp, file);
+    moveIntoNow(tmp, file);
   }
 }

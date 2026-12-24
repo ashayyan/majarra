@@ -1,84 +1,135 @@
-/* Connected apps (P6-F1). Logical properties only. Colours only through the tokens. No motion here: nothing on this screen moves. */
+/* Connected apps (P6-F1): what the screen has of its own. Its rows, their menus and the set-up folds are
+   shared with accounts, skills, memory and settings, so they are in ui.css; the gallery's own are in
+   gallery.css. Nothing moves here. */
 
-.shell[data-view='connections'] .run-slot {
-  display: none;
+/* What just happened, in words. With nothing to say it takes no room, and is still there to be read out. */
+.connections-notice:empty {
+  min-block-size: 0;
+  margin-block-start: calc(-1 * var(--s-5));
 }
 
-.content[data-view='connections'] > :not(.connections) {
-  display: none;
+.connections-empty {
+  margin: 0;
+  color: var(--ink-2);
 }
 
-/* ---------- Screen ---------- */
+/* ---------- Search ---------- */
 
-/* The chevron points back: toward the start of the line. */
-.connections-back-mark {
-  transform: scaleX(-1);
+.app-search {
+  position: relative;
 }
 
-/* ---------- Add an app ---------- */
+.app-search-mark {
+  position: absolute;
+  inset-block-start: 13px;
+  inset-inline-start: 13px;
+  color: var(--mute);
+  pointer-events: none;
+}
+
+.app-search .field {
+  min-block-size: 44px;
+  padding-inline-start: 42px;
+  font-size: var(--t-read);
+  border-color: transparent;
+  background: var(--raise);
+  border-radius: var(--r-card);
+}
+
+.app-search .field:hover {
+  border-color: var(--control);
+}
+
+.app-search .field::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+/* In a row the state is a word, not a pill. */
+.app-row :is(.connection-tag, .catalogue-tier) {
+  padding: 0;
+  font-weight: 400;
+  background: none;
+}
+
+.app-row :is(.connection-tag:not([data-status='needs_sign_in'], [data-status='needs_keys']), .catalogue-tier) {
+  color: var(--mute);
+}
+
+.connection-tag[data-status='needs_keys'] {
+  color: var(--sun);
+}
+
+.app-row .connection-tag[data-status='failed'] {
+  color: var(--bad);
+}
+
+.app-values {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.app-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-1) var(--s-3);
+  color: var(--ink-2);
+}
+
+/* The code a person types on the app's own page. */
+.app-code {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.app-code p {
+  margin: 0;
+}
+
+.app-code-text {
+  color: var(--ink);
+  font: 500 var(--t-head)/32px var(--mono);
+  user-select: all;
+}
+
+/* A command in full: the person agrees to exactly this, so it is never cut. */
+.app-command {
+  color: var(--ink);
+  font: 400 var(--t-ui)/22px var(--mono);
+  overflow-wrap: anywhere;
+}
+
+.app-forget {
+  align-self: flex-start;
+  margin-inline-start: -11px;
+}
+
+/* ---------- Adding by address, and a program on this PC ---------- */
 
 .connections-add {
   display: flex;
   flex-direction: column;
   gap: var(--s-4);
-  padding: var(--s-4);
-  background: var(--raise);
-  border-radius: var(--r-card);
+  max-inline-size: 600px;
 }
 
-.connections-empty {
+.connections-add h4,
+.connections-add > p {
   margin: 0;
 }
 
-/* ---------- List ---------- */
-
-.connections-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+/* UX-12 (F9): adding an app by its server address is the last row, folded. */
+.connections-add-fold {
+  padding-block-start: var(--s-3);
+  border-block-start: 1px solid var(--line);
 }
 
-.connection {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--s-2) var(--s-4);
-  padding-block: var(--s-3);
-  padding-inline: var(--s-4);
-  background: var(--raise);
-  border-radius: var(--r-card);
-}
-
-.connection-words {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
-  min-inline-size: 0;
-}
-
-.connection-actions {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-}
-
-.connection-error {
-  grid-column: 1 / -1;
-}
-
-.connection-danger {
-  color: var(--bad);
-}
-
-.connections-all {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--s-2);
+.connections-add-fold[open] > .connections-add {
+  padding-block-start: var(--s-3);
+  padding-inline-start: var(--s-5);
 }
 
 /* ---------- Find an app (P11-F3) ---------- */
@@ -87,40 +138,25 @@
   display: flex;
   flex-direction: column;
   gap: var(--s-4);
-  padding-block-start: var(--s-4);
-  border-block-start: 1px solid var(--line);
 }
 
-.catalogue-sets {
+.catalogue-tools {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s-2);
+  align-items: center;
+  gap: var(--s-1) var(--s-3);
+  margin-block-start: calc(-1 * var(--s-2));
 }
 
-.catalogue-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-3);
+.catalogue-tools .chip {
+  margin-inline-start: -10px;
+}
+
+.catalogue-updated {
   margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.catalogue-entry {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: var(--s-2) var(--s-4);
-  padding-block: var(--s-3);
-  padding-inline: var(--s-4);
-  background: var(--raise);
-  border-radius: var(--r-card);
-}
-
-.catalogue-description {
-  font: 400 var(--t-ui)/20px var(--font);
-  color: var(--ink);
-  overflow-wrap: anywhere;
+  margin-inline-start: auto;
+  color: var(--mute);
+  font-size: var(--t-small);
 }
 
 .catalogue-more {
@@ -128,59 +164,4 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s-2) var(--s-3);
-}
-
-/* ---------- Your phone (P11-B2) ---------- */
-
-/* P12-F3 tidy-up: Settings in four groups. */
-.group-tab {
-  flex: none;
-  min-block-size: 32px;
-  padding-block: 6px;
-  padding-inline: 11px;
-  color: var(--mute);
-  font: 520 var(--t-ui)/20px var(--font);
-  background: transparent;
-  border: 0;
-  border-radius: var(--r-row);
-  cursor: pointer;
-}
-
-.group-tab:hover {
-  color: var(--ink);
-}
-
-.group-tab[aria-selected='true'] {
-  color: var(--ink);
-  background: var(--hover);
-}
-
-.group-tab:focus-visible {
-  outline: var(--focus-width) solid var(--ink);
-  outline-offset: 2px;
-}
-
-/* UX-12 (F9): adding an app by its server address is the last row, folded. */
-.connections-add-fold {
-  border-block-start: 1px solid var(--line);
-  padding-block-start: var(--s-3);
-}
-
-.connections-add-fold > summary {
-  min-block-size: var(--control-h);
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  color: var(--ink-2);
-  cursor: pointer;
-}
-
-.connections-add-fold > summary:focus-visible {
-  outline: var(--focus-width) solid var(--ink);
-  outline-offset: 2px;
-}
-
-.connections-add-fold[open] > summary {
-  color: var(--ink);
-  margin-block-end: var(--s-3);
 }

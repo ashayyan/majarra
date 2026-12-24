@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { expectEasedMotion, expectFocusRing, read, sheet } from './styleSheet';
+import { expectFocusRing, read, rulesOf, sheet } from './styleSheet';
 
 const css = sheet('runpanel.css');
 
@@ -8,13 +8,18 @@ describe('UX-4 run panel styles', () => {
     expect(read('src/main.tsx')).toContain("import './styles/runpanel.css'");
   });
 
-  it('eases, and does not move at all under reduced motion', () => {
-    expect(css).toMatch(/animation:/);
-    expectEasedMotion(css);
-    expect(css).toMatch(/prefers-reduced-motion:\s*reduce[^]*animation:\s*none/);
+  it('moves only by the ring of the step under way, and that rests under reduced motion', () => {
+    expect(css).not.toMatch(/animation|transition/);
+    const motion = sheet('motion.css');
+    expect(motion).toMatch(/prefers-reduced-motion:\s*no-preference[^]*:root:not\(\[data-motion='still'\]\) \.work-mark-arc\s*{\s*animation:/);
+    expect(motion).not.toMatch(/(?:^|})\s*\.work-mark-arc\s*{[^}]*animation:/);
   });
 
-  it('shows the focus on everything in the panel, the strip and the drawer', () => {
-    for (const place of ['.run-panel', '.run-strip', '.run-drawer']) expectFocusRing(css, `${place} *:focus-visible`);
+  it('has no card in it: the panel is the frame, and steps are lines', () => {
+    for (const part of ['.run-panel', '.run-usage dl', '.run-turns', '.run-step']) expect(rulesOf(css, part), part).not.toMatch(/background|border/);
+  });
+
+  it('shows the focus on everything in the panel', () => {
+    expectFocusRing(css, '.run-panel *:focus-visible');
   });
 });

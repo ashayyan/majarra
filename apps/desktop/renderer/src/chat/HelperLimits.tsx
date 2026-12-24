@@ -70,7 +70,7 @@ export function HelperLimits({ bridge, threadId, onClose }: { bridge: MajarraBri
         </label>
         <input
           id={`${id}-n`}
-          className="chat-helpers-input"
+          className="field chat-helpers-input"
           type="number"
           inputMode="numeric"
           min={1}
@@ -84,7 +84,7 @@ export function HelperLimits({ bridge, threadId, onClose }: { bridge: MajarraBri
         </label>
         <input
           id={`${id}-p`}
-          className="chat-helpers-input"
+          className="field chat-helpers-input"
           type="number"
           inputMode="numeric"
           min={1}
@@ -95,19 +95,19 @@ export function HelperLimits({ bridge, threadId, onClose }: { bridge: MajarraBri
         />
       </div>
       {note && (
-        <p role={note.kind === 'error' ? 'alert' : 'status'} className={note.kind === 'error' ? 'field-error' : 'muted small'}>
+        <p role={note.kind === 'error' ? 'alert' : 'status'} className={note.kind === 'error' ? 'field-error' : 'field-hint'}>
           {note.text}
         </p>
       )}
       <div className="chat-helpers-actions">
-        <button type="button" className="btn" onClick={onClose}>
-          {t('agentsHelpersClose')}
+        <button type="submit" className="btn btn-primary" aria-disabled={busy}>
+          {t('agentsHelpersSave')}
         </button>
         <button type="button" className="btn" aria-disabled={busy} onClick={() => !busy && void save(null)}>
           {t('agentsHelpersReset')}
         </button>
-        <button type="submit" className="btn btn-primary" aria-disabled={busy}>
-          {t('agentsHelpersSave')}
+        <button type="button" className="btn btn-quiet" onClick={onClose}>
+          {t('agentsHelpersClose')}
         </button>
       </div>
     </form>

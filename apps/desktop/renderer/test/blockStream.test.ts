@@ -6,7 +6,7 @@ import { parseMarkdown } from '../src/messages/markdown';
 function longReply(sections: number): string {
   const parts: string[] = [];
   for (let i = 0; i < sections; i++) {
-    switch (i % 5) {
+    switch (i % 6) {
       case 0:
         parts.push(`## Section ${i}\nParagraph **${i}** has Visual Studio and \`pnpm\`.\nSecond line ${i}.`);
         break;
@@ -18,6 +18,9 @@ function longReply(sections: number): string {
         break;
       case 3:
         parts.push(`Plain English ${i}\r\nwith CRLF and [a link](https://example.com/${i}).`);
+        break;
+      case 4:
+        parts.push(`> quoted ${i}\n>\n> \`\`\`\n> code ${i}\n> \`\`\`\nafter ${i}`);
         break;
       default:
         parts.push(`   \nText after a line of spaces ${i}`);

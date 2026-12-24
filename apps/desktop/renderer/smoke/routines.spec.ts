@@ -1,4 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { side } from './side';
+import en from '../src/i18n/en.json' with { type: 'json' };
+import { expectNoAxeViolations } from './axe';
 
 // P5-F4: routines against the real renderer build, the preload stubbed at the window.majarra
 // boundary (as rooms.spec.ts does). routine.parseSchedule knows a small grammar here (main reads
@@ -123,7 +126,11 @@ async function stubPreload(page: Page): Promise<void> {
 
 type Stub = { routines: Record<string, unknown>[]; calls: { channel: string; payload: Record<string, unknown> }[] };
 const stub = (page: Page) => page.evaluate(() => (window as unknown as { routineStub: Stub }).routineStub);
-const routinesRegion = (page: Page, name: string) => page.getByRole('navigation').getByRole('region', { name });
+/** The routines screen, opened from the sidebar. */
+async function routinesScreen(page: Page) {
+  await side(page).getByRole('button', { name: 'Routines', exact: true }).click();
+  return page.getByRole('main').getByRole('region', { name: 'Routines' });
+}
 
 async function palette(page: Page, query: string) {
   await page.keyboard.press('Control+KeyK');
@@ -144,78 +151,76 @@ test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
 });
 
-test('keyboard only: create a routine from one sentence; it shows in the rail', async ({ page }) => {
-  // The rail says "in 57 minutes" when the next 9:00 is under an hour away, so fix the clock at
+test('keyboard only: create a routine from one sentence; it shows on the routines screen', async ({ page }) => {
+  // The screen says "in 57 minutes" when the next 9:00 is under an hour away, so fix the clock at
   // 5:00 local: the next run is then shown by its time on every run of the test.
   await page.clock.setFixedTime(new Date('2026-06-01T05:00:00'));
   await stubPreload(page);
   await page.goto('/');
-  const region = routinesRegion(page, 'Routines');
+  const region = await routinesScreen(page);
   await expect(region.getByText('No routines yet.', { exact: false })).toBeVisible();
+  await expectNoAxeViolations(page, 'routines');
   // New routine from the palette, by keyboard.
   await palette(page, 'New routine');
-  const dialog = page.getByRole('dialog', { name: 'Set a new comet going' });
-  await expect(dialog.getByRole('textbox', { name: 'Name' })).toBeFocused();
-  await page.keyboard.type('Morning summary');
-
-  // The target: Tab into the radios, arrow to Researcher.
-  await page.keyboard.press('Tab');
-  await expect(dialog.getByRole('radio', { name: 'General' })).toBeFocused();
-  await page.keyboard.press('ArrowDown');
-  await expect(dialog.getByRole('radio', { name: 'Researcher' })).toBeChecked();
-  await page.keyboard.press('Tab');
-  await expect(dialog.getByRole('textbox', { name: 'The message' })).toBeFocused();
-  await page.keyboard.type('Summarise the technology news.');
-  await page.keyboard.press('Tab');
+  const dialog = page.getByRole('dialog', { name: en.routineEditorNew });
+  // The page starts from the one sentence. One it can't read: the error and three examples.
   const when = dialog.getByRole('textbox', { name: 'When it runs' });
   await expect(when).toBeFocused();
-
-  // A sentence it can't read: the error and three examples; picking one reads it.
   await page.keyboard.type('after dinner');
-  await expect(dialog.getByText("I couldn't read that as a time. Try one like these:")).toBeVisible();
+  await expect(dialog.getByText(en.routineScheduleNotUnderstood)).toBeVisible();
   const examples = dialog.getByRole('group', { name: 'Examples you can pick' }).getByRole('button');
   await expect(examples).toHaveText(['every day at 9am', 'every weekday at 7pm', 'every 2 hours']);
   await page.keyboard.press('Tab');
   await expect(examples.first()).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(when).toHaveValue('every day at 9am');
+  await expect(when).toBeFocused();
   const echo = dialog.getByRole('status').filter({ hasText: 'Understood:' });
   await expect(echo).toContainText('Every day at 9:00 AM');
   await expect(dialog.locator('.routine-next-item')).toHaveCount(3);
-  await expect(dialog.getByText('Routines run only while this PC is on and Majarra is running. To keep them going with the window closed, turn on “Keep working when the window is closed” in Settings.')).toBeVisible();
+
+  // Past the fold with the other ways, into the bots: an arrow picks Researcher.
+  await tabTo(page, dialog.getByRole('radio', { name: 'General' }));
+  await page.keyboard.press('ArrowDown');
+  await expect(dialog.getByRole('radio', { name: 'Researcher' })).toBeChecked();
+  await page.keyboard.press('Tab');
+  await expect(dialog.getByRole('textbox', { name: 'The message' })).toBeFocused();
+  await page.keyboard.type('Summarise the technology news.');
+  await page.keyboard.press('Tab');
+  await expect(dialog.getByRole('textbox', { name: 'Name' })).toBeFocused();
+  await page.keyboard.type('Morning summary');
+  await expect(dialog.getByText(en.routineHonest, { exact: false })).toBeVisible();
 
   await tabTo(page, dialog.getByRole('button', { name: 'Create routine' }));
   await page.keyboard.press('Enter');
   await expect(dialog).toHaveCount(0);
-  await expect(region.getByRole('status')).toHaveText("Created Morning summary. It's a comet on its orbit in your sky now.");
-  const row = region.getByRole('button', { name: 'Morning summary, routine: edit' });
+  await expect(region.getByRole('status')).toHaveText(en.routineCreated.replace('{name}', 'Morning summary'));
+  const row = region.getByRole('button', { name: /Morning summary/ });
   await expect(row).toBeVisible();
   await expect(row).toContainText('Researcher');
-  await expect(row).toContainText(/at 9:00/);
+  await expect(row).toContainText(/9:00/);
   expect((await stub(page)).routines).toMatchObject([
     { name: 'Morning summary', botId: BOTS[1]?.id, prompt: 'Summarise the technology news.', schedule: { kind: 'cron', expr: '0 9 * * *' } },
   ]);
 });
 
-test('a sentence echoes, Advanced sets the thread mode; a fired notice explains', async ({ page }) => {
+test('a sentence echoes, More options sets the thread mode; a fired notice explains', async ({ page }) => {
   await stubPreload(page);
   await page.goto('/');
-  await routinesRegion(page, 'Routines').getByRole('button', { name: 'New routine' }).waitFor();
-  const region = routinesRegion(page, 'Routines');
+  const region = await routinesScreen(page);
   await region.getByRole('button', { name: 'New routine' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Set a new comet going' });
-  await page.keyboard.type('Server check');
+  const dialog = page.getByRole('dialog', { name: en.routineEditorNew });
+  await dialog.getByRole('textbox', { name: 'Name' }).fill('Server check');
   await dialog.getByRole('radio', { name: 'General' }).check();
   await dialog.getByRole('textbox', { name: 'The message' }).fill('Is the build server up?');
   await dialog.getByRole('textbox', { name: 'When it runs' }).fill('every 2 hours');
   await expect(dialog.getByRole('status').filter({ hasText: 'Understood:' })).toContainText('Every 2 hours');
-  await dialog.getByRole('button', { name: 'Advanced' }).click();
-  await expect(dialog.getByRole('button', { name: 'Advanced' })).toHaveAttribute('aria-expanded', 'true');
+  await dialog.getByText(en.botMoreOptions).click();
   await expect(dialog.getByRole('radio', { name: /Run it once/ })).toBeChecked();
   await dialog.getByRole('radio', { name: /A new chat each time/ }).check();
   await dialog.getByRole('button', { name: 'Create routine' }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(region.getByRole('button', { name: 'Server check, routine: edit' })).toContainText(/in (1 hour|2 hours|\d+ minutes)|today at|tomorrow at/);
+  await expect(region.getByRole('button', { name: /Server check/ })).toContainText(/\d{1,2}:\d{2}/);
   expect((await stub(page)).routines).toMatchObject([{ name: 'Server check', schedule: { kind: 'interval', minutes: 120 }, threadMode: 'new' }]);
 
   await page.evaluate(() =>
@@ -232,7 +237,7 @@ test('a sentence echoes, Advanced sets the thread mode; a fired notice explains'
   );
   const notices = page.getByRole('region', { name: 'Routine notices' });
   await expect(notices).toContainText("Server check didn't run.");
-  await expect(notices).toContainText('Its bot reached its daily budget.');
+  await expect(notices).toContainText(en.routineFiredBudget);
   await notices.getByRole('button', { name: 'Dismiss Server check' }).click();
   await expect(notices).toHaveCount(0);
 });
@@ -243,17 +248,19 @@ test('360px, reduced motion: the editor takes the window, holds still, Tab stays
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto('/');
   // The app starts after the page's load event: wait for the shell, as the other tests here do.
-  await expect(page.getByRole('button', { name: 'Stop all bots' })).toBeVisible();
+  await page.locator('.title-bar [data-menu]').waitFor();
   await palette(page, 'New routine');
-  const dialog = page.getByRole('dialog', { name: 'Set a new comet going' });
+  const dialog = page.getByRole('dialog', { name: en.routineEditorNew });
   await expect(dialog).toBeVisible();
   expect((await dialog.boundingBox())?.width).toBe(360);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   expect(await dialog.evaluate((el) => getComputedStyle(el).animationName)).toBe('none');
-  await dialog.getByRole('button', { name: 'Advanced' }).click();
+  await dialog.getByText(en.routineTimeAnother).click();
+  await dialog.getByText(en.botMoreOptions).click();
   for (let i = 0; i < 40; i++) {
     await page.keyboard.press('Tab');
     expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await expectNoAxeViolations(page, 'the routine editor');
 });

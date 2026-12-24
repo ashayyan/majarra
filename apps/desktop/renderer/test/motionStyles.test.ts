@@ -19,15 +19,15 @@ function blockAt(text: string, at: number): string {
 }
 
 describe('living motion styles', () => {
-  it('loads last, so its rules sit over the screens it moves', () => {
+  it('loads after every screen it moves; only forced colours comes after it', () => {
     const main = read('src/main.tsx');
     const styles = [...main.matchAll(/import '\.\/styles\/([a-z]+)\.css';/g)].map((m) => m[1]);
-    expect(styles.at(-1)).toBe('motion');
+    expect(styles.slice(-2)).toEqual(['motion', 'contrast']);
   });
 
   it('animates opacity and transform only', () => {
     const frames = [...css.matchAll(/@keyframes\s+([\w-]+)/g)];
-    expect(frames.length).toBeGreaterThan(5);
+    expect(frames.length).toBeGreaterThan(3);
     for (const f of frames) {
       const body = blockAt(css, f.index ?? 0);
       for (const prop of body.matchAll(/([\w-]+)\s*:/g)) expect(['opacity', 'transform'], `${f[1]}: ${prop[1]}`).toContain(prop[1]);
@@ -57,17 +57,13 @@ describe('living motion styles', () => {
     for (const [, body = ''] of css.matchAll(/::(?:before|after)\s*\{([^}]*position:\s*absolute[^}]*)\}/g)) expect(body).toMatch(/pointer-events:\s*none/);
   });
 
-  it('moves the work mark, the waiting card, the caret, the activity trail, the job and the galaxy', () => {
+  it('moves the work mark, the waiting card, the caret and the galaxy', () => {
     for (const part of [
       '.work-mark',
       '.approval-card',
       ".msg-caret[data-motion='blink']",
-      '.run-state-trail',
-      '.job-orbit-arm',
       '.galaxy[data-turning] .galaxy-at.galaxy-planet',
       '.connections',
-      '.account-meter-fill',
-      '.account-card[data-near] .account-meter-fill',
       '.update-notice-edge',
       '.update-progress-fill',
     ]) {

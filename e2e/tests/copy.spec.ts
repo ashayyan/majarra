@@ -8,6 +8,8 @@ import { say } from '../team.js';
 
 const SIGN_IN_COMMAND = 'claude';
 const SENTINEL = 'majarra-e2e-clipboard-sentinel';
+/** MAX_CLIPBOARD_TEXT in packages/shared/src/channels.ts. */
+const LONGEST = 1_000_000;
 
 interface CopyBridge {
   copyText(text: string): Promise<boolean>;
@@ -39,10 +41,15 @@ test('window.majarra.copyText writes plain text to the system clipboard', async 
   expect(await readClipboard()).toBe('claude update');
 });
 
+test('copyText copies a text as long as the limit whole', async () => {
+  expect(await copyFromPage('x'.repeat(LONGEST))).toBe(true);
+  expect((await readClipboard()).length).toBe(LONGEST);
+});
+
 test('copyText answers false for empty or over-long text and leaves the clipboard alone', async () => {
   await seedClipboard(SENTINEL);
   expect(await copyFromPage('')).toBe(false);
-  expect(await copyFromPage('x'.repeat(8193))).toBe(false);
+  expect(await copyFromPage('x'.repeat(LONGEST + 1))).toBe(false);
   expect(await readClipboard()).toBe(SENTINEL);
 });
 

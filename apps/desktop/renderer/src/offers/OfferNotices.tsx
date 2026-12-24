@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import type { MajarraBridge, OfferView } from '../bridge';
 import { BotTitle } from '../bots/BotTitle';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
+import { clockTime } from '../i18n/clock';
+import { useNoticesShown } from '../shell/NoticeTray';
 import { SuhailNote } from '../states/SuhailNote';
-import { formatRunTime, localDay, todayKey } from '../usage/format';
+import { localDay, todayKey } from '../usage/format';
 import { closeOffer, listOffers } from './api';
 
 /** How often the window reads the open offers again. */
@@ -39,14 +41,14 @@ function setLater(key: string, until: number): void {
 /** The card's sentence: "{name}" is the offer's title. */
 export function offerLine(offer: OfferView, now: Date = new Date()): { key: MessageKey; time: string } {
   if (offer.source === 'mail' || offer.at === null) return { key: 'offerMail', time: '' };
-  const time = formatRunTime(offer.at);
+  const time = clockTime(Date.parse(offer.at));
   return { key: localDay(offer.at) === todayKey(now) ? 'offerCalendar' : 'offerCalendarTomorrow', time };
 }
 
 /** The draft a taken offer puts in a new chat. Nothing runs until the person sends it. */
 export function offerDraft(offer: OfferView, t: (key: MessageKey) => string): string {
   const template = offer.source === 'mail' || offer.at === null ? t('offerDraftMail') : t('offerDraftCalendar');
-  return fillTemplate(template, { title: offer.title, time: offer.at === null ? '' : formatRunTime(offer.at) });
+  return fillTemplate(template, { title: offer.title, time: offer.at === null ? '' : clockTime(Date.parse(offer.at)) });
 }
 
 interface OfferNoticesProps {
@@ -56,7 +58,7 @@ interface OfferNoticesProps {
 }
 
 /**
- * P12-G1: what is coming that Majarra offers to take, said by Suhail beside the other notices.
+ * P12-G1: what is coming that Majarra offers to take, after every other notice.
  * Take it puts a draft in a new chat for the person to read, change and send; Not now sets it
  * aside for good, and Later (Dec 17 tidy-up) for two hours, after which it is offered again while it
  * is still open. None runs anything; Take it and Not now close it, so it is not offered again.
@@ -92,27 +94,33 @@ export function OfferNotices({ bridge, onTake }: OfferNoticesProps) {
     if (taken) onTake(offerDraft(offer, t));
   };
 
-  if (offers.length === 0) return null;
+  const hint = useId();
+  const shown = useNoticesShown('offers', Math.min(offers.length, OFFERS_SHOWN));
+  if (shown === 0) return null;
   return (
     <section className="offer-notices" aria-label={t('offerNoticesLabel')}>
-      {offers.slice(0, OFFERS_SHOWN).map((offer) => {
+      {offers.slice(0, shown).map((offer, at) => {
         const { key, time } = offerLine(offer);
+        const hintId = `${hint}-${String(at)}`;
         return (
           <div key={offer.key} className="offer-notice" data-source={offer.source}>
             <SuhailNote
+              tone="notice"
+              icon={offer.source === 'mail' ? 'mail' : 'calendar'}
               action={
-                <span className="offer-notice-actions">
+                <span className="notice-actions">
                   <button
                     type="button"
-                    className="btn btn-primary btn-small"
+                    className="btn btn-small"
                     aria-label={fillTemplate(t('offerTakeLabel'), { name: offer.title })}
+                    aria-describedby={hintId}
                     onClick={() => close(offer, true)}
                   >
                     {t('offerTake')}
                   </button>
                   <button
                     type="button"
-                    className="btn btn-small"
+                    className="btn btn-quiet btn-small"
                     aria-label={fillTemplate(t('offerNotNowLabel'), { name: offer.title })}
                     onClick={() => close(offer, false)}
                   >
@@ -120,7 +128,7 @@ export function OfferNotices({ bridge, onTake }: OfferNoticesProps) {
                   </button>
                   <button
                     type="button"
-                    className="btn btn-small"
+                    className="btn btn-quiet btn-small"
                     aria-label={fillTemplate(t('offerLaterLabel'), { name: offer.title })}
                     onClick={() => later(offer)}
                   >
@@ -132,7 +140,9 @@ export function OfferNotices({ bridge, onTake }: OfferNoticesProps) {
               <p className="suhail-note-text">
                 <BotTitle template={fillTemplate(t(key), { time })} name={offer.title} />
               </p>
-              <p className="suhail-note-aside">{t('offerHint')}</p>
+              <p id={hintId} className="suhail-note-aside">
+                {t('offerHint')}
+              </p>
             </SuhailNote>
           </div>
         );

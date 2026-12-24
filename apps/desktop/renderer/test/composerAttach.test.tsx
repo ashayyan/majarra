@@ -34,16 +34,16 @@ describe('attach more than files (composer audit)', () => {
     await user.click(await screen.findByRole('menuitem', { name: item }));
   }
 
-  it('one "+" menu in sections: attach, where to work, skills, apps, then mode and model (composer, 2026-12-19)', async () => {
+  it('one "+" menu in sections: attach, where to work, skills and apps (composer, 2026-12-19)', async () => {
     const { user } = setup();
     await screen.findByRole('textbox', { name: en.chatPromptLabel });
     const plus = screen.getByRole('button', { name: en.chatPlusMenu });
-    expect(plus).toHaveTextContent('+');
     await user.click(plus);
     const attach = screen.getByRole('group', { name: en.composerSecAttach });
     expect(within(attach).getAllByRole('menuitem').map((m) => m.querySelector('.plus-item-label')?.textContent)).toEqual([
       en.chatAttachFiles,
       en.composerImages,
+      en.composerShot,
       en.chatAttachFolder,
       en.chatAttachLink,
     ]);
@@ -53,10 +53,22 @@ describe('attach more than files (composer audit)', () => {
     expect(within(work).getByRole('menuitem', { name: en.composerOpenFile })).toBeInTheDocument();
     expect(within(screen.getByRole('group', { name: en.composerSecSkills })).getByRole('menuitem', { name: en.chatSkills })).toBeInTheDocument();
     expect(within(screen.getByRole('group', { name: en.composerSecApps })).getByText(en.composerAppsNone)).toBeInTheDocument();
-    expect(screen.getByRole('menuitemcheckbox', { name: en.chatPicksMenu })).toBeInTheDocument();
     // Every entry has its own icon, hidden from assistive tech.
     for (const item of screen.getAllByRole('menuitem')) expect(item.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
     expect(screen.queryByRole('button', { name: en.chatSkills })).toBeNull();
+  });
+
+  it('a screenshot: says the keys that take it and stands ready in the box, and the picture pasted there joins the message', async () => {
+    const { user } = setup({ attachDrop: () => ({ files: [{ id: FOLDER_ID, name: 'image.png', kind: 'image' }], refused: [] }) });
+    await choose(user, en.composerShot);
+    const box = screen.getByRole('textbox', { name: en.chatPromptLabel });
+    await waitFor(() => expect(box).toHaveFocus());
+    expect(screen.getByText(en.composerShotHow)).toBeInTheDocument();
+    const shot = new File([new Uint8Array([1, 2, 3])], 'image.png', { type: 'image/png' });
+    fireEvent.paste(box, { clipboardData: { files: [shot], items: [], getData: () => '' } });
+    const list = await screen.findByRole('list', { name: en.chatAttachedLabel });
+    expect(within(list).getByRole('listitem')).toHaveTextContent('image.png');
+    expect(screen.queryByText(en.composerShotHow)).toBeNull();
   });
 
   it('a folder comes from main’s dialog and says it is a folder', async () => {

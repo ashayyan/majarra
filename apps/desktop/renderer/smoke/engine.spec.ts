@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import en from '../src/i18n/en.json' with { type: 'json' };
 
 // P1-F4b: the connect screen against engine.detect, with the IPC stubbed at the preload
 // boundary. A fake window.majarra answers engine.detect with each state, so the real
@@ -65,9 +66,8 @@ for (const width of [1280, 360]) {
       } else {
         await expect(card(page)).toBeVisible();
         // The card's start edge is its left edge, lined up with the chat below it.
-        // (UX-1: main has its own inline padding now, so compare with its other child.)
         const box = await card(page).boundingBox();
-        const chat = await page.locator('main > .chat').boundingBox();
+        const chat = await page.locator('.chat-layer > .chat').boundingBox();
         expect(box && chat && Math.abs(box.x - chat.x) < 2).toBe(true);
         // Dec 17 tidy-up: not signed in is a slim banner, so a waiting card below stays in view.
         if (state === 'signed_out') expect(box && box.height <= (width >= 1024 ? 80 : 128), `banner ${box?.height}px tall`).toBe(true);
@@ -152,24 +152,30 @@ test('check again asks main a second time and clears the card once ready', async
   await expect(card(page)).toHaveCount(0);
 });
 
-// Dec 17 tidy-up: Skills, Attach and the mode and model picks fold into one "+" menu, so the
-// composer's row stays "+", the mic and Send, and Send never wraps onto a line of its own.
+// The composer's row: "+", when to ask, the model and Send share one line at any width, and Send is last.
 for (const width of [360, 1280]) {
-  test(`composer ${width}px: "+" and Send share one row`, async ({ page }) => {
+  test(`composer ${width}px: "+", the choices and Send share one row`, async ({ page }) => {
     await stubPreload(page, { state: 'ready', version: '2.1.0' });
     await page.setViewportSize({ width, height: 800 });
     await page.goto('/');
     const send = page.locator('.chat-actions button[type="submit"]');
-    const plus = page.locator('.chat-actions .chat-menu > button');
+    const plus = page.locator('.chat-actions .plus-menu > button');
+    const ask = page.locator('.chat-actions').getByRole('button', { name: `${en.chatModeLabel}: ${en.chatModeAskRisky}` });
+    const model = page.locator('.chat-actions').getByRole('button', { name: `${en.chatModelLabel}: ${en.chatModelDefault}` });
     await expect(send).toBeVisible();
-    await expect(plus).toHaveText('+');
     await expect(plus).toHaveAttribute('aria-label', /.+/);
-    const [a, b] = await Promise.all([send.boundingBox(), plus.boundingBox()]);
-    expect(a && b && Math.abs(a.y - b.y) < 4, `send at ${a?.y}, + at ${b?.y}`).toBe(true);
-    // The picks for a new chat wait in the menu.
-    await expect(page.locator('.chat-picks')).toHaveCount(0);
-    await plus.click();
-    await page.getByRole('menuitemcheckbox', { name: 'Mode and model' }).click();
-    await expect(page.locator('.chat-picks')).toBeVisible();
+    const [last, ...rest] = await Promise.all([send, plus, ask, model].map(async (l) => (await l.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 }));
+    for (const b of rest) {
+      expect(Math.abs((last?.y ?? 0) + (last?.height ?? 0) / 2 - (b.y + b.height / 2)), `send ${JSON.stringify(last)}, other ${JSON.stringify(b)}`).toBeLessThan(4);
+      expect(b.x + b.width).toBeLessThanOrEqual(last?.x ?? 0);
+    }
+    // Both menus open whole, inside the window.
+    for (const button of [plus, ask]) {
+      await button.click();
+      const menu = await page.locator('.plus-pop, .pick-pop').boundingBox();
+      expect(menu && menu.x >= 0 && menu.x + menu.width <= width && menu.y >= 0, JSON.stringify(menu)).toBe(true);
+      await page.keyboard.press('Escape');
+      await expect(button).toBeFocused();
+    }
   });
 }

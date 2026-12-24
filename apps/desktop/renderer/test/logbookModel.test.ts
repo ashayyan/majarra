@@ -81,22 +81,22 @@ describe('logbook list', () => {
 describe('logbook words', () => {
   it('reads the shapes main writes into plain English', () => {
     const cases: [AuditEntry, string][] = [
-      [entry('tool_call', 'Bash: git status'), 'Used Bash'],
-      [entry('approval_decision', 'Bash: approved by user'), 'You allowed Bash'],
-      [entry('approval_decision', 'Write: denied by user'), 'You said no to Write'],
-      [entry('approval_decision', 'Bash: denied by timeout'), 'Bash was declined: no answer in time'],
-      [entry('approval_decision', 'Edit: approved by policy'), "Edit went ahead under the bot's approval level"],
+      [entry('tool_call', 'Bash: git status'), 'Ran a command'],
+      [entry('approval_decision', 'Bash: approved by user'), 'You allowed a command'],
+      [entry('approval_decision', 'Write: denied by user'), 'You said no to a change to a file'],
+      [entry('approval_decision', 'Bash: denied by timeout'), 'No answer in time, so a command was declined'],
+      [entry('approval_decision', 'Edit: approved by policy'), "The bot's approval level allowed a change to a file"],
       [entry('run_stop', 'kill switch: 3 running'), 'You stopped everything (3 running)'],
-      [entry('run_stop', 'stopped: cap'), 'Stopped at the daily cap'],
+      [entry('run_stop', 'stopped: cap'), 'Stopped at the daily cap for all bots'],
       [entry('run_stop', 'cancelled'), 'You stopped this run'],
       [entry('secret_put', 'openai'), 'Saved the key openai'],
       [entry('secret_delete', 'openai'), 'Removed the key openai'],
-      [entry('bot_change', 'created: Researcher'), 'Added the planet Researcher'],
+      [entry('bot_change', 'created: Researcher'), 'Added the bot Researcher'],
       [entry('bot_change', 'updated: Rawi (name, rolePrompt, mystery)'), 'Changed Rawi: name, role, mystery'],
-      [entry('bot_change', 'archived'), 'Archived a planet; its chats are kept'],
-      [entry('room_change', 'created: Launch'), 'Drew the constellation Launch'],
-      [entry('room_change', 'deleted'), 'Removed a constellation'],
-      [entry('routine_change', 'deleted: Morning brief'), 'Removed the scheduled task Morning brief'],
+      [entry('bot_change', 'archived'), 'Archived a bot; its chats are kept'],
+      [entry('room_change', 'created: Launch'), 'Added the room Launch'],
+      [entry('room_change', 'deleted'), 'Deleted a room'],
+      [entry('routine_change', 'deleted: Morning brief'), 'Deleted the routine Morning brief'],
       [entry('routine_run', 'Summary: done (catch_up)'), 'Summary: finished, catching up a missed time'],
     ];
     for (const [e, words] of cases) expect(say(e), e.summary).toBe(words);
@@ -109,9 +109,9 @@ describe('logbook words', () => {
       ['Build the site: planned 1 step', 'Build the site: planned 1 step'],
       ['Build the site: step 2 passed', 'Build the site: step 2 passed its check'],
       ['Build the site: step 3 failed', "Build the site: step 3 didn't pass its check"],
-      ['Build the site: blocked (payment)', 'Build the site: waiting on you for a payment'],
-      ['Build the site: blocked (stuck)', 'Build the site: waiting on you for a step that keeps failing'],
-      ['Build the site: blocked (run_check)', 'Build the site: waiting on you for permission to run a workspace script'],
+      ['Build the site: blocked (payment)', 'Build the site: needs you for a payment'],
+      ['Build the site: blocked (stuck)', 'Build the site: needs you for a step that keeps failing'],
+      ['Build the site: blocked (run_check)', 'Build the site: needs you for permission to run a workspace script'],
       ['Build the site: answered', 'Build the site: your answer came in, so it went on'],
       ['Build the site: done', 'Build the site: done, every step proven'],
       ['Build the site: failed', 'Build the site: ended without finishing'],
@@ -127,11 +127,12 @@ describe('logbook words', () => {
     }
   });
 
-  it('keeps a tool target as engine text under the line, and a refusal code as detail', () => {
+  it("keeps the tool's own name and its target as engine text under the line, and a refusal code as detail", () => {
     const tool = describeEntry(entry('tool_call', 'Bash: git push https://‹secret:github-token›@github.com/o/r'));
     expect(tool.icon).toBe('shell');
-    expect(tool.parts.tool).toEqual({ text: 'Bash', ltr: true });
-    expect(tool.detail).toBe('git push https://‹secret:github-token›@github.com/o/r');
+    expect(lineText(tool)).toBe('Ran a command');
+    expect(describeEntry(entry('approval_decision', 'Bash: approved by user')).detail).toBe('Bash');
+    expect(tool.detail).toBe('Bash: git push https://‹secret:github-token›@github.com/o/r');
     expect(describeEntry(entry('tool_call', 'Read: a.md')).icon).toBe('file');
     const refused = describeEntry(entry('routine_run', 'Brief: refused (schedule, ROOM_CAP_REACHED)'));
     expect(refused.detail).toBe('ROOM_CAP_REACHED');
@@ -156,7 +157,7 @@ describe('logbook words', () => {
   });
 });
 
-describe('on the road now', () => {
+describe('happening now', () => {
   const ev = (e: Record<string, unknown>) => e as unknown as RunEvent;
   it('keeps each run’s latest step, newest first, until its result or error', () => {
     let steps: readonly LiveStep[] = [];

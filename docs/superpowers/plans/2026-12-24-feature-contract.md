@@ -1814,7 +1814,7 @@ One builder, after the redesign's Tasks 3 to 5 are committed. It adds every slot
 |---|---|---|
 | `App.tsx`, `screens.ts` | views `boards`, `library`. `library` takes the place of `documents`; `pipeline` goes in orchestra Task 13 | `boards/BoardsScreen` 3, `library/LibraryScreen` 4 |
 | `shell/Sidebar.tsx` | Boards and Library, in that order, between Routines and Connected apps. A chat row takes `<ChatRowMenu>`. "Needs you" counts plans that wait and parked steps | 3, 4, 5, 1 |
-| `shell/workPanel.ts`, `WorkPanel.tsx` | `WorkTab` gains `board`, `team`, `side`. A tab shows only when it has content | `boards/BoardTab` 3, `teams/TeamPanel` 2, `chat/SidePanel` 5 |
+| `shell/workPanelStore.ts`, `WorkPanel.tsx` | `WorkTab` gains `board`, `team`, `side`. A tab shows only when it has content | `boards/BoardTab` 3, `teams/TeamPanel` 2, `chat/SidePanel` 5 |
 | Plan tab, top to bottom | the plan draft, the goal, the God mode report. A goal cannot start while plan mode is on | `chat/PlanCard` 5, `jobs/JobPanel` 1, `godmode/GodReport` 1 |
 | Files tab | the open file or sheet, else the folder tree | `sheets/FilesTab` 4 |
 | `chat/PlusMenu.tsx` | `[...sheetPlus(ctx), ...teamPlus(ctx), ...promptPlus(ctx), ...researchPlus(ctx)]`, from `<folder>/plus.ts` of 4, 2, 5, 6, where `PlusContext = { threadId, botId, roomId, busy, bridge, openTab, setResearch }` and each returns `PlusEntry[]` | |

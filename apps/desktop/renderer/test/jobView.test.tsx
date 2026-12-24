@@ -7,19 +7,21 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { JobItemView, JobView, MajarraBridge, ThreadSummary } from '../src/bridge';
+import type { BotSummary, JobItemView, JobView, MajarraBridge, ThreadSummary } from '../src/bridge';
 import { ChatView } from '../src/chat/ChatView';
 import { fillTemplate, formatUsd } from '../src/galaxy/model';
 import { answerJob, cancelJob, getJob, getSiteWarnings, readJobView, startJob } from '../src/jobs/api';
-import { jobRate, jobUsageText, problemKey, readBudget } from '../src/jobs/JobPanel';
+import { JobPanel, jobUsageText, problemKey, readBudget } from '../src/jobs/JobPanel';
 import { formatLatency } from '../src/chat/replyMeta';
-import { formatRate } from '../src/chat/speed';
 import { formatCount } from '../src/usage/format';
-import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
+import { purchaseAmount } from '../src/jobs/purchase';
+import { createMockBridge, SAMPLE_BOTS, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
 import { chatMenuItem, pickChatMenu } from './chatMenuPick';
 import en from '../src/i18n/en.json';
 
-const THREAD = SAMPLE_THREADS[0] as ThreadSummary;
+/** The job's bot works on the person's own API key, so what it spends is money. */
+const KEYED = { ...(SAMPLE_BOTS[0] as BotSummary), engine: 'anthropic' as const };
+const THREAD = { ...SAMPLE_THREADS[0], botId: KEYED.id } as ThreadSummary;
 const OTHER = SAMPLE_THREADS[1] as ThreadSummary;
 const AT = '2026-12-11T08:00:00.000Z';
 /** A mock whose invoke calls are watched (the mock itself is frozen). */
@@ -75,7 +77,7 @@ function view(over: Partial<JobView> = {}): JobView {
 }
 
 function mock(jobs: JobView[] = [], extra: Parameters<typeof createMockBridge>[0] = {}): MockBridge {
-  return createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual', jobs, ...extra });
+  return createMockBridge({ threads: [THREAD, OTHER], bots: [KEYED], reply: 'manual', jobs, ...extra });
 }
 
 function open(bridge: MajarraBridge, props: { initialDraft?: string } = {}) {
@@ -110,7 +112,7 @@ describe('job helpers (P11-B11)', () => {
     const list = await within(card).findByRole('list', { name: en.jobHelpersLabel });
     const rows = within(list).getAllByRole('listitem');
     expect(rows).toHaveLength(3);
-    expect(rows[0]).toHaveTextContent(`Compare registrars${en.jobHelperDone}$0.021`);
+    await waitFor(() => expect(rows[0]).toHaveTextContent(`Compare registrars${en.jobHelperDone}$0.02`));
     expect(rows[1]).toHaveTextContent(`Draft the copy${en.jobHelperRunning}`);
     expect(rows[1]?.querySelector('.job-helper-cost')).toBeNull();
     expect(rows[2]).toHaveTextContent(en.jobHelperBudget);
@@ -256,12 +258,12 @@ describe('job panel states', () => {
   it('running with a failed try: the step being retried, its failure and tries, and what proves each item', async () => {
     open(mock([view()]));
     const card = await panel();
-    expect(card).toHaveTextContent(fillTemplate(en.jobStatusRunning, { n: '2', total: '3' }));
+    expect(card).toHaveTextContent(fillTemplate(en.jobStatusRunning, { done: '1', total: '3' }));
     expect(card).toHaveTextContent(fillTemplate(en.jobSpent, { spent: formatUsd(1.25), budget: formatUsd(5) }));
     const [first, second, third] = steps();
     expect(first).toHaveTextContent(en.jobItemDone);
     expect(first).toHaveTextContent(fillTemplate(en.jobEvidenceFile, { value: 'site/index.html' }));
-    expect(first).toHaveTextContent(fillTemplate(en.jobProof, { value: 'site/index.html (2.1 KB)' }));
+    expect(first).toHaveTextContent(`${en.jobProof} site/index.html (2.1 KB)`);
     expect(second).toHaveTextContent(en.jobItemRetrying);
     expect(second).toHaveTextContent(fillTemplate(en.jobEvidenceUrl, { value: 'https://example.com/' }));
     expect(second).toHaveTextContent(fillTemplate(en.jobLastFailure, { value: 'The page answered 404' }));
@@ -273,7 +275,7 @@ describe('job panel states', () => {
   it('a step waiting for mail says what it waits for and that the wait uses no bot time (P12-D1)', async () => {
     open(mock([view({ items: [item(0, { title: 'Ask the venue', evidence: { kind: 'mail', from: '@venue.test', subject: 'confirmed' }, waiting: true })] })]));
     await panel();
-    expect(steps()[0]).toHaveTextContent(fillTemplate(en.jobEvidenceMail, { value: '@venue.test · confirmed' }));
+    expect(steps()[0]).toHaveTextContent(fillTemplate(en.jobEvidenceMail, { value: '@venue.test, confirmed' }));
     expect(steps()[0]).toHaveTextContent(en.jobItemWaiting);
   });
 
@@ -296,7 +298,8 @@ describe('job panel states', () => {
     expect(ask).toHaveTextContent(en.jobPurchaseShown);
     expect(ask).toHaveTextContent('Cart: example.com, 1 year, $12.00');
     expect(ask).toHaveTextContent(en.jobBlockPayment);
-    expect(steps()[1]).toHaveTextContent(en.jobItemWaiting);
+    expect(steps()[1]).toHaveTextContent(en.jobItemNeedsYou);
+    expect(steps()[1]).not.toHaveTextContent(en.jobItemWaiting);
     // No card or password field anywhere: the payment is the person's, in their own browser.
     expect(within(ask).queryByRole('textbox')).toBeNull();
     expect(card.querySelector('input[type="password"]')).toBeNull();
@@ -360,8 +363,8 @@ describe('job panel states', () => {
     await waitFor(() => expect(bridge.jobAnswers.at(-1)).toEqual({ jobId: 'job-1', text: en.jobRunCheckAllowText, approve: true }));
   });
 
-  it('a purchase (P11-B8): what the bot got ready, shown as plain text, and only Approve purchase says yes', async () => {
-    const prepared = 'Harbor Room, 2 people, Friday 8 PM, $20 deposit';
+  it('a purchase (P11-B8): what the bot got ready, shown as plain text, and only the button that says it pays says yes', async () => {
+    const prepared = 'Harbor Room, 2 people, Friday 8 PM, a deposit at the door';
     const block = { kind: 'purchase' as const, question: 'Step 2 ("Book the table") books or buys something. Should it go through as shown?', prepared, position: 1 };
     const items = [ITEMS[0] as JobItemView, item(1, { title: 'Book the table', needs: ['opentable'], pays: true })];
     const bridge = mock([view({ status: 'blocked', block, items })]);
@@ -383,7 +386,7 @@ describe('job panel states', () => {
   });
 
   it('apps to connect (P11-B8): says where to connect them, and Continue alone answers', async () => {
-    const block = { kind: 'connect' as const, question: 'This job needs "figma" for step 1.', apps: ['figma'], position: 0 };
+    const block = { kind: 'connect' as const, question: 'This goal needs "figma" for step 1.', apps: ['figma'], position: 0 };
     const bridge = mock([view({ status: 'blocked', block })]);
     open(bridge);
     const card = await panel();
@@ -394,7 +397,7 @@ describe('job panel states', () => {
   });
 
   it('connect from the question (P12-K4): finds the app, connects it on a press, and the job goes on', async () => {
-    const block = { kind: 'connect' as const, question: 'This job needs "figma" and "vercel".', apps: ['figma', 'vercel'], position: 0 };
+    const block = { kind: 'connect' as const, question: 'This goal needs "figma" and "vercel".', apps: ['figma', 'vercel'], position: 0 };
     const { bridge, invoke } = watched(mock([view({ status: 'blocked', block })]));
     open(bridge);
     const card = await panel();
@@ -409,7 +412,7 @@ describe('job panel states', () => {
   });
 
   it('connect from the question (P12-K4): once every app is connected the job is answered', async () => {
-    const block = { kind: 'connect' as const, question: 'This job needs "figma".', apps: ['figma'], position: 0 };
+    const block = { kind: 'connect' as const, question: 'This goal needs "figma".', apps: ['figma'], position: 0 };
     const bridge = mock([view({ status: 'blocked', block })]);
     open(bridge);
     const card = await panel();
@@ -418,7 +421,7 @@ describe('job panel states', () => {
   });
 
   it('connect from the question (P12-K4): an app already connected shows as connected and is not offered', async () => {
-    const block = { kind: 'connect' as const, question: 'This job needs "notion".', apps: ['notion'], position: 0 };
+    const block = { kind: 'connect' as const, question: 'This goal needs "notion".', apps: ['notion'], position: 0 };
     const bridge = mock([view({ status: 'blocked', block })]);
     await bridge.invoke('connection.connect', { serverUrl: 'https://mcp.notion.com/mcp', name: 'Notion' });
     open(bridge);
@@ -480,7 +483,7 @@ describe('job panel states', () => {
     const card = await panel();
     expect(card).toHaveTextContent(en.jobStatusDone);
     expect(steps().every((li) => li.textContent?.includes(en.jobItemDone))).toBe(true);
-    expect(steps()[2]).toHaveTextContent(fillTemplate(en.jobProof, { value: 'proof 2' }));
+    expect(steps()[2]).toHaveTextContent(`${en.jobProof} proof 2`);
     expect(within(card).queryByRole('button', { name: en.jobStop })).toBeNull();
     expect(await chatMenuItem(userEvent.setup(), en.chatMore, en.jobStartOpen)).toBeVisible();
   });
@@ -498,6 +501,118 @@ describe('job panel states', () => {
     const card = await panel();
     expect(card).toHaveTextContent(en.jobStatusFailed);
     expect(steps()[1]).toHaveTextContent(en.jobItemFailed);
+  });
+});
+
+describe('job panel shape', () => {
+  it('leads with the goal, then the question, then the steps, and what it used last', async () => {
+    const usage = { inputTokens: 12_400, outputTokens: 3_000, workMs: 60_000, runs: 3 };
+    open(mock([view({ status: 'blocked', usage, block: { kind: 'decision', question: 'Blue or green?', position: 1 } })]));
+    const card = await panel();
+    const goal = within(card).getByRole('heading', { name: 'Build and deploy a one-page site' });
+    const ask = within(card).getByRole('form', { name: en.jobQuestionHeading });
+    const list = within(card).getByRole('list', { name: en.jobStepsLabel });
+    await waitFor(() => expect(card.querySelector('.job-spend')).not.toBeNull());
+    const spend = card.querySelector('.job-spend') as HTMLElement;
+    for (const [a, b] of [[goal, ask], [ask, list], [list, spend]] as const) {
+      expect(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
+  it('a step shows its title and the one thing worth knowing; the rest is one press away', async () => {
+    open(mock([view()]));
+    await panel();
+    const [first, second, third] = steps() as [HTMLElement, HTMLElement, HTMLElement];
+    // Done: its proof is in sight, what was asked of it is folded.
+    expect(within(first).getByText('site/index.html (2.1 KB)').closest('details')).toBeNull();
+    expect(within(first).getByText('site/index.html').closest('details')).not.toHaveAttribute('open');
+    expect(first).toHaveTextContent(/^Write the landing page/);
+    expect(within(first).getByText(en.jobProof)).toHaveClass('sr-only');
+    expect(second).toHaveAttribute('aria-current', 'step');
+    // Trying again: why the last try failed is in sight, the number of tries is folded.
+    expect(within(second).getByText('The page answered 404').closest('details')).toBeNull();
+    expect(second.querySelector('.job-item-attempts')?.closest('details')).not.toBeNull();
+    // Not started: nothing under the title until it is opened.
+    expect(third.querySelector('.job-item-body')).toHaveTextContent('');
+    expect(third.querySelector('summary')).toHaveTextContent('Run the tests');
+    // Each state has a mark of its own shape.
+    expect([first, second, third].map((li) => li.querySelector('.job-item-mark')?.getAttribute('data-state'))).toEqual(['done', 'working', 'open']);
+  });
+
+  it('folds a long goal behind a button that says whether it is open', async () => {
+    const goal = `Plan the launch. ${'Check every page twice. '.repeat(20)}`.trim();
+    open(mock([view({ goal })]));
+    const card = await panel();
+    const heading = card.querySelector('.job-goal');
+    expect(heading).toHaveTextContent(goal);
+    expect(heading).toHaveAttribute('data-folded');
+    const user = userEvent.setup();
+    const more = within(card).getByRole('button', { name: en.jobGoalMore });
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    await user.click(more);
+    expect(heading).not.toHaveAttribute('data-folded');
+    expect(within(card).getByRole('button', { name: en.jobGoalLess })).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('a bot on a plan shows no money, except against a limit the person set', () => {
+    const show = (job: JobView, plan: boolean) => {
+      const state = { job, busy: false, problem: null, start: vi.fn(), cancel: vi.fn(), answer: vi.fn() } as unknown as Parameters<typeof JobPanel>[0]['state'];
+      const { container, unmount } = render(<JobPanel state={state} formOpen={false} onFormClose={() => undefined} draft="" plan={plan} />);
+      const text = container.textContent ?? '';
+      unmount();
+      return text;
+    };
+    const free = view({ budgetUsd: null, spentUsd: 0.4, helpers: HELPERS });
+    expect(show(free, false)).toContain('$');
+    expect(show(free, true)).not.toContain('$');
+    expect(show(view({ helpers: [] }), true)).toContain(fillTemplate(en.jobSpent, { spent: formatUsd(1.25), budget: formatUsd(5) }));
+  });
+});
+
+describe('who pays for a job (through the chat)', () => {
+  it.each([
+    ['a plan', 'claude', false],
+    ['the person\'s own key', 'anthropic', true],
+  ] as const)('a bot on %s', async (_name, engine, money) => {
+    const bridge = mock([view({ budgetUsd: null, spentUsd: 0.4, helpers: HELPERS })], { bots: [{ ...KEYED, engine }] });
+    const onRunSnapshot = vi.fn();
+    render(<ChatView bridge={bridge} threadId={THREAD.id} avatar={KEYED.avatar} onRunSnapshot={onRunSnapshot} />);
+    const card = await panel();
+    // The run panel gets the same answer from the chat, so neither shows dollars for a plan.
+    await waitFor(() => expect(onRunSnapshot.mock.lastCall?.[0]).toMatchObject({ plan: !money }));
+    expect((card.textContent ?? '').includes('$')).toBe(money);
+    expect(card).toHaveTextContent('Compare registrars');
+  });
+
+  it("the bot's own planet stands beside the goal and says how the job stands; a chat with no bot has none", async () => {
+    render(<ChatView bridge={mock([view({ status: 'blocked', block: { kind: 'decision', question: 'Which?' } })])} threadId={THREAD.id} avatar="rose" />);
+    const planet = (await panel()).querySelector('.job-planet .planet');
+    expect(planet).toHaveAttribute('data-color', 'rose');
+    expect(planet).toHaveAttribute('data-state', 'waiting');
+    cleanup();
+    open(mock([view()]));
+    expect((await panel()).querySelector('.job-planet')).toBeNull();
+  });
+});
+
+describe('purchaseAmount', () => {
+  it.each([
+    ['northlight.studio, 1 year, $11.28 from Vercel', '$11.28'],
+    ['Cart: example.com, $12.00. Total $12.00', '$12.00'],
+    ['$1,200 a year', '$1,200'],
+    ['Harbor Room, $20 a person', null],
+    ['$9 per month', null],
+    ['Item $10, shipping $4', null],
+    ['A table for two', null],
+    [undefined, null],
+  ])('%s: %s', (prepared, amount) => {
+    expect(purchaseAmount(prepared)).toBe(amount);
+  });
+
+  it('is on the button that says yes', async () => {
+    const block = { kind: 'purchase' as const, question: 'Buy northlight.studio?', prepared: 'northlight.studio, 1 year, $11.28', position: 1 };
+    open(mock([view({ status: 'blocked', block })]));
+    expect(within(await panel()).getByRole('button', { name: 'Buy for $11.28' })).toBeVisible();
   });
 });
 
@@ -591,14 +706,14 @@ describe('live job.updated', () => {
     expect(card).not.toHaveTextContent('Somebody else');
 
     act(() => bridge.setJob(view({ updatedAt: LATER })));
-    await waitFor(() => expect(card).toHaveTextContent(fillTemplate(en.jobStatusRunning, { n: '2', total: '3' })));
+    await waitFor(() => expect(card).toHaveTextContent(fillTemplate(en.jobStatusRunning, { done: '1', total: '3' })));
     expect(steps()).toHaveLength(3);
     // The status line is a polite live region: one announcement per change, never the checklist.
-    expect(card.querySelector('[aria-live="polite"]')).toHaveTextContent(fillTemplate(en.jobStatusRunning, { n: '2', total: '3' }));
+    expect(card.querySelector('[aria-live="polite"]')).toHaveTextContent(fillTemplate(en.jobStatusRunning, { done: '1', total: '3' }));
 
     // An older view of the same job arriving late never steps back.
     act(() => bridge.emitJobUpdated(view({ status: 'planning', items: [], updatedAt: AT })));
-    expect(card).toHaveTextContent(fillTemplate(en.jobStatusRunning, { n: '2', total: '3' }));
+    expect(card).toHaveTextContent(fillTemplate(en.jobStatusRunning, { done: '1', total: '3' }));
   });
 });
 
@@ -611,7 +726,7 @@ describe('a job blocked on a sign-in', () => {
     expect(card).toHaveTextContent(fillTemplate(en.jobSpent, { spent: formatUsd(1.25), budget: formatUsd(5) }));
     const [first, second] = steps();
     expect(first).toHaveTextContent(en.jobItemDone);
-    expect(second).toHaveTextContent(en.jobItemWaiting);
+    expect(second).toHaveTextContent(en.jobItemNeedsYou);
     expect(within(card).getByRole('button', { name: en.jobContinue })).toBeVisible();
     expect(within(card).getByRole('button', { name: en.jobStop })).toBeVisible();
   });
@@ -652,20 +767,14 @@ describe('job usage (P11-F4)', () => {
     expect(readJobView(view({ usage: USED }))?.usage).toEqual(USED);
   });
 
-  it('works out the speed only over a second or more of work with output', () => {
-    expect(jobRate(USED)).toBe(50);
-    expect(jobRate({ ...USED, workMs: 999 })).toBeNull();
-    expect(jobRate({ ...USED, outputTokens: 0 })).toBeNull();
-  });
-
-  it('shows tokens in and out, time working and speed once a run has worked', async () => {
+  it('shows tokens in and out, and at the end of the line the time it worked, once a run has worked', async () => {
     const bridge = mock([view()]);
     open(bridge);
     const card = await panel();
     expect(card.querySelector('.job-usage')).toBeNull();
     act(() => bridge.setJob(view({ usage: USED, updatedAt: LATER })));
-    const used = fillTemplate(en.jobUsage, { input: formatCount(12_400), output: formatCount(3_000), time: formatLatency(60_000) });
-    await waitFor(() => expect(card).toHaveTextContent(`${used} · ${fillTemplate(en.chipSpeed, { n: formatRate(50) })}`));
+    const used = fillTemplate(en.jobUsage, { input: formatCount(12_400), output: formatCount(3_000) });
+    await waitFor(() => expect(card.querySelector('.job-usage')).toHaveTextContent(`${used} ${en.runPanelTime} ${formatLatency(60_000)}`));
   });
 
   it('shows what a job without a budget has spent, small amounts included, and nothing before it spends', async () => {
@@ -674,18 +783,19 @@ describe('job usage (P11-F4)', () => {
     const card = await panel();
     expect(card).not.toHaveTextContent(/Spent/);
     act(() => bridge.setJob(view({ budgetUsd: null, spentUsd: 0.042, usage: USED, updatedAt: LATER })));
-    await waitFor(() => expect(card).toHaveTextContent(fillTemplate(en.jobSpentNoBudget, { spent: '$0.042' })));
-    expect(card).not.toHaveTextContent(/Spent \$0\.042 of/);
+    await waitFor(() => expect(card).toHaveTextContent(fillTemplate(en.jobSpentNoBudget, { spent: '$0.04' })));
+    expect(card).not.toHaveTextContent(/Spent \$0\.04 of/);
   });
 
-  it('keeps a tiny amount and its sign together', async () => {
+  it('says less than a cent in words, never with more decimals than money has', async () => {
     open(mock([view({ budgetUsd: null, spentUsd: 0.0006 })]));
     const card = await panel();
+    // Money waits until the chat knows that a key pays.
+    await waitFor(() => expect(card.querySelector('.job-spend')).toHaveTextContent(fillTemplate(en.jobSpentNoBudget, { spent: en.costUnderCent })));
     const line = card.querySelector('.job-spend');
-    expect(line).toHaveTextContent(fillTemplate(en.jobSpentNoBudget, { spent: '<$0.001' }));
     const amount = line?.querySelector('bdi');
     expect(amount).toHaveAttribute('dir', 'ltr');
-    expect(amount).toHaveTextContent(/^<\$0\.001$/);
+    expect(amount).toHaveTextContent(en.costUnderCent);
   });
 
   it('marks a spend that is partly an estimate, with or without a budget', async () => {
@@ -704,11 +814,9 @@ describe('job usage (P11-F4)', () => {
     expect(line()).not.toHaveTextContent('≈');
   });
 
-  it('writes the line without a speed when the work was too short', () => {
-    const short = view({ usage: { inputTokens: 900, outputTokens: 40, workMs: 500, runs: 1 } });
-    const text = jobUsageText(short, (k) => en[k]);
-    expect(text).toBe(fillTemplate(en.jobUsage, { input: formatCount(900), output: formatCount(40), time: formatLatency(500) }));
-    expect(text).not.toContain(' · ');
+  it('gives no speed: tokens a second say nothing about a job', () => {
+    const text = jobUsageText(view({ usage: USED }), (k) => en[k]);
+    expect(text).toBe(fillTemplate(en.jobUsage, { input: formatCount(12_400), output: formatCount(3_000) }));
   });
 });
 

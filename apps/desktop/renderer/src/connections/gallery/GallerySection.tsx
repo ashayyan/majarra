@@ -1,12 +1,13 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { CATALOGUE_QUERY_MAX, type ConnectionView, type MajarraBridge } from '../../bridge';
 import { fillTemplate } from '../../galaxy/model';
-import { useT } from '../../i18n';
+import { useT, type MessageKey } from '../../i18n';
 import { useReducedMotion } from '../../motion/reducedMotion';
 import { searchCatalogue } from '../catalogueApi';
 import { GALLERY_APPS, GALLERY_CATEGORIES, type GalleryApp, type GalleryCategory, type OwnApp } from './galleryApps';
-import { CATEGORY_NAME, filterApps, lettermark, statusByUrl, tileState, tileUrl, tintable, type TileState } from './galleryModel';
-import { GALLERY_LOGOS } from './logos';
+import { EmptyNote } from '../../states/Blocks';
+import { AppLogo } from './AppLogo';
+import { CATEGORY_NAME, filterApps, statusByUrl, tileState, tileUrl, type TileState } from './galleryModel';
 
 /** The first-open stagger: each tile waits this much more than the one before, up to STAGGER_CAP. */
 export const GALLERY_STAGGER_MS = 12;
@@ -14,13 +15,17 @@ export const GALLERY_STAGGER_CAP = 12;
 /** One tile's rise; with the longest wait the whole entrance ends inside 400 ms (STYLE §5a). */
 export const GALLERY_RISE_MS = 220;
 /** Kind chips shown before More (Dec 17 tidy-up: 17 chips were too many to scan). */
-export const GALLERY_CHIPS_SHOWN = 6;
+export const GALLERY_CHIPS_SHOWN = 4;
 
 /** The quick fade the grid makes when the search or the category changes. */
 export const GALLERY_FILTER_MS = 160;
 
 interface GallerySectionProps {
   bridge: MajarraBridge;
+  /** The words in the search box above. */
+  query: string;
+  /** The id the note about where the apps come from gets, so the search box can point at it. */
+  noteId?: string;
   /** The person's connections, for Connected and Needs sign-in. Names and states only. */
   connections: readonly ConnectionView[];
   /** The address a sign-in is open for, or null; main allows one at a time. */
@@ -37,42 +42,28 @@ interface GallerySectionProps {
 
 type Style = CSSProperties & Record<`--${string}`, string | number>;
 
-function Logo({ app }: { app: GalleryApp }) {
-  const logo = GALLERY_LOGOS[app.id];
-  if (!logo) {
-    return (
-      <span className="gallery-logo gallery-letter" aria-hidden="true">
-        {lettermark(app.name)}
-      </span>
-    );
-  }
-  const tint = tintable(logo.hex);
-  return (
-    <span className="gallery-logo" aria-hidden="true" style={tint ? ({ '--brand': `#${logo.hex}` } as Style) : undefined}>
-      <svg className="gallery-logo-mark" viewBox="0 0 24 24" focusable="false">
-        <path d={logo.path} />
-      </svg>
-      {tint && (
-        <svg className="gallery-logo-tint" viewBox="0 0 24 24" focusable="false" data-tint="true">
-          <path d={logo.path} />
-        </svg>
-      )}
-    </span>
-  );
-}
+/** The company has a server a person can sign in to; the others are only named. */
+const hasWayIn = (app: GalleryApp): boolean => app.connect.kind !== 'none';
+
+const END_WORDS: Readonly<Record<TileState, MessageKey>> = {
+  connected: 'connConnected',
+  needs_sign_in: 'connReconnect',
+  connect: 'connConnect',
+  set_up: 'galSetUp',
+  unavailable: 'galUnavailable',
+};
 
 /**
- * The gallery of main apps (P11-F7): a tile per app with its logo, name and what a bot can do with
- * it, grouped by kind, with a search box and category chips. Each tile's action is the real way in:
- * the app's own section, Connect through the checked list, Connect through the company's own
- * registry entry (looked up on this device first), or a plain "Not available yet". Motion is the one
- * exception STYLE §5a allows: a short rise on first open, a hover lift, and a fade on filtering.
+ * The gallery of main apps (P11-F7): a row per app with its logo, name and what a bot can do with
+ * it, grouped by kind. The row itself is the button, and pressing it is the real way in: the app's
+ * own section, Connect through the checked list, or Connect through the company's own registry entry
+ * (looked up on this device first). Apps with no way in yet are named in one line under their kind.
+ * Motion: a short rise on first open, and a fade when the words or the kind change.
  */
-export function GallerySection({ bridge, connections, pending, onConnect, onOpenOwn, error, apps = GALLERY_APPS }: GallerySectionProps) {
+export function GallerySection({ bridge, query, noteId, connections, pending, onConnect, onOpenOwn, error, apps = GALLERY_APPS }: GallerySectionProps) {
   const t = useT();
   const still = useReducedMotion();
-  const ids = { title: useId(), search: useId(), note: useId() };
-  const [query, setQuery] = useState('');
+  const ids = { title: useId() };
   const [category, setCategory] = useState<GalleryCategory | 'all'>('all');
   /** The registry tile whose name is being looked up on this device. */
   const [looking, setLooking] = useState<string | null>(null);
@@ -111,7 +102,7 @@ export function GallerySection({ bridge, connections, pending, onConnect, onOpen
   const groups = useMemo(() => filterApps(apps, query, category), [apps, query, category]);
   const shown = groups.reduce((n, g) => n + g.apps.length, 0);
   const present = useMemo(() => GALLERY_CATEGORIES.filter((c) => apps.some((a) => a.category === c)), [apps]);
-  // Dec 17 tidy-up: six kinds, then More. The picked kind always keeps its chip in view.
+  // Dec 17 tidy-up: the first kinds, then More. The picked kind always keeps its chip in view.
   const [allChips, setAllChips] = useState(false);
   const chips = allChips
     ? present
@@ -144,47 +135,15 @@ export function GallerySection({ bridge, connections, pending, onConnect, onOpen
     else if (app.connect.kind === 'registry') void connectRegistry(app);
   };
 
+  const filtering = query.trim() !== '' || category !== 'all';
   const busy = pending !== null || looking !== null;
 
-  const action = (app: GalleryApp, state: TileState) => {
+  /** What the end of a row says: its state, or what pressing the row does. */
+  const endWords = (app: GalleryApp, state: TileState): string => {
     const url = tileUrl(app);
-    switch (state) {
-      case 'unavailable':
-        return (
-          <span className="gallery-unavailable" title={fillTemplate(t('galUnavailableName'), { name: app.name })}>
-            {t('galUnavailable')}
-          </span>
-        );
-      case 'connected':
-        return (
-          <span className="connection-tag" data-status="connected">
-            {t('connConnected')}
-          </span>
-        );
-      case 'set_up':
-        return (
-          <button type="button" className="btn" aria-label={fillTemplate(t('galSetUpName'), { name: app.name })} onClick={() => press(app)}>
-            {t('galSetUp')}
-          </button>
-        );
-      case 'needs_sign_in':
-      case 'connect': {
-        const label =
-          looking === app.id ? t('galLookingUp') : pending !== null && pending === url ? t('connConnecting') : t(state === 'connect' ? 'connConnect' : 'connReconnect');
-        return (
-          <button
-            type="button"
-            className="btn"
-            disabled={busy}
-            aria-disabled={busy || undefined}
-            aria-label={fillTemplate(t(state === 'connect' ? 'catConnectName' : 'galReconnectName'), { name: app.name })}
-            onClick={() => press(app)}
-          >
-            {label}
-          </button>
-        );
-      }
-    }
+    if (looking === app.id) return t('galLookingUp');
+    if (pending !== null && pending === url) return t('connConnecting');
+    return t(END_WORDS[state]);
   };
 
   let index = 0;
@@ -195,36 +154,7 @@ export function GallerySection({ bridge, connections, pending, onConnect, onOpen
         <h3 id={ids.title} className="catalogue-title">
           {t('galTitle')}
         </h3>
-        <p className="sand small">{t('galIntro')}</p>
-      </div>
-
-      <div className="connections-field">
-        <label className="field-label" htmlFor={ids.search}>
-          {t('galSearchLabel')}
-        </label>
-        <input
-          id={ids.search}
-          className="connections-input"
-          type="search"
-          dir="auto"
-          autoComplete="off"
-          spellCheck={false}
-          maxLength={CATALOGUE_QUERY_MAX}
-          placeholder={t('galSearchPlaceholder')}
-          value={query}
-          aria-describedby={ids.note}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            // Esc clears the words first; with none, it closes the screen as elsewhere.
-            if (e.key === 'Escape' && query !== '') {
-              e.preventDefault();
-              setQuery('');
-            }
-          }}
-        />
-        <p id={ids.note} className="field-hint">
-          {t('galSourceNote')}
-        </p>
+        <p className="app-part-intro">{t('galIntro')}</p>
       </div>
 
       <div className="gallery-chips" role="group" aria-label={t('galCategoriesLabel')}>
@@ -247,14 +177,12 @@ export function GallerySection({ bridge, connections, pending, onConnect, onOpen
         )}
       </div>
 
-      <p className="sand small" aria-live="polite" data-gallery-count="true">
+      <p className={filtering ? 'gallery-count' : 'sr-only'} aria-live="polite" data-gallery-count="true">
         {fillTemplate(t('galShowing'), { shown: String(shown), total: String(apps.length) })}
       </p>
 
       {shown === 0 ? (
-        <p className="connections-empty sand" data-gallery-empty="true">
-          {fillTemplate(t('galNoMatch'), { query: query.trim() })}
-        </p>
+        <EmptyNote icon="search">{fillTemplate(t('galNoMatch'), { query: query.trim() })}</EmptyNote>
       ) : (
         <div className="gallery-groups" ref={groupsRef} data-intro={intro || undefined}>
           {groups.map((group) => (
@@ -262,37 +190,78 @@ export function GallerySection({ bridge, connections, pending, onConnect, onOpen
               <h4 className="gallery-group-title" id={`${ids.title}-${group.category}`}>
                 {t(CATEGORY_NAME[group.category])}
               </h4>
-              <ul className="gallery-grid" aria-labelledby={`${ids.title}-${group.category}`}>
-                {group.apps.map((app) => {
-                  const state = tileState(app, statuses);
-                  const url = tileUrl(app);
-                  const words = (url !== null && error?.url === url && error.words) || (lookupError?.id === app.id && lookupError.words) || null;
-                  const checked = app.connect.kind === 'own' || app.connect.kind === 'vetted';
-                  const style: Style = { '--i': Math.min(index++, GALLERY_STAGGER_CAP) };
-                  return (
-                    <li key={app.id} className="gallery-tile" data-app={app.id} data-state={state} data-kind={app.connect.kind} style={style}>
-                      <Logo app={app} />
-                      <div className="gallery-words">
-                        <span className="gallery-name">
+              {group.apps.some(hasWayIn) && (
+                <ul className="gallery-grid" aria-labelledby={`${ids.title}-${group.category}`}>
+                  {group.apps.filter(hasWayIn).map((app) => {
+                    const state = tileState(app, statuses);
+                    const url = tileUrl(app);
+                    const words = (url !== null && error?.url === url && error.words) || (lookupError?.id === app.id && lookupError.words) || null;
+                    const checked = app.connect.kind === 'own' || app.connect.kind === 'vetted';
+                    const style: Style = { '--i': Math.min(index++, GALLERY_STAGGER_CAP) };
+                    const resting = state !== 'set_up' && busy;
+                    // The words in the row name its button, so what is read out is what is seen. The
+                    // spaces between them take no room in the grid.
+                    const inside = (
+                      <>
+                        <AppLogo id={app.id} name={app.name} />
+                        <span className="gallery-words">
+                          <span className="gallery-name">
+                            <bdi>{app.name}</bdi>{' '}
+                            {checked && <span className="gallery-checked">{t('galChecked')}</span>}
+                          </span>{' '}
+                          <span className="gallery-purpose">{t(app.purpose)}</span>
+                        </span>{' '}
+                        <span className="gallery-end">{endWords(app, state)}</span>
+                      </>
+                    );
+                    return (
+                      <li key={app.id} className="gallery-item" data-app={app.id} data-state={state} data-kind={app.connect.kind} style={style} data-land tabIndex={-1}>
+                        {state === 'connected' ? (
+                          <div className="gallery-row">{inside}</div>
+                        ) : (
+                          <button
+                            type="button"
+                            className="gallery-row"
+                            aria-disabled={resting || undefined}
+                            onClick={() => {
+                              if (!resting) press(app);
+                            }}
+                          >
+                            {inside}
+                          </button>
+                        )}
+                        {words && (
+                          <p className="connections-error gallery-error" role="alert">
+                            {words}
+                          </p>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              {!group.apps.every(hasWayIn) && (
+                <div className="gallery-later">
+                  <span id={`${ids.title}-${group.category}-later`}>{t('galUnavailable')}</span>
+                  <ul aria-labelledby={`${ids.title}-${group.category}-later`}>
+                    {group.apps
+                      .filter((app) => !hasWayIn(app))
+                      .map((app) => (
+                        <li key={app.id} data-app={app.id} data-state="unavailable" data-kind={app.connect.kind} title={`${t(app.purpose)} ${t('galUnavailableWhy')}`}>
                           <bdi>{app.name}</bdi>
-                          {checked && <span className="gallery-checked">{t('galChecked')}</span>}
-                        </span>
-                        <span className="gallery-purpose">{t(app.purpose)}</span>
-                      </div>
-                      <div className="gallery-action">{action(app, state)}</div>
-                      {words && (
-                        <p className="connections-error gallery-error" role="alert">
-                          {words}
-                        </p>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
+                        </li>
+                      ))}
+                  </ul>
+                </div>
+              )}
             </div>
           ))}
         </div>
       )}
+
+      <p id={noteId} className="field-hint">
+        {t('galSourceNote')}
+      </p>
     </section>
   );
 }

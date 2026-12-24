@@ -56,13 +56,13 @@ export function RunCostLine({
       break;
     }
     case 'plan':
-      text = fillTemplate(t('runCostPlan'), { engine: engineName(engine) });
+      text = t('runCostPlan');
       break;
     case 'unpriced':
       text = t('runCostUnpriced');
       break;
     case 'none':
-      text = cost.api ? fillTemplate(t('runCostNoneApi'), { engine: engineName(engine) }) : t('runCostNone');
+      text = fillTemplate(t('runCostNone'), { engine: engineName(engine) });
       break;
   }
   return (

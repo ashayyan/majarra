@@ -36,6 +36,11 @@ describe('every stylesheet', () => {
     }
   });
 
+  // The font's tabular figures slash the zero: "2026" and "$20.00" then read as code.
+  it('keeps tabular figures to columns of numbers: a usage table, a data table, the lines and cells of a file', () => {
+    expect(sheets.filter(([, css]) => /tabular-nums/.test(css)).map(([file]) => file).sort()).toEqual(['fileview/fileView.css', 'styles/usage.css', 'viz/viz.css']);
+  });
+
   it('gives a shadow only to things that float', () => {
     for (const [file, css] of sheets) {
       if (file === 'styles/tokens.css' || file === 'planets/planets.css') continue;
@@ -45,14 +50,41 @@ describe('every stylesheet', () => {
     }
   });
 
-  it('is loaded by the app, tokens first and what moves last', () => {
+  it('is loaded by the app, tokens first, then what moves and the contrast themes last', () => {
     const main = read('src/main.tsx');
     const loaded = [...main.matchAll(/import '\.\/([^']+\.css)'/g)].map((m) => m[1]);
     expect(loaded[0]).toBe('styles/tokens.css');
-    expect(loaded.at(-1)).toBe('styles/motion.css');
+    expect(loaded.slice(-2)).toEqual(['styles/motion.css', 'styles/contrast.css']);
     const own = sheets.map(([file]) => file).filter((file) => file.startsWith('styles/'));
     expect(own.filter((file) => !loaded.includes(file))).toEqual([]);
     expect(loaded.indexOf('styles/ui.css')).toBe(loaded.indexOf('styles/app.css') + 1);
+  });
+});
+
+describe('a rule', () => {
+  const files = readdirSync(join(process.cwd(), 'src'), { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f));
+  // Without comments: a name that is only spoken of styles nothing.
+  const code = files.map((f) => read(`src/${f}`)).join('\n').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '');
+
+  it('has its class on something: a rule left behind by a rename styles nothing and says nothing', () => {
+    // Neither role="switch" nor a switch statement is a class "switch": only the attributes that carry a class count.
+    const worn = code.replace(/\s(?!\w*[cC]lass(?:Name)?=)[a-zA-Z][\w-]*="[^"]*"|\bswitch \(/g, '');
+    // Written whole, or put together from a stem: `msg--${role}`.
+    const named = new Set(worn.match(/(?<![\w-])[a-z][a-z0-9-]*(?![\w-])/g));
+    const stems = [...worn.matchAll(/([a-z][a-z0-9-]*-)\$\{/g)].map((m) => m[1] ?? '');
+    for (const [file, css] of sheets) {
+      const classes = new Set([...css.matchAll(/\.([a-z][a-z0-9-]*)(?=[^{}]*\{)/g)].map((m) => m[1] ?? ''));
+      expect([...classes].filter((c) => !named.has(c) && !stems.some((stem) => c.startsWith(stem))), file).toEqual([]);
+    }
+  });
+
+  it('asks only for data attributes that something sets', () => {
+    const set = new Set(code.match(/\bdata-[a-z0-9-]+/g));
+    for (const [, name = ''] of code.matchAll(/dataset\.(\w+)/g)) set.add(`data-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`);
+    for (const [file, css] of sheets) {
+      const asked = new Set([...css.matchAll(/\[(data-[a-z0-9-]+)/g)].map((m) => m[1] ?? ''));
+      expect([...asked].filter((name) => !set.has(name)), file).toEqual([]);
+    }
   });
 });
 
@@ -72,11 +104,8 @@ describe('focus', () => {
   it('a control that hides its own ring shows the focus on what holds it', () => {
     const HELD: Readonly<Record<string, string>> = {
       '.chat-box:focus-visible': '.chat-composer:focus-within',
-      '.kpi-open:focus-visible': '.kpi-today:has(.kpi-open:focus-visible)',
       '.plus-search-input': '.plus-search:focus-within',
-      '.chip input:focus-visible': '.chip:has(input:focus-visible)',
-      '.member-choice input:focus-visible': '.member-choice:has(input:focus-visible)',
-      '.approval-choice input:focus-visible': '.approval-choice:has(input:focus-visible)',
+      '.day-chart-days': '.day-chart-days:focus-visible > [data-at] > .day-chart-slot',
     };
     for (const [file, css] of sheets) {
       for (const [, selectors = '', body = ''] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {

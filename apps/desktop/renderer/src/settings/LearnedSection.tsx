@@ -2,9 +2,11 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { LEARN_TEXT_MAX, type LearnProposalView, type MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
+import { LineIcon } from '../icons/LineIcon';
 import { Skeleton } from '../states/Skeleton';
 import { CuratorCards } from './CuratorCards';
 import { discardProposal, getLearnState, keepProposal, LEARN_PROBLEM_WORDS, setLearnReview, type LearnResult } from './learn';
+import { LoadError } from '../states/Blocks';
 
 /**
  * P8-F1: what Majarra learned. After a chat, the background review may suggest a fact to remember
@@ -66,12 +68,7 @@ export function LearnedSection({ bridge, onOpenSkills }: { bridge: MajarraBridge
   if (load.status === 'error') {
     return (
       <section className="phone learned-settings" aria-label={t('learnTitle')}>
-        <div className="catalogue-sync">
-          <p className="sand small">{t('learnLoadFailed')}</p>
-          <button type="button" className="btn" onClick={() => void retry()}>
-            {t('connRetry')}
-          </button>
-        </div>
+        <LoadError onRetry={() => void retry()}>{t('learnLoadFailed')}</LoadError>
       </section>
     );
   }
@@ -194,7 +191,7 @@ function cardLabel(t: ReturnType<typeof useT>, p: LearnProposalView): string {
   if (p.kind === 'skill') {
     const name = p.skillName ?? '';
     const base = fillTemplate(t(p.updatesSkill ? 'learnSkillUpdate' : 'learnSkillNew'), { name });
-    return p.botName === null ? base : `${base} · ${fillTemplate(t('learnForBot'), { name: p.botName })}`;
+    return p.botName === null ? base : `${base}, ${fillTemplate(t('learnSkillForBot'), { name: p.botName })}`;
   }
   if (p.scope === 'bot') return p.botName === null ? t('learnForABot') : fillTemplate(t('learnForBot'), { name: p.botName });
   return t('learnAboutYou');
@@ -248,9 +245,7 @@ function LearnedCard({
           {/* A skill is offered only after its steps pass the dry run (P8-B3), and Keep checks again. */}
           {proposal.kind === 'skill' && (
             <p className="learned-checked">
-              <span className="learned-checked-mark" aria-hidden="true">
-                ✓
-              </span>{' '}
+              <LineIcon name="check" size={14} className="learned-checked-mark" />
               {t('learnSkillChecked')}
             </p>
           )}

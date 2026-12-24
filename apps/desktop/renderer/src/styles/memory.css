@@ -1,15 +1,15 @@
-/* Earlier versions are dim stars under theirs. Logical sides only. */
+/* Memory: what Majarra remembers, per person and per bot. The dialog itself is in ui.css and states.css. */
 
 /* ---------- Whose memory: you (the Sun) or one of your planets ---------- */
 
 .memory-scopes {
   flex: none;
   display: flex;
+  /* Everyone is in view: a second row, not one that scrolls away past the edge. */
+  flex-wrap: wrap;
   gap: var(--s-1);
-  overflow-x: auto;
   padding-block: var(--s-2);
   padding-inline: var(--s-5);
-  scrollbar-width: thin;
 }
 
 .scope-tab {
@@ -52,11 +52,16 @@
   block-size: 34px;
 }
 
+/* A long name takes a second line, then is cut. */
 .scope-name {
+  display: -webkit-box;
   max-inline-size: 100%;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 /* ---------- Body ---------- */
@@ -81,32 +86,7 @@
 /* ---------- Remembered or Skills ---------- */
 
 .memory-views {
-  display: flex;
-  gap: var(--s-1);
-  border-block-end: 1px solid var(--line);
-}
-
-.memory-view-tab {
-  padding-block: var(--s-2);
-  padding-inline: var(--s-3);
-  color: var(--ink-2);
-  font: 560 var(--t-ui)/20px var(--font);
-  background: transparent;
-  border: 0;
-  cursor: pointer;
-}
-
-.memory-view-tab:hover {
-  background: var(--hover);
-}
-
-.memory-view-tab[aria-selected='true'] {
-  color: var(--ink);
-}
-
-.memory-view-tab:focus-visible {
-  outline: var(--focus-width) solid var(--ink);
-  outline-offset: 2px;
+  flex: none;
 }
 
 .memory-view {
@@ -139,41 +119,33 @@
   margin-block-start: calc(-1 * var(--s-4));
 }
 
-/* ---------- The thread of remembered facts ---------- */
+/* ---------- What is remembered: plain rows ---------- */
 
 .memory-facts {
-  position: relative;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  padding-inline-start: 32px;
-}
-
-.fact {
-  position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--s-1);
-  padding-block: var(--s-3);
-}
-
-.fact + .fact {
-  border-block-start: 1px solid var(--line);
-}
-
-.fact-star {
-  position: absolute;
-  inset-block-start: calc(var(--s-3) + 5px);
-  inset-inline-start: -32px;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .fact-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s-1) var(--s-3);
+  gap: 0 var(--s-3);
   margin: 0;
-  font-size: var(--t-small);
   color: var(--mute);
+  font-size: var(--t-small);
+  line-height: 18px;
+}
+
+/* P8-B1: every chat reads it. */
+.fact-pinned {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink-2);
 }
 
 /* P8-B1: kept from a chat that read outside content. */
@@ -181,40 +153,18 @@
   color: var(--bad);
 }
 
-/* P8-B1: how full the always-read memory is. */
-.memory-pinned {
-  margin: 0;
-  color: var(--mute);
-}
-
-/* When and who on the inline-start side, the two actions at the inline end of the same row. */
-.fact-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-2) var(--s-3);
-}
-
-/* UX-11: the fact row's foot is a list row; it keeps its own height. */
-.fact-foot.list-row {
-  min-block-size: var(--control-h);
+.fact[data-mode='confirm'] {
+  margin-block-end: var(--s-3);
 }
 
 .fact[data-mode='edit'] {
-  padding-inline: var(--s-3);
-  margin-inline: calc(-1 * var(--s-3));
-  background: var(--hover);
+  padding-block: var(--s-3);
 }
 
-.fact[data-mode='edit'] .memory-input {
-  background: var(--bg);
-}
-
-/* ---------- Earlier versions: dim stars under the current one ---------- */
+/* ---------- Earlier versions, under the current one ---------- */
 
 .fact-earlier {
-  margin-block-start: var(--s-2);
+  margin-block: var(--s-1) var(--s-3);
   padding-inline-start: var(--s-3);
   border-inline-start: 1px solid var(--line);
 }
@@ -252,22 +202,7 @@
   color: var(--mute);
 }
 
-/* ---------- Empty and loading ---------- */
-
-.memory-empty {
-  display: flex;
-  align-items: center;
-  gap: var(--s-4);
-  padding: var(--s-5);
-  background: var(--raise);
-  border-radius: var(--r-card);
-}
-
-.memory-empty p {
-  margin: 0;
-  color: var(--ink);
-  text-wrap: pretty;
-}
+/* ---------- Loading ---------- */
 
 .memory-loading {
   display: flex;
@@ -275,141 +210,87 @@
   gap: var(--s-2);
 }
 
-/* ---------- Narrow: the sheet takes the window ---------- */
+/* ---------- Import from another assistant (P12-M2) ---------- */
 
-@media (max-width: 599.98px) {
-  .memory-body {
-    padding-inline: var(--s-4);
-  }
-
-  .memory-scopes {
-    padding-inline: var(--s-3);
-  }
-
-  .memory-empty {
-    flex-direction: column;
-    align-items: flex-start;
-    padding: var(--s-4);
-  }
-}
-
-/* Skills (P8-B3, P12-S3), under the facts in the memory panel. */
-.skills-section {
-  margin-block-start: var(--s-4);
-  padding-block-start: var(--s-3);
-  border-block-start: 1px solid var(--line);
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-}
-
-.skills-title {
-  margin: 0;
-  font-size: var(--t-read);
-}
-
-.skills-status:empty {
-  display: none;
-}
-
-.skills-problem {
-  margin: 0;
-  color: var(--bad);
-}
-
-.skills-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-}
-
-.skills-item {
-  display: flex;
-  gap: var(--s-2);
-  justify-content: space-between;
-  align-items: flex-start;
-}
-
-.skills-item-text {
-  display: flex;
-  flex-direction: column;
-  min-inline-size: 0;
-}
-
-.skills-name {
-  font-family: var(--mono);
-  unicode-bidi: isolate;
-}
-
-.skills-description {
-  overflow-wrap: anywhere;
-}
-
-.skills-actions {
-  display: flex;
-  gap: var(--s-2);
-  flex-wrap: wrap;
-}
-
-.skills-form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
-}
-
-.skills-form textarea,
-.skills-form input {
-  inline-size: 100%;
-  box-sizing: border-box;
-}
-
-/* P8-B4: archived skills wait behind a disclosure. */
-.skills-archived {
-  margin-block-start: var(--s-2);
-}
-
-.skills-archived > summary {
-  cursor: pointer;
-}
-
-/* P12-M2: import from another assistant. */
 .memory-import {
   display: flex;
   flex-direction: column;
   gap: var(--s-2);
-  margin-block: var(--s-2);
 }
 
-.memory-import-open {
-  padding: var(--s-3);
-  border-radius: var(--r-card);
-  background: var(--raise);
+.memory-import-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-1) var(--s-3);
+}
+
+.memory-import-row .btn {
+  margin-inline: auto -11px;
 }
 
 .memory-import-title {
   margin: 0;
-  font-size: inherit;
+  color: var(--ink);
+  font: 600 var(--t-ui)/20px var(--font);
 }
 
 .memory-import-list {
-  list-style: none;
+  max-block-size: 40vh;
   margin: 0;
   padding: 0;
-  max-block-size: 40vh;
   overflow-y: auto;
+  list-style: none;
 }
 
 .memory-import-item {
   display: flex;
-  gap: var(--s-2);
   align-items: flex-start;
-  padding-block: var(--s-1);
+  gap: 10px;
+  padding-block: 6px;
+  cursor: pointer;
 }
 
 .memory-import-actions {
   display: flex;
   gap: var(--s-2);
+}
+
+@media (max-width: 760px) {
+  .memory-body {
+    padding-inline: var(--s-4);
+  }
+
+  .memory-scopes {
+    gap: 2px;
+    padding-inline: var(--s-3);
+  }
+
+  /* Name beside mark: eight bots take a few short rows instead of tall ones. */
+  .scope-tab {
+    flex-direction: row;
+    gap: 6px;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    padding-block: 5px;
+    padding-inline: 6px 10px;
+  }
+
+  .scope-mark {
+    inline-size: 24px;
+    block-size: 24px;
+  }
+
+  .scope-tab .planet {
+    margin: -5px;
+  }
+
+  .scope-name {
+    -webkit-line-clamp: 1;
+  }
+
+  .memory-import-row .btn {
+    margin-inline: -11px;
+  }
 }

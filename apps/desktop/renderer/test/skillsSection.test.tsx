@@ -23,7 +23,7 @@ describe('P12-S3 skills: written instructions become a skill only when saved', (
   it('drafts from instructions, keeps nothing until Save, then lists it', async () => {
     const { user, invoke } = setup();
     await screen.findByText(/No skills yet/);
-    await user.click(screen.getByRole('button', { name: 'New skill' }));
+    await user.click(screen.getByRole('button', { name: /^New skill/ }));
     await user.type(screen.getByLabelText(/Write it in your own words/), 'Weekly expense report{enter}Add each receipt to the sheet.');
     await user.click(screen.getByRole('button', { name: 'Draft the skill' }));
     expect(await screen.findByText('A draft. Nothing is kept until you save it.')).toBeInTheDocument();
@@ -31,16 +31,16 @@ describe('P12-S3 skills: written instructions become a skill only when saved', (
     expect(screen.getByLabelText(/^Name/)).toHaveValue('weekly-expense-report');
     expect(screen.getByLabelText('Steps')).toHaveValue('Add each receipt to the sheet.');
     await user.click(screen.getByRole('button', { name: 'Save skill' }));
-    expect(await screen.findByText('Saved the skill weekly-expense-report.')).toBeInTheDocument();
+    expect(await screen.findByText('Saved the skill Weekly expense report.')).toBeInTheDocument();
     const list = await screen.findByRole('list', { name: 'Skills' });
-    expect(within(list).getByText('weekly-expense-report')).toBeInTheDocument();
+    expect(within(list).getByText('Weekly expense report', { selector: '.skills-name' })).toBeInTheDocument();
     expect(within(list).getByText(fillTemplate(en.skillMeta, { version: '1', uses: '0' }))).toBeInTheDocument();
   });
 
   it('says why a save was refused, in words', async () => {
     const { user } = setup();
     await screen.findByText(/No skills yet/);
-    await user.click(screen.getByRole('button', { name: 'New skill' }));
+    await user.click(screen.getByRole('button', { name: /^New skill/ }));
     await user.type(screen.getByLabelText(/Write it in your own words/), 'Call the API{enter}Send sk-abcdefghijklmnopqrstuvwxyz123456 as the key.');
     await user.click(screen.getByRole('button', { name: 'Draft the skill' }));
     await user.click(await screen.findByRole('button', { name: 'Save skill' }));
@@ -50,18 +50,20 @@ describe('P12-S3 skills: written instructions become a skill only when saved', (
   it('removes a skill only after the question', async () => {
     const { user } = setup('bot-1');
     await screen.findByText(/No skills yet/);
-    await user.click(screen.getByRole('button', { name: 'New skill' }));
+    await user.click(screen.getByRole('button', { name: /^New skill/ }));
     await user.type(screen.getByLabelText(/Write it in your own words/), 'Greet{enter}Say hello.');
     await user.click(screen.getByRole('button', { name: 'Draft the skill' }));
     await user.click(await screen.findByRole('button', { name: 'Save skill' }));
     await screen.findByRole('list', { name: 'Skills' });
-    await user.click(screen.getByRole('button', { name: 'Remove' }));
-    expect(screen.getByText(/Remove the skill greet\?/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^More for / }));
+    await user.click(screen.getByRole('menuitem', { name: 'Remove' }));
+    expect(screen.getByText(/Remove the skill Greet\?/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Keep it' }));
     expect(screen.getByRole('list', { name: 'Skills' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    await user.click(screen.getByRole('button', { name: /^More for / }));
+    await user.click(screen.getByRole('menuitem', { name: 'Remove' }));
     await user.click(screen.getAllByRole('button', { name: 'Remove' })[0] as HTMLElement);
-    expect(await screen.findByText('Removed the skill greet.')).toBeInTheDocument();
+    expect(await screen.findByText('Removed the skill Greet.')).toBeInTheDocument();
   });
 
   it('shows its heading and nothing else without the channel', async () => {

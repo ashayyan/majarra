@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { constants, existsSync, readFileSync, readdirSync } from 'node:fs';
-import { chmod, lstat, mkdir, open, readFile, readdir, readlink, realpath, rename, rm, rmdir, stat, statfs, symlink, unlink, utimes, writeFile, type FileHandle } from 'node:fs/promises';
+import { chmod, lstat, mkdir, open, readFile, readdir, readlink, realpath, rm, rmdir, stat, statfs, symlink, unlink, utimes, writeFile, type FileHandle } from 'node:fs/promises';
 import path from 'node:path';
+import { moveInto } from '../workspace-tools/move-into.js';
 
 /**
  * Copies of a job folder on this PC, taken before a step that could lose something (God mode).
@@ -256,7 +257,7 @@ export class FolderSnapshots {
       made.push(this.#file(id, 'files.json'), this.#file(id, 'json'));
       await writeFile(this.#file(id, 'files.json'), JSON.stringify({ real, entries: kept }), { mode: 0o600 });
       await writeFile(`${this.#file(id, 'json')}.part`, JSON.stringify(info), { mode: 0o600 });
-      await rename(`${this.#file(id, 'json')}.part`, this.#file(id, 'json'));
+      await moveInto(`${this.#file(id, 'json')}.part`, this.#file(id, 'json'));
       return { id, files: count, bytes, skipped: info.skipped, missed: info.missed, entries: kept };
     } catch (error) {
       for (const file of [...made, `${this.#file(id, 'json')}.part`]) await rm(file, { force: true }).catch(() => undefined);
@@ -385,7 +386,11 @@ export class FolderSnapshots {
       else {
         await mkdir(path.dirname(object), { recursive: true, mode: 0o700 });
         made.push(object);
-        await rename(part, object);
+        await moveInto(part, object).catch(async (error: unknown) => {
+          // The same words from another file can get there first; what is there is what was wanted.
+          if (!existsSync(object)) throw error;
+          await rm(part, { force: true });
+        });
       }
       return name;
     } finally {
@@ -472,7 +477,7 @@ export class FolderSnapshots {
         if (there?.isSymbolicLink()) await unlink(at).catch(() => rmdir(at));
         else if (there) await chmod(at, 0o666);
       }
-      await rename(part, at);
+      await moveInto(part, at);
       return true;
     } finally {
       await rm(part, { force: true });
@@ -534,7 +539,7 @@ async function moveAside(at: string): Promise<string> {
   for (let n = 1; ; n++) {
     const to = `${at}.newer${n === 1 ? '' : String(n)}`;
     if ((await lstat(to).catch(() => null)) !== null) continue;
-    await rename(at, to);
+    await moveInto(at, to);
     return to;
   }
 }

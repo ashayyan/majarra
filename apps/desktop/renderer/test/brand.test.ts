@@ -1,3 +1,5 @@
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { allSheets, read, rulesOf, sheet } from './styleSheet';
 
@@ -30,6 +32,12 @@ describe('the face of the app', () => {
     expect(notices).not.toMatch(/ibm-plex|readex|pixelify|jersey-10/i);
   });
 
+  it('is written down as it is: every value in the tables of docs/STYLE.md is the token itself', () => {
+    const rows = [...read('../../../docs/STYLE.md').matchAll(/^\| `(--[\w-]+)` \| (#[0-9a-f]+|[\d.]+px) \|/gm)];
+    expect(rows.length).toBeGreaterThanOrEqual(20);
+    for (const [, name, value] of rows) expect(tokens, name).toMatch(new RegExp(`${name}:\\s*${value};`));
+  });
+
   it('sets the large figure at 32px and the ones beside it at 22px', () => {
     const ui = sheet('ui.css');
     const size = (selector: string) => {
@@ -40,15 +48,13 @@ describe('the face of the app', () => {
     expect(size('.figure')).toBe(22);
   });
 
-  it('writes a figure with its label beside it in the UI size or larger', () => {
-    expect(rulesOf(app, '.kpi-label')).toMatch(/color:\s*var\(--ink-2\)/);
-    expect(rulesOf(app, '.kpi-label')).not.toMatch(/font-size:\s*var\(--t-small\)/);
-  });
-
   it('writes its copy without middle dots, and without dashes between words', () => {
     const copy = Object.entries(JSON.parse(read('src/i18n/en.json')) as Record<string, string>);
     expect(copy.length).toBeGreaterThan(1000);
     // A lone dash is the mark for "no value", not punctuation.
     expect(copy.filter(([, words]) => words !== '\u2014' && /[\u00b7\u2014]/.test(words)).map(([key]) => key)).toEqual([]);
+    // Nor put between words by the code. The mock bridge writes what bots and other apps say.
+    const code = readdirSync(join(process.cwd(), 'src'), { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f) && !f.endsWith('mockBridge.ts'));
+    expect(code.filter((file) => /(['"`]) [\u00b7\u2014] \1/.test(read(`src/${file}`)))).toEqual([]);
   });
 });

@@ -5,7 +5,7 @@ import {
   COSTED_REPLY,
   COSTED_TURN_USD,
   mention,
-  rail,
+  pressInRow,
   useWideLayout,
   readRuns,
   replies,
@@ -38,10 +38,8 @@ test.afterEach(async () => {
 
 /** Open a new chat in the starter room; the composer has the cursor. */
 async function openStarterRoom(page: Page): Promise<void> {
-  await rail(page, 'roomsNav')
-    .getByRole('button', { name: say('roomChatIn', { name: STARTER.room }), exact: true })
-    .click();
-  await expect(chat(page).getByRole('combobox', { name: say('chatPromptLabel') })).toBeFocused();
+  await pressInRow(page, 'roomsNav', STARTER.room, say('roomChatIn', { name: STARTER.room }));
+  await expect(chat(page).getByRole('textbox', { name: say('chatPromptLabel') })).toBeFocused();
 }
 
 /** Send what is in the box and wait until every routed member has answered. */
@@ -74,7 +72,7 @@ test('AC14: a mention picked in the autocomplete routes to that member only; two
   await expect(list.getByRole('option')).toHaveText([STARTER.researcher]);
   await page.keyboard.press('Enter');
   await page.keyboard.type('find the satellite launch date');
-  const box = chat(page).getByRole('combobox', { name: say('chatPromptLabel') });
+  const box = chat(page).getByRole('textbox', { name: say('chatPromptLabel') });
   await expect(box).toHaveValue(`@${STARTER.researcher} find the satellite launch date`);
   await sendAndWait(page, 1);
   await expect(speakers(page)).toHaveText([STARTER.researcher]);
@@ -109,7 +107,6 @@ test('AC9 / Phase 2 exit: the 3-bot team answers one task with a visible per-bot
   await useWideLayout(launched.page);
   const { page } = launched;
   const members = [STARTER.general, STARTER.researcher, STARTER.operator];
-  const cost = `$${COSTED_TURN_USD.toFixed(2)}`;
   await openStarterRoom(page);
 
   // One task for the whole team: each member tagged through the autocomplete.
@@ -119,13 +116,13 @@ test('AC9 / Phase 2 exit: the 3-bot team answers one task with a visible per-bot
   await page.keyboard.type('plan the launch together');
   await sendAndWait(page, 3);
 
-  // In the chat: three replies, each under its member's name with its own cost chip.
+  // In the chat: three replies, each under its member's name. A plan paid, so none says a price.
   await expect(speakers(page)).toHaveText(members);
-  const costChips = replies(page).locator('.reply-chip[data-kind="cost"] bdi');
-  await expect(costChips).toHaveText([cost, cost, cost]);
+  await expect(page.locator('.chat-log .reply-chip').first()).toBeAttached();
+  await expect(page.locator('.chat-log .reply-chip[data-kind="cost"]')).toHaveCount(0);
 
-  // On the usage screen: today's run table names each member and what its run cost.
-  await page.getByRole('button', { name: say('usageOpen'), exact: true }).click();
+  // On the usage screen: today's run table names each member, and says its plan paid: no price there.
+  await page.getByRole('navigation').getByTitle(say('usageOpen'), { exact: true }).click();
   const table = chat(page).locator('table.usage-table--runs');
   await expect(table).toBeVisible();
   const rows = table.locator('tbody tr');
@@ -133,10 +130,10 @@ test('AC9 / Phase 2 exit: the 3-bot team answers one task with a visible per-bot
   const breakdown = await rows.evaluateAll((trs) =>
     trs.map((tr) => [
       tr.querySelector('.usage-thread-meta')?.textContent ?? '',
-      tr.querySelectorAll('td.num')[4]?.textContent ?? '',
+      tr.querySelector('.usage-paid')?.textContent ?? '',
     ]),
   );
-  expect(breakdown.sort()).toEqual(members.map((name) => [name, cost]).sort());
+  expect(breakdown.sort()).toEqual(members.map((name) => [name, say('usagePaidPlan')]).sort());
 
   const runs = await readRuns(launched);
   expect(runs.map((r) => [r.botName, r.costUsd])).toEqual(members.map((name) => [name, COSTED_TURN_USD]));

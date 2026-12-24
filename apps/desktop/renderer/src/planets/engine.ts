@@ -18,8 +18,8 @@ export interface PlanetView {
   still: boolean;
   /** Where the light comes from, in the canvas plane, y up. The sky points it at the person. */
   sun: readonly [number, number];
-  /** Called after the first picture, so the plain sphere under it can go. */
-  onDrawn?: () => void;
+  /** Called after the first picture, so the plain sphere under it can go. `early`: before anything was on screen. */
+  onDrawn?: (early: boolean) => void;
 }
 
 interface Motion {
@@ -40,11 +40,13 @@ const SLOWEST_FRAME_MS = 100;
 const STEP_PIXELS = 0.35;
 const MAX_PIXELS = 512;
 /** Below this many CSS pixels a moon is a speck of dust, so it is left out. */
-const MOONS_FROM = 40;
+const MOONS_FROM = 28;
 /** Painting gets one part in this many of the page's time: on a slow graphics chip planets drop frames, scrolling does not. */
 const SHARE = 7;
 /** While some planets still wait for their first picture, painting gets a bigger part. */
 const FIRST_SHARE = 3;
+/** What planets put on screen may cost at once before the rest wait for the next frame, in milliseconds. */
+const EARLY_MS = 8;
 /** Drawn at twice the size below this many device pixels, so edges and rings stay clean. */
 const FINE_BELOW = 96;
 
@@ -166,6 +168,8 @@ let watcher: IntersectionObserver | null = null;
 let ratio = 1;
 /** No picture before this: the last ones cost too much to go on at once. */
 let breather = 0;
+/** Spent since the last frame on planets drawn as they came on screen. */
+let early = 0;
 
 const hidden = () => document.visibilityState === 'hidden';
 const pixelsOf = (view: PlanetView) => canvasPixels(view.size, ratio);
@@ -181,7 +185,7 @@ function motionOf(view: PlanetView, now: number): Motion {
   return m;
 }
 
-function draw(view: PlanetView, seen: Seen, now: number): void {
+function draw(view: PlanetView, seen: Seen, now: number, early = false): void {
   const pixels = pixelsOf(view);
   if (!painter || !drawable || pixels <= 0) return;
   const m = motionOf(view, now);
@@ -194,7 +198,7 @@ function draw(view: PlanetView, seen: Seen, now: number): void {
   else bitmap.close();
   if (!seen.drawn) {
     seen.drawn = true;
-    view.onDrawn?.();
+    view.onDrawn?.(early);
   }
 }
 
@@ -221,6 +225,7 @@ function nextDue(view: PlanetView, now: number): number {
 
 function loop(now: number): void {
   frame = 0;
+  early = 0;
   if (!painter || !drawable || hidden()) return;
   if (now < breather) {
     schedule(breather - now);
@@ -307,15 +312,25 @@ export function addPlanet(view: PlanetView): () => void {
   return () => {
     views.delete(view);
     watcher?.unobserve(view.canvas);
-    if (![...views.keys()].some((v) => v.key === view.key)) motions.delete(view.key);
+    // Its motion stays, a few numbers per bot, so a planet that moves in the page turns on from where it was.
     if (views.size === 0) rest();
   };
 }
 
-/** Draws a planet again soon: its state, size or light changed. */
+/**
+ * Draws a planet again soon: its state, size or light changed. One that just came on screen is drawn
+ * at once if its surface is known already, so nothing else is ever seen in its place.
+ */
 export function refreshPlanet(view: PlanetView): void {
   const seen = views.get(view);
   if (!seen) return;
   seen.due = 0;
+  const pixels = pixelsOf(view);
+  if (!seen.drawn && painter && drawable && !hidden() && pixels > 0 && early < EARLY_MS && !painter.needsBake(view.color, view.skin, pixels)) {
+    const now = performance.now();
+    draw(view, seen, now, true);
+    if (seen.drawn) seen.due = nextDue(view, now);
+    early += performance.now() - now;
+  }
   schedule();
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { LOOK } from '../src/look.js';
 import {
   APP_SCHEME_PRIVILEGES,
   APP_ORIGIN,
@@ -45,6 +46,11 @@ describe('buildWindowOptions', () => {
   it('uses the given preload path and hides the window until ready', () => {
     expect(web.preload).toBe('/app/dist/preload.cjs');
     expect(opts.show).toBe(false);
+  });
+
+  it('is the app’s own dark before the page is drawn and while it is resized', () => {
+    expect(opts.backgroundColor).toBe(LOOK.side);
+    expect(buildAskBarWindowOptions('/app/dist/preload.cjs').backgroundColor).toBe(LOOK.raise);
   });
 
   it('rejects a relative preload path', () => {

@@ -4,10 +4,10 @@ import { readUsageToday } from '../src/bridge';
 import { replyChips } from '../src/chat/replyMeta';
 import type { TodayUsage } from '../src/galaxy/model';
 import { createMockBridge, SAMPLE_THREADS } from '../src/mockBridge';
-import { TodayKpi } from '../src/shell/TodayKpi';
 import { readUsageDay, readUsageRun, type UsageRun } from '../src/usage/api';
-import { enginePlanUnitsLines, planUnitsText } from '../src/usage/format';
+import { planUnitsText } from '../src/usage/format';
 import { sampleUsage } from '../src/usage/sampleUsage';
+import en from '../src/i18n/en.json';
 import { UsageScreen } from '../src/usage/UsageScreen';
 
 // P3-B11: a cost shows how far it can be trusted. An estimate carries a mark, a run with no cost
@@ -86,29 +86,19 @@ describe('cost status on screen', () => {
   });
 
   it('writes plan units in words', () => {
-    expect(planUnitsText([{ unit: 'premium_request', amount: 3 }, { unit: 'acu', amount: 1.5 }])).toBe('Premium requests 3 · ACUs 1.5');
+    expect(planUnitsText([{ unit: 'premium_request', amount: 3 }, { unit: 'acu', amount: 1.5 }])).toBe('Premium requests 3, ACUs 1.5');
     expect(planUnitsText([{ unit: 'credit', amount: 1250 }])).toBe('Credits 1,250');
-    expect(enginePlanUnitsLines([{ engine: 'copilot', unit: 'premium_request', amount: 0.333 }])).toEqual(['Premium requests (copilot) 0.33']);
-  });
-
-  it('the header marks a total with estimates in it', () => {
-    const today: TodayUsage = { tokens: 10, costUsd: 0.5, capUsd: null, costEstimated: true };
-    const { container } = render(
-      <TodayKpi today={today} />,
-    );
-    const cost = container.querySelector('[data-cost-estimated]');
-    expect(cost?.textContent).toBe('≈$0.50');
-    expect(screen.getByText('Part of this total is an estimate.')).toBeTruthy();
   });
 
   it('the usage screen shows each run as reported, estimated or not reported, with its plan units', async () => {
     const thread = IDS[0] ?? '';
     const at = new Date(NOW.getTime() - 60_000).toISOString();
     const runs: UsageRun[] = [
-      { ...base, runId: 'billed', startedAt: at, costUsd: 0.25, costSource: 'result', costStatus: 'reported', planUnits: [] },
-      { ...base, runId: 'guess', startedAt: at, costUsd: 0.1, costSource: 'otel', costStatus: 'estimated', planUnits: [] },
+      { ...base, engine: 'openai', runId: 'billed', startedAt: at, costUsd: 0.25, costSource: 'result', costStatus: 'reported', planUnits: [] },
+      { ...base, engine: 'openai', runId: 'guess', startedAt: at, costUsd: 0.1, costSource: 'otel', costStatus: 'estimated', planUnits: [] },
       {
         ...base,
+        engine: 'copilot',
         runId: 'copilot',
         startedAt: at,
         costUsd: null,
@@ -117,9 +107,10 @@ describe('cost status on screen', () => {
         costStatus: 'unknown',
         planUnits: [{ unit: 'premium_request', amount: 2 }],
       },
+      { ...base, engine: 'openai', runId: 'silent', startedAt: at, costUsd: null, costSource: null, otelCostUsd: null, costStatus: 'unknown', planUnits: [] },
     ];
     const sample = sampleUsage(IDS, NOW);
-    const bridge = createMockBridge({ threads: SAMPLE_THREADS, usage: { runs: { [thread]: runs }, daily: sample.daily } });
+    const bridge = createMockBridge({ threads: SAMPLE_THREADS, usage: { runs: { [thread]: runs }, daily: sample.daily, series: sample.series ?? (() => []) } });
     const today: TodayUsage = {
       tokens: 100,
       costUsd: 0.35,
@@ -133,37 +124,41 @@ describe('cost status on screen', () => {
           <UsageScreen bridge={bridge} today={today} onClose={() => {}} />
         </main>,
     );
-    await screen.findByText('Runs today with no cost reported: 1. They are not in this total.');
-    expect(container.querySelector('.usage-stat--main [data-cost-estimated]')?.textContent).toBe('≈$0.35');
-    expect(within(container.querySelector('[data-plan-units]') as HTMLElement).getByText('Premium requests (copilot) 2')).toBeTruthy();
+    // What a plan counts instead of money, beside the plans.
+    const copilot = await screen.findByRole('region', { name: 'GitHub Copilot' });
+    expect(copilot).toHaveTextContent('Premium requests 2');
 
     const cells = await within(container).findAllByText((_, el) => el?.hasAttribute('data-cost-status') === true);
     const byStatus = Object.fromEntries(cells.map((c) => [c.getAttribute('data-cost-status'), c.textContent]));
     expect(byStatus['reported']).toBe('$0.25');
     expect(byStatus['estimated']).toBe('≈$0.10 estimate');
-    expect(byStatus['unknown']).toContain('Not reported');
-    expect(byStatus['unknown']).toContain('Premium requests 2');
-    expect(byStatus['unknown']).not.toContain('$');
+    expect(byStatus['unknown']).toBe('Not reported');
+    // A plan pays for this one: its units, never a price.
+    const plan = container.querySelector('[data-run="copilot"] .usage-paid');
+    expect(plan).toHaveAttribute('data-payer', 'plan');
+    expect(plan?.textContent).toBe('PlanPremium requests 2');
   });
 
-  it('shows what uncosted runs would cost at list price, apart from the total (P5-B5)', async () => {
+  it('shows what an uncosted run on a key would cost at list price, and prices no plan (P5-B5)', async () => {
     const thread = IDS[0] ?? '';
     const at = new Date(NOW.getTime() - 60_000).toISOString();
     const runs: UsageRun[] = [
-      { ...base, runId: 'codex', startedAt: at, costUsd: null, costSource: null, otelCostUsd: null, costStatus: 'unknown', planUnits: [], listPriceUsd: 2.25 },
+      { ...base, engine: 'openai', runId: 'codex', startedAt: at, costUsd: null, costSource: null, otelCostUsd: null, costStatus: 'unknown', planUnits: [], listPriceUsd: 2.25 },
     ];
     const sample = sampleUsage(IDS, NOW);
-    const bridge = createMockBridge({ threads: SAMPLE_THREADS, usage: { runs: { [thread]: runs }, daily: sample.daily } });
+    const bridge = createMockBridge({ threads: SAMPLE_THREADS, usage: { runs: { [thread]: runs }, daily: sample.daily, series: sample.series ?? (() => []) } });
     const today: TodayUsage = { tokens: 100, costUsd: 0, capUsd: null, uncostedRuns: 1, listPriceUsd: 2.25, listPricedRuns: 1 };
     const { container } = render(
       <main>
           <UsageScreen bridge={bridge} today={today} onClose={() => {}} />
         </main>,
     );
-    expect((await within(container).findByText('At list prices, 1 of those runs would cost about $2.25. That is not a bill: plans charge per month.')).hasAttribute('data-list-price')).toBe(true);
-    // The total stays what was billed.
-    expect(container.querySelector('.usage-stat--main')?.textContent).not.toContain('2.25');
     const listCell = await within(container).findByText('about $2.25 at list price');
     expect(listCell.closest('[data-cost-status]')?.getAttribute('data-cost-status')).toBe('unknown');
+    // The plans' own part gives runs and tokens; a plan charges per month, so nothing in it is priced.
+    const plans = await within(container).findByRole('region', { name: en.planTokensRegion, hidden: true });
+    expect(plans).toHaveTextContent('Claude Code 214 runs');
+    expect(plans).toHaveTextContent('1,010,000,000');
+    expect(plans.closest('.plan-tokens')?.textContent).not.toContain('$');
   });
 });

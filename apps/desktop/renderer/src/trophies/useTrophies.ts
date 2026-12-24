@@ -7,6 +7,8 @@ export const TROPHY_LOOK_MS = 120_000;
 
 export interface Trophies {
   readonly state: TrophyStateView | null;
+  /** The last read did not work; the state from before stays. */
+  readonly failed: boolean;
   /** Read again now (after a screen opens, or a job finishes). */
   readonly refresh: () => void;
   readonly markSeen: (ids: readonly TrophyId[]) => void;
@@ -17,17 +19,20 @@ export interface Trophies {
 /**
  * The window's one view of trophies and the season (2026-12-17): read at start, every two
  * minutes while the window is shown, and when it comes back into focus. Quiet: a failed read
- * keeps what it had and shows nothing.
+ * keeps what it had, and only the Trophies screen says so.
  */
 export function useTrophies(bridge: MajarraBridge | null): Trophies {
   const [state, setState] = useState<TrophyStateView | null>(null);
+  const [failed, setFailed] = useState(false);
   const alive = useRef(true);
   const usable = bridge !== null && bridge.channels.includes('trophies.get');
 
   const refresh = useCallback(() => {
     if (!bridge || !usable) return;
     void getTrophies(bridge).then((r) => {
-      if (alive.current && r.ok) setState(r.state);
+      if (!alive.current) return;
+      setFailed(!r.ok);
+      if (r.ok) setState(r.state);
     });
   }, [bridge, usable]);
 
@@ -67,5 +72,5 @@ export function useTrophies(bridge: MajarraBridge | null): Trophies {
     [bridge],
   );
 
-  return { state, refresh, markSeen, equip };
+  return { state, failed, refresh, markSeen, equip };
 }

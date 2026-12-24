@@ -11,12 +11,12 @@ import {
   appIconIco,
   appIconPng,
   appIconRgba,
-  artFor,
+  markSvg,
   windowIconSource,
+  type IconSize,
 } from '../src/app-icon.js';
-import { SUHAIL_ROWS } from '../src/tray-icon.js';
 
-/** The app icon (2026-12-17): the brand mark on a night tile, pixel-crisp at every size. */
+/** The app icon: the sun and one planet on a night tile, drawn for every size. */
 const BUILD = path.join(__dirname, '..', 'build');
 
 function pngSize(png: Buffer): [number, number] {
@@ -41,40 +41,72 @@ function pngRgba(png: Buffer): Uint8Array {
 
 const px = (rgba: Uint8Array, size: number, x: number, y: number) => [...rgba.subarray((y * size + x) * 4, (y * size + x) * 4 + 4)];
 
+type At = readonly [number, number];
+const luminance = ([r = 0, g = 0, b = 0]: readonly number[]): number => {
+  const [x, y, z] = [r, g, b].map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * (x ?? 0) + 0.7152 * (y ?? 0) + 0.0722 * (z ?? 0);
+};
+const contrast = (a: readonly number[], b: readonly number[]): number => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return ((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05);
+};
+
 describe('app icon art', () => {
-  it('scales each art grid only by whole numbers, so every size is crisp', () => {
+  // The middle of the sun, of the planet, and night between the orbit and the far corner.
+  const sun: At = [0.4, 0.6];
+  const planet: At = [0.71, 0.29];
+  const night: At = [0.86, 0.86];
+  const at = (size: IconSize, [x, y]: At) => px(appIconRgba(size), size, Math.floor(x * size), Math.floor(y * size));
+
+  it('is a sun and one planet on a night tile, each clear against it at every size', () => {
     for (const size of ICON_SIZES) {
-      const { variant, scale } = artFor(size);
-      expect(Number.isInteger(scale), `${size} px`).toBe(true);
-      const grid = { s: 16, m: 24, l: 32 }[variant];
-      expect(grid * scale).toBe(size);
+      expect(contrast(at(size, sun), at(size, night)), `sun at ${size}`).toBeGreaterThan(10);
+      expect(contrast(at(size, planet), at(size, night)), `planet at ${size}`).toBeGreaterThan(6);
+      const [r = 0, , b = 0] = at(size, planet);
+      expect(b, `the planet is blue at ${size}`).toBeGreaterThan(r);
     }
   });
 
-  it('is built from blocks: every pixel equals its art pixel at the largest size', () => {
-    const big = appIconRgba(1024);
-    const small = appIconRgba(32);
-    for (let y = 0; y < 1024; y += 7) {
-      for (let x = 0; x < 1024; x += 7) expect(px(big, 1024, x, y)).toEqual(px(small, 32, x >> 5, y >> 5));
-    }
-  });
-
-  it('is fully opaque inside the tile, clear in the rounded corners, and only fully on or off', () => {
-    for (const size of [16, 24, 32] as const) {
+  it('keeps night between the sun and the planet, so they stay two things at 16 px', () => {
+    for (const size of ICON_SIZES) {
       const rgba = appIconRgba(size);
-      expect(px(rgba, size, 0, 0)[3]).toBe(0);
-      expect(px(rgba, size, size - 1, size - 1)[3]).toBe(0);
-      expect(px(rgba, size, size >> 1, size >> 1)[3]).toBe(255);
-      for (let i = 3; i < rgba.length; i += 4) expect([0, 255]).toContain(rgba[i]);
+      let darkest = Infinity;
+      for (let t = 0; t <= 1; t += 1 / size) {
+        const x = sun[0] + (planet[0] - sun[0]) * t;
+        const y = sun[1] + (planet[1] - sun[1]) * t;
+        darkest = Math.min(darkest, luminance(px(rgba, size, Math.floor(x * size), Math.floor(y * size))));
+      }
+      expect(darkest, `${size} px`).toBeLessThan(0.06);
     }
   });
 
-  it('puts Suhail in the middle: the 32 px art uses the tray star, canopus at its heart', () => {
-    const rgba = appIconRgba(32);
-    // The large star is the same 15 x 15 art as the tray, placed at (8, 8).
-    expect(SUHAIL_ROWS[7]?.[7]).toBe('H');
-    expect(px(rgba, 32, 15, 15)).toEqual([0xff, 0xf4, 0xd6, 255]);
-    expect(px(rgba, 32, 8, 15)).toEqual([0xe8, 0xb0, 0x4b, 255]);
+  it('shows its tile on a dark taskbar by a thin light rim, and on a light one by the tile itself', () => {
+    for (const size of ICON_SIZES) {
+      const rim = px(appIconRgba(size), size, size >> 1, 0);
+      const inside = at(size, night);
+      expect(luminance(rim), `rim at ${size}`).toBeGreaterThan(luminance(inside));
+      expect(contrast(inside, [0xf3, 0xf3, 0xf3])).toBeGreaterThan(12);
+    }
+  });
+
+  it('is opaque in the middle, clear in the corners, and smooth between', () => {
+    for (const size of ICON_SIZES) {
+      const rgba = appIconRgba(size);
+      expect(rgba).toHaveLength(size * size * 4);
+      expect(px(rgba, size, 0, 0)[3]).toBeLessThan(20);
+      expect(px(rgba, size, size - 1, size - 1)[3]).toBeLessThan(20);
+      expect(px(rgba, size, size >> 1, size >> 1)[3]).toBe(255);
+      const alphas = new Set(Array.from({ length: size * size }, (_, i) => rgba[i * 4 + 3]));
+      expect(alphas.size, `${size} px`).toBeGreaterThan(3);
+    }
+  });
+
+  it('is drawn for each size, not blown up from a smaller one', () => {
+    const big = appIconRgba(64);
+    const small = appIconRgba(32);
+    let same = 0;
+    for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) same += px(big, 64, x, y).join() === px(small, 32, x >> 1, y >> 1).join() ? 1 : 0;
+    expect(same / 4096).toBeLessThan(0.8);
   });
 });
 
@@ -86,13 +118,13 @@ describe('app icon files', () => {
     }
   });
 
-  it('ships a Windows .ico with 16, 24, 32, 48, 64, 128 and 256 px', () => {
+  it('ships a Windows .ico with every size Windows asks for, 125 percent included', () => {
     const ico = readFileSync(path.join(BUILD, 'icon.ico'));
     expect(ico.readUInt16LE(2)).toBe(1);
     const count = ico.readUInt16LE(4);
     const sizes = Array.from({ length: count }, (_, i) => ico[6 + i * 16] || 256);
     expect(sizes).toEqual([...ICO_SIZES]);
-    expect(ICO_SIZES).toEqual([16, 24, 32, 48, 64, 128, 256]);
+    expect(ICO_SIZES).toEqual([16, 20, 24, 32, 40, 48, 64, 128, 256]);
     // Each entry decodes to the art at that size: BMP below 256 (bottom-up BGRA), PNG at 256.
     for (let i = 0; i < count; i++) {
       const size = sizes[i] ?? 0;
@@ -129,6 +161,8 @@ describe('app icon files', () => {
     for (const size of LINUX_SIZES) {
       expect(readFileSync(path.join(BUILD, 'icons', `${size}x${size}.png`)).equals(appIconPng(size)), `${size}`).toBe(true);
     }
+    // Windows checkouts may turn line ends into CRLF.
+    expect(readFileSync(path.join(BUILD, '..', '..', '..', '..', 'site', 'assets', 'logo.svg'), 'utf8').replace(/\r\n/g, '\n')).toBe(markSvg());
   });
 });
 

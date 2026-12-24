@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ChatView } from '../src/chat/ChatView';
 import type { MajarraBridge, ThreadSummary } from '../src/bridge';
@@ -57,7 +57,7 @@ describe('attach files in the chat box (P12-O3)', () => {
     const items = within(list).getAllByRole('listitem');
     expect(items.map((i) => i.textContent)).toEqual([
       'plan.mdMD×',
-      `long.txtTXT · ${en.chatAttachCut}×`,
+      `long.txtTXT, ${en.chatAttachCut}×`,
     ]);
     expect(screen.getByText(en.chatAttachNote)).toBeInTheDocument();
     expect(screen.getByText(fill(en.chatAttachRefused, { names: '\u2068song.mp3\u2069' }))).toBeInTheDocument();
@@ -131,5 +131,35 @@ describe('attachment answers (P12-O3)', () => {
 
   it('has every line in English too', () => {
     for (const key of ['chatAttach', 'chatAttachNote', 'chatAttachRefused', 'chatAttachGone'] as const) expect(en[key]).toBeTruthy();
+  });
+
+  it('Goal mode takes no files: it says so and keeps the files and the words', async () => {
+    const bridge = bridgeWithFiles();
+    const invoke = vi.fn(bridge.invoke);
+    const user = await openChat(Object.create(bridge, { invoke: { value: invoke } }) as MajarraBridge);
+    await attachFilesVia(user);
+    await screen.findByRole('list', { name: en.chatAttachedLabel });
+    await user.click(screen.getByRole('button', { name: en.agentsGoalMode }));
+    const box = screen.getByRole('textbox', { name: en.msgFromYou });
+    await user.type(box, 'Summarise these');
+    await user.click(screen.getByRole('button', { name: en.agentsGoalSend }));
+    expect(await screen.findByText(en.agentsGoalFiles)).toBeInTheDocument();
+    expect(invoke.mock.calls.some(([channel]) => String(channel).startsWith('job.start'))).toBe(false);
+    expect(box).toHaveValue('Summarise these');
+    expect(within(screen.getByRole('list', { name: en.chatAttachedLabel })).getAllByRole('listitem')).toHaveLength(2);
+  });
+
+  it('a message with files that failed asks for them again instead of going without them', async () => {
+    const bridge = bridgeWithFiles();
+    const user = await openChat(bridge);
+    await attachFilesVia(user);
+    await screen.findByRole('list', { name: en.chatAttachedLabel });
+    await user.type(screen.getByRole('textbox', { name: en.msgFromYou }), 'Summarise this{Enter}');
+    await waitFor(() => expect(bridge.sent).toHaveLength(1));
+    act(() => bridge.emit({ threadId: THREAD.id, event: { runId: 'r', seq: 0, type: 'error', code: 'NETWORK', message: 'x', retryable: true } }));
+    await user.click(await screen.findByRole('button', { name: en.chatSendAgain }));
+    expect(bridge.sent).toHaveLength(1);
+    expect(screen.getByRole('textbox', { name: en.msgFromYou })).toHaveValue('Summarise this');
+    expect(screen.getByText(en.chatAttachGone)).toBeInTheDocument();
   });
 });

@@ -13,6 +13,8 @@ export interface AppCommandInput {
   focusComposer: () => void;
   openThread: (thread: ThreadSummary) => void;
   stopAll: () => void;
+  /** Stops the open chat's own run. Left out while nothing works there. */
+  stopRun?: () => void;
   /** P2-F1: show the galaxy home. Left out without the app bridge (no bots to draw). */
   openGalaxy?: () => void;
   /** P2-F3: open the memory panel. Without it (no app bridge) the palette has no memory row. */
@@ -63,6 +65,8 @@ export interface AppCommandInput {
   /** P5-F4: routines and their editor. Without them (no app bridge) the palette has no routine rows. */
   routines?: {
     list: readonly RoutineSummary[];
+    /** Shows the next runs. */
+    open: () => void;
     newRoutine: () => void;
     edit: (routine: RoutineSummary) => void;
   };
@@ -100,7 +104,7 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
     commands.push({
       id: 'galaxy',
       group: 'go',
-      icon: 'planet',
+      icon: 'sky',
       ...named('cmdGalaxy', 'cmdGalaxyAlt'),
       run: input.openGalaxy,
     });
@@ -115,8 +119,11 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
       run: input.openMemory,
     });
   }
+  if (input.routines) {
+    commands.push({ id: 'routines', group: 'go', icon: 'routine', ...named('cmdRoutines', 'cmdRoutinesAlt'), run: input.routines.open });
+  }
   if (input.openUsage) {
-    commands.push({ id: 'usage', group: 'go', icon: 'usage', ...named('cmdUsage'), run: input.openUsage });
+    commands.push({ id: 'usage', group: 'go', icon: 'usage', ...named('cmdUsage', 'cmdUsageAlt'), run: input.openUsage });
   }
   if (input.openLogbook) {
     commands.push({
@@ -149,7 +156,7 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
     commands.push({
       id: 'new-pipeline',
       group: 'create',
-      icon: 'new',
+      icon: 'pipeline',
       ...named('cmdPipeline', 'cmdPipelineAlt'),
       run: input.openPipeline,
     });
@@ -167,7 +174,7 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
     commands.push({
       id: 'review-documents',
       group: 'go',
-      icon: 'logbook',
+      icon: 'document',
       ...named('cmdDocuments', 'cmdDocumentsAlt'),
       run: input.openDocuments,
     });
@@ -176,7 +183,7 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
     commands.push({
       id: 'git-copy',
       group: 'create',
-      icon: 'composer',
+      icon: 'branch',
       ...named('cmdCode', 'cmdCodeAlt'),
       run: input.openCode,
     });
@@ -185,7 +192,7 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
     commands.push({
       id: 'skills',
       group: 'go',
-      icon: 'memory',
+      icon: 'skill',
       ...named('cmdSkills', 'cmdSkillsAlt'),
       run: input.openSkills,
     });
@@ -194,7 +201,7 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
     commands.push({
       id: 'meetings',
       group: 'go',
-      icon: 'logbook',
+      icon: 'meeting',
       ...named('cmdMeetings', 'cmdMeetingsAlt'),
       run: input.openMeetings,
     });
@@ -203,7 +210,7 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
     commands.push({
       id: 'trophies',
       group: 'go',
-      icon: 'constellation',
+      icon: 'trophy',
       ...named('cmdTrophies', 'cmdTrophiesAlt'),
       run: input.openTrophies,
     });
@@ -243,7 +250,7 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
     commands.push({
       id: 'shortcuts',
       group: 'actions',
-      icon: 'composer',
+      icon: 'keys',
       ...named('cmdShortcuts', 'cmdShortcutsAlt'),
       shortcut: SHORTCUTS.shortcuts,
       run: input.openShortcuts,
@@ -260,6 +267,9 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
     });
   }
 
+  if (input.stopRun) {
+    commands.push({ id: 'stop-run', group: 'actions', icon: 'stop', ...named('runPanelStop'), run: input.stopRun });
+  }
   commands.push({
     id: 'stop-all',
     group: 'actions',
@@ -270,32 +280,32 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
     run: input.stopAll,
   });
 
-  // Each bot: edit it, or start a new chat with it.
+  // Each bot: start a new chat with it, or edit it.
   const bots = input.bots;
   for (const bot of bots?.list ?? []) {
     const row = (key: MessageKey) => ({
       label: fillTemplate(translate(key), { name: bot.name }),
       alt: [],
-      bot: { name: bot.name, template: translate(key), avatar: bot.avatar },
+      bot: { name: bot.name, template: translate(key), ...(key === 'botChatWith' && { planet: bot.avatar }) },
     });
     commands.push(
-      { id: `bot-edit-${bot.id}`, group: 'bots', icon: 'planet', ...row('cmdEditBot'), run: () => bots?.edit(bot) },
-      { id: `bot-chat-${bot.id}`, group: 'bots', icon: 'thread', ...row('botChatWith'), run: () => bots?.chat(bot) },
+      { id: `bot-chat-${bot.id}`, group: 'bots', icon: 'bot', ...row('botChatWith'), run: () => bots?.chat(bot) },
+      { id: `bot-edit-${bot.id}`, group: 'bots', icon: 'edit', ...row('cmdEditBot'), run: () => bots?.edit(bot) },
     );
   }
 
-  // Each room: edit it, or start a new chat in it (a room with no members left has nobody to answer).
+  // Each room: start a new chat in it, or edit it (a room with no members left has nobody to answer).
   const rooms = input.rooms;
   for (const room of rooms?.list ?? []) {
     const row = (key: MessageKey) => ({
       label: fillTemplate(translate(key), { name: room.name }),
       alt: [],
-      bot: { name: room.name, template: translate(key), avatar: 'room' },
+      bot: { name: room.name, template: translate(key) },
     });
-    commands.push({ id: `room-edit-${room.id}`, group: 'rooms', icon: 'constellation', ...row('cmdEditRoom'), run: () => rooms?.edit(room) });
     if (room.memberIds.length > 0) {
-      commands.push({ id: `room-chat-${room.id}`, group: 'rooms', icon: 'thread', ...row('roomChatIn'), run: () => rooms?.chat(room) });
+      commands.push({ id: `room-chat-${room.id}`, group: 'rooms', icon: 'room', ...row('roomChatIn'), run: () => rooms?.chat(room) });
     }
+    commands.push({ id: `room-edit-${room.id}`, group: 'rooms', icon: 'edit', ...row('cmdEditRoom'), run: () => rooms?.edit(room) });
   }
 
   // Each routine opens its editor, found by its name.
@@ -304,10 +314,10 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
     commands.push({
       id: `routine-edit-${routine.id}`,
       group: 'routines',
-      icon: 'comet',
+      icon: 'routine',
       label: fillTemplate(translate('cmdEditRoutine'), { name: routine.name }),
       alt: [],
-      bot: { name: routine.name, template: translate('cmdEditRoutine'), avatar: 'routine' },
+      bot: { name: routine.name, template: translate('cmdEditRoutine') },
       run: () => routines?.edit(routine),
     });
   }

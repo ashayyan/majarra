@@ -16,7 +16,7 @@ async function renderShell(opts: { mock?: MockBridgeOptions } = {}) {
   render(
     <App bridge={bridge} />,
   );
-  const rail = screen.getByRole('navigation', { name: 'Galaxy' });
+  const rail = screen.getByRole('navigation', { name: en.sideNav });
   const calls = (channel: BridgeChannel) => invoke.mock.calls.filter(([c]) => c === channel).map(([, p]) => p);
   return { user, rail, calls };
 }
@@ -29,7 +29,7 @@ describe('rooms in the rail', () => {
     const { rail, user } = await renderShell();
     const region = await roomsRegion(rail);
     const row = await within(region).findByRole('button', { name: `${STARTER.name}, room: edit` });
-    expect(row.querySelector('.room-mark')).not.toBeNull();
+    expect(region.querySelector('.room-mark')).not.toBeNull();
     await user.click(row);
     expect(screen.getByRole('dialog', { name: `Edit ${STARTER.name}` })).toBeInTheDocument();
     expect(row).toHaveAttribute('aria-expanded', 'true');
@@ -39,7 +39,7 @@ describe('rooms in the rail', () => {
     const { rail, user, calls } = await renderShell({});
     const region = await roomsRegion(rail);
     await user.click(await within(region).findByRole('button', { name: 'New room' }));
-    const dialog = screen.getByRole('dialog', { name: 'Draw a new constellation' });
+    const dialog = screen.getByRole('dialog', { name: en.roomEditorNew });
     await user.keyboard('Small team');
     await user.click(await within(dialog).findByRole('checkbox', { name: 'General' }));
     await user.click(within(dialog).getByRole('button', { name: 'Create room' }));
@@ -54,7 +54,7 @@ describe('rooms in the rail', () => {
     await user.click(await within(region).findByRole('button', { name: `New chat in ${STARTER.name}` }));
     const main = screen.getByRole('main');
     expect(within(main).getByRole('heading', { level: 2 })).toHaveTextContent(`New chat in ${STARTER.name}`);
-    const box = within(main).getByRole('combobox', { name: 'Your message' });
+    const box = within(main).getByRole('textbox', { name: 'Your message' });
     await waitFor(() => expect(box).toHaveFocus());
     await user.keyboard('Plan the launch{Enter}');
     await waitFor(() => expect(calls('thread.create')).toEqual([{ title: 'Plan the launch', roomId: STARTER.id }]));
@@ -70,6 +70,6 @@ describe('rooms in the rail', () => {
     await user.clear(input);
     await user.type(input, STARTER.name);
     const rooms = within(screen.getByRole('group', { name: 'Rooms' })).getAllByRole('option');
-    expect(rooms.map((o) => o.textContent)).toEqual([`Edit ${STARTER.name}`, `New chat in ${STARTER.name}`]);
+    expect(rooms.map((o) => o.textContent)).toEqual([`New chat in ${STARTER.name}`, `Edit ${STARTER.name}`]);
   });
 });

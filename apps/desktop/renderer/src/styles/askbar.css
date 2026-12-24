@@ -1,102 +1,177 @@
-/* The ask bar (P12-B1): the small frameless window the global hotkey opens over any app. It fills its window. Logical properties only; colours only through the tokens; nothing moves. */
+/* The ask bar (P12-B1): the small frameless window the global hotkey opens over any app. The window is
+   the box: words on top, tools under them, the answer below. Nothing moves. */
 
 .ask-bar {
   display: flex;
   flex-direction: column;
   gap: var(--s-2);
   box-sizing: border-box;
+  inline-size: 100%;
   block-size: 100vh;
-  inline-size: 100%;
   padding: var(--s-3);
-  background: var(--raise);
-  border-radius: var(--r-card);
-}
-
-.ask-bar-input {
-  flex: 1 1 auto;
-  box-sizing: border-box;
-  inline-size: 100%;
-  min-block-size: 0;
-  padding-block: var(--s-2);
-  padding-inline: var(--s-3);
-  font: 400 var(--t-ui)/22px var(--font);
+  overflow: hidden auto;
   color: var(--ink);
   background: var(--raise);
-  border: 1px solid var(--control);
-  border-radius: var(--r-row);
-  resize: none;
-  overflow-wrap: anywhere;
+  border: 1px solid var(--line);
+  border-radius: var(--r-composer);
+  container: askbar / inline-size;
 }
 
-.ask-bar-input:focus-visible {
-  outline: var(--focus-width) solid var(--ink);
-  outline-offset: 2px;
+.ask-bar > * {
+  flex: none;
 }
 
-.ask-bar-hint {
-  margin: 0;
-  font: 400 var(--t-small)/18px var(--font);
-  color: var(--mute);
-  overflow-wrap: anywhere;
+/* The window is the box, so the message box wears no edge of its own here, and the window lights up
+   while the words have the keyboard. */
+.ask-bar .chat-composer {
+  flex: 1 1 auto;
+  padding: 0;
+  padding-inline-start: 6px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
 }
 
-.ask-bar-hint.ask-bar-failed {
-  color: var(--bad);
+.ask-bar .chat-composer:focus-within {
+  box-shadow: none;
 }
 
-/* P12-F1: the item the bar read as it opened, one line, removable. */
+.ask-bar .chat-box {
+  flex: 1 0 auto;
+}
+
+.ask-bar:has(.chat-box:focus-visible) {
+  box-shadow: inset 0 0 0 var(--focus-width) var(--hue);
+}
+
+/* ---------- P12-F1: what the bar read as it opened, one line, removable ---------- */
+
 .ask-bar-chip {
   display: flex;
   align-items: center;
   gap: var(--s-2);
   min-inline-size: 0;
-  padding-block: var(--s-1);
-  padding-inline: var(--s-2);
+  padding-block-end: var(--s-1);
+  color: var(--ink-2);
   font: 400 var(--t-small)/18px var(--font);
-  color: var(--ink);
-  background: var(--raise);
-  border-radius: var(--r-card);
+  border-block-end: 1px solid var(--line);
 }
 
 .ask-bar-chip-app {
-  flex: 0 0 auto;
+  flex: none;
+  max-inline-size: 40%;
+  overflow: hidden;
   color: var(--ink);
   font-weight: 560;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ask-bar-chip-text {
   flex: 1 1 auto;
   min-inline-size: 0;
   overflow: hidden;
-  white-space: nowrap;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ask-bar-chip-remove {
-  flex: 0 0 auto;
-  inline-size: 24px;
-  block-size: 24px;
-  padding: 0;
-  font: 400 var(--t-ui)/1 var(--font);
-  color: var(--mute);
+  inline-size: 28px;
+}
+
+.ask-bar-factcheck {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* P12-B4b: who answers. */
+.ask-bar-bot {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-inline-size: 0;
+  max-inline-size: 200px;
+  color: var(--ink-2);
+}
+
+.ask-bar-bot select {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  min-block-size: var(--control-h);
+  padding-inline: 10px 28px;
+  overflow: hidden;
+  font: 500 var(--t-ui)/20px var(--font);
+  text-overflow: ellipsis;
   background: transparent;
-  border: 1px solid transparent;
+  border: 0;
   border-radius: var(--r-row);
   cursor: pointer;
+  appearance: none;
+  field-sizing: content;
 }
 
-.ask-bar-chip-remove:hover {
+.ask-bar-bot option {
   color: var(--ink);
+  background: var(--pop);
 }
 
-.ask-bar-chip-remove:focus-visible {
+.ask-bar-bot select:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+
+.ask-bar-bot select:focus-visible {
   outline: var(--focus-width) solid var(--ink);
   outline-offset: 2px;
 }
 
-/* P12-B4: the answer under the box. The box keeps its two lines; the answer takes the rest. */
-.ask-bar:has(.ask-bar-answer) .ask-bar-input {
-  flex: 0 0 auto;
+.ask-bar-bot > svg {
+  position: absolute;
+  inset-inline-end: 9px;
+  rotate: 90deg;
+  pointer-events: none;
+}
+
+/* ---------- What is said under the box ---------- */
+
+.ask-bar-note,
+.ask-bar-hint {
+  margin: 0;
+  padding-inline: 6px;
+  overflow-wrap: anywhere;
+  color: var(--mute);
+  font: 400 var(--t-small)/18px var(--font);
+}
+
+.ask-bar-note {
+  color: var(--ink-2);
+}
+
+.ask-bar-hint.ask-bar-failed {
+  color: var(--bad);
+}
+
+/* The keys give way when the window has no room for them; a line about something that failed never does. */
+@container askbar (max-width: 480px) {
+  .ask-bar-hint:not(.ask-bar-failed) {
+    display: none;
+  }
+}
+
+@media (max-height: 199px) {
+  .ask-bar:has(.ask-bar-chip) .ask-bar-hint:not(.ask-bar-failed) {
+    display: none;
+  }
+}
+
+/* ---------- P12-B4: the answer. The words keep one line; the answer takes the rest ---------- */
+
+.ask-bar:has(.ask-bar-answer) .chat-composer {
+  flex: none;
+}
+
+.ask-bar:has(.ask-bar-answer) .ask-bar-hint:not(.ask-bar-failed) {
+  display: none;
 }
 
 .ask-bar-answer {
@@ -105,7 +180,9 @@
   flex-direction: column;
   gap: var(--s-2);
   min-block-size: 0;
-  padding-block-start: var(--s-2);
+  padding-block-start: var(--s-3);
+  padding-inline: 6px;
+  overflow-y: auto;
   border-block-start: 1px solid var(--line);
 }
 
@@ -114,115 +191,51 @@
   /* A long reason wraps beside Open in Majarra; both keep to the top line. */
   align-items: start;
   justify-content: space-between;
-  gap: var(--s-2);
+  gap: var(--s-3);
 }
 
 .ask-bar-state {
   flex: 1 1 auto;
   min-inline-size: 0;
   margin: 0;
+  padding-block: 5px;
   overflow-wrap: anywhere;
+  color: var(--ink-2);
   font: 500 var(--t-small)/18px var(--font);
-  color: var(--mute);
 }
 
 .ask-bar-state-approval {
   color: var(--sun);
 }
 
-.ask-bar-state-failed,
-.ask-bar-state-stopped {
+.ask-bar-state-blocked {
+  color: var(--sun);
+}
+
+.ask-bar-state-failed {
   color: var(--bad);
 }
 
 .ask-bar-open {
-  flex: 0 0 auto;
-  padding: var(--s-1) var(--s-2);
-  font: 500 var(--t-small)/18px var(--font);
-  color: var(--ink);
-  background: transparent;
-  border: 1px solid var(--line);
-  border-radius: var(--r-row);
-  cursor: pointer;
-}
-
-.ask-bar-open:hover {
-  border-color: var(--control);
-}
-
-.ask-bar-open:focus-visible {
-  outline: var(--focus-width) solid var(--ink);
-  outline-offset: 2px;
+  flex: none;
 }
 
 .ask-bar-answer-text {
-  flex: 1 1 auto;
-  min-block-size: 0;
-  overflow-y: auto;
-  font: 400 var(--t-ui)/22px var(--font);
-  color: var(--ink);
-  white-space: pre-wrap;
+  min-inline-size: 0;
   overflow-wrap: anywhere;
+}
+
+.ask-bar-answer-text .msg {
+  max-inline-size: 100%;
+}
+
+/* The state line says it is writing. */
+.ask-bar-answer-text .msg-caret {
+  display: none;
 }
 
 /* P12-B5: the approval card the run is stopped at, in the bar itself. */
 .ask-bar-answer .approval-card {
-  margin-block: 8px;
-  max-inline-size: 100%;
-}
-
-/* P12-B4b: who answers, above the box. */
-.ask-bar-bot {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  color: var(--ink);
-  font-size: var(--t-ui);
-}
-
-.ask-bar-bot select {
-  min-inline-size: 0;
-  max-inline-size: 60%;
-}
-
-/* P12-B5: work on the question as a job until it is done. */
-.ask-bar-job {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  color: var(--ink);
-  font-size: var(--t-ui);
-}
-
-/* P12-O3b: files to send with the question, through main's own dialog. */
-.ask-bar-attach-note {
   margin: 0;
-}
-
-/* P12-B6: offered only when the item has figures. */
-.ask-bar-attach,
-.ask-bar-factcheck {
-  align-self: flex-start;
-  padding: var(--s-1) var(--s-2);
-  font: 500 var(--t-small)/18px var(--font);
-  color: var(--ink);
-  background: transparent;
-  border: 1px solid var(--line);
-  border-radius: var(--r-row);
-  cursor: pointer;
-}
-
-.ask-bar-attach:hover:not(:disabled),
-.ask-bar-factcheck:hover:not(:disabled) {
-  border-color: var(--control);
-}
-
-.ask-bar-attach:focus-visible,
-.ask-bar-factcheck:focus-visible {
-  outline: var(--focus-width) solid var(--ink);
-  outline-offset: 2px;
-}
-
-.ask-bar-state-blocked {
-  color: var(--sun);
+  max-inline-size: 100%;
 }

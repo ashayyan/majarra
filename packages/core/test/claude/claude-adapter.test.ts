@@ -7,10 +7,16 @@ import { CANCEL_DEADLINE_MS } from '../../src/engines/types.js';
 import { collect } from '../contract/engine-contract.js';
 import { closeReplayAdapters, replayAdapter } from './replay.js';
 
+/** A killed process that its new parent has not collected yet (state Z on Linux) runs nothing: it is gone. */
 const alive = (pid: number): boolean => {
   try {
     process.kill(pid, 0);
-    return true;
+  } catch {
+    return false;
+  }
+  if (process.platform !== 'linux') return true;
+  try {
+    return readFileSync(`/proc/${pid}/stat`, 'utf8').replace(/^.*\) /s, '').charAt(0) !== 'Z';
   } catch {
     return false;
   }

@@ -131,7 +131,6 @@ describe('ChatView steering (P7-B1)', () => {
   });
 
   it('says when this engine reads a steering note', () => {
-    expect(en.chatSteer).toBe('Steer');
     expect(en.chatSteerEngine).toBe('This engine reads it when it finishes.');
   });
 });

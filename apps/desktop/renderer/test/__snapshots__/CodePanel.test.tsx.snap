@@ -15,47 +15,51 @@ exports[`CodePanel (P7-F1) > matches the snapshot 1`] = `
       Git copy
     </h3>
     <button
-      class="btn btn-small"
+      class="btn btn-small btn-quiet code-close"
       type="button"
     >
-      Close
+      Close changes
     </button>
   </div>
-  <dl
-    class="code-facts"
+  <div
+    class="code-where"
   >
-    <div>
-      <dt>
-        Project
-      </dt>
-      <dd>
-        <bdi
-          dir="auto"
-        >
-          majarra
-        </bdi>
-      </dd>
-    </div>
-    <div>
-      <dt>
-        Branch
-      </dt>
-      <dd>
-        <bdi
-          dir="ltr"
-        >
-          majarra/3f1c2a8e
-        </bdi>
-      </dd>
-    </div>
-  </dl>
-  <p
-    class="code-state"
-  >
-    Files not committed: 2
-     · 
-    Commits on this branch: 0
-  </p>
+    <dl
+      class="code-facts"
+    >
+      <div>
+        <dt>
+          Project
+        </dt>
+        <dd>
+          <bdi
+            dir="auto"
+          >
+            majarra
+          </bdi>
+        </dd>
+      </div>
+      <div>
+        <dt>
+          Branch
+        </dt>
+        <dd>
+          <bdi
+            class="code-branch"
+            dir="ltr"
+            translate="no"
+          >
+            majarra/3f1c2a8e
+          </bdi>
+        </dd>
+      </div>
+    </dl>
+    <p
+      class="code-state"
+    >
+      Files not committed: 2. Commits on this branch: 0.
+    </p>
+  </div>
   <div
     class="code-controls"
   >
@@ -66,7 +70,7 @@ exports[`CodePanel (P7-F1) > matches the snapshot 1`] = `
         Show
       </span>
       <select
-        class="code-select"
+        class="field code-select"
       >
         <option
           value=""
@@ -76,7 +80,7 @@ exports[`CodePanel (P7-F1) > matches the snapshot 1`] = `
         <option
           value="mock-worktree-run-1"
         >
-          Reply at 09:05 (files: 2)
+          Reply at 9:05 AM (files: 2)
         </option>
       </select>
     </label>
@@ -87,14 +91,14 @@ exports[`CodePanel (P7-F1) > matches the snapshot 1`] = `
     >
       <button
         aria-pressed="true"
-        class="btn btn-small"
+        class="btn btn-small btn-quiet"
         type="button"
       >
         Unified
       </button>
       <button
         aria-pressed="false"
-        class="btn btn-small"
+        class="btn btn-small btn-quiet"
         type="button"
       >
         Side by side
@@ -113,8 +117,27 @@ exports[`CodePanel (P7-F1) > matches the snapshot 1`] = `
       <summary
         class="diff-file-head"
       >
+        <svg
+          aria-hidden="true"
+          class="line-icon code-chevron"
+          data-icon="chevron"
+          fill="none"
+          focusable="false"
+          height="14"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.6"
+          viewBox="0 0 18 18"
+          width="14"
+        >
+          <path
+            d="M7 4.5 11.5 9 7 13.5"
+          />
+        </svg>
         <span
           class="diff-path"
+          translate="no"
         >
           src/greet.ts
         </span>
@@ -122,11 +145,14 @@ exports[`CodePanel (P7-F1) > matches the snapshot 1`] = `
           class="diff-status"
           dir="auto"
         >
-          Changed
+          Changed, 1 added, 1 removed
         </span>
       </summary>
       <div
+        aria-label="src/greet.ts"
         class="diff-scroll"
+        role="group"
+        tabindex="0"
       >
         <table
           class="diff-table"
@@ -261,8 +287,27 @@ exports[`CodePanel (P7-F1) > matches the snapshot 1`] = `
       <summary
         class="diff-file-head"
       >
+        <svg
+          aria-hidden="true"
+          class="line-icon code-chevron"
+          data-icon="chevron"
+          fill="none"
+          focusable="false"
+          height="14"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.6"
+          viewBox="0 0 18 18"
+          width="14"
+        >
+          <path
+            d="M7 4.5 11.5 9 7 13.5"
+          />
+        </svg>
         <span
           class="diff-path"
+          translate="no"
         >
           docs/notes.md
         </span>
@@ -274,7 +319,10 @@ exports[`CodePanel (P7-F1) > matches the snapshot 1`] = `
         </span>
       </summary>
       <div
+        aria-label="docs/notes.md"
         class="diff-scroll"
+        role="group"
+        tabindex="0"
       >
         <table
           class="diff-table"
@@ -354,7 +402,7 @@ exports[`CodePanel (P7-F1) > matches the snapshot 1`] = `
     class="code-commit"
   >
     <label
-      class="code-commit-label"
+      class="field-label"
       for="ID"
     >
       Commit message
@@ -363,7 +411,7 @@ exports[`CodePanel (P7-F1) > matches the snapshot 1`] = `
       class="code-commit-row"
     >
       <input
-        class="code-input"
+        class="field code-input"
         dir="auto"
         id="ID"
         maxlength="2000"
@@ -375,6 +423,24 @@ exports[`CodePanel (P7-F1) > matches the snapshot 1`] = `
         class="btn"
         type="submit"
       >
+        <svg
+          aria-hidden="true"
+          class="line-icon"
+          data-icon="check"
+          fill="none"
+          focusable="false"
+          height="16"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.6"
+          viewBox="0 0 18 18"
+          width="16"
+        >
+          <path
+            d="M3.5 9.5 7 13l7.5-8"
+          />
+        </svg>
         Commit
       </button>
     </div>
@@ -387,6 +453,24 @@ exports[`CodePanel (P7-F1) > matches the snapshot 1`] = `
       class="btn"
       type="button"
     >
+      <svg
+        aria-hidden="true"
+        class="line-icon"
+        data-icon="branch"
+        fill="none"
+        focusable="false"
+        height="16"
+        stroke="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        stroke-width="1.6"
+        viewBox="0 0 18 18"
+        width="16"
+      >
+        <path
+          d="M5 6.2v5.6M5 6.2a1.7 1.7 0 1 0 0-3.4 1.7 1.7 0 0 0 0 3.4zM5 15.2a1.7 1.7 0 1 0 0-3.4 1.7 1.7 0 0 0 0 3.4zM13 7.2a1.7 1.7 0 1 0 0-3.4 1.7 1.7 0 0 0 0 3.4zM13 7.2c0 2.3-1.5 3.2-4 3.2s-4 .5-4 1.4"
+        />
+      </svg>
       Bring into main
     </button>
   </div>
@@ -396,6 +480,24 @@ exports[`CodePanel (P7-F1) > matches the snapshot 1`] = `
     <summary
       class="code-share-title"
     >
+      <svg
+        aria-hidden="true"
+        class="line-icon code-chevron"
+        data-icon="chevron"
+        fill="none"
+        focusable="false"
+        height="14"
+        stroke="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        stroke-width="1.6"
+        viewBox="0 0 18 18"
+        width="14"
+      >
+        <path
+          d="M7 4.5 11.5 9 7 13.5"
+        />
+      </svg>
       Send to GitHub
     </summary>
     <p
@@ -422,17 +524,13 @@ exports[`CodePanel (P7-F1) > matches the snapshot 1`] = `
       </button>
     </div>
   </details>
-  <div
-    class="code-actions code-end"
+  <button
+    aria-disabled="false"
+    class="btn btn-small btn-quiet btn-bad code-end"
+    type="button"
   >
-    <button
-      aria-disabled="false"
-      class="btn"
-      type="button"
-    >
-      Delete copy
-    </button>
-  </div>
+    Delete copy
+  </button>
   <p
     class="code-note"
     role="status"

@@ -5,16 +5,14 @@ import { filterSlash, slashQuery, type SlashCommand } from './slash';
 
 /**
  * Composer audit: the list of slash commands that opens when the box holds `/` and the word being
- * typed. The WAI-ARIA combobox pattern on the textarea, like the @mention list: focus stays in the
- * box, aria-activedescendant marks the option. Arrows move (wrapping), Enter runs the marked
+ * typed. The box stays a text box (a textarea may have no other role), like the @mention list: focus
+ * stays in it and aria-activedescendant marks the option. Arrows move (wrapping), Enter runs the marked
  * command, Tab completes its name (and a space when it takes words), Escape shuts the list until
  * the box changes. Keys are never taken while an IME composes.
  */
 export interface SlashMenu {
   boxProps: {
-    role?: 'combobox';
     'aria-autocomplete'?: 'list';
-    'aria-expanded'?: boolean;
     'aria-controls'?: string;
     'aria-activedescendant'?: string;
   };
@@ -95,9 +93,7 @@ export function useSlashMenu({
 
   const boxProps: SlashMenu['boxProps'] = open
     ? {
-        role: 'combobox',
         'aria-autocomplete': 'list',
-        'aria-expanded': true,
         'aria-controls': listId,
         ...(current >= 0 ? { 'aria-activedescendant': optionId(current) } : {}),
       }

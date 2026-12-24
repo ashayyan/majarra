@@ -4,7 +4,9 @@
  * estimate reads as. Never throws on what main sends: anything off is dropped.
  */
 import { BOT_ENGINE_CHOICES, type BotEngineChoice } from '../bridge';
+import { capsRole } from '../bots/draft';
 import { formatCost } from '../chat/replyMeta';
+import { clockTime } from '../i18n/clock';
 
 export const TEAM_ROLE_KINDS = Object.freeze(['planner', 'builder', 'reviewer', 'researcher', 'custom'] as const);
 export type TeamRoleKind = (typeof TEAM_ROLE_KINDS)[number];
@@ -33,9 +35,6 @@ const ENGINE_EFFORTS: Readonly<Partial<Record<BotEngineChoice, readonly TeamEffo
 export function effortLevels(engine: string): readonly TeamEffort[] {
   return ENGINE_EFFORTS[engine as BotEngineChoice] ?? [];
 }
-
-/** Subscription engines: the plan covers a run (PLAN_ENGINES in shared). */
-export const isPlanEngine = (engine: string): boolean => engine === 'claude' || engine === 'codex' || engine === 'copilot';
 
 export interface TeamRoleView {
   kind: TeamRoleKind;
@@ -136,9 +135,9 @@ export function draftOf(team: ModelTeamView): TeamDraft {
   };
 }
 
-/** A new engine keeps the effort only where that engine has it. */
+/** A new engine keeps the effort only where that engine has it, and the cap only where a run can cost money. */
 export function withEngine(role: TeamRoleDraft, engine: BotEngineChoice): TeamRoleDraft {
-  return { ...role, engine, effort: role.effort !== null && effortLevels(engine).includes(role.effort) ? role.effort : null };
+  return { ...role, engine, cap: capsRole(engine) ? role.cap : '', effort: role.effort !== null && effortLevels(engine).includes(role.effort) ? role.effort : null };
 }
 
 export function parseCap(text: string): number | null | 'bad' {
@@ -155,18 +154,24 @@ const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:\-[\]/]*$/;
 
 export type TeamProblem = 'nameBlank' | 'botMissing' | 'labelBlank' | 'modelInvalid' | 'capInvalid';
 
+export type TeamRoleProblem = Extract<TeamProblem, 'labelBlank' | 'modelInvalid' | 'capInvalid'>;
+
+export function roleProblems(r: TeamRoleDraft): TeamRoleProblem[] {
+  const out: TeamRoleProblem[] = [];
+  if (r.kind === 'custom' && (r.label.trim() === '' || CONTROL.test(r.label))) out.push('labelBlank');
+  const model = r.model.trim();
+  if (model !== '' && (model.length > MODEL_MAX || !MODEL_ID.test(model))) out.push('modelInvalid');
+  if (parseCap(r.cap) === 'bad') out.push('capInvalid');
+  return out;
+}
+
 /** Every problem with the draft, each once; nothing is sent while there is one. */
 export function teamProblems(draft: TeamDraft): TeamProblem[] {
   const out = new Set<TeamProblem>();
   const name = draft.name.trim();
   if (name === '' || name.length > TEAM_NAME_MAX || CONTROL.test(name)) out.add('nameBlank');
   if (draft.botId === '') out.add('botMissing');
-  for (const r of draft.roles) {
-    if (r.kind === 'custom' && (r.label.trim() === '' || CONTROL.test(r.label))) out.add('labelBlank');
-    const model = r.model.trim();
-    if (model !== '' && (model.length > MODEL_MAX || !MODEL_ID.test(model))) out.add('modelInvalid');
-    if (parseCap(r.cap) === 'bad') out.add('capInvalid');
-  }
+  for (const r of draft.roles) for (const problem of roleProblems(r)) out.add(problem);
   return [...out];
 }
 
@@ -193,6 +198,13 @@ export function rolesOf(draft: TeamDraft): TeamRoleView[] | null {
 /** "$0.40 to $0.90": one figure when both ends are the same. */
 export function moneyRange(low: number, high: number): { low: string; high: string; same: boolean } {
   return { low: formatCost(low), high: formatCost(high), same: formatCost(low) === formatCost(high) };
+}
+
+const STARTED = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
+/** When a run started, on the computer's clock: "17 Jan, 8:00". */
+export function startedAtWords(iso: string): string {
+  const at = Date.parse(iso);
+  return Number.isNaN(at) ? '' : `${STARTED.format(at)}, ${clockTime(at)}`;
 }
 
 /** Whole minutes, at least 1, for "about 6 minutes". */

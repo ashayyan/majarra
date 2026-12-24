@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import type { MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { ApprovalCard } from '../approval/ApprovalCard';
+import { LineIcon } from '../icons/LineIcon';
 import { useT, type MessageKey } from '../i18n';
+import { clockOf } from '../i18n/clock';
+import { DiffView } from './DiffView';
 import {
   applyWorktree,
   askShare,
@@ -13,18 +16,36 @@ import {
   discardWorktree,
   getDiff,
   getWorktree,
-  splitRows,
   type ApplyProblem,
   type AskProblem,
   type CommitProblem,
   type DecideProblem,
   type ShareAsk,
   type CreateProblem,
-  type DiffFile,
-  type DiffLine,
   type Worktree,
   type WorktreeDiff,
 } from './api';
+
+/** Two halves of a line are readable from here up; in less, one column reads better than half a change. */
+const SPLIT_MIN = 600;
+
+/** Whether an element has room for the two halves; true until it can be measured. */
+function useSplitRoom() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState(true);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      if (el.clientWidth > 0) setRoom(el.clientWidth >= SPLIT_MIN);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, room] as const;
+}
 
 /**
  * P7-F1 (ROADMAP R2, the T3 Code idea): a chat's own git copy and what changed in it.
@@ -90,14 +111,6 @@ const NEEDS_CONNECT: ReadonlySet<AskProblem | DecideProblem> = new Set(['no_conn
 /** The command the card shows for a push: the program git runs. */
 const PUSH_TOOL = 'git push';
 
-const STATUS_WORDS: Readonly<Record<DiffFile['status'], MessageKey>> = {
-  added: 'codeStatusAdded',
-  deleted: 'codeStatusDeleted',
-  modified: 'codeStatusModified',
-  renamed: 'codeStatusRenamed',
-};
-
-const TIME = new Intl.DateTimeFormat('en-GB', { timeStyle: 'short' });
 
 /** The chat's copy, read when the chat opens and again when a reply ends (its turn may be listed). */
 export function useWorktree(bridge: MajarraBridge | null, threadId: string | null, running: boolean) {
@@ -113,9 +126,12 @@ export function useWorktree(bridge: MajarraBridge | null, threadId: string | nul
       live = false;
     };
   }, [bridge, threadId, running]);
-  const setWorktree = useCallback((worktree: Worktree | null) => {
-    if (threadId) setHeld({ threadId, worktree });
-  }, [threadId]);
+  const setWorktree = useCallback(
+    (worktree: Worktree | null) => {
+      if (threadId) setHeld({ threadId, worktree });
+    },
+    [threadId],
+  );
   return { worktree: held !== null && held.threadId === threadId ? held.worktree : null, setWorktree };
 }
 
@@ -125,7 +141,8 @@ interface CodePanelProps {
   threadId: string;
   worktree: Worktree | null;
   onWorktree: (worktree: Worktree | null) => void;
-  onClose: () => void;
+  /** Puts the panel away; left out where the work panel's own Close does. */
+  onClose?: (() => void) | undefined;
   /** Opens Connected apps, where GitHub is connected. */
   onOpenConnections?: (() => void) | undefined;
 }
@@ -146,8 +163,7 @@ export function CodePanel({ bridge, threadId, worktree, onWorktree, onClose, onO
     if (confirming !== null) rootRef.current?.querySelector<HTMLElement>('[data-confirm]')?.focus();
   }, [confirming]);
 
-  const tell = (key: MessageKey, tone: 'ok' | 'problem', values: Record<string, string> = {}) =>
-    setNote({ text: fillTemplate(t(key), values), tone });
+  const tell = (key: MessageKey, tone: 'ok' | 'problem', values: Record<string, string> = {}) => setNote({ text: fillTemplate(t(key), values), tone });
 
   const act = async (work: () => Promise<void>) => {
     if (busy) return;
@@ -176,15 +192,18 @@ export function CodePanel({ bridge, threadId, worktree, onWorktree, onClose, onO
         <h3 id={`${id}-h`} className="code-title">
           {t('codeHeading')}
         </h3>
-        <button type="button" className="btn btn-small" onClick={onClose}>
-          {t('codeClose')}
-        </button>
+        {onClose && (
+          <button type="button" className="btn btn-small btn-quiet code-close" onClick={onClose}>
+            {t('codeClose')}
+          </button>
+        )}
       </div>
       {worktree === null ? (
         <>
           <p className="code-intro">{t('codeStartIntro')}</p>
           <div className="code-actions">
             <button type="button" className="btn btn-primary" aria-disabled={busy} onClick={() => void start()}>
+              <LineIcon name="folder" size={16} />
               {t('codeStartPick')}
             </button>
           </div>
@@ -235,6 +254,7 @@ function WorktreeBody({ bridge, threadId, worktree, busy, confirming, setConfirm
   const id = useId();
   const [runId, setRunId] = useState<string | null>(null);
   const [layout, setLayout] = useState<'unified' | 'split'>('unified');
+  const [controls, splitRoom] = useSplitRoom();
   const [read, setRead] = useState<{ key: string; diff: WorktreeDiff | 'error' } | null>(null);
   const [message, setMessage] = useState('');
   const target = worktree.targetBranch ?? worktree.baseBranch ?? '';
@@ -288,57 +308,59 @@ function WorktreeBody({ bridge, threadId, worktree, busy, confirming, setConfirm
 
   return (
     <>
-      <dl className="code-facts">
-        <div>
-          <dt>{t('codeRepoLabel')}</dt>
-          <dd>
-            <bdi dir="auto">{worktree.repoName}</bdi>
-          </dd>
-        </div>
-        <div>
-          <dt>{t('codeBranchLabel')}</dt>
-          <dd>
-            <bdi dir="ltr">{worktree.branch}</bdi>
-          </dd>
-        </div>
-      </dl>
-      <p className="code-state">
-        {fillTemplate(t('codeUncommitted'), { count: String(worktree.uncommitted) })}
-        {' · '}
-        {fillTemplate(t('codeCommits'), { count: String(worktree.commits) })}
-      </p>
+      <div className="code-where">
+        <dl className="code-facts">
+          <div>
+            <dt>{t('codeRepoLabel')}</dt>
+            <dd>
+              <bdi dir="auto">{worktree.repoName}</bdi>
+            </dd>
+          </div>
+          <div>
+            <dt>{t('codeBranchLabel')}</dt>
+            <dd>
+              <bdi className="code-branch" dir="ltr" translate="no">
+                {worktree.branch}
+              </bdi>
+            </dd>
+          </div>
+        </dl>
+        <p className="code-state">{fillTemplate(t('codeState'), { files: String(worktree.uncommitted), commits: String(worktree.commits) })}</p>
+      </div>
 
-      <div className="code-controls">
+      <div ref={controls} className="code-controls">
         <label className="code-pick">
           <span>{t('codeShow')}</span>
-          <select className="code-select" value={runId ?? ''} onChange={(e) => setRunId(e.target.value === '' ? null : e.target.value)}>
+          <select className="field code-select" value={runId ?? ''} onChange={(e) => setRunId(e.target.value === '' ? null : e.target.value)}>
             <option value="">{t('codeAllChanges')}</option>
             {worktree.turns.map((turn) => (
               <option key={turn.runId} value={turn.runId}>
-                {fillTemplate(t('codeTurn'), { time: TIME.format(new Date(turn.createdAt)), count: String(turn.files) })}
+                {fillTemplate(t('codeTurn'), { time: clockOf(turn.createdAt), count: String(turn.files) })}
               </option>
             ))}
           </select>
         </label>
-        <div className="code-layout" role="group" aria-label={t('codeViewLabel')}>
-          {(['unified', 'split'] as const).map((l) => (
-            <button key={l} type="button" className="btn btn-small" aria-pressed={layout === l} onClick={() => setLayout(l)}>
-              {t(l === 'unified' ? 'codeUnified' : 'codeSplit')}
-            </button>
-          ))}
-        </div>
+        {splitRoom && (
+          <div className="code-layout" role="group" aria-label={t('codeViewLabel')}>
+            {(['unified', 'split'] as const).map((l) => (
+              <button key={l} type="button" className="btn btn-small btn-quiet" aria-pressed={layout === l} onClick={() => setLayout(l)}>
+                {t(l === 'unified' ? 'codeUnified' : 'codeSplit')}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
-      <DiffBody diff={diff} layout={layout} />
+      <DiffView diff={diff} layout={splitRoom ? layout : 'unified'} />
 
       <form className="code-commit" onSubmit={commit}>
-        <label htmlFor={`${id}-msg`} className="code-commit-label">
+        <label htmlFor={`${id}-msg`} className="field-label">
           {t('codeCommitLabel')}
         </label>
         <div className="code-commit-row">
           <input
             id={`${id}-msg`}
-            className="code-input"
+            className="field code-input"
             type="text"
             dir="auto"
             maxLength={2000}
@@ -346,53 +368,54 @@ function WorktreeBody({ bridge, threadId, worktree, busy, confirming, setConfirm
             onChange={(e) => setMessage(e.target.value)}
           />
           <button type="submit" className="btn" aria-disabled={busy || message.trim() === ''}>
+            <LineIcon name="check" size={16} />
             {t('codeCommit')}
           </button>
         </div>
       </form>
 
-      {target !== '' && (
-        <>
-          {confirming === 'apply' && <p className="code-warn">{fillTemplate(t('codeApplyWarn'), { branch: target })}</p>}
-          <div className="code-actions">
-            {confirming === 'apply' ? (
-              <>
-                <button type="button" className="btn btn-primary" data-confirm aria-disabled={busy} onClick={() => void apply()}>
-                  {fillTemplate(t('codeApplyConfirm'), { branch: target })}
-                </button>
-                <button type="button" className="btn" onClick={() => setConfirming(null)}>
-                  {t('codeCancel')}
-                </button>
-              </>
-            ) : (
-              <button type="button" className="btn" aria-disabled={busy} onClick={() => !busy && setConfirming('apply')}>
-                {fillTemplate(t('codeApply'), { branch: target })}
+      {target !== '' &&
+        (confirming === 'apply' ? (
+          <div className="confirm">
+            <p className="code-warn">{fillTemplate(t('codeApplyWarn'), { branch: target })}</p>
+            <div className="code-actions">
+              <button type="button" className="btn btn-primary" data-confirm aria-disabled={busy} onClick={() => void apply()}>
+                {fillTemplate(t('codeApplyConfirm'), { branch: target })}
               </button>
-            )}
+              <button type="button" className="btn btn-quiet" onClick={() => setConfirming(null)}>
+                {t('codeCancel')}
+              </button>
+            </div>
           </div>
-        </>
-      )}
+        ) : (
+          <div className="code-actions">
+            <button type="button" className="btn" aria-disabled={busy} onClick={() => !busy && setConfirming('apply')}>
+              <LineIcon name="branch" size={16} />
+              {fillTemplate(t('codeApply'), { branch: target })}
+            </button>
+          </div>
+        ))}
 
       <ShareSection bridge={bridge} threadId={threadId} busy={busy} act={act} tell={tell} onWorktree={onWorktree} onNeedsConnect={onNeedsConnect} />
 
       {/* Deleting the copy comes last, away from the everyday steps. */}
-      {confirming === 'discard' && <p className="code-warn">{t('codeDiscardWarn')}</p>}
-      <div className="code-actions code-end">
-        {confirming === 'discard' ? (
-          <>
-            <button type="button" className="btn code-danger" data-confirm aria-disabled={busy} onClick={() => void discard()}>
+      {confirming === 'discard' ? (
+        <div className="confirm">
+          <p className="code-warn">{t('codeDiscardWarn')}</p>
+          <div className="code-actions">
+            <button type="button" className="btn btn-bad-fill" data-confirm aria-disabled={busy} onClick={() => void discard()}>
               {t('codeDiscardConfirm')}
             </button>
-            <button type="button" className="btn" onClick={() => setConfirming(null)}>
+            <button type="button" className="btn btn-quiet" onClick={() => setConfirming(null)}>
               {t('codeCancel')}
             </button>
-          </>
-        ) : (
-          <button type="button" className="btn" aria-disabled={busy} onClick={() => !busy && setConfirming('discard')}>
-            {t('codeDiscard')}
-          </button>
-        )}
-      </div>
+          </div>
+        </div>
+      ) : (
+        <button type="button" className="btn btn-small btn-quiet btn-bad code-end" aria-disabled={busy} onClick={() => !busy && setConfirming('discard')}>
+          {t('codeDiscard')}
+        </button>
+      )}
     </>
   );
 }
@@ -494,7 +517,10 @@ function ShareSection({ bridge, threadId, busy, act, tell, onWorktree, onNeedsCo
   return (
     // Folded until wanted: most chats commit and bring the work in without GitHub.
     <details className="code-share code-share-fold" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary className="code-share-title">{t('codeShareHeading')}</summary>
+      <summary className="code-share-title">
+        <LineIcon name="chevron" size={14} className="code-chevron" />
+        {t('codeShareHeading')}
+      </summary>
       <p className="code-quiet">{t('codeShareIntro')}</p>
       <div className="code-actions">
         <button type="button" className="btn" aria-disabled={busy} onClick={() => void askFor({ action: 'push' })}>
@@ -505,28 +531,41 @@ function ShareSection({ bridge, threadId, busy, act, tell, onWorktree, onNeedsCo
         </button>
         {pr && (
           <button type="button" className="btn" onClick={() => void openPullRequest(bridge, threadId)}>
+            <LineIcon name="external" size={16} />
             {t('codePrView')}
           </button>
         )}
       </div>
       {prForm && (
         <form className="code-commit" onSubmit={submitPr}>
-          <label htmlFor={`${id}-title`} className="code-commit-label">
-            {t('codePrTitle')}
-          </label>
-          <input
-            id={`${id}-title`}
-            className="code-input"
-            type="text"
-            dir="auto"
-            maxLength={256}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-          />
-          <label htmlFor={`${id}-body`} className="code-commit-label">
-            {t('codePrBody')}
-          </label>
-          <textarea id={`${id}-body`} className="code-input code-textarea" dir="auto" rows={3} maxLength={10000} value={body} onChange={(e) => setBody(e.target.value)} />
+          <div className="field-group">
+            <label htmlFor={`${id}-title`} className="field-label">
+              {t('codePrTitle')}
+            </label>
+            <input
+              id={`${id}-title`}
+              className="field code-input"
+              type="text"
+              dir="auto"
+              maxLength={256}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+          </div>
+          <div className="field-group">
+            <label htmlFor={`${id}-body`} className="field-label">
+              {t('codePrBody')}
+            </label>
+            <textarea
+              id={`${id}-body`}
+              className="field code-input code-textarea"
+              dir="auto"
+              rows={3}
+              maxLength={10000}
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+            />
+          </div>
           <div className="code-actions">
             <button type="submit" className="btn" aria-disabled={busy || title.trim() === ''}>
               {t('codePrAsk')}
@@ -535,99 +574,5 @@ function ShareSection({ bridge, threadId, busy, act, tell, onWorktree, onNeedsCo
         </form>
       )}
     </details>
-  );
-}
-
-function DiffBody({ diff, layout }: { diff: WorktreeDiff | 'loading' | 'error'; layout: 'unified' | 'split' }) {
-  const t = useT();
-  if (diff === 'loading') return <p className="code-quiet">{t('codeLoading')}</p>;
-  if (diff === 'error' || diff.problem === 'failed') return <p className="code-quiet">{t('codeDiffFailed')}</p>;
-  if (diff.problem === 'gone') return <p className="code-quiet">{t('codeDiffGone')}</p>;
-  if (diff.files.length === 0) return <p className="code-quiet">{t('codeNoChanges')}</p>;
-  return (
-    <div className="diff" data-layout={layout}>
-      {diff.files.map((file) => (
-        <FileDiff key={`${file.oldPath ?? ''}>${file.path}`} file={file} layout={layout} />
-      ))}
-      {diff.truncated && (
-        <p className="code-quiet" dir="auto">
-          {t('codeTruncated')}
-        </p>
-      )}
-    </div>
-  );
-}
-
-function FileDiff({ file, layout }: { file: DiffFile; layout: 'unified' | 'split' }) {
-  const t = useT();
-  const status = fillTemplate(t(STATUS_WORDS[file.status]), { old: file.oldPath ?? '' });
-  return (
-    <details className="diff-file" open data-status={file.status}>
-      <summary className="diff-file-head">
-        <span className="diff-path">{file.path}</span>
-        <span className="diff-status" dir="auto">
-          {status}
-        </span>
-      </summary>
-      {file.binary ? (
-        <p className="code-quiet" dir="auto">
-          {t('codeBinary')}
-        </p>
-      ) : (
-        <div className="diff-scroll">
-          <table className="diff-table">
-            <tbody>
-              {file.hunks.map((hunk, h) => [
-                <tr key={`h${h}`} className="diff-hunk">
-                  <td colSpan={layout === 'split' ? 6 : 4}>{hunk.header}</td>
-                </tr>,
-                ...(layout === 'split'
-                  ? splitRows(hunk.lines).map((row, i) => (
-                      <tr key={`${h}-${i}`}>
-                        <Cells line={row.left} side="old" />
-                        <Cells line={row.right} side="new" />
-                      </tr>
-                    ))
-                  : hunk.lines.map((line, i) => (
-                      <tr key={`${h}-${i}`} data-kind={line.kind}>
-                        <td className="diff-no">{line.oldNo ?? ''}</td>
-                        <td className="diff-no">{line.newNo ?? ''}</td>
-                        <Mark kind={line.kind} />
-                        <td className="diff-text">{line.text}</td>
-                      </tr>
-                    ))),
-              ])}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </details>
-  );
-}
-
-function Mark({ kind }: { kind: DiffLine['kind'] }) {
-  const t = useT();
-  return (
-    <td className="diff-mark" data-kind={kind} aria-hidden={kind === 'context' ? true : undefined}>
-      {kind === 'add' ? '+' : kind === 'del' ? '-' : ' '}
-      {kind !== 'context' && <span className="sr-only">{t(kind === 'add' ? 'codeLineAdded' : 'codeLineRemoved')}</span>}
-    </td>
-  );
-}
-
-/** One side of a split row: a context line shows on both, a change on its own side only. */
-function Cells({ line, side }: { line: DiffLine | null; side: 'old' | 'new' }) {
-  if (!line) return <td className="diff-no" colSpan={3} data-kind="empty" />;
-  const kind = line.kind;
-  return (
-    <>
-      <td className="diff-no" data-kind={kind}>
-        {(side === 'old' ? line.oldNo : line.newNo) ?? ''}
-      </td>
-      <Mark kind={kind} />
-      <td className="diff-text" data-kind={kind}>
-        {line.text}
-      </td>
-    </>
   );
 }

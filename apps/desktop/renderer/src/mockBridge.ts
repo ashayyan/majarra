@@ -1513,6 +1513,9 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     { threadId: string; approvalId: string; nextSeq: number; text: string; shown: boolean }
   >();
 
+  /** Every question that went out and was not answered yet, by approval id: main logs each answer with its run. */
+  const asked = new Map<string, { threadId: string; runId: string; tool: string }>();
+
   function now() {
     return new Date().toISOString();
   }
@@ -1553,6 +1556,10 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   }
 
   function emit(payload: unknown) {
+    const { threadId, event } = (payload ?? {}) as { threadId?: string; event?: { type?: string; runId?: string; approvalId?: string; tool?: string } };
+    if (event?.type === 'approval_request' && threadId && event.runId && event.approvalId) {
+      asked.set(event.approvalId, { threadId, runId: event.runId, tool: event.tool ?? '' });
+    }
     for (const listener of [...listeners]) listener(payload);
   }
 
@@ -2396,9 +2403,16 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           ];
           saved = true;
         }
+        const question = asked.get(d.approvalId);
+        asked.delete(d.approvalId);
+        if (found) waiting.delete(found[0]);
+        if (question) {
+          const { tool, threadId, runId } = question;
+          const botId = threads.find((x) => x.id === threadId)?.botId ?? null;
+          appendAudit({ kind: 'approval_decision', threadId, runId, botId, roomId: null, summary: `${tool}: ${outcome} by user` });
+        }
         if (found) {
           const [runId, run] = found;
-          waiting.delete(runId);
           const rest = d.decision === 'approve' ? APPROVAL_SCRIPT.approved : APPROVAL_SCRIPT.denied;
           schedule(run.threadId, runId, rest, run.nextSeq, run.text);
         }

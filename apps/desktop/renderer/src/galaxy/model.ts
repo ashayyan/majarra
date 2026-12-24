@@ -7,9 +7,21 @@
  * from mockBridge. When the backend lands, a bridge reader fills the same shape.
  */
 import { BOT_AVATARS } from '../bridge';
+import type { MessageKey } from '../i18n';
+import { pluralKey } from '../i18n/plural';
 import type { PlanetColor } from '../planets/looks';
 
-export type BotState = 'idle' | 'thinking' | 'waiting' | 'error';
+export type BotState = 'idle' | 'thinking' | 'waiting' | 'limit' | 'paused' | 'error';
+
+/** The one word for each state, wherever a bot or its chat shows how it stands. */
+export const STATE_WORD: Readonly<Record<BotState, MessageKey>> = {
+  idle: 'botStateIdle',
+  thinking: 'botStateThinking',
+  waiting: 'botStateWaiting',
+  limit: 'botStateLimit',
+  paused: 'botStatePaused',
+  error: 'botStateError',
+};
 
 export interface BotView {
   id: string;
@@ -18,6 +30,8 @@ export interface BotView {
   /** Fixed per bot, so filters never repaint it (BRAND.md §3). */
   color: PlanetColor;
   state: BotState;
+  /** Helpers at work on parts it handed them: its planet shows one moon for each. */
+  helpers?: number;
 }
 
 export interface RoomView {
@@ -72,6 +86,12 @@ export const EMPTY_GALAXY: GalaxyView = Object.freeze({
 export function planetColorFor(index: number): PlanetColor {
   const n = BOT_AVATARS.length;
   return BOT_AVATARS[((index % n) + n) % n] ?? 'sky';
+}
+
+/** "2 helpers", said wherever a planet shows them as moons; null while there are none. */
+export function helperWords(bot: Pick<BotView, 'helpers'>, t: (key: MessageKey) => string): string | null {
+  const n = bot.helpers ?? 0;
+  return n === 0 ? null : fillTemplate(t(pluralKey(n, { one: 'galaxyHelpersOne', other: 'galaxyHelpersOther' })), { n: String(n) });
 }
 
 export function roomMembers(room: RoomView, bots: readonly BotView[]): BotView[] {

@@ -24,6 +24,7 @@ const UI = {
   steerNote: say('chatSteerNote'),
   writing: say('chatWriting'),
   done: say('chatReplyDone'),
+  sendAgain: say('chatSendAgain'),
   waiting: say('runWaiting'),
   rateLimited: say('runErrRateLimited'),
   kept: say('runErrKept'),
@@ -171,6 +172,31 @@ test('plain: a prompt typed in the composer gets a streamed reply on screen and 
   ]);
 });
 
+test('a screenshot: the + menu says how, and the picture on the clipboard is pasted, read by main and sent', async () => {
+  launched = await launchApp({ fakeScript: 'plain' });
+  const { app, page } = launched;
+  await expect(composer(page)).toBeVisible();
+  // What Win+Shift+S leaves behind: a picture on the clipboard.
+  await app.evaluate(async ({ clipboard, ClipboardItem, nativeImage }) => {
+    const shot = nativeImage.createFromBitmap(Buffer.alloc(40 * 30 * 4, 200), { width: 40, height: 30 }).toPNG();
+    await clipboard.write([new ClipboardItem({ 'image/png': new Blob([new Uint8Array(shot)], { type: 'image/png' }) })]);
+  });
+  await page.getByRole('button', { name: say('chatPlusMenu') }).click();
+  await page.getByRole('menuitem', { name: say('composerShot') }).click();
+  await expect(page.getByText(say('composerShotHow'))).toBeVisible();
+  await expect(composer(page)).toBeFocused();
+  await page.keyboard.press('Control+V');
+  await expect(page.getByRole('list', { name: say('chatAttachedLabel') }).getByRole('listitem')).toHaveCount(1);
+  await page.keyboard.type('What is in this picture?');
+  await page.keyboard.press('Enter');
+  await expect(userMessages(page).last()).toContainText('What is in this picture?');
+  await expect(status(page)).toHaveText(UI.done);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  // The message main kept names the picture it was given.
+  const stored = await readStore(launched);
+  expect(stored.messages[0]?.text).toMatch(/\.png/);
+});
+
 test('slow: the reply grows on screen delta by delta, and Send is held (it queues) while it streams', async () => {
   launched = await launchApp({ fakeScript: 'slow' });
   const { page } = launched;
@@ -243,7 +269,7 @@ test('error: a rate limit shows the alert, keeps the partial reply and writes no
 
   await sendPrompt(page, PROMPT);
   // UX-6: Suhail says what stopped the bot and that its partial reply is kept.
-  await expect(page.getByRole('alert')).toHaveText(`${UI.rateLimited}${UI.kept}`);
+  await expect(page.getByRole('alert')).toHaveText(`${UI.rateLimited}${UI.kept}${UI.sendAgain}`);
   await expect(botMessages(page).first()).toHaveText(REPLY.error);
   await expect(streamingReply(page)).toHaveCount(0);
   // The run is over: Send is live again once there is a new prompt.

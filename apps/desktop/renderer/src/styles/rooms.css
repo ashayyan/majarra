@@ -1,292 +1,188 @@
-/* P2-F2 rooms: constellations. the room editor reuses the bot editor's sheet and fields (bots.css, memory.css). Who spoke wears its planet's colour; the @mention list is the palette's listbox in miniature. Logical sides only. */
+/* Rooms (P2-F2): the row of members at the top of the room editor, which is written on the editor
+   page (bots.css). The row over a room's chat is in chat.css. Logical sides only. */
+/* ---------- The members at the top of the editor ----------
+   In the order they were picked, joined by a thin line that runs from the edge of one to the edge
+   of the next. The lead has the crown; pressing another planet moves it. */
 
-/* ---------- The constellation ---------- */
-
-.room-sky {
-  --lift: 12px;
-  --link: 24px;
-  --dot: 3px;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  flex-wrap: wrap;
-  row-gap: var(--s-3);
-  padding-block-start: var(--lift);
-}
-
-.room-sky[data-size='hero'] {
-  --lift: 20px;
-  --link: 40px;
-}
-
-.room-sky[data-size='head'] {
-  --link: 16px;
-  justify-content: flex-start;
-}
-
-.room-sky-star {
-  position: relative;
+.room-top {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--s-1);
-  min-inline-size: 0;
+  /* As tall with nobody in it as with one row, so the first pick does not move the list below. */
+  min-block-size: 212px;
+  text-align: center;
+  container: room / inline-size;
 }
 
-/* Every other star sits higher, so the row reads as a constellation. */
-.room-sky-star[data-lift] {
-  transform: translateY(calc(-1 * var(--lift)));
-}
-
-/* The crown's slot is kept for every star, so planets line up whether crowned or not. */
-.room-sky-crown {
-  display: block;
-  block-size: 14px;
-  /* A planet has air above its body: the crown sits in it. */
-  margin-block-end: -8px;
-}
-
-.room-sky[data-size='hero'] .room-sky-crown {
-  block-size: 21px;
-  margin-block-end: -12px;
-}
-
-.room-sky-name {
-  max-inline-size: 8rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: 560 var(--t-ui)/20px var(--font);
-  color: var(--ink-2);
-}
-
-.room-sky-star[data-lead] .room-sky-name {
-  color: var(--ink);
-}
-
-.room-sky-link {
-  position: relative;
+.room-line {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex: none;
-  inline-size: var(--link);
-  block-size: 48px;
-  margin-block-end: 0;
+  align-items: flex-start;
+  justify-content: center;
+  gap: var(--s-2) var(--join);
+  --join: 12px;
+  min-inline-size: 0;
+  inline-size: 100%;
+  margin: 0 0 var(--s-2);
+  padding: 0;
+  border: 0;
 }
 
-.room-sky[data-size='hero'] .room-sky-link {
-  block-size: 72px;
-}
-
-.room-sky-link i {
-  display: block;
-  inline-size: var(--dot);
-  block-size: var(--dot);
-  background: var(--mute);
-  border-radius: 50%;
-}
-
-.room-sky-link[data-rise='up'] i:nth-child(2) {
-  transform: translateY(calc(-0.25 * var(--lift)));
-}
-
-.room-sky-link[data-rise='up'] i:nth-child(3) {
-  transform: translateY(calc(-0.5 * var(--lift)));
-}
-
-.room-sky-link[data-rise='up'] i:nth-child(4) {
-  transform: translateY(calc(-0.75 * var(--lift)));
-}
-
-.room-sky-link[data-rise='down'] i:nth-child(1) {
-  transform: translateY(calc(-0.75 * var(--lift)));
-}
-
-.room-sky-link[data-rise='down'] i:nth-child(2) {
-  transform: translateY(calc(-0.5 * var(--lift)));
-}
-
-.room-sky-link[data-rise='down'] i:nth-child(3) {
-  transform: translateY(calc(-0.25 * var(--lift)));
-}
-
-/* ---------- Editor: the constellation being drawn ---------- */
-
-.room-sheet .bot-body {
-  gap: var(--s-5);
-}
-
-.room-hero {
+.room-member {
   position: relative;
   display: flex;
   flex-direction: column;
+  flex: 0 1 112px;
   align-items: center;
-  gap: var(--s-3);
-  padding-block: var(--s-4);
-  padding-inline: var(--s-4);
-  overflow: hidden;
-  background: var(--raise);
+  min-inline-size: 0;
+  padding-block: 22px var(--s-2);
+  padding-inline: 2px;
+  color: var(--ink-2);
+  line-height: 0;
   border-radius: var(--r-card);
+  cursor: pointer;
+  transition:
+    background var(--dur-hover),
+    color var(--dur-hover);
+  animation: room-join var(--dur-enter) var(--ease-out) both;
 }
 
-.room-hero-sky {
-  animation: room-draw 240ms var(--ease-out) both;
+.room-member > input {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  opacity: 0;
 }
 
-.room-sheet[data-motion='still'] .room-hero-sky {
-  animation: none;
+.room-member + .room-member::before {
+  position: absolute;
+  inset-block-start: 74px;
+  inset-inline-start: calc(-1 * var(--join));
+  inline-size: var(--join);
+  block-size: 1px;
+  background: var(--control);
+  content: '';
 }
 
-@keyframes room-draw {
+.room-member:hover {
+  color: var(--ink);
+  background: var(--raise);
+}
+
+.room-member:has(input:checked) {
+  color: var(--ink);
+}
+
+.room-member:has(input:focus-visible) {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: -2px;
+}
+
+.room-member-crown {
+  position: absolute;
+  inset-block-start: 10px;
+  inset-inline: 0;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    opacity var(--dur-hover),
+    transform var(--dur-spring) var(--ease-spring);
+}
+
+.room-member:has(input:checked) .room-member-crown {
+  opacity: 1;
+  transform: none;
+}
+
+.room-member-name {
+  display: -webkit-box;
+  max-inline-size: 100%;
+  overflow: hidden;
+  font: 560 var(--t-ui)/18px var(--font);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* A seat waiting for a bot. */
+.room-seat {
+  inline-size: 60px;
+  block-size: 60px;
+  margin-block: 26px;
+  margin-inline: 22px;
+  border: 1px dashed var(--control);
+  border-radius: 50%;
+}
+
+.room-says {
+  margin: 0;
+  color: var(--ink);
+}
+
+.room-bot {
+  align-items: center;
+}
+
+.room-bot > input {
+  margin-block-start: 0;
+}
+
+@keyframes room-join {
   from {
-    clip-path: inset(0 100% 0 0);
+    transform: scale(0.9);
+    opacity: 0;
   }
   to {
-    clip-path: inset(0 0 0 0);
+    transform: none;
+    opacity: 1;
   }
 }
 
-.room-hero-empty {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  block-size: 92px;
+/* Seven or eight in one line would break their names in the middle of a word: four to a line. */
+.room-line:has(> .room-member:nth-of-type(7)) {
+  flex-wrap: wrap;
+  /* Four of 140 and the three gaps, so a fifth never fits. */
+  max-inline-size: 596px;
 }
 
-.room-hero-empty .room-sky-link {
-  --lift: 0px;
-  --link: 64px;
-  --dot: 3px;
-  block-size: 8px;
+.room-line:has(> .room-member:nth-of-type(7)) > .room-member:nth-of-type(4n + 1)::before {
+  content: none;
 }
 
-.room-hero-dot {
-  inline-size: 8px;
-  block-size: 8px;
-  background: var(--mute);
-  border-radius: 50%;
+.room-line:has(> .room-member:nth-of-type(7)) > .room-member {
+  flex: 0 1 calc((100% - 3 * var(--join)) / 4);
 }
 
-.room-hero-name {
-  max-inline-size: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: 620 var(--t-head)/28px var(--font);
-  font-stretch: var(--wide);
-  color: var(--ink);
-}
-
-.room-hero-name[data-empty] {
-  color: var(--mute);
-  font-weight: 560;
-}
-
-/* ---------- Members ---------- */
-
-.member-picker {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
-  gap: var(--s-2);
-}
-
-.member-choice {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--s-1);
-  min-inline-size: 0;
-  padding-block: var(--s-3) var(--s-2);
-  padding-inline: var(--s-2);
-  color: var(--ink-2);
-  background: transparent;
-  border: 1px solid var(--line);
-  cursor: pointer;
-  border-radius: var(--r-row);
-}
-
-.member-choice:hover {
-  border-color: var(--mute);
-}
-
-.member-choice[data-picked] {
-  color: var(--ink);
-  background: var(--hover);
-  border-color: var(--ink);
-}
-
-.member-choice:has(input:focus-visible) {
-  outline: var(--focus-width) solid var(--ink);
-  outline-offset: 2px;
-}
-
-.member-choice input {
-  appearance: none;
-  position: absolute;
-  inset-block-start: var(--s-2);
-  inset-inline-start: var(--s-2);
-  inline-size: 16px;
-  block-size: 16px;
-  margin: 0;
-  background: var(--raise);
-  border: 1px solid var(--control);
-  border-radius: var(--r-row);
-  cursor: pointer;
-}
-
-.member-choice input:checked {
-  background: var(--ink);
-  border-color: var(--ink);
-}
-
-.member-choice input:focus-visible {
-  outline: none;
-}
-
-.member-choice-name {
-  max-inline-size: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: 560 var(--t-ui)/20px var(--font);
-}
-
-/* The lead: the crown shows on the chosen one only. */
-.lead-choice-crown {
-  display: inline-flex;
-  visibility: hidden;
-}
-
-.lead-choice:has(input:checked) .lead-choice-crown {
-  visibility: visible;
-}
-
-/* ---------- Run panel: whose turn ---------- */
-
-/* Small windows: shorter links and names, so a starter room (three planets) stays on one line. */
-@media (max-width: 599.98px) {
-  .room-sky[data-size='hero'] {
-    --link: 12px;
-    column-gap: 0;
+/* Four to a line where there is less room. The first of a new line has nobody before it to be joined to. */
+@container room (max-width: 600px) {
+  .room-line {
+    --join: 8px;
+    flex-wrap: wrap;
   }
 
-  .room-sky[data-size='hero'] .room-sky-name {
-    max-inline-size: 5.5rem;
+  .room-member-name {
+    font-size: var(--t-small);
   }
 
-  .room-hero-name {
-    font-size: var(--t-head);
+  .room-member {
+    flex: 0 1 calc((100% - 3 * var(--join)) / 4);
   }
 
-  .member-picker {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .room-member:nth-of-type(4n + 1)::before {
+    content: none;
+  }
+
+  .room-seat {
+    margin-inline: 10px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .room-hero-sky {
+  .room-member {
     animation: none;
   }
 }

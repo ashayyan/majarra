@@ -1,6 +1,6 @@
 /**
- * P2-B5 (AC16): a bot's daily budget in the chat. Refused before a run: the prompt comes back
- * and Suhail says the bot reached today's budget, when it resets and how to raise it. Stopped
+ * P2-B5 (AC16): a bot's daily cap in the chat. Refused before a run: the prompt comes back
+ * and Suhail says the bot reached its daily cap, when it resets and how to raise it. Stopped
  * mid-run: the reply so far stays and Suhail says the same calmly. Never an error stack.
  */
 import { describe, expect, it, vi } from 'vitest';
@@ -10,6 +10,7 @@ import type { MajarraBridge, ThreadSummary } from '../src/bridge';
 import { ChatView } from '../src/chat/ChatView';
 import { readRunEvent, sendPrompt } from '../src/chat/api';
 import { chatReducer, initialChat, type ChatState, type RunEvent } from '../src/chat/chatState';
+import en from '../src/i18n/en.json';
 import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
 
 const TID = '3f1c2a8e-6b1d-4c1e-9f3a-1a2b3c4d5e01';
@@ -86,13 +87,7 @@ describe('chatReducer and the budget (P2-B5)', () => {
   });
 });
 
-const COPY = {
-  before: /This bot reached today's budget \(\$0\.05\)/,
-  during: /I stopped the bot here/,
-  reset: /resets at midnight/,
-  raise: /raise its daily budget in the bot's settings/,
-  status: /Stopped at today's budget/,
-};
+const words = (template: string) => template.replace('{cap}', '$0.05');
 
 function renderIn(bridge: MockBridge) {
   render(
@@ -108,6 +103,13 @@ async function send(user: ReturnType<typeof userEvent.setup>, text: string) {
 }
 
 describe('ChatView budget notes', () => {
+  it('both notes say when the cap resets and how to raise it', () => {
+    for (const note of [en.budgetReachedBefore, en.budgetReachedDuring]) {
+      expect(note).toMatch(/resets at midnight/);
+      expect(note).toMatch(/raise the daily cap in the bot's settings/);
+    }
+  });
+
   it('refused before the run: the prompt comes back and Suhail explains, with no alert', async () => {
     const bridge = createMockBridge({
       threads: SAMPLE_THREADS,
@@ -117,9 +119,7 @@ describe('ChatView budget notes', () => {
     renderIn(bridge);
     await screen.findByRole('textbox');
     const box = await send(userEvent.setup(), 'hello');
-    const note = await screen.findByText(COPY.before);
-    expect(note).toHaveTextContent(COPY.reset);
-    expect(note).toHaveTextContent(COPY.raise);
+    expect(await screen.findByText(words(en.budgetReachedBefore))).toBeInTheDocument();
     expect(box).toHaveValue('hello');
     expect(screen.queryByRole('alert')).toBeNull();
   });
@@ -133,10 +133,8 @@ describe('ChatView budget notes', () => {
     act(() =>
       bridge.emit({ threadId: THREAD.id, event: { runId: 'run-1', type: 'result', seq: 1, status: 'cancelled', stop: STOP } }),
     );
-    const note = await screen.findByText(COPY.during);
-    expect(note).toHaveTextContent(COPY.reset);
-    expect(note).toHaveTextContent(COPY.raise);
-    expect(screen.getAllByRole('status').map((el) => el.textContent)).toContainEqual(expect.stringMatching(COPY.status));
+    expect(await screen.findByText(words(en.budgetReachedDuring))).toBeInTheDocument();
+    expect(screen.getAllByRole('status').map((el) => el.textContent)).toContainEqual(expect.stringContaining(en.chatBudgetStopped));
     expect(screen.getAllByRole('article').at(-1)).toHaveTextContent('part');
     expect(screen.queryByRole('alert')).toBeNull();
   });

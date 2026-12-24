@@ -52,7 +52,7 @@ async function settle(width: number): Promise<void> {
   // Dec 17 tidy-up: the new chat's mode and model (with their cost line) wait in the composer's
   // "+" menu, so the composer row is "+", the mic and Send.
   await expect(page.getByTestId('run-cost')).toHaveCount(0);
-  // The window opens under wherever the runner's real pointer is, which can hover a rail row.
+  // The window opens under wherever the runner's real pointer is, which can hover a sidebar row.
   // Park the pointer on the title bar's top edge, where nothing reacts to it.
   await page.mouse.move(Math.round(width / 2), 1);
   expect(await page.evaluate(() => window.innerWidth)).toBe(width);
@@ -61,7 +61,7 @@ async function settle(width: number): Promise<void> {
 for (const width of WIDTHS) {
   test(`shell ${width}px matches the baseline`, async () => {
     await settle(width);
-    // No sideways page scroll at any width (BRAND.md layout rule).
+    // No sideways page scroll at any width.
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await expect(page).toHaveScreenshot(`shell-en-dark-${width}.png`, { fullPage: true });
   });

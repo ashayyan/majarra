@@ -1,68 +1,51 @@
-# Majarra Brand v0.2
+# Brand
 
-Status: proposed 2026-12-14, replaces v0.1 (2026-12-10). Owner: Frontend.
-Why v0.2: the owner's review of the running app (2026-12-14) found "too much detail everywhere, huge buttons and
-huge settings", and the pixel treatment reads as "AI slop". Pixel art stays our idea; it moves from the whole
-interface to a few brand moments. Tokens live in [STYLE.md](./STYLE.md); screen behaviour in [DESIGN.md](./DESIGN.md).
-Visual reference: `docs/brand/brand-board.html` (still v0.1; redrawn in UX-8).
-Code comments that cite "BRAND.md §N" point at v0.1's numbering, kept in [brand/BRAND-v0.1.md](./brand/BRAND-v0.1.md)
-until UX-8 updates them.
+Living planets, approved by the owner on 2026-12-24. Values: [STYLE.md](./STYLE.md). Screens: [DESIGN.md](./DESIGN.md).
+The two earlier looks, pixel art and a warm orange one, are gone: both decorated the interface.
+`docs/brand/` keeps the first one for the record.
 
 ## 1. Idea
 
-You are the sun. Each bot is a planet with its own orbit. Work moving between bots is a comet.
-Mood: a warm Arabian desert night. Calm, capable, quiet. The interface is a well-made tool; the pixel sky is
-the one place it shows character.
+You are the sun. Each bot is a living planet around you, and how the planet moves says what the bot is doing.
+The interface around them is quiet and grey, so the colour you see is always a bot.
 
 ## 2. What Majarra is not
 
-- Not a neon or purple sci-fi app, not robots, not glowing gradients.
-- Not a retro game UI: no pixel fonts in menus, no chunky borders on every box, no bevelled buttons.
-- Not a dashboard of numbers: cost is visible when it matters, not shouted on every screen.
+- Not a sci-fi app: no neon, no robots, no glowing gradients, no starfield behind the work.
+- Not a game: no pixel art, no streaks, no countdowns.
+- Not a dashboard: numbers show where they help a decision, and nowhere else.
 
-## 3. Suhail
+## 3. Colour
 
-- Canopus, the star people of the Peninsula navigate by. A guide, not a mascot.
-- Appears in: the app mark, empty states, onboarding, the morning brief, and when something waits for the person.
-  Never as decoration on a working screen.
-- Voice: result first, then only what you need to trust it. Short sentences, no emoji, no exclamation marks,
-  no corporate apology.
+- Four greys carry the interface.
+- A planet's colour belongs to its bot. It tints that bot's own chat and nothing else.
+- Sun yellow means "this needs you". It is never decoration, a highlight or a button.
+- There is one theme, and it is dark.
 
-## 4. Pixel art: where it lives
+## 4. The mark
 
-| Allowed | Not allowed |
-|---|---|
-| The app mark (Suhail as the sun) | Pixel fonts for labels, buttons, keycaps or header numbers |
-| Planet avatars for bots (16 × 16 art, shown at 20 or 32 px) | Pixel square bullets before headings |
-| The galaxy scene on Home (one per app, can be hidden) | Sadu strips across the header or between sections |
-| Empty states and onboarding (Suhail, dunes, one comet) | 4px borders and hard drop shadows on cards |
-| The comet when a task moves between bots | Stepped animation on buttons, menus or panels |
-| The big number on the Usage tile (Jersey 10) | Starfield behind working screens |
+A sun low on the left, one ice blue planet on its orbit, on a night tile so it reads on light and dark taskbars.
 
-Art rules from v0.1 stay for what remains: 1 art pixel = whole-number CSS scale, `image-rendering: pixelated`,
-lit from the top-left, two-step dither, colours from the `--art-*` set, everything drawn from scratch.
-Sadu is kept for onboarding and the website only, at low opacity.
+- It is drawn by code in `apps/desktop/main/src/icon-art.ts`, with its own places for 16, 20, 24 and 32 px.
+  `node apps/desktop/main/scripts/make-icons.mjs` writes `apps/desktop/main/build/` and `site/assets/logo.svg`;
+  a test fails when those files and the code differ. Nobody edits the pictures by hand.
+- Its colours come from `apps/desktop/main/src/look.ts`, which a test holds to the app's tokens.
+- The name is set in Mona Sans, "Majarra", never in capitals.
 
-## 5. Colour, in one paragraph
+The tray wears the mark in four shapes, so the state does not rest on colour. The tooltip says it in words.
 
-Warm night neutrals (no indigo), cream text, and **one gold accent** for the thing to do next and the thing
-waiting for you. Oasis green means running, ember red means stop or failed, sky blue means information.
-Planet colours (sky, oasis, rose, gold, ember) belong to the bots and are never reused as UI decoration.
-Full values and contrast in STYLE.md §1.
+| Tray | Shape | Tooltip |
+|---|---|---|
+| Nothing runs | sun, orbit, planet | Majarra is open in the background |
+| Something runs | the sun moves to the middle and the planet leaves a broad, bright trail most of the way round it | Majarra is working |
+| Routines are paused | two bars | Majarra, routines are paused |
+| A question waits | an eclipse: a dark planet in a yellow ring | Majarra needs you |
 
-## 6. Type, in one paragraph
+When several are true, the one that needs you wins, then working, then paused.
 
-IBM Plex Sans for everything you read and press; Readex Pro for titles; Pixelify Sans only in the
-wordmark "MAJARRA"; Jersey 10 only for the hero number on Usage. Sizes in STYLE.md §2.
+## 5. Voice
 
-## 7. Logo
-
-Pixel Suhail as the sun with a dotted orbit and one sky moon. Wordmark "MAJARRA" in Pixelify Sans gold, used
-only on the welcome screen, About and the website. Inside the app the mark alone sits at the top of the sidebar.
-
-## 8. Verified / not verified
-
-- Verified 2026-12-14: contrast of every STYLE.md text token on bg, surface and raised
-  (script in the same session as `docs/brand/contrast.py`'s formula).
-- Carried from v0.1: font tests for Jersey 10 at 24 px and up on Windows (docs/brand/font-test/).
-- Not verified: the redrawn brand board, a screen-reader pass, a usability test with five people (DESIGN.md §7).
+- Result first, then only what the person needs to trust it.
+- Plain words, short sentences, sentence case. No emoji, exclamation marks, middle dots or em dashes.
+- A button says what happens: "Run command", not "OK". An error says what happened and what to do.
+- One word for each thing: bot, planet, room, routine, daily cap.

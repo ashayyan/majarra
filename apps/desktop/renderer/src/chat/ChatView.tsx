@@ -1,139 +1,72 @@
-import {
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useReducer,
-  useRef,
-  useState,
-  type FormEvent,
-  type KeyboardEvent,
-  type ReactNode,
-} from 'react';
-import { CHAT_MODES, onThreadUpdated, QUEUE_MAX_PER_THREAD, readRoom, type ChatMode, type MajarraBridge } from '../bridge';
+import { useCallback, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { MajarraBridge } from '../bridge';
 import { APP_LANG, useT, type MessageKey } from '../i18n';
-import { RUN_ERROR_COPY } from './runErrorCopy';
-import { Message } from '../messages/Message';
+import { ApprovalRecord, approvalScope, type ApprovalCardDecision } from '../approval/ApprovalCard';
 import { OfferedApprovalCard } from '../approval/OfferedApprovalCard';
 import { riskClassFor } from '../approval/riskClass';
-import {
-  createThread,
-  decideApproval,
-  getThread,
-  getToolDetail,
-  listPendingApprovals,
-  readRunEvent,
-  reportPaint,
-  sendPrompt,
-  forkThread,
-  setThreadMode,
-  setThreadModel,
-  type ApprovalDecision,
-} from './api';
-import { listWaiting, queueMessage, removeWaiting, sendNextWaiting, steerMessage, type WaitingMessage } from './queue';
-import {
-  chatReducer,
-  initialChat,
-  QUEUED_ID,
-  runPhase,
-  SENT_ID,
-  type ApprovalEntry,
-  type CapFigures,
-  type ChatMessage,
-  type ReplyMeta,
-  type RunEvent,
-  type RunPhase,
-  type ToolEntry,
-} from './chatState';
-import { afterNextPaint, createFrameBatch } from './frameBatch';
+import { createThread, decideApproval, forkThread, sendPrompt, type ApprovalDecision } from './api';
+import { QUEUED_ID, runPhase, SENT_ID, type CapFigures, type ChatMessage, type RunPhase } from './chatState';
 import { activityView } from './activity';
 import { BrowserPanel } from '../browser/BrowserPanel';
-import { LiveSpeed } from './LiveSpeed';
 import type { RunPanelSnapshot } from '../runpanel/RunPanel';
-import { PREWARM_TYPING_DEBOUNCE_MS, prewarmerFor } from './prewarm';
-import { fillTemplate, formatUsd } from '../galaxy/model';
+import { fillTemplate } from '../galaxy/model';
 import { useHue } from '../planets/useHue';
 import type { PlanetColor } from '../planets/looks';
+import { Planet } from '../planets/Planet';
 import { WorkMark } from '../states/WorkMark';
 import { Skeleton } from '../states/Skeleton';
-import { SuhailNote } from '../states/SuhailNote';
-import { AccountSwitchNotice } from '../accounts/AccountSwitchNotice';
+import { LoadError } from '../states/Blocks';
 import { ChatEmpty } from './ChatEmpty';
+import { goalTurn } from './goalTurns';
+import { ChatNotes } from './ChatNotes';
+import { ChatLog, logRows } from './ChatLog';
 import { BotTitle } from '../bots/BotTitle';
-import { ReplyChips } from './ReplyChips';
-import { ToolRow, type ToolStatus } from './ToolRow';
-import { createToolDetails, type ToolDetails } from './toolDetails';
-import { useVirtualLog } from './useVirtualLog';
 import { LineIcon } from '../icons/LineIcon';
-import { CHAT_MODELS, ChatPicks, initialPicks, MODE_KEYS, MODEL_KEYS, picksPayload, type ChatModel, type ChatPicksValue } from './ChatPicks';
-import { LoadedClarify, LoadedTodo, type ClarifyState } from './ChatCards';
-import { isTodoTool, readTodos } from './todos';
-import { isClarifyTool } from './clarify';
-import {
-  hasSkillRef,
-  matchMode,
-  matchModel,
-  readSlash,
-  SLASH_COMMANDS,
-  typingModel,
-  unescapeSlash,
-  withoutSkillRef,
-  withSkillRef,
-  type SlashCommand,
-} from './slash';
+import { AskPick, ModelPick, picksPayload } from './ChatPicks';
+import type { ClarifyState } from './ChatCards';
+import { SLASH_COMMANDS, typingModel, unescapeSlash, withSkillRef, type SlashCommand } from './slash';
 import { useSlashMenu } from './SlashMenu';
 import { SkillsPopup } from '../skills/SkillsPopup';
 import { listSkills } from '../skills/api';
 import { ModelSlash } from './ModelSlash';
 import { routeRoomMessage } from '../rooms/mentions';
 import { RoomOwner } from '../rooms/RoomOwner';
-import { RoomSky, SpeakerTag, type Speaker } from '../rooms/RoomSky';
+import { RoomMembers, type Speaker } from '../rooms/RoomSky';
 import { useMentions } from '../rooms/useMentions';
 import { useJob } from '../jobs/useJob';
 import { JobPanel } from '../jobs/JobPanel';
-import { GoalToggle } from './GoalToggle';
+import { Composer } from './Composer';
+import { GoalBar } from './GoalBar';
+import { JobAsk, yesNoBlock } from './JobAsk';
+import { ResultCard } from './ResultCard';
+import { toolWords } from './toolWords';
+import { useGoalEnd } from './useGoalEnd';
+import { usePayers } from './usePayers';
 import { HelperLimits } from './HelperLimits';
-import { isJobActive } from '../jobs/api';
+import { isJobActive, startJob } from '../jobs/api';
 import { CodePanel, useWorktree } from '../code/CodePanel';
-import { ChatMenu, type ChatMenuItem } from './ChatMenu';
-import { PlusMenu, type PlusSection } from './PlusMenu';
-import { getChatTools, setChatTools, toggled, type ChatToolView } from './chatTools';
-import { FileViewer } from '../fileview/FileViewer';
+import type { ChatMenuItem } from './ChatMenu';
+import { ChatHead, chatStanding } from './ChatHead';
+import { WorkPanelSlot } from '../shell/WorkPanel';
+import type { LiveRun } from '../shell/liveRuns';
+import { focusQuestion } from '../keymap/useKeymap';
+import { useThisWorkPanel, WorkPanelContext, type WorkTab } from '../shell/workPanelStore';
+import { FileViewer, keptFile } from '../fileview/FileViewer';
 import type { FileViewRequest } from '../fileview/api';
+import { Message } from '../messages/Message';
 import { MessageToolsContext, type MessageTools } from '../messages/messageTools';
 import { GodModeScreen } from '../godmode/GodModeScreen';
 // Speed pass: the terminal loads apart from the start (screens.ts).
 import { TerminalPanel } from '../screens';
-import { AttachedFiles } from './AttachedFiles';
 import { useEngineUsage } from '../usage/RunCostLine';
-import { MicButton } from '../voice/MicButton';
+import { useChatPlan } from '../usage/useChatPlan';
 import { withTranscript } from '../voice/api';
-import {
-  ATTACH_FILES_MAX,
-  addAttached,
-  attachDropped,
-  attachUrl,
-  dropEntries,
-  pickAttachments,
-  type AttachedFileView,
-  type AttachPicked,
-} from './attachments';
-
-/**
- * How long a room waits for the next member's run to start before it stops showing that member as
- * answering (main skips a member that reached its cap meanwhile, and says nothing). A run that
- * starts later is still picked up.
- */
-export const HANDOFF_LAPSE_MS = 20_000;
-
-/**
- * P7-B1: main sends the next waiting message as soon as the run before it ends done. If its run has
- * not started after this long, the view asks main whether the message is still waiting (a cap
- * refused it): then it goes back to the queue for the person.
- */
-export const QUEUE_CHECK_MS = 1_500;
+import { AttachTray, useAttachments } from './useAttachments';
+import { useChatRun } from './useChatRun';
+import { useChatSettings, useSlashCommands } from './useChatSettings';
+import { usePlusSections } from './usePlusSections';
+import { useQueue, WaitingList } from './Waiting';
+import { useWarmEngine } from './useWarmEngine';
 
 /** A room thread (P2-F2): its live members, in room order, and the lead. */
 export interface RoomChat {
@@ -144,17 +77,6 @@ export interface RoomChat {
 }
 
 const LIST = new Intl.ListFormat(APP_LANG, { type: 'conjunction', style: 'long' });
-
-/** Messages per history page (P1.5-F2): the newest page opens the thread, older ones come on scroll. */
-export const HISTORY_PAGE = 100;
-
-/** One row of the log: a message, an approval card, or the reply streaming in. */
-type LogRow =
-  | { key: string; kind: 'message'; message: ChatMessage }
-  /** P8-F2: a line the app writes in the chat, e.g. after /model. Shown here only, never sent. */
-  | { key: string; kind: 'note'; text: string }
-  | { key: string; kind: 'approval'; approval: ApprovalEntry }
-  | { key: 'streaming'; kind: 'streaming' };
 
 const NOTICE_COPY = {
   writing: 'chatWriting',
@@ -170,79 +92,7 @@ const PHASE_COPY: Record<Exclude<RunPhase['kind'], 'tool'>, MessageKey> = {
   waiting: 'runWaiting',
 };
 
-/** A tool's status in words: its approval card, when it has one, says more than the run does. */
-function toolStatus(tool: ToolEntry, approvals: readonly ApprovalEntry[]): ToolStatus {
-  if (tool.denied) return 'denied';
-  const gate = approvals.find((a) => a.toolCallId === tool.toolCallId);
-  if (gate?.status === 'denied') return 'denied';
-  if (tool.state === 'running' && (gate?.status === 'pending' || gate?.status === 'sending')) return 'waiting';
-  return tool.state;
-}
-
-interface ReplyExtrasProps {
-  tools: readonly ToolEntry[] | undefined;
-  meta: ReplyMeta | undefined;
-  approvals: readonly ApprovalEntry[];
-  label: string;
-  details: ToolDetails | undefined;
-  /** P8-F2: where this reply's clarify cards stand, and how an answer goes out. */
-  clarify: ClarifyState;
-  onAnswer: (text: string) => void;
-}
-
-/**
- * P8-F2: the todo call whose list the card shows: a live reply's latest readable list, or a stored
- * reply's latest call (its input is fetched to draw the card). Null: show the calls as rows.
- */
-function latestTodo(tools: readonly ToolEntry[]): ToolEntry | null {
-  for (let i = tools.length - 1; i >= 0; i--) {
-    const tool = tools[i] as ToolEntry;
-    if (!isTodoTool(tool.name)) continue;
-    if (tool.storedId !== undefined || readTodos(tool.name, tool.input) !== null) return tool;
-  }
-  return null;
-}
-
-/**
- * Tool rows and chips under a reply; kept out of the message article so streaming markup holds.
- * P8-F2: TodoWrite-style calls become one checklist card that changes in place, and questions with
- * choices (AskUserQuestion) a clarify card; what cannot be read stays a plain tool row.
- */
-function ReplyExtras({ tools, meta, approvals, label, details, clarify, onAnswer }: ReplyExtrasProps) {
-  const all = tools ?? [];
-  const todo = latestTodo(all);
-  const todos = todo ? all.filter((t) => isTodoTool(t.name)) : [];
-  const asks = all.filter((t) => isClarifyTool(t.name));
-  const rest = all.filter((t) => !(todo && isTodoTool(t.name)) && !isClarifyTool(t.name));
-  const row = (tool: ToolEntry) => (
-    <li key={tool.toolCallId}>
-      <ToolRow
-        name={tool.name}
-        input={tool.input}
-        status={toolStatus(tool, approvals)}
-        target={tool.target}
-        storedId={tool.storedId}
-        details={details}
-        detailKey={tool.toolCallId}
-      />
-    </li>
-  );
-  const list = (items: readonly ToolEntry[]) => (
-    <ul className="tool-list" aria-label={label}>
-      {items.map(row)}
-    </ul>
-  );
-  return (
-    <>
-      {todo && <LoadedTodo tool={todo} details={details} fallback={() => list(todos)} />}
-      {rest.length > 0 && list(rest)}
-      {asks.map((ask) => (
-        <LoadedClarify key={ask.toolCallId} tool={ask} details={details} state={clarify} onAnswer={onAnswer} fallback={() => list([ask])} />
-      ))}
-      {meta && <ReplyChips meta={meta} />}
-    </>
-  );
-}
+const NO_ITEMS: readonly ChatMenuItem[] = [];
 
 interface ChatViewProps {
   bridge: MajarraBridge | null;
@@ -259,6 +109,8 @@ interface ChatViewProps {
    * step changes, never for streamed text.
    */
   onRunSnapshot?: ((snapshot: RunPanelSnapshot) => void) | undefined;
+  /** What the run did and is doing (RunPanel), shown under the plan once the chat has run. */
+  activity?: ReactNode;
   /** P2-F2: a new chat with this bot. The first prompt creates the thread with its botId. */
   bot?: { id: string; name: string } | undefined;
   /** The planet of the bot this chat is with: the chat takes its hue. A room and a plain chat stay neutral. */
@@ -274,9 +126,9 @@ interface ChatViewProps {
   initialDraft?: string | undefined;
   /**
    * P2-F1: the home (the galaxy) shown in place of the empty thread while nothing is sent yet,
-   * under `homeTitle`. The composer stays below it: the first prompt starts a plain chat.
+   * under its title. The composer comes after it, then `below`: the first prompt starts a plain chat here.
    */
-  home?: { title: string; body: ReactNode } | undefined;
+  home?: { title: string; body: ReactNode; below?: ReactNode } | undefined;
   /**
    * P7-F1: the palette's "Work in a git copy" for this chat; each new value opens the code panel
    * (to pick a folder, or to show the copy it has). 0: never asked.
@@ -296,6 +148,14 @@ interface ChatViewProps {
   onOpenHelp?: (() => void) | undefined;
   /** Agents (2026-12-19): open another chat by id (a helper's, from the job's steps). */
   onOpenThread?: ((threadId: string) => void) | undefined;
+  /** Main refused a bot's message at its daily cap: no run ever says so. */
+  onBotLimit?: ((botId: string) => void) | undefined;
+  /** What runs in this chat now, as the sidebar says it: it may have begun before the chat was opened. */
+  liveRun?: LiveRun | null;
+  /** Opens the accounts, for an engine that signed the person out. */
+  onSignIn?: (() => void) | undefined;
+  /** Stops this chat's run and nothing else. */
+  onStop?: ((threadId: string) => void) | undefined;
 }
 
 /**
@@ -311,6 +171,7 @@ export function ChatView({
   onActivity,
   onNewChat,
   onRunSnapshot,
+  activity,
   bot,
   room,
   avatar = null,
@@ -324,44 +185,23 @@ export function ChatView({
   onSkillsClosed,
   onOpenHelp,
   onOpenThread,
+  onBotLimit,
+  liveRun = null,
+  onSignIn,
+  onStop,
 }: ChatViewProps) {
   const t = useT();
   const headingId = useId();
-  const [state, dispatch] = useReducer(chatReducer, threadId, initialChat);
+  const chat = useChatRun(bridge, threadId, { room: room !== undefined, known: liveRun });
+  const { state, dispatch, info } = chat;
   const [draft, setDraft] = useState(initialDraft ?? '');
-  // A new chat's own mode and model (owner, 2026-12-11), sent once with thread.create.
-  const [picks, setPicks] = useState(() => initialPicks(bot !== undefined));
-  /** P8-F2 /model: an opened chat's own model ('' is the default), the lines it wrote, and a note under the box. */
-  const [threadModel, setThreadModelNow] = useState<{ threadId: string; model: string } | null>(null);
-  /** An opened chat's own mode (null: the bot's level), and whether its picks are open under the header. */
-  const [threadMode, setThreadModeNow] = useState<{ threadId: string; mode: ChatMode | null } | null>(null);
-  const [headPicksOpen, setHeadPicksOpen] = useState(false);
-  /** Dec 17 tidy-up: a new chat's mode and model show when picked from the composer's "+" menu. */
-  const [picksOpen, setPicksOpen] = useState(false);
-  // The open thread when it is a bot's: App stops passing `bot` once a chat is saved.
-  const [botThread, setBotThread] = useState<string | null>(null);
-  /** The open chat's bot, for the skills pop-up (its own skills show beside the shared ones). */
-  const [threadBot, setThreadBot] = useState<{ threadId: string; botId: string } | null>(null);
-  const [notes, setNotes] = useState<readonly { id: string; threadId: string | null; after: string | null; text: string }[]>([]);
-  const [slashNote, setSlashNote] = useState<string | null>(null);
-  // P12-O3: files that go with the next message (ids and names only), and a line about the last pick.
-  const [attached, setAttached] = useState<AttachedFileView[]>([]);
-  const [attachNote, setAttachNote] = useState<string | null>(null);
-  // Composer audit: the address box Attach > A link opens, and whether something is dragged over the box.
-  const [linkOpen, setLinkOpen] = useState(false);
-  const [linkDraft, setLinkDraft] = useState('');
-  const [linkBusy, setLinkBusy] = useState(false);
-  const [dragOver, setDragOver] = useState(false);
-  const linkRef = useRef<HTMLInputElement>(null);
-  // Composer (2026-12-19): the image picker the "+" menu opens, the file in the viewer, and the
-  // connected apps this chat uses (a new chat keeps its choice here until it has an id).
-  const imageRef = useRef<HTMLInputElement>(null);
-  const [viewing, setViewing] = useState<FileViewRequest | null>(null);
-  const [chatTools, setChatToolsView] = useState<ChatToolView[]>([]);
-  const [pendingOff, setPendingOff] = useState<string[]>([]);
-  const [loadedTitle, setLoadedTitle] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
+  const [viewing, setViewing] = useState<FileViewRequest | null>(() => keptFile(threadId));
   const boxRef = useRef<HTMLTextAreaElement>(null);
+  const logRef = useRef<{ toEnd: () => void }>(null);
+  const logToEnd = useCallback(() => logRef.current?.toEnd(), []);
+  const attach = useAttachments(bridge, boxRef);
+  // Messages sent from here with files: sent again as they are, the files would be missing.
+  const [withFiles, setWithFiles] = useState<ReadonlySet<string>>(() => new Set());
   // P12-H3: the chat's owner, as main reports it; untagged messages go there. Null: the room's lead.
   const [owner, setOwner] = useState<{ threadId: string; botId: string | null } | null>(null);
   const ownerId = owner && owner.threadId === state.threadId ? owner.botId : null;
@@ -379,25 +219,12 @@ export function ChatView({
     botId ? (room?.members.find((m) => m.id === botId) ?? speakers?.find((m) => m.id === botId) ?? null) : null;
   const names = (ids: readonly string[]) =>
     LIST.format(ids.map((id) => speakerOf(id)?.name ?? t('roomSpeakerGone')));
-  // The thread events belong to. Updated before paint so a run started from a new thread
-  // is never filtered out by a stale id.
-  const threadRef = useRef(state.threadId);
-  /** P7-B1: events of chats not shown here, kept only while an edit from here is on its way. */
-  const forkHeld = useRef<Map<string, RunEvent[]> | null>(null);
   /** P7-B1: a prompt sent from this view, by its local id, to its stored id (from thread.send). */
   const [storedIds, setStoredIds] = useState<ReadonlyMap<string, string>>(() => new Map());
   /** P7-B1: messages kept after an edit from here: their ids are the source chat's, not this one's. */
   const [sourceIds, setSourceIds] = useState<ReadonlySet<string>>(() => new Set());
   /** P7-B1: the prompt being edited: its id on screen and its stored id. */
   const [editing, setEditing] = useState<{ viewId: string; messageId: string } | null>(null);
-  useLayoutEffect(() => {
-    threadRef.current = state.threadId;
-  }, [state.threadId]);
-  /** P8-F2: the message a /model line goes after (the last one on screen when it was picked). */
-  const lastMessageId = useRef<string | null>(null);
-  useLayoutEffect(() => {
-    lastMessageId.current = state.messages.at(-1)?.id ?? null;
-  });
 
   const live = Boolean(bridge?.onRunEvent);
 
@@ -406,127 +233,43 @@ export function ChatView({
   const [jobForm, setJobForm] = useState(false);
   // Agents (2026-12-19): the composer's Goal mode, and the header's helper limits.
   const [goalOn, setGoalOn] = useState(false);
+  const [goalStarting, setGoalStarting] = useState(false);
   const [helpersOpen, setHelpersOpen] = useState(false);
-  // Goal mode is offered on a saved chat with no goal in progress (a room's chat has no single bot).
-  const goalShown = Boolean(bridge && state.threadId && !room && !(job.job && isJobActive(job.job)));
-  const closeJobForm = useCallback(() => setJobForm(false), []);
-
-  // P1.5-F1: deltas wait outside React state and are committed at most once per animation
-  // frame. Any other event (tool call, approval, end of run) commits the waiting deltas and
-  // itself at once, so order holds and nothing but text is held back.
+  // Goal mode is offered where no goal is in progress (a room's chat has no single bot).
+  const goalShown = Boolean(bridge && !room && !(job.job && isJobActive(job.job)));
+  // The panel beside the chat; null where a chat stands on its own, and then its parts show in place.
+  const panel = useThisWorkPanel();
+  // A plan opens the panel by itself, once per chat; so does each question it cannot go on without.
+  const openPlan = useEffectEvent((key: string) => panel?.once(key, 'plan'));
+  const plan = job.job;
+  const planKey = plan && isJobActive(plan) ? `plan:${plan.threadId}` : null;
+  // A yes or no is asked right over the message box; anything else is answered in the plan.
+  const yesNo = yesNoBlock(plan);
+  const askKey = plan?.status === 'blocked' && plan.block && !yesNo ? `ask:${plan.id}:${plan.block.question.slice(0, 80)}` : null;
   useEffect(() => {
-    if (!bridge?.onRunEvent) return;
-    // The commit time stamps the end of a run for the reply time chip (UX-3).
-    const batch = createFrameBatch<RunEvent>((events) => dispatch({ type: 'events', events, at: performance.now() }));
-    const off = bridge.onRunEvent((payload) => {
-      const read = readRunEvent(payload);
-      if (!read) return;
-      if (read.threadId !== threadRef.current) {
-        // P7-B1: while an edit is on its way, the new chat's first events may come before its id.
-        const held = forkHeld.current;
-        if (held) held.set(read.threadId, [...(held.get(read.threadId) ?? []), read.event]);
-        return;
-      }
-      batch.push(read.event);
-      if (read.event.type !== 'text_delta') batch.flush();
-    });
-    return () => {
-      off();
-      batch.dispose();
-    };
-  }, [bridge]);
+    if (planKey) openPlan(planKey);
+    if (askKey) openPlan(askKey);
+  }, [planKey, askKey]);
 
-  // A generated title for this thread (thread.updated) replaces the header at once.
-  useEffect(() => {
-    if (!bridge) return;
-    return onThreadUpdated(bridge, (update) => {
-      if (update.threadId === threadRef.current) setLoadedTitle(update.title);
-    });
-  }, [bridge]);
-
-  // Speed telemetry (P1.5-B5): once a run's first text is on screen, tell main after the paint.
-  // Once per run; a run with no text is never reported.
-  const reported = useRef(new Set<string>());
-  const textRunId = state.textRunId;
-  useEffect(() => {
-    if (!bridge || !textRunId || reported.current.has(textRunId)) return;
-    reported.current.add(textRunId);
-    afterNextPaint(() => void reportPaint(bridge, textRunId));
-  }, [bridge, textRunId]);
-
-  // A thread this view created already holds everything said in it; loading it again would
-  // race the reply that is streaming in.
-  const createdHere = useRef<string | null>(null);
-  const [createdId, setCreatedId] = useState<string | null>(null);
-  /** P3-F1: per-run cost for a new plain chat's model pick, read only while the picks show. */
-  // P8-F2: `/model` in the box opens the picker under it (a plain chat only), with the same costs.
-  const botChat = bot !== undefined || (state.threadId !== null && botThread === state.threadId);
-  const slashOpen = !room && !botChat && typingModel(draft);
-  const engineUsage = useEngineUsage(!room && !botChat && ((!state.threadId && !createdId) || slashOpen || headPicksOpen) ? bridge : null);
-  const currentModel = state.threadId ? (threadModel?.threadId === state.threadId ? threadModel.model : '') : picks.model;
-  // A plain chat that never picked a mode asks for risky steps; a bot's chat follows its bot.
-  const currentMode = state.threadId ? ((threadMode?.threadId === state.threadId ? threadMode.mode : null) ?? (botChat ? null : 'ask_risky')) : picks.mode;
-  const modeName = (mode: ChatMode | null) => t(mode === null ? 'chatModeBot' : MODE_KEYS[mode]);
-  const modelPick: ChatModel = (CHAT_MODELS as readonly string[]).includes(currentModel) ? (currentModel as ChatModel) : '';
-  const modelName = modelPick === currentModel ? t(MODEL_KEYS[modelPick]) : currentModel;
-
-  useEffect(() => {
-    if (!bridge || !threadId || threadId === createdHere.current) return;
-    let current = true;
-    // P1-F2c: the thread's pending approvals come with it, so a waiting card is back after a
-    // thread switch or reload and its run can still be denied or approved from here.
-    // P1.5-F2: only the newest page; older pages come in front as the person scrolls up.
-    void Promise.all([
-      getThread(bridge, threadId, { limit: HISTORY_PAGE }),
-      listPendingApprovals(bridge, threadId),
-    ]).then(([r, pending]) => {
-      if (!current) return;
-      if (r.ok) {
-        setLoadedTitle(r.thread.title);
-        setThreadModelNow({ threadId, model: r.thread.model ?? '' });
-        setThreadModeNow({ threadId, mode: r.thread.mode ?? null });
-        setBotThread(r.thread.botId === undefined ? null : threadId);
-        setThreadBot(typeof r.thread.botId === 'string' ? { threadId, botId: r.thread.botId } : null);
-        dispatch({
-          type: 'loaded',
-          messages: r.thread.messages,
-          pending,
-          hasMore: r.thread.hasMore,
-          ...(r.thread.runError && { runError: r.thread.runError }),
-        });
-      } else {
-        dispatch({ type: 'loadFailed' });
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, [bridge, threadId, attempt]);
-
-  // P1.5-F2: the page before the oldest message here, once at a time; a failed page waits for Retry.
-  const historyRef = useRef({ history: state.history, first: state.messages[0]?.id, threadId: state.threadId });
-  useLayoutEffect(() => {
-    historyRef.current = { history: state.history, first: state.messages[0]?.id, threadId: state.threadId };
+  // In a narrow window the panel covers the chat: a question that came meanwhile could not take the
+  // focus, so it gets it when the panel goes, after the panel gave it to its switch.
+  const questionWaits = yesNo !== null || state.approvals.some((a) => a.status === 'pending');
+  const panelCovers = useContext(WorkPanelContext)?.onlyAsked === true && panel?.open === true;
+  const uncovered = useEffectEvent(() => {
+    if (questionWaits) focusQuestion();
   });
-  const loadOlder = useCallback(
-    (retry = false) => {
-      const { history, first, threadId: id } = historyRef.current;
-      if (!bridge || !id || !first || !history.hasMore || history.loading || (history.failed && !retry)) return;
-      historyRef.current = { ...historyRef.current, history: { ...history, loading: true } };
-      dispatch({ type: 'olderLoading' });
-      void getThread(bridge, id, { limit: HISTORY_PAGE, before: first }).then((r) => {
-        if (threadRef.current !== id) return;
-        dispatch(r.ok ? { type: 'olderLoaded', messages: r.thread.messages, hasMore: r.thread.hasMore } : { type: 'olderFailed' });
-      });
-    },
-    [bridge],
-  );
+  useEffect(() => {
+    if (!panelCovers) return undefined;
+    return () => void requestAnimationFrame(uncovered);
+  }, [panelCovers]);
 
-  // Opened tool rows and their fetched inputs, for this view's life (P1.5-F2).
-  const details = useMemo(() => (bridge ? createToolDetails((id) => getToolDetail(bridge, id)) : undefined), [bridge]);
-
-  // The row holding focus stays mounted when it scrolls out of the window.
-  const [focusKey, setFocusKey] = useState<string | null>(null);
+  // App stops passing `bot` once a chat is saved; from then on main says whose it is.
+  const botChat = bot !== undefined || info?.botId !== undefined;
+  const settings = useChatSettings({ bridge, chat, botChat, setDraft, boxRef, toEnd: logToEnd });
+  const { setNote: setSlashNote } = settings;
+  // P8-F2: `/model` in the box opens the picker over it (a plain chat only), with the same costs.
+  const slashOpen = !room && !botChat && typingModel(draft);
+  const engineUsage = useEngineUsage(!room && !botChat && bridge ? bridge : null);
 
   // UX-4: hand the run panel this thread's steps. activityView gives the same object back until a
   // step or an approval changes, so text deltas publish nothing.
@@ -538,9 +281,25 @@ export function ChatView({
     () => (room ? [...room.members, ...(speakers ?? []).filter((b) => !room.members.some((m) => m.id === b.id))] : undefined),
     [room, speakers],
   );
+  // Who pays for these runs: only a bot on the person's own API key shows money, here and in the job.
+  const threadBotId = info?.botId ?? null;
+  const chatBotId = bot?.id ?? threadBotId;
+  const keyed = usePayers(bridge, room !== undefined);
+  const planPays = useChatPlan(bridge, {
+    ready: state.threadId === null || info !== null || chat.createdId === state.threadId,
+    engine: info?.engine ?? null,
+    botId: room ? (state.run?.botId ?? state.messages.findLast((m) => m.botId !== undefined)?.botId ?? null) : chatBotId,
+    running: state.run !== null,
+  });
   useLayoutEffect(() => {
-    onRunSnapshot?.({ threadId: panelThread, view: panelView, hasHistory, ...(panelSpeakers && { speakers: panelSpeakers }) });
-  }, [onRunSnapshot, panelThread, panelView, hasHistory, panelSpeakers]);
+    onRunSnapshot?.({
+      threadId: panelThread,
+      view: panelView,
+      hasHistory,
+      ...(panelSpeakers && { speakers: panelSpeakers }),
+      ...(planPays !== undefined && { plan: planPays }),
+    });
+  }, [onRunSnapshot, panelThread, panelView, hasHistory, panelSpeakers, planPays]);
 
   const notify = useEffectEvent(() => onActivity?.());
   const finished =
@@ -570,7 +329,6 @@ export function ChatView({
     setSkillsOwn(false);
     onSkillsClosed?.();
   };
-  const skillBotId = bot?.id ?? (threadBot && threadBot.threadId === state.threadId ? threadBot.botId : null);
   const chatHue = useHue(avatar);
   // The skills this chat can name with `/name` (its bot's and shared), so the slash menu does not
   // call them unknown. Read again each time the pop-up closes, since it can add or turn off skills.
@@ -578,203 +336,90 @@ export function ChatView({
   useEffect(() => {
     if (!bridge || skillsOpen) return;
     let live = true;
-    void listSkills(bridge, skillBotId).then((answer) => {
+    void listSkills(bridge, chatBotId).then((answer) => {
       if (live && answer.ok) setSkillNames(new Set(answer.value.map((s) => s.name)));
     });
     return () => {
       live = false;
     };
-  }, [bridge, skillBotId, skillsOpen]);
-  const [codeAsked, setCodeAsked] = useState(codeRequest);
-  if (codeRequest !== codeAsked) {
-    setCodeAsked(codeRequest);
+  }, [bridge, chatBotId, skillsOpen]);
+  const showCode = () => {
     setCodeOpen(true);
-  }
-  const [changesAsked, setChangesAsked] = useState(changesRequest);
-  if (changesRequest !== changesAsked) {
-    setChangesAsked(changesRequest);
-    if (code.worktree) setCodeOpen(true);
-  }
-  const capNote = useCapRoomName(bridge, state.budget?.cap);
-
-  // P7-B1: the thread's waiting messages, once it is open (rooms answer by their own order: no queue).
-  const [queueNote, setQueueNote] = useState<string | null>(null);
-  const queueThread = bridge && !room && state.load === 'ready' ? state.threadId : null;
-  useEffect(() => {
-    if (!bridge || !queueThread) return;
-    let current = true;
-    void listWaiting(bridge, queueThread).then((r) => {
-      if (current && r.ok) dispatch({ type: 'waiting', waiting: r.data });
-    });
-    return () => {
-      current = false;
-    };
-  }, [bridge, queueThread]);
-
-  // P7-B1: main was to send the next waiting message; if its run has not started, ask main.
-  const expected = state.run && state.run.runId === null && state.run.promptId?.startsWith(QUEUED_ID) ? state.run.promptId : null;
-  useEffect(() => {
-    if (!bridge || !queueThread || !expected) return;
-    let current = true;
-    const timer = setTimeout(() => {
-      void listWaiting(bridge, queueThread).then((r) => {
-        if (!current || !r.ok) return;
-        if (r.data.some((w) => `${QUEUED_ID}${w.id}` === expected)) dispatch({ type: 'queueLapsed', waiting: r.data });
-      });
-    }, QUEUE_CHECK_MS);
-    return () => {
-      current = false;
-      clearTimeout(timer);
-    };
-  }, [bridge, queueThread, expected]);
-
-  // P2-F2: the next room member has not started; if main skipped it, stop waiting after a while.
-  const waitingHandoff = state.run !== null && state.run.runId === null && state.run.handoff !== null;
-  useEffect(() => {
-    if (!waitingHandoff) return;
-    const timer = setTimeout(() => dispatch({ type: 'handoffLapsed' }), HANDOFF_LAPSE_MS);
-    return () => clearTimeout(timer);
-  }, [waitingHandoff, state.run?.botId]);
-
-  // P1.5-B4: start the thread's engine before the person sends: once the opened thread has
-  // loaded, and again shortly after they type. Never while a turn of this thread is running.
-  const warmable = bridge && state.load === 'ready' && !running ? state.threadId : null;
-  const warmableRef = useRef(warmable);
-  useLayoutEffect(() => {
-    warmableRef.current = warmable;
-  }, [warmable]);
-  const openedId = state.load === 'ready' && threadId === state.threadId ? threadId : null;
-  const openedWarm = useRef(false);
-  useEffect(() => {
-    if (!bridge || !openedId || openedWarm.current || openedId !== warmableRef.current) return;
-    openedWarm.current = true;
-    prewarmerFor(bridge)(openedId);
-  }, [bridge, openedId]);
-  const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(
-    () => () => {
-      if (typingTimer.current) clearTimeout(typingTimer.current);
-    },
-    [],
-  );
-  const warmOnTyping = () => {
-    if (!bridge || !warmableRef.current) return;
-    if (typingTimer.current) clearTimeout(typingTimer.current);
-    typingTimer.current = setTimeout(() => {
-      typingTimer.current = null;
-      const id = warmableRef.current;
-      if (id) prewarmerFor(bridge)(id);
-    }, PREWARM_TYPING_DEBOUNCE_MS);
+    panel?.show('changes');
   };
+  const onCodeAsked = useEffectEvent(showCode);
+  const codeAsked = useRef(codeRequest);
+  useEffect(() => {
+    if (codeRequest === codeAsked.current) return;
+    codeAsked.current = codeRequest;
+    onCodeAsked();
+  }, [codeRequest]);
+  const onChangesAsked = useEffectEvent(() => {
+    if (code.worktree) showCode();
+  });
+  const changesAsked = useRef(changesRequest);
+  useEffect(() => {
+    if (changesRequest === changesAsked.current) return;
+    changesAsked.current = changesRequest;
+    onChangesAsked();
+  }, [changesRequest]);
+
+  const warmOnTyping = useWarmEngine(
+    bridge,
+    bridge && state.load === 'ready' && !running ? state.threadId : null,
+    state.load === 'ready' && threadId === state.threadId ? threadId : null,
+  );
 
   const canSendNow = live && !running && state.load === 'ready';
   const canSend = canSendNow && draft.trim() !== '';
   // P7-B1: while the bot answers, a new message waits in the queue (files go with a sent message only).
   const queueing = running && !room && state.threadId !== null;
-  const canQueue = live && queueing && state.load === 'ready' && draft.trim() !== '' && attached.length === 0;
+  const canQueue = live && queueing && state.load === 'ready' && draft.trim() !== '' && attach.files.length === 0;
+  const queue = useQueue({ bridge, chat, draft, setDraft, canQueue, boxRef, toEnd: logToEnd });
+  // The run a stop was asked for: its button says so until the run ends.
+  const [stopFor, setStopFor] = useState<string | null>(null);
+  const runKey = panelView?.live ? panelView.key : null;
+  const stopping = running && runKey !== null && stopFor === runKey;
+  const goalEnd = useGoalEnd(plan, state.messages, state.load === 'ready' && !running);
+  /** The approval whose Always allow could not be saved: its record says so. */
+  const [notSaved, setNotSaved] = useState<string | null>(null);
 
-  // Each card sits right after the reply of the run that asked; the reply id is its runId. A run
-  // that left no reply (yet) puts it right after the prompt that started it (#35 MINOR), so it
-  // never drops below later turns. One flat list of rows, so a card moving from the live reply
-  // to the stored one keeps its state. Plain data: only the rows in the window become elements.
-  const shown = new Set<string>();
-  const rows: LogRow[] = [];
-  const replied = new Set(state.messages.filter((m) => m.role === 'assistant').map((m) => m.id));
-  const streamingRun = state.run && (state.run.text || state.run.tools.length > 0) ? state.run.runId : null;
-  const approvalsByRun = new Map<string, ApprovalEntry[]>();
-  for (const a of state.approvals) approvalsByRun.set(a.runId, [...(approvalsByRun.get(a.runId) ?? []), a]);
-  const byPrompt = new Map<string, ApprovalEntry[]>();
-  for (const a of state.approvals) {
-    if (a.promptId) byPrompt.set(a.promptId, [...(byPrompt.get(a.promptId) ?? []), a]);
-  }
-  // P8-F2: this chat's /model lines, each after the message that was last when it was picked.
-  const chatNotes = notes.filter((n) => n.threadId === state.threadId);
-  const placed = new Set<string>();
-  const notesAfter = (id: string | null) => {
-    for (const n of chatNotes) {
-      if (placed.has(n.id) || (id !== null && n.after !== id)) continue;
-      placed.add(n.id);
-      rows.push({ key: `note-${n.id}`, kind: 'note', text: n.text });
-    }
-  };
-  for (const m of state.messages) {
-    rows.push({ key: m.id, kind: 'message', message: m });
-    const candidates = m.role === 'assistant' ? approvalsByRun.get(m.id) : byPrompt.get(m.id);
-    for (const a of candidates ?? []) {
-      const anchored = m.role === 'assistant' || (!replied.has(a.runId) && a.runId !== streamingRun);
-      if (!anchored || shown.has(a.approvalId)) continue;
-      shown.add(a.approvalId);
-      rows.push({ key: `approval-${a.approvalId}`, kind: 'approval', approval: a });
-    }
-    notesAfter(m.id);
-  }
-  if (state.run && (state.run.text || state.run.tools.length > 0)) {
-    rows.push({ key: 'streaming', kind: 'streaming' });
-  }
-  // P7-B1: notes handed to the live run, under its reply as it streams.
-  for (const n of state.run?.notes ?? []) rows.push({ key: n.id, kind: 'message', message: n });
-  notesAfter(null);
-  for (const a of state.approvals) {
-    if (!shown.has(a.approvalId)) rows.push({ key: `approval-${a.approvalId}`, kind: 'approval', approval: a });
-  }
-  // Cards still waiting on the person stay mounted, so one takes focus once and keeps its state.
-  const keep = state.approvals
-    .filter((a) => a.status === 'pending' || a.status === 'sending')
-    .map((a) => `approval-${a.approvalId}`);
-  if (focusKey) keep.push(focusKey);
-  const {
-    attach: attachLog,
-    plan: logPlan,
-    measure: measureRow,
-    onScroll: onLogScroll,
-    pinned: logPinned,
-    toEnd: logToEnd,
-  } = useVirtualLog({ keys: rows.map((r) => r.key), keep, onNearStart: loadOlder });
+  const rows = logRows(state, settings.notes, goalEnd, notSaved);
 
   /**
    * P7-B1: edit from here. The chat on screen keeps the words before the edited prompt and sends the
    * new words; main puts them in a new chat and the source chat stays as it was. A refusal brings
    * the source back on screen with the edit still in the box.
    */
-  const forkFrom = useCallback(
-    async (edit: { viewId: string; messageId: string }) => {
-      const source = state.threadId;
-      if (!bridge || !canSend || !source) return;
-      const text = draft;
-      const localId = `local-${crypto.randomUUID()}`;
-      const before = { messages: state.messages, approvals: state.approvals, waiting: state.waiting, history: state.history };
-      setDraft('');
-      setEditing(null);
-      dispatch({ type: 'forkStart', editedId: edit.viewId, localId, text, at: performance.now() });
-      logToEnd();
-      boxRef.current?.focus();
-      forkHeld.current = new Map();
-      const r = await forkThread(bridge, source, edit.messageId, text);
-      const held = forkHeld.current;
-      forkHeld.current = null;
-      if (!r.ok) {
-        dispatch({ type: 'forkFailed', ...before, code: r.code });
-        setDraft((now) => (now === '' ? text : now));
-        setEditing(edit);
-        return;
-      }
-      setSourceIds((now) => new Set([...now, ...before.messages.map((m) => m.id)]));
-      setStoredIds((now) => new Map(now).set(localId, r.messageId));
-      threadRef.current = r.threadId;
-      createdHere.current = r.threadId;
-      setCreatedId(r.threadId);
-      setLoadedTitle(r.title);
-      // The fork keeps the source's bot, mode and model.
-      setThreadModeNow({ threadId: r.threadId, mode: threadMode?.threadId === source ? threadMode.mode : null });
-      setThreadModelNow({ threadId: r.threadId, model: threadModel?.threadId === source ? threadModel.model : '' });
-      if (botThread === source) setBotThread(r.threadId);
-      dispatch({ type: 'created', threadId: r.threadId });
-      const early = held?.get(r.threadId);
-      if (early && early.length > 0) dispatch({ type: 'events', events: early, at: performance.now() });
-      onThreadCreated?.(r.threadId);
-    },
-    [bridge, canSend, draft, state.threadId, state.messages, state.approvals, state.waiting, state.history, logToEnd, onThreadCreated, threadMode, threadModel, botThread],
-  );
+  const forkFrom = async (edit: { viewId: string; messageId: string }) => {
+    const source = state.threadId;
+    if (!bridge || !canSend || !source) return;
+    const text = draft;
+    const localId = `local-${crypto.randomUUID()}`;
+    const before = { messages: state.messages, approvals: state.approvals, waiting: state.waiting, history: state.history };
+    setDraft('');
+    setEditing(null);
+    dispatch({ type: 'forkStart', editedId: edit.viewId, localId, text, at: performance.now() });
+    logToEnd();
+    boxRef.current?.focus();
+    chat.hold();
+    const r = await forkThread(bridge, source, edit.messageId, text);
+    const early = chat.release(r.ok ? r.threadId : null);
+    if (!r.ok) {
+      dispatch({ type: 'forkFailed', ...before, code: r.code });
+      setDraft((now) => (now === '' ? text : now));
+      setEditing(edit);
+      return;
+    }
+    setSourceIds((now) => new Set([...now, ...before.messages.map((m) => m.id)]));
+    setStoredIds((now) => new Map(now).set(localId, r.messageId));
+    // The fork keeps the source's bot, mode and model.
+    chat.moveTo(r.threadId, { model: '', mode: null, ...info });
+    chat.setTitle(r.title);
+    dispatch({ type: 'created', threadId: r.threadId });
+    if (early.length > 0) dispatch({ type: 'events', events: early, at: performance.now() });
+    onThreadCreated?.(r.threadId);
+  };
 
   /** P7-B1: the stored id a prompt on screen can be edited from, if it has one in this chat. */
   const editableId = (m: ChatMessage): string | undefined => {
@@ -787,222 +432,13 @@ export function ChatView({
   const startEdit = (m: ChatMessage, messageId: string) => {
     setEditing({ viewId: m.id, messageId });
     setDraft(m.text);
-    setAttached([]);
-    setAttachNote(null);
+    attach.clear();
     boxRef.current?.focus();
   };
   const cancelEdit = () => {
     setEditing(null);
     setDraft('');
     boxRef.current?.focus();
-  };
-
-  const queueDraft = useCallback(async () => {
-    if (!bridge || !canQueue || !state.threadId) return;
-    const text = draft;
-    setDraft('');
-    setQueueNote(null);
-    boxRef.current?.focus();
-    const r = await queueMessage(bridge, state.threadId, text);
-    if (!r.ok || r.data.full) {
-      setDraft((now) => (now === '' ? text : now));
-      setQueueNote(r.ok ? fillTemplate(t('chatQueueFull'), { count: String(QUEUE_MAX_PER_THREAD) }) : t('chatQueueFailed'));
-      if (r.ok) dispatch({ type: 'waiting', waiting: r.data.waiting });
-      return;
-    }
-    dispatch({ type: 'waiting', waiting: r.data.waiting });
-    // Main had already finished the run and sent the message at once: show it going out.
-    if (r.data.runId !== null) dispatch({ type: 'queuedSent', localId: `${SENT_ID}${r.data.runId}`, text, at: performance.now() });
-  }, [bridge, canQueue, draft, state.threadId, t]);
-
-  /**
-   * P7-B1 steering: the box's words go to the live run as a note it reads at its next step,
-   * without stopping. An engine that cannot take one mid-run gets it through the queue (and the
-   * view says so); while an approval waits nothing is done and the words stay in the box.
-   */
-  const steerDraft = useCallback(async () => {
-    if (!bridge || !canQueue || !state.threadId) return;
-    const text = draft;
-    setDraft('');
-    setQueueNote(null);
-    boxRef.current?.focus();
-    const r = await steerMessage(bridge, state.threadId, text);
-    const putBack = () => setDraft((now) => (now === '' ? text : now));
-    if (!r.ok) {
-      putBack();
-      setQueueNote(t('chatQueueFailed'));
-      return;
-    }
-    dispatch({ type: 'waiting', waiting: r.data.waiting });
-    switch (r.data.outcome) {
-      case 'steered':
-        dispatch({ type: 'steered', id: r.data.note.id, text: r.data.note.text });
-        logToEnd();
-        return;
-      case 'queued':
-        setQueueNote(t(r.data.reason === 'engine' ? 'chatSteerEngine' : 'chatSteerEnding'));
-        return;
-      case 'sent':
-        dispatch({ type: 'queuedSent', localId: `${SENT_ID}${r.data.runId}`, text, at: performance.now() });
-        return;
-      case 'approval_pending':
-        putBack();
-        setQueueNote(t('chatSteerApproval'));
-        return;
-      case 'full':
-        putBack();
-        setQueueNote(fillTemplate(t('chatQueueFull'), { count: String(QUEUE_MAX_PER_THREAD) }));
-        return;
-    }
-  }, [bridge, canQueue, draft, state.threadId, t, logToEnd]);
-
-  const removeQueued = async (item: WaitingMessage) => {
-    if (!bridge || !state.threadId) return;
-    setQueueNote(null);
-    const r = await removeWaiting(bridge, state.threadId, item.id);
-    // The button is gone with the message: the next thing to do is write.
-    boxRef.current?.focus();
-    if (r.ok) dispatch({ type: 'waiting', waiting: r.data });
-    else setQueueNote(t('chatQueueFailed'));
-  };
-
-  const sendNextQueued = async () => {
-    const first = state.waiting[0];
-    if (!bridge || !state.threadId || running || !first) return;
-    setQueueNote(null);
-    const r = await sendNextWaiting(bridge, state.threadId);
-    if (!r.ok) {
-      setQueueNote(t('chatQueueFailed'));
-      return;
-    }
-    dispatch({ type: 'waiting', waiting: r.data.waiting });
-    if (r.data.runId !== null) {
-      dispatch({ type: 'queuedSent', localId: `${SENT_ID}${r.data.runId}`, text: first.text, at: performance.now() });
-      logToEnd();
-    }
-  };
-
-  /**
-   * P8-F2 /model: the chat's model for its next messages. A new chat changes its pick (sent with
-   * thread.create); an opened plain chat asks main and writes a line in the chat. Nothing is sent
-   * to the engine. A bot's chat and a room keep their own models, so they only get a note.
-   */
-  const pickModel = useCallback(
-    async (model: ChatModel, typed: string) => {
-      setDraft('');
-      boxRef.current?.focus();
-      const name = t(MODEL_KEYS[model]);
-      const id = state.threadId;
-      if (!bridge) return;
-      if (!id) {
-        setPicks((now) => ({ ...now, model }));
-        setPicksOpen(true);
-        setSlashNote(fillTemplate(t('slashModelPicked'), { model: name }));
-        return;
-      }
-      setSlashNote(null);
-      const r = await setThreadModel(bridge, id, model === '' ? null : model);
-      if (threadRef.current !== id) return;
-      if (!r.ok) {
-        setSlashNote(t('slashModelFailed'));
-        setDraft((now) => (now === '' ? typed : now));
-        return;
-      }
-      setThreadModelNow({ threadId: id, model: r.model ?? '' });
-      setNotes((now) => [
-        ...now,
-        { id: crypto.randomUUID(), threadId: id, after: lastMessageId.current, text: fillTemplate(t('chatModelChanged'), { model: name }) },
-      ]);
-      logToEnd();
-    },
-    [bridge, state.threadId, t, logToEnd],
-  );
-
-  /**
-   * Tidy-up: an opened chat's mode and model change from its header, the same picks a new chat
-   * has. Each change asks main and writes a line in the chat; Full access still warns first.
-   */
-  const changeHeadPicks = async (next: ChatPicksValue) => {
-    const id = state.threadId;
-    if (!bridge || !id) return;
-    setSlashNote(null);
-    let line: string;
-    if (next.mode !== currentMode) {
-      const r = await setThreadMode(bridge, id, next.mode);
-      if (threadRef.current !== id) return;
-      if (!r.ok) return setSlashNote(t('chatModeFailed'));
-      setThreadModeNow({ threadId: id, mode: r.mode });
-      line = fillTemplate(t('chatModeChanged'), { mode: modeName(r.mode) });
-    } else if (next.model !== modelPick) {
-      const r = await setThreadModel(bridge, id, next.model === '' ? null : next.model);
-      if (threadRef.current !== id) return;
-      if (!r.ok) return setSlashNote(t('slashModelFailed'));
-      setThreadModelNow({ threadId: id, model: r.model ?? '' });
-      line = fillTemplate(t('chatModelChanged'), { model: t(MODEL_KEYS[next.model]) });
-    } else return;
-    setNotes((now) => [...now, { id: crypto.randomUUID(), threadId: id, after: lastMessageId.current, text: line }]);
-    logToEnd();
-  };
-
-  /** Composer audit: what came of a pick, a drop, a paste or an address: kept items join the box, refusals get one line. */
-  const tookAttachments = (picked: AttachPicked) => {
-    if (!picked.ok) {
-      setAttachNote(t('chatAttachFailed'));
-      return;
-    }
-    setAttached((kept) => addAttached(kept, picked.files));
-    const lines: string[] = [];
-    const named = (reasons: readonly string[]) =>
-      LIST.format(picked.refused.filter((r) => reasons.includes(r.reason)).map((r) => `\u2068${r.name.slice(0, 80)}\u2069`));
-    const groups = [
-      [['too_large', 'not_text', 'unreadable'], 'chatAttachRefused'],
-      [['not_public'], 'chatAttachNotPublic'],
-      [['unreachable'], 'chatAttachUnreachable'],
-      [['empty'], 'chatAttachEmpty'],
-    ] as const;
-    for (const [reasons, key] of groups) {
-      const names = named(reasons);
-      if (names !== '') lines.push(fillTemplate(t(key), { names }));
-    }
-    setAttachNote(lines.length > 0 ? lines.join(' ') : null);
-  };
-
-  /** Room left for one more item, else a note that the message is full. */
-  const roomToAttach = (): boolean => {
-    if (attached.length < ATTACH_FILES_MAX) return true;
-    setAttachNote(fillTemplate(t('chatAttachFull'), { count: String(ATTACH_FILES_MAX) }));
-    return false;
-  };
-
-  const attachFiles = async (from: 'composer' | 'folder' = 'composer') => {
-    if (!bridge || !roomToAttach()) return;
-    tookAttachments(await pickAttachments(bridge, from));
-  };
-
-  /** Composer audit: an https address or a GitHub repository, read by main as outside text. */
-  const attachLink = async () => {
-    const url = linkDraft.trim();
-    if (!bridge || url === '' || linkBusy || !roomToAttach()) return;
-    setLinkBusy(true);
-    const picked = await attachUrl(bridge, url);
-    setLinkBusy(false);
-    tookAttachments(picked);
-    if (picked.ok && picked.files.length > 0) {
-      setLinkDraft('');
-      setLinkOpen(false);
-      boxRef.current?.focus();
-    } else linkRef.current?.focus();
-  };
-
-  /** Composer audit: files, folders or an image the person dropped or pasted; only what they gave is read. */
-  const attachData = async (data: Pick<DataTransfer, 'files'> & { items?: DataTransfer['items'] }) => {
-    if (!bridge || editing !== null || !roomToAttach()) return;
-    const entries = await dropEntries(data);
-    if (entries.length === 0) {
-      setAttachNote(t('chatAttachDropNothing'));
-      return;
-    }
-    tookAttachments(await attachDropped(bridge, entries));
   };
 
   /** The slash commands this chat offers: one whose screen is not here is left out. */
@@ -1013,90 +449,16 @@ export function ChatView({
       (c.name !== 'skills' || bridge !== null) &&
       (c.name !== 'help' || onOpenHelp !== undefined),
   );
-
-  /** Composer audit: /mode. Full access only turns on from the mode picker, after its warning. */
-  const runMode = (arg: string) => {
-    const modes = LIST.format(CHAT_MODES.map((m) => modeName(m)));
-    if (room) return setSlashNote(t('slashModeRoom'));
-    if (arg === '') return setSlashNote(fillTemplate(t('slashModeChoose'), { modes }));
-    const mode = matchMode(arg);
-    if (mode === null) return setSlashNote(fillTemplate(t('slashModeUnknown'), { name: `\u2068${arg.slice(0, 60)}\u2069`, modes }));
-    if (mode === 'full_access') return setSlashNote(t('slashModeFull'));
-    setDraft('');
-    if (!state.threadId) {
-      setPicks((now) => ({ ...now, mode }));
-      setPicksOpen(true);
-      setSlashNote(fillTemplate(t('slashModePicked'), { mode: modeName(mode) }));
-      return;
-    }
-    void changeHeadPicks({ mode, model: modelPick });
-  };
-
-  /** P8-F2, composer audit: a slash command in the box is handled here and never sent. True when it was one. */
-  const runSlash = (text: string): boolean => {
-    const slash = readSlash(text);
-    if (!slash) return false;
-    if (slash.command === null) {
-      // "Use in this chat": `/name …` naming one of the person's skills is a message; main turns it into the skill.
-      if (skillNames.has(slash.typed)) return false;
-      setSlashNote(fillTemplate(t('slashUnknown'), { name: `\u2068/${slash.typed.slice(0, 40)}\u2069` }));
-      return true;
-    }
-    if (!slashCommands.some((c) => c.name === slash.command)) {
-      setSlashNote(fillTemplate(t('slashNotHere'), { name: `/${slash.command}` }));
-      return true;
-    }
-    const done = () => {
-      setDraft('');
-      setSlashNote(null);
-    };
-    switch (slash.command) {
-      case 'mode':
-        runMode(slash.arg);
-        return true;
-      case 'new':
-        done();
-        onNewChat?.();
-        return true;
-      case 'attach':
-        done();
-        void attachFiles();
-        return true;
-      case 'skills':
-        done();
-        setSkillsOwn(true);
-        return true;
-      case 'help':
-        done();
-        onOpenHelp?.();
-        return true;
-      case 'model':
-        break;
-    }
-    if (room || botChat) {
-      setSlashNote(t(room ? 'slashModelRoom' : 'slashModelBot'));
-      return true;
-    }
-    // `/model` alone: the picker is open under the box; Enter does nothing more.
-    if (slash.arg === '') {
-      setSlashNote(t('slashModelChoose'));
-      return true;
-    }
-    const model = matchModel(slash.arg, (m) => [t(MODEL_KEYS[m])]);
-    if (model === null) {
-      setSlashNote(
-        fillTemplate(t('slashModelUnknown'), {
-          // The person's own words, isolated so they cannot reorder the sentence around them.
-          name: `\u2068${slash.arg.slice(0, 60)}\u2069`,
-          models: LIST.format(CHAT_MODELS.map((m) => t(MODEL_KEYS[m]))),
-        }),
-      );
-      return true;
-    }
-    void pickModel(model, text);
-    return true;
-  };
-
+  const runSlash = useSlashCommands({
+    settings,
+    room: room !== undefined,
+    botChat,
+    saved: state.threadId !== null,
+    commands: slashCommands,
+    skillNames,
+    setDraft,
+    run: { new: () => onNewChat?.(), attach: () => void attach.pick(), skills: () => setSkillsOwn(true), help: () => onOpenHelp?.() },
+  });
   const slashMenu = useSlashMenu({
     draft,
     setDraft,
@@ -1107,38 +469,86 @@ export function ChatView({
       runSlash(`/${command.name}`);
     },
   });
+  const canAttach = (!queueing || attach.files.length > 0) && editing === null;
+  const view = (request: FileViewRequest) => {
+    setViewing(request);
+    panel?.show('files');
+  };
+  const showCodeRow = bridge && state.threadId && !room;
+  const plus = usePlusSections({
+    bridge,
+    threadId: state.threadId,
+    room: room !== undefined,
+    canAttach: canAttach && bridge !== null,
+    attach,
+    code: showCodeRow ? { label: code.worktree ? t('codeOpen') : t('cmdCode'), run: showCode } : null,
+    onOpenFile: () => view({ pick: true }),
+    draft,
+    setDraft,
+    skillNames,
+    onSkills: () => setSkillsOwn(true),
+    onUsed: () => setSlashNote(null),
+  });
 
-  /**
-   * Send the box's words, or `override` (P8-F2: a clarify card's answer, sent as the person's next
-   * message; the box and its files stay as they are).
-   */
   /** Agents (2026-12-19): with Goal mode on, Send starts a goal from the message instead. */
+  /** The chat the first message or goal goes in, with the picks made before it. */
+  const newChat = async (text: string) => {
+    if (!bridge) return { ok: false as const, code: 'IPC_ERROR' };
+    const created = room
+      ? await createThread(bridge, text, { roomId: room.id })
+      : await createThread(bridge, text, bot?.id, picksPayload(settings.picks, bot !== undefined));
+    // Composer: the apps the person turned off before the first message, set before it runs.
+    if (created.ok && !room) await plus.settle(created.threadId);
+    return created;
+  };
+  const openChat = (id: string) => {
+    chat.moveTo(id, { model: room || bot ? '' : settings.picks.model, mode: room ? null : settings.picks.mode, botId: bot?.id });
+    dispatch({ type: 'created', threadId: id });
+    onThreadCreated?.(id);
+  };
+
   const startGoal = async () => {
     const goal = draft.trim();
-    if (goal === '' || job.busy) return;
+    if (goal === '' || job.busy || goalStarting || !bridge) return;
     setSlashNote(null);
-    if (await job.start(goal, undefined, true)) {
+    // A goal starts from words alone: the files stay, and the person decides.
+    if (attach.files.length > 0) return setSlashNote(t('agentsGoalFiles'));
+    let started: boolean;
+    if (state.threadId) started = await job.start(goal, undefined, true);
+    else {
+      // From Home or a new chat: the chat first, then the goal in it. It is read once the chat is open.
+      setGoalStarting(true);
+      const created = await newChat(goal);
+      started = created.ok && (await startJob(bridge, { threadId: created.threadId, goal, persist: true })).ok;
+      if (created.ok) openChat(created.threadId);
+      setGoalStarting(false);
+    }
+    if (started) {
       setDraft((now) => (now.trim() === goal ? '' : now));
       setGoalOn(false);
     } else setSlashNote(t('agentsGoalFailed'));
   };
 
+  /**
+   * Send the box's words, or `override` (P8-F2: a clarify card's answer, sent as the person's next
+   * message; the box and its files stay as they are).
+   */
   const submit = async (override?: string) => {
     const own = override === undefined;
     if (own && runSlash(draft)) return;
     if (own && goalShown && goalOn && !editing) return void startGoal();
     if (own && editing) return forkFrom(editing);
-    if (own && queueing) return void queueDraft();
+    if (own && queueing) return void queue.queue();
     if (!bridge || (own ? !canSend : !canSendNow || override.trim() === '')) return;
     // `//words` goes as `/words`: the way to send a message that starts with a slash.
     const text = own ? unescapeSlash(draft) : override;
-    const files = own ? attached : [];
+    const files = own ? [...attach.files] : [];
     const localId = `local-${crypto.randomUUID()}`;
+    if (files.length > 0) setWithFiles((now) => new Set(now).add(localId));
     setSlashNote(null);
     if (own) {
       setDraft('');
-      setAttached([]);
-      setAttachNote(null);
+      attach.clear();
     }
     // P2-F2: in a room, who answers and in what order, by main's own rules (mentions, else the lead).
     const route = room
@@ -1150,33 +560,20 @@ export function ChatView({
     boxRef.current?.focus();
     const giveBack = (code: string, budget?: { capUsd: number; spentUsd: number; botId?: string }, cap?: CapFigures) => {
       dispatch({ type: 'sendFailed', localId, code, ...(budget && { budget }), ...(cap && { cap }) });
+      const limited = budget && (budget.botId ?? chatBotId);
+      if (limited) onBotLimit?.(limited);
       setDraft((now) => (now === '' ? text : now));
       // P12-O3: the files stay with the message, unless main no longer keeps them.
       if (files.length === 0) return;
-      if (code === 'NOT_FOUND') setAttachNote(t('chatAttachGone'));
-      else setAttached((now) => (now.length === 0 ? files : now));
+      if (code === 'NOT_FOUND') attach.setNote(t('chatAttachGone'));
+      else attach.setFiles((now) => (now.length === 0 ? files : now));
     };
     let id = state.threadId;
     if (!id) {
-      const forBot = bot !== undefined;
-      const created = room
-        ? await createThread(bridge, text, { roomId: room.id })
-        : await createThread(bridge, text, bot?.id, picksPayload(picks, forBot));
+      const created = await newChat(text);
       if (!created.ok) return giveBack(created.code);
       id = created.threadId;
-      if (!room && !bot) setThreadModelNow({ threadId: id, model: picks.model });
-      if (!room) setThreadModeNow({ threadId: id, mode: picks.mode });
-      if (bot) setBotThread(id);
-      threadRef.current = id;
-      createdHere.current = id;
-      setCreatedId(id);
-      // Composer: the apps the person turned off before the first message, set before it runs.
-      if (!room && pendingOff.length > 0) {
-        await setChatTools(bridge, id, pendingOff);
-        setPendingOff([]);
-      }
-      dispatch({ type: 'created', threadId: id });
-      onThreadCreated?.(id);
+      openChat(id);
     }
     const sent = await sendPrompt(bridge, id, text, files.map((f) => f.id));
     if (!sent.ok) return giveBack(sent.code, sent.budget, sent.cap);
@@ -1184,18 +581,18 @@ export function ChatView({
     if (stored !== undefined) setStoredIds((now) => new Map(now).set(localId, stored));
   };
 
-  const onSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    void submit();
-  };
-
-  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (slashMenu.onKeyDown(e)) return;
-    if (mentions.onKeyDown(e)) return;
-    if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
-    e.preventDefault();
-    void submit();
-  };
+  // The message a failed run was about. A goal's own turns go again from the goal.
+  const failedAt = state.runError ? state.messages.findLast((m) => m.role === 'user' && !m.steering) : undefined;
+  const sendAgain =
+    failedAt && canSendNow && editing === null && goalTurn(failedAt.text) === null
+      ? () => {
+          if (!withFiles.has(failedAt.id)) return void submit(failedAt.text);
+          // Main lets go of a message's files once it is sent, so they have to be added again.
+          setDraft((now) => (now.trim() === '' ? failedAt.text : now));
+          attach.setNote(t('chatAttachGone'));
+          boxRef.current?.focus();
+        }
+      : undefined;
 
   const decide = useCallback(
     async (approvalId: string, decision: ApprovalDecision, always = false): Promise<boolean | undefined> => {
@@ -1210,8 +607,12 @@ export function ChatView({
       dispatch({ type: 'decideFailed', approvalId, code: r.code });
       return undefined;
     },
-    [bridge],
+    [bridge, dispatch],
   );
+
+  const allowAlways = async (approvalId: string) => {
+    if ((await decide(approvalId, 'approve', true)) === false) setNotSaved(approvalId);
+  };
 
   const pickStarter = (text: string) => {
     setDraft(text);
@@ -1220,11 +621,6 @@ export function ChatView({
     box.focus();
     // Caret at the end, ready to add to the starter or send it.
     requestAnimationFrame(() => box.setSelectionRange(text.length, text.length));
-  };
-
-  const retry = () => {
-    dispatch({ type: 'reload' });
-    setAttempt((n) => n + 1);
   };
 
   if (!bridge || !live) {
@@ -1238,7 +634,7 @@ export function ChatView({
     );
   }
 
-  const heading = loadedTitle ?? title ?? (threadId && threadId !== createdId ? '' : t('chatNew'));
+  const heading = chat.title ?? title ?? (threadId && threadId !== chat.createdId ? '' : t('chatNew'));
   const showHome = Boolean(home) && !state.threadId && state.load === 'ready' && rows.length === 0;
   const phase = runPhase(state);
   // P2-F2: in a room the run line says whose turn it is and who waits.
@@ -1258,42 +654,51 @@ export function ChatView({
       ? t('chatLoading')
       : phase
         ? phase.kind === 'tool'
-          ? fillTemplate(t('runTool'), { tool: phase.name })
+          ? `${toolWords(phase.name, 'doing')}…`
           : t(PHASE_COPY[phase.kind])
         : state.notice
           ? t(NOTICE_COPY[state.notice])
           : '';
-  const alert = state.approvals.some((a) => a.status === 'pending' && a.failures > 0)
-    ? t('approvalSendFailed')
-    : state.sendError === 'BUSY'
-      ? t('chatBusy')
-      : state.sendError && !state.budget && state.sendError !== 'ROOM_EMPTY'
-        ? t('chatSendFailed')
-        : null;
-  const boxId = `${headingId}-box`;
+  const startsGoal = goalShown && goalOn && editing === null;
+  const sending = startsGoal
+    ? { label: t('agentsGoalSend'), ready: draft.trim() !== '' && !job.busy && !goalStarting }
+    : queueing
+      ? { label: t('chatQueue'), ready: canQueue }
+      : { label: t('chatSend'), ready: canSend };
+  const talksTo = room?.name ?? bot?.name ?? speakerOf(chatBotId)?.name;
+  const placeholder = home && !state.threadId ? t('composerJob') : talksTo ? fillTemplate(t('composerMessage'), { name: talksTo }) : t('composerPlain');
 
-  const approvalRow = (a: ApprovalEntry) => {
-    const decision = a.status === 'approved' || a.status === 'denied' || a.status === 'expired' ? a.status : null;
-    return (
-      <OfferedApprovalCard
-        // A failed decision remounts the card: buttons live again. Focus goes back to Deny only
-        // if the person has not moved on (#35 MINOR); a card shown again never takes it.
-        key={a.failures}
-        bridge={bridge}
-        approvalId={a.approvalId}
-        onAlwaysAllow={() => decide(a.approvalId, 'approve', true)}
-        focus={a.failures === 0 && !a.restored ? 'take' : 'ifIdle'}
-        tool={a.tool}
-        command={a.summary}
-        risk={riskClassFor(a.tool)}
-        decision={decision}
-        busy={a.status === 'sending'}
-        onApprove={() => void decide(a.approvalId, 'approve')}
-        onDeny={() => void decide(a.approvalId, 'deny')}
-      />
-    );
-  };
-  const stepsLabel = t('toolsLabel');
+  // The question the bot waits on, docked to the message box: one at a time, oldest first.
+  const asked = state.approvals.find((a) => a.status === 'pending' || a.status === 'sending');
+  const asker = speakerOf(state.run?.botId ?? chatBotId);
+  const askerColor = room ? asker?.avatar : avatar;
+  const askerId = asker?.id ?? chatBotId;
+  const askerMark = askerColor && (
+    <span aria-hidden="true">
+      <Planet color={askerColor} {...(askerId && { id: askerId })} size={46} state="waiting" label={t('botStateWaiting')} />
+    </span>
+  );
+  const question = asked ? (
+    <OfferedApprovalCard
+      // A failed decision remounts the card: buttons live again. Focus goes back to Deny only
+      // if the person has not moved on (#35 MINOR); a card shown again never takes it.
+      key={`${asked.approvalId}-${asked.failures}`}
+      bridge={bridge}
+      approvalId={asked.approvalId}
+      who={asker?.name ?? bot?.name}
+      mark={askerMark}
+      onAlwaysAllow={() => void allowAlways(asked.approvalId)}
+      focus={asked.failures === 0 && !asked.restored ? 'take' : 'ifIdle'}
+      tool={asked.tool}
+      command={asked.summary}
+      risk={riskClassFor(asked.tool)}
+      busy={asked.status === 'sending'}
+      onApprove={() => void decide(asked.approvalId, 'approve')}
+      onDeny={() => void decide(asked.approvalId, 'deny')}
+    />
+  ) : (
+    yesNo && <JobAsk key={`${plan?.id}-${yesNo.question}`} block={yesNo} state={job} mark={askerMark} onAnswered={() => boxRef.current?.focus()} />
+  );
   /**
    * P8-F2: a reply's questions can be answered while it is the chat's last message and nothing is
    * running or waiting to go; a later message of the person's answered them.
@@ -1305,95 +710,53 @@ export function ChatView({
     return canSendNow && state.waiting.length === 0 && editing === null ? 'open' : 'waiting';
   };
   const answer = (text: string) => void submit(text);
-  // P1.5-F2: only the rows the window plans are built; the rest are spacers.
-  const renderRow = (row: LogRow, index: number) => {
-    const className =
-      row.kind === 'message'
-        ? `chat-row chat-row--${row.message.role}`
-        : row.kind === 'approval'
-          ? 'chat-row chat-row--approval'
-          : row.kind === 'note'
-            ? 'chat-row chat-row--note'
-            : 'chat-row chat-row--assistant';
-    let body: ReactNode;
-    if (row.kind === 'note') {
-      body = <p className="chat-note-line">{row.text}</p>;
-    } else if (row.kind === 'message') {
-      const m = row.message;
-      const editId = canEdit ? editableId(m) : undefined;
-      body = (
-        <>
-          {room && m.role === 'assistant' && <SpeakerTag speaker={speakerOf(m.botId)} />}
-          {m.steering && <p className="muted small chat-steer-label">{t('chatSteerNote')}</p>}
-          {(m.text || m.role === 'user') && <Message role={m.role} text={m.text} />}
-          {editId !== undefined && (
-            <button type="button" className="btn chat-edit" aria-label={t('chatEditOne')} onClick={() => startEdit(m, editId)}>
-              {t('chatEdit')}
-            </button>
-          )}
-          {m.role === 'assistant' && (
-            <ReplyExtras
-              tools={m.tools}
-              meta={m.meta}
-              approvals={state.approvals}
-              label={stepsLabel}
-              details={details}
-              clarify={clarifyStateOf(m.id)}
-              onAnswer={answer}
-            />
-          )}
-        </>
-      );
-    } else if (row.kind === 'approval') {
-      body = approvalRow(row.approval);
-    } else {
-      const run = state.run;
-      body = run && (
-        <>
-          {room && <SpeakerTag speaker={speakerOf(run.botId)} live />}
-          {run.text && <Message role="assistant" text={run.text} streaming />}
-          {run.text && <LiveSpeed text={run.text} firstTextAt={run.firstTextAt} />}
-          <ReplyExtras
-            tools={run.tools}
-            meta={undefined}
-            approvals={state.approvals}
-            label={stepsLabel}
-            details={details}
-            clarify="waiting"
-            onAnswer={answer}
-          />
-        </>
-      );
-    }
-    return (
-      <li
-        key={row.key}
-        ref={measureRow}
-        data-vkey={row.key}
-        className={className}
-        aria-posinset={index + 1}
-        aria-setsize={rows.length}
-      >
-        {body}
-      </li>
-    );
+  const closeJobForm = () => {
+    setJobForm(false);
+    if (!plan && !panelView) panel?.leave('plan');
   };
-  const hintId = `${headingId}-hint`;
-
+  const onTab = (tab: WorkTab) => panel?.open === true && panel.tab === tab;
+  const codeShown = panel ? onTab('changes') : codeOpen;
+  const hideCode = () => (panel ? panel.close() : setCodeOpen(false));
+  const planOpen = onTab('plan');
+  const closeFile = () => {
+    setViewing(null);
+    panel?.leave('files');
+  };
   // One header menu instead of a row of buttons; a chat without a git copy can start one here too.
   const menuItems: ChatMenuItem[] = [];
   if (state.threadId && !(job.job && isJobActive(job.job))) {
-    menuItems.push({ id: 'job', label: t('jobStartOpen'), open: jobForm, run: () => setJobForm((o) => !o) });
+    const formShown = jobForm && (!panel || onTab('plan'));
+    menuItems.push({
+      id: 'job',
+      label: t('jobStartOpen'),
+      open: formShown,
+      run: () => {
+        if (formShown) return closeJobForm();
+        setJobForm(true);
+        panel?.show('plan');
+      },
+    });
   }
   if (bridge && state.threadId && !room) {
     menuItems.push(
       code.worktree
-        ? { id: 'code', label: t('codeOpen'), open: codeOpen, run: () => setCodeOpen((o) => !o) }
-        : { id: 'code', label: t('cmdCode'), run: () => setCodeOpen(true) },
+        ? { id: 'code', label: t('codeOpen'), open: codeShown, run: codeShown ? hideCode : showCode }
+        : { id: 'code', label: t('cmdCode'), run: showCode },
     );
   }
   if (bridge && state.threadId && !room && code.worktree) {
-    menuItems.push({ id: 'terminal', label: t('terminalOpen'), open: terminalOpen, run: () => setTerminalOpen((o) => !o) });
+    const shown = terminalOpen && (!panel || onTab('terminal'));
+    menuItems.push({
+      id: 'terminal',
+      label: t('terminalOpen'),
+      open: shown,
+      run: () => {
+        // Beside the chat, putting the terminal away keeps its shell; its own Close ends it.
+        if (shown) return panel ? panel.close() : setTerminalOpen(false);
+        setTerminalOpen(true);
+        panel?.show('terminal');
+      },
+    });
   }
   // God mode (2026-12-17): its full-screen warning, for this chat or its bot.
   if (bridge && state.threadId && !room) menuItems.push({ id: 'god', label: t('godOpen'), run: () => setGodOpen(true) });
@@ -1403,115 +766,9 @@ export function ChatView({
   }
   if (threadId && onNewChat) menuItems.push({ id: 'new', label: t('chatNew'), run: onNewChat });
 
-  /**
-   * The composer's "+" menu (composer, 2026-12-19): sections with icons for what goes with the
-   * message, where the chat works, the skills and connected apps it uses, and its mode and model.
-   */
-  const canAttach = (!queueing || attached.length > 0) && bridge !== null && bridge !== undefined && editing === null;
-  const newChatPicks = !room && !state.threadId && !createdId;
-  const openLinkBox = () => {
-    setLinkOpen(true);
-    requestAnimationFrame(() => linkRef.current?.focus());
-  };
-  const refreshTools = () => {
-    if (!bridge || room) return;
-    void getChatTools(bridge, state.threadId).then((tools) => {
-      if (!tools) return;
-      // A new chat keeps the apps the person turned off before its first message.
-      setChatToolsView(state.threadId ? tools : tools.map((tool) => ({ ...tool, on: !pendingOff.includes(tool.id) })));
-    });
-  };
-  const toggleTool = (id: string) => {
-    const next = toggled(chatTools, id);
-    setChatToolsView(next.tools);
-    if (!bridge) return;
-    if (state.threadId) {
-      void setChatTools(bridge, state.threadId, next.off).then((tools) => {
-        if (tools) setChatToolsView(tools);
-      });
-    } else setPendingOff(next.off);
-  };
-  const skillList = [...skillNames].sort((a, b) => a.localeCompare(b)).slice(0, 6);
-  const plusSections: PlusSection[] = [
-    {
-      id: 'attach',
-      label: t('composerSecAttach'),
-      entries: canAttach
-        ? [
-            { id: 'files', icon: 'file', label: t('chatAttachFiles'), run: () => void attachFiles() },
-            { id: 'images', icon: 'image', label: t('composerImages'), hint: t('composerImagesHint'), run: () => imageRef.current?.click() },
-            { id: 'folder', icon: 'folder', label: t('chatAttachFolder'), run: () => void attachFiles('folder') },
-            { id: 'link', icon: 'link', label: t('chatAttachLink'), run: openLinkBox },
-          ]
-        : [],
-    },
-    {
-      id: 'work',
-      label: t('composerSecWork'),
-      entries: [
-        ...(canAttach
-          ? [
-              { id: 'repo', icon: 'repo' as const, label: t('composerRepoLocal'), hint: t('composerRepoLocalHint'), run: () => void attachFiles('folder') },
-              { id: 'repo-link', icon: 'repo' as const, label: t('composerRepoGithub'), run: openLinkBox },
-            ]
-          : []),
-        ...(bridge && state.threadId && !room
-          ? [{ id: 'code', icon: 'code' as const, label: code.worktree ? t('codeOpen') : t('cmdCode'), run: () => setCodeOpen(true) }]
-          : []),
-        ...(bridge ? [{ id: 'open-file', icon: 'open' as const, label: t('composerOpenFile'), run: () => setViewing({ pick: true }) }] : []),
-      ],
-    },
-    {
-      id: 'skills',
-      label: t('composerSecSkills'),
-      entries: bridge
-        ? [
-            ...skillList.map((name) => ({
-              id: `skill:${name}`,
-              icon: 'skill' as const,
-              label: `/${name}`,
-              checked: hasSkillRef(draft, name),
-              keepOpen: true,
-              run: () => {
-                setDraft((now) => (hasSkillRef(now, name) ? withoutSkillRef(now) : withSkillRef(now, name)));
-                setSlashNote(null);
-              },
-            })),
-            { id: 'skills', icon: 'skill' as const, label: t('chatSkills'), run: () => setSkillsOwn(true) },
-          ]
-        : [],
-    },
-    ...(bridge && !room
-      ? [
-          {
-            id: 'apps',
-            label: t('composerSecApps'),
-            entries: chatTools.map((tool) => ({
-              id: `app:${tool.id}`,
-              icon: 'app' as const,
-              label: tool.name,
-              hint: tool.local ? t('composerAppLocal') : undefined,
-              checked: tool.on,
-              keepOpen: true,
-              run: () => toggleTool(tool.id),
-            })),
-            note: t('composerAppsNone'),
-          },
-        ]
-      : []),
-    {
-      id: 'picks',
-      label: t('composerSecPicks'),
-      entries: newChatPicks
-        ? [{ id: 'picks', icon: 'picks', label: t('chatPicksMenu'), checked: picksOpen, run: () => setPicksOpen((o) => !o) }]
-        : !room && state.threadId
-          ? [{ id: 'picks', icon: 'picks', label: t('chatPicksMenu'), checked: headPicksOpen, run: () => setHeadPicksOpen((o) => !o) }]
-          : [],
-    },
-  ];
   // What a reply's visuals and file links may ask of this chat.
   const messageTools: MessageTools = {
-    ...(bridge && state.threadId && !room && { openFile: (path: string) => setViewing({ threadId: state.threadId as string, path }) }),
+    ...(bridge && state.threadId && !room && { openFile: (path: string) => view({ threadId: state.threadId as string, path }) }),
     ...(bridge && {
       frame: async (html: string) => {
         try {
@@ -1525,165 +782,148 @@ export function ChatView({
   };
   return (
     <MessageToolsContext.Provider value={messageTools}>
-    <section ref={chatHue} className="card chat" aria-labelledby={headingId} aria-busy={state.load === 'loading' || running}>
-      <header className="chat-head">
-        <h2 id={headingId} className="title chat-title">
-          {showHome && home ? (
-            home.title
-          ) : room && heading === t('chatNew') ? (
-            <BotTitle template={t('roomChatIn')} name={room.name} />
-          ) : bot && heading === t('chatNew') ? (
-            <BotTitle template={t('botChatWith')} name={bot.name} />
-          ) : (
-            <bdi>{heading}</bdi>
-          )}
+    <section ref={chatHue} {...approvalScope} className="card chat" aria-labelledby={headingId} aria-busy={state.load === 'loading' || running}>
+      {showHome && home ? (
+        <h2 id={headingId} className="title chat-home-title">
+          {home.title}
         </h2>
-        {(state.threadId || threadId) && (
-          // One row of actions under a long title, so the header never takes the chat's room.
-          <div className="chat-head-actions">
-            {state.threadId && !room && (
-              <button
-                type="button"
-                className="btn btn-small chat-head-picks"
-                aria-expanded={headPicksOpen}
-                title={t('chatHeadPicksHint')}
-                onClick={() => setHeadPicksOpen((o) => !o)}
-              >
-                {botChat
-                  ? fillTemplate(t('chatHeadMode'), { mode: modeName(currentMode) })
-                  : fillTemplate(t('chatHeadModeModel'), { mode: modeName(currentMode), model: modelName })}
-              </button>
-            )}
-            <ChatMenu items={menuItems} />
-          </div>
-        )}
-        {room && room.members.length > 0 && (
-          // The room's constellation: its members, the lead crowned. Said in words for everyone.
-          <div className="chat-room">
-            <RoomSky members={room.members} leadId={leadId} size="head" />
-            <p className="chat-room-members">
-              {fillTemplate(t('roomHeadMembers'), {
-                names: names(room.members.map((m) => m.id)),
-                lead: speakerOf(leadId)?.name ?? '',
-              })}
-            </p>
-            {state.threadId && (
-              <RoomOwner
-                bridge={bridge}
-                threadId={state.threadId}
-                members={room.members}
-                nameOf={(id) => speakerOf(id)?.name ?? t('roomSpeakerGone')}
-                onOwner={onOwner}
-              />
-            )}
-          </div>
-        )}
-      </header>
-
-      {headPicksOpen && state.threadId && !room && (
-        <div className="chat-head-panel">
-          <ChatPicks
-            value={{ mode: currentMode, model: modelPick }}
-            onChange={(next) => void changeHeadPicks(next)}
-            forBot={botChat}
-            costs={engineUsage}
-          />
+      ) : (
+        <ChatHead
+          headingId={headingId}
+          title={
+            room && heading === t('chatNew') ? (
+              <BotTitle template={t('roomChatIn')} name={room.name} />
+            ) : bot && heading === t('chatNew') ? (
+              <BotTitle template={t('botChatWith')} name={bot.name} />
+            ) : (
+              <bdi>{heading}</bdi>
+            )
+          }
+          name={
+            heading !== t('chatNew') ? heading
+            : room ? fillTemplate(t('roomChatIn'), { name: room.name })
+            : bot ? fillTemplate(t('botChatWith'), { name: bot.name })
+            : heading
+          }
+          bot={!room && avatar && chatBotId ? { id: chatBotId, name: speakerOf(chatBotId)?.name ?? bot?.name ?? '', avatar } : null}
+          roomName={room ? room.name : null}
+          standing={chatStanding(state, job.job, liveRun)}
+          run={panelView}
+          helpers={job.job?.helpers.filter((h) => h.status === 'running').length ?? 0}
+          menu={state.threadId || threadId ? menuItems : NO_ITEMS}
+        />
+      )}
+      {room && room.members.length > 0 && (
+        <div className="chat-room">
+          <RoomMembers members={room.members} leadId={room.leadId} ownerId={leadId} />
+          {state.threadId && (
+            <RoomOwner
+              bridge={bridge}
+              threadId={state.threadId}
+              members={room.members}
+              nameOf={(id) => speakerOf(id)?.name ?? t('roomSpeakerGone')}
+              onOwner={onOwner}
+            />
+          )}
         </div>
       )}
+
       {helpersOpen && bridge && state.threadId && !room && (
         <HelperLimits bridge={bridge} threadId={state.threadId} onClose={() => setHelpersOpen(false)} />
       )}
-      <JobPanel state={job} formOpen={jobForm} onFormClose={closeJobForm} draft={draft} onOpenThread={onOpenThread} />
-      {codeOpen && state.threadId && !room && (
-        <CodePanel
-          bridge={bridge}
-          threadId={state.threadId}
-          worktree={code.worktree}
-          onWorktree={code.setWorktree}
-          onClose={() => setCodeOpen(false)}
-          onOpenConnections={onOpenConnections}
-        />
+      {(plan || jobForm || (activity && (state.threadId || panelView))) && (
+        <WorkPanelSlot tab="plan" needsYou={askKey !== null}>
+          <JobPanel
+            state={job}
+            formOpen={jobForm}
+            onFormClose={closeJobForm}
+            draft={draft}
+            onOpenThread={onOpenThread}
+            plan={planPays !== false}
+            bot={avatar ? { color: avatar, id: chatBotId ?? undefined } : undefined}
+          />
+          {activity}
+        </WorkPanelSlot>
+      )}
+      {(codeOpen || (panel && code.worktree)) && state.threadId && !room && (
+        // Its changes are read once the tab is opened, not for every chat that has a git copy.
+        <WorkPanelSlot tab="changes" lazy>
+          <CodePanel
+            bridge={bridge}
+            threadId={state.threadId}
+            worktree={code.worktree}
+            onWorktree={code.setWorktree}
+            // With a git copy the tab is always there, and the panel's own Close puts it away.
+            onClose={
+              panel && code.worktree
+                ? undefined
+                : () => {
+                    setCodeOpen(false);
+                    panel?.leave('changes');
+                  }
+            }
+            onOpenConnections={onOpenConnections}
+          />
+        </WorkPanelSlot>
       )}
       {godOpen && bridge && state.threadId && !room && (
         <GodModeScreen
           bridge={bridge}
           threadId={state.threadId}
-          botId={threadBot && threadBot.threadId === state.threadId ? threadBot.botId : null}
+          botId={threadBotId}
           onClose={() => setGodOpen(false)}
         />
       )}
       {terminalOpen && state.threadId && !room && code.worktree && (
-        <TerminalPanel key={state.threadId} bridge={bridge} threadId={state.threadId} onClose={() => setTerminalOpen(false)} />
+        <WorkPanelSlot tab="terminal">
+          <TerminalPanel
+            key={state.threadId}
+            bridge={bridge}
+            threadId={state.threadId}
+            onClose={() => {
+              setTerminalOpen(false);
+              panel?.leave('terminal');
+            }}
+          />
+        </WorkPanelSlot>
       )}
-      <BrowserPanel bridge={bridge} botId={room ? null : skillBotId} />
+      <BrowserPanel bridge={bridge} botId={room ? null : chatBotId} />
 
-      {state.load === 'error' && (
-        <SuhailNote
-          action={
-            <button type="button" className="btn" onClick={retry}>
-              {t('retry')}
-            </button>
-          }
-        >
-          <p className="suhail-note-text">{t('chatLoadError')}</p>
-        </SuhailNote>
-      )}
+      {state.load === 'error' && <LoadError onRetry={chat.reload}>{t('chatLoadError')}</LoadError>}
 
       {state.load === 'loading' && <Skeleton variant="thread" />}
 
       {showHome && home?.body}
-      {state.load === 'ready' && rows.length === 0 && !showHome && <ChatEmpty avatar={avatar ?? undefined} onPick={pickStarter} />}
-
-      {rows.length > 0 && (
-        <div className="chat-log-wrap">
-          <ul
-            ref={attachLog}
-            className="chat-log"
-            aria-label={t('chatMessages')}
-            onScroll={onLogScroll}
-            onFocus={(e) => {
-              const key = (e.target as HTMLElement).closest<HTMLElement>('[data-vkey]')?.dataset.vkey ?? null;
-              if (key !== focusKey) setFocusKey(key);
-            }}
-            onBlur={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusKey(null);
-            }}
-          >
-            {logPlan.map((p) =>
-              p.kind === 'gap' ? (
-                <li key={p.key} className="chat-spacer" aria-hidden="true" style={{ blockSize: p.size }} />
-              ) : (
-                renderRow(rows[p.index] as LogRow, p.index)
-              ),
-            )}
-          </ul>
-          {(state.history.loading || state.history.failed) && (
-            <div className="chat-older" aria-live="polite">
-              <p className="chat-older-text">{t(state.history.failed ? 'chatOlderFailed' : 'chatOlderLoading')}</p>
-              {state.history.failed && (
-                <button type="button" className="btn" onClick={() => loadOlder(true)}>
-                  {t('retry')}
-                </button>
-              )}
-            </div>
-          )}
-          {!logPinned && (
-            <button
-              type="button"
-              className="btn chat-jump"
-              onClick={() => {
-                logToEnd();
-                boxRef.current?.focus();
-              }}
-            >
-              <LineIcon name="chevron" className="chat-jump-icon" />
-              {t('chatJumpLatest')}
-            </button>
-          )}
+      {state.load === 'ready' && rows.length === 0 && !showHome && !plan && <ChatEmpty avatar={avatar ?? undefined} code={code.worktree !== null} onPick={pickStarter} />}
+      {/* A goal just given, before its first turn is in the chat. */}
+      {state.load === 'ready' && rows.length === 0 && plan && (
+        <div className="chat-row chat-row--user">
+          <Message role="user" text={plan.goal} />
         </div>
       )}
 
-      <div className="run-line" data-phase={phase?.kind ?? state.notice ?? undefined}>
+      <ChatLog
+        ref={logRef}
+        state={state}
+        rows={rows}
+        room={room !== undefined}
+        speakerOf={speakerOf}
+        details={chat.details}
+        editableId={(m) => (canEdit ? editableId(m) : undefined)}
+        onEdit={startEdit}
+        clarifyStateOf={clarifyStateOf}
+        onAnswer={answer}
+        approval={(a) => (
+          <ApprovalRecord tool={a.tool} command={a.summary} decision={a.status as ApprovalCardDecision} notSaved={notSaved === a.approvalId} />
+        )}
+        result={plan && <ResultCard bridge={bridge} job={plan} onSteps={panel ? () => panel.show('plan') : undefined} />}
+        money={(m) => (room ? keyed(m.botId) : planPays === false)}
+        onOlder={chat.loadOlder}
+        onJump={() => boxRef.current?.focus()}
+      />
+
+      {/* A question docked below, the step in the reply or the reply itself says it better; this line is then only for a screen reader. */}
+      <div className={question || phase?.kind === 'tool' || (!phase && state.notice === 'done' && state.load !== 'loading') ? 'sr-only' : 'run-line'} data-phase={phase?.kind ?? state.notice ?? undefined}>
         {(phase || state.load === 'loading') && (
           <WorkMark state={phase?.kind === 'waiting' ? 'waiting' : 'working'} className="run-line-mark" />
         )}
@@ -1692,93 +932,112 @@ export function ChatView({
         </p>
       </div>
 
-      {state.runError && (
-        <SuhailNote>
-          <p className="suhail-note-text">{t(RUN_ERROR_COPY[state.runError])}</p>
-          {state.runErrorKept && <p className="suhail-note-aside">{t('runErrKept')}</p>}
-        </SuhailNote>
-      )}
+      <ChatNotes
+        bridge={bridge}
+        state={state}
+        room={room !== undefined}
+        nameOf={(id) => speakerOf(id)?.name ?? t('roomSpeakerGone')}
+        onSignIn={onSignIn}
+        onSendAgain={sendAgain}
+        onRetry={canSend ? () => void submit() : undefined}
+      />
 
-      {state.budget && !state.budget.cap && (
-        // P2-B5: the bot's daily budget, said calmly: what happened, when it resets, how to raise it.
-        <SuhailNote tone="notice">
-          <p className="suhail-note-text">
-            {fillTemplate(
-              t(
-                room && state.budget.botId
-                  ? state.budget.when === 'before'
-                    ? 'budgetReachedBeforeRoom'
-                    : 'budgetReachedDuringRoom'
-                  : state.budget.when === 'before'
-                    ? 'budgetReachedBefore'
-                    : 'budgetReachedDuring',
-              ),
-              { cap: formatUsd(state.budget.capUsd), name: speakerOf(state.budget.botId)?.name ?? t('roomSpeakerGone') },
+      <div className="chat-dock">
+      {panel && plan && isJobActive(plan) && (
+        <GoalBar job={plan} asked={yesNo !== null} open={planOpen} onToggle={() => (planOpen ? panel.close() : panel.show('plan'))} />
+      )}
+      {question}
+      <Composer
+        value={draft}
+        onChange={(text, caret) => {
+          setDraft(text);
+          setSlashNote(null);
+          mentions.sync(text, caret);
+          warmOnTyping();
+        }}
+        onSubmit={() => void submit()}
+        send={sending}
+        placeholder={placeholder}
+        boxRef={boxRef}
+        boxProps={{ ...mentions.boxProps, ...slashMenu.boxProps }}
+        // With a question docked above and nothing written here, Ctrl+Enter answers it (the card hears it).
+        onKey={(e) => (Boolean(question) && draft.trim() === '' && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) || slashMenu.onKeyDown(e) || mentions.onKeyDown(e)}
+        onCaret={mentions.sync}
+        plus={{ sections: plus.sections, onOpen: plus.onOpen }}
+        goal={goalShown ? { on: goalOn, onChange: setGoalOn, disabled: job.busy || goalStarting } : undefined}
+        ask={!room && <AskPick mode={settings.mode} forBot={botChat} onPick={settings.pickMode} />}
+        model={
+          !room &&
+          !botChat && <ModelPick model={settings.modelPick} current={settings.modelName} costs={engineUsage} onPick={settings.pickModel} />
+        }
+        mic={{
+          bridge,
+          onText: (heard) => {
+            setDraft((now) => withTranscript(now, heard));
+            boxRef.current?.focus();
+          },
+        }}
+        beside={
+          <>
+            {queueing && !state.approvals.some((a) => a.status === 'pending') && (
+              // P7-B1: beside Queue while a bot works. Hidden while a card waits: a note can't reach the run then.
+              <button type="button" className="chip" aria-disabled={!canQueue} title={t('chatSteerHelp')} onClick={() => void queue.steer()}>
+                {t('chatSteer')}
+              </button>
             )}
-          </p>
-        </SuhailNote>
-      )}
-
-      {state.budget?.cap && capNote.ready && (
-        // P2-B7: the room's daily cap, in the same calm note, naming the room.
-        <SuhailNote tone="notice">
-          <p className="suhail-note-text">
-            {capNote.room !== null
-              ? fillTemplate(t(state.budget.when === 'before' ? 'roomCapReachedBefore' : 'roomCapReachedDuring'), {
-                  room: capNote.room,
-                  cap: formatUsd(state.budget.capUsd),
-                })
-              : fillTemplate(t(state.budget.when === 'before' ? 'capReachedBefore' : 'capReachedDuring'), {
-                  cap: formatUsd(state.budget.capUsd),
-                })}
-          </p>
-        </SuhailNote>
-      )}
-
-      {bridge && state.threadId && (
-        // Accounts (owner, 2026-12-17): the chat moved to another account, or asks first.
-        <AccountSwitchNotice bridge={bridge} threadId={state.threadId} running={running} />
-      )}
-
-      {state.sendError === 'ROOM_EMPTY' && (
-        // P2-B2: every member left the room; nothing was sent and the prompt is back in the box.
-        <SuhailNote tone="notice">
-          <p className="suhail-note-text">{t('roomEmpty')}</p>
-        </SuhailNote>
-      )}
-
-      {alert && (
-        <p role="alert" className="sand chat-alert">
-          {alert}
-        </p>
-      )}
-
-      <form
-        className="chat-composer"
-        data-drop={dragOver || undefined}
-        onSubmit={onSubmit}
-        // Composer audit: files, folders and images dropped anywhere on the composer are attached.
-        onDragOver={(e) => {
-          if (!bridge || editing !== null || ![...e.dataTransfer.types].includes('Files')) return;
-          e.preventDefault();
-          e.dataTransfer.dropEffect = 'copy';
-          if (!dragOver) setDragOver(true);
-        }}
-        onDragLeave={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false);
-        }}
-        onDrop={(e) => {
-          if (!bridge || editing !== null || e.dataTransfer.files.length === 0) return;
-          e.preventDefault();
-          setDragOver(false);
-          void attachData(e.dataTransfer);
-        }}
+            {onStop && running && state.threadId !== null && (
+              <button
+                type="button"
+                className="btn btn-icon chat-stop"
+                aria-label={t(stopping ? 'runPanelStopping' : 'runPanelStop')}
+                title={t(stopping ? 'runPanelStopping' : 'runPanelStop')}
+                aria-disabled={stopping}
+                onClick={() => {
+                  boxRef.current?.focus();
+                  if (stopping || state.threadId === null) return;
+                  setStopFor(runKey);
+                  onStop(state.threadId);
+                }}
+              >
+                <LineIcon name="stop" />
+              </button>
+            )}
+          </>
+        }
+        hint={
+          room &&
+          leadId && (
+            // P2-F2: where an untagged message goes, before it goes there.
+            <span className="room-hint">
+              <LineIcon name="crown" size={16} />
+              <span>
+                <BotTitle template={t('roomComposerHint')} name={speakerOf(leadId)?.name ?? ''} />
+              </span>
+            </span>
+          )
+        }
+        onFiles={bridge && editing === null ? (data) => void attach.addData(data) : undefined}
+        over={
+          <>
+            {mentions.list}
+            {skillsOpen && bridge && (
+              <SkillsPopup
+                bridge={bridge}
+                botId={chatBotId}
+                onUse={(name) => {
+                  setSkillNames((now) => (now.has(name) ? now : new Set(now).add(name)));
+                  setDraft((now) => withSkillRef(now, name));
+                  setSlashNote(null);
+                  closeSkills();
+                  boxRef.current?.focus();
+                }}
+                onClose={closeSkills}
+              />
+            )}
+            {slashMenu.list}
+          </>
+        }
       >
-        {dragOver && (
-          <p className="chat-drop-hint" role="status">
-            {t('chatAttachDropHint')}
-          </p>
-        )}
         {editing && (
           // P7-B1: what Send does now, and the way back.
           <div className="chat-editing" role="status">
@@ -1788,246 +1047,28 @@ export function ChatView({
             </button>
           </div>
         )}
-        <label htmlFor={boxId} className="chat-label">
-          {t('chatPromptLabel')}
-        </label>
-        <textarea
-          id={boxId}
-          ref={boxRef}
-          className="chat-box"
-          dir="auto"
-          rows={3}
-          value={draft}
-          aria-describedby={hintId}
-          {...mentions.boxProps}
-          {...slashMenu.boxProps}
-          onPaste={(e) => {
-            // Composer audit: a pasted image or file is attached; pasted text stays text.
-            if (!bridge || e.clipboardData.files.length === 0) return;
-            e.preventDefault();
-            void attachData(e.clipboardData);
-          }}
-          onChange={(e) => {
-            setDraft(e.target.value);
-            setSlashNote(null);
-            mentions.sync(e.target.value, e.target.selectionStart);
-            warmOnTyping();
-          }}
-          onSelect={(e) => mentions.sync(e.currentTarget.value, e.currentTarget.selectionStart)}
-          onKeyDown={onKeyDown}
-        />
-        {mentions.list}
-        {skillsOpen && bridge && (
-          <SkillsPopup
-            bridge={bridge}
-            botId={skillBotId}
-            onUse={(name) => {
-              setSkillNames((now) => (now.has(name) ? now : new Set(now).add(name)));
-              setDraft((now) => withSkillRef(now, name));
-              setSlashNote(null);
-              closeSkills();
-              boxRef.current?.focus();
-            }}
-            onClose={closeSkills}
-          />
-        )}
-        {slashMenu.list}
-        {slashOpen && <ModelSlash current={currentModel} costs={engineUsage} onPick={(m) => void pickModel(m, draft)} />}
-        {slashNote && (
+        {!room && <WaitingList waiting={state.waiting} running={running} held={!running && state.notice !== 'done'} queue={queue} />}
+        <AttachTray attach={attach} onOpen={(f) => view({ attachmentId: f.id })} />
+        {slashOpen && <ModelSlash current={settings.model} costs={engineUsage} onPick={(m) => void settings.typedModel(m, draft)} />}
+        {settings.note && (
           <p className="muted small chat-slash-note" role="status">
-            {slashNote}
+            {settings.note}
           </p>
-        )}
-        {linkOpen && (
-          // Composer audit: an https page or a GitHub repository; main reads it, never the bot.
-          <div className="chat-attach-link" role="group" aria-labelledby={`${boxId}-link`}>
-            <label id={`${boxId}-link`} htmlFor={`${boxId}-link-input`} className="small">
-              {t('chatAttachLinkLabel')}
-            </label>
-            <input
-              id={`${boxId}-link-input`}
-              ref={linkRef}
-              type="url"
-              inputMode="url"
-              className="chat-attach-link-input"
-              value={linkDraft}
-              aria-describedby={`${boxId}-link-hint`}
-              onChange={(e) => setLinkDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.nativeEvent.isComposing) return;
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  void attachLink();
-                } else if (e.key === 'Escape') {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setLinkOpen(false);
-                  boxRef.current?.focus();
-                }
-              }}
-            />
-            <p id={`${boxId}-link-hint`} className="muted small">
-              {t('chatAttachLinkHint')}
-            </p>
-            <button type="button" className="btn btn-small" disabled={linkBusy || linkDraft.trim() === ''} onClick={() => void attachLink()}>
-              {linkBusy ? t('chatAttachLinkReading') : t('chatAttachLinkAdd')}
-            </button>
-            <button
-              type="button"
-              className="btn btn-small"
-              onClick={() => {
-                setLinkOpen(false);
-                boxRef.current?.focus();
-              }}
-            >
-              {t('chatAttachLinkCancel')}
-            </button>
-          </div>
-        )}
-        <AttachedFiles
-          files={attached}
-          onRemove={(id) => setAttached((kept) => kept.filter((f) => f.id !== id))}
-          onOpen={bridge ? (f) => setViewing({ attachmentId: f.id }) : undefined}
-        />
-        {attachNote && (
-          <p className="muted small chat-attach-note" role="status">
-            {attachNote}
-          </p>
-        )}
-        {!room && !state.threadId && !createdId && picksOpen && (
-          <ChatPicks value={picks} onChange={setPicks} forBot={bot !== undefined} costs={engineUsage} />
-        )}
-        {queueNote && (
-          <p className="muted small" role="status">
-            {queueNote}
-          </p>
-        )}
-        {!room && state.waiting.length > 0 && (
-          <section className="chat-waiting" data-testid="chat-queue" aria-labelledby={`${boxId}-queue`}>
-            <p id={`${boxId}-queue`} className="small">
-              {fillTemplate(t('chatQueueTitle'), { count: String(state.waiting.length) })}
-            </p>
-            <p className="muted small">{running || state.notice === 'done' ? t('chatQueueHint') : t('chatQueueHeld')}</p>
-            <ol>
-              {state.waiting.map((w) => (
-                <li key={w.id}>
-                  <bdi className="chat-waiting-text" dir="auto">
-                    {w.text}
-                  </bdi>
-                  {!w.id.startsWith(SENT_ID) && (
-                    <button
-                      type="button"
-                      className="btn btn-small"
-                      aria-label={fillTemplate(t('chatQueueRemoveOne'), { text: w.text.slice(0, 60) })}
-                      onClick={() => void removeQueued(w)}
-                    >
-                      {t('chatQueueRemove')}
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ol>
-            {!running && (
-              <button type="button" className="btn" onClick={() => void sendNextQueued()}>
-                {t('chatQueueSendNext')}
-              </button>
-            )}
-          </section>
         )}
         {goalShown && goalOn && editing === null && (
           <p className="muted small chat-goal-note" role="status">
             {t('agentsGoalModeOn')}
           </p>
         )}
-        <div className="chat-actions">
-          <p id={hintId} className="muted small">
-            {room && leadId && (
-              // P2-F2: where an untagged message goes, before it goes there.
-              <span className="room-hint">
-                <LineIcon name="crown" />
-                <span>
-                  <BotTitle template={t('roomComposerHint')} name={speakerOf(leadId)?.name ?? ''} />
-                </span>
-              </span>
-            )}
-            {t('chatPromptHint')}
-          </p>
-          {/* Dec 17 tidy-up: Skills, Attach and the mode and model picks fold into one "+" menu, so
-              the row is +, the mic and Send, and Send never wraps at 360px. */}
-          <PlusMenu name={t('chatPlusMenu')} sections={plusSections} onOpen={refreshTools} />
-          <input
-            ref={imageRef}
-            type="file"
-            accept="image/png,image/jpeg,image/gif,image/webp"
-            multiple
-            hidden
-            tabIndex={-1}
-            onChange={(e) => {
-              const files = e.currentTarget.files;
-              if (files && files.length > 0) void attachData({ files });
-              e.currentTarget.value = '';
-            }}
-          />
-          {goalShown && <GoalToggle on={goalOn} onChange={setGoalOn} disabled={job.busy} />}
-          <MicButton
-            bridge={bridge}
-            disabled={!bridge}
-            onText={(heard) => {
-              setDraft((now) => withTranscript(now, heard));
-              boxRef.current?.focus();
-            }}
-          />
-          {queueing && !state.approvals.some((a) => a.status === 'pending') && (
-            // P7-B1: beside Queue while a bot works; no bar of its own. Hidden while a card waits: a note can't reach the run then.
-            <button type="button" className="btn" aria-disabled={!canQueue} title={t('chatSteerHelp')} onClick={() => void steerDraft()}>
-              {t('chatSteer')}
-            </button>
-          )}
-          {goalShown && goalOn && editing === null ? (
-            <button type="submit" className="btn btn-primary" aria-disabled={draft.trim() === '' || job.busy}>
-              {t('agentsGoalSend')}
-            </button>
-          ) : (
-            <button type="submit" className="btn btn-primary" aria-disabled={queueing ? !canQueue : !canSend}>
-              {queueing ? t('chatQueue') : t('chatSend')}
-            </button>
-          )}
-        </div>
-      </form>
-      {viewing && bridge && <FileViewer bridge={bridge} request={viewing} onClose={() => setViewing(null)} />}
+      </Composer>
+      </div>
+      {showHome && home?.below}
+      {viewing && bridge && (
+        <WorkPanelSlot tab="files">
+          <FileViewer bridge={bridge} request={viewing} onClose={closeFile} onKeep={setViewing} chat={state.threadId} />
+        </WorkPanelSlot>
+      )}
     </section>
     </MessageToolsContext.Provider>
   );
-}
-
-/**
- * P2-B7: the name of the room whose cap a note is about (room.get). `ready` once main answered
- * (or failed: the note then reads without a name); a routine cap has no room to name.
- */
-function useCapRoomName(
-  bridge: MajarraBridge | null | undefined,
-  cap: { scope: 'room' | 'routine'; scopeId: string } | undefined,
-): { ready: boolean; room: string | null } {
-  const roomId = cap?.scope === 'room' ? cap.scopeId : null;
-  const [answer, setAnswer] = useState<{ roomId: string; name: string | null } | null>(null);
-  useEffect(() => {
-    if (roomId === null || !bridge) return;
-    let live = true;
-    void (async () => {
-      let name: string | null;
-      try {
-        const res = (await bridge.invoke('room.get', { roomId })) as { ok?: unknown; data?: unknown } | null;
-        name = res?.ok === true ? (readRoom(res.data)?.name ?? null) : null;
-      } catch {
-        name = null;
-      }
-      if (live) setAnswer({ roomId, name });
-    })();
-    return () => {
-      live = false;
-    };
-  }, [bridge, roomId]);
-  if (!cap) return { ready: false, room: null };
-  if (roomId === null || !bridge) return { ready: true, room: null };
-  return answer?.roomId === roomId ? { ready: true, room: answer.name } : { ready: false, room: null };
 }

@@ -1,5 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { createPortal, flushSync } from 'react-dom';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
   EVENT_NAME,
   EVENT_SOURCES,
@@ -16,36 +15,37 @@ import {
   type RoutineSummary,
   type WorkWeek,
 } from '../bridge';
+import { AddBotButton } from '../bots/AddBotButton';
+import { BotTitle } from '../bots/BotTitle';
+import { botSpendsMoney, parseBudget, usesOpenCode } from '../bots/draft';
+import { CapField, capWords, describe, EditorConfirm, KeptCap } from '../bots/editorFields';
+import { Choice, ChoiceCheck, ChoiceRow, EditorPart, EditorSheet, FieldCount, useSheetFocus } from '../bots/EditorSheet';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
-import { SHORTCUTS } from '../keymap/keymap';
-import { Keys } from '../palette/CommandPalette';
+import { withClock } from '../i18n/clock';
 import { LineIcon } from '../icons/LineIcon';
-import { PlanetDot } from '../planets/PlanetDot';
-import { useReducedMotion } from '../motion/reducedMotion';
+import { Planet } from '../planets/Planet';
+import { EmptyNote } from '../states/Blocks';
 import { SuhailNote } from '../states/SuhailNote';
-import { BotTitle } from '../bots/BotTitle';
-import { parseBudget } from '../bots/draft';
 import { createRoutine, deleteRoutine, parseSchedule, previewSchedule, runRoutineNow, updateRoutine, type ParsedSchedule } from './api';
 import { RoutineForecastLine } from './RoutineForecastLine';
-import { RoutineMark } from './RoutineMark';
-import { EVENT_SOURCE_TEXT, formatWhen, isTimeZone, parseMinutes, systemTimeZone, timeZoneChoices } from './schedule';
+import { EVENT_SOURCE_TEXT, formatThere, formatWhen, isTimeZone, parseMinutes, placeOf, systemTimeZone, timeZoneChoices } from './schedule';
 
 /** C0/C1 controls and bidi embedding, override and isolate marks, as main refuses them (routine.ts). */
 // eslint-disable-next-line no-control-regex
 const UNSAFE_NAME_CHARS = /[\u0000-\u001f\u007f-\u009f‪-‮⁦-⁩]/;
 
-const TABBABLE = 'button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]';
-
 /** How long the sentence, a cron or an interval rests before main reads it (ms). */
 export const PARSE_DEBOUNCE_MS = 400;
+
+/** The words main reads as the work days: only then does it matter which days those are. */
+const SAYS_WORK_DAYS = /\b(?:week|work|working|business) ?days?\b/i;
 
 /** An event name to show as the example (a name, not words to translate). */
 const EVENT_EXAMPLE = 'deploy-done';
 
-/** How the schedule is written: one sentence (main reads it), or directly in Advanced. */
+/** How the schedule is written: one sentence (main reads it), or set directly under it. */
 export type ScheduleMode = 'sentence' | 'cron' | 'interval' | 'event';
-
 
 export interface RoutineDraft {
   name: string;
@@ -71,7 +71,7 @@ export interface RoutineDraft {
 
 /**
  * What main is asked about the schedule (main is the only judge of one): the sentence to read, or a
- * schedule set directly in Advanced, or the stored one, to preview. Both answer the schedule, its
+ * schedule set directly, or the stored one, to preview. Both answer the schedule, its
  * echo and its next times.
  */
 export type ScheduleAsk =
@@ -171,6 +171,9 @@ export function routineCapOf(draft: RoutineDraft): number | null | undefined {
   return n !== null && n <= ROUTINE_CAP_MAX_USD ? n : undefined;
 }
 
+/** A half-typed cap is dropped where no money is spent: nothing on the page could fix it. */
+export const settleRoutineCap = (d: RoutineDraft, money: boolean): RoutineDraft => (!money && routineCapOf(d) === undefined ? { ...d, noCap: true, cap: '' } : d);
+
 /**
  * The schedule the draft would save, or the problem with it. In sentence mode an empty sentence
  * keeps a stored routine's schedule. Anything else counts once main has answered that exact ask:
@@ -258,6 +261,8 @@ interface RoutineEditorProps {
   rooms: readonly RoomSummary[];
   onDone: (done: RoutineEditorDone) => void;
   onClose: () => void;
+  /** With no bot or room at all: the way to the first bot (the page closes first). */
+  onAddBot?: () => void;
   /** Run now went through: the list re-reads (its last run changed). */
   onRan?: () => void;
   /** Injectable clock for the next-run preview (tests). */
@@ -283,51 +288,16 @@ const RUN_NOW_TEXT: Readonly<Record<string, MessageKey>> = {
 };
 
 /**
- * Routine editor (P5-F4): a comet set on its orbit round a bot or a room. The bot and room
- * editors' sheet (the memory panel's modal from the inline-start side) with the routine on top:
- * its target in the middle of a dotted orbit, a gold comet going round, the name and when it runs.
- * Fields: name, target, the prompt, the schedule as one sentence read live by main (its
- * echo + the next 3 runs, or examples to pick), Advanced (cron or interval directly, time
- * zone, work week, catch-up, thread, daily cap), on/off, Run now, delete with a question first.
+ * Routine editor (P5-F4), on the page the bot editor uses. It starts from one sentence saying when,
+ * read live by main and told back with the next three runs, beside the bot or room it wakes. Then
+ * who gets the message, the message and its name, how it keeps going, and a fold for the rest. A
+ * cron, an interval or an event can be set directly under the sentence. A money cap is there only
+ * when a bot it wakes runs on a key. Deleting asks first.
  */
-export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, onRan, now = Date.now, start }: RoutineEditorProps) {
+export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, onAddBot, onRan, now = Date.now, start }: RoutineEditorProps) {
   const t = useT();
-  const still = useReducedMotion();
-  const ids = {
-    title: useId(),
-    name: useId(),
-    nameHint: useId(),
-    nameCount: useId(),
-    nameError: useId(),
-    targetError: useId(),
-    prompt: useId(),
-    promptHint: useId(),
-    promptCount: useId(),
-    promptError: useId(),
-    sentence: useId(),
-    sentenceHint: useId(),
-    scheduleError: useId(),
-    echo: useId(),
-    honest: useId(),
-    advanced: useId(),
-    cron: useId(),
-    cronHint: useId(),
-    minutes: useId(),
-    minutesHint: useId(),
-    eventSource: useId(),
-    eventName: useId(),
-    eventHint: useId(),
-    zone: useId(),
-    cap: useId(),
-    capHint: useId(),
-    capError: useId(),
-    enabled: useId(),
-    notify: useId(),
-    confirm: useId(),
-  };
-  const sheet = useRef<HTMLDivElement>(null);
-  const opener = useRef<HTMLElement | null>(null);
-  const focusNext = useRef<string | null>(null);
+  const id = useId();
+  const { sheet, opener, focusOn, giveBack } = useSheetFocus(routine?.schedule.kind === 'event' ? 'event' : 'sentence', '[data-routine-add]');
 
   const [draft, setDraft] = useState<RoutineDraft>(() => {
     const blank = routineDraftFor(routine);
@@ -345,40 +315,40 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
   const ask = scheduleAskOf(draft, routine?.schedule ?? null);
   const askKey = scheduleAskKey(ask);
   const parse: ParseState = !ask ? { status: 'idle' } : answer?.key === askKey ? answer.state : { status: 'pending', key: askKey };
-  const [advanced, setAdvanced] = useState(false);
+  const [timeOpen, setTimeOpen] = useState(draft.mode !== 'sentence');
+  const [moreOpen, setMoreOpen] = useState(false);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ key: MessageKey; tone: 'error' | 'notice' } | null>(null);
   const [confirming, setConfirming] = useState(false);
-  const [zones] = useState(() => timeZoneChoices(routine?.timezone ?? systemTimeZone()));
+  // Some four hundred names: made once, not on every key.
+  const [zones] = useState(() =>
+    timeZoneChoices(routine?.timezone ?? systemTimeZone()).map((zone) => (
+      <option key={zone} value={zone}>
+        {zone}
+      </option>
+    )),
+  );
 
   const creating = routine === null;
   const stored = routine?.schedule ?? null;
   const targets = new Set([...bots.map((b) => `bot:${b.id}`), ...rooms.map((r) => `room:${r.id}`)]);
-  const problems = routineProblems(draft, parse, stored, targets);
+  const pickedBot = bots.find((b) => `bot:${b.id}` === draft.target);
+  const pickedRoom = rooms.find((r) => `room:${r.id}` === draft.target);
+  // The bots it wakes: their planets stand beside the sentence, and one on a key brings the cap.
+  const wakes = pickedBot ? [pickedBot] : (pickedRoom?.memberIds.flatMap((m) => bots.filter((b) => b.id === m)) ?? []);
+  const money = wakes.some(botSpendsMoney);
+  const problemsNow = (state: ParseState) => routineProblems(settleRoutineCap(draft, money), state, stored, targets);
+  const problems = problemsNow(parse);
   const shown = (key: keyof typeof problems) => (tried && problems[key] ? t(PROBLEM_TEXT[problems[key]]) : null);
   const nameError = shown('name');
   const targetError = shown('target');
   const promptError = shown('prompt');
-  const capError = shown('cap');
   // The sentence's own answer shows as soon as main gives it; the others after a save attempt.
   const sentenceLive = draft.mode === 'sentence' && (problems.schedule === 'scheduleNotUnderstood' || problems.schedule === 'scheduleOutOfRange');
   // Nothing is said about a schedule main is still reading.
   const scheduleError = problems.schedule && parse.status !== 'pending' && (tried || sentenceLive) ? t(PROBLEM_TEXT[problems.schedule]) : null;
-
-  useLayoutEffect(() => {
-    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    focusNext.current = 'name';
-  }, []);
-
-  useEffect(() => {
-    const key = focusNext.current;
-    if (!key) return;
-    const target = sheet.current?.querySelector<HTMLElement>(`[data-focus="${CSS.escape(key)}"]`);
-    if (!target) return;
-    focusNext.current = null;
-    target.focus();
-  });
+  const directError = (problem: RoutineProblem) => (tried && problems.schedule === problem) || undefined;
 
   /** Ask main about the schedule; a later question wins over an earlier answer. */
   const read = async (question: ScheduleAsk): Promise<ParseState> => {
@@ -409,16 +379,16 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
     setDraft(next);
     setNote(null);
   };
+  const set = <K extends keyof RoutineDraft>(key: K, value: RoutineDraft[K]) => change((d) => ({ ...d, [key]: value }));
 
   const close = (openerGone = false) => {
-    const back =
-      !openerGone && opener.current?.isConnected ? opener.current : document.querySelector<HTMLElement>('[data-routine-add]');
-    back?.focus();
+    giveBack(openerGone);
     onClose();
   };
   const finish = (done: RoutineEditorDone) => {
+    // A deleted routine's row leaves the list with it.
     const gone = done.kind === 'deleted' || done.kind === 'gone';
-    close(gone && opener.current?.closest('.routine') !== null);
+    close(gone && opener.current?.closest('.routine, .routine-row') != null);
     onDone(done);
   };
 
@@ -459,39 +429,29 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
       state = await read(ask);
       setBusy(false);
     }
-    const issues = routineProblems(draft, state, stored, targets);
-    const order = ['name', 'target', 'prompt', 'schedule', 'cap'] as const;
-    const first = order.find((k) => issues[k]);
+    const issues = problemsNow(state);
+    const first = (['schedule', 'target', 'prompt', 'name', 'cap'] as const).find((k) => issues[k]);
     if (first) {
-      const firstTarget = [...targets][0] ?? '';
-      const direct = draft.mode !== 'sentence';
-      const scheduleFocus = direct ? draft.mode : 'sentence';
-      const key = { name: 'name', target: `target:${firstTarget}`, prompt: 'prompt', schedule: scheduleFocus, cap: 'cap' }[first];
-      // A field inside Advanced opens it first. The section is only hidden while closed, so its
-      // fields are in the page but refuse focus: open it now and focus here, rather than leave the
-      // focus to an effect that may run before the open section is on screen.
-      flushSync(() => {
-        if (first === 'cap' || (first === 'schedule' && direct)) setAdvanced(true);
-        setDraft((d) => ({ ...d }));
-      });
-      const field = sheet.current?.querySelector<HTMLElement>(`[data-focus="${CSS.escape(key)}"]`);
-      field?.focus();
-      if (!field || document.activeElement !== field) focusNext.current = key;
+      // A field inside a fold opens it, so it can take focus.
+      if (first === 'cap') setMoreOpen(true);
+      if (first === 'schedule' && draft.mode !== 'sentence') setTimeOpen(true);
+      focusOn({ schedule: draft.mode, target: `target:${[...targets][0] ?? ''}`, prompt: 'prompt', name: 'name', cap: 'budget' }[first]);
       return;
     }
     const result = scheduleOf(draft, state, stored);
     if (!('schedule' in result) || draft.target === null) return;
-    const capDaily = routineCapOf(draft) ?? null;
+    const ready = settleRoutineCap(draft, money);
+    const capDaily = routineCapOf(ready) ?? null;
     if (routine) {
-      const patch = routinePatch(routine, draft, result.schedule);
+      const patch = routinePatch(routine, ready, result.schedule);
       if (!patch) return close();
       setBusy(true);
-      const answer = await updateRoutine(bridge, { routineId: routine.id, ...patch });
+      const saved = await updateRoutine(bridge, { routineId: routine.id, ...patch });
       setBusy(false);
-      return answer.ok ? finish({ kind: 'saved', routine: answer.value }) : failed(answer.code);
+      return saved.ok ? finish({ kind: 'saved', routine: saved.value }) : failed(saved.code);
     }
     setBusy(true);
-    const answer = await createRoutine(bridge, {
+    const made = await createRoutine(bridge, {
       name: draft.name.trim(),
       ...splitTarget(draft.target),
       prompt: draft.prompt,
@@ -504,7 +464,7 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
       ...(capDaily !== null && { capDaily }),
     });
     setBusy(false);
-    return answer.ok ? finish({ kind: 'created', routine: answer.value }) : failed(answer.code);
+    return made.ok ? finish({ kind: 'created', routine: made.value }) : failed(made.code);
   };
 
   const runNow = async () => {
@@ -530,36 +490,12 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
     if (answer.code === 'NOT_FOUND') return finish({ kind: 'gone' });
     setConfirming(false);
     setNote({ key: 'routineDeleteError', tone: 'error' });
-    focusNext.current = 'delete';
+    focusOn('delete');
   };
 
-  const onSheetKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.nativeEvent.isComposing) return;
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation();
-      if (confirming) {
-        setConfirming(false);
-        focusNext.current = 'delete';
-      } else close();
-    } else if (e.key === 'Tab') {
-      const stops = Array.from(sheet.current?.querySelectorAll<HTMLElement>(TABBABLE) ?? []).filter((el) => el.tabIndex >= 0);
-      const first = stops[0];
-      const last = stops.at(-1);
-      if (!first || !last) return;
-      if (e.shiftKey && (document.activeElement === first || !sheet.current?.contains(document.activeElement))) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    }
-  };
-
-  const pickExample = (text: string) => {
-    change((d) => ({ ...d, sentence: text }));
-    focusNext.current = 'sentence';
+  const keepIt = () => {
+    setConfirming(false);
+    focusOn('delete');
   };
 
   const setMode = (next: ScheduleMode) => {
@@ -575,627 +511,568 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
         eventName: d.eventName === '' && parsed?.kind === 'event' ? parsed.name : d.eventName,
       };
     });
-    focusNext.current = next === 'sentence' ? 'sentence' : next;
+    focusOn(next);
   };
 
   const at = now();
   // The echo and the next times are main's answer for exactly this ask.
   const runs = parse.status === 'ok' ? parse.parsed.nextRuns : [];
-  const echo = parse.status === 'ok' ? parse.parsed.echo : null;
+  // A time of day is read in the routine's own zone; where that is not this computer's, both clocks are said.
+  const elsewhere = runs.some((run) => formatThere(run, draft.timezone) !== null);
+  const said = parse.status === 'ok' ? withClock(parse.parsed.echo) : null;
+  const echo = said !== null && elsewhere && parse.status === 'ok' && parse.parsed.schedule.kind === 'cron' ? fillTemplate(t('routineEchoThere'), { echo: said, place: placeOf(draft.timezone) }) : said;
+  const workDays = draft.mode === 'sentence' && SAYS_WORK_DAYS.test(draft.sentence);
   const reading = parse.status === 'pending';
-  const describe = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(' ') || undefined;
+  // Nothing typed yet on a stored routine: what is told back is the time it has now.
+  const keepsTime = !creating && ask?.kind === 'preview' && draft.mode === 'sentence';
+  const count = (used: number, max: number) => fillTemplate(t('fieldCount'), { count: String(used), max: String(max) });
+  // Main offers examples for words it could not read; a new page offers them before the first word.
+  const examples = draft.mode === 'sentence' && (problems.schedule === 'scheduleNotUnderstood' || (creating && draft.sentence.trim() === ''));
 
-  const pickedBot = draft.target?.startsWith('bot:') ? bots.find((b) => `bot:${b.id}` === draft.target) : undefined;
-  const pickedRoom = draft.target?.startsWith('room:') ? rooms.find((r) => `room:${r.id}` === draft.target) : undefined;
-  const shownName = draft.name.trim();
+  // Right under the field it is about: the sentence, or the one set directly.
+  const whenError = scheduleError !== null && (
+    <p id={`${id}-when-error`} className="field-error">
+      {scheduleError}
+    </p>
+  );
 
-  const radio = (name: string, checked: boolean, onPick: () => void, label: ReactNode, focus?: string) => (
-    <label className="chip">
-      <input type="radio" name={`${ids.title}-${name}`} checked={checked} data-focus={focus} onChange={onPick} />
-      <span>{label}</span>
+  const target = (key: string, name: string, mark: ReactNode) => (
+    <label key={key} className="choice choice-bot">
+      <input
+        type="radio"
+        name={`${id}-target`}
+        checked={draft.target === key}
+        data-focus={`target:${key}`}
+        aria-invalid={targetError !== null || undefined}
+        onChange={() => set('target', key)}
+      />
+      {mark}
+      <span className="choice-bot-name" dir="auto">
+        {name}
+      </span>
+      <ChoiceCheck />
     </label>
   );
 
-  return createPortal(
-    <div className="memory-layer bot-layer routine-layer">
-      <div className="memory-backdrop" data-testid="routine-backdrop" onClick={() => close()} />
-      <div
-        ref={sheet}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={ids.title}
-        className="memory-sheet bot-sheet routine-sheet"
-        data-motion={still ? 'still' : 'step'}
-        onKeyDown={onSheetKey}
-      >
-        <header className="memory-head">
-          <h2 id={ids.title} className="memory-title">
-            {creating ? t('routineEditorNew') : <BotTitle template={t('routineEditorEdit')} name={routine.name} />}
-          </h2>
-          <button
-            type="button"
-            className="btn btn-small memory-close"
-            aria-keyshortcuts={SHORTCUTS.cancelRun.aria}
-            onClick={() => close()}
-          >
-            {t('memoryClose')}
-            <span aria-hidden="true">
-              <Keys keys={SHORTCUTS.cancelRun.keys} />
-            </span>
-          </button>
-        </header>
-
-        <form
-          className="bot-form"
-          noValidate
-          onSubmit={(e) => {
-            e.preventDefault();
-            void save();
-          }}
-        >
-          <div className="bot-body">
-            {/* What it wakes, its name, and when next. */}
-            <div className="routine-hero" data-paused={!draft.enabled || undefined}>
-              <RoutineMark
-                target={pickedBot ? { kind: 'bot', color: pickedBot.avatar } : pickedRoom ? { kind: 'room' } : { kind: 'none' }}
-                enabled={draft.enabled}
-                size={72}
-              />
-              <span className="routine-hero-text" aria-hidden="true">
-                <span className="routine-hero-name" dir="auto" data-empty={shownName === '' || undefined}>
-                  {shownName === '' ? t('routinePreviewUnnamed') : shownName}
-                </span>
-                <span className="routine-hero-when">
-                  {!draft.enabled ? t('routinePaused') : runs[0] !== undefined ? formatWhen(runs[0], at) : t('routineNoTimeYet')}
-                </span>
-              </span>
-            </div>
-
-            {targets.size === 0 && (
-              <SuhailNote tone="notice">
-                <p className="suhail-note-text">{t('routineNeedsTarget')}</p>
-              </SuhailNote>
-            )}
-
-            <div className="bot-field">
-              <label htmlFor={ids.name} className="field-label">
-                {t('routineNameLabel')}
-              </label>
-              <input
-                id={ids.name}
-                className="bot-input bot-input--name"
-                dir="auto"
-                autoComplete="off"
-                spellCheck={false}
-                maxLength={ROUTINE_NAME_MAX}
-                value={draft.name}
-                data-focus="name"
-                aria-invalid={nameError !== null || undefined}
-                aria-describedby={describe(nameError !== null && ids.nameError, ids.nameHint, ids.nameCount)}
-                onChange={(e) => change((d) => ({ ...d, name: e.target.value }))}
-              />
-              {nameError !== null && (
-                <p id={ids.nameError} className="field-error">
-                  {nameError}
-                </p>
-              )}
-              <div className="bot-field-row">
-                <p id={ids.nameHint} className="field-hint">
-                  {t('routineNameHint')}
-                </p>
-                <span id={ids.nameCount} className="field-count num-small">
-                  {fillTemplate(t('fieldCount'), { count: String(draft.name.length), max: String(ROUTINE_NAME_MAX) })}
-                </span>
-              </div>
-            </div>
-
-            <fieldset className="bot-field bot-choices" aria-describedby={describe(targetError !== null && ids.targetError)}>
-              <legend className="field-label">{t('routineTargetLabel')}</legend>
-              <p className="field-hint">{t('routineTargetHint')}</p>
-              {bots.length > 0 && (
-                <div className="routine-targets" role="group" aria-label={t('botsNav')}>
-                  {bots.map((bot) => (
-                    <label key={bot.id} className="chip routine-target">
-                      <input
-                        type="radio"
-                        name={`${ids.title}-target`}
-                        checked={draft.target === `bot:${bot.id}`}
-                        data-focus={`target:bot:${bot.id}`}
-                        aria-invalid={targetError !== null || undefined}
-                        onChange={() => change((d) => ({ ...d, target: `bot:${bot.id}` }))}
-                      />
-                      <PlanetDot color={bot.avatar} />
-                      <span className="routine-target-name" dir="auto">
-                        {bot.name}
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              )}
-              {rooms.length > 0 && (
-                <div className="routine-targets" role="group" aria-label={t('roomsNav')}>
-                  {rooms.map((room) => (
-                    <label key={room.id} className="chip routine-target">
-                      <input
-                        type="radio"
-                        name={`${ids.title}-target`}
-                        checked={draft.target === `room:${room.id}`}
-                        data-focus={`target:room:${room.id}`}
-                        aria-invalid={targetError !== null || undefined}
-                        onChange={() => change((d) => ({ ...d, target: `room:${room.id}` }))}
-                      />
-                      <LineIcon name="room" />
-                      <span className="routine-target-name" dir="auto">
-                        {room.name}
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              )}
-              {targetError !== null && (
-                <p id={ids.targetError} className="field-error">
-                  {targetError}
-                </p>
-              )}
-            </fieldset>
-
-            <div className="bot-field">
-              <label htmlFor={ids.prompt} className="field-label">
-                {t('routinePromptLabel')}
-              </label>
-              <textarea
-                id={ids.prompt}
-                className="bot-input bot-role"
-                dir="auto"
-                rows={4}
-                maxLength={ROUTINE_PROMPT_MAX}
-                value={draft.prompt}
-                data-focus="prompt"
-                aria-invalid={promptError !== null || undefined}
-                aria-describedby={describe(promptError !== null && ids.promptError, ids.promptHint, ids.promptCount)}
-                onChange={(e) => change((d) => ({ ...d, prompt: e.target.value }))}
-              />
-              {promptError !== null && (
-                <p id={ids.promptError} className="field-error">
-                  {promptError}
-                </p>
-              )}
-              <div className="bot-field-row">
-                <p id={ids.promptHint} className="field-hint">
-                  {t('routinePromptHint')}
-                </p>
-                <span id={ids.promptCount} className="field-count num-small">
-                  {fillTemplate(t('fieldCount'), { count: String(draft.prompt.length), max: String(ROUTINE_PROMPT_MAX) })}
-                </span>
-              </div>
-            </div>
-
-            {/* When: one sentence, read live by main and told back. */}
-            <div className="bot-field routine-when">
-              {draft.mode === 'sentence' ? (
-                <>
-                  <label htmlFor={ids.sentence} className="field-label">
-                    {t('routineScheduleLabel')}
-                  </label>
-                  <input
-                    id={ids.sentence}
-                    className="bot-input"
-                    dir="auto"
-                    autoComplete="off"
-                    spellCheck={false}
-                    maxLength={SCHEDULE_TEXT_MAX}
-                    value={draft.sentence}
-                    placeholder={SCHEDULE_EXAMPLES[0]}
-                    data-focus="sentence"
-                    aria-invalid={scheduleError !== null || undefined}
-                    aria-describedby={describe(scheduleError !== null && ids.scheduleError, ids.sentenceHint, ids.echo)}
-                    onChange={(e) => change((d) => ({ ...d, sentence: e.target.value }))}
-                  />
-                  <p id={ids.sentenceHint} className="field-hint">
-                    {creating || draft.sentence.trim() !== '' ? t('routineScheduleHint') : t('routineScheduleKeepHint')}
-                  </p>
-                </>
-              ) : (
-                <>
-                  <p className="field-label">{t('routineScheduleLabel')}</p>
-                  <div className="routine-direct">
-                    <p className="field-hint">{t(draft.mode === 'cron' ? 'routineDirectCron' : draft.mode === 'event' ? 'routineDirectEvent' : 'routineDirectInterval')}</p>
-                    <button type="button" className="btn btn-small" onClick={() => setMode('sentence')}>
-                      {t('routineUseSentence')}
-                    </button>
-                  </div>
-                </>
-              )}
-
-              {scheduleError !== null && (
-                <div id={ids.scheduleError} className="routine-schedule-error">
-                  <p className="field-error">{scheduleError}</p>
-                  {problems.schedule === 'scheduleNotUnderstood' && (
-                    <div className="routine-examples" role="group" aria-label={t('routineExamplesLabel')}>
-                      {SCHEDULE_EXAMPLES.map((example) => (
-                        <button key={example} type="button" className="btn btn-small routine-example" dir="auto" onClick={() => pickExample(example)}>
-                          {example}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* What was understood, then the next three runs: the person checks it before saving. */}
-              <div className="routine-echo" data-ready={echo !== null || undefined}>
-                <p id={ids.echo} role="status" className="routine-echo-line">
-                  {reading ? (
-                    t('routineReading')
-                  ) : echo !== null ? (
-                    <>
-                      <span className="routine-echo-label">{t('routineUnderstood')}</span> <bdi>{echo}</bdi>
-                    </>
-                  ) : (
-                    ''
-                  )}
-                </p>
-                {echo !== null && !reading && (
-                  <div className="routine-next">
-                    <p className="routine-next-label">{t('routineNextRuns')}</p>
-                    {runs.length > 0 ? (
-                      <ol className="routine-next-list">
-                        {runs.map((run) => (
-                          <li key={run} className="routine-next-item">
-                            <span className="routine-next-dot" aria-hidden="true" />
-                            {formatWhen(run, at)}
-                          </li>
-                        ))}
-                      </ol>
-                    ) : (
-                      <p className="field-hint">{t('routineNoRunAhead')}</p>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              <p id={ids.honest} className="routine-honest">
-                <LineIcon name="info" />
-                <span>
-                  {t('routineHonest')} {t(draft.catchUp === 'run_once' ? 'routineHonestCatchUp' : 'routineHonestSkip')}
-                </span>
-              </p>
-            </div>
-
-            <label className="memory-check routine-switch">
-              <input
-                id={ids.enabled}
-                type="checkbox"
-                role="switch"
-                checked={draft.enabled}
-                onChange={(e) => change((d) => ({ ...d, enabled: e.target.checked }))}
-              />
-              <span className="routine-switch-text">
-                <span className="routine-switch-label">{t('routineEnabledLabel')}</span>
-                <span className="field-hint">{t(draft.enabled ? 'routineEnabledOn' : 'routineEnabledOff')}</span>
-              </span>
-            </label>
-
-            <label className="memory-check routine-switch">
-              <input
-                id={ids.notify}
-                type="checkbox"
-                role="switch"
-                checked={draft.notify}
-                onChange={(e) => change((d) => ({ ...d, notify: e.target.checked }))}
-              />
-              <span className="routine-switch-text">
-                <span className="routine-switch-label">{t('routineNotifyLabel')}</span>
-                <span className="field-hint">{t(draft.notify ? 'routineNotifyOn' : 'routineNotifyOff')}</span>
-              </span>
-            </label>
-
-            {/* P5-B2: how often it runs, what a run has cost lately, and whether it would pass its cap today. */}
-            <RoutineForecastLine bridge={bridge} routineId={routine?.id ?? null} />
-
-            {/* Advanced: the schedule written directly, and how missed runs, threads and money go. */}
-            <div className="routine-advanced">
-              <button
-                type="button"
-                className="routine-advanced-toggle"
-                aria-expanded={advanced}
-                aria-controls={ids.advanced}
-                data-focus="advanced"
-                onClick={() => setAdvanced((a) => !a)}
-              >
-                <LineIcon name="chevron" className="routine-advanced-chevron" />
-                {t('routineAdvanced')}
-              </button>
-              <div id={ids.advanced} className="routine-advanced-body" hidden={!advanced}>
-                <fieldset className="bot-field bot-choices">
-                  <legend className="field-label">{t('routineModeLabel')}</legend>
-                  <div className="chip-row">
-                    {radio('mode', draft.mode === 'sentence', () => setMode('sentence'), t('routineModeSentence'))}
-                    {radio('mode', draft.mode === 'cron', () => setMode('cron'), t('routineModeCron'))}
-                    {radio('mode', draft.mode === 'interval', () => setMode('interval'), t('routineModeInterval'))}
-                    {radio('mode', draft.mode === 'event', () => setMode('event'), t('routineModeEvent'))}
-                  </div>
-                  {draft.mode === 'event' && (
-                    <div className="bot-subfield routine-event">
-                      <label htmlFor={ids.eventSource} className="field-label">
-                        {t('routineEventSourceLabel')}
-                      </label>
-                      <select
-                        id={ids.eventSource}
-                        className="bot-input"
-                        value={draft.eventSource}
-                        data-focus="event"
-                        onChange={(e) => {
-                          const picked = EVENT_SOURCES.find((source) => source === e.target.value);
-                          if (picked) change((d) => ({ ...d, eventSource: picked }));
-                        }}
-                      >
-                        {EVENT_SOURCES.map((source) => (
-                          <option key={source} value={source}>
-                            {t(EVENT_SOURCE_TEXT[source])}
-                          </option>
-                        ))}
-                      </select>
-                      <label htmlFor={ids.eventName} className="field-label">
-                        {t('routineEventNameLabel')}
-                      </label>
-                      <input
-                        id={ids.eventName}
-                        className="bot-input routine-code"
-                        autoComplete="off"
-                        spellCheck={false}
-                        maxLength={40}
-                        value={draft.eventName}
-                        placeholder={EVENT_EXAMPLE}
-                        aria-invalid={(tried && problems.schedule === 'eventInvalid') || undefined}
-                        aria-describedby={describe(scheduleError !== null && ids.scheduleError, ids.eventHint, ids.echo)}
-                        onChange={(e) => change((d) => ({ ...d, eventName: e.target.value }))}
-                      />
-                      <p id={ids.eventHint} className="field-hint">
-                        {t('routineEventHint')}
-                      </p>
-                    </div>
-                  )}
-                  {draft.mode === 'cron' && (
-                    <div className="bot-subfield">
-                      <label htmlFor={ids.cron} className="field-label">
-                        {t('routineCronLabel')}
-                      </label>
-                      <input
-                        id={ids.cron}
-                        className="bot-input routine-code"
-                        autoComplete="off"
-                        spellCheck={false}
-                        maxLength={100}
-                        value={draft.cron}
-                        placeholder="0 9 * * *"
-                        data-focus="cron"
-                        aria-invalid={(tried && problems.schedule === 'cronInvalid') || undefined}
-                        aria-describedby={describe(scheduleError !== null && ids.scheduleError, ids.cronHint, ids.echo)}
-                        onChange={(e) => change((d) => ({ ...d, cron: e.target.value }))}
-                      />
-                      <p id={ids.cronHint} className="field-hint">
-                        {t('routineCronHint')}
-                      </p>
-                    </div>
-                  )}
-                  {draft.mode === 'interval' && (
-                    <div className="bot-subfield">
-                      <label htmlFor={ids.minutes} className="field-label">
-                        {t('routineMinutesLabel')}
-                      </label>
-                      <input
-                        id={ids.minutes}
-                        className="bot-input bot-input--money num-small"
-                        inputMode="numeric"
-                        autoComplete="off"
-                        value={draft.minutes}
-                        data-focus="interval"
-                        aria-invalid={(tried && problems.schedule === 'minutesInvalid') || undefined}
-                        aria-describedby={describe(scheduleError !== null && ids.scheduleError, ids.minutesHint, ids.echo)}
-                        onChange={(e) => change((d) => ({ ...d, minutes: e.target.value }))}
-                      />
-                      <p id={ids.minutesHint} className="field-hint">
-                        {t('routineMinutesHint')}
-                      </p>
-                    </div>
-                  )}
-                </fieldset>
-
-                <div className="bot-field">
-                  <label htmlFor={ids.zone} className="field-label">
-                    {t('routineZoneLabel')}
-                  </label>
-                  <select
-                    id={ids.zone}
-                    className="bot-input routine-zone"
-                    value={draft.timezone}
-                    onChange={(e) => change((d) => ({ ...d, timezone: e.target.value }))}
-                  >
-                    {zones.map((zone) => (
-                      <option key={zone} value={zone}>
-                        {zone}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <fieldset className="bot-field bot-choices">
-                  <legend className="field-label">{t('routineWorkWeekLabel')}</legend>
-                  <p className="field-hint">{t('routineWorkWeekHint')}</p>
-                  <div className="chip-row">
-                    {radio('week', draft.workWeek === 'sun_thu', () => change((d) => ({ ...d, workWeek: 'sun_thu' })), t('routineWorkWeekSunThu'))}
-                    {radio('week', draft.workWeek === 'mon_fri', () => change((d) => ({ ...d, workWeek: 'mon_fri' })), t('routineWorkWeekMonFri'))}
-                  </div>
-                </fieldset>
-
-                <fieldset className="bot-field bot-choices">
-                  <legend className="field-label">{t('routineCatchUpLabel')}</legend>
-                  <div className="approval-choices">
-                    <Choice
-                      name={`${ids.title}-catch`}
-                      checked={draft.catchUp === 'run_once'}
-                      onPick={() => change((d) => ({ ...d, catchUp: 'run_once' }))}
-                      label={t('routineCatchUpOnce')}
-                      hint={t('routineCatchUpOnceHint')}
-                    />
-                    <Choice
-                      name={`${ids.title}-catch`}
-                      checked={draft.catchUp === 'skip'}
-                      onPick={() => change((d) => ({ ...d, catchUp: 'skip' }))}
-                      label={t('routineCatchUpSkip')}
-                      hint={t('routineCatchUpSkipHint')}
-                    />
-                  </div>
-                </fieldset>
-
-                <fieldset className="bot-field bot-choices">
-                  <legend className="field-label">{t('routineThreadLabel')}</legend>
-                  <div className="approval-choices">
-                    <Choice
-                      name={`${ids.title}-thread`}
-                      checked={draft.threadMode === 'same'}
-                      onPick={() => change((d) => ({ ...d, threadMode: 'same' }))}
-                      label={t('routineThreadSame')}
-                      hint={t('routineThreadSameHint')}
-                    />
-                    <Choice
-                      name={`${ids.title}-thread`}
-                      checked={draft.threadMode === 'new'}
-                      onPick={() => change((d) => ({ ...d, threadMode: 'new' }))}
-                      label={t('routineThreadNew')}
-                      hint={t('routineThreadNewHint')}
-                    />
-                  </div>
-                </fieldset>
-
-                {/* P2-B7 scope 'routine': the room editor's cap control. */}
-                <fieldset className="bot-field bot-choices">
-                  <legend className="field-label">{t('routineCapLabel')}</legend>
-                  <div className="chip-row">
-                    {radio('cap', draft.noCap, () => change((d) => ({ ...d, noCap: true })), t('botBudgetNoCap'))}
-                    {radio(
-                      'cap',
-                      !draft.noCap,
-                      () => {
-                        change((d) => ({ ...d, noCap: false }));
-                        focusNext.current = 'cap';
-                      },
-                      t('botBudgetCap'),
-                    )}
-                  </div>
-                  {!draft.noCap && (
-                    <div className="bot-subfield bot-budget">
-                      <label htmlFor={ids.cap} className="field-label">
-                        {t('botBudgetAmount')}
-                      </label>
-                      <div className="bot-budget-row">
-                        <span className="bot-budget-unit" aria-hidden="true">
-                          $
-                        </span>
-                        <input
-                          id={ids.cap}
-                          className="bot-input bot-input--money num-small"
-                          inputMode="decimal"
-                          autoComplete="off"
-                          value={draft.cap}
-                          data-focus="cap"
-                          aria-invalid={capError !== null || undefined}
-                          aria-describedby={describe(capError !== null && ids.capError, ids.capHint)}
-                          onChange={(e) => change((d) => ({ ...d, cap: e.target.value }))}
-                        />
-                      </div>
-                      <p id={ids.capHint} className="field-hint">
-                        {t('routineCapHint')}
-                      </p>
-                      {capError !== null && (
-                        <p id={ids.capError} className="field-error">
-                          {capError}
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </fieldset>
-              </div>
-            </div>
-
+  return (
+    <EditorSheet
+      sheet={sheet}
+      titleId={`${id}-title`}
+      title={creating ? t('routineEditorNew') : <BotTitle template={t('routineEditorEdit')} name={routine.name} />}
+      veilId="routine-backdrop"
+      color={wakes[0]?.avatar ?? null}
+      onSave={() => void save()}
+      onClose={() => close()}
+      onBack={() => {
+        if (!confirming) return false;
+        keepIt();
+        return true;
+      }}
+      foot={
+        confirming && routine ? (
+          <EditorConfirm
+            title={<BotTitle template={t('routineDeleteTitle')} name={routine.name} />}
+            body={t('routineDeleteBody')}
+            keep={t('routineDeleteKeep')}
+            confirm={t('routineDeleteConfirm')}
+            busy={busy}
+            onKeep={keepIt}
+            onConfirm={() => void remove()}
+          />
+        ) : (
+          <>
             {note && (
               <SuhailNote tone={note.tone}>
                 <p className="suhail-note-text">{t(note.key)}</p>
               </SuhailNote>
             )}
-          </div>
-
-          <footer className="memory-foot bot-foot">
-            {confirming && routine ? (
-              <div className="fact-forget bot-confirm" role="group" aria-labelledby={ids.confirm}>
-                <p id={ids.confirm} className="fact-forget-title">
-                  <BotTitle template={t('routineDeleteTitle')} name={routine.name} />
+            <div className="editor-actions">
+              <button type="submit" className="btn btn-primary" aria-disabled={busy || targets.size === 0 || undefined}>
+                {creating ? t('routineCreate') : t('botSave')}
+              </button>
+              <button type="button" className="btn btn-quiet" onClick={() => close()}>
+                {t('botCancel')}
+              </button>
+            </div>
+          </>
+        )
+      }
+    >
+      {/* When: one sentence, read live by main and told back, beside the bots it wakes. */}
+      <div className="routine-top">
+        <span className="routine-wakes" data-paused={!draft.enabled || undefined} aria-hidden="true">
+          {wakes.length === 0 ? (
+            <span className="routine-seat" />
+          ) : (
+            wakes.slice(0, 3).map((b) => <Planet key={b.id} color={b.avatar} size={wakes.length === 1 ? 168 : 96} />)
+          )}
+        </span>
+        <div className="routine-when">
+          <div className="field-group">
+            {draft.mode === 'sentence' ? (
+              <>
+                <label htmlFor={`${id}-sentence`} className="field-hint">
+                  {t('routineScheduleLabel')}
+                </label>
+                <input
+                  id={`${id}-sentence`}
+                  className="editor-name routine-sentence"
+                  dir="auto"
+                  autoComplete="off"
+                  spellCheck={false}
+                  maxLength={SCHEDULE_TEXT_MAX}
+                  value={draft.sentence}
+                  placeholder={creating ? SCHEDULE_EXAMPLES[0] : t('routineScheduleNew')}
+                  data-focus="sentence"
+                  aria-invalid={scheduleError !== null || undefined}
+                  aria-describedby={describe(scheduleError !== null && `${id}-when-error`, `${id}-when-hint`, `${id}-echo`)}
+                  onChange={(e) => set('sentence', e.target.value)}
+                />
+                {whenError}
+                <p id={`${id}-when-hint`} className="field-hint">
+                  {t(keepsTime ? 'routineScheduleKeepHint' : 'routineScheduleHint')}
                 </p>
-                <p className="fact-forget-body">{t('routineDeleteBody')}</p>
-                <div className="fact-actions">
-                  <button
-                    type="button"
-                    className="btn btn-small"
-                    data-focus="keep"
-                    onClick={() => {
-                      setConfirming(false);
-                      focusNext.current = 'delete';
-                    }}
-                  >
-                    {t('routineDeleteKeep')}
-                  </button>
-                  <button type="button" className="btn btn-bad-fill btn-small" aria-disabled={busy || undefined} onClick={() => void remove()}>
-                    {t('routineDeleteConfirm')}
+              </>
+            ) : (
+              <>
+                <p className="field-hint">{t('routineScheduleLabel')}</p>
+                <div className="routine-direct">
+                  <p>{t(draft.mode === 'cron' ? 'routineDirectCron' : draft.mode === 'event' ? 'routineDirectEvent' : 'routineDirectInterval')}</p>
+                  <button type="button" className="btn btn-small" onClick={() => setMode('sentence')}>
+                    {t('routineUseSentence')}
                   </button>
                 </div>
+              </>
+            )}
+            {examples && (
+              <div className="routine-examples" role="group" aria-label={t('routineExamplesLabel')}>
+                {SCHEDULE_EXAMPLES.map((example) => (
+                  <button
+                    key={example}
+                    type="button"
+                    className="btn btn-small"
+                    dir="auto"
+                    onClick={() => {
+                      set('sentence', example);
+                      focusOn('sentence');
+                    }}
+                  >
+                    {example}
+                  </button>
+                ))}
               </div>
-            ) : (
-              <div className="bot-actions">
-                <button type="submit" className="btn btn-primary" aria-disabled={busy || targets.size === 0 || undefined}>
-                  {creating ? t('routineCreate') : t('botSave')}
-                </button>
-                <button type="button" className="btn" onClick={() => close()}>
-                  {t('botCancel')}
-                </button>
-                {routine && (
-                  <span className="bot-actions-more">
-                    <button type="button" className="btn btn-small" aria-disabled={busy || undefined} onClick={() => void runNow()}>
-                      {t('routineRunNow')}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-small bot-delete"
-                      data-focus="delete"
-                      onClick={() => {
-                        setNote(null);
-                        setConfirming(true);
-                        focusNext.current = 'keep';
-                      }}
-                    >
-                      {t('routineDelete')}
-                    </button>
-                  </span>
+            )}
+          </div>
+
+          {/* What was understood, then the next three runs: the person checks it before saving. */}
+          <div className="routine-echo">
+            {!draft.enabled && <p className="routine-paused">{t('routinePaused')}</p>}
+            <p id={`${id}-echo`} role="status" className="routine-echo-line" data-reading={reading || undefined}>
+              {reading ? (
+                t('routineReading')
+              ) : echo !== null ? (
+                <>
+                  <span className="routine-echo-label">{t(keepsTime ? 'routineSetTo' : 'routineUnderstood')}</span> <bdi>{echo}</bdi>
+                </>
+              ) : (
+                ''
+              )}
+            </p>
+            {echo !== null && !reading && draft.mode !== 'event' && (
+              <div className="routine-next">
+                {runs.length > 0 ? (
+                  <>
+                    <p className="field-hint">{t(elsewhere ? 'routineNextRunsHere' : 'routineNextRuns')}</p>
+                    <ol className="routine-next-list">
+                      {runs.map((run) => {
+                        const there = formatThere(run, draft.timezone);
+                        return (
+                          <li key={run} className="routine-next-item">
+                            {formatWhen(run, at)}
+                            {there !== null && ` (${there})`}
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  </>
+                ) : (
+                  <p className="field-hint">{t('routineNoRunAhead')}</p>
                 )}
               </div>
             )}
-          </footer>
-        </form>
-      </div>
-    </div>,
-    document.body,
-  );
-}
+          </div>
 
-/** A radio row with its plain consequence under it (the bot editor's approval rows). */
-function Choice({ name, checked, onPick, label, hint }: { name: string; checked: boolean; onPick: () => void; label: string; hint: string }) {
-  return (
-    <label className="approval-choice">
-      <input type="radio" name={name} checked={checked} onChange={onPick} />
-      <span className="approval-choice-text">
-        <span className="approval-choice-label">{label}</span>
-        <span className="approval-choice-hint">{hint}</span>
-      </span>
-    </label>
+          {/* Which days "weekday" means, where the answer to it is read. */}
+          {workDays && (
+            <fieldset className="field-group">
+              <legend className="field-label">{t('routineWorkWeekLabel')}</legend>
+              <div className="choices">
+                <Choice name={`${id}-week`} checked={draft.workWeek === 'sun_thu'} onChange={() => set('workWeek', 'sun_thu')}>
+                  {t('routineWorkWeekSunThu')}
+                </Choice>
+                <Choice name={`${id}-week`} checked={draft.workWeek === 'mon_fri'} onChange={() => set('workWeek', 'mon_fri')}>
+                  {t('routineWorkWeekMonFri')}
+                </Choice>
+              </div>
+            </fieldset>
+          )}
+
+          <details className="editor-fold routine-time" open={timeOpen} onToggle={(e) => setTimeOpen(e.currentTarget.open)}>
+            <summary className="row">
+              <LineIcon name="chevron" size={16} className="editor-more-mark" />
+              <span className="row-text">
+                <span>{t('routineTimeAnother')}</span>
+                <span>{t('routineTimeAnotherHint')}</span>
+              </span>
+            </summary>
+            <div className="routine-time-body">
+              <fieldset className="field-group">
+                <legend className="field-label">{t('routineModeLabel')}</legend>
+                <div className="choices">
+                  <Choice name={`${id}-mode`} checked={draft.mode === 'sentence'} onChange={() => setMode('sentence')}>
+                    {t('routineModeSentence')}
+                  </Choice>
+                  <Choice name={`${id}-mode`} checked={draft.mode === 'interval'} onChange={() => setMode('interval')}>
+                    {t('routineModeInterval')}
+                  </Choice>
+                  <Choice name={`${id}-mode`} checked={draft.mode === 'event'} onChange={() => setMode('event')}>
+                    {t('routineModeEvent')}
+                  </Choice>
+                  <Choice name={`${id}-mode`} checked={draft.mode === 'cron'} onChange={() => setMode('cron')}>
+                    {t('routineModeCron')}
+                  </Choice>
+                </div>
+              </fieldset>
+              {draft.mode === 'event' && (
+                <div className="routine-event">
+                  <div className="field-group">
+                    <label htmlFor={`${id}-source`} className="field-label">
+                      {t('routineEventSourceLabel')}
+                    </label>
+                    <select
+                      id={`${id}-source`}
+                      className="field"
+                      value={draft.eventSource}
+                      data-focus="event"
+                      onChange={(e) => {
+                        const picked = EVENT_SOURCES.find((source) => source === e.target.value);
+                        if (picked) set('eventSource', picked);
+                      }}
+                    >
+                      {EVENT_SOURCES.map((source) => (
+                        <option key={source} value={source}>
+                          {t(EVENT_SOURCE_TEXT[source])}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="field-group">
+                    <label htmlFor={`${id}-event`} className="field-label">
+                      {t('routineEventNameLabel')}
+                    </label>
+                    <input
+                      id={`${id}-event`}
+                      className="field routine-code"
+                      autoComplete="off"
+                      spellCheck={false}
+                      maxLength={40}
+                      value={draft.eventName}
+                      placeholder={EVENT_EXAMPLE}
+                      aria-invalid={directError('eventInvalid')}
+                      aria-describedby={describe(scheduleError !== null && `${id}-when-error`, `${id}-event-hint`, `${id}-echo`)}
+                      onChange={(e) => set('eventName', e.target.value)}
+                    />
+                  </div>
+                  {whenError}
+                  <p id={`${id}-event-hint`} className="field-hint">
+                    {t('routineEventHint')}
+                  </p>
+                </div>
+              )}
+              {draft.mode === 'cron' && (
+                <div className="field-group">
+                  <label htmlFor={`${id}-cron`} className="field-label">
+                    {t('routineCronLabel')}
+                  </label>
+                  <input
+                    id={`${id}-cron`}
+                    className="field routine-code"
+                    autoComplete="off"
+                    spellCheck={false}
+                    maxLength={100}
+                    value={draft.cron}
+                    placeholder="0 9 * * *"
+                    data-focus="cron"
+                    aria-invalid={directError('cronInvalid')}
+                    aria-describedby={describe(scheduleError !== null && `${id}-when-error`, `${id}-cron-hint`, `${id}-echo`)}
+                    onChange={(e) => set('cron', e.target.value)}
+                  />
+                  {whenError}
+                  <p id={`${id}-cron-hint`} className="field-hint">
+                    {t('routineCronHint')}
+                  </p>
+                </div>
+              )}
+              {draft.mode === 'interval' && (
+                <div className="field-group">
+                  <label htmlFor={`${id}-minutes`} className="field-label">
+                    {t('routineMinutesLabel')}
+                  </label>
+                  <input
+                    id={`${id}-minutes`}
+                    className="field routine-minutes"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    value={draft.minutes}
+                    data-focus="interval"
+                    aria-invalid={directError('minutesInvalid')}
+                    aria-describedby={describe(scheduleError !== null && `${id}-when-error`, `${id}-minutes-hint`, `${id}-echo`)}
+                    onChange={(e) => set('minutes', e.target.value)}
+                  />
+                  {whenError}
+                  <p id={`${id}-minutes-hint`} className="field-hint">
+                    {t('routineMinutesHint')}
+                  </p>
+                </div>
+              )}
+              <div className="field-group">
+                <label htmlFor={`${id}-zone`} className="field-label">
+                  {t('routineZoneLabel')}
+                </label>
+                <select id={`${id}-zone`} className="field routine-zone" value={draft.timezone} onChange={(e) => set('timezone', e.target.value)}>
+                  {zones}
+                </select>
+              </div>
+            </div>
+          </details>
+        </div>
+      </div>
+
+      <EditorPart id={`${id}-who`} title={t('routineTargetLabel')}>
+        {targets.size === 0 ? (
+          <EmptyNote
+            icon="person"
+            action={
+              onAddBot && (
+                <AddBotButton
+                  onPress={() => {
+                    onClose();
+                    onAddBot();
+                  }}
+                />
+              )
+            }
+          >
+            {t('routineNeedsTarget')}
+          </EmptyNote>
+        ) : (
+          <div role="group" aria-labelledby={`${id}-who`} aria-describedby={describe(targetError !== null && `${id}-who-error`, `${id}-who-hint`)} className="field-group">
+            {/* A group's error stands at its top, where the focus lands. */}
+            {targetError !== null && (
+              <p id={`${id}-who-error`} className="field-error">
+                {targetError}
+              </p>
+            )}
+            <p id={`${id}-who-hint`} className="field-hint">
+              {t('routineTargetHint')}
+            </p>
+            {bots.length > 0 && (
+              <div className="choices" role="group" aria-label={t('botsNav')}>
+                {bots.map((b) => target(`bot:${b.id}`, b.name, <Planet color={b.avatar} size={28} reducedMotion />))}
+              </div>
+            )}
+            {rooms.length > 0 && (
+              <div className="choices" role="group" aria-label={t('roomsNav')}>
+                {rooms.map((r) => target(`room:${r.id}`, r.name, <LineIcon name="room" />))}
+              </div>
+            )}
+          </div>
+        )}
+      </EditorPart>
+
+      <EditorPart id={`${id}-sends`} title={t('routineGroupSends')}>
+        <div className="field-group">
+          <label htmlFor={`${id}-prompt`} className="field-label">
+            {t('routinePromptLabel')}
+          </label>
+          <textarea
+            id={`${id}-prompt`}
+            className="field"
+            dir="auto"
+            rows={4}
+            maxLength={ROUTINE_PROMPT_MAX}
+            value={draft.prompt}
+            data-focus="prompt"
+            aria-invalid={promptError !== null || undefined}
+            aria-describedby={describe(promptError !== null && `${id}-prompt-error`, `${id}-prompt-hint`, `${id}-prompt-count`)}
+            onChange={(e) => set('prompt', e.target.value)}
+          />
+          {promptError !== null && (
+            <p id={`${id}-prompt-error`} className="field-error">
+              {promptError}
+            </p>
+          )}
+          <div className="editor-under">
+            <p id={`${id}-prompt-hint`} className="field-hint">
+              {t('routinePromptHint')}
+            </p>
+            <FieldCount id={`${id}-prompt-count`} text={count(draft.prompt.length, ROUTINE_PROMPT_MAX)} used={draft.prompt.length} max={ROUTINE_PROMPT_MAX} />
+          </div>
+        </div>
+        <div className="field-group">
+          <label htmlFor={`${id}-name`} className="field-label">
+            {t('routineNameLabel')}
+          </label>
+          <input
+            id={`${id}-name`}
+            className="field"
+            dir="auto"
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={ROUTINE_NAME_MAX}
+            value={draft.name}
+            data-focus="name"
+            aria-invalid={nameError !== null || undefined}
+            aria-describedby={describe(nameError !== null && `${id}-name-error`, `${id}-name-hint`, `${id}-name-count`)}
+            onChange={(e) => set('name', e.target.value)}
+          />
+          {nameError !== null && (
+            <p id={`${id}-name-error`} className="field-error">
+              {nameError}
+            </p>
+          )}
+          <div className="editor-under">
+            <p id={`${id}-name-hint`} className="field-hint">
+              {t('routineNameHint')}
+            </p>
+            <FieldCount id={`${id}-name-count`} text={count(draft.name.length, ROUTINE_NAME_MAX)} used={draft.name.length} max={ROUTINE_NAME_MAX} />
+          </div>
+        </div>
+      </EditorPart>
+
+      <EditorPart id={`${id}-keeps`} title={t('routineGroupKeeps')}>
+        <p className="routine-honest">
+          {t('routineHonest')} {t(draft.catchUp === 'run_once' ? 'routineHonestCatchUp' : 'routineHonestSkip')}
+        </p>
+        {/* P5-B2: how often it runs, what a run has cost lately, and whether it would pass its cap today. */}
+        <RoutineForecastLine bridge={bridge} routineId={routine?.id ?? null} money={money} />
+        <div className="routine-switches">
+          <label className="setting">
+            <span className="routine-switch-text">
+              <span className="field-label">{t('routineEnabledLabel')}</span>
+              <span className="field-hint">{t(draft.enabled ? 'routineEnabledOn' : 'routineEnabledOff')}</span>
+            </span>
+            <input type="checkbox" role="switch" checked={draft.enabled} onChange={(e) => set('enabled', e.target.checked)} />
+          </label>
+          <label className="setting">
+            <span className="routine-switch-text">
+              <span className="field-label">{t('routineNotifyLabel')}</span>
+              <span className="field-hint">{t(draft.notify ? 'routineNotifyOn' : 'routineNotifyOff')}</span>
+            </span>
+            <input type="checkbox" role="switch" checked={draft.notify} onChange={(e) => set('notify', e.target.checked)} />
+          </label>
+        </div>
+        {wakes.some(usesOpenCode) && <p className="field-hint">{t('openCodeSpending')}</p>}
+        {/* A cap saved before its bots left their key does nothing now: said, and it can go. */}
+        {!money && !draft.noCap && (
+          <KeptCap
+            text={fillTemplate(t('routineCapKept'), { amount: capWords(draft.cap) })}
+            onRemove={() => {
+              change((d) => ({ ...d, noCap: true, cap: '' }));
+              focusOn('more');
+            }}
+          />
+        )}
+      </EditorPart>
+
+      <details className="editor-fold editor-more" open={moreOpen} onToggle={(e) => setMoreOpen(e.currentTarget.open)}>
+        <summary className="row" data-focus="more">
+          <LineIcon name="chevron" size={16} className="editor-more-mark" />
+          <span className="row-text">
+            <span>{t('botMoreOptions')}</span>
+            <span>{t(money ? 'routineMoreHint' : 'routineMoreHintPlan')}</span>
+          </span>
+        </summary>
+        <div className="editor-more-body">
+          <fieldset className="field-group">
+            <legend className="field-label">{t('routineCatchUpLabel')}</legend>
+            <div className="choice-rows">
+              <ChoiceRow
+                name={`${id}-catch`}
+                checked={draft.catchUp === 'run_once'}
+                onChange={() => set('catchUp', 'run_once')}
+                label={t('routineCatchUpOnce')}
+                hint={t('routineCatchUpOnceHint')}
+              />
+              <ChoiceRow
+                name={`${id}-catch`}
+                checked={draft.catchUp === 'skip'}
+                onChange={() => set('catchUp', 'skip')}
+                label={t('routineCatchUpSkip')}
+                hint={t('routineCatchUpSkipHint')}
+              />
+            </div>
+          </fieldset>
+          <fieldset className="field-group">
+            <legend className="field-label">{t('routineThreadLabel')}</legend>
+            <div className="choice-rows">
+              <ChoiceRow
+                name={`${id}-thread`}
+                checked={draft.threadMode === 'same'}
+                onChange={() => set('threadMode', 'same')}
+                label={t('routineThreadSame')}
+                hint={t('routineThreadSameHint')}
+              />
+              <ChoiceRow
+                name={`${id}-thread`}
+                checked={draft.threadMode === 'new'}
+                onChange={() => set('threadMode', 'new')}
+                label={t('routineThreadNew')}
+                hint={t('routineThreadNewHint')}
+              />
+            </div>
+          </fieldset>
+          {/* P2-B7 scope 'routine': the same cap a room has. */}
+          {money && (
+            <CapField
+              legend={t('routineCapLabel')}
+              hint={t('routineCapHint')}
+              amountHint={t('botBudgetHint')}
+              noCap={draft.noCap}
+              amount={draft.cap}
+              error={shown('cap')}
+              onNoCap={() => set('noCap', true)}
+              onCap={() => {
+                set('noCap', false);
+                focusOn('budget');
+              }}
+              onAmount={(cap) => set('cap', cap)}
+            />
+          )}
+        </div>
+      </details>
+
+      {routine && (
+        <EditorPart id={`${id}-this`} title={t('routineGroupThis')}>
+          <div className="editor-actions">
+            <button type="button" className="btn btn-small" aria-disabled={busy || undefined} onClick={() => void runNow()}>
+              {t('routineRunNow')}
+            </button>
+            <button
+              type="button"
+              className="btn btn-bad btn-small"
+              data-focus="delete"
+              onClick={() => {
+                setNote(null);
+                setConfirming(true);
+                focusOn('keep');
+              }}
+            >
+              {t('routineDelete')}
+            </button>
+          </div>
+        </EditorPart>
+      )}
+    </EditorSheet>
   );
 }

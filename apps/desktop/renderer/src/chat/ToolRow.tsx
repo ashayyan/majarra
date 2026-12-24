@@ -3,16 +3,19 @@ import { useT, type MessageKey } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
 import { useReducedMotion } from '../motion/reducedMotion';
 import { toolInputText, toolKind, toolTarget } from './tools';
+import { toolUnrun, toolWants, toolWords } from './toolWords';
 import type { ToolDetails } from './toolDetails';
 
-/** What a tool row says about its step. waiting/denied come from the step's approval card. */
-export type ToolStatus = 'running' | 'done' | 'waiting' | 'denied' | 'stopped';
+/** What a tool row says about its step. All but running, done and stopped are the answer to its question. */
+export type ToolStatus = 'running' | 'done' | 'waiting' | 'allowed' | 'denied' | 'expired' | 'stopped';
 
 const STATUS_COPY: Record<ToolStatus, MessageKey> = {
   running: 'toolRunning',
   done: 'toolDone',
   waiting: 'toolWaiting',
+  allowed: 'stepApproved',
   denied: 'toolDenied',
+  expired: 'stepExpired',
   stopped: 'toolStopped',
 };
 
@@ -30,11 +33,42 @@ interface ToolRowProps {
   detailKey?: string | undefined;
 }
 
+/** The step in plain words, for how it stands: "Wants to run this command", "Running a command", "Ran a command", "A command". */
+function stepWords(name: string, status: ToolStatus): string {
+  if (status === 'waiting') return toolWants(name);
+  if (status === 'done' || status === 'allowed') return toolWords(name, 'did');
+  return status === 'denied' || status === 'expired' ? toolUnrun(name) : toolWords(name, 'doing');
+}
+
+/** A step on one line: what it does, to what, and how it stands when that is not simply done. */
+export function ToolLine({ name, input, status, target, still }: { name: string; input: unknown; status: ToolStatus; target?: string | null | undefined; still: boolean }) {
+  const t = useT();
+  const on = target === undefined ? toolTarget(input) : target;
+  return (
+    <>
+      <LineIcon name={toolKind(name)} size={16} className="tool-icon" />
+      <span className="tool-name" data-live={status === 'running' || undefined} data-motion={still ? 'still' : undefined}>
+        {stepWords(name, status)}
+      </span>{' '}
+      {on && (
+        <bdi className="tool-target" dir="ltr" translate="no">
+          {on}
+        </bdi>
+      )}{' '}
+      {/* A finished or running step looks it; only the rest is spelled out. */}
+      <span className={status === 'done' || status === 'running' ? 'sr-only' : 'tool-status'} data-status={status}>
+        {t(STATUS_COPY[status])}
+      </span>
+    </>
+  );
+}
+
 type Loaded = { state: 'loading' } | { state: 'failed' } | { state: 'ready'; text: string };
 
 /**
- * One tool call, collapsed to a line (UX-3): icon, tool name, short target and status in words.
- * The whole line is a disclosure button (aria-expanded), so Enter and Space open the full input.
+ * One tool call, collapsed to a line (UX-3): what the bot did, in words, and to what.
+ * The whole line is a disclosure button (aria-expanded), so Enter and Space open the full input,
+ * under the tool's own name.
  * The input is laid out only while open; a stored row fetches it the first time it opens (P1.5-F2).
  */
 export function ToolRow({ name, input, status, target: storedTarget, storedId, details, detailKey }: ToolRowProps) {
@@ -64,7 +98,6 @@ export function ToolRow({ name, input, status, target: storedTarget, storedId, d
     };
   }, [needsFetch, storedId, details]);
 
-  const target = storedId ? (storedTarget ?? null) : toolTarget(input);
   const expandable = storedId ? true : input !== undefined && toolInputText(input) !== '';
 
   const toggle = () => {
@@ -74,23 +107,7 @@ export function ToolRow({ name, input, status, target: storedTarget, storedId, d
     setOpen(next);
   };
 
-  const line = (
-    <>
-      <LineIcon name={toolKind(name)} className="tool-icon" />
-      <bdi className="tool-name" dir="ltr" translate="no">
-        {name}
-      </bdi>
-      {target && (
-        <bdi className="tool-target" dir="ltr" translate="no">
-          {target}
-        </bdi>
-      )}
-      <span className="tool-status" data-status={status} data-motion={still ? 'still' : undefined}>
-        <span className="tool-status-mark" aria-hidden="true" />
-        {t(STATUS_COPY[status])}
-      </span>
-    </>
-  );
+  const line = <ToolLine name={name} input={input} status={status} target={storedId ? (storedTarget ?? null) : undefined} still={still} />;
 
   if (!expandable) {
     return (
@@ -106,7 +123,12 @@ export function ToolRow({ name, input, status, target: storedTarget, storedId, d
     body =
       text !== null ? (
         <>
-          <p className="tool-detail-label">{t('toolInput')}</p>
+          <p className="tool-detail-label">
+            {t('toolInput')}{' '}
+            <code dir="ltr" translate="no">
+              {name}
+            </code>
+          </p>
           <pre tabIndex={0} translate="no">
             <code>{text}</code>
           </pre>
@@ -122,7 +144,7 @@ export function ToolRow({ name, input, status, target: storedTarget, storedId, d
     <div className="tool-row" data-status={status} data-open={open ? 'true' : undefined}>
       <button type="button" className="tool-line tool-toggle" aria-expanded={open} aria-controls={panelId} onClick={toggle}>
         {line}
-        <LineIcon name="chevron" className="tool-chevron" />
+        <LineIcon name="chevron" size={14} className="tool-chevron" />
       </button>
       <div
         id={panelId}

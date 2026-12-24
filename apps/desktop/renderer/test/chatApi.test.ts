@@ -45,7 +45,7 @@ describe('thread calls', () => {
     const { bridge, invoke } = bridgeAnswering({ ok: true, data });
     expect(await getThread(bridge, TID)).toEqual({
       ok: true,
-      thread: { id: TID, title: 'Plan', messages: [{ id: 'm1', role: 'user', text: 'hello' }], hasMore: false },
+      thread: { id: TID, title: 'Plan', messages: [{ id: 'm1', role: 'user', text: 'hello', at: '2026-12-10T10:00:00.000Z' }], hasMore: false },
     });
     expect(invoke).toHaveBeenCalledWith('thread.get', { threadId: TID });
   });
@@ -80,6 +80,7 @@ describe('thread calls', () => {
             id: 'm2',
             role: 'assistant',
             text: 'ok',
+            at,
             tools: [
               { toolCallId: 'tr1', name: 'Bash', input: undefined, state: 'done', storedId: 'tr1', target: 'dir' },
               { toolCallId: 'tr2', name: 'Write', input: undefined, state: 'stopped', storedId: 'tr2', target: null, denied: true },

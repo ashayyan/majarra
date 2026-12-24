@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 
 const PREFIX = 'majarra.rail.folded.';
 
-/** UX-9 (DESIGN.md F11): a rail section folds, and stays folded on this device. Storage can fail. */
+/** UX-9: a sidebar section folds, and stays folded on this device. Storage can fail. */
 export function useFolded(section: string): [boolean, () => void] {
   const key = PREFIX + section;
   const [folded, setFolded] = useState(() => {

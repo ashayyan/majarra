@@ -1,4 +1,5 @@
-/* P5-F4 routines. The rail section borrows the rooms' rows (rooms.css), the editor borrows the bot and room editors' sheet, fields and chips (bots.css, memory.css), the notices borrow the app's note (ui.css). Logical sides only. */
+/* Routines (P5-F4): the next runs by day, then the editor, which is written on the editor page
+   (bots.css) and starts from one sentence. The notices are in notices.css. Logical sides only. */
 
 .routine-mark {
   display: grid;
@@ -12,76 +13,122 @@
   opacity: 0.5;
 }
 
-/* ---------- Editor: what the routine wakes, its name and its next run ---------- */
+/* ---------- The next runs, day by day ----------
+   The day on the start side, its runs beside it, each with its time first. */
 
-.routine-hero {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: var(--s-4);
-  padding-block: var(--s-3);
-  padding-inline: var(--s-4);
-  overflow: hidden;
-  background: var(--raise);
-  border-radius: var(--r-card);
+.routines-status {
+  margin: 0;
+  color: var(--ink-2);
 }
 
-.routine-hero-text {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--s-1);
-  min-inline-size: 0;
+.routines-status:empty {
+  display: none;
 }
 
-.routine-hero-name {
-  max-inline-size: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: 620 var(--t-head)/28px var(--font);
+.routine-day {
+  display: grid;
+  grid-template-columns: 152px minmax(0, 1fr);
+  gap: var(--s-2) var(--s-5);
+  padding-block-start: var(--s-4);
+  border-block-start: 1px solid var(--line);
+}
+
+.routine-day h3 {
+  margin: 0;
+  padding-block: 11px;
+  color: var(--ink);
+  font: 620 var(--t-lead)/24px var(--font);
   font-stretch: var(--wide);
+  text-wrap: balance;
+}
+
+.routine-row {
+  gap: var(--s-3);
+  min-block-size: 48px;
+}
+
+.routine-row-time {
+  flex: none;
+  /* As wide as "10:30 PM", so either way of writing a time lines up. */
+  inline-size: 74px;
   color: var(--ink);
-}
-
-.routine-hero-name[data-empty] {
-  color: var(--mute);
-  font-weight: 560;
-}
-
-.routine-hero-when {
   font: 560 var(--t-ui)/20px var(--font);
-  color: var(--ink);
-}
-
-.routine-hero[data-paused] .routine-hero-when {
-  color: var(--mute);
-}
-
-/* ---------- Target picker ---------- */
-
-.routine-targets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-}
-
-.routine-target {
-  max-inline-size: 100%;
-}
-
-.routine-target-name {
-  min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  text-align: end;
   white-space: nowrap;
 }
 
-/* ---------- When: the sentence, what was understood, the next runs ---------- */
+/* The zone a time belongs to is at the end of the line, so the line is never cut. */
+.routine-row .row-text > * {
+  overflow: visible;
+  white-space: normal;
+}
+
+.routine-row .routine-mark {
+  inline-size: 42px;
+}
+
+.routine-row-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+  font-size: var(--t-small);
+}
+
+.routine-row-mark[data-bad] {
+  color: var(--bad);
+}
+
+/* ---------- The editor: the sentence, beside the bots it wakes ---------- */
+
+.routine-top {
+  display: grid;
+  grid-template-columns: 152px minmax(0, 1fr);
+  gap: var(--s-4) var(--s-5);
+  align-items: start;
+}
+
+/* One bot at full size, or up to three of a room's, one a little over the next. */
+.routine-wakes {
+  display: grid;
+  place-items: center;
+  block-size: 152px;
+  line-height: 0;
+}
+
+.routine-wakes[data-paused] {
+  opacity: 0.5;
+}
+
+.routine-wakes > .planet {
+  grid-area: 1 / 1;
+}
+
+.routine-wakes > .planet:not(:only-child):nth-child(1) {
+  translate: -30px 14px;
+}
+
+.routine-wakes > .planet:not(:only-child):nth-child(2) {
+  translate: 30px 18px;
+}
+
+.routine-wakes > .planet:not(:only-child):nth-child(3) {
+  translate: 2px -30px;
+}
+
+.routine-seat {
+  inline-size: 104px;
+  block-size: 104px;
+  border: 1px dashed var(--control);
+  border-radius: 50%;
+}
 
 .routine-when {
-  gap: var(--s-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  min-inline-size: 0;
 }
 
 .routine-direct {
@@ -90,46 +137,37 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--s-2);
-  padding-block: var(--s-2);
-  padding-inline: var(--s-3);
-  border-radius: var(--r-card);
-  background: var(--raise);
 }
 
-.routine-schedule-error {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
+.routine-direct p {
+  margin: 0;
+  color: var(--ink);
+  font: 560 var(--t-lead)/24px var(--font);
 }
 
 .routine-examples {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-2);
+  gap: 6px;
 }
 
-.routine-examples .field-hint {
-  flex: 1 0 100%;
-}
-
+/* What was understood is the answer, so it is said at reading size; the runs under it. */
 .routine-echo {
   display: flex;
   flex-direction: column;
-  gap: var(--s-2);
+  gap: var(--s-1);
 }
 
-.routine-echo[data-ready] {
-  padding-block: var(--s-3);
-  padding-inline: var(--s-4);
-  background: var(--raise);
-  border-radius: var(--r-card);
-}
-
-.routine-echo-line {
+.routine-echo-line,
+.routine-paused {
   margin: 0;
-  font: 560 var(--t-ui)/22px var(--font);
   color: var(--ink);
+  font: 560 var(--t-read)/24px var(--font);
+}
+
+.routine-echo-line[data-reading] {
+  color: var(--ink-2);
+  font-weight: 400;
 }
 
 .routine-echo-line:empty {
@@ -137,70 +175,65 @@
 }
 
 .routine-echo-label {
-  color: var(--ink);
-}
-
-.routine-next {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
-}
-
-.routine-next-label {
-  margin: 0;
-  font: 500 var(--t-small)/18px var(--font);
   color: var(--ink-2);
+  font-weight: 400;
 }
 
+.routine-next,
 .routine-next-list {
-  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--s-4);
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
+  list-style: none;
 }
 
 .routine-next-item {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  font-size: var(--t-ui);
-  color: var(--ink);
-}
-
-.routine-next-dot {
-  flex: none;
-  inline-size: 4px;
-  block-size: 4px;
-  background: var(--ink);
-  border-radius: 50%;
-}
-
-/* The honest line: no OS scheduler, so the PC and the app must be on. */
-.routine-honest {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--s-2);
-  margin: 0;
-  font-size: var(--t-ui);
-  line-height: 1.5;
   color: var(--ink-2);
+}
+
+.routine-time-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+  padding-block: var(--s-3) var(--s-2);
+}
+
+.routine-event {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--s-3);
+}
+
+.routine-event > :is(.field-hint, .field-error) {
+  grid-column: 1 / -1;
+}
+
+.routine-code {
+  font-family: var(--mono);
+}
+
+.routine-minutes {
+  max-inline-size: 8rem;
 }
 
 .routine-zone {
   max-inline-size: 22rem;
 }
 
-/* ---------- On / off ---------- */
-
-.routine-switch {
-  align-items: flex-start;
-  color: var(--ink);
+.routine-honest {
+  max-inline-size: 64ch;
+  margin: 0;
+  color: var(--ink-2);
+  text-wrap: pretty;
 }
 
-.routine-switch input {
-  margin-block-start: 2px;
+.routine-switches {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
 }
 
 .routine-switch-text {
@@ -209,69 +242,37 @@
   gap: 2px;
 }
 
-.routine-switch-label {
-  font: 560 var(--t-ui)/20px var(--font);
-}
-
-/* ---------- Advanced ---------- */
-
-.routine-advanced {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-4);
-  padding-block-start: var(--s-3);
-  border-block-start: 1px solid var(--line);
-}
-
-.routine-advanced-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-2);
-  align-self: flex-start;
-  min-block-size: 40px;
-  margin: 0;
-  padding-block: var(--s-1);
-  padding-inline: var(--s-2) var(--s-3);
-  color: var(--ink);
-  font: 560 var(--t-ui)/20px var(--font);
-  background: transparent;
-  border: 1px solid var(--line);
-  border-radius: var(--r-row);
-  cursor: pointer;
-}
-
-.routine-advanced-toggle:hover {
-  border-color: var(--control);
-}
-
-.routine-advanced-toggle:focus-visible {
-  outline: var(--focus-width) solid var(--ink);
-  outline-offset: 2px;
-}
-
-.routine-advanced-toggle[aria-expanded='true'] .routine-advanced-chevron {
-  transform: rotate(90deg);
-}
-
-.routine-advanced-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-5);
-}
-
-.routine-advanced-body[hidden] {
-  display: none;
-}
-
-/* ---------- Notices (AC10) ---------- */
-
-@media (max-width: 599.98px) {
-  .routine-hero {
-    padding-inline: var(--s-3);
-    gap: var(--s-3);
+@media (max-width: 760px) {
+  .routine-top,
+  .routine-day {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .routine-hero-name {
-    font-size: var(--t-lead);
+  .routine-day {
+    gap: 0;
+  }
+
+  .routine-day .rows {
+    margin-inline: calc(-1 * var(--s-2));
+  }
+
+  .routine-wakes {
+    block-size: 136px;
+  }
+
+  .routine-row {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  /* The last run's word goes under the name instead of squeezing it. */
+  .routine-row-mark {
+    flex-basis: 100%;
+    /* The time, the planet and the space after each. */
+    padding-inline-start: calc(74px + 42px + 2 * var(--s-3));
+  }
+
+  .routine-row .row-text {
+    flex: 1 1 0;
   }
 }

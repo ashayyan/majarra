@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { isE2eBuild, launchApp, type LaunchedApp } from '../launch-app.js';
-import { chat, useWideLayout, COSTED_TURN_USD, mention, rail, readRuns, runLine, say, speakers, STARTER } from '../team.js';
+import { chat, useWideLayout, COSTED_TURN_USD, mention, pressInRow, readRuns, runLine, say, side, speakers, STARTER } from '../team.js';
 
 // P2-Q1, AC16 (P2-B5): a bot's daily budget, set by the person in the bot editor, stops that bot
 // and says so; another bot still works. Money caps apply to pay-as-you-go API
@@ -24,15 +24,16 @@ test.afterEach(async () => {
   launched = undefined;
 });
 
-/** Open the bot editor from the bot's rail row, put it on a pay-as-you-go API engine and give it a daily cap of CAP dollars. */
+/** Open the bot editor from the bot's row, put it on a pay-as-you-go API engine and give it a daily cap of CAP dollars. */
 async function setDailyBudget(page: Page, name: string): Promise<void> {
-  const bots = rail(page, 'botsNav');
-  await bots.getByRole('button', { name: new RegExp(`^${name}, `) }).click();
+  const bots = side(page, 'botsNav');
+  await pressInRow(page, 'botsNav', name, say('botRowLabel', { name, state: say('botStateIdle') }));
   const editor = page.getByRole('dialog', { name: say('botEditorEdit', { name }) });
   // A money cap only governs API-key runs; a subscription CLI is judged by its plan limits instead.
+  // No key is saved here, so the engine waits under More engines.
+  await editor.getByText(say('botEngineMore'), { exact: true }).click();
   await editor.getByRole('radio', { name: 'Anthropic API', exact: true }).check();
-  // UX-13: the budget waits under the editor's one "More options" fold.
-  await editor.getByText(say('botMoreOptions')).click();
+  // The cap stands with the engine it is for, and only for one that runs on a key.
   const budget = editor.getByRole('group', { name: say('botBudgetLabel') });
   await expect(budget.getByRole('radio', { name: say('botBudgetNoCap') })).toBeChecked();
   await budget.getByRole('radio', { name: say('botBudgetCap') }).check();
@@ -44,19 +45,17 @@ async function setDailyBudget(page: Page, name: string): Promise<void> {
   await expect(bots.getByRole('status')).toHaveText(say('botSaved', { name }));
 }
 
-const composerOf = (page: Page, role: 'textbox' | 'combobox') =>
-  chat(page).getByRole(role, { name: say('chatPromptLabel'), exact: true });
+const composerOf = (page: Page) =>
+  chat(page).getByRole('textbox', { name: say('chatPromptLabel'), exact: true });
 const notice = (page: Page) => chat(page).locator('.suhail-note[data-tone="notice"]');
 
 async function newBotChat(page: Page, name: string): Promise<void> {
-  await rail(page, 'botsNav')
-    .getByRole('button', { name: say('botChatWith', { name }), exact: true })
-    .click();
-  await expect(composerOf(page, 'textbox')).toBeFocused();
+  await pressInRow(page, 'botsNav', name, say('botChatWith', { name }));
+  await expect(composerOf(page)).toBeFocused();
 }
 
 async function send(page: Page, text: string): Promise<void> {
-  await composerOf(page, 'textbox').fill(text);
+  await composerOf(page).fill(text);
   await page.keyboard.press('Enter');
 }
 
@@ -82,7 +81,7 @@ test('AC16: a bot at its daily budget is stopped, then refused; another bot stil
   // Turn 3 is refused before it runs; the words stay in the box.
   await send(page, 'three');
   await expect(notice(page)).toHaveText(say('budgetReachedBefore', { cap: CAP_SHOWN }));
-  await expect(composerOf(page, 'textbox')).toHaveValue('three');
+  await expect(composerOf(page)).toHaveValue('three');
 
   // Another bot has no cap and still answers.
   await newBotChat(page, STARTER.researcher);
@@ -104,10 +103,8 @@ test('AC16 in a room: the member over its budget stops, the others still answer,
   await useWideLayout(launched.page);
   const { page } = launched;
   await setDailyBudget(page, STARTER.general);
-  await rail(page, 'roomsNav')
-    .getByRole('button', { name: say('roomChatIn', { name: STARTER.room }), exact: true })
-    .click();
-  const box = composerOf(page, 'combobox');
+  await pressInRow(page, 'roomsNav', STARTER.room, say('roomChatIn', { name: STARTER.room }));
+  const box = composerOf(page);
   await expect(box).toBeFocused();
 
   const both = async (task: string) => {

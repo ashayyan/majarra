@@ -2,9 +2,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { CodePanel, useWorktree } from '../src/code/CodePanel';
+import { DiffView } from '../src/code/DiffView';
 import { ChatView } from '../src/chat/ChatView';
 import { readWorktree, splitRows, type DiffLine } from '../src/code/api';
 import { appCommands, type AppCommandInput } from '../src/palette/appCommands';
@@ -100,6 +101,34 @@ describe('CodePanel (P7-F1)', () => {
     expect(invoked(spy, 'worktree.diff').at(-1)).toEqual(['worktree.diff', { threadId: THREAD, runId: 'mock-worktree-run-1' }]);
   });
 
+  it('offers side by side only where both halves can be read', async () => {
+    let width = 440;
+    let told: () => void = () => undefined;
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(cb: () => void) {
+        told = cb;
+      }
+      observe() {}
+      disconnect() {}
+    });
+    const measured = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => width);
+    try {
+      const { user } = await withCopy();
+      expect(screen.queryByRole('button', { name: en.codeSplit })).toBeNull();
+      width = 700;
+      act(() => told());
+      await user.click(screen.getByRole('button', { name: en.codeSplit }));
+      expect(document.querySelector('.diff')).toHaveAttribute('data-layout', 'split');
+      // The panel got narrow again: one column, never half a change.
+      width = 440;
+      act(() => told());
+      expect(document.querySelector('.diff')).toHaveAttribute('data-layout', 'unified');
+    } finally {
+      measured.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('commits on the chat’s branch', async () => {
     const { user, spy } = await withCopy();
     await user.type(screen.getByRole('textbox', { name: en.codeCommitLabel }), 'Greet by name');
@@ -149,7 +178,31 @@ describe('CodePanel (P7-F1)', () => {
   it('says how many files and commits the copy has', async () => {
     await withCopy();
     expect(screen.getByRole('button', { name: 'Bring into main' })).toBeInTheDocument();
-    expect(screen.getByText('Files not committed: 2 · Commits on this branch: 0')).toBeInTheDocument();
+    expect(screen.getByText('Files not committed: 2. Commits on this branch: 0.')).toBeInTheDocument();
+  });
+
+  it('says under each file what happened to it, in words', async () => {
+    await withCopy();
+    const says = (path: string) => screen.getByText(path).closest('summary')?.querySelector('.diff-status')?.textContent;
+    expect(says('src/greet.ts')).toBe('Changed, 1 added, 1 removed');
+    expect(says('docs/notes.md')).toBe(en.codeStatusAdded);
+  });
+
+  it('folds a file away and back from the keyboard, and its lines can be scrolled to', async () => {
+    const { user } = await withCopy();
+    const file = screen.getByText('src/greet.ts').closest('details') as HTMLDetailsElement;
+    expect(file.open).toBe(true);
+    const lines = screen.getByRole('group', { name: 'src/greet.ts' });
+    expect(lines).toHaveAttribute('tabindex', '0');
+    await user.click(file.querySelector('summary') as HTMLElement);
+    expect(file.open).toBe(false);
+  });
+
+  it('starts a long list of files folded, so what to do next is not far below', () => {
+    const file = (n: number) => ({ path: `src/f${n}.ts`, oldPath: null, status: 'modified' as const, binary: false, hunks: [] });
+    const { container } = render(<DiffView layout="unified" diff={{ files: Array.from({ length: 7 }, (_, n) => file(n)), truncated: false, problem: null }} />);
+    expect(container.querySelectorAll('details')).toHaveLength(7);
+    expect(container.querySelectorAll('details[open]')).toHaveLength(0);
   });
 
   it('matches the snapshot', async () => {

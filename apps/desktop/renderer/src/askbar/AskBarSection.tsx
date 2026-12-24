@@ -3,6 +3,7 @@ import { ASK_BAR_ACCELERATOR_MAX, type AskBarView, type MajarraBridge } from '..
 import { useT, type MessageKey } from '../i18n';
 import { Skeleton } from '../states/Skeleton';
 import { chordLabel, getAskBar, setAskBar, splitPointApps } from './api';
+import { LoadError } from '../states/Blocks';
 
 /**
  * "Ask bar" settings (P12-B1): turn the hotkey on or off and choose its keys. When another app
@@ -89,12 +90,7 @@ export function AskBarSection({ bridge }: { bridge: MajarraBridge }) {
   if (load.status === 'error') {
     return (
       <section className="phone ask-bar-settings" aria-label={t('askBarSettingsTitle')}>
-        <div className="catalogue-sync">
-          <p className="sand small">{t('askBarSettingsLoadFailed')}</p>
-          <button type="button" className="btn" onClick={() => void fetchView()}>
-            {t('connRetry')}
-          </button>
-        </div>
+        <LoadError onRetry={() => void fetchView()}>{t('askBarSettingsLoadFailed')}</LoadError>
       </section>
     );
   }

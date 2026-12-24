@@ -3,6 +3,7 @@ import type { MajarraBridge, VoiceModelIdView, VoiceModelView, VoiceStatusView }
 import { useT, type MessageKey } from '../i18n';
 import { Skeleton } from '../states/Skeleton';
 import { announceVoiceChange, cancelVoiceDownload, downloadVoice, getVoice, removeVoiceModel, setVoice, type VoiceResult } from '../voice/api';
+import { LoadError } from '../states/Blocks';
 
 /**
  * P12-B3: voice input. A switch and the speech model.
@@ -103,12 +104,7 @@ export function VoiceSection({ bridge }: { bridge: MajarraBridge }) {
   if (load.status === 'error') {
     return (
       <section className="phone voice-settings" aria-label={t('voiceTitle')}>
-        <div className="catalogue-sync">
-          <p className="sand small">{t('voiceLoadFailed')}</p>
-          <button type="button" className="btn" onClick={() => void fetchVoice()}>
-            {t('connRetry')}
-          </button>
-        </div>
+        <LoadError onRetry={() => void fetchVoice()}>{t('voiceLoadFailed')}</LoadError>
       </section>
     );
   }
@@ -143,11 +139,11 @@ export function VoiceSection({ bridge }: { bridge: MajarraBridge }) {
           />
           <span>{name}</span>
         </label>
-        <p className="field-hint">
-          {t(words.hint)} · {size}
+        <p className="field-hint voice-model-hint">
+          {t(words.hint)}. {size}
         </p>
         {!model.available ? (
-          <p className="field-hint">{t('voiceNotAvailable')}</p>
+          <p className="field-hint voice-model-none">{t('voiceNotAvailable')}</p>
         ) : model.installed ? (
           <div className="voice-model-actions">
             <span className="field-hint">{t('voiceInstalled')}</span>
@@ -223,7 +219,7 @@ export function VoiceSection({ bridge }: { bridge: MajarraBridge }) {
             />
             <span>{t('voiceLabel')}</span>
           </label>
-          <p className="field-hint">{t('voiceModelsLabel')}</p>
+          <h4 className="settings-part">{t('voiceModelsLabel')}</h4>
           <ul className="voice-models">{voice.models.map(modelRow)}</ul>
           {setting.on && <p className="field-hint">{t(voice.ready ? 'voiceReadyHint' : 'voiceNeedsModelHint')}</p>}
         </>

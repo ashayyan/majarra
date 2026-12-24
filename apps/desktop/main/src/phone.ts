@@ -93,7 +93,7 @@ const PLAIN_TITLE = 'Majarra';
 
 const TEST_PUSH: PhonePushRequest = Object.freeze({
   title: PLAIN_TITLE,
-  body: 'This phone will hear when a job waits on you, finishes or stops.',
+  body: 'This phone will hear when a goal waits on you, finishes or stops.',
 });
 
 /** The push for a job in that moment, or null when there is nothing to tell. */

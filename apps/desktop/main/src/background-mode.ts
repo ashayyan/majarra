@@ -1,5 +1,7 @@
 import path from 'node:path';
 import { BACKGROUND_ARG, type BackgroundSettings, type BackgroundSettingsView, type LoginItemKind } from '@majarra/shared';
+import type { Mark } from './icon-art.js';
+import { trayMark } from './tray-icon.js';
 import { TRAY_WORDS } from './tray-strings.js';
 
 /**
@@ -79,6 +81,7 @@ export interface TrayMenuItem {
 }
 
 export interface TrayLike {
+  setImage(image: unknown): void;
   setToolTip(text: string): void;
   setContextMenu(menu: unknown): void;
   on(event: 'click' | 'double-click', listener: () => void): void;
@@ -97,6 +100,8 @@ export interface WindowLike {
 export interface TrayState {
   readonly chats: number;
   readonly routines: number;
+  /** Chats that cannot go on without the person. */
+  readonly waiting: number;
   readonly paused: boolean;
 }
 
@@ -114,6 +119,7 @@ export function trayMenuItems(
         ];
   return [
     { label: TRAY_WORDS.open, click: actions.open },
+    ...(state.waiting > 0 ? [{ label: TRAY_WORDS.chatsWaiting(state.waiting), click: actions.open }] : []),
     { type: 'separator' },
     ...running,
     { type: 'separator' },
@@ -128,12 +134,14 @@ export interface BackgroundModeOptions {
   /** app.setLoginItemSettings. */
   setLoginItem: (settings: LoginItemSettingsLike) => void;
   where: AppLocation;
-  /** new Tray(icon). */
+  /** new Tray(icon at rest). */
   makeTray: () => TrayLike;
+  /** The picture of a mark, for Tray.setImage. */
+  trayImage: (mark: Mark) => unknown;
   /** Menu.buildFromTemplate. */
   buildMenu: (items: TrayMenuItem[]) => unknown;
-  /** Threads with a reply in progress (routine runs included) and routine runs, now. */
-  activity: () => { chats: number; routines: number };
+  /** Threads with a reply in progress (routine runs included), routine runs, and chats waiting for the person, now. */
+  activity: () => { chats: number; routines: number; waiting: number };
   routines: { paused(): boolean; pauseAll(): unknown; resumeAll(): unknown };
   showWindow: () => void;
   /** app.quit. */
@@ -156,7 +164,7 @@ export interface BackgroundMode {
   /** Quitting started (before-quit, sign-out, shutdown): closing really closes from now on. */
   markQuitting(): void;
   readonly quitting: boolean;
-  /** Rebuild the tray menu (what is running, paused or not). */
+  /** Bring the tray up to date: its icon, its words and its menu (what waits, what runs, paused or not). */
   refresh(): void;
   /** Remove the tray icon (will-quit). */
   dispose(): void;
@@ -164,6 +172,7 @@ export interface BackgroundMode {
 
 export function createBackgroundMode(options: BackgroundModeOptions): BackgroundMode {
   let tray: TrayLike | null = null;
+  let shown: Mark | null = null;
   let quitting = false;
   let hiddenOnce = false;
   const log = (event: string): void => options.log?.({ event });
@@ -178,14 +187,26 @@ export function createBackgroundMode(options: BackgroundModeOptions): Background
     try {
       let chats = 0;
       let routines = 0;
+      let waiting = 0;
       try {
         const now = options.activity();
         routines = Math.max(0, now.routines);
         chats = Math.max(0, now.chats - routines);
+        waiting = Math.max(0, now.waiting);
       } catch {
         // Counts are a nicety; the menu still works.
       }
-      const items = trayMenuItems({ chats, routines, paused: options.routines.paused() }, {
+      const state = { chats, routines, waiting, paused: options.routines.paused() };
+      const mark = trayMark(state);
+      if (mark !== shown) {
+        try {
+          tray.setImage(options.trayImage(mark));
+          shown = mark;
+        } catch {
+          log('tray-failed');
+        }
+      }
+      const items = trayMenuItems(state, {
         open: options.showWindow,
         pause: () => {
           options.routines.pauseAll();
@@ -197,7 +218,7 @@ export function createBackgroundMode(options: BackgroundModeOptions): Background
         },
         quit,
       });
-      tray.setToolTip(TRAY_WORDS.tooltip);
+      tray.setToolTip(TRAY_WORDS.tooltip[mark]);
       tray.setContextMenu(options.buildMenu(items));
     } catch {
       log('tray-failed');
@@ -218,6 +239,7 @@ export function createBackgroundMode(options: BackgroundModeOptions): Background
     }
     if (tray) return;
     try {
+      shown = null;
       tray = options.makeTray();
       tray.on('click', options.showWindow);
       refresh();

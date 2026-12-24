@@ -58,7 +58,9 @@ describe('P6-B3 slack client section', () => {
     await user.type(screen.getByRole('textbox', { name: 'Client ID' }), CLIENT_ID);
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await screen.findByText('Saved.');
-    expect(document.querySelector('[data-slack-mcp="scopes"]')).toBeNull();
+    // Set up once: the steps fold away, still there to open again, and Connect is next.
+    expect(document.querySelector('[data-slack-mcp="scopes"]')).not.toBeVisible();
+    expect(screen.getByRole('button', { name: 'Connect Slack' })).toHaveFocus();
 
     await user.click(screen.getByRole('button', { name: 'Connect Slack' }));
     await screen.findByText('Slack is connected.');

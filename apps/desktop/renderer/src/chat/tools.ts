@@ -15,6 +15,24 @@ export function toolKind(name: string): ToolKind {
   return KINDS.find(([, re]) => re.test(name))?.[0] ?? 'other';
 }
 
+/** What a tool does to its target, as the sidebar says it: "Reading example.com/prices". */
+export type ToolAct = 'reading' | 'running' | 'searching' | 'editing';
+
+/** Null when the target is not what the tool acts on: toolWords.ts then says the whole step. */
+export function toolAct(name: string): ToolAct | null {
+  if (/search|grep|glob|find/i.test(name)) return 'searching';
+  if (/write|edit|patch/i.test(name)) return 'editing';
+  switch (toolKind(name)) {
+    case 'shell':
+      return 'running';
+    case 'web':
+    case 'file':
+      return 'reading';
+    default:
+      return null;
+  }
+}
+
 /** Input fields that name what a tool acts on, most telling first. */
 const TARGET_FIELDS = ['command', 'file_path', 'notebook_path', 'pattern', 'query', 'url', 'path', 'description'];
 const TARGET_MAX = 60;

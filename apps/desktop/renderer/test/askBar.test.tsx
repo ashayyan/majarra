@@ -33,6 +33,7 @@ import {
 } from '../src/askbar/answer';
 import type { RunEvent } from '../src/chat/chatState';
 import en from '../src/i18n/en.json';
+import { askOf, recordOf, yesTo } from './helpers';
 
 function bridgeWith(opts: MockBridgeOptions = {}, fail = false) {
   const mock = createMockBridge(opts);
@@ -155,6 +156,12 @@ describe('the item the bar read (P12-F1)', () => {
     expect(chipText(ITEM)).toBe('Total 12,400');
     expect(chipText({ ...ITEM, text: '' })).toBe('B7');
     expect(chipText({ ...ITEM, text: '', name: '' })).toBe('Budget.xlsx - Excel');
+  });
+
+  it('is a page with a main part and a heading, for someone who hears it', () => {
+    renderBar();
+    expect(within(screen.getByRole('main')).getByRole('textbox', { name: en.askBarLabel })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: en.askBarSettingsTitle })).toBeInTheDocument();
   });
 
   it('shows no chip when nothing was read', async () => {
@@ -359,6 +366,25 @@ describe('attaching files in the bar (P12-O3b)', () => {
   });
 });
 
+describe('the bar as one box', () => {
+  it('asks from its button as Enter does, and only with words in the box', async () => {
+    const mock = createMockBridge({ reply: ['**Two** plans.'], stepMs: 5 });
+    const invoke = vi.fn((channel: BridgeChannel, payload: unknown) => mock.invoke(channel, payload as never));
+    render(<AskBar bridge={{ ...mock, invoke: invoke as MajarraBridge['invoke'] }} />);
+    const user = userEvent.setup();
+    const send = screen.getByRole('button', { name: en.askBarSend });
+    expect(send).toHaveAttribute('aria-disabled', 'true');
+    await user.click(send);
+    expect(invoke).not.toHaveBeenCalledWith('askBar.ask', expect.anything());
+    await user.type(screen.getByRole('textbox', { name: en.askBarLabel }), 'Compare them');
+    expect(send).toHaveAttribute('aria-disabled', 'false');
+    await user.click(send);
+    expect(invoke).toHaveBeenCalledWith('askBar.ask', { text: 'Compare them', withItem: false });
+    // The answer reads as it does in a chat: bold is bold, not asterisks.
+    expect((await screen.findByText('Two')).tagName).toBe('STRONG');
+  });
+});
+
 describe('choosing who answers in the bar (P12-B4b)', () => {
   const base = SAMPLE_BOTS[0];
   if (!base) throw new Error('the mock has sample bots');
@@ -411,7 +437,7 @@ describe('a job from the bar (P12-B5)', () => {
 
   it('with "keep going" ticked, starts a job and follows its state from job updates', async () => {
     const { mock, invoke, user } = renderBar();
-    await user.click(screen.getByRole('checkbox', { name: en.askBarJobLabel }));
+    await user.click(screen.getByRole('button', { name: en.agentsGoalMode }));
     await user.type(screen.getByRole('textbox', { name: en.askBarLabel }), 'Book a table for four{Enter}');
     expect(invoke).toHaveBeenCalledWith('askBar.ask', { text: 'Book a table for four', withItem: false, job: true });
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(en.askBarStatePlanning));
@@ -498,7 +524,9 @@ describe('fact-check from the bar (P12-B6)', () => {
 });
 
 describe('approvals in the bar (P12-B5)', () => {
-  const CARD = { name: en.approvalTitle };
+  const CARD = { name: askOf('shell', en.askBarBotDefault) };
+  const YES = { name: yesTo('shell') };
+  const record = (how: Parameters<typeof recordOf>[1]) => screen.findByRole('region', { name: recordOf('shell', how) });
   const renderBar = (decideCode?: string) => {
     const mock = createMockBridge({ reply: 'approval', stepMs: 20 });
     const invoke = vi.fn((channel: BridgeChannel, payload: unknown) =>
@@ -519,29 +547,45 @@ describe('approvals in the bar (P12-B5)', () => {
     return { ...r, card };
   };
 
-  it('shows the card the run stopped at, with Deny in focus and the state line waiting', async () => {
+  it('shows the card the run stopped at, with the cursor left in the box and the state line waiting', async () => {
     const { card } = await waiting();
-    expect(within(card).getByText('shell')).toBeInTheDocument();
     expect(within(card).getByRole('region', { name: en.approvalCommand })).toHaveTextContent('dir');
-    expect(within(card).getByRole('button', { name: en.approvalDeny })).toHaveFocus();
+    expect(screen.getByRole('textbox', { name: en.askBarLabel })).toHaveFocus();
     expect(screen.getByRole('status')).toHaveTextContent(en.askBarStateApproval);
   });
 
   it('Allow decides through main, keeps the card marked, and the answer goes on to done', async () => {
     const { card, invoke, user } = await waiting();
-    await user.click(within(card).getByRole('button', { name: en.approvalApprove }));
+    await user.click(within(card).getByRole('button', YES));
     expect(invoke).toHaveBeenCalledWith('approval.decide', { approvalId: 'ap-shell', decision: 'approve' });
-    await waitFor(() => expect(card).toHaveAttribute('data-decision', 'approved'));
+    expect(await record('approvalApproved')).toHaveAttribute('data-decision', 'approved');
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(en.askBarStateDone));
     expect(screen.getByRole('region', { name: en.askBarAnswerLabel })).toHaveTextContent('The command ran.');
     expect(screen.getByRole('textbox', { name: en.askBarLabel })).toHaveFocus();
+  });
+
+  it('Ctrl+Enter is the yes from the empty box and a draft from one with words; Esc in the box hides the bar and decides nothing', async () => {
+    const { invoke, user } = await waiting();
+    const box = screen.getByRole('textbox', { name: en.askBarLabel });
+    await user.type(box, 'next thing');
+    await act(() => new Promise<void>((r) => setTimeout(r, 340)));
+    await user.keyboard('{Escape}');
+    expect(invoke).toHaveBeenCalledWith('askBar.close', {});
+    expect(invoke.mock.calls.filter(([c]) => c === 'approval.decide')).toHaveLength(0);
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    await waitFor(() => expect(invoke.mock.calls.filter(([c]) => c === 'askBar.submit')).toHaveLength(1));
+    expect(invoke.mock.calls.filter(([c]) => c === 'approval.decide')).toHaveLength(0);
+    await user.clear(box);
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    expect(invoke).toHaveBeenCalledWith('approval.decide', { approvalId: 'ap-shell', decision: 'approve' });
+    expect(invoke.mock.calls.filter(([c]) => c === 'askBar.submit')).toHaveLength(1);
   });
 
   it('Deny stops the step', async () => {
     const { card, invoke, user } = await waiting();
     await user.click(within(card).getByRole('button', { name: en.approvalDeny }));
     expect(invoke).toHaveBeenCalledWith('approval.decide', { approvalId: 'ap-shell', decision: 'deny' });
-    await waitFor(() => expect(card).toHaveAttribute('data-decision', 'denied'));
+    expect(await record('approvalDenied')).toHaveAttribute('data-decision', 'denied');
     await waitFor(() => expect(screen.getByRole('region', { name: en.askBarAnswerLabel })).toHaveTextContent('The command did not run.'));
   });
 
@@ -550,7 +594,7 @@ describe('approvals in the bar (P12-B5)', () => {
     await user.click(within(card).getByRole('button', { name: en.approvalDeny }));
     const again = await screen.findByRole('region', CARD);
     expect(again).not.toHaveAttribute('data-decision');
-    await user.click(within(again).getByRole('button', { name: en.approvalApprove }));
+    await user.click(within(again).getByRole('button', YES));
     expect(invoke.mock.calls.filter(([c]) => c === 'approval.decide')).toHaveLength(2);
   });
 
@@ -581,6 +625,14 @@ describe('the bar’s card, step by step (P12-B5)', () => {
     const decided = answerDecided(answerDeciding(stopped(), 'a1'), 'a1', 'approved');
     expect(applyAnswerEvent(decided, at({ type: 'text_delta', text: 'x' })).approval?.status).toBe('approved');
     expect(applyAnswerEvent(stopped(), at(request))).toEqual(stopped());
+  });
+
+  it('says it is working again once the person allowed the step, before the run says anything', () => {
+    expect(answerDecided(stopped(), 'a1', 'approved').phase).toBe('working');
+    expect(answerDecided(stopped(), 'a1', 'denied').phase).toBe('thinking');
+    // The run was faster than main's answer: its own words stay.
+    const writing = applyAnswerEvent(answerDeciding(stopped(), 'a1'), at({ type: 'text_delta', text: 'x' }));
+    expect(answerDecided(writing, 'a1', 'approved').phase).toBe('writing');
   });
 
   it('a failed choice gives the card back while the run waits, and drops it after', () => {
@@ -657,7 +709,7 @@ describe('the draft in Majarra’s window', () => {
     render(
       <App bridge={bridge} />,
     );
-    await screen.findByRole('navigation', { name: 'Galaxy' });
+    await screen.findByRole('navigation', { name: en.sideNav });
     const started = (await mock.invoke('askBar.ask', { text: 'What is the total?' })) as { data: { threadId: string } };
     await act(async () => {
       await mock.invoke('askBar.open', { threadId: started.data.threadId });
@@ -670,7 +722,7 @@ describe('the draft in Majarra’s window', () => {
     render(
       <App bridge={bridge} />,
     );
-    await screen.findByRole('navigation', { name: 'Galaxy' });
+    await screen.findByRole('navigation', { name: en.sideNav });
     act(() => mock.emitAskBarDraft({ text: 'Summarise my unread mail' }));
     const box = await screen.findByRole('textbox', { name: /message/i });
     await waitFor(() => expect(box).toHaveValue('Summarise my unread mail'));
@@ -841,7 +893,7 @@ describe('Ask bar settings without the ask bar', () => {
       <AskBarSection bridge={bridge} />,
     );
     expect(await screen.findByText(en.askBarSettingsLoadFailed)).toBeInTheDocument();
-    await userEvent.setup().click(screen.getByRole('button', { name: en.connRetry }));
+    await userEvent.setup().click(screen.getByRole('button', { name: en.retry }));
     expect(await screen.findByRole('switch', { name: en.askBarEnabled })).toBeChecked();
   });
 });

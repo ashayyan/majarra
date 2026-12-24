@@ -1,11 +1,21 @@
-import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
-import { BOT_ENGINE_CHOICES, type BotEngineChoice, type BotSummary, type MajarraBridge } from '../bridge';
+import { useCallback, useEffect, useId, useReducer, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { BOT_ENGINE_CHOICES, type BotAvatar, type BotEngineChoice, type BotSummary, type MajarraBridge } from '../bridge';
+import { AddBotButton } from '../bots/AddBotButton';
+import { BotTitle } from '../bots/BotTitle';
+import { capsRole } from '../bots/draft';
+import { capWords, describe, EditorConfirm, KeptCap, NameField } from '../bots/editorFields';
+import { Choice, ChoiceCheck, EditorPart } from '../bots/EditorSheet';
+import { EngineOptions } from '../bots/engineGroups';
 import { engineName } from '../bots/engineNames';
 import { formatCost } from '../chat/replyMeta';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
-import { useCountUp } from '../motion/useCountUp';
 import { LineIcon } from '../icons/LineIcon';
+import { useCountUp } from '../motion/useCountUp';
+import { Planet } from '../planets/Planet';
+import { EmptyNote } from '../states/Blocks';
+import { SuhailNote } from '../states/SuhailNote';
+import { ViewHead } from '../states/ViewHead';
 import { deleteTeam, estimateTeam, exportTeamPack, importTeamPack, listTeams, runTeam, saveTeam, teamRuns } from './api';
 import {
   TEAM_CAP_MAX_USD,
@@ -20,7 +30,9 @@ import {
   effortLevels,
   minutesOf,
   moneyRange,
+  roleProblems,
   rolesOf,
+  startedAtWords,
   starterDraft,
   teamProblems,
   withEngine,
@@ -32,16 +44,17 @@ import {
   type TeamProblem,
   type TeamRoleDraft,
   type TeamRoleKind,
+  type TeamRoleRunView,
   type TeamRunStatus,
   type TeamRunView,
 } from './model';
-import { TeamOrbit } from './TeamOrbit';
 
 /**
- * Model teams (owner, 2026-12-17): the person's own orchestrator mode. A row per role picks the
- * engine, model, effort and a cost cap; before a run the screen shows each role's estimate and the
- * team's, from the person's own past runs only ("no runs yet" otherwise). Saving and running runs
- * the team as a pipeline as the bot picked; afterwards each role's real cost and time stand beside
+ * Model teams (owner, 2026-12-17): the person's own orchestrator mode, on one page. The roles stand
+ * in a row in the order they work, each one the bot's planet; pressing one opens its engine, model
+ * and effort under the row. What a run should take comes from the person's own past runs only ("no
+ * runs yet" otherwise): minutes for a role on a plan, money for one on a key. Saving and running
+ * runs the team as a pipeline as the bot picked; afterwards each role's real figures stand beside
  * the estimate. Teams are kept as presets and shared as packs without keys.
  */
 
@@ -81,6 +94,8 @@ const ERROR_TEXT: Readonly<Record<string, MessageKey>> = {
   PACK_INVALID: 'teamImportInvalid',
   PACK_SECRET: 'teamImportSecret',
 };
+/** What went well; anything else a note says is something to put right. */
+const GOOD_NEWS: readonly MessageKey[] = ['teamSavedNote', 'teamCopied'];
 /** How long the estimate waits after the last change before it asks main. */
 const ESTIMATE_DELAY_MS = 300;
 /** How often a running team's progress is read again. */
@@ -93,15 +108,11 @@ const range = (t: T, low: number, high: number): string => {
   return r.same ? r.low : fillTemplate(t('teamRange'), { low: r.low, high: r.high });
 };
 
-/** One role's estimate in words: a cost range, the plan's list value, or "no runs yet". */
+/** One role's estimate in words: minutes on a plan, a cost range on a key, or "no runs yet". */
 export function estimateText(t: T, e: RoleEstimateView): string {
   if (e.runs === 0) return t('teamEstNone');
   const min = String(minutesOf(e.seconds ?? 0));
-  if (e.plan) {
-    return e.listLowUsd !== null && e.listHighUsd !== null
-      ? fillTemplate(t('teamEstPlan'), { value: range(t, e.listLowUsd, e.listHighUsd), min })
-      : fillTemplate(t('teamEstPlanNoPrice'), { min });
-  }
+  if (e.plan) return fillTemplate(t('teamEstPlan'), { min });
   if (e.lowUsd === null || e.highUsd === null) return fillTemplate(t('teamEstUnpriced'), { min });
   return fillTemplate(t('teamEstCost'), { cost: range(t, e.lowUsd, e.highUsd), min, runs: String(e.runs) });
 }
@@ -113,16 +124,25 @@ export function TeamScreen({
   bots,
   onClose,
   onStarted,
+  onAddBot,
 }: {
   bridge: MajarraBridge;
   bots: readonly BotSummary[];
   onClose: () => void;
+  /** With no bots at all: the way to the first one. */
+  onAddBot?: () => void;
   /** The roles' chats in order; the owner opens the first. */
   onStarted: (threadIds: readonly string[]) => void;
 }) {
   const t = useT();
-  const ids = { title: useId(), name: useId(), bot: useId(), botHint: useId(), goal: useId(), note: useId(), review: useId(), pack: useId() };
-  const heading = useRef<HTMLHeadingElement>(null);
+  const id = useId();
+  const page = useRef<HTMLElement>(null);
+  const focusNext = useRef<string | null>('title');
+  const [, again] = useReducer((n: number) => n + 1, 0);
+  const focusOn = (key: string) => {
+    focusNext.current = key;
+    again();
+  };
   const alive = useRef(true);
   const firstBot = bots[0];
   const [teams, setTeams] = useState<ModelTeamView[]>([]);
@@ -130,15 +150,30 @@ export function TeamScreen({
   const [dirty, setDirty] = useState(true);
   const [goal, setGoal] = useState('');
   const [tried, setTried] = useState(false);
-  const [busy, setBusy] = useState(false);
+  /** Run was pressed: only then is a missing goal something to put right. */
+  const [ran, setRan] = useState(false);
+  /** What is under way, so only its own button says so. */
+  const [doing, setBusy] = useState<false | 'save' | 'run' | 'other'>(false);
+  const busy = doing !== false;
   const [note, setNote] = useState<MessageKey | null>(null);
   const [estimate, setEstimate] = useState<TeamEstimateView | null>(null);
   const [runsOf, setRunsOf] = useState<{ teamId: string; runs: TeamRunView[] } | null>(null);
   const [pack, setPack] = useState<{ mode: 'export' | 'import'; text: string } | null>(null);
+  /** The role whose settings are open under the row; none at first, so the page starts short. */
+  const [openRole, setOpenRole] = useState<number | null>(null);
+  const [asking, setAsking] = useState(false);
+
+  // Reading starts at the title; after that focus goes where the last action asked, once it is there.
+  useEffect(() => {
+    if (focusNext.current === null) return;
+    const target = page.current?.querySelector<HTMLElement>(`[data-focus="${focusNext.current}"]`);
+    if (!target) return;
+    focusNext.current = null;
+    target.focus();
+  });
 
   useEffect(() => {
     alive.current = true;
-    heading.current?.focus();
     void listTeams(bridge).then((r) => {
       if (alive.current && r.ok) setTeams(r.value);
     });
@@ -185,7 +220,12 @@ export function TeamScreen({
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key !== 'Escape' || e.defaultPrevented) return;
     e.preventDefault();
+    if (asking) return keepIt();
     onClose();
+  };
+  const keepIt = () => {
+    focusOn('delete');
+    setAsking(false);
   };
 
   const change = (next: (d: TeamDraft) => TeamDraft) => {
@@ -197,12 +237,42 @@ export function TeamScreen({
     change((d) => ({ ...d, roles: d.roles.map((r, i) => (i === index ? next(r) : r)) }));
 
   const problems = teamProblems(draft);
-  const shown = tried ? problems : [];
+  const says = (problem: TeamProblem) => (tried && problems.includes(problem) ? t(PROBLEM_TEXT[problem]) : null);
+  const botError = says('botMissing');
+  const goalError = ran && goal.trim() === '' ? t('teamProblemGoal') : null;
+  const bot = bots.find((b) => b.id === draft.botId);
+
+  /** Another team on the page: its roles closed, nothing said about the last one. */
+  const show = (next: TeamDraft, isNew: boolean) => {
+    setDraft(next);
+    setDirty(isNew);
+    setTried(false);
+    setRan(false);
+    setNote(null);
+    setOpenRole(null);
+    setAsking(false);
+  };
+  const starter = starterDraft(firstBot?.id ?? '', firstBot?.engine ?? 'claude');
+  const startNew = () => show(starter, true);
+  const touched = goal !== '' || JSON.stringify(draft) !== JSON.stringify(starter);
+
+  /** Focus on the first thing to put right; a role's own problem opens that role. */
+  const toProblem = () => {
+    const role = draft.roles.findIndex((x) => roleProblems(x).length > 0);
+    if (problems.includes('nameBlank')) focusOn('name');
+    else if (role >= 0) {
+      setOpenRole(role);
+      focusOn(roleProblems(draft.roles[role] as TeamRoleDraft)[0] ?? 'kind');
+    } else if (problems.includes('botMissing')) focusOn('bot');
+  };
   const fail = (code: string, fallback: MessageKey) => setNote(ERROR_TEXT[code] ?? fallback);
 
   const persist = async (): Promise<ModelTeamView | null> => {
     setTried(true);
-    if (problems.length > 0 || roles === null) return null;
+    if (problems.length > 0 || roles === null) {
+      toProblem();
+      return null;
+    }
     const saved = await saveTeam(bridge, { id: draft.id, name: draft.name, botId: draft.botId, roles });
     if (!alive.current) return null;
     if (!saved.ok) {
@@ -217,7 +287,7 @@ export function TeamScreen({
 
   const save = async () => {
     if (busy) return;
-    setBusy(true);
+    setBusy('save');
     const team = await persist();
     if (!alive.current) return;
     setBusy(false);
@@ -227,8 +297,13 @@ export function TeamScreen({
   const run = async () => {
     if (busy) return;
     setTried(true);
-    if (goal.trim() === '') return;
-    setBusy(true);
+    setRan(true);
+    if (goal.trim() === '') {
+      if (problems.length > 0) toProblem();
+      else focusOn('goal');
+      return;
+    }
+    setBusy('run');
     const team = dirty || draft.id === null ? await persist() : (teams.find((x) => x.id === draft.id) ?? null);
     if (!alive.current) return;
     if (!team) {
@@ -248,14 +323,15 @@ export function TeamScreen({
   const remove = async () => {
     if (busy || draft.id === null) return;
     const id = draft.id;
-    setBusy(true);
+    setBusy('other');
     const result = await deleteTeam(bridge, id);
     if (!alive.current) return;
     setBusy(false);
+    setAsking(false);
     if (!result.ok) return fail(result.code, 'teamErrorSave');
     setTeams((list) => list.filter((x) => x.id !== id));
-    setDraft(starterDraft(firstBot?.id ?? '', firstBot?.engine ?? 'claude'));
-    setDirty(true);
+    startNew();
+    focusOn('title');
   };
 
   const exportPack = async () => {
@@ -263,6 +339,7 @@ export function TeamScreen({
     const result = await exportTeamPack(bridge, draft.id);
     if (!alive.current) return;
     if (!result.ok) return fail(result.code, 'teamErrorSave');
+    focusOn('pack');
     setPack({ mode: 'export', text: result.value });
   };
   const copyPack = async () => {
@@ -275,16 +352,16 @@ export function TeamScreen({
     }
   };
   const importPack = async () => {
-    if (pack === null || busy) return;
-    setBusy(true);
+    if (pack === null || busy || pack.text.trim() === '') return;
+    setBusy('other');
     const result = await importTeamPack(bridge, pack.text, draft.botId || (firstBot?.id ?? ''));
     if (!alive.current) return;
     setBusy(false);
     if (!result.ok) return fail(result.code, 'teamImportInvalid');
     setTeams((list) => [result.value, ...list]);
-    setDraft(draftOf(result.value));
-    setDirty(false);
+    show(draftOf(result.value), false);
     setPack(null);
+    focusOn('title');
   };
 
   /** "Raise the cap": doubles the stopped role's cap (at most $100) and saves the team. */
@@ -304,277 +381,395 @@ export function TeamScreen({
     } else fail(saved.code, 'teamErrorSave');
   };
 
-  const head = (
-    <header className="connections-head">
-      <div className="connections-head-words">
-        <h2 id={ids.title} className="connections-title" ref={heading} tabIndex={-1}>
-          {t('teamTitle')}
-        </h2>
-        <p className="sand small">{t('teamIntro')}</p>
-      </div>
-      <button type="button" className="btn connections-back" onClick={onClose} aria-keyshortcuts="Escape">
-        <LineIcon name="chevron" className="connections-back-mark" />
-        {t('connBack')}
-      </button>
-    </header>
+  const addRole = () => {
+    focusOn('kind');
+    setOpenRole(draft.roles.length);
+    change((d) => ({ ...d, roles: [...d.roles, { kind: 'researcher', label: '', engine: d.roles.at(-1)?.engine ?? 'claude', model: '', effort: null, cap: '' }] }));
+  };
+  const removeRole = (index: number) => {
+    focusOn(`role-${String(Math.max(0, index - 1))}`);
+    setOpenRole(null);
+    change((d) => ({ ...d, roles: d.roles.filter((_, i) => i !== index) }));
+  };
+
+  const frame = (actions: ReactNode, body: ReactNode) => (
+    <section ref={page} className="view team-screen" aria-labelledby={`${id}-title`} onKeyDown={onKeyDown}>
+      <ViewHead titleId={`${id}-title`} title={t('teamTitle')} intro={t('teamIntro')} onBack={onClose} actions={actions} />
+      {body}
+    </section>
   );
 
-  if (bots.length === 0) {
-    return (
-      <section className="connections team-screen" aria-labelledby={ids.title} onKeyDown={onKeyDown}>
-        {head}
-        <p className="sand">{t('teamNeedBots')}</p>
-      </section>
-    );
-  }
+  if (bots.length === 0) return frame(null, <EmptyNote icon="person" action={onAddBot && <AddBotButton onPress={onAddBot} />}>{t('teamNeedBots')}</EmptyNote>);
 
-  return (
-    <section className="connections team-screen" aria-labelledby={ids.title} onKeyDown={onKeyDown}>
-      {head}
-      <div className="team-layout">
-        <nav className="team-list" aria-label={t('teamSaved')}>
-          <h3 className="field-label">{t('teamSaved')}</h3>
-          {teams.length === 0 ? (
-            <p className="field-hint">{t('teamNone')}</p>
-          ) : (
-            <ul>
-              {teams.map((team) => (
-                <li key={team.id}>
-                  <button
-                    type="button"
-                    className="btn team-list-item"
-                    aria-current={team.id === draft.id || undefined}
-                    onClick={() => {
-                      setDraft(draftOf(team));
-                      setDirty(false);
-                      setNote(null);
-                      setTried(false);
-                    }}
-                  >
-                    <bdi>{team.name}</bdi>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              setDraft(starterDraft(firstBot?.id ?? '', firstBot?.engine ?? 'claude'));
-              setDirty(true);
-              setTried(false);
-            }}
-          >
-            {t('teamNew')}
+  const live = running ? runs.find((r) => r.status === 'running') : undefined;
+  const role = openRole === null ? undefined : draft.roles[openRole];
+  const packBox = pack !== null && (
+    <div className="field-group">
+      <label htmlFor={`${id}-pack`} className="field-label">
+        {pack.mode === 'export' ? t('teamExport') : t('teamImportText')}
+      </label>
+      <textarea
+        id={`${id}-pack`}
+        className="field team-pack-text"
+        rows={6}
+        maxLength={TEAM_PACK_TEXT_MAX}
+        readOnly={pack.mode === 'export'}
+        data-focus="pack"
+        value={pack.text}
+        onChange={(e) => setPack({ mode: 'import', text: e.target.value })}
+      />
+      {pack.mode === 'export' && <p className="field-hint">{t('teamExportHint')}</p>}
+      <div className="editor-actions">
+        {pack.mode === 'export' ? (
+          <button type="button" className="btn btn-small" onClick={() => void copyPack()}>
+            {t('teamCopy')}
           </button>
-          <button type="button" className="btn" onClick={() => setPack({ mode: 'import', text: '' })}>
-            {t('teamImport')}
+        ) : (
+          <button type="button" className="btn btn-small" aria-disabled={busy || pack.text.trim() === '' || undefined} onClick={() => void importPack()}>
+            {t('teamImportGo')}
           </button>
-        </nav>
-
-        <form
-          className="team-form"
-          noValidate
-          onSubmit={(e) => {
-            e.preventDefault();
-            void run();
+        )}
+        <button
+          type="button"
+          className="btn btn-quiet btn-small"
+          onClick={() => {
+            focusOn(pack.mode);
+            setPack(null);
           }}
         >
-          <div className="bot-field">
-            <label htmlFor={ids.name} className="field-label">
-              {t('teamName')}
-            </label>
-            <input
-              id={ids.name}
-              className="bot-input"
-              dir="auto"
-              maxLength={TEAM_NAME_MAX}
-              value={draft.name}
-              aria-invalid={shown.includes('nameBlank') || undefined}
-              onChange={(e) => change((d) => ({ ...d, name: e.target.value }))}
-            />
-          </div>
-          <div className="bot-field">
-            <label htmlFor={ids.bot} className="field-label">
-              {t('teamBot')}
-            </label>
-            <select
-              id={ids.bot}
-              className="bot-input"
-              value={draft.botId}
-              aria-describedby={ids.botHint}
-              aria-invalid={shown.includes('botMissing') || undefined}
-              onChange={(e) => change((d) => ({ ...d, botId: e.target.value }))}
-            >
-              {bots.map((bot) => (
-                <option key={bot.id} value={bot.id}>
-                  {bot.name}
-                </option>
-              ))}
-            </select>
-            <p id={ids.botHint} className="field-hint">
-              {t('teamBotHint')}
-            </p>
-          </div>
+          {t(pack.mode === 'import' ? 'botCancel' : 'memoryClose')}
+        </button>
+      </div>
+    </div>
+  );
 
-          <fieldset className="team-roles" aria-describedby={ids.review}>
-            <legend className="field-label">{t('teamRoles')}</legend>
-            <ol className="team-role-list">
-              {draft.roles.map((role, index) => (
-                <RoleRow
-                  key={index}
+  return frame(
+    <button
+      type="button"
+      className="btn btn-quiet"
+      data-focus="import"
+      onClick={() => {
+        focusOn('pack');
+        setPack({ mode: 'import', text: '' });
+      }}
+    >
+      {t('teamImport')}
+    </button>,
+    <div className="view-body">
+      {pack?.mode === 'import' && packBox}
+      {teams.length > 0 && (
+        <nav className="team-saved" aria-label={t('teamSaved')}>
+          <ul className="chip-row">
+            {teams.map((team) => (
+              <li key={team.id}>
+                <button type="button" className="chip team-chip" title={team.name} aria-current={team.id === draft.id || undefined} onClick={() => show(draftOf(team), false)}>
+                  <bdi>{team.name}</bdi>
+                </button>
+              </li>
+            ))}
+            <li>
+              <button type="button" className="chip" aria-current={draft.id === null || undefined} onClick={startNew}>
+                <LineIcon name="plus" size={16} />
+                {t('teamNew')}
+              </button>
+            </li>
+          </ul>
+        </nav>
+      )}
+
+      <form
+        className="team-form"
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          void run();
+        }}
+      >
+        <NameField
+          label={t('teamName')}
+          placeholder={t('teamNew')}
+          value={draft.name}
+          max={TEAM_NAME_MAX}
+          error={says('nameBlank')}
+          onChange={(name) => change((d) => ({ ...d, name }))}
+        />
+
+        <section className="team-roles" aria-labelledby={`${id}-roles`}>
+          <h3 id={`${id}-roles`} className="sr-only">
+            {t('teamRoles')}
+          </h3>
+          <ol className="team-row" aria-describedby={`${id}-review`}>
+            {draft.roles.map((r, index) => (
+              <li key={index}>
+                <RoleButton
                   t={t}
                   index={index}
-                  role={role}
-                  estimate={estimate?.roles[index] ?? null}
-                  canRemove={draft.roles.length > TEAM_ROLES_MIN}
-                  shown={shown}
-                  onChange={(next) => changeRole(index, next)}
-                  onRemove={() => change((d) => ({ ...d, roles: d.roles.filter((_, i) => i !== index) }))}
+                  role={r}
+                  color={bot?.avatar ?? 'sky'}
+                  open={openRole === index}
+                  panelId={`${id}-role`}
+                  wrong={tried && roleProblems(r).length > 0}
+                  working={live?.roles[index]?.status === 'running'}
+                  onPress={() => setOpenRole(openRole === index ? null : index)}
                 />
-              ))}
-            </ol>
+              </li>
+            ))}
             {draft.roles.length < TEAM_ROLES_MAX && (
-              <button
-                type="button"
-                className="btn"
-                onClick={() =>
-                  change((d) => {
-                    const last = d.roles.at(-1);
-                    const engine = last?.engine ?? 'claude';
-                    return { ...d, roles: [...d.roles, { kind: 'researcher', label: '', engine, model: '', effort: null, cap: '' }] };
-                  })
-                }
-              >
-                {t('teamAdd')}
-              </button>
+              <li>
+                <button type="button" className="team-role team-role-add" onClick={addRole}>
+                  <span className="team-seat" aria-hidden="true">
+                    <LineIcon name="plus" />
+                  </span>
+                  <span className="team-role-name">{t('teamAdd')}</span>
+                </button>
+              </li>
             )}
-            <p id={ids.review} className="field-hint">
-              {t('teamReviewNote')}
-            </p>
-          </fieldset>
-
-          <TeamTotal t={t} estimate={roles === null ? null : estimate} kinds={draft.roles.map((r) => r.kind)} busy={busy || running} />
-
-          {shown.length > 0 && (
-            <ul className="field-error team-problems">
-              {shown.map((p) => (
-                <li key={p}>{t(PROBLEM_TEXT[p])}</li>
-              ))}
-            </ul>
+          </ol>
+          {role !== undefined && openRole !== null && (
+            <RolePanel
+              key={openRole}
+              t={t}
+              id={`${id}-role`}
+              index={openRole}
+              role={role}
+              estimate={estimate?.roles[openRole] ?? null}
+              broken={roles === null}
+              canRemove={draft.roles.length > TEAM_ROLES_MIN}
+              tried={tried}
+              onChange={(next) => changeRole(openRole, next)}
+              onRemove={() => removeRole(openRole)}
+            />
           )}
+          <p id={`${id}-review`} className="field-hint">
+            {role === undefined && `${t('teamRolesHint')} `}
+            {t('teamReviewNote')}
+          </p>
+        </section>
 
-          <div className="team-actions">
-            <button type="button" className="btn" disabled={busy} onClick={() => void save()}>
-              {busy ? t('teamSaving') : t('teamSave')}
-            </button>
-            {draft.id !== null && (
-              <>
-                <button type="button" className="btn" onClick={() => void exportPack()}>
-                  {t('teamExport')}
-                </button>
-                <button type="button" className="btn" disabled={busy} onClick={() => void remove()}>
-                  {t('teamDelete')}
-                </button>
-              </>
+        <EditorPart id={`${id}-bot`} title={t('teamBot')}>
+          <div className="field-group" role="radiogroup" aria-labelledby={`${id}-bot`} aria-describedby={describe(botError !== null && `${id}-bot-error`, `${id}-bot-hint`)}>
+            {botError !== null && (
+              <p id={`${id}-bot-error`} className="field-error">
+                {botError}
+              </p>
             )}
+            <p id={`${id}-bot-hint`} className="field-hint">
+              {t('teamBotHint')}
+            </p>
+            <div className="choices">
+              {bots.map((b, index) => (
+                <label key={b.id} className="choice choice-bot">
+                  <input
+                    type="radio"
+                    name={`${id}-bot`}
+                    checked={draft.botId === b.id}
+                    data-focus={index === 0 ? 'bot' : undefined}
+                    aria-invalid={botError !== null || undefined}
+                    onChange={() => change((d) => ({ ...d, botId: b.id }))}
+                  />
+                  <Planet color={b.avatar} size={28} reducedMotion />
+                  <span className="choice-bot-name" dir="auto">
+                    {b.name}
+                  </span>
+                  <ChoiceCheck />
+                </label>
+              ))}
+            </div>
           </div>
+        </EditorPart>
 
-          <div className="bot-field">
-            <label htmlFor={ids.goal} className="field-label">
+        <EditorPart id={`${id}-run`} title={t('teamGroupRun')}>
+          <div className="field-group">
+            <label htmlFor={`${id}-goal`} className="field-label">
               {t('teamGoal')}
             </label>
             <textarea
-              id={ids.goal}
-              className="bot-input bot-role"
+              id={`${id}-goal`}
+              className="field"
               dir="auto"
               rows={3}
               maxLength={TEAM_GOAL_MAX}
               value={goal}
-              aria-invalid={(tried && goal.trim() === '') || undefined}
+              data-focus="goal"
+              aria-invalid={goalError !== null || undefined}
+              aria-describedby={describe(goalError !== null && `${id}-goal-error`, `${id}-goal-hint`)}
               onChange={(e) => {
                 setGoal(e.target.value);
                 setNote(null);
               }}
             />
-            <p className="field-hint">{t('teamGoalHint')}</p>
-            {tried && goal.trim() === '' && <p className="field-error">{t('teamProblemGoal')}</p>}
+            {goalError !== null && (
+              <p id={`${id}-goal-error`} className="field-error">
+                {goalError}
+              </p>
+            )}
+            <p id={`${id}-goal-hint`} className="field-hint">
+              {t('teamGoalHint')}
+            </p>
           </div>
-          <div className="team-actions">
-            <button type="submit" className="btn btn-primary" disabled={busy} aria-describedby={note ? ids.note : undefined}>
-              {busy ? t('teamRunning') : t('teamRun')}
+          <TeamTotal t={t} estimate={roles === null ? null : estimate} broken={roles === null} />
+          <div className="editor-actions">
+            <button type="submit" className="btn btn-primary" aria-disabled={busy || undefined}>
+              {doing === 'run' ? t('teamRunning') : t(draft.id !== null && !dirty ? 'teamRunSaved' : 'teamRun')}
             </button>
+            <button type="button" className="btn" aria-disabled={busy || undefined} onClick={() => void save()}>
+              {doing === 'save' ? t('teamSaving') : t('teamSave')}
+            </button>
+            {/* With teams saved, New team above does this. */}
+            {teams.length === 0 && draft.id === null && touched && (
+              <button
+                type="button"
+                className="btn btn-quiet"
+                onClick={() => {
+                  setGoal('');
+                  startNew();
+                  focusOn('name');
+                }}
+              >
+                {t('teamStartOver')}
+              </button>
+            )}
           </div>
-          <p id={ids.note} role="status" className="field-hint team-note">
-            {note ? t(note) : ''}
-          </p>
-
-          {pack !== null && (
-            <div className="bot-field team-pack">
-              <label htmlFor={ids.pack} className="field-label">
-                {pack.mode === 'export' ? t('teamExport') : t('teamImportText')}
-              </label>
-              <textarea
-                id={ids.pack}
-                className="bot-input team-pack-text"
-                rows={6}
-                maxLength={TEAM_PACK_TEXT_MAX}
-                readOnly={pack.mode === 'export'}
-                value={pack.text}
-                onChange={(e) => setPack({ mode: 'import', text: e.target.value })}
-              />
-              {pack.mode === 'export' ? (
-                <>
-                  <p className="field-hint">{t('teamExportHint')}</p>
-                  <button type="button" className="btn" onClick={() => void copyPack()}>
-                    {t('teamCopy')}
-                  </button>
-                </>
-              ) : (
-                <button type="button" className="btn" disabled={busy || pack.text.trim() === ''} onClick={() => void importPack()}>
-                  {t('teamImportGo')}
-                </button>
-              )}
-            </div>
+          {note !== null && !GOOD_NEWS.includes(note) ? (
+            <SuhailNote>
+              <p className="suhail-note-text">{t(note)}</p>
+            </SuhailNote>
+          ) : (
+            <p role="status" className="team-says">
+              {note ? t(note) : ''}
+            </p>
           )}
+        </EditorPart>
 
-          {draft.id !== null && <RunList t={t} runs={runs} onRaise={(position, cap) => void raiseCap(position, cap)} />}
-        </form>
-      </div>
-    </section>
+        {draft.id !== null && (
+          <>
+            <EditorPart id={`${id}-runs`} title={t('teamRuns')}>
+              <RunList t={t} runs={runs} onRaise={(position, cap) => void raiseCap(position, cap)} />
+            </EditorPart>
+            <EditorPart id={`${id}-this`} title={t('teamGroupThis')}>
+              {pack?.mode === 'export' && packBox}
+              {asking ? (
+                <EditorConfirm
+                  title={<BotTitle template={t('botDeleteTitle')} name={teams.find((x) => x.id === draft.id)?.name ?? draft.name} />}
+                  body={t('teamDeleteBody')}
+                  keep={t('botDeleteKeep')}
+                  confirm={t('botDeleteConfirm')}
+                  busy={busy}
+                  onKeep={keepIt}
+                  onConfirm={() => void remove()}
+                />
+              ) : (
+                <div className="editor-actions">
+                  <button type="button" className="btn btn-small" data-focus="export" onClick={() => void exportPack()}>
+                    {t('teamExport')}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-bad btn-small"
+                    data-focus="delete"
+                    aria-disabled={busy || undefined}
+                    onClick={() => {
+                      if (busy) return;
+                      focusOn('keep');
+                      setAsking(true);
+                    }}
+                  >
+                    {t('teamDelete')}
+                  </button>
+                </div>
+              )}
+            </EditorPart>
+          </>
+        )}
+      </form>
+    </div>,
   );
 }
 
-function RoleRow({
+/** One role in the row: the bot's planet, what the role does and what it runs on. */
+function RoleButton({
   t,
   index,
   role,
-  estimate,
-  canRemove,
-  shown,
-  onChange,
-  onRemove,
+  color,
+  open,
+  panelId,
+  wrong,
+  working,
+  onPress,
 }: {
   t: T;
   index: number;
   role: TeamRoleDraft;
+  color: BotAvatar;
+  open: boolean;
+  panelId: string;
+  wrong: boolean;
+  working: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="team-role"
+      data-focus={`role-${String(index)}`}
+      aria-expanded={open}
+      aria-controls={open ? panelId : undefined}
+      onClick={onPress}
+    >
+      {working ? <Planet color={color} size={96} state="thinking" label={t('teamStatusRunning')} /> : <Planet color={color} size={96} />}
+      <span className="sr-only">{fillTemplate(t('teamRoleN'), { n: String(index + 1) })}</span>{' '}
+      <span className="team-role-name" dir="auto">
+        {roleName(t, role.kind, role.label.trim()) || t(KIND_TEXT.custom)}
+      </span>{' '}
+      <span className="team-role-engine" data-bad={wrong || undefined}>
+        {wrong ? t('teamProblemRole') : engineName(role.engine)}
+      </span>
+    </button>
+  );
+}
+
+/** The open role's settings, under the row. */
+function RolePanel({
+  t,
+  id,
+  index,
+  role,
+  estimate,
+  broken,
+  canRemove,
+  tried,
+  onChange,
+  onRemove,
+}: {
+  t: T;
+  id: string;
+  index: number;
+  role: TeamRoleDraft;
   estimate: RoleEstimateView | null;
+  /** A field has to be put right before there is anything to estimate. */
+  broken: boolean;
   canRemove: boolean;
-  shown: readonly TeamProblem[];
+  tried: boolean;
   onChange: (next: (r: TeamRoleDraft) => TeamRoleDraft) => void;
   onRemove: () => void;
 }) {
   const n = String(index + 1);
   const levels = effortLevels(role.engine);
-  const id = useId();
+  const wrong = tried ? roleProblems(role) : [];
+  const error = (problem: 'labelBlank' | 'modelInvalid' | 'capInvalid') =>
+    wrong.includes(problem) && (
+      <span id={`${id}-${problem}`} className="field-error">
+        {t(PROBLEM_TEXT[problem])}
+      </span>
+    );
+  const cap = Number(role.cap.replace(',', '.'));
   return (
-    <li className="team-role" style={{ '--i': index } as CSSProperties}>
-      <span className="team-role-n">{fillTemplate(t('teamRoleN'), { n })}</span>
-      <div className="team-role-grid">
-        <label className="team-cell">
+    <div id={id} className="team-panel" role="group" aria-label={fillTemplate(t('teamRoleN'), { n })}>
+      <div className="team-fields">
+        <label className="field-group">
           <span className="field-label">{t('teamKind')}</span>
-          <select className="bot-input" value={role.kind} onChange={(e) => onChange((r) => ({ ...r, kind: e.target.value as TeamRoleKind }))}>
+          <select className="field" data-focus="kind" value={role.kind} onChange={(e) => onChange((r) => ({ ...r, kind: e.target.value as TeamRoleKind }))}>
             {TEAM_ROLE_KINDS.map((k) => (
               <option key={k} value={k}>
                 {t(KIND_TEXT[k])}
@@ -583,160 +778,193 @@ function RoleRow({
           </select>
         </label>
         {role.kind === 'custom' && (
-          <label className="team-cell">
-            <span className="field-label">{t('teamLabel')}</span>
+          <div className="field-group">
+            <label className="field-label" htmlFor={`${id}-label`}>
+              {t('teamLabel')}
+            </label>
             <input
-              className="bot-input"
+              id={`${id}-label`}
+              className="field"
               dir="auto"
+              autoComplete="off"
               maxLength={TEAM_ROLE_LABEL_MAX}
               value={role.label}
-              aria-invalid={(shown.includes('labelBlank') && role.label.trim() === '') || undefined}
+              data-focus="labelBlank"
+              aria-invalid={wrong.includes('labelBlank') || undefined}
+              aria-describedby={describe(wrong.includes('labelBlank') && `${id}-labelBlank`)}
               onChange={(e) => onChange((r) => ({ ...r, label: e.target.value }))}
             />
-          </label>
+            {error('labelBlank')}
+          </div>
         )}
-        <label className="team-cell">
+        <label className="field-group">
           <span className="field-label">{t('teamEngine')}</span>
-          <select className="bot-input" value={role.engine} onChange={(e) => onChange((r) => withEngine(r, e.target.value as BotEngineChoice))}>
-            {BOT_ENGINE_CHOICES.map((engine) => (
-              <option key={engine} value={engine}>
-                {engineName(engine)}
-              </option>
-            ))}
+          <select className="field" value={role.engine} onChange={(e) => onChange((r) => withEngine(r, e.target.value as BotEngineChoice))}>
+            <EngineOptions engines={BOT_ENGINE_CHOICES} />
           </select>
         </label>
-        <label className="team-cell">
-          <span className="field-label">{t('teamModel')}</span>
+        <div className="field-group">
+          <label className="field-label" htmlFor={`${id}-model`}>
+            {t('teamModel')}
+          </label>
           <input
-            className="bot-input"
+            id={`${id}-model`}
+            className="field"
+            autoComplete="off"
+            spellCheck={false}
             placeholder={t('teamModelDefault')}
             value={role.model}
-            aria-invalid={shown.includes('modelInvalid') || undefined}
+            data-focus="modelInvalid"
+            aria-invalid={wrong.includes('modelInvalid') || undefined}
+            aria-describedby={describe(wrong.includes('modelInvalid') && `${id}-modelInvalid`)}
             onChange={(e) => onChange((r) => ({ ...r, model: e.target.value }))}
           />
-        </label>
-        <label className="team-cell team-cap">
-          <span className="field-label">{t('teamCap')}</span>
-          <input
-            className="bot-input"
-            inputMode="decimal"
-            value={role.cap}
-            aria-describedby={`${id}-cap`}
-            aria-invalid={shown.includes('capInvalid') || undefined}
-            onChange={(e) => onChange((r) => ({ ...r, cap: e.target.value }))}
-          />
-        </label>
+          {error('modelInvalid')}
+        </div>
       </div>
       {levels.length > 0 ? (
-        <fieldset className="team-effort">
+        <fieldset className="field-group">
           <legend className="field-label">{t('teamEffort')}</legend>
-          {[null, ...levels].map((level) => (
-            <label key={level ?? 'default'} className="team-effort-option">
-              <input
-                type="radio"
-                name={`${id}-effort`}
-                checked={role.effort === level}
-                onChange={() => onChange((r) => ({ ...r, effort: level }))}
-              />
-              <span>{level === null ? t('teamEffortDefault') : t(EFFORT_TEXT[level])}</span>
-            </label>
-          ))}
+          <div className="choices">
+            {[null, ...levels].map((level) => (
+              <Choice key={level ?? 'default'} name={`${id}-effort`} checked={role.effort === level} onChange={() => onChange((r) => ({ ...r, effort: level }))}>
+                {level === null ? t('teamEffortDefault') : t(EFFORT_TEXT[level])}
+              </Choice>
+            ))}
+          </div>
         </fieldset>
       ) : (
         <p className="field-hint">{t('teamEffortNone')}</p>
       )}
-      <p id={`${id}-cap`} className="field-hint">
-        {t('teamCapHint')}
-      </p>
-      <p className="team-estimate" aria-live="polite">
-        {estimate === null ? t('teamEstLoading') : estimateText(t, estimate)}
-      </p>
-      {canRemove && (
-        <button type="button" className="btn team-remove" onClick={onRemove}>
-          {fillTemplate(t('teamRemove'), { n })}
-        </button>
+      {capsRole(role.engine) ? (
+        <div className="field-group team-cap">
+          <label className="field-label" htmlFor={`${id}-cap`}>
+            {t('teamCap')}
+          </label>
+          <input
+            id={`${id}-cap`}
+            className="field"
+            inputMode="decimal"
+            autoComplete="off"
+            value={role.cap}
+            data-focus="capInvalid"
+            aria-invalid={wrong.includes('capInvalid') || undefined}
+            aria-describedby={describe(wrong.includes('capInvalid') && `${id}-capInvalid`, `${id}-cap-hint`)}
+            onChange={(e) => onChange((r) => ({ ...r, cap: e.target.value }))}
+          />
+          {error('capInvalid')}
+          <p id={`${id}-cap-hint`} className="field-hint">
+            {t('teamCapHint')}
+          </p>
+        </div>
+      ) : (
+        cap > 0 && <KeptCap text={fillTemplate(t('teamCapKept'), { amount: capWords(String(cap)) })} onRemove={() => onChange((r) => ({ ...r, cap: '' }))} />
       )}
-    </li>
+      <div className="team-panel-end">
+        <p className="team-says" aria-live="polite">
+          {broken ? '' : estimate === null ? t('teamEstLoading') : estimateText(t, estimate)}
+        </p>
+        {canRemove && (
+          <button type="button" className="btn btn-bad btn-small" onClick={onRemove}>
+            {fillTemplate(t('teamRemove'), { n })}
+          </button>
+        )}
+      </div>
+    </div>
   );
 }
 
-/** The team's estimate with its small sky; the dollar figure counts up to each new value. */
-function TeamTotal({ t, estimate, kinds, busy }: { t: T; estimate: TeamEstimateView | null; kinds: readonly TeamRoleKind[]; busy: boolean }) {
+/** What a run of the whole team should take; the dollar figure counts up to each new value. */
+function TeamTotal({ t, estimate, broken }: { t: T; estimate: TeamEstimateView | null; broken: boolean }) {
+  const id = useId();
   const low = useCountUp(estimate?.lowUsd ?? 0);
   const high = useCountUp(estimate?.highUsd ?? 0);
+  if (broken) return null;
   const known = estimate !== null && estimate.unknownRoles < estimate.roles.length;
-  const anyPriced = estimate !== null && estimate.highUsd > 0;
-  const anyPlan = estimate !== null && estimate.listHighUsd > 0;
+  const min = String(minutesOf(estimate?.seconds ?? 0));
+  const cost = (a: number, b: number) => fillTemplate(t('teamTotalCost'), { cost: range(t, a, b), min });
   return (
-    <section className="team-total" aria-label={t('teamTotal')}>
-      <TeamOrbit roles={kinds} busy={busy} />
-      <div className="team-total-words">
-        <h3 className="field-label">{t('teamTotal')}</h3>
-        {estimate === null ? (
-          <p className="sand">{t('teamEstLoading')}</p>
-        ) : !known ? (
-          <p className="sand">{t('teamTotalNone')}</p>
-        ) : (
-          <>
-            {anyPriced && (
-              <p className="team-total-figure">
-                <span aria-hidden="true">{fillTemplate(t('teamTotalCost'), { cost: range(t, low, high), min: String(minutesOf(estimate.seconds)) })}</span>
-                <span className="sr-only">{fillTemplate(t('teamTotalCost'), { cost: range(t, estimate.lowUsd, estimate.highUsd), min: String(minutesOf(estimate.seconds)) })}</span>
-              </p>
+    <section className="team-total" aria-labelledby={id}>
+      <h4 id={id} className="field-label">
+        {t('teamTotal')}
+      </h4>
+      {estimate === null ? (
+        <p className="team-says">{t('teamEstLoading')}</p>
+      ) : !known ? (
+        <p className="team-says">{t('teamTotalNone')}</p>
+      ) : (
+        <>
+          <p className="team-total-figure">
+            {estimate.highUsd > 0 ? (
+              <>
+                <span aria-hidden="true">{cost(low, high)}</span>
+                <span className="sr-only">{cost(estimate.lowUsd, estimate.highUsd)}</span>
+              </>
+            ) : (
+              fillTemplate(t('teamTotalTime'), { min })
             )}
-            {anyPlan && <p className="sand small">{fillTemplate(t('teamTotalPlan'), { value: range(t, estimate.listLowUsd, estimate.listHighUsd) })}</p>}
-            {estimate.unknownRoles > 0 && <p className="sand small">{fillTemplate(t('teamTotalUnknown'), { n: String(estimate.unknownRoles) })}</p>}
-            <p className="field-hint">{t('teamTotalSendBack')}</p>
-          </>
-        )}
-      </div>
+          </p>
+          <p className="field-hint">
+            {[
+              estimate.roles.some((e) => e.plan) && t('teamTotalPlan'),
+              estimate.unknownRoles > 0 && fillTemplate(t('teamTotalUnknown'), { n: String(estimate.unknownRoles) }),
+              t('teamTotalSendBack'),
+            ]
+              .filter(Boolean)
+              .map((line) => (
+                <span key={String(line)}>{line} </span>
+              ))}
+          </p>
+        </>
+      )}
     </section>
   );
 }
 
-function actualText(t: T, r: TeamRunView['roles'][number]): string {
+function actualText(t: T, r: TeamRoleRunView): string {
   if (r.turns === 0) return t('teamActualNone');
   const min = String(minutesOf(r.seconds ?? 0));
   if (r.costUsd !== null) return fillTemplate(t('teamActualCost'), { cost: formatCost(r.costUsd), min });
-  return r.listUsd !== null ? fillTemplate(t('teamActualPlan'), { value: formatCost(r.listUsd), min }) : fillTemplate(t('teamActualPlanNoPrice'), { min });
+  return fillTemplate(t('teamActualPlan'), { min });
 }
+
+const STOPPED: readonly TeamRunStatus[] = ['error', 'budget', 'cap', 'sent_back_limit'];
 
 /** The team's last runs: each role's estimate beside what it really took; a capped role can be raised. */
 function RunList({ t, runs, onRaise }: { t: T; runs: readonly TeamRunView[]; onRaise: (position: number, cap: number) => void }) {
+  if (runs.length === 0) return <p className="team-says">{t('teamRunsNone')}</p>;
   return (
-    <section className="team-runs">
-      <h3 className="field-label">{t('teamRuns')}</h3>
-      {runs.length === 0 ? (
-        <p className="field-hint">{t('teamRunsNone')}</p>
-      ) : (
-        <ol>
-          {runs.map((run, runIndex) => (
-            <li key={run.id} className="team-run" data-status={run.status}>
-              <p className="team-run-status">{t(STATUS_TEXT[run.status])}</p>
-              <ul>
-                {run.roles.map((r, i) => (
-                  <li key={i} className="team-run-role" data-status={r.status}>
-                    <bdi className="team-run-name">{roleName(t, r.kind, r.label)}</bdi>
-                    <span className="sand small">{fillTemplate(t('teamEstShort'), { text: estimateText(t, r.estimate) })}</span>
-                    <span className="small">{actualText(t, r)}</span>
-                    {r.status === 'cap' && r.capUsd !== null && (
-                      <span className="team-cap-stop">
-                        <span className="small">{fillTemplate(t('teamCapStopped'), { role: roleName(t, r.kind, r.label), cap: formatCost(r.capUsd) })}</span>
-                        {runIndex === 0 && r.capUsd < TEAM_CAP_MAX_USD && (
-                          <button type="button" className="btn" onClick={() => onRaise(i, r.capUsd ?? 0)}>
-                            {fillTemplate(t('teamRaiseCap'), { cap: formatCost(Math.min(TEAM_CAP_MAX_USD, (r.capUsd ?? 0) * 2)) })}
-                          </button>
-                        )}
-                      </span>
+    <ol className="team-runs">
+      {runs.map((run, runIndex) => (
+        <li key={run.id} data-status={run.status}>
+          <p className="team-run-status" data-bad={STOPPED.includes(run.status) || undefined}>
+            {STOPPED.includes(run.status) && <LineIcon name="warning" size={16} />}
+            <span>{t(STATUS_TEXT[run.status])}</span>
+            <time className="row-end" dateTime={run.startedAt}>
+              {startedAtWords(run.startedAt)}
+            </time>
+          </p>
+          <ul>
+            {run.roles.map((r, i) => (
+              <li key={i} className="team-run-role" data-status={r.status}>
+                <bdi className="team-run-name">{roleName(t, r.kind, r.label)}</bdi>
+                <span>{actualText(t, r)}</span>
+                <span className="field-hint">{fillTemplate(t('teamEstShort'), { text: estimateText(t, r.estimate) })}</span>
+                {r.status === 'cap' && r.capUsd !== null && (
+                  <span className="team-cap-stop">
+                    <span className="field-error">{fillTemplate(t('teamCapStopped'), { role: roleName(t, r.kind, r.label), cap: formatCost(r.capUsd) })}</span>
+                    {runIndex === 0 && r.capUsd < TEAM_CAP_MAX_USD && (
+                      <button type="button" className="btn btn-small" onClick={() => onRaise(i, r.capUsd ?? 0)}>
+                        {fillTemplate(t('teamRaiseCap'), { cap: formatCost(Math.min(TEAM_CAP_MAX_USD, (r.capUsd ?? 0) * 2)) })}
+                      </button>
                     )}
-                  </li>
-                ))}
-              </ul>
-            </li>
-          ))}
-        </ol>
-      )}
-    </section>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </li>
+      ))}
+    </ol>
   );
 }
-

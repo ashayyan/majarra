@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { isE2eBuild, launchApp, type LaunchedApp } from '../launch-app.js';
-import { chat, rail, replies, runLine, say, STARTER, useWideLayout } from '../team.js';
+import { chat, pressInRow, replies, runLine, say, STARTER, useWideLayout } from '../team.js';
 
 // P3-Q1: switching provider mid-thread keeps the chat's context, and AC8: an engine whose sign-in
 // expired shows the "sign in again" message, never the engine's raw words.
@@ -96,7 +96,7 @@ test('P3-Q1: a bot switched from Claude Code to Codex and back mid-chat keeps th
   await useWideLayout(launched.page);
   const { page } = launched;
   const bot = STARTER.general;
-  await rail(page, 'botsNav').getByRole('button', { name: say('botChatWith', { name: bot }), exact: true }).click();
+  await pressInRow(page, 'botsNav', bot, say('botChatWith', { name: bot }));
 
   const NAME = 'My name is Salma';
   expect(await sendAndWait(page, NAME)).toBe(recall(0));
@@ -148,7 +148,7 @@ test('AC8: an expired sign-in shows the "sign in again" message, never the engin
   const box = composer(page);
   await box.fill('Hello');
   await box.press('Enter');
-  await expect(page.getByRole('alert')).toHaveText(say('runErrAuth'));
+  await expect(page.getByRole('alert')).toHaveText(`${say('runErrAuth')}${say('accSignIn')}${say('chatSendAgain')}`);
   await expect(page.getByText(RAW_AUTH_MESSAGE)).toHaveCount(0);
   expect(await page.locator('body').textContent()).not.toContain('OAuth');
 
@@ -156,7 +156,7 @@ test('AC8: an expired sign-in shows the "sign in again" message, never the engin
   await page.reload();
   await expect(composer(page)).toBeVisible();
   await page.getByRole('list', { name: say('threadsNav'), exact: true }).getByRole('button').first().click();
-  await expect(page.getByRole('alert')).toHaveText(say('runErrAuth'));
+  await expect(page.getByRole('alert')).toHaveText(`${say('runErrAuth')}${say('accSignIn')}${say('chatSendAgain')}`);
   expect(await page.locator('body').textContent()).not.toContain('OAuth');
 
   const runs = await readRuns(launched);

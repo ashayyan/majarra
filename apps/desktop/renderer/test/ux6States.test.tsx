@@ -17,12 +17,12 @@ const COPY = {
   starters: 'Or start from one of these',
   box: 'Your message',
   loading: 'Loading messages…',
-  loadError: "I couldn't open this conversation.",
+  loadError: "I couldn't open this chat.",
   retry: 'Try again',
   runFailed: 'The bot stopped: the connection dropped.',
   kept: 'What the bot wrote before it stopped is kept above.',
-  threadsEmpty: 'No conversations yet. Your first message starts one.',
-  threadsError: "I couldn't load your conversations.",
+  threadsEmpty: 'No chats yet. Your first message starts one.',
+  threadsError: "I couldn't load your chats.",
 } as const;
 
 describe('chat empty state', () => {
@@ -97,7 +97,7 @@ describe('thread list states', () => {
     expect(container.querySelector('.skeleton')).toHaveAttribute('aria-hidden', 'true');
   });
 
-  it('says what to do when there are no conversations', async () => {
+  it('says what to do when there are no chats', async () => {
     render(<ThreadList bridge={createMockBridge()} />);
     expect(await screen.findByText(COPY.threadsEmpty)).toBeInTheDocument();
   });

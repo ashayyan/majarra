@@ -1,74 +1,66 @@
-/* Logical properties only. */
-
-/* ---------- Loading ---------- */
+/* Loading: bars where the words will be. No ground of their own; they dim in turn. */
 
 .skeleton {
   display: flex;
   flex-direction: column;
-  gap: var(--s-4);
-  padding-block: var(--s-2);
+  gap: var(--s-5);
+  padding-block: var(--s-3);
 }
 
 .skeleton-row {
   display: flex;
   flex-direction: column;
-  gap: var(--s-2);
-  padding: var(--s-3);
-  border-radius: var(--r-card);
-  background: var(--raise);
+  gap: 10px;
 }
 
+/* The person's words: a bubble at the end of the line, as in the chat. */
 .skeleton-row[data-side='you'] {
-  align-self: flex-start;
-  inline-size: min(60%, 22rem);
-  background: var(--hover);
+  align-self: flex-end;
+  inline-size: min(56%, 320px);
+  padding: 14px;
+  background: var(--raise);
+  border-radius: var(--r-card);
+}
+
+.skeleton--list {
+  gap: 0;
 }
 
 .skeleton-row[data-side='row'] {
-  padding-inline: 0;
-  border: 0;
-  border-block-end: 1px solid var(--line);
+  padding-block: 14px;
+}
+
+.skeleton-row[data-side='row'] + .skeleton-row {
+  border-block-start: 1px solid var(--line);
 }
 
 .skeleton-bar {
   display: block;
-  block-size: 12px;
+  block-size: 10px;
   inline-size: 100%;
-  background: var(--line);
-  animation: skeleton-step 1.2s var(--ease-in-out) infinite;
-}
-
-.skeleton-row[data-side='you'] .skeleton-bar {
-  background: var(--line);
+  background: var(--hover);
+  border-radius: 999px;
+  animation: skeleton-step 1.6s var(--ease-in-out) infinite;
 }
 
 .skeleton-row[data-side='bot'] .skeleton-bar:nth-child(2) {
   inline-size: 86%;
-  animation-delay: 0.3s;
+  animation-delay: 0.2s;
 }
 
 .skeleton-row[data-side='bot'] .skeleton-bar:nth-child(3) {
   inline-size: 58%;
-  animation-delay: 0.6s;
-}
-
-.skeleton-row:nth-child(2) .skeleton-bar:first-child {
-  animation-delay: 0.15s;
-}
-
-.skeleton-row:nth-child(3) .skeleton-bar {
-  animation-delay: 0.9s;
+  animation-delay: 0.4s;
 }
 
 .skeleton-row[data-side='row'] .skeleton-bar:first-child {
-  block-size: 14px;
-  inline-size: 78%;
+  inline-size: 42%;
 }
 
 .skeleton-row[data-side='row'] .skeleton-bar:nth-child(2) {
-  block-size: 10px;
-  inline-size: 44%;
-  animation-delay: 0.3s;
+  block-size: 8px;
+  inline-size: 24%;
+  animation-delay: 0.2s;
 }
 
 /* Resting frame first, so a still skeleton shows the full bar. */
@@ -92,4 +84,97 @@
 
 .skeleton[data-motion='still'] .skeleton-bar {
   animation: none;
+}
+
+/* ---------- The top of a screen (states/ViewHead.tsx) ----------
+   The way back stands on its own line at the start, at every width; its arrow lines up with the title. */
+
+.view-top {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-2);
+}
+
+.view-top > .view-head {
+  inline-size: 100%;
+}
+
+.view-back {
+  max-inline-size: 100%;
+  margin-inline-start: calc(-1 * var(--s-3) - 3px);
+}
+
+.view-back bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.view-title,
+.view-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+
+.view-actions {
+  gap: var(--s-2);
+}
+
+/* ---------- Memory and Skills ----------
+   One dialog for both. It keeps its height, so nothing jumps between its tabs; a small window it fills. */
+
+.dialog-tall {
+  inset-block-start: 8vh;
+  inline-size: min(680px, 100vw - 24px);
+  block-size: 84vh;
+  max-block-size: 84vh;
+}
+
+@media (max-width: 599.98px) {
+  .dialog-tall {
+    inset-block-start: 0;
+    inline-size: 100vw;
+    block-size: 100vh;
+    max-block-size: 100vh;
+    border-radius: 0;
+  }
+}
+
+/* ---------- Closing a dialog (states/CloseButton.tsx) ---------- */
+
+.close-button {
+  margin-inline-start: auto;
+}
+
+/* ---------- Nothing here yet (states/Blocks.tsx) ---------- */
+
+.empty-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-4);
+  color: var(--ink-2);
+}
+
+.empty-note-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-3);
+  max-inline-size: 56ch;
+}
+
+.empty-note-body > p {
+  margin: 0;
+  padding-block-start: 1px;
+  text-wrap: pretty;
+}
+
+/* Under the words, a quiet button starts where they do. */
+@media (max-width: 599.98px) {
+  .view-actions > .btn-quiet:first-child {
+    margin-inline-start: calc(-1 * var(--s-3) - 2px);
+  }
 }

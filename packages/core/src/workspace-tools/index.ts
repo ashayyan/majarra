@@ -15,6 +15,7 @@ export {
   type WorkspaceInput,
   type WorkspaceResult,
 } from './file-tools.js';
+export { moveInto, moveIntoNow } from './move-into.js';
 export { putFile, type PutResult } from './put-file.js';
 export { SeenFiles, type FileLook } from './seen-files.js';
 export {

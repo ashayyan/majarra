@@ -11,4 +11,9 @@ if (out.error) {
   console.error('could not start Electron: ' + out.error.message);
   process.exit(1);
 }
+if (out.status !== 0) {
+  // The check says why it failed; Electron going down by itself says nothing, so say how it ended.
+  const code = out.status === null ? `signal ${out.signal}` : `code ${out.status} (0x${(out.status >>> 0).toString(16)})`;
+  console.error('Electron ended with ' + code);
+}
 process.exit(out.status ?? 1);

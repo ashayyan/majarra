@@ -1,4 +1,4 @@
-import en from './en.json';
+import en from './en.json' with { type: 'json' };
 
 /** P0-F2: every word a person can read lives in en.json. */
 export type MessageKey = keyof typeof en;

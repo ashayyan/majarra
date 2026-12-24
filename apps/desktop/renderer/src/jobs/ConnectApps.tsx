@@ -3,7 +3,7 @@ import type { CatalogueEntryView } from '../bridge';
 import { connectErrorKey } from '../connections/api';
 import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
-import { appWords, type ConnectAppsTools } from './appSuggestions';
+import { appTitle, type ConnectAppsTools } from './appSuggestions';
 
 type Found = { status: 'finding' } | { status: 'failed' } | { status: 'ready'; entries: CatalogueEntryView[] };
 
@@ -75,11 +75,11 @@ export function ConnectApps({ apps, tools, busy, onAllConnected }: ConnectAppsPr
       <ul className="job-connect-list" aria-label={t('jobConnectList')}>
         {apps.map((app) => {
           const state = found[app] ?? { status: 'finding' };
+          // What the app list has says each app's own name; until then, or with nothing found, the row does.
+          const offered = !done.has(app) && state.status === 'ready' && state.entries.length > 0;
           return (
             <li key={app} className="job-connect-app" data-app={app}>
-              <p className="job-connect-name">
-                {appWords(app)}
-              </p>
+              {!offered && <p className="job-connect-name">{appTitle(app)}</p>}
               {done.has(app) ? (
                 <span className="connection-tag" data-status="connected">
                   {t('connConnected')}
@@ -91,19 +91,19 @@ export function ConnectApps({ apps, tools, busy, onAllConnected }: ConnectAppsPr
               ) : state.entries.length === 0 ? (
                 <p className="field-hint">{t('jobConnectNone')}</p>
               ) : (
-                <ul className="job-connect-choices">
+                <ul className="job-connect-choices" aria-label={appTitle(app)}>
                   {state.entries.map((entry) => (
                     <li key={entry.id} className="job-connect-choice" data-tier={entry.tier}>
-                      <span className="connection-words">
+                      <span className="app-words">
                         <span className="connection-name">
                           <bdi>{entry.title}</bdi>
                         </span>
                         <span className="connection-url">
                           {host(entry.url)}
                         </span>
-                      </span>
-                      <span className="catalogue-tier" data-tier={entry.tier}>
-                        {t(entry.tier === 'vetted' ? 'catVetted' : 'catCommunity')}
+                        <span className="catalogue-tier" data-tier={entry.tier}>
+                          {t(entry.tier === 'vetted' ? 'catVetted' : 'catCommunity')}
+                        </span>
                       </span>
                       <button
                         type="button"

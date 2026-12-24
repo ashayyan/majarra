@@ -1,6 +1,6 @@
 /**
  * The logbook's data (P4-F1): which kinds a filter asks main for, entries grouped by local day,
- * live entries merged in at the top, each entry in plain words, and the "on the road now" steps
+ * live entries merged in at the top, each entry in plain words, and the steps happening now
  * read from run.event. Pure functions; LogbookScreen and useLogbook hold the state.
  *
  * Summaries come from main already redacted (P4-B3). They are machine text ("created:
@@ -9,6 +9,7 @@
  */
 import type { AuditEntry, AuditKind } from '../bridge';
 import type { RunEvent } from '../chat/chatState';
+import { toolWords } from '../chat/toolWords';
 import { toolKind } from '../chat/tools';
 import { fillTemplate } from '../galaxy/model';
 import { translate, type MessageKey } from '../i18n';
@@ -108,6 +109,8 @@ export interface LinePart {
   text: string;
   /** Engine or system text (a tool name, a key label): written left to right. */
   ltr?: boolean;
+  /** Our own words, not a name: they read as part of the sentence. */
+  plain?: boolean;
 }
 
 export interface EntryWords {
@@ -127,7 +130,7 @@ const TAG: Readonly<Record<AuditKind, MessageKey>> = {
   run_stop: 'logTagStop',
   secret_put: 'logTagKey',
   secret_delete: 'logTagKey',
-  bot_change: 'logTagPlanet',
+  bot_change: 'logTagBot',
   room_change: 'logTagRoom',
   routine_change: 'logTagRoutine',
   routine_run: 'logTagRoutine',
@@ -142,7 +145,7 @@ const ICON: Readonly<Record<AuditKind, LineIconName>> = {
   secret_put: 'key',
   secret_delete: 'key',
   bot_change: 'planet',
-  room_change: 'stars',
+  room_change: 'room',
   routine_change: 'time',
   routine_run: 'time',
   job_change: 'resume',
@@ -295,14 +298,16 @@ export function describeEntry(entry: AuditEntry): EntryWords {
   const s = entry.summary;
   switch (entry.kind) {
     case 'tool_call': {
-      const [tool = s, target = null] = splitTool(s);
-      return { tag, icon: toolKind(tool), template: 'logUsedTool', parts: { tool: { text: tool, ltr: true } }, detail: target };
+      // What it did in words; the engine's own name for it and what it was given stay under the line.
+      const tool = toolOf(s);
+      return { tag, icon: toolKind(tool), template: 'logUsedTool', parts: { what: { text: toolWords(tool, 'did'), plain: true } }, detail: s };
     }
     case 'approval_decision': {
       const m = /^(.+): (approved|denied) by (\w+)$/s.exec(s);
       const key = m ? DECISION[`${m[2]} ${m[3]}`] : undefined;
       if (!m || !key) return raw(entry, tag, icon);
-      return { tag, icon, template: key, parts: { tool: { text: m[1] ?? '', ltr: true } }, detail: null };
+      const tool = m[1] ?? '';
+      return { tag, icon, template: key, parts: { what: { text: toolWords(tool, 'thing'), plain: true } }, detail: tool };
     }
     case 'run_stop': {
       const kill = /^kill switch: (\d+) running$/.exec(s);
@@ -352,11 +357,10 @@ export function describeEntry(entry: AuditEntry): EntryWords {
   }
 }
 
-/** "Bash: git status" → ["Bash", "git status"]; a bare tool name has no target. */
-function splitTool(summary: string): [string, string | null] {
+/** "Bash: git status" → "Bash"; a bare tool name is itself. */
+function toolOf(summary: string): string {
   const at = summary.indexOf(': ');
-  if (at <= 0) return [summary, null];
-  return [summary.slice(0, at), summary.slice(at + 2) || null];
+  return at <= 0 ? summary : summary.slice(0, at);
 }
 
 /** The line as plain text (tests, the export note, screen reader summaries). */
@@ -425,5 +429,5 @@ export function liveStepReducer(
   }
 }
 
-/** At most this many runs show on the road at once; the rest wait their turn off screen. */
+/** At most this many runs show as happening now; the rest wait their turn off screen. */
 export const LIVE_MAX = 4;

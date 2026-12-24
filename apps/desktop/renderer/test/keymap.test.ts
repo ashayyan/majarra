@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveKey, SHEET, SHORTCUTS, threadShortcut, type KeyContext, type KeyLike } from '../src/keymap/keymap';
+import { QUESTION_KEYS, resolveKey, SHEET, SHORTCUTS, threadShortcut, type KeyContext, type KeyLike } from '../src/keymap/keymap';
 
 const OUTSIDE: KeyContext = { modalOpen: false, inThread: false };
 const IN_THREAD: KeyContext = { modalOpen: false, inThread: true };
@@ -211,10 +211,10 @@ describe('keymap P7-F3: no key sends, pays or approves on its own', () => {
 });
 
 describe('keymap P7-F3: the sheet lists every shortcut once', () => {
-  it('groups cover every SHORTCUTS entry and the thread jump', () => {
+  it('groups cover every SHORTCUTS entry, the keys of a waiting question and the thread jump', () => {
     const listed = SHEET.flatMap((g) => g.rows.map((r) => r.id));
     expect(new Set(listed).size).toBe(listed.length);
-    for (const id of Object.keys(SHORTCUTS)) expect(listed, id).toContain(id);
+    for (const id of [...Object.keys(SHORTCUTS), ...Object.keys(QUESTION_KEYS)]) expect(listed, id).toContain(id);
     expect(listed).toContain('thread');
   });
 });

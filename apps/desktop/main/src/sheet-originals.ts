@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { moveInto } from '@majarra/core';
 
 /** Files as they were before Majarra changed them, in the app's own folder, so a person can go back. */
 
@@ -136,7 +137,7 @@ export class SheetOriginals {
         if (next === old) return;
         const index = path.join(this.dir, 'index.json');
         await writeFile(`${index}.tmp`, JSON.stringify(next), { flush: true });
-        await rename(`${index}.tmp`, index);
+        await moveInto(`${index}.tmp`, index);
         this.#entries = Promise.resolve(next);
       } finally {
         await this.sweep().catch(() => undefined);

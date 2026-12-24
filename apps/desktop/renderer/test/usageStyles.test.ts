@@ -4,7 +4,7 @@ import { expectEasedMotion, expectFocusRing, read, rulesOf, sheet } from './styl
 const css = sheet('usage.css');
 const rule = (selector: string) => rulesOf(css, selector);
 
-describe('P1-F3 usage styles', () => {
+describe('usage styles', () => {
   it('is loaded by the app', () => {
     expect(read('src/main.tsx')).toContain("import './styles/usage.css'");
   });
@@ -14,37 +14,44 @@ describe('P1-F3 usage styles', () => {
     expect(css).not.toMatch(/\b(rgb|hsl)a?\((?!0 0 0 \/)/);
   });
 
-  it('paints the picked day in the text colour and every other day quietly', () => {
-    expect(rule(".usage-bar-btn[aria-pressed='true'] .usage-bar")).toMatch(/background:\s*var\(--ink\)/);
-    expect(rule('.usage-bar')).toMatch(/background:\s*var\(--control\)/);
+  it('paints charts in the six chart colours, and nothing else in them', () => {
+    for (const n of [1, 2, 3, 4, 5, 6]) expect(rule(`[data-c='${n}']`)).toMatch(new RegExp(`background:\\s*var\\(--c-${n}\\)`));
+    // Sun is for "needs you": a limit's bar takes it from the kit, no chart does.
+    expect(css).not.toMatch(/--sun/);
+  });
+
+  it('marks the picked day with a band behind it, not another bar colour', () => {
+    expect(css).toMatch(/\.day-chart-day\[data-picked\] > \.day-chart-slot \{\s*background:\s*var\(--hover\)/);
+    expect(rule(".day-chart-day[data-picked] > .day-chart-label")).toMatch(/color:\s*var\(--ink\)/);
   });
 
   it('eases, and does not move at all under reduced motion', () => {
-    expect(rule('.usage-bar')).toMatch(/animation:\s*usage-rise/);
+    expect(rule('.day-chart-bar')).toMatch(/animation:\s*day-rise/);
     expectEasedMotion(css);
-    expect(css).toMatch(/prefers-reduced-motion:\s*reduce[^]*\.usage-bar[^]*animation:\s*none/);
-    expect(rule(".usage-plot[data-motion='still'] .usage-bar")).toMatch(/animation:\s*none/);
+    expect(css).toMatch(/prefers-reduced-motion:\s*reduce[^]*\.day-chart-bar[^]*animation:\s*none/);
+    expect(rule(".day-chart-plot[data-motion='still'] .day-chart-bar")).toMatch(/animation:\s*none/);
   });
 
-  it('lines up figures that stack in a column, and leaves the rest to read as text', () => {
-    // Mona Sans slashes its tabular zero, so tabular figures stay where digits must line up.
-    for (const sel of ['.usage-table', '.usage-grid-label']) expect(rule(sel), sel).toMatch(/font-variant-numeric:\s*tabular-nums/);
-    for (const sel of ['.usage-cap-caption', '.usage-bar-day']) expect(rule(sel), sel).not.toMatch(/tabular-nums/);
+  it('lines up the figures of a column, and only those: the tabular zero is a slashed one', () => {
+    expect(rule('.usage-table td.num')).toMatch(/font-variant-numeric:\s*tabular-nums/);
+    expect(css.match(/tabular-nums/g)).toHaveLength(1);
   });
 
-  it('shows the focus on every control', () => {
-    for (const sel of ['.usage-bar-btn:focus-visible', '.usage-metric-btn:focus-visible', '.usage-table-wrap:focus-visible']) expectFocusRing(css, sel);
+  it('shows the focus on a day of the chart', () => {
+    expectFocusRing(css, '.day-chart-days:focus-visible > [data-at] > .day-chart-slot');
   });
 
-  it('P9-F1: the cache share by conversation and the savings switches fit 360 px', () => {
-    // Tables scroll inside their own region; the summary and the hint wrap instead of widening the page.
-    expect(rule('.usage-threads > summary')).toMatch(/max-inline-size:\s*100%/);
-    expect(rule('.usage-threads > summary')).toMatch(/inline-size:\s*auto/);
-    expect(rule('.usage-savings')).toMatch(/border-block-start:\s*1px solid var\(--line\)/);
+  it('puts the numbers under the bar in a narrow column, so they never lie over it', () => {
+    const narrow = css.slice(css.indexOf('@container usage (max-width: 620px)'));
+    expect(narrow).toMatch(/\.limit \{\s*grid-template-columns:\s*minmax\(0, 1fr\)/);
+    expect(narrow).toMatch(/\.limit-row > \.bar \{\s*order:\s*1;\s*grid-column:\s*1 \/ -1/);
+  });
+
+  it('fits 360 px: folds and hints wrap, tables scroll in their own region', () => {
+    expect(rule('.usage-more > summary')).toMatch(/max-inline-size:\s*100%/);
+    expect(rule('.usage-more > summary')).toMatch(/min-block-size:\s*32px/);
     expect(rule('.usage-savings .field-hint')).toMatch(/overflow-wrap:\s*anywhere/);
-    expect(rule('.usage-savings .phone-check')).toMatch(/align-items:\s*flex-start/);
-    const block = css.slice(css.indexOf('.usage-threads'));
-    for (const [, n] of block.matchAll(/(?:min-)?inline-size:\s*(\d+)px/g)) expect(Number(n)).toBeLessThanOrEqual(328);
-    expect(block).not.toMatch(/(?:^|[\s;{])(?:min-)?width:/m);
+    expect(rule('.usage-table-wrap')).toMatch(/overflow-x:\s*auto/);
+    expect(css).not.toMatch(/(?:^|[\s;{])(?:min-)?width:\s*\d/m);
   });
 });

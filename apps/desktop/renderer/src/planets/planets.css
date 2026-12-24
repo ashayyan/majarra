@@ -1,10 +1,12 @@
-/* Planets (docs/STYLE.md, "Planets"). The canvas is drawn by planets/engine.ts; .planet-plain is the sphere shown until it
+/* Planets (docs/STYLE.md, "Planets"). The canvas is drawn by planets/engine.ts; .planet-plain is the still picture shown until it
    can be, and wherever it cannot. This is the one sheet that may use gradients: they are light on a sphere, never decoration. */
 .planet {
   position: relative;
   display: inline-grid;
   flex: none;
   place-items: center;
+  /* A picture keeps its own colours in Windows high contrast. */
+  forced-color-adjust: none;
 }
 
 /* Out of the flow: an empty canvas is 300 by 150 until its first picture. */
@@ -16,32 +18,24 @@
 }
 
 .planet-plain {
-  position: relative;
-  inline-size: 66%;
-  block-size: 66%;
-  border-radius: 50%;
-  background: radial-gradient(circle at 30% 26%, var(--light), var(--deep) 56%, color-mix(in srgb, var(--deep) 22%, var(--side)) 94%);
+  inline-size: 100%;
+  block-size: 100%;
+  background: center / contain no-repeat;
 }
 
-.planet-plain[data-ring] {
-  inline-size: 50%;
-  block-size: 50%;
+/* The first picture fades in over the still one, which goes with it. ARRIVE_MS in Planet.tsx is the same. */
+.planet[data-arriving] > canvas {
+  animation: planet-arrive 200ms var(--ease-out);
 }
 
-.planet-plain[data-ring]::after {
-  content: '';
-  position: absolute;
-  inset: 24% -46%;
-  border: max(1px, 0.09em) solid color-mix(in srgb, var(--light) 65%, var(--deep));
-  border-radius: 50%;
-  rotate: -21deg;
-  /* The far half goes behind the planet. */
-  mask: linear-gradient(transparent 46%, var(--ink) 54%);
+.planet[data-arriving] > .planet-plain {
+  animation: planet-arrive 200ms var(--ease-out) reverse forwards;
 }
 
-.planet[data-state='waiting'] > .planet-plain {
-  background: radial-gradient(circle at 68% 66%, var(--side) 38%, color-mix(in srgb, var(--light) 50%, var(--deep)) 84%);
-  box-shadow: 0 0 0 1.5px var(--sun);
+@keyframes planet-arrive {
+  from {
+    opacity: 0;
+  }
 }
 
 .planet[data-state='error'] > .planet-plain {
@@ -58,6 +52,7 @@
   border-radius: 50%;
   background: radial-gradient(circle, #fffef8 34%, #fff0c4 58%, #ffd978 72%);
   box-shadow: 0 0 calc(var(--sun-size) * 0.4) rgb(255 207 92 / 60%);
+  forced-color-adjust: none;
 }
 
 .sun[data-glow]::after {

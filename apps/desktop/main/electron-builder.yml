@@ -78,8 +78,8 @@ protocols:
     schemes:
       - majarra
 
-# App icon (2026-12-17): the brand mark drawn by src/app-icon.ts, written by scripts/make-icons.mjs.
-# Pixel art, so each size is its own crisp drawing; nothing here resizes it.
+# App icon: the mark drawn by src/icon-art.ts, written by scripts/make-icons.mjs. Each size is its own
+# drawing; nothing here resizes it.
 win:
   icon: build/icon.ico
   target:

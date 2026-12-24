@@ -15,15 +15,26 @@ describe('P2-F3 memory panel styles', () => {
     expectLogicalSides(css);
   });
 
-  it('opens as a sheet that eases in and holds still under reduced motion', () => {
-    expect(rulesOf(ui, '.memory-sheet')).toMatch(/animation:\s*sheet-in/);
+  it('opens as the same dialog as Skills, eases in and holds still under reduced motion', () => {
+    for (const file of ['src/memory/MemoryPanel.tsx', 'src/skills/SkillsPopup.tsx']) {
+      expect(read(file), file).toContain('className="sheet dialog-tall"');
+      expect(read(file), file).toContain('<CloseButton onClose={close} />');
+    }
+    expect(rulesOf(ui, '.sheet')).toMatch(/animation:\s*menu-in/);
     expectEasedMotion(css);
-    expect(ui).toMatch(/:is\([^)]*\.memory-sheet[^)]*\)\[data-motion='still'\]\s*{\s*animation:\s*none/);
+    expect(ui).toMatch(/:is\(\.sheet,[^)]*\)\[data-motion='still'\]\s*{\s*animation:\s*none/);
     expect(sheet('app.css')).toMatch(/prefers-reduced-motion:\s*reduce[^]*animation:\s*none !important/);
   });
 
   it('shows the focus on the scopes and the two views', () => {
-    for (const sel of ['.scope-tab:focus-visible', '.memory-view-tab:focus-visible']) expectFocusRing(css, sel);
+    expectFocusRing(css, '.scope-tab:focus-visible');
+    // Remembered and Skills are the shared tabs, with the shared ring.
+    expect(read('src/memory/MemoryPanel.tsx')).toContain('className="tabs memory-views"');
+  });
+
+  it('lists what is remembered as plain rows, not boxes', () => {
+    for (const sel of ['.memory-facts', '.fact-meta']) expect(rule(sel), sel).not.toMatch(/background|box-shadow|border:/);
+    expect(css).not.toMatch(/--raise/);
   });
 
   it('fills the chosen scope, and asks before forgetting in its own box with a red button', () => {

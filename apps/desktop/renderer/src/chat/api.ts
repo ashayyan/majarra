@@ -145,6 +145,8 @@ export interface LoadedThread {
   model?: string;
   /** The chat's own mode; absent: the bot's level, or a plain chat's default. */
   mode?: ChatMode;
+  /** The chat's own engine; absent: the bot's or the default. */
+  engine?: string;
   /** Set when the chat is a bot's. */
   botId?: string;
   /** The chat's newest run failed: its code and whether it left text. Absent otherwise. */
@@ -200,7 +202,7 @@ export async function getThread(
     if (!isRecord(m) || !isId(m.id) || !isText(m.text)) return { ok: false, code: 'BAD_RESPONSE' };
     // Tool and system rows belong to P1-F2b; the chat view shows the conversation only.
     if (m.role !== 'user' && m.role !== 'assistant') continue;
-    const message: ChatMessage = { id: m.id, role: m.role, text: m.text };
+    const message: ChatMessage = { id: m.id, role: m.role, text: m.text, ...(isText(m.createdAt) && { at: m.createdAt }) };
     // P2-B2: who wrote a reply in a room.
     if (m.role === 'assistant' && isId(m.botId)) message.botId = m.botId;
     // P7-B1: a note the person handed a run while it worked.
@@ -223,6 +225,7 @@ export async function getThread(
       messages,
       hasMore: d.hasMore === true,
       ...(isText(d.model) && d.model !== '' && { model: d.model }),
+      ...(isText(d.engine) && d.engine !== '' && { engine: d.engine }),
       ...(mode !== null && { mode }),
       ...(isId(d.botId) && { botId: d.botId }),
       ...(runError && { runError }),

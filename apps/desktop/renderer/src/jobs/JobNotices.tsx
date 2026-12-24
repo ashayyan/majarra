@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { JobBlockKind, JobView, MajarraBridge } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
+import { useNoticesShown } from '../shell/NoticeTray';
 import { SuhailNote } from '../states/SuhailNote';
 import { BotTitle } from '../bots/BotTitle';
 import { fillTemplate } from '../galaxy/model';
@@ -70,8 +71,8 @@ interface JobNoticesProps {
 }
 
 /**
- * P11-B2: a goal-mode job on another thread waits on you, finished or failed, said by Suhail in the
- * window's corner beside the routine notices. One notice per job, told once per moment (the same
+ * P11-B2: a goal-mode job on another thread waits on you, finished or failed, said in the
+ * notices' tray, those that wait on you first. One notice per job, told once per moment (the same
  * block pushed again shows nothing new), at most three, each with Open and Dismiss. A notice goes
  * away by itself once its job moves on or its thread is opened.
  */
@@ -111,10 +112,12 @@ export function JobNotices({ bridge, openThreadId, onOpen }: JobNoticesProps) {
 
   const dismiss = (jobId: string) => setNotices((list) => list.filter((n) => n.id !== jobId));
 
-  if (notices.length === 0) return null;
+  const shown = useNoticesShown('jobs', notices.length);
+  if (shown === 0) return null;
+  const waits = (job: JobView) => Number(job.status === 'blocked');
   return (
     <section className="routine-notices job-notices" aria-label={t('jobNoticesLabel')}>
-      {notices.map((job) => {
+      {notices.toReversed().sort((a, b) => waits(b) - waits(a)).slice(0, shown).map((job) => {
         const text = jobNoticeText(job);
         if (!text) return null;
         const name = noticeGoal(job.goal);

@@ -30,7 +30,8 @@ describe('UX-5 palette styles', () => {
 
   it('fills the active option, and rings the field inside its own edge', () => {
     expect(rule(".palette-option[aria-selected='true']")).toMatch(/background:\s*var\(--pop-hover\)/);
-    expect(rule('.palette-input:focus-visible')).toMatch(/outline:\s*var\(--focus-width\) solid var\(--control\)/);
+    expect(rule('.palette-input:focus-visible')).toMatch(/outline:\s*var\(--focus-width\) solid var\(--ink\)/);
+    expect(rule('.shortcuts-body:focus-visible')).toMatch(/outline:\s*var\(--focus-width\) solid var\(--ink\)/);
   });
 
   it('sets key caps in the UI font (shared .keys kbd rule)', () => {

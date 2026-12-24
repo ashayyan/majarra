@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { CATALOGUE_QUERY_MAX, type CatalogueEntryView, type CatalogueStatusView, type MajarraBridge } from '../bridge';
+import { type CatalogueEntryView, type CatalogueStatusView, type MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
+import { dayAndClock } from '../i18n/clock';
+import { AppSearch } from './AppSearch';
+import { AppLogo } from './gallery/AppLogo';
+import { appAt } from './gallery/galleryModel';
+import { EmptyNote, LoadError } from '../states/Blocks';
 import { Skeleton } from '../states/Skeleton';
-import { SuhailNote } from '../states/SuhailNote';
 import { isStale, refreshCatalogue, searchCatalogue } from './catalogueApi';
 
 /** Entries per page; "Show more" asks for the next one. */
 export const CATALOGUE_STEP = 30;
 /** Wait after the last key before searching, so typing does not search each letter. */
 export const CATALOGUE_DEBOUNCE_MS = 250;
-
-const DATE_FORMAT = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 
 interface CatalogueSectionProps {
   bridge: MajarraBridge;
@@ -48,7 +50,7 @@ function host(url: string): string {
  */
 export function CatalogueSection({ bridge, connected, pending, onConnect, error, now = Date.now }: CatalogueSectionProps) {
   const t = useT();
-  const ids = { title: useId(), search: useId(), hint: useId() };
+  const ids = { title: useId(), hint: useId() };
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Results>({ status: 'loading' });
   const [status, setStatus] = useState<CatalogueStatusView | null>(null);
@@ -139,7 +141,7 @@ export function CatalogueSection({ bridge, connected, pending, onConnect, error,
   };
 
   const updated =
-    status?.syncedAt != null ? fillTemplate(t('catUpdated'), { when: DATE_FORMAT.format(new Date(status.syncedAt)) }) : t('catNeverUpdated');
+    status?.syncedAt != null ? fillTemplate(t('catUpdated'), { when: dayAndClock(status.syncedAt) }) : t('catNeverUpdated');
 
   return (
     <section className="catalogue" aria-labelledby={ids.title}>
@@ -147,57 +149,33 @@ export function CatalogueSection({ bridge, connected, pending, onConnect, error,
         <h3 id={ids.title} className="catalogue-title">
           {t('catTitle')}
         </h3>
-        <p className="sand small">{t('catIntro')}</p>
+        <p className="app-part-intro">{t('catIntro')}</p>
       </div>
 
-      <div className="connections-field">
-        <label className="field-label" htmlFor={ids.search}>
-          {t('catSearchLabel')}
-        </label>
-        <input
-          id={ids.search}
-          className="connections-input"
-          type="search"
-          dir="auto"
-          autoComplete="off"
-          spellCheck={false}
-          maxLength={CATALOGUE_QUERY_MAX}
-          placeholder={t('catSearchPlaceholder')}
-          value={query}
-          aria-describedby={ids.hint}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            // Esc clears the words first; with none, it closes the screen as elsewhere.
-            if (e.key === 'Escape' && query !== '') {
-              e.preventDefault();
-              setQuery('');
-            }
-          }}
-        />
-        <p id={ids.hint} className="field-hint">
-          {t('catCommunityHint')}
-        </p>
-      </div>
+      <AppSearch label={t('catSearchLabel')} placeholder={t('catSearchPlaceholder')} value={query} onChange={setQuery} hint={ids.hint} />
 
-      <div className="catalogue-sets" role="group" aria-label={t('catSetsLabel')}>
-        <button
-          type="button"
-          className="btn"
-          aria-pressed={query.trim().toLowerCase() === t('catSetSmallQuery')}
-          onClick={() => setQuery(t('catSetSmallQuery'))}
-        >
-          {t('catSetSmall')}
-        </button>
-      </div>
-
-      <div className="catalogue-sync">
-        <p className="sand small" aria-live="polite">
+      <div className="catalogue-tools">
+        <div role="group" aria-label={t('catSetsLabel')}>
+          <button
+            type="button"
+            className="chip"
+            aria-pressed={query.trim().toLowerCase() === t('catSetSmallQuery')}
+            onClick={() => setQuery(t('catSetSmallQuery'))}
+          >
+            {t('catSetSmall')}
+          </button>
+        </div>
+        <p className="catalogue-updated" aria-live="polite">
           {refresh === 'running' ? t('catUpdating') : refresh === 'failed' ? t('catUpdateFailed') : updated}
         </p>
-        <button type="button" className="btn" disabled={refresh === 'running'} aria-disabled={refresh === 'running' || undefined} onClick={() => void runRefresh()}>
+        <button type="button" className="btn btn-small" disabled={refresh === 'running'} aria-disabled={refresh === 'running' || undefined} onClick={() => void runRefresh()}>
           {t('catUpdate')}
         </button>
       </div>
+
+      <p id={ids.hint} className="field-hint">
+        {t('catCommunityHint')}
+      </p>
 
       {results.status === 'loading' && (
         <div className="connections-loading">
@@ -207,51 +185,44 @@ export function CatalogueSection({ bridge, connected, pending, onConnect, error,
       )}
 
       {results.status === 'error' && (
-        <SuhailNote
-          action={
-            <button type="button" className="btn" onClick={() => void runSearch(query)}>
-              {t('connRetry')}
-            </button>
-          }
-        >
-          {t('catFailed')}
-        </SuhailNote>
+        <LoadError onRetry={() => void runSearch(query)}>{t('catFailed')}</LoadError>
       )}
 
       {results.status === 'ready' && results.entries.length === 0 && (
-        <p className="connections-empty sand" data-catalogue-empty="true">
-          {results.query.trim() === '' ? t('catEmpty') : fillTemplate(t('catNoMatch'), { query: results.query.trim() })}
-        </p>
+        <EmptyNote icon="search">{results.query.trim() === '' ? t('catEmpty') : fillTemplate(t('catNoMatch'), { query: results.query.trim() })}</EmptyNote>
       )}
 
       {results.status === 'ready' && results.entries.length > 0 && (
         <>
-          <p className="sand small" aria-live="polite">
+          <p className="gallery-count" aria-live="polite">
             {fillTemplate(t('catShowing'), { shown: String(results.entries.length), total: String(results.total) })}
           </p>
-          <ul className="catalogue-list" aria-label={t('catListLabel')}>
+          <ul className="app-rows" aria-label={t('catListLabel')}>
             {results.entries.map((entry) => {
               const isConnected = connected.has(entry.url);
               const waiting = pending === entry.url;
               return (
-                <li key={entry.id} className="catalogue-entry" data-entry={entry.id} data-tier={entry.tier}>
-                  <div className="connection-words">
-                    <span className="connection-name">
-                      <bdi>{entry.title}</bdi>
+                <li key={entry.id} className="app-row" data-entry={entry.id} data-tier={entry.tier} data-land tabIndex={-1}>
+                  <AppLogo id={appAt(entry.url)?.id ?? null} name={entry.title} />
+                  <div className="app-words">
+                    <span className="app-title">
+                      <span className="connection-name">
+                        <bdi>{entry.title}</bdi>
+                      </span>
+                      <span className="catalogue-tier" data-tier={entry.tier}>
+                        {t(entry.tier === 'vetted' ? 'catVetted' : 'catCommunity')}
+                      </span>
                     </span>
                     {entry.description !== '' && (
-                      <span className="catalogue-description" dir="auto">
+                      <span className="app-state" dir="auto">
                         {entry.description}
                       </span>
                     )}
-                    <span className="connection-url">
+                    <span className="connection-url" title={entry.url}>
                       {host(entry.url)}
                     </span>
                   </div>
-                  <span className="catalogue-tier" data-tier={entry.tier}>
-                    {t(entry.tier === 'vetted' ? 'catVetted' : 'catCommunity')}
-                  </span>
-                  <div className="connection-actions">
+                  <div className="app-end">
                     {isConnected ? (
                       <span className="connection-tag" data-status="connected">
                         {t('connConnected')}
@@ -259,18 +230,19 @@ export function CatalogueSection({ bridge, connected, pending, onConnect, error,
                     ) : (
                       <button
                         type="button"
-                        className="btn"
-                        disabled={pending !== null}
+                        className="btn btn-small"
                         aria-disabled={pending !== null || undefined}
-                        aria-label={fillTemplate(t('catConnectName'), { name: entry.title })}
-                        onClick={() => onConnect(entry)}
+                        aria-label={fillTemplate(t('actionNamed'), { action: t(waiting ? 'connConnecting' : 'connConnect'), name: entry.title })}
+                        onClick={() => {
+                          if (pending === null) onConnect(entry);
+                        }}
                       >
                         {waiting ? t('connConnecting') : t('connConnect')}
                       </button>
                     )}
                   </div>
                   {error?.url === entry.url && (
-                    <p className="connections-error connection-error" role="alert">
+                    <p className="connections-error app-more" role="alert">
                       {error.words}
                     </p>
                   )}

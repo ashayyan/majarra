@@ -62,6 +62,12 @@ function renderScreen(bridge: MajarraBridge, onClose = vi.fn()) {
   return { ...utils, onClose };
 }
 
+/** Opens a row's menu and presses one of its items. */
+const fromMenu = async (row: HTMLElement, name: string, item: string) => {
+  await userEvent.click(within(row).getByRole('button', { name: en.moreFor.replace('{name}', name) }));
+  await userEvent.click(within(row).getByRole('menuitem', { name: item }));
+};
+
 const rows = () => [...document.querySelectorAll<HTMLElement>('[data-connection]')];
 
 describe('connected apps in four groups', () => {
@@ -162,6 +168,23 @@ describe('P6-F1 connections reader', () => {
 });
 
 describe('P6-F1 connections screen', () => {
+  it('says what an app is for in its row, and keeps its address in its menu; one of your own shows the address', async () => {
+    const notion = { ...NOTION, serverUrl: 'https://mcp.notion.com/mcp' };
+    const own = { ...NOTION, id: '00000000-0000-4000-8000-0000000000aa', name: 'Our wiki', serverUrl: 'https://wiki.example.com/mcp' };
+    const { bridge } = fakeBridge({ 'connection.list': () => ok({ connections: [notion, own] }) });
+    renderScreen(bridge);
+    const user = userEvent.setup();
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    const [first, second] = rows() as HTMLElement[];
+    if (!first || !second) throw new Error('no rows');
+    expect(first).toHaveTextContent(en.galAppNotion);
+    expect(first).not.toHaveTextContent(notion.serverUrl);
+    await user.click(within(first).getByRole('button', { name: /^More/ }));
+    await user.click(within(first).getByRole('menuitem', { name: en.connShowAddress }));
+    expect(first.querySelector('.connection-url')).toHaveTextContent(notion.serverUrl);
+    expect(second.querySelector('.connection-url')).toHaveTextContent(own.serverUrl);
+  });
+
   it('lists each app with its name, address and state, and says when there are none', async () => {
     const { bridge } = fakeBridge({ 'connection.list': () => ok({ connections: [NOTION, LINEAR] }) });
     renderScreen(bridge);
@@ -173,7 +196,7 @@ describe('P6-F1 connections screen', () => {
     expect(second?.dataset.status).toBe('needs_sign_in');
     expect(second?.querySelector('.connection-tag')).toHaveTextContent('Needs sign-in');
     // Only an ended sign-in offers to sign in again.
-    const again = 'Sign in again';
+    const again = `${en.connReconnect}, Linear`;
     expect(within(first as HTMLElement).queryByRole('button', { name: again })).toBeNull();
     expect(within(second as HTMLElement).getByRole('button', { name: again })).toBeInTheDocument();
   });
@@ -250,20 +273,26 @@ describe('P6-F1 connections screen', () => {
     });
     renderScreen(bridge);
     await waitFor(() => expect(rows()).toHaveLength(1));
-    await userEvent.click(screen.getByRole('button', { name: 'Sign in again' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in again, Linear' }));
     expect(calls.at(-1)).toEqual(['connection.connect', { serverUrl: LINEAR.serverUrl, name: 'Linear' }]);
     await waitFor(() => expect(rows()[0]?.dataset.status).toBe('connected'));
   });
 
-  it('leaves Google and GitHub out of the list: their own sections sign them in and out, and the list says where they are', async () => {
+  it('lists Google and GitHub too, but their own sections sign them in and out: the row only leads there', async () => {
     const GITHUB: ConnectionView = { ...LINEAR, id: 'c-9', name: 'GitHub', serverUrl: 'https://api.githubcopilot.com/mcp/' };
     const DRIVE: ConnectionView = { ...NOTION, id: 'c-8', name: 'Google Drive', serverUrl: GOOGLE_MCP_URLS.drive };
     const { bridge } = fakeBridge({ 'connection.list': () => ok({ connections: [GITHUB, DRIVE, LINEAR] }) });
     renderScreen(bridge);
     await waitFor(() => expect(rows()).toHaveLength(1));
     expect(rows()[0]).toHaveAttribute('data-connection', LINEAR.id);
-    expect(screen.getByText(en.connOwnElsewhere)).toBeVisible();
     expect(screen.queryByText(en.connEmpty)).toBeNull();
+    const github = document.querySelector<HTMLElement>('[data-own-connection="github"]') as HTMLElement;
+    expect(within(github).getByText(en.connNeedsSignIn)).toBeVisible();
+    // No second way to end the sign-in: only the way to its section.
+    expect(within(github).getAllByRole('button')).toHaveLength(1);
+    await userEvent.click(within(github).getByRole('button', { name: 'Manage GitHub' }));
+    expect(screen.getByRole('tab', { name: en.connGroupOwn })).toHaveAttribute('aria-selected', 'true');
+    expect(document.querySelector('[data-github-status]')).toContainElement(document.activeElement as HTMLElement);
   });
 
   it('a Google app signed in by its address shows as connected under the Google and GitHub tab, where it can be revoked', async () => {
@@ -281,7 +310,7 @@ describe('P6-F1 connections screen', () => {
     await screen.findByText(en.googleDriveStatusNone);
     await userEvent.type(screen.getByLabelText("App's server address"), GOOGLE_MCP_URLS.drive);
     await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
-    expect(await screen.findByText(en.connOwnElsewhere)).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Manage mcp.google.com'.replace('mcp.google.com', new URL(GOOGLE_MCP_URLS.drive).host) })).toBeVisible();
     await userEvent.click(screen.getByRole('tab', { name: en.connGroupOwn }));
     expect(await screen.findByText(en.googleDriveStatusConnected)).toBeVisible();
     expect(screen.getByRole('button', { name: en.googleRevokeDrive })).toBeVisible();
@@ -308,12 +337,14 @@ describe('P6-F1 connections screen', () => {
     await waitFor(() => expect(rows()).toHaveLength(3));
 
     const alpha = rows()[0] as HTMLElement;
-    await userEvent.click(within(alpha).getByRole('button', { name: 'Remove' }));
+    await fromMenu(alpha, 'Alpha', en.connRemove);
+    expect(within(alpha).getByRole('button', { name: 'Remove Alpha' })).toHaveFocus();
     // Esc takes back the first press, and does not close the screen.
     await userEvent.keyboard('{Escape}');
     expect(onClose).not.toHaveBeenCalled();
     expect(within(alpha).queryByRole('button', { name: 'Remove Alpha' })).toBeNull();
-    await userEvent.click(within(alpha).getByRole('button', { name: 'Remove' }));
+    expect(within(alpha).getByRole('button', { name: 'More for Alpha' })).toHaveFocus();
+    await fromMenu(alpha, 'Alpha', en.connRemove);
     await userEvent.click(within(alpha).getByRole('button', { name: 'Remove Alpha' }));
     await waitFor(() => expect(rows()).toHaveLength(2));
     expect(screen.getByRole('status')).toHaveTextContent('Removed the sign-in for Alpha.');
@@ -345,7 +376,7 @@ describe('P6-F1 connected apps in the shell', () => {
       const bridge = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' });
       const user = userEvent.setup();
       render(<App bridge={bridge} />);
-      await within(screen.getByRole('navigation')).findByRole('button', { name: /^General/ });
+      await within(screen.getByRole('navigation')).findByRole('button', { name: /^General, .*: edit$/ });
       fireEvent.keyDown(document.body, { key: 'k', code: 'KeyK', ctrlKey: true });
       await user.type(within(screen.getByRole('dialog')).getByRole('combobox'), query);
       expect(within(screen.getByRole('listbox')).getAllByRole('option')[0]).toHaveTextContent('Open connected apps');
@@ -377,6 +408,8 @@ describe('P6-F1 connections styles', () => {
 
   it('does not move, and shows the focus on what it folds away', () => {
     expect(css).not.toMatch(/animation:|transition:/);
-    expect(css).toMatch(/\.connections-add-fold > summary:focus-visible\s*\{\s*outline:\s*var\(--focus-width\) solid var\(--ink\)/);
+    // Every fold of a set-up is the shared one, whose summary shows the ring.
+    expect(read('src/connections/ConnectionsScreen.tsx')).toContain('className="setup-fold connections-add-fold"');
+    expect(read('src/styles/ui.css')).toMatch(/\.setup-fold > summary:focus-visible\s*\{\s*outline:\s*var\(--focus-width\) solid var\(--ink\)/);
   });
 });

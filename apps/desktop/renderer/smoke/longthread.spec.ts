@@ -116,6 +116,8 @@ test('1280: a 2,000-message thread opens at its end with few rows mounted, and p
 test('1280: a stored tool row fetches its input on open, once', async ({ page }) => {
   await stubLongThread(page);
   await openLongThread(page);
+  // The steps of a reply are folded into one line.
+  await page.locator('.chat-log .steps-head').last().click();
   const toggle = page.locator('.chat-log .tool-toggle').last();
   await toggle.scrollIntoViewIfNeeded();
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');

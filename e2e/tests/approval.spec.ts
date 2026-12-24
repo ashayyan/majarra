@@ -20,14 +20,16 @@ const DB_FILE_NAME = 'majarra.db';
 const UI = {
   promptLabel: say('chatPromptLabel'),
   done: say('chatReplyDone'),
-  approvalTitle: say('approvalTitle'),
+  // A plain chat has no bot to name.
+  approvalTitle: say('approvalTitle', { name: say('approvalSomeone'), act: say('toolDoCommand') }),
+  denied: say('toolDenied'),
+  ran: say('toolDidCommand'),
   threads: say('threadsNav'),
   waiting: say('runWaiting'),
   // P7-B1: while a run is live, the composer's button queues the next message.
   queue: say('chatQueue'),
-  approve: say('approvalApprove'),
-  // P12-L2: when the step can be saved as Always allow, Approve reads "Allow once".
-  allowOnce: say('approvalAllowOnce'),
+  // The button says what happens.
+  approve: say('toolDoCommand').replace(/^./, (c) => c.toUpperCase()),
   deny: say('approvalDeny'),
   riskShell: say('riskShell'),
 } as const;
@@ -78,8 +80,17 @@ const status = (page: Page) => page.locator('.chat-notice');
 const botMessages = (page: Page) => page.locator('.chat-log .msg--assistant');
 const card = (page: Page) => page.getByRole('region', { name: UI.approvalTitle, exact: true });
 const denyButton = (c: Locator) => c.getByRole('button', { name: UI.deny, exact: true });
-const approveButton = (c: Locator) =>
-  c.getByRole('button', { name: UI.approve, exact: true }).or(c.getByRole('button', { name: UI.allowOnce, exact: true }));
+const approveButton = (c: Locator) => c.getByRole('button', { name: UI.approve, exact: true });
+/** The step the question was about: its row in the thread keeps the decision, said once. */
+const step = (page: Page) => page.locator('.chat-log .tool-row');
+async function expectStep(page: Page, words: string, status: string): Promise<void> {
+  await expect(step(page)).toHaveCount(1);
+  await expect(step(page)).toContainText(words);
+  await expect(step(page)).toContainText('dir');
+  await expect(step(page)).toHaveAttribute('data-status', status);
+  // Nothing left to decide, and no second record beside it.
+  await expect(page.locator('.chat-log .approval-card')).toHaveCount(0);
+}
 
 async function sendPrompt(page: Page): Promise<void> {
   const box = composer(page);
@@ -92,12 +103,11 @@ async function sendPrompt(page: Page): Promise<void> {
 async function expectShellCard(page: Page): Promise<Locator> {
   const c = card(page);
   await expect(c).toBeVisible();
-  await expect(c.locator('.approval-tool')).toHaveText('shell');
   await expect(c.locator('.approval-command')).toHaveText('dir');
   await expect(c.locator('.approval-risk')).toHaveText(UI.riskShell);
   await expect(c.locator('.approval-risk')).toHaveAttribute('data-risk', 'shell');
-  // P1-F2a: focus starts on Deny, the safe choice.
-  await expect(denyButton(c)).toBeFocused();
+  // The cursor stays in the message box: a sentence begun as the question arrives answers nothing.
+  await expect(composer(page)).toBeFocused();
   return c;
 }
 
@@ -121,14 +131,13 @@ async function readStore(app: LaunchedApp): Promise<Stored> {
 
 /** Deny was final: the command never ran, the thread says so, nothing was billed. */
 async function expectDenied(page: Page, app: LaunchedApp, c: Locator): Promise<void> {
-  // The thread shows the denied state: the card stays, marked denied, and can't be decided again.
-  await expect(c).toHaveAttribute('data-decision', 'denied');
-  await expect(denyButton(c)).toHaveAttribute('aria-disabled', 'true');
-  await expect(approveButton(c)).toHaveAttribute('aria-disabled', 'true');
+  // The question leaves the message box; its step in the thread says what was decided.
+  await expectStep(page, UI.denied, 'denied');
+  await expect(c).toHaveCount(0);
   await expect(status(page)).toHaveText(UI.done);
   await expect(botMessages(page).last()).toHaveText(BEFORE_GATE + DENIED_TEXT);
-  // A late Approve click on the decided card changes nothing.
-  await approveButton(c).click({ force: true });
+  // A late Ctrl+Enter, which was the yes while the question was there, changes nothing.
+  await page.keyboard.press('Control+Enter');
   await page.waitForTimeout(SETTLE_MS);
   await expect(page.getByText(APPROVED_TEXT)).toHaveCount(0);
 
@@ -167,6 +176,7 @@ test.describe('approval card (P1-F2b + P1-B6)', () => {
     await sendPrompt(page);
     const c = await expectShellCard(page);
     await page.waitForTimeout(SETTLE_MS);
+    await denyButton(c).focus();
     await page.keyboard.press('Space');
     await expectDenied(page, launched, c);
   });
@@ -175,9 +185,11 @@ test.describe('approval card (P1-F2b + P1-B6)', () => {
     launched = await launchApp({ fakeScript: 'approval' });
     const { page } = launched;
 
-    // Press Space right after sending and keep it down (auto-repeat) until the card has mounted
+    // Press Space right after sending and keep it down (auto-repeat) until the card has mounted,
     // and taken focus, then release inside the guard window. A Space keyup on a focused button is
-    // a click, so without the F2b guard this would Deny.
+    // a click, so without the F2b guard this would Deny. The cursor is out of the box as soon as the
+    // message is sent, before the card can come: a box keeps it (ChatViewApproval.test.tsx).
+    await composer(page).evaluate((box: HTMLElement) => box.addEventListener('keyup', (e) => e.key === 'Enter' && box.blur()));
     await sendPrompt(page);
     await page.keyboard.down('Space');
     const c = card(page);
@@ -190,9 +202,10 @@ test.describe('approval card (P1-F2b + P1-B6)', () => {
     for (let i = 0; i < 3; i += 1) await page.keyboard.down('Space');
     await page.keyboard.up('Space');
 
-    // Enter never decides (P1-F2a), even after the guard.
+    // Enter never decides (P1-F2a), even after the guard: not on the card, not from the box.
     await page.waitForTimeout(SETTLE_MS);
     await page.keyboard.press('Enter');
+    await composer(page).press('Enter');
     await page.waitForTimeout(SETTLE_MS);
 
     // Still pending: card live, no decision, nothing past the gate streamed.
@@ -216,7 +229,7 @@ test.describe('approval card (P1-F2b + P1-B6)', () => {
     await page.waitForTimeout(SETTLE_MS);
     await approveButton(c).click();
 
-    await expect(c).toHaveAttribute('data-decision', 'approved');
+    await expectStep(page, UI.ran, 'allowed');
     await expect(status(page)).toHaveText(UI.done);
     await expect(botMessages(page).last()).toHaveText(BEFORE_GATE + APPROVED_TEXT);
     await expect(page.getByText(DENIED_TEXT)).toHaveCount(0);
@@ -240,15 +253,14 @@ test.describe('approval card (P1-F2b + P1-B6)', () => {
 
     await page.reload();
     await expect(composer(page)).toBeVisible();
-    // A reload opens a new chat; the waiting thread is in the rail.
-    const rail = page.getByRole('list', { name: UI.threads, exact: true });
-    await rail.getByRole('button').first().click();
+    // A reload opens a new chat; the waiting chat is in the sidebar.
+    const recent = page.getByRole('list', { name: UI.threads, exact: true });
+    await recent.getByRole('button').first().click();
 
     const c = card(page);
     await expect(c).toBeVisible();
     await expect(card(page)).toHaveCount(1);
-    await expect(c.locator('.approval-tool')).toHaveText('shell');
-    await expect(c.locator('.approval-command')).toHaveText('dir');
+      await expect(c.locator('.approval-command')).toHaveText('dir');
     await expect(c).not.toHaveAttribute('data-decision', /.+/);
     // The run is still live: the composer holds and the run line says it waits on the card.
     await expect(status(page)).toHaveText(UI.waiting);
@@ -258,7 +270,7 @@ test.describe('approval card (P1-F2b + P1-B6)', () => {
     await page.waitForTimeout(SETTLE_MS);
     await denyButton(c).click();
 
-    await expect(c).toHaveAttribute('data-decision', 'denied');
+    await expectStep(page, UI.denied, 'denied');
     await expect(status(page)).toHaveText(UI.done);
     // Only what came after the gate streams into the reopened view; the store keeps the whole reply.
     await expect(botMessages(page).last()).toContainText(DENIED_TEXT);

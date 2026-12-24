@@ -12,11 +12,13 @@ describe('P12-B1 ask bar styles', () => {
   it('uses logical sides only, and no fixed widths', () => {
     expectLogicalSides(css);
     expect(css).not.toMatch(/(?:^|[\s;{])(?:min-)?width:/m);
-    expect(rule('.ask-bar-input')).toMatch(/overflow-wrap:\s*anywhere/);
+    // One message box everywhere: the bar takes away its edge and adds none of its own look.
+    expect(rule('.ask-bar .chat-composer')).toMatch(/border:\s*0/);
   });
 
-  it('shows the focus on the box; tokens only, nothing moves', () => {
-    expectFocusRing(css, '.ask-bar-input:focus-visible');
+  it('the window is the box, so it shows the focus; tokens only, nothing moves', () => {
+    expect(rule('.ask-bar:has(.chat-box:focus-visible)')).toMatch(/box-shadow:\s*inset 0 0 0 var\(--focus-width\) var\(--hue\)/);
+    expectFocusRing(css, '.ask-bar-bot select:focus-visible');
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b/i);
     expect(css).not.toMatch(/transition:|animation:/);
   });

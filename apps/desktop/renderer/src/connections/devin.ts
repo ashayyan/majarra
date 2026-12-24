@@ -5,6 +5,7 @@
  * clipboard.
  */
 import { DEVIN_HEALTH, type DevinHealth, type DevinView, type MajarraBridge } from '../bridge';
+import type { MessageKey } from '../i18n';
 
 export type DevinResult<T> = { ok: true; value: T } | { ok: false; code: string };
 
@@ -44,3 +45,19 @@ export async function checkDevin(bridge: MajarraBridge): Promise<DevinResult<Dev
   if (!isRecord(v) || typeof v.health !== 'string' || !(DEVIN_HEALTH as readonly string[]).includes(v.health)) return { ok: false, code: 'BAD_RESPONSE' };
   return { ok: true, value: v.health as DevinHealth };
 }
+
+/** What a refused Devin call says. */
+export const DEVIN_ERROR_WORDS: Readonly<Record<string, MessageKey>> = {
+  API_PROVIDER_CLIPBOARD_EMPTY: 'devinErrClipboardEmpty',
+  API_PROVIDER_KEY_SHAPE: 'devinErrKeyShape',
+  API_PROVIDER_VAULT_CLOSED: 'connErrNoVault',
+  SECRET_STORE_UNAVAILABLE: 'connErrNoVault',
+};
+
+export const DEVIN_HEALTH_WORDS: Readonly<Record<DevinHealth, MessageKey>> = {
+  ready: 'devinHealthReady',
+  no_key: 'devinHealthNoKey',
+  key_refused: 'devinHealthKeyRefused',
+  no_org: 'devinHealthNoOrg',
+  unreachable: 'devinHealthUnreachable',
+};

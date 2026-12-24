@@ -37,17 +37,18 @@ function renderRoom(opts: { threadId?: string | null; mock?: MockBridgeOptions; 
   return { bridge, user: userEvent.setup() };
 }
 
-const box = () => screen.getByRole('combobox', { name: 'Your message' });
+const box = () => screen.getByRole('textbox', { name: 'Your message' });
+const listOpen = () => screen.queryByRole('listbox', { name: 'Room members' }) !== null;
 
-describe('@mention autocomplete (combobox + listbox)', () => {
+describe('@mention autocomplete (text box + listbox)', () => {
   it('opens on @ with every member, filters as you type, arrows wrap, Tab inserts', async () => {
     const { user } = renderRoom();
     await screen.findByText(/A message with no @name goes to/);
     const input = box();
-    expect(input).toHaveAttribute('aria-expanded', 'false');
+    expect(listOpen()).toBe(false);
     await user.click(input);
     await user.keyboard('Hi @');
-    expect(input).toHaveAttribute('aria-expanded', 'true');
+    expect(listOpen()).toBe(true);
     const list = screen.getByRole('listbox', { name: 'Room members' });
     expect(within(list).getAllByRole('option').map((o) => o.textContent)).toEqual([
       'Generallead',
@@ -66,7 +67,7 @@ describe('@mention autocomplete (combobox + listbox)', () => {
     expect(options().map((o) => o.textContent)).toEqual(['Computer operator']);
     await user.keyboard('{Tab}');
     expect(input).toHaveValue('Hi @Computer operator ');
-    expect(input).toHaveAttribute('aria-expanded', 'false');
+    expect(listOpen()).toBe(false);
     expect(input).toHaveFocus();
   });
 
@@ -92,11 +93,11 @@ describe('@mention autocomplete (combobox + listbox)', () => {
     await user.keyboard('@zz');
     expect(document.querySelector('.mention-none')).toHaveTextContent('No member by that name.');
     await user.keyboard('{Escape}');
-    expect(input).toHaveAttribute('aria-expanded', 'false');
+    expect(listOpen()).toBe(false);
     await user.keyboard('z');
-    expect(input).toHaveAttribute('aria-expanded', 'false');
+    expect(listOpen()).toBe(false);
     await user.keyboard(' @');
-    expect(input).toHaveAttribute('aria-expanded', 'true');
+    expect(listOpen()).toBe(true);
     await user.keyboard('{Escape}{Enter}');
     await waitFor(() => expect(bridge.sent.map((s) => s.text)).toEqual(['@zzz @']));
   });
@@ -110,13 +111,13 @@ describe('@mention autocomplete (combobox + listbox)', () => {
     fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
     fireEvent.keyDown(input, { key: 'Tab', keyCode: 229 });
     expect(input).toHaveValue('@G');
-    expect(input).toHaveAttribute('aria-expanded', 'true');
+    expect(listOpen()).toBe(true);
   });
 
-  it('a plain thread has no combobox', async () => {
+  it('a plain thread has no list of names', async () => {
     const bridge = createMockBridge({ threads: [] });
     render(<ChatView bridge={bridge} threadId={null} />);
-    expect(screen.getByRole('textbox', { name: 'Your message' })).not.toHaveAttribute('role', 'combobox');
+    expect(screen.getByRole('textbox', { name: 'Your message' })).not.toHaveAttribute('aria-controls');
     expect(screen.queryByRole('listbox')).toBeNull();
   });
 });
@@ -172,11 +173,12 @@ describe('who spoke and whose turn', () => {
     });
   });
 
-  it('the header draws the constellation and says members and lead in words', async () => {
+  it('one row under the title names each member and marks the lead', async () => {
     renderRoom();
-    await screen.findByText('Members: General, Researcher, and Computer operator. General leads.');
-    expect(document.querySelectorAll('.chat-room .room-sky-star')).toHaveLength(3);
-    expect(document.querySelector('.chat-room .room-sky-star[data-lead] .room-sky-crown svg')).not.toBeNull();
+    const row = await screen.findByRole('list', { name: en.roomMembersLabel });
+    expect(within(row).getAllByRole('listitem').map((li) => li.textContent)).toEqual([`General ${en.roomIsLead}`, 'Researcher', 'Computer operator']);
+    expect(row.querySelectorAll('.line-icon')).toHaveLength(1);
+    expect(document.querySelector('.room-sky-link')).toBeNull();
   });
 });
 
@@ -191,14 +193,14 @@ describe('room notices', () => {
     expect(box()).toHaveValue('anyone?');
   });
 
-  it('a member at its budget is named', async () => {
+  it('a member at its daily cap is named', async () => {
     const { user } = renderRoom({
       mock: { fail: { 'thread.send': { code: 'BOT_BUDGET_REACHED', budget: { botId: RESEARCHER.id, capUsd: 1, spentUsd: 1.2 } } } },
     });
     await screen.findByText(/A message with no @name goes to/);
     await user.click(box());
     await user.keyboard('hello{Enter}');
-    expect(await screen.findByText(/Researcher reached today's budget \(\$1\.00\), so your message wasn't sent to anyone in the room/)).toBeInTheDocument();
+    expect(await screen.findByText(en.budgetReachedBeforeRoom.replaceAll('{name}', 'Researcher').replace('{cap}', '$1.00'))).toBeInTheDocument();
   });
 
   it('a mid-run budget stop ends that member only; the next still answers', async () => {
@@ -213,20 +215,34 @@ describe('room notices', () => {
       bridge.emit({ threadId: THREAD.id, botId: RESEARCHER.id, event: { type: 'text_delta', text: 'part', runId: 'a', seq: 0 } });
       bridge.emit({ threadId: THREAD.id, botId: RESEARCHER.id, event: { type: 'result', status: 'cancelled', stop, runId: 'a', seq: 1 } });
     });
-    expect(await screen.findByText(/I stopped Researcher here: it reached today's budget \(\$2\.00\)/)).toBeInTheDocument();
+    expect(await screen.findByText(en.budgetReachedDuringRoom.replaceAll('{name}', 'Researcher').replace('{cap}', '$2.00'))).toBeInTheDocument();
     await waitFor(() => expect(document.querySelector('.run-line-text')).toHaveTextContent('General is answering…'));
   });
 });
 
+const ownerIs = (name: string) => en.roomOwnerIs.replace('{name}', name);
+
 describe('P12-H3 the chat owner', () => {
   it('starts as the lead; handing it on is said, crowned, and untagged messages go there', async () => {
     const { bridge, user } = renderRoom();
-    const pick = await screen.findByRole('combobox', { name: 'Owns this chat' });
-    expect(pick).toHaveValue(GENERAL.id);
-    await user.selectOptions(pick, RESEARCHER.id);
-    expect(await screen.findByText(`Handed from General to ${RESEARCHER.name}.`)).toBeInTheDocument();
-    expect(pick).toHaveValue(RESEARCHER.id);
-    await screen.findByText(`Members: General, Researcher, and Computer operator. ${RESEARCHER.name} leads.`);
+    await user.click(await screen.findByRole('button', { name: ownerIs(GENERAL.name) }));
+    expect(screen.getByRole('menuitemradio', { name: GENERAL.name })).toBeChecked();
+    await user.click(screen.getByRole('menuitemradio', { name: RESEARCHER.name }));
+    const pick = await screen.findByRole('button', { name: ownerIs(RESEARCHER.name) });
+    expect(pick).toHaveFocus();
+    // Said once out loud, and there to read where the owner is picked.
+    const moved = `Handed from General to ${RESEARCHER.name}.`;
+    expect(screen.getByText(moved)).toHaveAttribute('role', 'status');
+    await user.click(pick);
+    expect(document.querySelector('.pick-note')).toHaveTextContent(moved);
+    await user.keyboard('{Escape}');
+    // The lead stays the lead; the row says who owns the work now.
+    const row = screen.getByRole('list', { name: en.roomMembersLabel });
+    expect(within(row).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      `General ${en.roomIsLead}`,
+      `Researcher ${en.roomIsOwner}`,
+      'Computer operator',
+    ]);
     await act(async () => {
       expect(await bridge.invoke('room.owner', { threadId: THREAD.id })).toMatchObject({
         ok: true,
@@ -242,15 +258,15 @@ describe('P12-H3 the chat owner', () => {
 
   it('says when a change fails', async () => {
     const { user } = renderRoom({ mock: { fail: { 'room.setOwner': 'INTERNAL' } } });
-    const pick = await screen.findByRole('combobox', { name: 'Owns this chat' });
-    await user.selectOptions(pick, OPERATOR.id);
+    await user.click(await screen.findByRole('button', { name: ownerIs(GENERAL.name) }));
+    await user.click(screen.getByRole('menuitemradio', { name: OPERATOR.name }));
     expect(await screen.findByRole('alert')).toHaveTextContent('The owner could not be changed. Try again.');
-    expect(pick).toHaveValue(GENERAL.id);
+    expect(screen.getByRole('button', { name: ownerIs(GENERAL.name) })).toBeInTheDocument();
   });
 
   it('a new room chat has no owner pick until it exists', async () => {
     renderRoom({ threadId: null });
     await screen.findByText(/A message with no @name goes to/);
-    expect(screen.queryByRole('combobox', { name: 'Owns this chat' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Owner:/ })).toBeNull();
   });
 });

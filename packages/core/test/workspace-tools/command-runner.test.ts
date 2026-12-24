@@ -4,8 +4,18 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileS
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { COMMAND_INPUT, COMMAND_KEEP_BYTES, CommandRunner, commandText, MachineUnsupportedError, POSIX_RUN, type CommandResult, type EngineLauncher } from '../../src/index.js';
+
+/** Memory in use once the garbage is gone: counted before that, a busy machine looks like a leak. */
+function keptMemory(): number {
+  setFlagsFromString('--expose-gc');
+  (runInNewContext('gc') as () => void)();
+  const { arrayBuffers, heapUsed } = process.memoryUsage();
+  return arrayBuffers + heapUsed;
+}
 
 const alive = (pid: number): boolean => {
   const state = spawnSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' }).stdout.trim();
@@ -72,10 +82,9 @@ describe.skipIf(process.platform === 'win32')('commands on this PC', () => {
   });
 
   it('endless output keeps memory bounded and keeps the first and last part', async () => {
-    const before = process.memoryUsage();
+    const before = keptMemory();
     const out = await runner().run('t', 'echo FIRST; head -c 200000000 /dev/zero | tr "\\0" x; echo; echo LAST', 60_000, never());
-    const after = process.memoryUsage();
-    expect(after.arrayBuffers + after.heapUsed - before.arrayBuffers - before.heapUsed).toBeLessThan(80_000_000);
+    expect(keptMemory() - before).toBeLessThan(10_000_000);
     expect(out.ended).toBe('exit');
     expect(out.stdout.startsWith('FIRST\nxxx')).toBe(true);
     expect(out.stdout.endsWith('x\nLAST\n')).toBe(true);

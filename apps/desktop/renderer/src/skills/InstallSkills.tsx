@@ -1,7 +1,8 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
+import { useLandFocus } from '../states/useLandFocus';
 import {
   applySkillInstall,
   listSkills,
@@ -13,7 +14,9 @@ import {
   type InstallPreview,
 } from './api';
 import { PROBLEM_TEXT } from './problem-text';
+import { Steps } from './Steps';
 import { STARTER_SKILLS } from './starters';
+import { skillTitle } from './skillTitle';
 
 type Way = 'starters' | 'write' | 'file';
 const WAYS: readonly { id: Way; words: MessageKey }[] = [
@@ -60,9 +63,13 @@ export function InstallSkills({ bridge, onUse }: { bridge: MajarraBridge; onUse?
     };
   }, [bridge, reload]);
 
+  // Add turns into the word Added.
+  const root = useRef<HTMLDivElement>(null);
+  useLandFocus(root);
+
   const fail = (key: MessageKey) => setNote({ text: t(key), alert: true });
   const kept = (name: string) => {
-    setNote({ text: fillTemplate(t('skillSaved'), { name }), alert: false, use: name });
+    setNote({ text: fillTemplate(t('skillSaved'), { name: skillTitle(name) }), alert: false, use: name });
     setHave((now) => new Set([...now, name]));
   };
 
@@ -139,14 +146,14 @@ export function InstallSkills({ bridge, onUse }: { bridge: MajarraBridge; onUse?
     });
 
   return (
-    <div className="skills-install">
-      <p className="muted small">{t('skillsInstallIntro')}</p>
-      <div className="skills-ways" role="group" aria-label={t('skillsInstallWays')}>
+    <div className="skills-pane" ref={root}>
+      <p className="app-part-intro">{t('skillsInstallIntro')}</p>
+      <div className="chip-row skills-ways" role="group" aria-label={t('skillsInstallWays')}>
         {WAYS.map((w) => (
           <button
             key={w.id}
             type="button"
-            className="skills-way"
+            className="chip"
             aria-pressed={way === w.id}
             onClick={() => {
               setWay(w.id);
@@ -166,7 +173,7 @@ export function InstallSkills({ bridge, onUse }: { bridge: MajarraBridge; onUse?
             <button
               type="button"
               className="btn btn-small"
-              aria-label={fillTemplate(t('skillsUseLabel'), { name: note.use })}
+              aria-label={fillTemplate(t('actionNamed'), { action: t('skillsUse'), name: skillTitle(note.use) })}
               onClick={() => onUse(note.use ?? '')}
             >
               {t('skillsUse')}
@@ -177,40 +184,32 @@ export function InstallSkills({ bridge, onUse }: { bridge: MajarraBridge; onUse?
 
       {way === 'starters' && (
         <>
-          <p className="muted small">{t('skillsStarterNote')}</p>
-          <ul className="skills-list">
-            {STARTER_SKILLS.map((s) => {
-              const added = have.has(s.name);
-              return (
-                <li key={s.name} className="skills-row">
-                  <div className="skills-row-main">
-                    <span className="skills-name">
-                      {s.name}
-                    </span>
-                    <p className="skills-line">{s.description}</p>
-                    <details className="skills-steps">
-                      <summary>{t('learnShowSteps')}</summary>
-                      <pre>{s.steps}</pre>
-                    </details>
-                  </div>
-                  <div className="skills-row-actions">
-                    {added ? (
-                      <span className="skills-chip">{t('skillsStarterAdded')}</span>
-                    ) : (
-                      <button
-                        type="button"
-                        className="btn btn-small"
-                        disabled={busy}
-                        aria-label={fillTemplate(t('skillsStarterAddLabel'), { name: s.name })}
-                        onClick={() => addStarter(s.name)}
-                      >
-                        {t('skillsStarterAdd')}
-                      </button>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
+          <p className="field-hint">{t('skillsStarterNote')}</p>
+          <ul className="app-rows">
+            {STARTER_SKILLS.map((s) => (
+              <li key={s.name} className="app-row" data-plain data-land tabIndex={-1}>
+                <div className="app-words">
+                  <span className="connection-name skills-name">{skillTitle(s.name)}</span>
+                  <span className="app-state">{s.description}</span>
+                </div>
+                <div className="app-end">
+                  {have.has(s.name) ? (
+                    <span className="app-state">{t('skillsStarterAdded')}</span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-small"
+                      disabled={busy}
+                      aria-label={fillTemplate(t('skillsStarterAddLabel'), { name: skillTitle(s.name) })}
+                      onClick={() => addStarter(s.name)}
+                    >
+                      {t('skillsStarterAdd')}
+                    </button>
+                  )}
+                </div>
+                <Steps steps={s.steps} />
+              </li>
+            ))}
           </ul>
         </>
       )}
@@ -223,27 +222,41 @@ export function InstallSkills({ bridge, onUse }: { bridge: MajarraBridge; onUse?
             void submitWritten();
           }}
         >
-          <label htmlFor={`${id}-name`}>{t('skillNameLabel')}</label>
-          <input
-            id={`${id}-name`}
-            autoComplete="off"
-            spellCheck={false}
-            value={form.name}
-            maxLength={64}
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
-          />
-          <label htmlFor={`${id}-when`}>{t('skillDescriptionLabel')}</label>
-          <input
-            id={`${id}-when`}
-            dir="auto"
-            value={form.description}
-            maxLength={SKILL_DESCRIPTION_LIMIT}
-            onChange={(e) => setForm({ ...form, description: e.target.value })}
-          />
-          <label htmlFor={`${id}-steps`}>{t('skillStepsLabel')}</label>
-          <textarea id={`${id}-steps`} dir="auto" rows={6} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} />
-          <p className="muted small">{t('skillsWriteNote')}</p>
-          <div className="skills-row-actions">
+          <div className="field-group">
+            <label className="field-label" htmlFor={`${id}-name`}>
+              {t('skillNameLabel')}
+            </label>
+            <input
+              id={`${id}-name`}
+              className="field"
+              autoComplete="off"
+              spellCheck={false}
+              value={form.name}
+              maxLength={64}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+            />
+          </div>
+          <div className="field-group">
+            <label className="field-label" htmlFor={`${id}-when`}>
+              {t('skillDescriptionLabel')}
+            </label>
+            <input
+              id={`${id}-when`}
+              className="field"
+              dir="auto"
+              value={form.description}
+              maxLength={SKILL_DESCRIPTION_LIMIT}
+              onChange={(e) => setForm({ ...form, description: e.target.value })}
+            />
+          </div>
+          <div className="field-group">
+            <label className="field-label" htmlFor={`${id}-steps`}>
+              {t('skillStepsLabel')}
+            </label>
+            <textarea id={`${id}-steps`} className="field" dir="auto" rows={8} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} />
+          </div>
+          <p className="field-hint">{t('skillsWriteNote')}</p>
+          <div className="app-ask">
             <button type="submit" className="btn btn-primary" disabled={busy}>
               {t('skillsWriteSave')}
             </button>
@@ -253,8 +266,8 @@ export function InstallSkills({ bridge, onUse }: { bridge: MajarraBridge; onUse?
 
       {way === 'file' && !preview && (
         <div className="skills-file">
-          <p className="muted small">{t('skillsFileIntro')}</p>
-          <div className="skills-row-actions">
+          <p className="app-part-intro">{t('skillsFileIntro')}</p>
+          <div className="app-ask">
             <button type="button" className="btn" disabled={busy} onClick={() => void pick('file')}>
               {t('skillsFilePickFile')}
             </button>
@@ -267,47 +280,45 @@ export function InstallSkills({ bridge, onUse }: { bridge: MajarraBridge; onUse?
 
       {way === 'file' && preview && (
         <section className="skills-file" aria-labelledby={`${id}-found`}>
-          <h3 id={`${id}-found`} className="skills-section-title">
+          <h3 id={`${id}-found`} className="catalogue-title">
             {fillTemplate(t('skillsFileFound'), { count: String(preview.skills.length) })}
           </h3>
-          <p className="muted small">{t('skillsFileDataNote')}</p>
-          {preview.skills.some((s) => s.dropped > 0) && <p className="muted small">{t('skillImportDropped')}</p>}
+          <p className="field-hint">{t('skillsFileDataNote')}</p>
+          {preview.skills.some((s) => s.dropped > 0) && <p className="field-hint">{t('skillImportDropped')}</p>}
           {preview.moreSkills > 0 && (
-            <p className="muted small">{fillTemplate(t('skillImportMoreSkills'), { count: String(preview.moreSkills) })}</p>
+            <p className="field-hint">{fillTemplate(t('skillImportMoreSkills'), { count: String(preview.moreSkills) })}</p>
           )}
-          <ul className="skills-list">
+          <ul className="app-rows skills-found">
             {preview.skills.map((s) => {
               const can = keepable(s);
               return (
-                <li key={s.name} className="skills-row skills-row-preview">
-                  <div className="skills-row-main">
-                    <label className="skills-tick">
-                      <input type="checkbox" checked={can && ticked.has(s.name)} disabled={!can} onChange={() => toggle(s.name)} />
-                      <span>{fillTemplate(t('skillsFileTick'), { name: s.name })}</span>
-                    </label>
-                    {s.problem !== null && (
-                      <p className="skills-note-alert small">{t(PROBLEM_TEXT[s.problem])}</p>
-                    )}
-                    {s.problem === null && s.taken && <p className="muted small">{t('skillImportTaken')}</p>}
-                    {s.problem === null && (
-                      <>
-                        <p className="skills-line" dir="auto">
-                          <span className="muted">{t('skillDescriptionLabel')}: </span>
-                          <bdi>{s.description}</bdi>
-                        </p>
-                        <p className="muted small">{t('skillStepsLabel')}</p>
-                        <pre className="skills-full" dir="auto" data-testid={`install-steps-${s.name}`}>
-                          {s.body}
-                        </pre>
-                      </>
-                    )}
-                    {s.files > 0 && <p className="muted small">{fillTemplate(t('skillImportFiles'), { count: String(s.files) })}</p>}
-                  </div>
+                <li key={s.name}>
+                  <label className="check">
+                    <input type="checkbox" checked={can && ticked.has(s.name)} disabled={!can} onChange={() => toggle(s.name)} />
+                    <span>{fillTemplate(t('skillsFileTick'), { name: skillTitle(s.name) })}</span>
+                  </label>
+                  {s.problem !== null && (
+                    <p className="field-error">{t(PROBLEM_TEXT[s.problem])}</p>
+                  )}
+                  {s.problem === null && s.taken && <p className="field-hint">{t('skillImportTaken')}</p>}
+                  {s.problem === null && (
+                    <>
+                      <p className="skills-when" dir="auto">
+                        <span className="muted">{t('skillDescriptionLabel')}: </span>
+                        <bdi>{s.description}</bdi>
+                      </p>
+                      <p className="field-hint">{t('skillStepsLabel')}</p>
+                      <pre className="skills-full" dir="auto" data-testid={`install-steps-${s.name}`}>
+                        {s.body}
+                      </pre>
+                    </>
+                  )}
+                  {s.files > 0 && <p className="field-hint">{fillTemplate(t('skillImportFiles'), { count: String(s.files) })}</p>}
                 </li>
               );
             })}
           </ul>
-          <div className="skills-row-actions">
+          <div className="app-ask">
             <button type="button" className="btn btn-primary" disabled={busy || ticked.size === 0} onClick={() => void keepPicked()}>
               {fillTemplate(t('skillsFileKeep'), { count: String(ticked.size) })}
             </button>

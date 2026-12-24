@@ -1,7 +1,7 @@
 /**
  * P12-K4: connect from the question. A `connect` block names apps the way steps do (`figma`,
  * `google-calendar`); this finds each in the connector catalogue and connects the one the person
- * picks, so the job can go on without a trip to the Connections screen. Nothing connects by
+ * picks, so the job can go on without a trip to Connected apps. Nothing connects by
  * itself: every connection is the person's press, and its sign-in page is the app's own.
  */
 import type { CatalogueEntryView, MajarraBridge } from '../bridge';
@@ -24,6 +24,12 @@ export function appKeyOf(name: string): string {
 
 /** Words for a catalogue search from an app key: `google-calendar` → `google calendar`. */
 export const appWords = (app: string): string => app.replace(/-/g, ' ');
+
+/** The same as a name to read: `google-calendar` → `Google calendar`. */
+export const appTitle = (app: string): string => {
+  const words = appWords(app);
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
 
 /**
  * The entries worth offering for an app, best first: the same name, then a name that holds it or

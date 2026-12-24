@@ -33,8 +33,8 @@ export interface Handoff {
 export interface SkyLive {
   runs: ReadonlyMap<string, LiveRun>;
   ended: readonly string[];
-  /** Bots whose last run in some thread stopped on an engine error, until they run again. */
-  errored: ReadonlySet<string>;
+  /** Bots whose last run stopped on an engine error or at a limit, until they run again. */
+  stopped: ReadonlyMap<string, 'error' | 'limit'>;
   /** Per thread: who finished last, and when. */
   lastEnded: ReadonlyMap<string, { botId: string; at: number }>;
   handoffs: readonly Handoff[];
@@ -43,15 +43,20 @@ export interface SkyLive {
 export const EMPTY_SKY: SkyLive = {
   runs: new Map(),
   ended: [],
-  errored: new Set(),
+  stopped: new Map(),
   lastEnded: new Map(),
   handoffs: [],
 };
 
 export type SkyAction =
-  | { type: 'event'; threadId: string; botId: string | null; runId: string; kind: string; at: number }
+  /** `limit`: the run ended at a plan's limit or the bot's daily cap. */
+  | { type: 'event'; threadId: string; botId: string | null; runId: string; kind: string; at: number; limit?: boolean }
+  /** Main refused the bot's message at its daily cap: nothing ran. */
+  | { type: 'limit'; botId: string }
   /** Approvals still waiting on the person when the app opened (approval.listPending per bot thread). */
   | { type: 'pending'; items: readonly { runId: string; threadId: string; botId: string }[] }
+  /** The person answered what this run waited for. */
+  | { type: 'answered'; runId: string }
   | { type: 'handoffDone'; id: string };
 
 export function skyReducer(state: SkyLive, action: SkyAction): SkyLive {
@@ -68,6 +73,12 @@ export function skyReducer(state: SkyLive, action: SkyAction): SkyLive {
       const handoffs = state.handoffs.filter((h) => h.id !== action.id);
       return handoffs.length === state.handoffs.length ? state : { ...state, handoffs };
     }
+    case 'answered': {
+      const run = state.runs.get(action.runId);
+      return run?.state === 'waiting' ? { ...state, runs: new Map(state.runs).set(action.runId, { ...run, state: 'thinking' }) } : state;
+    }
+    case 'limit':
+      return { ...state, stopped: new Map(state.stopped).set(action.botId, 'limit') };
     case 'event':
       return onEvent(state, action);
   }
@@ -82,12 +93,13 @@ function onEvent(state: SkyLive, a: Extract<SkyAction, { type: 'event' }>): SkyL
   const runs = new Map(state.runs);
   if (a.kind === 'result' || a.kind === 'error') {
     runs.delete(a.runId);
-    const errored = new Set(state.errored);
-    if (a.kind === 'error') errored.add(botId);
-    else errored.delete(botId);
+    const stopped = new Map(state.stopped);
+    if (a.limit) stopped.set(botId, 'limit');
+    else if (a.kind === 'error') stopped.set(botId, 'error');
+    else stopped.delete(botId);
     const lastEnded = new Map(state.lastEnded);
     lastEnded.set(a.threadId, { botId, at: a.at });
-    return { ...state, runs, errored, lastEnded, ended: [...state.ended, a.runId].slice(-ENDED_KEEP) };
+    return { ...state, runs, stopped, lastEnded, ended: [...state.ended, a.runId].slice(-ENDED_KEEP) };
   }
 
   const next: LiveRun['state'] = a.kind === 'approval_request' ? 'waiting' : 'thinking';
@@ -96,12 +108,12 @@ function onEvent(state: SkyLive, a: Extract<SkyAction, { type: 'event' }>): SkyL
   if (known && known.state === runState) return state;
   runs.set(a.runId, { botId, threadId: a.threadId, state: runState });
 
-  let { errored, handoffs } = state;
+  let { stopped, handoffs } = state;
   if (!known) {
-    if (errored.has(botId)) {
-      const left = new Set(errored);
+    if (stopped.has(botId)) {
+      const left = new Map(stopped);
       left.delete(botId);
-      errored = left;
+      stopped = left;
     }
     // A new run right after another member's in the same thread: the turn was handed over.
     const prev = state.lastEnded.get(a.threadId);
@@ -109,13 +121,12 @@ function onEvent(state: SkyLive, a: Extract<SkyAction, { type: 'event' }>): SkyL
       handoffs = [...handoffs, { id: a.runId, from: prev.botId, to: botId, threadId: a.threadId, at: a.at }];
     }
   }
-  return { ...state, runs, errored, handoffs };
+  return { ...state, runs, stopped, handoffs };
 }
 
-/** Each bot's state: waiting for you beats working, which beats a stop on an error. */
+/** Each bot's state: waiting for you beats working, which beats a stop. */
 export function botStates(live: SkyLive): Map<string, BotState> {
-  const out = new Map<string, BotState>();
-  for (const id of live.errored) out.set(id, 'error');
+  const out = new Map<string, BotState>(live.stopped);
   for (const run of live.runs.values()) {
     if (run.state === 'waiting') out.set(run.botId, 'waiting');
     else if (out.get(run.botId) !== 'waiting') out.set(run.botId, 'thinking');

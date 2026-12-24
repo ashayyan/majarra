@@ -18,12 +18,12 @@ describe('P4-F1 logbook styles', () => {
     expect(css).not.toMatch(/\b(rgb|hsl)a?\(/);
   });
 
-  it('lights the live lamp, brings a new line in, fills the picked filter and shows the focus', () => {
+  it('lights the live lamp, brings a new line in and shows the focus', () => {
     expect(rule('.logbook-live-lamp')).toMatch(/background:\s*var\(--ink\)/);
     expect(rule(".logbook-entry[data-fresh='true']")).toMatch(/animation:\s*logbook-arrive/);
-    expect(rule(".logbook-chip[aria-pressed='true']")).toMatch(/background:\s*var\(--hover\)/);
     expectFocusRing(css, '.logbook-entry:focus-visible');
-    expectFocusRing(sheet('runpanel.css'), '.run-logbook:focus-visible');
+    // The run panel's way here is a kit button: ui.css draws its ring, and nothing there takes it away.
+    expect(sheet('runpanel.css')).not.toMatch(/\.run-logbook[^{]*\{[^}]*outline:\s*none/);
   });
 
   it('eases, and does not move at all under reduced motion (the lamp holds still, lit)', () => {
@@ -34,7 +34,13 @@ describe('P4-F1 logbook styles', () => {
     expect(rule(".logbook-days[data-motion='still'] .logbook-entry")).toMatch(/animation:\s*none/);
   });
 
-  it('lines the times up with tabular figures', () => {
-    expect(rule('.logbook-time')).toMatch(/font-variant-numeric:\s*tabular-nums/);
+  it('keeps every filter on one line, in a narrow window too', () => {
+    expect(rule('.logbook-filters')).toMatch(/display:\s*flex/);
+    expect(rule('.logbook-filters')).not.toMatch(/flex-wrap:\s*wrap/);
+    expect(rule('.logbook-filters > select')).toMatch(/min-inline-size:\s*0/);
+  });
+
+  it('writes its times in plain figures: the tabular ones have a slashed zero, and are for columns of numbers', () => {
+    for (const file of ['logbook.css', 'documents.css', 'trophies.css', 'jobs.css', 'runpanel.css']) expect(sheet(file), file).not.toMatch(/tabular-nums/);
   });
 });

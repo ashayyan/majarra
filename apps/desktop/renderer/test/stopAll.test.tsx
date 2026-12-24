@@ -1,12 +1,13 @@
 /**
- * P1-B7: the kill switch and Esc reach main. The header button, Ctrl+Shift+. and the palette
+ * P1-B7: the kill switch and Esc reach main. The title bar button, Ctrl+Shift+. and the palette
  * command call run.stopAll; Esc in an open thread calls run.cancel for that thread.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../src/App';
 import type { MajarraBridge } from '../src/bridge';
+import en from '../src/i18n/en.json';
 import { createMockBridge, SAMPLE_THREADS, type MockBridge, type MockBridgeOptions } from '../src/mockBridge';
 
 const NEWEST = SAMPLE_THREADS[2] as (typeof SAMPLE_THREADS)[number];
@@ -28,13 +29,18 @@ async function renderApp(bridge: MajarraBridge) {
   return user;
 }
 
+/** The title bar's Stop all is there while something runs, in any chat. */
+const startsRunning = (bridge: MockBridge) =>
+  act(() => bridge.emit({ threadId: 'elsewhere', event: { runId: 'r', seq: 1, ts: '2026-12-24T10:00:00.000Z', type: 'text_delta', text: 'Hi' } }));
+
 const stopChord = () => fireEvent.keyDown(document.body, { key: '>', code: 'Period', ctrlKey: true, shiftKey: true });
 
 describe('Stop all (P1-B7)', () => {
-  it('the header button calls run.stopAll with no arguments', async () => {
+  it('the title bar button calls run.stopAll with no arguments', async () => {
     const { bridge, calls } = spied();
     const user = await renderApp(bridge);
-    await user.click(screen.getByRole('button', { name: 'Stop all bots' }));
+    startsRunning(bridge);
+    await user.click(screen.getByRole('button', { name: en.stopAll }));
     expect(calls('run.stopAll')).toEqual([{}]);
   });
 
@@ -61,16 +67,17 @@ describe('Stop all (P1-B7)', () => {
     await user.click(screen.getByRole('textbox', { name: 'Your message' }));
     await user.keyboard('question{Enter}');
     await waitFor(() => expect(bridge.sent).toHaveLength(1));
-    await user.click(screen.getByRole('button', { name: 'Stop all bots' }));
+    await user.click(await screen.findByRole('button', { name: en.stopAll }));
     expect(await screen.findByText('The reply stopped.')).toBeInTheDocument();
   });
 
   it('a failed stop never throws into the app', async () => {
     const { bridge } = spied({ fail: { 'run.stopAll': 'INTERNAL' } });
     const user = await renderApp(bridge);
-    await user.click(screen.getByRole('button', { name: 'Stop all bots' }));
+    startsRunning(bridge);
+    await user.click(screen.getByRole('button', { name: en.stopAll }));
     stopChord();
-    expect(screen.getByRole('button', { name: 'Stop all bots' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: en.stopAll })).toBeInTheDocument();
   });
 });
 

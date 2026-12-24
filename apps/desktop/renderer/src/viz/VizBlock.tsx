@@ -32,7 +32,7 @@ export function VizBlock({ lang, code }: { lang: string; code: string }) {
   if (parsed.ok) return 'charts' in parsed.spec ? <Dashboard spec={parsed.spec} /> : <Chart spec={parsed.spec} />;
   return (
     <div className="viz-fallback">
-      <p className="muted small" role="note">
+      <p className="viz-help" role="note">
         {t('vizCouldNotDraw')} {t(PROBLEM_KEYS[parsed.problem])}
       </p>
       <pre tabIndex={0}>

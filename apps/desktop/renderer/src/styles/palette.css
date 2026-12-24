@@ -37,15 +37,23 @@
 .palette-search {
   display: flex;
   align-items: center;
-  gap: var(--s-3);
+  position: relative;
   padding: 6px 6px 0;
+}
+
+/* Inside the field, where the typing starts. */
+.palette-search-mark {
+  position: absolute;
+  inset-inline-start: 18px;
+  color: var(--mute);
+  pointer-events: none;
 }
 
 .palette-input {
   flex: 1 1 auto;
   min-inline-size: 0;
   min-block-size: 46px;
-  padding-inline: var(--s-3);
+  padding-inline: 40px var(--s-3);
   font: 400 var(--t-read)/24px var(--font);
   color: var(--ink);
   background: transparent;
@@ -59,7 +67,7 @@
 }
 
 .palette-input:focus-visible {
-  outline: var(--focus-width) solid var(--control);
+  outline: var(--focus-width) solid var(--ink);
   outline-offset: -2px;
 }
 
@@ -98,7 +106,7 @@
 .palette-option {
   position: relative;
   display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) auto;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
   align-items: center;
   column-gap: 10px;
   min-block-size: 36px;
@@ -143,12 +151,12 @@
 .palette-foot {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s-2) var(--s-5);
-  padding-block: var(--s-3);
+  gap: var(--s-1) var(--s-5);
+  padding-block: 10px;
   padding-inline: var(--s-4);
+  color: var(--mute);
+  font-size: var(--t-small);
   border-block-start: 1px solid var(--line);
-  font-size: var(--t-ui);
-  color: var(--ink-2);
 }
 
 .palette-hint {
@@ -162,13 +170,13 @@
 .palette-icon {
   display: grid;
   place-items: center;
-  inline-size: 18px;
-  block-size: 18px;
-  color: var(--dot, var(--mute));
+  inline-size: 20px;
+  block-size: 20px;
+  color: var(--mute);
 }
 
 .palette-option[aria-selected='true'] .palette-icon {
-  color: var(--dot, var(--ink));
+  color: var(--ink);
 }
 
 .palette-option[data-tone='ember'] .palette-icon {
@@ -186,39 +194,63 @@
   .palette-panel {
     max-block-size: calc(100vh - 2 * var(--s-4));
   }
-
 }
 
-/* ---------- P7-F3 shortcuts sheet (Ctrl+/): the palette's panel, read-only rows ---------- */
+/* ---------- P7-F3 shortcuts sheet (Ctrl+/): the palette's panel, read-only rows in two columns ---------- */
+
+.shortcuts {
+  inline-size: min(820px, 100%);
+}
+
+.shortcuts-panel {
+  max-block-size: min(720px, 82vh);
+}
 
 .shortcuts-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--s-3);
-  padding-block: var(--s-3);
-  padding-inline: var(--s-4);
+  padding: var(--s-4) var(--s-4) var(--s-2) var(--s-5);
 }
 
 .shortcuts-title {
   margin: 0;
+  color: var(--ink);
   font: 620 var(--t-lead)/24px var(--font);
   font-stretch: var(--wide);
-  color: var(--ink);
 }
 
 .shortcuts-body {
   flex: 1 1 auto;
   min-block-size: 0;
+  padding: var(--s-2) var(--s-5) var(--s-4);
   overflow-y: auto;
-  padding-block: var(--s-3);
-  padding-inline: var(--s-2);
+  columns: 2 300px;
+  column-gap: var(--s-7);
+}
+
+.shortcuts-body:focus-visible {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: -2px;
+  border-radius: var(--r-row);
+}
+
+.shortcuts-group {
+  margin-block-end: var(--s-5);
+  break-inside: avoid;
+}
+
+.shortcuts-group-title {
+  margin: 0 0 var(--s-1);
+  color: var(--mute);
+  font: 500 var(--t-small)/18px var(--font);
 }
 
 .shortcuts-list {
-  list-style: none;
-  margin: 0 0 var(--s-3);
+  margin: 0;
   padding: 0;
+  list-style: none;
 }
 
 .shortcuts-row {
@@ -226,14 +258,31 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--s-3);
-  padding-block: var(--s-1);
-  padding-inline: var(--s-3);
+  min-block-size: 32px;
 }
 
-.shortcuts-note {
-  margin: var(--s-2) var(--s-3) 0;
-  font-size: var(--t-ui);
+.shortcuts-row + .shortcuts-row {
+  border-block-start: 1px solid var(--line);
+}
+
+.shortcuts-row .keys {
+  flex: none;
+}
+
+.shortcuts-slash {
+  flex: none;
   color: var(--ink-2);
+  font: 400 var(--t-small)/18px var(--mono);
 }
 
-/* ---------- Kept with this screen ---------- */
+.shortcuts-foot {
+  padding: var(--s-3) var(--s-5) var(--s-4);
+  color: var(--mute);
+  font-size: var(--t-small);
+  line-height: 18px;
+  border-block-start: 1px solid var(--line);
+}
+
+.shortcuts-foot p {
+  margin: 0;
+}

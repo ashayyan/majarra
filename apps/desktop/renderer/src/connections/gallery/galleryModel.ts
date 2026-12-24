@@ -4,7 +4,7 @@
  */
 import { GITHUB_MCP_URL, GOOGLE_MCP_URLS, SLACK_MCP_URL, type ConnectionView } from '../../bridge';
 import { translate, type MessageKey } from '../../i18n';
-import { GALLERY_CATEGORIES, type GalleryApp, type GalleryCategory, type OwnApp } from './galleryApps';
+import { GALLERY_APPS, GALLERY_CATEGORIES, type GalleryApp, type GalleryCategory, type OwnApp } from './galleryApps';
 
 export type TileState = 'connected' | 'needs_sign_in' | 'connect' | 'set_up' | 'unavailable';
 
@@ -48,6 +48,19 @@ export function tileUrl(app: GalleryApp): string | null {
       return null;
   }
 }
+
+const APP_BY_URL: ReadonlyMap<string, GalleryApp> = new Map(
+  GALLERY_APPS.flatMap((app) => {
+    const url = tileUrl(app);
+    return url === null ? [] : [[url, app] as const];
+  }),
+);
+
+/** The app the gallery lists at a server address, or null for an address it does not know. */
+export const appAt = (serverUrl: string): GalleryApp | null => APP_BY_URL.get(serverUrl) ?? null;
+
+/** The product name of an app that has its own section, as the gallery writes it. */
+export const ownAppName = (app: OwnApp): string => appAt(OWN_APP_URL[app])?.name ?? app;
 
 /** Each connection's state by its server address. */
 export function statusByUrl(connections: readonly ConnectionView[]): ReadonlyMap<string, ConnectionView['status']> {

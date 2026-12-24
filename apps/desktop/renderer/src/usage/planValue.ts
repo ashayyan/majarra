@@ -1,9 +1,8 @@
 import type { MajarraBridge } from '../bridge';
 
 /**
- * Plan value (2026-12-17): the renderer's side of usage.planValue, usage.setPlanPrice and
- * usage.refreshPrices. Every answer is checked field by field (mirroring the shared schemas);
- * anything off-shape reads as no answer, never as $0.
+ * Plan value (2026-12-17): the renderer's side of usage.planValue and usage.refreshPrices.
+ * Every answer is checked field by field (mirroring the shared schemas); anything off-shape reads as no answer, never as $0.
  */
 
 export type PriceSourceKind = 'pinned' | 'fetched';
@@ -69,9 +68,9 @@ export type RefreshResult =
   | { ok: false; reason: RefreshFailure };
 
 /** Highest plan price main accepts (PLAN_MONTHLY_USD_MAX). */
-export const PLAN_MONTHLY_USD_MAX = 100_000;
+const PLAN_MONTHLY_USD_MAX = 100_000;
 /** Longest plan name main accepts (PLAN_NAME_MAX). */
-export const PLAN_NAME_MAX = 60;
+const PLAN_NAME_MAX = 60;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
@@ -204,30 +203,8 @@ export async function fetchPlanValue(bridge: MajarraBridge): Promise<PlanValueRe
   return value ? { ok: true, value } : { ok: false, code: 'BAD_RESPONSE' };
 }
 
-export async function savePlanPrice(
-  bridge: MajarraBridge,
-  engine: string,
-  planName: string | null,
-  monthlyUsd: number | null,
-): Promise<boolean> {
-  const reply = await call(() => bridge.invoke('usage.setPlanPrice', { engine, planName, monthlyUsd }));
-  return reply.ok;
-}
-
 export async function refreshPrices(bridge: MajarraBridge): Promise<RefreshResult> {
   const reply = await call(() => bridge.invoke('usage.refreshPrices', {}));
   if (!reply.ok) return { ok: false, reason: 'unavailable' };
   return readRefresh(reply.data) ?? { ok: false, reason: 'unavailable' };
-}
-
-/**
- * A typed monthly price: "", or a plain amount with at most two decimals ("$" and spaces set
- * aside). undefined when it is not one, null for empty (cleared).
- */
-export function parseMonthlyPrice(text: string): number | null | undefined {
-  const plain = text.replace(/[\s$,]/g, '');
-  if (plain === '') return null;
-  if (!/^\d{1,6}(\.\d{1,2})?$/.test(plain)) return undefined;
-  const n = Number(plain);
-  return n <= PLAN_MONTHLY_USD_MAX ? n : undefined;
 }

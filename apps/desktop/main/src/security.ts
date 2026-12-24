@@ -1,5 +1,6 @@
 import type { BrowserWindowConstructorOptions } from 'electron';
 import path from 'node:path';
+import { LOOK } from './look.js';
 
 /** Origin the renderer is served from (custom protocol, never file:// or http://). */
 export const APP_SCHEME = 'app';
@@ -15,7 +16,7 @@ export const APP_SCHEME_PRIVILEGES = Object.freeze({ standard: true, secure: tru
 
 /**
  * Strict CSP for every renderer response. Everything is bundled locally
- * (fonts included, per BRAND.md), so nothing needs a remote origin.
+ * (fonts included), so nothing needs a remote origin.
  */
 export const CONTENT_SECURITY_POLICY = [
   "default-src 'none'",
@@ -43,6 +44,8 @@ export function buildWindowOptions(preloadPath: string): BrowserWindowConstructo
     minWidth: 360,
     minHeight: 480,
     show: false,
+    // Seen before the page is drawn and at the edges while the window is resized.
+    backgroundColor: LOOK.side,
     title: 'Majarra',
     autoHideMenuBar: true,
     webPreferences: lockedWebPreferences(preloadPath),
@@ -69,6 +72,7 @@ export function buildAskBarWindowOptions(preloadPath: string): BrowserWindowCons
     minimizable: false,
     maximizable: false,
     fullscreenable: false,
+    backgroundColor: LOOK.raise,
     title: 'Majarra',
     autoHideMenuBar: true,
     webPreferences: lockedWebPreferences(preloadPath),

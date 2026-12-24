@@ -37,18 +37,18 @@ describe('Import from Claude Code (P8-B7)', () => {
     const { bridge, invoke } = bridgeFor({ claudeFolder: FOLDER, skills: [{ name: 'greet', description: 'Mine', body: 'My steps.' }] });
     const user = userEvent.setup();
     show(bridge);
-    await user.click(await screen.findByRole('button', { name: en.skillImportButton }));
+    await user.click(await screen.findByRole('button', { name: new RegExp(`^${en.skillImportButton}`) }));
     const region = await screen.findByRole('region', { name: fill(en.skillImportFound, { skills: '3', facts: '2' }) });
     expect(region).toHaveTextContent(en.skillImportDropped);
     expect(region).toHaveTextContent(fill(en.memoryImportInstructions, { count: '1' }));
     expect(region).toHaveTextContent(fill(en.skillImportFiles, { count: '2' }));
 
     const list = within(region).getByRole('list', { name: en.skillsTitle });
-    const box = (name: string) => within(within(list).getByText(name).closest('label') as HTMLElement).getByRole('checkbox');
-    expect(box('weekly-report')).toBeChecked();
-    expect(box('greet')).toBeDisabled();
-    expect(box('greet')).not.toBeChecked();
-    expect(box('pay')).toBeDisabled();
+    const box = (name: string) => within(within(list).getByText(name, { selector: '.connection-name' }).closest('label') as HTMLElement).getByRole('checkbox');
+    expect(box('Weekly report')).toBeChecked();
+    expect(box('Greet')).toBeDisabled();
+    expect(box('Greet')).not.toBeChecked();
+    expect(box('Pay')).toBeDisabled();
     expect(within(list).getByText(en.skillImportTaken, { exact: false })).toBeInTheDocument();
     expect(within(list).getByText(en.skillProblemSecret, { exact: false })).toBeInTheDocument();
     expect(called(invoke, 'skills.importApply')).toHaveLength(0);
@@ -64,15 +64,15 @@ describe('Import from Claude Code (P8-B7)', () => {
       botId: null,
     });
     expect(await screen.findByText(fill(en.skillImportDone, { skills: '1', facts: '1' }))).toBeInTheDocument();
-    expect(await screen.findByText('weekly-report')).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: /In that folder/ })).toBeNull();
+    expect(await screen.findByText('Weekly report')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: /in that folder/ })).toBeNull();
   });
 
   it('says so when the folder holds nothing to bring in', async () => {
     const { bridge, invoke } = bridgeFor({ claudeFolder: { skills: [], facts: [] } });
     const user = userEvent.setup();
     show(bridge);
-    await user.click(await screen.findByRole('button', { name: en.skillImportButton }));
+    await user.click(await screen.findByRole('button', { name: new RegExp(`^${en.skillImportButton}`) }));
     expect(await screen.findByText(en.skillImportNothing)).toBeInTheDocument();
     expect(called(invoke, 'skills.importApply')).toHaveLength(0);
   });
@@ -81,16 +81,16 @@ describe('Import from Claude Code (P8-B7)', () => {
     const closed = bridgeFor({ claudeFolder: null });
     const user = userEvent.setup();
     const { unmount } = show(closed.bridge);
-    await user.click(await screen.findByRole('button', { name: en.skillImportButton }));
+    await user.click(await screen.findByRole('button', { name: new RegExp(`^${en.skillImportButton}`) }));
     expect(called(closed.invoke, 'skills.importPick')).toHaveLength(1);
-    expect(screen.queryByRole('region', { name: /In that folder/ })).toBeNull();
+    expect(screen.queryByRole('region', { name: /in that folder/ })).toBeNull();
     unmount();
 
     const open = bridgeFor({ claudeFolder: FOLDER });
     show(open.bridge);
-    await user.click(await screen.findByRole('button', { name: en.skillImportButton }));
+    await user.click(await screen.findByRole('button', { name: new RegExp(`^${en.skillImportButton}`) }));
     await user.click(await screen.findByRole('button', { name: en.memoryCancel }));
     expect(called(open.invoke, 'skills.importApply')).toHaveLength(0);
-    expect(screen.getByRole('button', { name: en.skillImportButton })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: new RegExp(`^${en.skillImportButton}`) })).toBeInTheDocument();
   });
 });

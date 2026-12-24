@@ -108,6 +108,20 @@ describe('Orchestrator.pendingApprovals (P1-B9)', () => {
     await started.done;
   });
 
+  it('names the chats that wait for the person, each once, for the tray', async () => {
+    const { engine, release } = gatedEngine();
+    const orch = make({ engine });
+    expect(orch.waitingThreadIds()).toEqual([]);
+    const started = orch.send({ threadId, text: 'go' });
+    await waitFor(() => approvalsOf(started.runId).length === 2);
+    expect(orch.waitingThreadIds()).toEqual([threadId]);
+
+    for (const id of approvalsOf(started.runId)) await orch.decide(id, 'deny');
+    expect(orch.waitingThreadIds()).toEqual([]);
+    release('complete');
+    await started.done;
+  });
+
   it('does not list a decided approval', async () => {
     const { engine, release } = gatedEngine();
     const orch = make({ engine });

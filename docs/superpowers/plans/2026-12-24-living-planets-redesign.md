@@ -69,7 +69,7 @@ screens at the same time, each owning its folders and stylesheets. A last pass c
 
 ## Task 3: Shell
 
-**Files:** new `shell/Sidebar.tsx`, `shell/TitleBar.tsx`, `shell/WorkPanel.tsx`, `shell/workPanel.ts`, `styles/shell.css`; `App.tsx`, `ThreadList.tsx`, `shell/useShellLayout.ts`; removes `GalaxyRail.tsx`, `Topbar.tsx`.
+**Files:** new `shell/Sidebar.tsx`, `shell/TitleBar.tsx`, `shell/WorkPanel.tsx`, `shell/workPanelStore.ts`, `styles/shell.css`; `App.tsx`, `ThreadList.tsx`, `shell/useShellLayout.ts`; removes `GalaxyRail.tsx`, `Topbar.tsx`.
 
 **Produces:**
 - `useShellLayout(): 'wide' | 'compact' | 'narrow'` with breaks at 1100 and 760.

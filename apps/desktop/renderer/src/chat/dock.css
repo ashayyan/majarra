@@ -1,0 +1,237 @@
+/* What stands at the foot of a chat, in the same column as its words: the goal, the question the bot
+   waits on, and the message box. */
+
+.chat-dock {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+/* The question comes up from behind the message box and is held by it. */
+.chat-dock > .approval-card {
+  margin-block-end: calc(-1 * var(--r-composer));
+  padding-block-end: calc(var(--r-composer) + 12px);
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+  animation: ask-up var(--dur-spring) var(--ease-spring) both;
+}
+
+.chat-dock > .chat-alert {
+  margin-block-end: var(--s-2);
+}
+
+@keyframes ask-up {
+  from {
+    opacity: 0;
+    translate: 0 48px;
+  }
+}
+
+/* A short window: the question scrolls on its own, and its buttons stay in sight under it. */
+@media (max-height: 520px) {
+  .chat-dock > .approval-card {
+    gap: var(--s-2);
+    padding-block-start: 10px;
+  }
+
+  .chat-dock .approval-words {
+    /* What is left once the title bar, the buttons and the message box have their room. */
+    gap: var(--s-1);
+    max-block-size: max(72px, calc(100vh - 252px));
+    overflow-y: auto;
+  }
+
+  /* While the whole command is open to read, it has the message box's room too. */
+  .chat-dock:has([data-fold='open']) > .chat-composer {
+    display: none;
+  }
+
+  .chat-dock .approval-words:has(> [data-fold='open']) {
+    max-block-size: max(72px, calc(100vh - 160px));
+  }
+
+  /* The question says which step it is about; the bar over it gives its room back. */
+  .chat-dock:has(> .approval-card) > .goal-bar {
+    display: none;
+  }
+
+  .chat-dock .approval-command {
+    --lines: 2;
+  }
+
+  .chat-dock .approval-mark {
+    display: none;
+  }
+
+  .chat-dock .approval-words {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ---------- The goal: which step, of how many. A press shows the plan ---------- */
+
+.goal-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-block-size: 40px;
+  margin-block-end: var(--s-2);
+  padding: 6px var(--s-3) 8px;
+  overflow: hidden;
+  color: var(--ink-2);
+  font: 400 var(--t-ui)/20px var(--font);
+  text-align: start;
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-row);
+  cursor: pointer;
+  transition: background var(--dur-hover);
+}
+
+.goal-bar:hover,
+.goal-bar[aria-expanded='true'] {
+  background: var(--hover);
+}
+
+.goal-bar > svg {
+  flex: none;
+}
+
+.goal-bar-step {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.goal-bar-count,
+.goal-bar-state {
+  flex: none;
+  color: var(--mute);
+  font-size: var(--t-small);
+}
+
+.goal-bar-state[data-needs-you] {
+  color: var(--sun);
+}
+
+.goal-bar-track {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline: var(--s-3);
+  block-size: 2px;
+  background: var(--line);
+  border-radius: 999px;
+}
+
+.goal-bar-track > span {
+  display: block;
+  block-size: 100%;
+  background: var(--hue);
+  border-radius: inherit;
+  transition: inline-size var(--dur-panel) var(--ease-out);
+}
+
+/* ---------- The end of a goal: the thing it made ---------- */
+
+.result-card {
+  container: result / inline-size;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-3) var(--s-4);
+  padding: var(--s-3) var(--s-4) var(--s-3) var(--s-3);
+  background: var(--raise);
+  border-radius: var(--r-card);
+}
+
+.result-mark {
+  display: grid;
+  place-items: center;
+  inline-size: 56px;
+  block-size: 56px;
+  color: var(--ink);
+  background: color-mix(in oklab, var(--hue) 24%, var(--raise));
+  border-radius: var(--r-row);
+}
+
+.result-words {
+  min-inline-size: 0;
+}
+
+.result-title {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font: 600 var(--t-read)/22px var(--font);
+}
+
+.result-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s-3);
+  margin: 2px 0 0;
+  color: var(--mute);
+  font: 400 var(--t-small)/18px var(--font);
+}
+
+.result-where {
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.result-actions:empty {
+  display: none;
+}
+
+.result-preview {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: var(--s-2) var(--s-3);
+  max-block-size: 110px;
+  overflow: hidden auto;
+  color: var(--ink-2);
+  font: 400 var(--t-small)/1.5 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--side);
+  border-radius: var(--r-row);
+}
+
+.result-preview:focus-visible {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: 2px;
+}
+
+@media (max-width: 760px) {
+  .result-card {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .result-actions {
+    grid-column: 1 / -1;
+  }
+
+  .result-actions > .btn {
+    flex: 1 1 auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-dock > .approval-card {
+    animation: none;
+  }
+
+  .goal-bar-track > span {
+    transition: none;
+  }
+}

@@ -343,7 +343,7 @@ export class JobRunner {
       if (!checkOnly && job.budgetUsd !== null && job.spentUsd >= job.budgetUsd) {
         this.#block(job, {
           kind: 'cap',
-          question: `This job has used its $${job.budgetUsd} budget. Should it keep going with a higher one?`,
+          question: `This goal has used its $${job.budgetUsd} budget. Should it keep going with a higher one?`,
           ...(item && { position: item.position }),
         });
         return;
@@ -379,7 +379,7 @@ export class JobRunner {
     const where = steps.length === 1 ? `step ${steps[0]}` : `steps ${steps.join(', ')}`;
     this.#block(job, {
       kind: 'connect',
-      question: `This job needs ${list} for ${where}. Connect ${apps.length === 1 ? 'it' : 'them'} in Majarra's connected apps, then tell me to go on.`.slice(0, 500),
+      question: `This goal needs ${list} for ${where}. Connect ${apps.length === 1 ? 'it' : 'them'} in Majarra's connected apps, then tell me to go on.`.slice(0, 500),
       apps,
       ...(first && { position: first.position }),
     });
@@ -674,10 +674,10 @@ export class JobRunner {
           continue;
         }
         if (error instanceof ThreadBusyError) {
-          return { blocked: { kind: 'decision', question: 'This thread stayed busy, so the job is waiting. Should it go on now?' } };
+          return { blocked: { kind: 'decision', question: 'This chat stayed busy, so the goal is waiting. Should it go on now?' } };
         }
         if (error instanceof BotBudgetReachedError || error instanceof SpendingCapReachedError) {
-          return { blocked: { kind: 'cap', question: 'A spending limit stopped the job. Should it go on once the limit allows?' } };
+          return { blocked: { kind: 'cap', question: 'A spending limit stopped the goal. Should it go on once the limit allows?' } };
         }
         throw error;
       }

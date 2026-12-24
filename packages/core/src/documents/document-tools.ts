@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { constants as fsConstants } from 'node:fs';
-import { copyFile, link, lstat, mkdir, readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises';
+import { copyFile, link, lstat, mkdir, readFile, realpath, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
   DELIVERED_DOCUMENTS_MAX,
@@ -29,6 +29,7 @@ import { floorFor } from '../policy/approval-policy.js';
 import { patternRedactor } from '../secrets/redact.js';
 import { openDatabase } from '../store/db.js';
 import { runMigrations } from '../store/migrations.js';
+import { moveInto } from '../workspace-tools/move-into.js';
 import { createPathGuard, createWorkspaceGuard, type PlacedPath } from '../workspace-tools/path-guard.js';
 import { documentHtml } from './html.js';
 import { inspectDocument } from './inspect.js';
@@ -480,7 +481,7 @@ export class DocumentTools {
       const temp = path.join(path.dirname(full), `.majarra-${randomUUID()}.tmp`);
       await writeFile(temp, bytes);
       try {
-        if (replace) await rename(temp, full);
+        if (replace) await moveInto(temp, full);
         // Another write made the file while this one was printing.
         else if (!(await publishNew(temp, full))) return taken;
       } finally {

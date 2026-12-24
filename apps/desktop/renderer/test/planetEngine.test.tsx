@@ -84,19 +84,35 @@ const picturesIn = (ms: number) => {
 const freshPlanet = async () => (await import('../src/planets/Planet')).Planet;
 
 describe('the painter', () => {
-  it('shows the plain sphere until the first picture, then the canvas alone', async () => {
+  it('fades from the plain sphere to the first picture, then shows the canvas alone', async () => {
     const Planet = await freshPlanet();
     const { container } = render(<Planet color="sky" />);
     expect(container.querySelector('.planet-plain')).not.toBeNull();
-    wait(200);
+    for (let i = 0; i < 20 && graphics.pictures === 0; i += 1) wait(50);
+    // Both, while one fades into the other: no jump.
+    expect(container.querySelector('.planet')).toHaveAttribute('data-arriving', 'true');
+    expect(container.querySelector('.planet-plain')).not.toBeNull();
+    wait(400);
     expect(container.querySelector('canvas')).not.toBeNull();
     expect(container.querySelector('.planet-plain')).toBeNull();
+    expect(container.querySelector('.planet')).not.toHaveAttribute('data-arriving');
+  });
+
+  it('is drawn before it shows wherever its surface is known already, so a row that moves never blinks', async () => {
+    const Planet = await freshPlanet();
+    render(<Planet color="sky" id="b1" />);
+    wait(600);
+    const before = graphics.pictures;
+    const { container } = render(<Planet color="sky" id="b1" />);
+    expect(graphics.pictures).toBeGreaterThan(before);
+    expect(container.querySelector('.planet-plain')).toBeNull();
+    expect(container.querySelector('.planet')).not.toHaveAttribute('data-arriving');
   });
 
   it('puts the plain sphere back when the graphics are lost, and the canvas back with them', async () => {
     const Planet = await freshPlanet();
     const { container } = render(<Planet color="rose" state="waiting" label="Needs you" />);
-    wait(200);
+    wait(600);
     graphics.lost = true;
     const lost = new Event('webglcontextlost', { cancelable: true });
     act(() => void graphics.surfaces[0]?.dispatchEvent(lost));
@@ -154,12 +170,12 @@ describe('the painter', () => {
     expect(picturesIn(1000)).toBe(1);
   });
 
-  it('draws one moon per helper from 40 pixels up, and none on a smaller planet', async () => {
+  it('draws one moon per helper from 28 pixels up, and none on a smaller planet', async () => {
     const Planet = await freshPlanet();
-    const { rerender } = render(<Planet color="sky" size={40} moons={3} reducedMotion />);
+    const { rerender } = render(<Planet color="sky" size={28} moons={3} reducedMotion />);
     wait(500);
     expect(graphics.moons).toBe(3);
-    rerender(<Planet color="sky" size={34} moons={3} reducedMotion />);
+    rerender(<Planet color="sky" size={24} moons={3} reducedMotion />);
     wait(500);
     expect(graphics.moons).toBe(0);
   });
@@ -187,6 +203,8 @@ describe('what a picture costs', () => {
 describe('a bot’s state and hue', () => {
   it('reads the words the app uses for a bot, and rests on one it does not know', () => {
     expect(['idle', 'thinking', 'waiting', 'error', 'something new'].map(botPlanetState)).toEqual(['idle', 'thinking', 'waiting', 'error', 'idle']);
+    // Stopped, whatever stopped it.
+    expect(['limit', 'paused'].map(botPlanetState)).toEqual(['error', 'error']);
   });
 
   it('tints the element it is given, and goes back to neutral without a bot', () => {

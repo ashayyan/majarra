@@ -3,73 +3,58 @@
 exports[`ApprovalCard (P1-F2a) > matches the snapshot 1`] = `
 <section
   aria-labelledby="ID"
-  class="card approval-card"
+  class="approval-card"
 >
-  <h3
-    class="approval-title"
-    id="ID"
+  <div
+    class="approval-words"
   >
-    The bot is asking for your approval
-  </h3>
-  <dl
-    class="approval-meta"
-  >
-    <div>
-      <dt>
-        Tool
-      </dt>
-      <dd>
-        <code
-          class="approval-tool"
-        >
-          Bash
-        </code>
-      </dd>
-    </div>
-    <div>
-      <dt>
-        Risk
-      </dt>
-      <dd>
-        <span
-          class="approval-risk"
-          data-risk="shell"
-        >
-          Terminal command
-        </span>
-      </dd>
-    </div>
-  </dl>
-  <p
-    class="approval-label"
-    id="ID"
-  >
-    Command
-  </p>
-  <pre
-    aria-labelledby="ID"
-    class="approval-command"
-    role="region"
-    tabindex="0"
-  >
-    <code>
-      Remove-Item -Recurse -Force "C:\\Users\\Ahmad\\Downloads\\old"
-    </code>
-  </pre>
+    <h3
+      class="approval-title"
+      id="ID"
+    >
+      The bot wants to run this command
+    </h3>
+    <p
+      class="approval-line"
+    >
+      <span
+        class="approval-risk"
+        data-risk="shell"
+      >
+        It runs on this PC
+      </span>
+    </p>
+    <pre
+      aria-label="Command"
+      class="approval-command"
+      id="ID"
+      role="region"
+      tabindex="0"
+    >
+      <code>
+        Remove-Item -Recurse -Force "C:\\Users\\Ahmad\\Downloads\\old"
+      </code>
+    </pre>
+  </div>
   <div
     class="approval-actions"
   >
     <button
+      aria-keyshortcuts="Escape"
       class="btn"
+      data-deny=""
+      title="Deny (Esc)"
       type="button"
     >
       Deny
     </button>
     <button
+      aria-keyshortcuts="Control+Enter"
       class="btn btn-primary"
+      title="Allow once (Ctrl+Enter)"
       type="button"
     >
-      Allow
+      Run this command
     </button>
   </div>
 </section>

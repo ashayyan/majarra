@@ -1,6 +1,6 @@
-import { lstat, readdir, realpath, rename } from 'node:fs/promises';
+import { lstat, readdir, realpath } from 'node:fs/promises';
 import path from 'node:path';
-import { createPathGuard, OTHER_CHATS, type FolderStore } from '@majarra/core';
+import { createPathGuard, moveInto, OTHER_CHATS, type FolderStore } from '@majarra/core';
 import type { FOLDER_PROBLEMS, IpcRequest, LibraryResponses } from '@majarra/shared';
 import { fileViewFormatOf } from './composer.js';
 
@@ -161,7 +161,7 @@ export class LibraryFolders {
       const [from, there] = await Promise.all([lstat(real), lstat(to).catch(() => null)]);
       // The same name in other capitals is the file itself on most disks.
       if (there && !(to.toLowerCase() === real.toLowerCase() && there.ino === from.ino && there.dev === from.dev)) return no('taken');
-      await rename(real, to);
+      await moveInto(real, to);
     } catch (error) {
       const code = codeOf(error);
       return no(code === 'ENOENT' ? 'gone' : code === 'EBUSY' || code === 'EPERM' || code === 'EACCES' ? 'in_use' : 'unreadable');

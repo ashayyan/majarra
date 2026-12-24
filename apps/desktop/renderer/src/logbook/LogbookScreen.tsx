@@ -1,13 +1,13 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import type { AuditEntry, BotSummary, MajarraBridge, RoomSummary, ThreadSummary } from '../bridge';
+import { toolWords } from '../chat/toolWords';
 import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
+import { clockOf } from '../i18n/clock';
 import { LineIcon } from '../icons/LineIcon';
 import { PlanetDot } from '../planets/PlanetDot';
 import { motionStyle, useReducedMotion } from '../motion/reducedMotion';
 import { Skeleton } from '../states/Skeleton';
-import { SuhailNote } from '../states/SuhailNote';
-import { formatRunTime } from '../usage/format';
 import { saveAuditCopy, type SaveCopyResult } from './api';
 import {
   KIND_FILTERS,
@@ -22,25 +22,27 @@ import {
   type LogFilter,
 } from './model';
 import { useLogbook } from './useLogbook';
+import { ViewHead } from '../states/ViewHead';
+import { EmptyNote, LoadError } from '../states/Blocks';
 
 interface LogbookScreenProps {
   bridge: MajarraBridge;
-  /** Bots from bot.list, to name an entry's planet and to filter by it; null until known. */
+  /** Bots from bot.list, to name an entry's bot and to filter by it; null until known. */
   bots: readonly BotSummary[] | null;
   rooms: readonly RoomSummary[] | null;
-  /** Rail threads: which bot a run belongs to on the road. */
+  /** Rail threads: which bot a run belongs to. */
   threads: readonly ThreadSummary[];
-  /** Back to the conversation (the button, or Esc anywhere in the screen). */
+  /** Back to the chat (the button, or Esc anywhere in the screen). */
   onClose: () => void;
   /** The filter it opens with (tests). Default: everything. */
   initialFilter?: LogFilter;
 }
 
 /**
- * Logbook (P4-F1): the audit log (P4-B3) as a caravan's logbook. Entries newest first, grouped
- * by local day, each with its time, kind (icon and words), the planet or constellation involved
- * and a short summary main already redacted. Filters by kind and planet, pages older entries,
- * and while open shows new entries at the top and every run's current step "on the road".
+ * Logbook (P4-F1): the audit log (P4-B3), one line an entry, newest first, by local day: its time,
+ * its kind (an icon, and words for a screen reader), what happened, and the bot or room it names,
+ * from a summary main already redacted. One line of filters, older entries on request, and while
+ * open new entries come in at the top and every run's current step stands above them.
  * "Save a copy" asks main to write the entries shown as JSON through its own save dialog.
  */
 export function LogbookScreen({ bridge, bots, rooms, threads, onClose, initialFilter = NO_FILTER }: LogbookScreenProps) {
@@ -60,32 +62,19 @@ export function LogbookScreen({ bridge, bots, rooms, threads, onClose, initialFi
 
   const names = { bots: new Map((bots ?? []).map((b) => [b.id, b])), rooms: new Map((rooms ?? []).map((r) => [r.id, r])) };
   const filtered = log.filter.kind !== 'all' || log.filter.botId !== null;
+  const blank = log.status === 'ready' && log.entries.length === 0 && !filtered;
 
   return (
-    <section className="logbook" aria-labelledby={titleId} onKeyDown={onKeyDown}>
-      <header className="logbook-head">
-        <div className="logbook-head-words">
-          <div className="logbook-title-row">
-            <h2 id={titleId} className="logbook-title" ref={heading} tabIndex={-1}>
-              {t('logTitle')}
-            </h2>
-            <LiveMarker />
-          </div>
-          <p className="sand small">{t('logIntro')}</p>
-        </div>
-        <button type="button" className="btn logbook-back" onClick={onClose} aria-keyshortcuts="Escape">
-          <LineIcon name="chevron" className="logbook-back-mark" />
-          {t('logBack')}
-        </button>
-      </header>
+    <section className="view logbook" aria-labelledby={titleId} onKeyDown={onKeyDown}>
+      <ViewHead titleId={titleId} title={t('logTitle')} intro={t('logIntro')} headingRef={heading} onBack={onClose} aside={<LiveMarker />} />
 
-      <Filters filter={log.filter} onFilter={log.setFilter} bots={bots ?? []} />
+      {log.live.length > 0 && <HappeningNow steps={log.live} names={names} />}
 
-      {log.live.length > 0 && <OnTheRoad steps={log.live} names={names} />}
+      {!blank && <Filters bridge={bridge} filter={log.filter} onFilter={log.setFilter} bots={bots ?? []} entries={log.status === 'ready' ? log.entries : []} filtered={filtered} />}
 
       {log.status === 'loading' && (
         <div className="logbook-loading">
-          <p role="status" className="sand small">
+          <p role="status" className="logbook-end">
             {t('logLoading')}
           </p>
           <Skeleton variant="list" />
@@ -93,27 +82,18 @@ export function LogbookScreen({ bridge, bots, rooms, threads, onClose, initialFi
       )}
 
       {log.status === 'error' && (
-        <SuhailNote
-          action={
-            <button type="button" className="btn" onClick={log.reload}>
-              {t('logRetry')}
-            </button>
-          }
-        >
-          <p className="suhail-note-text">{t('logError')}</p>
-        </SuhailNote>
+        <LoadError onRetry={log.reload}>{t('logError')}</LoadError>
       )}
 
       {log.status === 'ready' &&
         (log.entries.length === 0 ? (
           filtered ? (
-            <p className="logbook-none sand">{t('logFilteredEmpty')}</p>
+            <p className="logbook-end">{t('logFilteredEmpty')}</p>
           ) : (
-            <LogbookEmpty />
+            <EmptyNote icon="logbook">{t('logEmpty')}</EmptyNote>
           )
         ) : (
           <>
-            <SaveCopy bridge={bridge} entries={log.entries} filter={log.filter} />
             <Entries entries={log.entries} fresh={log.fresh} names={names} />
             <Older hasMore={log.hasMore} state={log.older} onMore={log.loadOlder} />
           </>
@@ -128,7 +108,7 @@ export function LogbookScreen({ bridge, bots, rooms, threads, onClose, initialFi
 
 /* ---------- Live marker ---------- */
 
-/** "Live": a gold lamp that steps on and off while the screen listens; it holds still under reduced motion. */
+/** "Live": a small lamp that breathes while the screen listens; it holds still under reduced motion. */
 function LiveMarker() {
   const t = useT();
   const still = useReducedMotion();
@@ -143,88 +123,82 @@ function LiveMarker() {
 
 /* ---------- Filters ---------- */
 
-function Filters({ filter, onFilter, bots }: { filter: LogFilter; onFilter: (f: LogFilter) => void; bots: readonly BotSummary[] }) {
-  const t = useT();
-  const kindId = useId();
-  const botId = useId();
-  return (
-    <div role="group" aria-label={t('logFilters')} className="logbook-filters">
-      <div className="logbook-filter">
-        <span id={kindId} className="logbook-filter-label">
-          {t('logFilterKind')}
-        </span>
-        <div role="group" aria-labelledby={kindId} className="logbook-chips">
-          {KIND_FILTERS.map((k) => (
-            <button
-              key={k.id}
-              type="button"
-              className="logbook-chip"
-              aria-pressed={filter.kind === k.id}
-              onClick={() => onFilter({ ...filter, kind: k.id })}
-            >
-              {t(k.label)}
-            </button>
-          ))}
-        </div>
-      </div>
-      {bots.length > 0 && (
-        <div className="logbook-filter">
-          <span id={botId} className="logbook-filter-label">
-            {t('logFilterBot')}
-          </span>
-          <div role="group" aria-labelledby={botId} className="logbook-chips">
-            <button
-              type="button"
-              className="logbook-chip"
-              aria-pressed={filter.botId === null}
-              onClick={() => onFilter({ ...filter, botId: null })}
-            >
-              {t('logBotAll')}
-            </button>
-            {bots.map((b) => (
-              <button
-                key={b.id}
-                type="button"
-                className="logbook-chip"
-                aria-pressed={filter.botId === b.id}
-                onClick={() => onFilter({ ...filter, botId: b.id })}
-              >
-                <PlanetDot color={b.avatar} />
-                <bdi>{b.name}</bdi>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  );
+interface FiltersProps {
+  bridge: MajarraBridge;
+  filter: LogFilter;
+  onFilter: (f: LogFilter) => void;
+  bots: readonly BotSummary[];
+  /** The entries shown: what "Save a copy" writes. */
+  entries: readonly AuditEntry[];
+  filtered: boolean;
 }
 
-/* ---------- Save a copy ---------- */
-
-function SaveCopy({ bridge, entries, filter }: { bridge: MajarraBridge; entries: readonly AuditEntry[]; filter: LogFilter }) {
+/** One line: what kind, which bot, and a copy of what they leave. */
+function Filters({ bridge, filter, onFilter, bots, entries, filtered }: FiltersProps) {
   const t = useT();
   const noteId = useId();
-  const [state, setState] = useState<SaveCopyResult | { status: 'saving' } | null>(null);
-  const saving = state?.status === 'saving';
+  const kind = useRef<HTMLSelectElement>(null);
+  const [copy, setCopy] = useState<SaveCopyResult | { status: 'saving' } | null>(null);
+  const saving = copy?.status === 'saving';
   const save = () => {
     const newest = entries[0];
     const oldest = entries.at(-1);
     if (saving || !newest || !oldest) return;
-    setState({ status: 'saving' });
-    void saveAuditCopy(bridge, { from: oldest.id, through: newest.id, ...filterPayload(filter) }).then(setState);
+    setCopy({ status: 'saving' });
+    void saveAuditCopy(bridge, { from: oldest.id, through: newest.id, ...filterPayload(filter) }).then(setCopy);
   };
   return (
-    <div className="logbook-save">
-      <button type="button" className="btn logbook-save-btn" aria-describedby={noteId} aria-disabled={saving} onClick={save}>
-        {saving ? t('logSaving') : t('logSave')}
-      </button>
-      <p id={noteId} className="logbook-save-note sand small">
+    <div className="logbook-tools">
+      <div role="group" aria-label={t('logFilters')} className="logbook-filters">
+        <select
+          ref={kind}
+          className="field"
+          aria-label={t('logFilterKind')}
+          value={filter.kind}
+          onChange={(e) => onFilter({ ...filter, kind: KIND_FILTERS.find((k) => k.id === e.target.value)?.id ?? 'all' })}
+        >
+          {KIND_FILTERS.map((k) => (
+            <option key={k.id} value={k.id}>
+              {t(k.label)}
+            </option>
+          ))}
+        </select>
+        {bots.length > 0 && (
+          <select className="field" aria-label={t('logFilterBot')} value={filter.botId ?? ''} onChange={(e) => onFilter({ ...filter, botId: e.target.value || null })}>
+            <option value="">{t('logBotAll')}</option>
+            {bots.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </select>
+        )}
+        {filtered && (
+          <button
+            type="button"
+            className="btn btn-quiet btn-icon"
+            aria-label={t('logFilterClear')}
+            title={t('logFilterClear')}
+            onClick={() => {
+              onFilter(NO_FILTER);
+              kind.current?.focus();
+            }}
+          >
+            <LineIcon name="close" />
+          </button>
+        )}
+        {entries.length > 0 && (
+          <button type="button" className="btn btn-quiet logbook-save-btn" title={t('logSaveNote')} aria-describedby={noteId} aria-disabled={saving} onClick={save}>
+            {saving ? t('logSaving') : t('logSave')}
+          </button>
+        )}
+      </div>
+      <span id={noteId} className="sr-only">
         {t('logSaveNote')}
-      </p>
-      <p role="status" className="logbook-save-status small" data-status={state?.status}>
-        {state?.status === 'saved' && fillTemplate(t('logSaved'), { count: String(state.count) })}
-        {state?.status === 'failed' && t('logSaveFailed')}
+      </span>
+      <p role="status" className="logbook-save-status" data-status={copy?.status}>
+        {copy?.status === 'saved' && fillTemplate(t('logSaved'), { count: String(copy.count) })}
+        {copy?.status === 'failed' && t('logSaveFailed')}
       </p>
     </div>
   );
@@ -237,7 +211,7 @@ interface Names {
   rooms: ReadonlyMap<string, RoomSummary>;
 }
 
-/** The planet or constellation an entry or step names, in its colour; a gone one says so. */
+/** The bot or room an entry or step names; a deleted one says so. */
 function Who({ botId, roomId, names, chat = false }: { botId: string | null; roomId: string | null; names: Names; chat?: boolean }) {
   const t = useT();
   if (botId !== null) {
@@ -253,7 +227,7 @@ function Who({ botId, roomId, names, chat = false }: { botId: string | null; roo
     const room = names.rooms.get(roomId);
     return (
       <span className="logbook-who">
-        <LineIcon name="stars" />
+        <LineIcon name="room" />
         {room ? <bdi>{room.name}</bdi> : <span className="logbook-gone">{t('logWhoGoneRoom')}</span>}
       </span>
     );
@@ -271,7 +245,7 @@ function Line({ template, parts }: { template: string; parts: Readonly<Record<st
         const part = slot === undefined ? undefined : parts[slot];
         if (!part) return piece;
         return (
-          <bdi key={i} className={part.ltr ? 'logbook-code' : 'logbook-name'} dir={part.ltr ? 'ltr' : undefined} translate={part.ltr ? 'no' : undefined}>
+          <bdi key={i} className={part.ltr ? 'logbook-code' : part.plain ? undefined : 'logbook-name'} dir={part.ltr ? 'ltr' : undefined} translate={part.ltr ? 'no' : undefined}>
             {part.text}
           </bdi>
         );
@@ -280,10 +254,10 @@ function Line({ template, parts }: { template: string; parts: Readonly<Record<st
   );
 }
 
-/** Engine text (a tool's target): always left to right. */
+/** Engine text (a tool's own name and what it was given): always left to right. */
 function Detail({ text }: { text: string }) {
   return (
-    <p className="logbook-detail">
+    <p className="logbook-detail" title={text}>
       <bdi dir="ltr" translate="no">
         {text}
       </bdi>
@@ -291,27 +265,28 @@ function Detail({ text }: { text: string }) {
   );
 }
 
-/* ---------- On the road now ---------- */
+/* ---------- Happening now ---------- */
 
-function OnTheRoad({ steps, names }: { steps: readonly LiveStep[]; names: Names }) {
+/** What each run is doing this moment; the one waiting for an answer in the "needs you" colour. */
+function HappeningNow({ steps, names }: { steps: readonly LiveStep[]; names: Names }) {
   const t = useT();
   const titleId = useId();
   return (
-    <section className="logbook-road" aria-labelledby={titleId}>
-      <h3 id={titleId} className="logbook-road-title">
+    <section className="view-part logbook-now" aria-labelledby={titleId}>
+      <h3 id={titleId}>
         {t('logNowTitle')}
       </h3>
-      <ul className="logbook-road-list">
+      <ul className="logbook-now-list">
         {steps.slice(0, LIVE_MAX).map((s) => (
-          <li key={s.runId} className="logbook-road-step" data-kind={s.kind}>
+          <li key={s.runId} className="logbook-now-step" data-kind={s.kind}>
             <span className="logbook-mark" aria-hidden="true">
               {s.kind === 'approval' ? <LineIcon name="shield" /> : <LineIcon name="other" />}
             </span>
             <Who botId={s.botId} roomId={null} names={names} chat />
-            <span className="logbook-road-what">
-              <Line template={t(s.kind === 'approval' ? 'logNowWaiting' : 'logNowUsing')} parts={{ tool: { text: s.tool, ltr: true } }} />
+            <span className="logbook-now-what">
+              {s.kind === 'approval' ? <Line template={t('logNowWaiting')} parts={{ what: { text: toolWords(s.tool, 'thing'), plain: true } }} /> : toolWords(s.tool, 'doing')}
             </span>
-            {s.target && <Detail text={s.target} />}
+            <Detail text={s.target ? `${s.tool}: ${s.target}` : s.tool} />
           </li>
         ))}
       </ul>
@@ -387,7 +362,6 @@ function Day({
   return (
     <section className="logbook-day" aria-labelledby={headId}>
       <h3 id={headId} className="logbook-day-title">
-        <span className="logbook-day-star" aria-hidden="true" />
         {dayLabel(day)}
       </h3>
       <ol className="logbook-entries">
@@ -404,21 +378,19 @@ function Day({
               onFocus={() => onFocusEntry(entry.id)}
             >
               <time className="logbook-time" dateTime={entry.at}>
-                {formatRunTime(entry.at)}
+                {clockOf(entry.at)}
               </time>
-              <span className="logbook-mark" aria-hidden="true">
+              <span className="logbook-mark" aria-hidden="true" title={t(words.tag)}>
                 <LineIcon name={words.icon} />
               </span>
               <div className="logbook-body">
+                <span className="logbook-tag sr-only">{t(words.tag)}</span>
                 <p className="logbook-line">
                   <Line template={t(words.template)} parts={words.parts} />
                 </p>
-                <p className="logbook-meta">
-                  <span className="logbook-tag">{t(words.tag)}</span>
-                  <Who botId={entry.botId} roomId={entry.roomId} names={names} />
-                </p>
                 {words.detail && <Detail text={words.detail} />}
               </div>
+              <Who botId={entry.botId} roomId={entry.roomId} names={names} />
             </li>
           );
         })}
@@ -429,33 +401,17 @@ function Day({
 
 function Older({ hasMore, state, onMore }: { hasMore: boolean; state: 'idle' | 'loading' | 'error'; onMore: () => void }) {
   const t = useT();
-  if (!hasMore) return <p className="logbook-end sand small">{t('logEnd')}</p>;
+  if (!hasMore) return <p className="logbook-end">{t('logEnd')}</p>;
   return (
     <div className="logbook-older">
       <button type="button" className="btn" aria-disabled={state === 'loading'} onClick={() => state !== 'loading' && onMore()}>
         {state === 'loading' ? t('logLoadingOlder') : t('logOlder')}
       </button>
       {state === 'error' && (
-        <p role="alert" className="logbook-older-error small">
+        <p role="alert" className="field-error">
           {t('logOlderError')}
         </p>
       )}
-    </div>
-  );
-}
-
-/* ---------- Empty ---------- */
-
-/** Nothing written yet (docs/UX.md §4): one sentence. */
-function LogbookEmpty() {
-  const t = useT();
-  return (
-    <div className="logbook-empty">
-      <LineIcon name="logbook" size={32} className="empty-mark" />
-      <div className="logbook-empty-words">
-        <h3 className="logbook-empty-title">{t('logEmptyTitle')}</h3>
-        <p className="sand">{t('logEmptyHint')}</p>
-      </div>
     </div>
   );
 }

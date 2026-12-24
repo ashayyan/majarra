@@ -153,7 +153,7 @@ describe('P8-F1 settings: what Majarra learned', () => {
   it('hides itself without the channel, and offers a retry on a bad answer', async () => {
     const { user } = setup(undefined, { 'learn.list': { ok: true, data: { review: true } } });
     expect(await screen.findByText(en.learnLoadFailed)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: en.connRetry }));
+    await user.click(screen.getByRole('button', { name: en.retry }));
   });
 });
 

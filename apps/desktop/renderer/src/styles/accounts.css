@@ -1,34 +1,81 @@
-/* Accounts and handover (owner, 2026-12-17): the cards in order, their meters and limits.
-   Layout only; the living motion (meters filling, cards gliding, a near-limit glow) is in motion.css. */
+/* Accounts and handover (owner, 2026-12-17): the subscriptions, then the accounts in the order they
+   are used, as rows (.app-row, in ui.css). Rows gliding into a new order is in motion.css. */
+
+.accounts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
+  min-inline-size: 0;
+}
+
+.accounts > section + section {
+  padding-block-start: var(--s-6);
+  border-block-start: 1px solid var(--line);
+}
+
+.account-logo {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  border-radius: var(--r-row);
+  background: var(--hover);
+  color: var(--ink-2);
+  font: 560 var(--t-small)/1 var(--font);
+}
+
+.account-logo svg {
+  inline-size: 18px;
+  block-size: 18px;
+  fill: currentColor;
+}
+
+/* In a row the state is a word, not a pill. */
+.account-word {
+  padding: 0;
+  font-weight: 400;
+  background: none;
+}
+
+.account-word:not([data-tone]) {
+  color: var(--mute);
+}
+
+.accounts-notice:empty {
+  min-block-size: 0;
+  margin-block-start: calc(-1 * var(--s-2));
+}
+
+/* ---------- The order ---------- */
 
 .accounts-scope {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--s-2) var(--s-3);
+  gap: var(--s-1) var(--s-3);
 }
 
 .accounts-scope .field {
-  min-inline-size: 12rem;
+  inline-size: auto;
+  min-inline-size: 180px;
+  max-inline-size: 100%;
 }
 
 .accounts-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  gap: var(--s-1);
+}
+
+.accounts-list[aria-busy] {
+  opacity: 0.6;
 }
 
 .account-card {
-  display: grid;
-  grid-template-columns: auto auto auto 1fr;
-  align-items: start;
-  gap: var(--s-3);
-  padding: var(--s-3) var(--s-4);
-  border-radius: var(--r-card);
-  background: var(--raise);
+  grid-template-columns: 18px 32px minmax(0, 1fr) auto;
+  padding-block: var(--s-3);
+}
+
+.account-card > .app-more {
+  grid-column: 3 / -1;
 }
 
 .account-card[data-over] {
@@ -39,162 +86,185 @@
   opacity: 0.6;
 }
 
+/* The place in the order; under the pointer it is the handle that changes it. */
 .account-grip {
-  align-self: center;
+  display: grid;
+  place-items: center;
+  block-size: 32px;
   color: var(--mute);
   cursor: grab;
-  letter-spacing: -0.2em;
   user-select: none;
 }
 
+.account-grip > * {
+  grid-area: 1 / 1;
+}
+
+.account-grip > svg {
+  opacity: 0;
+}
+
 .account-place {
-  align-self: center;
-  min-inline-size: 1.5ch;
-  color: var(--mute);
-  font-family: var(--font);
-  font-size: var(--t-lead);
-  text-align: center;
+  font-size: var(--t-small);
 }
 
-.account-logo {
-  display: inline-grid;
-  place-items: center;
-  inline-size: 36px;
-  block-size: 36px;
-  border-radius: var(--r-row);
-  background: var(--bg);
-  color: var(--ink-2);
+.account-card:hover .account-grip > svg {
+  opacity: 1;
 }
 
-.account-logo svg {
-  inline-size: 20px;
-  block-size: 20px;
-  fill: currentColor;
+.account-card:hover .account-place {
+  opacity: 0;
 }
 
-.account-logo--letters {
-  font-family: var(--font);
-  font-size: var(--t-ui);
-}
+/* ---------- How much is used, and where Majarra moves on ---------- */
 
-.account-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-  min-inline-size: 0;
-}
-
-.account-head {
+.account-refused {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--s-1) var(--s-3);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-3);
 }
 
-.account-name {
-  color: var(--ink);
+.account-refused > p {
+  flex: 1 1 260px;
+  margin: 0;
 }
 
-.account-tag {
-  padding: 0 var(--s-2);
-  color: var(--ink-2);
-}
-
-.account-tag--warn {
-  color: var(--bad);
-}
-
-.account-meter {
+.account-bar {
   position: relative;
-  block-size: 8px;
-  overflow: hidden;
-  border-radius: var(--r-row);
-  background: var(--bg);
 }
 
-.account-meter-fill {
-  position: absolute;
-  inset: 0;
-  background: var(--ink-2);
-  transform: scaleX(var(--fill));
-}
-
-/* The fill grows from the start side. */
-.account-meter-fill {
-  transform-origin: 0 50%;
-}
-
-.account-card[data-near] .account-meter-fill {
-  background: var(--sun);
-}
-
-.account-meter-limit {
+.account-bar-limit {
   position: absolute;
   inset-block: 0;
-  inset-inline-start: calc(var(--limit) * 100%);
+  inset-inline-start: calc(var(--limit) * 100% - 2px);
   inline-size: 2px;
   background: var(--ink);
 }
 
 .account-usage {
-  margin: 0;
-  color: var(--ink-2);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--s-3);
+  margin: 6px 0 0;
+  color: var(--mute);
+  font-size: var(--t-small);
+  line-height: 18px;
+}
+
+.account-limits:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  max-inline-size: 420px;
+  padding-block: var(--s-2);
 }
 
 .account-limit {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-3);
+  flex-direction: column;
+  gap: 6px;
 }
 
 .account-limit input[type='range'] {
-  flex: 1 1 10rem;
+  inline-size: 100%;
   accent-color: var(--ink);
 }
 
 .account-cap {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-2) var(--s-3);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px var(--s-2);
 }
 
-.account-cap .field {
-  inline-size: 9rem;
+.account-cap .field-label {
+  grid-column: 1 / -1;
 }
 
-.account-actions,
-.account-switch-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-}
+/* ---------- Adding one, and what happens at a limit ---------- */
 
 .accounts-add > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
   inline-size: fit-content;
+  min-block-size: var(--control-h);
+  color: var(--ink-2);
+  font: 520 var(--t-ui)/20px var(--font);
+  border-radius: var(--r-row);
   list-style: none;
+  cursor: pointer;
 }
 
 .accounts-add > summary::-webkit-details-marker {
   display: none;
 }
 
-.accounts-add-form {
-  display: grid;
-  gap: var(--s-2);
-  max-inline-size: 28rem;
-  padding-block-start: var(--s-3);
+.accounts-add > summary:hover,
+.accounts-add[open] > summary {
+  color: var(--ink);
 }
 
-.accounts-settings {
+.accounts-add > summary:focus-visible {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: 2px;
+}
+
+.accounts-add-form {
   display: flex;
   flex-direction: column;
-  gap: var(--s-1);
-  padding-block-start: var(--s-3);
-  border-block-start: 1px solid var(--line);
+  align-items: flex-start;
+  gap: var(--s-4);
+  max-inline-size: 420px;
+  padding-block: var(--s-2) var(--s-3);
+  padding-inline-start: 26px;
 }
 
-.accounts-warning {
-  color: var(--bad);
+.accounts-add-form .field-group {
+  inline-size: 100%;
+}
+
+.account-check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+}
+
+.accounts-rules {
+  gap: var(--s-4);
+}
+
+.accounts-rule .field-hint {
+  max-inline-size: 56ch;
+  margin-block-start: calc(-1 * var(--s-1));
+}
+
+.account-switch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+@media (hover: none) {
+  .account-grip > svg {
+    opacity: 1;
+  }
+
+  .account-place {
+    opacity: 0;
+  }
+}
+
+/* A phone: the row keeps its button beside the name, and the bar takes the whole width under them. */
+@media (max-width: 760px) {
+  .app-row.account-card:not([data-plain]):has(.app-end > .btn) .app-end {
+    grid-column: auto;
+    margin-block-start: 0;
+  }
+
+  .account-card > .app-more {
+    grid-column: 2 / -1;
+  }
 }

@@ -3,8 +3,8 @@
 Owner: Frontend (design lead). Status: accepted 2026-12-11 (Ahmad delegated design calls overnight). Brand source of truth:
 [`BRAND.md`](./BRAND.md) + `docs/brand/brand-board.html`. This doc turns the brand into screens and behaviour.
 
-> **2026-12-14:** design v2 is proposed in [`DESIGN.md`](./DESIGN.md) and [`STYLE.md`](./STYLE.md). It replaces §2 (app shell),
-> the header KPI and the three-column layout below; §1 principles 5–7 and §4 states stay.
+> **2026-12-24:** the look, the shell and the layout below are history. What holds now is in [`DESIGN.md`](./DESIGN.md),
+> [`STYLE.md`](./STYLE.md) and [`BRAND.md`](./BRAND.md). §1 principle 7 (keyboard) still stands.
 
 **Problem (screenshot 2026-12-11):** the app shell is plain cards, a textarea and a list. None of the brand's character
 (Suhail, planets, orbits, comet, Sadu, pixel KPIs) is in the product. It reads as a generic AI chat. Goal: someone who

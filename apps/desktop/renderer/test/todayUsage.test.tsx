@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { App } from '../src/App';
 import { BRIDGE_CHANNELS, readUsageToday, type MajarraBridge } from '../src/bridge';
 import { EMPTY_GALAXY } from '../src/galaxy/model';
 import { createMockBridge, SAMPLE_GALAXY, SAMPLE_USAGE_TODAY } from '../src/mockBridge';
+import en from '../src/i18n/en.json';
 import { useTodayUsage } from '../src/shell/useTodayUsage';
 
-// P1-B5: the header's Today KPI reads usage.today from the ledger and follows usage.updated.
+// P1-B5: the plan line reads usage.today from the ledger and follows usage.updated.
 
 const FALLBACK = { tokens: 1, costUsd: 0.01, capUsd: null };
 
@@ -72,21 +73,16 @@ describe('useTodayUsage', () => {
   });
 });
 
-describe('header Today KPI in the app', () => {
-  it('shows the ledger numbers from the bridge and refreshes on usage.updated', async () => {
+describe("the plan line follows today's ledger", () => {
+  it('shows how much of the cap is gone, and refreshes on usage.updated', async () => {
     const bridge = createMockBridge();
-    render(
-      <App bridge={bridge} galaxy={EMPTY_GALAXY} />,
-    );
-    const kpi = screen.getByRole('group', { name: 'Today' });
-    expect(await within(kpi).findByText('$0.31')).toBeInTheDocument();
+    render(<App bridge={bridge} galaxy={EMPTY_GALAXY} />);
+    const used = (percent: string) => en.planLineUsed.replace('{name}', en.budgetLabel).replace('{percent}', percent);
+    expect(await screen.findByText(used('16'))).toBeInTheDocument();
     act(() => bridge.emitUsageUpdated({ tokens: 20_000, costUsd: 1.9, backgroundCostUsd: 0.02, capUsd: 2 }));
-    // STYLE.md §5: the figure rolls to the new total, then rests on it.
-    expect(await within(kpi).findByText('$1.90')).toBeInTheDocument();
-    expect(within(kpi).getByText(/near the cap/i)).toBeInTheDocument();
+    expect(screen.getByText(used('95'))).toBeInTheDocument();
     act(() => bridge.emitUsageUpdated({ tokens: 20_000, costUsd: 1.9, backgroundCostUsd: 0.02, capUsd: null }));
-    expect(within(kpi).queryByText(/near the cap/i)).toBeNull();
-    expect(kpi).not.toHaveAttribute('data-near-cap');
+    expect(screen.queryByText(used('95'))).toBeNull();
   });
 
   it('the dev mock answers the same numbers the sample galaxy shows', () => {
