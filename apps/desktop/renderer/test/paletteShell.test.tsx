@@ -153,6 +153,7 @@ describe('UX-5 palette commands in the shell', () => {
       'Go to the message box',
       en.cmdGalaxy,
       'Memory: what Majarra remembers',
+      en.cmdRoutines,
       'Open usage',
       'Open the logbook',
       'Open connected apps',

@@ -42,12 +42,13 @@ describe('UX-11 button kinds', () => {
 
 describe('UX-11 rows of a list', () => {
   it('hides row actions with opacity only, so Tab still reaches them', () => {
-    const hidden = rule('.row-actions [data-row-hover]');
+    const shell = sheet('shell.css');
+    const hidden = rulesOf(shell, '.side-acts');
     expect(hidden).toMatch(/opacity:\s*0/);
     expect(hidden).not.toMatch(/display:\s*none|visibility:\s*hidden/);
-    expect(ui).toMatch(/\.list-row:focus-within \.row-actions \[data-row-hover\]/);
-    expect(ui).toMatch(/\.list-row:hover \.row-actions \[data-row-hover\]/);
-    expect(ui).toMatch(/@media \(hover: none\)\s*{\s*\.row-actions \[data-row-hover\]\s*{\s*opacity:\s*1/);
+    expect(rulesOf(shell, '.side-row:is(:hover, :focus-within) .side-acts')).toMatch(/opacity:\s*1/);
+    // Touch has no hover, so there they stay.
+    expect(shell).toMatch(/@media \(hover: none\)\s*{[^@]*\.side-acts\s*{[^}]*opacity:\s*1/);
   });
 
   const found = SAMPLE_MEMORY.find((f) => f.supersededBy === null);

@@ -73,7 +73,6 @@
   font-weight: 600;
 }
 
-
 .chat-log {
   list-style: none;
   margin: 0;
@@ -661,10 +660,6 @@
 
 .mic-status:empty {
   display: none;
-}
-
-.ask-bar-mic {
-  align-self: flex-start;
 }
 
 /* P7-B1: edit from here. The button sits under the prompt it edits; the note sits over the box. */

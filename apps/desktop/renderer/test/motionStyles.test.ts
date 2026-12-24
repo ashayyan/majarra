@@ -57,12 +57,11 @@ describe('living motion styles', () => {
     for (const [, body = ''] of css.matchAll(/::(?:before|after)\s*\{([^}]*position:\s*absolute[^}]*)\}/g)) expect(body).toMatch(/pointer-events:\s*none/);
   });
 
-  it('moves the work mark, the waiting card, the caret, the activity trail, the job and the galaxy', () => {
+  it('moves the work mark, the waiting card, the caret, the job and the galaxy', () => {
     for (const part of [
       '.work-mark',
       '.approval-card',
       ".msg-caret[data-motion='blink']",
-      '.run-state-trail',
       '.job-orbit-arm',
       '.galaxy[data-turning] .galaxy-at.galaxy-planet',
       '.connections',

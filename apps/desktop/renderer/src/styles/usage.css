@@ -753,3 +753,11 @@ button.day-chart-day {
   inline-size: 14rem;
   max-inline-size: 100%;
 }
+
+/* The one sentence is this screen's title, so it is as large as the others' on a narrow window. */
+@media (max-width: 760px) {
+  .usage-lead > .usage-lead-title {
+    font-size: var(--t-head);
+    line-height: 28px;
+  }
+}

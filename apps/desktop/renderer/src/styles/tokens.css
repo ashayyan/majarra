@@ -82,7 +82,6 @@
     0, 0.009, 0.035 2.1%, 0.141, 0.281 6.7%, 0.723 12.9%, 0.938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%,
     1.129 32.8%, 1.051 39.6%, 1.017 43.1%, 0.991, 0.977 51%, 0.974 53.8%, 0.975 57.1%, 0.997 69.8%, 1.003 76.9%, 1.004 83.8%, 1
   );
-  --dur-press: 120ms;
   --dur-hover: 120ms;
   --dur-menu: 220ms;
   --dur-enter: 300ms;
@@ -98,12 +97,8 @@
   }
 }
 
-/* Trophies: the four metals, and the light a season theme gives the sky. */
+/* The light a season theme gives the sky. */
 :root {
-  --tier-bronze: #c48a63;
-  --tier-silver: #b9c2cb;
-  --tier-gold: #e5a864;
-  --tier-platinum: #d3ecf7;
   --sky-dawn: #f3c79a;
   --sky-oasis: #9be3c9;
   --sky-rose: #f5c4dd;

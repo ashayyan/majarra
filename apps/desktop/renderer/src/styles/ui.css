@@ -201,7 +201,6 @@ select:is(.field, .bot-input, .memory-input, .connections-input) {
   margin-block-end: 6px;
 }
 
-.bot-field-row,
 .memory-add-row,
 .connections-add-row,
 .phone-topic-row {
@@ -211,12 +210,6 @@ select:is(.field, .bot-input, .memory-input, .connections-input) {
   gap: var(--s-1) var(--s-3);
 }
 
-.bot-field-row {
-  align-items: baseline;
-  justify-content: space-between;
-}
-
-.bot-field-row .field-hint,
 .memory-add-row .field-hint {
   flex: 1 1 14rem;
 }
@@ -530,42 +523,6 @@ input[role='switch']:disabled {
   list-style: none;
 }
 
-/* A row with its own buttons: they show on hover or keyboard focus. Hidden ones use opacity only,
-   so Tab still reaches them and the row never changes size. Touch has no hover, so there they stay. */
-.list-row {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: var(--s-2) var(--s-3);
-  min-block-size: 40px;
-}
-
-.row-actions {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--s-1);
-  margin-inline-start: auto;
-}
-
-.row-actions [data-row-hover] {
-  opacity: 0;
-  transition: opacity var(--dur-hover);
-}
-
-.list-row:hover .row-actions [data-row-hover],
-.list-row:focus-within .row-actions [data-row-hover],
-.row-actions [data-row-hover]:focus-visible,
-.row-actions [data-row-hover][aria-pressed='true'] {
-  opacity: 1;
-}
-
-@media (hover: none) {
-  .row-actions [data-row-hover] {
-    opacity: 1;
-  }
-}
-
 /* ---------- Menus: they float, so they have a shadow ----------
    Set transform-origin to the corner of the control the menu came from. */
 
@@ -609,21 +566,6 @@ input[role='switch']:disabled {
 
 .menu .row[data-bad] {
   color: var(--bad);
-}
-
-.menu-title {
-  margin: 0;
-  padding: 8px 8px 3px;
-  color: var(--mute);
-  font: 500 var(--t-small)/18px var(--font);
-}
-
-.menu-rule {
-  flex: none;
-  block-size: 1px;
-  margin: 6px 8px;
-  background: var(--line);
-  border: 0;
 }
 
 /* ---------- Sheets and dialogs ----------
@@ -716,7 +658,6 @@ input[role='switch']:disabled {
   overflow-y: auto;
 }
 
-.sheet-foot,
 .memory-foot {
   flex: none;
   padding-block: var(--s-3);
@@ -744,12 +685,11 @@ input[role='switch']:disabled {
   .sheet-head,
   .memory-head,
   .sheet-body,
-  .sheet-foot,
   .memory-foot {
     padding-inline: var(--s-4);
   }
 
-  .memory-close .keys {
+  .memory-close > span {
     display: none;
   }
 }
@@ -1011,6 +951,11 @@ kbd {
   flex: none;
 }
 
+/* With nothing after it, its words end where the column does. */
+.view-back:last-child {
+  margin-inline-end: calc(-1 * var(--s-3));
+}
+
 .view-back bdi {
   max-inline-size: 30ch;
   overflow: hidden;
@@ -1158,6 +1103,11 @@ kbd {
 
   .view-back {
     order: -1;
+    margin-inline-start: calc(-1 * var(--s-3));
+  }
+
+  /* Quiet words after the title start where the title does. */
+  .view-head > .editor-actions > .btn-quiet:first-child {
     margin-inline-start: calc(-1 * var(--s-3));
   }
 

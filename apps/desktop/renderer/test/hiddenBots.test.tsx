@@ -30,14 +30,14 @@ describe('hidden bots (GU-2)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(within(region()).queryByRole('button', { name: 'General, Idle: edit' })).toBeNull();
     // The count still counts every bot: a hidden bot is still one of the 8.
-    expect(within(region()).getByLabelText('2 of 8 planets in your sky')).toBeInTheDocument();
+    expect(within(region()).getByLabelText(en.botsCountLabel.replace('{count}', '2').replace('{max}', '8'))).toBeInTheDocument();
     const toggle = within(region()).getByRole('button', { name: 'Hidden bots (1)' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(within(region()).queryByRole('button', { name: 'Show General in the galaxy' })).toBeNull();
+    expect(within(region()).queryByRole('button', { name: en.botShowLabel.replace('{name}', 'General') })).toBeNull();
     await user.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(within(region()).getByText('Hidden bots still work in their rooms and routines.')).toBeInTheDocument();
-    await user.click(within(region()).getByRole('button', { name: 'Show General in the galaxy' }));
+    await user.click(within(region()).getByRole('button', { name: en.botShowLabel.replace('{name}', 'General') }));
     expect(within(region()).getByRole('button', { name: 'General, Idle: edit' })).toBeInTheDocument();
     expect(within(region()).queryByRole('button', { name: /^Hidden bots/ })).toBeNull();
     // Hiding is a view choice on this PC only: no bot.update, no bot.delete.

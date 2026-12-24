@@ -29,7 +29,7 @@ function show(over: Partial<Parameters<typeof RoutinesScreen>[0]> = {}) {
   render(<RoutinesScreen routines={LIST} bots={SAMPLE_BOTS} rooms={SAMPLE_ROOMS} onEdit={onEdit} open={null} status="" onClose={onClose} {...over} />);
   return { onEdit, onClose, user: userEvent.setup() };
 }
-const rowOf = (name: string) => screen.getByRole('button', { name: en.routineRowLabel.replace('{name}', name) });
+const rowOf = (name: string) => screen.getByRole('button', { name: (words) => words.startsWith(name) });
 
 describe('the routines page', () => {
   beforeEach(() => {
@@ -53,21 +53,21 @@ describe('the routines page', () => {
     const tomorrow = screen.getByRole('list', { name: en.routineDayTomorrow });
     expect(within(tomorrow).getAllByRole('button').map((b) => b.getAttribute('title'))).toEqual(['Early check', 'Morning summary']);
     expect(rowOf('Morning summary')).toHaveTextContent('9:00');
-    expect(screen.getAllByRole('button', { name: /, routine: edit$/ })).toHaveLength(LIST.length);
+    expect(screen.getAllByRole('button', { name: / To: / })).toHaveLength(LIST.length);
   });
 
   it('a row says whom it wakes, when, and how the last run went, without colour alone', () => {
     show();
-    expect(rowOf('Morning summary')).toHaveAccessibleDescription('To: Researcher, Next run: tomorrow at 9:00');
-    expect(rowOf('Inbox sweep')).toHaveAccessibleDescription('To: Researcher, Next run: in 12 minutes');
-    expect(rowOf('Weekly launch report')).toHaveAccessibleDescription(`To: Starter team, Next run: Thursday at 16:30. ${en.routineLastFailed}`);
+    expect(rowOf('Morning summary')).toHaveAccessibleName('Morning summary To: Researcher, Next run: tomorrow at 9:00');
+    expect(rowOf('Inbox sweep')).toHaveAccessibleName('Inbox sweep To: Researcher, Next run: in 12 minutes');
+    expect(rowOf('Weekly launch report')).toHaveAccessibleName(`Weekly launch report To: Starter team, Next run: Thursday at 16:30. ${en.routineLastFailed}`);
     expect(rowOf('Weekly launch report').querySelector('.routine-row-mark svg')).not.toBeNull();
-    expect(rowOf('Early check')).toHaveAccessibleDescription(expect.stringContaining(en.routineLastCapped));
-    expect(rowOf('Month end')).toHaveAccessibleDescription(expect.stringContaining(en.routineLastMissed));
-    expect(rowOf('New orders')).toHaveAccessibleDescription('To: Researcher. Each time Slack sends the "new-order" event');
-    expect(rowOf('Old report')).toHaveAccessibleDescription(`To: ${en.routineTargetMissing}, ${en.routineNoNextRun}`);
+    expect(rowOf('Early check')).toHaveAccessibleName(expect.stringContaining(en.routineLastCapped));
+    expect(rowOf('Month end')).toHaveAccessibleName(expect.stringContaining(en.routineLastMissed));
+    expect(rowOf('New orders')).toHaveAccessibleName('New orders To: Researcher. Each time Slack sends the "new-order" event');
+    expect(rowOf('Old report')).toHaveAccessibleName(`Old report To: ${en.routineTargetMissing}, ${en.routineNoNextRun}`);
     // Paused beats a next time main still holds.
-    expect(rowOf('Server check')).toHaveAccessibleDescription(`To: Computer operator, ${en.routinePaused}`);
+    expect(rowOf('Server check')).toHaveAccessibleName(`Server check To: Computer operator, ${en.routinePaused}`);
     expect(rowOf('Server check')).toHaveAttribute('data-enabled', 'false');
   });
 

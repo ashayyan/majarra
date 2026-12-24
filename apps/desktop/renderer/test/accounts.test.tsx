@@ -292,7 +292,7 @@ describe('Subscriptions (owner, 2026-12-19)', () => {
     expect(await within(row('claude_plan')).findByRole('button', { name: 'Sign in to Claude Code' })).toBeEnabled();
     expect(within(row('claude_plan')).getByText(en.subsSignedOut)).toHaveAttribute('data-tone', 'needs-you');
     expect(within(row('codex_plan')).getByText(fill(en.subsInstallFirst, { name: 'Codex' }))).toBeVisible();
-    expect(within(row('codex_plan')).getByRole('button', { name: 'Check Codex again' })).toBeEnabled();
+    expect(within(row('codex_plan')).getByRole('button', { name: en.subsCheckAgainNamed.replace('{name}', 'Codex') })).toBeEnabled();
   });
 
   it('connects Devin with a copied token, adds its account once, and never shows a sign-in for it', async () => {

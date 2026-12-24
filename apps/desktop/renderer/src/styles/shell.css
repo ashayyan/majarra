@@ -663,12 +663,6 @@ span.chat-head-mark {
   gap: 5px;
 }
 
-.chat-head-state .run-meter-value {
-  color: inherit;
-  font: inherit;
-  font-variant-numeric: tabular-nums;
-}
-
 .chat-head-state[data-standing='working'] {
   color: var(--ink-2);
 }

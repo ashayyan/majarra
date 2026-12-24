@@ -40,11 +40,6 @@ describe('the face of the app', () => {
     expect(size('.figure')).toBe(22);
   });
 
-  it('writes a figure with its label beside it in the UI size or larger', () => {
-    expect(rulesOf(app, '.kpi-label')).toMatch(/color:\s*var\(--ink-2\)/);
-    expect(rulesOf(app, '.kpi-label')).not.toMatch(/font-size:\s*var\(--t-small\)/);
-  });
-
   it('writes its copy without middle dots, and without dashes between words', () => {
     const copy = Object.entries(JSON.parse(read('src/i18n/en.json')) as Record<string, string>);
     expect(copy.length).toBeGreaterThan(1000);

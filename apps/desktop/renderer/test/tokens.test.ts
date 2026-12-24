@@ -131,7 +131,6 @@ describe('sun yellow means "this needs you"', () => {
   const NEEDS_YOU: Readonly<Record<string, RegExp>> = {
     'browser/botBrowser.css': /^(?:\.browser-panel\[data-control='person'\] \.browser-window|\.bb-badge\[data-control='person'\])$/, // you hold the browser; the bot waits for it back
     'planets/planets.css': /^\.planet\[data-state='waiting'\]/, // the eclipse
-    'styles/accounts.css': /^\.account-card\[data-near\]/, // a limit about to run out
     'styles/approval.css': /^\.approval-card$/, // the bot asks; settled cards go grey
     'styles/askbar.css': /^\.ask-bar-state-(?:approval|blocked)$/,
     'styles/chat.css': /^\.run-line\[data-phase='waiting'\]/,
@@ -148,14 +147,18 @@ describe('sun yellow means "this needs you"', () => {
   };
   it('is used only where something waits for the person', () => {
     const found: string[] = [];
+    const used = new Set<string>();
     for (const [file, css] of sheets) {
       if (file === 'styles/tokens.css') continue;
       for (const [, selector = '', body = ''] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
         if (!/var\(--sun(?:-wash)?\)/.test(body)) continue;
         const sel = selector.trim().replace(/\s+/g, ' ');
-        if (!(NEEDS_YOU[file] ?? /$^/).test(sel)) found.push(`${file} ${sel}`);
+        if ((NEEDS_YOU[file] ?? /$^/).test(sel)) used.add(file);
+        else found.push(`${file} ${sel}`);
       }
     }
     expect(found).toEqual([]);
+    // And no reason outlives its rule.
+    expect(Object.keys(NEEDS_YOU).filter((file) => !used.has(file))).toEqual([]);
   });
 });

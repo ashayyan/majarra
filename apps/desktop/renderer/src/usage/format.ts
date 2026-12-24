@@ -1,10 +1,9 @@
 /**
  * Numbers, dates and the chart scale for the usage screen (P1-F3), in the same formatters as the
- * header KPI (formatTokens, formatUsd) and the reply chips (formatCost).
+ * header (formatTokens, formatUsd) and the reply chips (formatCost).
  */
 import { formatCost } from '../chat/replyMeta';
 import { fillTemplate, formatTokens } from '../galaxy/model';
-import { formatKpi } from '../KpiNumber';
 import { translate } from '../i18n';
 import { pluralKey } from '../i18n/plural';
 import type { PlanUnitName, PlanUnitsView } from '../galaxy/model';
@@ -12,9 +11,11 @@ import type { MessageKey } from '../i18n';
 import type { UsageRunView, UsageSeriesDayView } from './api';
 import type { DayCalendar } from './calendar';
 
-/** A whole count in full (table cells, exact ledger tokens): 1,840. */
+const WHOLE = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+
+/** A whole count in full (table cells, exact ledger tokens): 1,840. What is no number counts as none. */
 export function formatCount(n: number): string {
-  return formatKpi(n) ?? '0';
+  return Number.isFinite(n) ? WHOLE.format(n) : '0';
 }
 
 /** A run's cost, as the reply chips write it; null when neither the result nor OTel had one. */

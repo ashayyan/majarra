@@ -91,8 +91,7 @@ export function RoutinesScreen({ routines, bots, rooms, onEdit, open, status, on
         <button
           type="button"
           className="row routine-row"
-          aria-label={fillTemplate(t('routineRowLabel'), { name: routine.name })}
-          aria-describedby={details}
+          aria-labelledby={`${details}-name ${details}`}
           aria-haspopup="dialog"
           aria-expanded={open === routine.id}
           data-enabled={routine.enabled}
@@ -105,7 +104,9 @@ export function RoutinesScreen({ routines, bots, rooms, onEdit, open, status, on
           </span>
           <RoutineMark target={target} enabled={routine.enabled} size={42} />
           <span className="row-text">
-            <span dir="auto">{routine.name}</span>
+            <span id={`${details}-name`} dir="auto">
+              {routine.name}
+            </span>
             <span id={details}>
               <span className="sr-only">{t('routineTargetWord')}</span>{' '}
               <bdi>{bot?.name ?? room?.name ?? t('routineTargetMissing')}</bdi>

@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import en from '../src/i18n/en.json' with { type: 'json' };
 import { SAMPLE_BOTS, SAMPLE_ROOMS, SAMPLE_ROUTINES, SAMPLE_THREADS } from '../src/mockBridge';
+import { expectNoAxeViolations } from './axe';
 import { sampleApp } from './sampleApp';
 import { openMore, openSide, planLine } from './side';
 
@@ -103,6 +104,7 @@ for (const width of [1440, 390]) {
       for (const place of PALETTE) {
         await fromPalette(page, place.row);
         await expectOpen(page, place, place.row);
+        if (width === 1440) await expectNoAxeViolations(page, place.row);
         if (place.row !== en.cmdOnboarding) await leave(page, place.row);
       }
     });

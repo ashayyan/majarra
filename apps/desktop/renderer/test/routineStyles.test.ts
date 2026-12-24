@@ -24,7 +24,8 @@ describe('P5-F4 routine styles', () => {
 
   it('keeps every notice reachable on a short window: the stack scrolls inside the window (P11-B2)', () => {
     const stack = rulesOf(notices, '.app-notices');
-    expect(stack).toMatch(/max-block-size:\s*calc\(100vh - /);
+    // In the sidebar's column, and across the foot of a narrow window.
+    for (const side of ["[data-side]", "[data-side='drawer']"]) expect(rulesOf(notices, `.shell${side} > .app-notices`), side).toMatch(/max-block-size:\s*min\(\d+vh, /);
     expect(stack).toMatch(/overflow-y:\s*auto/);
   });
 

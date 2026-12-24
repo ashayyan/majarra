@@ -45,7 +45,7 @@ describe('P2-F2 rail shows the bots main has', () => {
     await within(region).findByRole('button', { name: 'General, Idle: edit' });
     expect(within(region).getByRole('button', { name: 'Researcher, Idle: edit' })).toBeInTheDocument();
     expect(within(region).queryByText('Fixture planet')).toBeNull();
-    expect(within(region).getByLabelText('2 of 8 planets in your sky')).toHaveTextContent('2 of 8');
+    expect(within(region).getByLabelText(en.botsCountLabel.replace('{count}', '2').replace('{max}', '8'))).toHaveTextContent('2 of 8');
   });
 
   it('keeps the dev galaxy’s run states on the bots main lists', async () => {

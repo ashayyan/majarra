@@ -249,7 +249,7 @@ describe('the gallery on screen', () => {
     expect(within(tile('notion')).getByText(en.connConnected)).toBeInTheDocument();
     expect(within(tile('notion')).queryByRole('button')).toBeNull();
     expect(within(tile('gmail')).getByText(en.connConnected)).toBeInTheDocument();
-    expect(within(tile('linear')).getByRole('button', { name: 'Sign in to Linear again' })).toHaveTextContent(en.connReconnect);
+    expect(within(tile('linear')).getByRole('button', { name: new RegExp(`^Linear .* ${en.connReconnect}$`) })).toHaveTextContent(en.connReconnect);
   });
 
   it('is honest about apps with no server: no button, only their names in one line that says Not available yet', () => {
@@ -269,12 +269,11 @@ describe('the gallery on screen', () => {
     }
   });
 
-  it('is rows, not cards: the row is the button, named for what it does and described by what the app is for', () => {
+  it('is rows, not cards: the row is the button, named by its own words: the app, what it is for, what pressing it does', () => {
     renderGallery();
-    const row = within(tile('figma')).getByRole('button', { name: 'Connect Figma' });
-    expect(row).toHaveAccessibleDescription(en.galAppFigma);
+    const row = within(tile('figma')).getByRole('button', { name: `Figma ${en.galChecked} ${en.galAppFigma} ${en.connConnect}` });
     expect(row).toHaveTextContent(en.connConnect);
-    expect(within(tile('gmail')).getByRole('button', { name: 'Set up Gmail' })).toHaveTextContent(en.galSetUp);
+    expect(within(tile('gmail')).getByRole('button', { name: /^Gmail .* Set up$/ })).toHaveTextContent(en.galSetUp);
     const css = read('src/styles/gallery.css').replace(/\/\*[\s\S]*?\*\//g, '');
     for (const rule of ['.gallery-row', '.gallery-item']) {
       const body = css.match(new RegExp(`(?:^|\\n)\\${rule} \\{([^}]*)\\}`))?.[1] ?? '';
@@ -284,9 +283,9 @@ describe('the gallery on screen', () => {
 
   it('connects a checked app at its address, and opens the own section for Google', () => {
     const { onConnect, onOpenOwn } = renderGallery();
-    fireEvent.click(screen.getByRole('button', { name: 'Connect Figma' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Figma .* Connect$/ }));
     expect(onConnect).toHaveBeenCalledWith('https://mcp.figma.com/mcp', 'Figma');
-    fireEvent.click(screen.getByRole('button', { name: 'Set up Gmail' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Gmail .* Set up$/ }));
     expect(onOpenOwn).toHaveBeenCalledWith('gmail');
   });
 
@@ -296,7 +295,7 @@ describe('the gallery on screen', () => {
     const status = { count: 1, syncedAt: '2026-12-16T10:00:00.000Z', fullAt: null };
     const { bridge, calls } = fakeBridge({ 'catalogue.search': () => ({ ok: true, data: { entries: [entry], total: 1, status } }) });
     const { onConnect } = renderGallery({ bridge });
-    fireEvent.click(screen.getByRole('button', { name: 'Connect Evernote' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Evernote .* Connect$/ }));
     await waitFor(() => expect(onConnect).toHaveBeenCalledWith('https://mcp.evernote.com/mcp', 'Evernote'));
     expect(calls[0]).toEqual(['catalogue.search', { query: evernote.connect.kind === 'registry' ? evernote.connect.name : '', limit: 20 }]);
   });
@@ -305,7 +304,7 @@ describe('the gallery on screen', () => {
     const status = { count: 0, syncedAt: null, fullAt: null };
     const { bridge } = fakeBridge({ 'catalogue.search': () => ({ ok: true, data: { entries: [], total: 0, status } }) });
     const { onConnect } = renderGallery({ bridge });
-    fireEvent.click(screen.getByRole('button', { name: 'Connect Zoom' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Zoom .* Connect$/ }));
     const alert = await within(tile('zoom')).findByRole('alert');
     expect(alert).toHaveTextContent('Zoom isn’t in the app list on this device yet'.replace('’', "'"));
     expect(onConnect).not.toHaveBeenCalled();
@@ -424,7 +423,7 @@ describe('the gallery on the Connected apps screen', () => {
     expect(within(panel.firstElementChild as HTMLElement).getByRole('searchbox', { name: en.galSearchLabel })).toBeInTheDocument();
     expect(panel.lastElementChild).toHaveClass('connections-add-fold');
     expect(panel.lastElementChild?.previousElementSibling).toHaveClass('gallery');
-    fireEvent.click(within(panel).getByRole('button', { name: 'Set up GitHub' }));
+    fireEvent.click(within(panel).getByRole('button', { name: /^GitHub .* Set up$/ }));
     await waitFor(() => expect(screen.getByRole('tab', { name: en.connGroupOwn })).toHaveAttribute('aria-selected', 'true'));
     expect(document.querySelector('[data-group="own"]')).not.toHaveAttribute('hidden');
   });
@@ -433,7 +432,7 @@ describe('the gallery on the Connected apps screen', () => {
     render(
       <ConnectionsScreen bridge={createMockBridge()} onClose={vi.fn()} />,
     );
-    const button = await screen.findByRole('button', { name: 'Connect Linear' });
+    const button = await screen.findByRole('button', { name: /^Linear .* Connect$/ });
     await waitFor(() => expect(button).not.toBeDisabled());
     fireEvent.click(button);
     await waitFor(() => expect(within(tile('linear')).getByText(en.connConnected)).toBeInTheDocument());

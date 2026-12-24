@@ -1,6 +1,6 @@
 /**
- * P2-B5 (AC16): a bot's daily budget in the chat. Refused before a run: the prompt comes back
- * and Suhail says the bot reached today's budget, when it resets and how to raise it. Stopped
+ * P2-B5 (AC16): a bot's daily cap in the chat. Refused before a run: the prompt comes back
+ * and Suhail says the bot reached its daily cap, when it resets and how to raise it. Stopped
  * mid-run: the reply so far stays and Suhail says the same calmly. Never an error stack.
  */
 import { describe, expect, it, vi } from 'vitest';
@@ -87,11 +87,11 @@ describe('chatReducer and the budget (P2-B5)', () => {
 });
 
 const COPY = {
-  before: /This bot reached today's budget \(\$0\.05\)/,
+  before: /This bot reached its daily cap \(\$0\.05\)/,
   during: /I stopped the bot here/,
   reset: /resets at midnight/,
-  raise: /raise its daily budget in the bot's settings/,
-  status: /Stopped at today's budget/,
+  raise: /raise its daily cap in the bot's settings/,
+  status: /Stopped at the daily cap/,
 };
 
 function renderIn(bridge: MockBridge) {

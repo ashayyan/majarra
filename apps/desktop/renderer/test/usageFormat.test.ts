@@ -18,6 +18,9 @@ describe('formatCount', () => {
     expect(formatCount(1_234_567)).toBe('1,234,567');
     expect(formatCount(1840)).toMatch(/^1.840$/);
     expect(formatCount(0)).toBe('0');
+    expect(formatCount(41.6)).toBe('42');
+    expect(formatCount(Number.NaN)).toBe('0');
+    expect(formatCount(Number.POSITIVE_INFINITY)).toBe('0');
   });
 });
 

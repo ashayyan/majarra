@@ -121,16 +121,6 @@ pre {
   text-align: center;
 }
 
-.kpi {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.kpi-label {
-  color: var(--ink-2);
-}
-
 /* ---------- Chats in a list ---------- */
 
 .threads {

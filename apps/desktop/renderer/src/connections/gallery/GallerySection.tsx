@@ -52,13 +52,6 @@ const END_WORDS: Readonly<Record<TileState, MessageKey>> = {
   unavailable: 'galUnavailable',
 };
 
-const ACTION_NAME: Readonly<Record<Exclude<TileState, 'connected'>, MessageKey>> = {
-  needs_sign_in: 'galReconnectName',
-  connect: 'catConnectName',
-  set_up: 'galSetUpName',
-  unavailable: 'galUnavailable',
-};
-
 /**
  * The gallery of main apps (P11-F7): a row per app with its logo, name and what a bot can do with
  * it, grouped by kind. The row itself is the button, and pressing it is the real way in: the app's
@@ -206,20 +199,20 @@ export function GallerySection({ bridge, query, noteId, connections, pending, on
                     const words = (url !== null && error?.url === url && error.words) || (lookupError?.id === app.id && lookupError.words) || null;
                     const checked = app.connect.kind === 'own' || app.connect.kind === 'vetted';
                     const style: Style = { '--i': Math.min(index++, GALLERY_STAGGER_CAP) };
-                    const purposeId = `${ids.title}-${app.id}`;
+                    const wordsId = `${ids.title}-${app.id}`;
                     const inside = (
                       <>
                         <AppLogo id={app.id} name={app.name} />
                         <span className="gallery-words">
-                          <span className="gallery-name">
-                            <bdi>{app.name}</bdi>
+                          <span className="gallery-name" id={wordsId}>
+                            <bdi>{app.name}</bdi>{' '}
                             {checked && <span className="gallery-checked">{t('galChecked')}</span>}
                           </span>
-                          <span className="gallery-purpose" id={purposeId}>
+                          <span className="gallery-purpose" id={`${wordsId}-for`}>
                             {t(app.purpose)}
                           </span>
                         </span>
-                        <span className="gallery-end">{endWords(app, state)}</span>
+                        <span className="gallery-end" id={`${wordsId}-do`}>{endWords(app, state)}</span>
                       </>
                     );
                     return (
@@ -231,8 +224,7 @@ export function GallerySection({ bridge, query, noteId, connections, pending, on
                             type="button"
                             className="gallery-row"
                             disabled={state !== 'set_up' && busy}
-                            aria-label={fillTemplate(t(ACTION_NAME[state]), { name: app.name })}
-                            aria-describedby={purposeId}
+                            aria-labelledby={`${wordsId} ${wordsId}-for ${wordsId}-do`}
                             onClick={() => press(app)}
                           >
                             {inside}
