@@ -1055,11 +1055,4 @@ span.chat-head-mark {
   .plan-ring .plan-ring-used {
     stroke: CanvasText;
   }
-
-  :is(.row, .thread-pick, .plan-line):is([aria-current]:not([aria-current='false'])),
-  .work-panel-head > .tabs > [aria-selected='true'],
-  .panel-switch[aria-pressed='true'] {
-    outline: 1px solid Highlight;
-    outline-offset: -1px;
-  }
 }

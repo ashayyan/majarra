@@ -50,11 +50,11 @@ describe('every stylesheet', () => {
     }
   });
 
-  it('is loaded by the app, tokens first and what moves last', () => {
+  it('is loaded by the app, tokens first, then what moves and the contrast themes last', () => {
     const main = read('src/main.tsx');
     const loaded = [...main.matchAll(/import '\.\/([^']+\.css)'/g)].map((m) => m[1]);
     expect(loaded[0]).toBe('styles/tokens.css');
-    expect(loaded.at(-1)).toBe('styles/motion.css');
+    expect(loaded.slice(-2)).toEqual(['styles/motion.css', 'styles/contrast.css']);
     const own = sheets.map(([file]) => file).filter((file) => file.startsWith('styles/'));
     expect(own.filter((file) => !loaded.includes(file))).toEqual([]);
     expect(loaded.indexOf('styles/ui.css')).toBe(loaded.indexOf('styles/app.css') + 1);

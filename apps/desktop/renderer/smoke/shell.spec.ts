@@ -147,3 +147,24 @@ for (const [width, height] of [[1440, 900], [720, 450], [640, 360], [390, 844], 
     await clear();
   });
 }
+
+test('in a Windows contrast theme a button, a dialog and what is chosen still have an edge', async ({ page }) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  await sampleApp(page);
+  await page.goto('/');
+  const edge = (el: Element) => getComputedStyle(el).borderTopWidth;
+  const ring = (el: Element) => getComputedStyle(el).outlineStyle;
+  const goal = page.locator('.chat-composer').getByRole('button', { name: en.agentsGoalMode, exact: true });
+  await goal.click();
+  await page.mouse.move(0, 0);
+  await page.locator('.chat-composer textarea').focus();
+  await expect(goal).toHaveAttribute('aria-pressed', 'true');
+  expect(await goal.evaluate(ring)).toBe('solid');
+  expect(await page.locator('.chat-send').evaluate(edge)).toBe('2px');
+  await (await openSide(page)).getByRole('button', { name: en.botNew }).first().click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  expect(await dialog.evaluate(edge)).toBe('1px');
+  expect(await dialog.locator('.btn-primary').evaluate(edge)).toBe('2px');
+  expect(await dialog.locator('.planet-choice[aria-checked="true"]').evaluate(ring)).toBe('solid');
+});

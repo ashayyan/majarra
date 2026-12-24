@@ -722,13 +722,21 @@
   box-shadow: inset 0 0 0 2px var(--ink-2);
 }
 
-.todo-item[data-status='in_progress'] .todo-mark {
-  background: var(--ink);
+.todo-item > .todo-mark {
+  margin-inline: 2px;
+}
+
+/* Done: a tick, not a fuller square. */
+.todo-item > svg.todo-mark {
+  inline-size: 14px;
+  block-size: 14px;
+  margin-inline: 0;
+  color: var(--ink-2);
   box-shadow: none;
 }
 
-.todo-item[data-status='done'] .todo-mark {
-  background: var(--ink-2);
+.todo-item[data-status='in_progress'] .todo-mark {
+  background: var(--ink);
   box-shadow: none;
 }
 

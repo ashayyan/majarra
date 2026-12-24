@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { fillTemplate } from '../galaxy/model';
 import { APP_LANG, useT, type MessageKey } from '../i18n';
+import { LineIcon } from '../icons/LineIcon';
 import { clarifyAnswer, readClarify, togglePick, type ClarifyPicks, type ClarifyQuestion } from './clarify';
 import { readTodos, todoProgress, todoTree, type TodoList, type TodoNode, type TodoStatus } from './todos';
 import type { ToolDetails } from './toolDetails';
@@ -65,7 +66,7 @@ function TodoBranch({ nodes, of }: { nodes: readonly TodoNode[]; of?: string }) 
     <ul className={of === undefined ? 'todo-list' : 'todo-list todo-sublist'} aria-label={of === undefined ? undefined : fillTemplate(t('agentsSubtasksLabel'), { title: of })}>
       {nodes.map(({ item, children }, i) => (
         <li key={i} className="todo-item" data-status={item.status} data-level={item.level > 0 ? item.level : undefined}>
-          <span className="todo-mark" aria-hidden="true" />
+          {item.status === 'done' ? <LineIcon name="check" size={14} className="todo-mark" /> : <span className="todo-mark" aria-hidden="true" />}
           <bdi className="todo-text" dir="auto">
             {item.text}
           </bdi>

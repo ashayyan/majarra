@@ -35,6 +35,7 @@ import './styles/godmode.css';
 import './styles/team.css';
 import './styles/trophies.css';
 import './styles/motion.css';
+import './styles/contrast.css';
 import { isAskBarWindow } from './askbar/api';
 import { loadStartScreens } from './lazyScreen';
 import './screens';

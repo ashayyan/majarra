@@ -509,7 +509,7 @@ circle.viz-mark {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--link);
+  color: var(--ink);
   font: inherit;
   text-decoration: underline;
   cursor: pointer;
