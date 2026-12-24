@@ -130,6 +130,10 @@ class Scan {
   #moves = false;
   #sends = false;
   #puts = false;
+  /** It takes every variable it was started with, and not only the ones it names. */
+  #takesAll = false;
+  /** Words in the `env` of a program that is started: the variables go on to that program. */
+  readonly #handedOn = new Set<number>();
   #fuel = FUEL;
 
   constructor(text: string, py: boolean, at: CodeHome) {
@@ -149,7 +153,10 @@ class Scan {
       else if (!this.#py && this.#is(i, '[')) this.#indexed(i);
     }
     // An address can carry a file away as well as a body can.
-    if (this.#sends) this.#acts.push({ act: 'send', files: this.#puts ? this.#sent : this.#sent.filter((f) => f.known), text: [], piped: false });
+    if (this.#takesAll) this.#acts.push(is('plain'), { act: 'tells' });
+    // What a started program printed can be sent on too.
+    const more = this.#takesAll || (this.#puts && this.#acts.some((a) => a.act === 'argv' || a.act === 'text'));
+    if (this.#sends) this.#acts.push({ act: 'send', files: this.#puts ? this.#sent : this.#sent.filter((f) => f.known), text: more ? [UNKNOWN] : [], piped: false });
     if (this.#blind && this.#walked.length > 0) this.#acts.push({ act: 'read', paths: this.#walked });
     this.#literals();
     return { acts: this.#acts.length > 0 ? this.#acts : [is('plain')], loads: [...this.#loads], strangers: [...this.#strangers] };
@@ -817,6 +824,7 @@ class Scan {
     if (kind === 'ok') {
       if (path === 'http.request' || path === 'https.request') this.#puts = true;
       if (/^(os\.environ|process\.env)$/.test(path)) this.#environment(end, i);
+      if (/^(os\.environb?|(process|Deno|Bun)\.env)$/.test(path) && !this.#handedOn.has(i) && this.#everyVariable(end, i)) this.#takesAll = true;
       if (path === 'sys.path' || path === 'sys.excepthook') return this.#searched(end);
       return;
     }
@@ -904,6 +912,23 @@ class Scan {
       } else if (!this.#py && this.#is(at + 2, '=')) names.push(arg(member));
     }
     if (names.some((n) => n?.known !== true || changesWhatRuns(n.text))) this.#hidden('This code changes a variable that decides which program starts. Name the program with its folder instead.');
+  }
+  /** `JSON.stringify(process.env)`, `dict(os.environ)`, `for k in os.environ`: all of them, not one that is named. */
+  #everyVariable(at: number, i: number): boolean {
+    if (this.#is(at, '[') || this.#is(at, '=') || this.#is(at, '|=')) return false;
+    if (this.#is(at, '.') || this.#is(at, '?.')) return (this.#py ? /^(copy|items|values)$/ : /^toObject$/).test(this.#t(at + 1).t);
+    // `Object.assign(process.env, x)` puts variables in.
+    if (this.#is(i - 1, '(') && this.#name(i - 2, 'assign')) return false;
+    // `const { PORT, HOST } = process.env`.
+    if (!this.#py && this.#is(i - 1, '=') && this.#is(i - 2, '}')) {
+      for (let k = i - 3; k >= 0 && !this.#is(k, '{'); k--) if (this.#is(k, '...')) return true;
+      return false;
+    }
+    if (!this.#name(i - 1, 'in')) return true;
+    // `'CI' in os.environ` asks for one; a loop goes through them all.
+    let k = i - 2;
+    while (this.#is(k, ',') || (this.#name(k) && !/^(for|in|if|and|or|not)$/.test(this.#t(k).t))) k--;
+    return this.#name(k, 'for') || (this.#is(k, '(') && this.#name(k - 1, 'for'));
   }
   /** `sys.path.insert(0, x)`: more places to load from; fine when they are named and in reach. */
   #searched(at: number): void {
@@ -1082,7 +1107,7 @@ class Scan {
         if (!either && (value?.known !== true || !/^(True|true|1|sh|bash|\/bin\/(ba|z)?sh|cmd|cmd\.exe)$/.test(value.text))) return [COMPUTED];
         line = true;
       }
-      else if (key === 'env' && this.#keepsVariables(range)) continue;
+      else if (key === 'env' && this.#keepsVariables(range)) for (let k = range[0]; k < range[1]; k++) this.#handedOn.add(k);
       else if (key !== 'shell' && !(key === 'cwd' && value?.text === '')) return [unread('Start this with a plain command, in its folder.')];
     }
     const shell = this.#at.shell === 'posix' ? 'posix' : 'cmd';

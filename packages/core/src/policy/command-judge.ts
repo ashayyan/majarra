@@ -688,6 +688,7 @@ class Judge {
     const first = args[0];
     if (first === undefined) return;
     this.#heard?.starts.push(args);
+    if (SHOWS_ENV.test(args.map((a) => a.text).join(' '))) this.#outside = true;
     if (!first.known || (first.glob && !/^\[\[?$/.test(first.text)) || first.text.trim() === '') return this.#cannot('The program is a variable or a pattern. Write its name out.');
     const word = first.text;
     if (scope.functions.has(scope.shell === 'posix' ? word : word.toLowerCase())) {

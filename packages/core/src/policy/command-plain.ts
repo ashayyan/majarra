@@ -214,6 +214,15 @@ function lex(s: string, lang: 'ruby' | 'perl' | 'php'): Word[] | null {
   return out;
 }
 
+/** `ENV.to_h`, `%ENV`, `$_ENV`: every variable the code was started with, not one that is named. */
+function everyVariable(list: readonly Word[], i: number, lang: 'ruby' | 'perl' | 'php'): boolean {
+  const word = list[i]?.t;
+  if (lang === 'perl') return word === '%ENV';
+  const next = list[i + 1]?.t;
+  if (lang === 'php') return word === '$_ENV' && next !== '[';
+  return word === 'ENV' && next !== '[' && !(next === '.' && /^(fetch|key\?|has_key\?|include\?|member\?)$/.test(list[i + 2]?.t ?? ''));
+}
+
 function judge(list: readonly Word[], lang: 'ruby' | 'perl' | 'php'): Act[] {
   const listed = LISTED[lang];
   const own = new Set<string>();
@@ -236,6 +245,7 @@ function judge(list: readonly Word[], lang: 'ruby' | 'perl' | 'php'): Act[] {
     }
   }
   const acts: Act[] = [];
+  if (list.some((_, i) => everyVariable(list, i, lang))) acts.push(is('plain'), { act: 'tells' });
   for (let i = 0; i < list.length; i++) {
     const before = t(i - 1);
     const next = t(i + 1);
