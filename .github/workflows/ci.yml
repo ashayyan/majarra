@@ -300,6 +300,33 @@ jobs:
         if: failure()
         run: sudo journalctl -u majarra-server --no-pager | tail -100
 
+  # Temporary: measures how often Electron crashes when it is closed right after it started.
+  electron-close:
+    name: Electron closing early (measurement)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+      - name: Measure
+        working-directory: apps/desktop/main
+        run: node ../../../.github/scripts/electron-close-measure.cjs
+      - name: What Windows wrote about the crashes
+        if: always()
+        run: |
+          Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Application Error'} -MaxEvents 12 -ErrorAction SilentlyContinue |
+            ForEach-Object { ($_.Message -split "`n" | Select-Object -First 8) -join ' | ' }
+          exit 0
+
   package:
     name: windows-latest package (NSIS)
     runs-on: windows-latest
