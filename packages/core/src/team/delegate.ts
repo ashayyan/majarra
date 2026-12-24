@@ -199,11 +199,6 @@ export class Delegator {
     this.#machines = new MachineStore(this.#db, this.#now);
   }
 
-  /** True for a helper's own chat. */
-  isHelper(threadId: string): boolean {
-    return this.#db.prepare('SELECT 1 FROM delegate_task WHERE child_thread_id = ?').get(threadId) !== undefined;
-  }
-
   /** 0 for a person's chat or a team role's, 1 for its helper, 2 for a helper's helper. */
   depth(threadId: string): number {
     return this.#family.helperDepth(threadId);

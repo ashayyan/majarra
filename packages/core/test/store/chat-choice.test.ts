@@ -60,7 +60,11 @@ describe('ThreadStore.setChoice', () => {
     db.prepare("INSERT INTO delegate_task (id, parent_thread_id, child_thread_id, title, status, created_at, updated_at) VALUES ('d', ?, ?, 'x', 'done', 'x', 'x')").run(top, helper);
     db.prepare("INSERT INTO model_team_run (id, thread_id, status, started_at) VALUES ('x', ?, 'done', 'x')").run(top);
     db.prepare("INSERT INTO model_team_role_run (team_run_id, position, role_json, thread_id, estimate_json, status, state) VALUES ('x', 0, '{}', ?, '{}', 'done', 'done')").run(role);
-    for (const id of [room, helper, role]) expect(code(() => threads.setChoice(id, { model: 'opus' }))).toBe('CHAT_NOT_ALLOWED');
+    // A team started from the Teams screen works for no chat.
+    const alone = threads.create({ title: 'alone' }).id;
+    db.prepare("INSERT INTO model_team_run (id, thread_id, status, started_at) VALUES ('y', NULL, 'done', 'x')").run();
+    db.prepare("INSERT INTO model_team_role_run (team_run_id, position, role_json, thread_id, estimate_json, status, state) VALUES ('y', 0, '{}', ?, '{}', 'done', 'done')").run(alone);
+    for (const id of [room, helper, role, alone]) expect(code(() => threads.setChoice(id, { model: 'opus' }))).toBe('CHAT_NOT_ALLOWED');
     expect(threads.setChoice(top, { model: 'opus' })).toMatchObject({ model: 'opus' });
   });
 });

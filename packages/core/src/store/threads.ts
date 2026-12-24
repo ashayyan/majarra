@@ -319,7 +319,8 @@ export class ThreadStore {
       )
       .get(id) as { room_id: string | null; engine: string | null; effort: TeamEffort | null; bot_engine: string | null } | undefined;
     if (!row) return null;
-    if (row.room_id !== null || !new ChatFamily(this.db).isTop(id)) throw new ThreadChoiceError('CHAT_NOT_ALLOWED');
+    const family = new ChatFamily(this.db);
+    if (row.room_id !== null || !family.isTop(id) || family.isRole(id)) throw new ThreadChoiceError('CHAT_NOT_ALLOWED');
     const own = choice.engine === undefined ? row.engine : choice.engine;
     const engine = own ?? row.bot_engine ?? DEFAULT_ENGINE;
     const refused = checkEngineUse(engine, { model: choice.model });

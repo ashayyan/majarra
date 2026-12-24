@@ -29,8 +29,10 @@ const ROLES_SQL = `SELECT m.thread_id AS id, m.role_json AS role FROM model_team
   WHERE r.thread_id = ? ORDER BY r.started_at DESC, r.rowid DESC, m.position`;
 const HANDOFFS_SQL = 'SELECT to_thread_id AS id FROM bot_handoff WHERE from_thread_id = ? ORDER BY created_at, rowid';
 
-/** Every query of the walk, for the index test. */
-export const FAMILY_SQL: readonly string[] = [HELPER_PARENT_SQL, ROLE_PARENT_SQL, HANDOFF_PARENT_SQL, HELPERS_SQL, ROLES_SQL, HANDOFFS_SQL];
+const ROLE_SQL = 'SELECT 1 FROM model_team_role_run WHERE thread_id = ? LIMIT 1';
+
+/** Every query of the family, for the index test. */
+export const FAMILY_SQL: readonly string[] = [HELPER_PARENT_SQL, ROLE_PARENT_SQL, HANDOFF_PARENT_SQL, HELPERS_SQL, ROLES_SQL, HANDOFFS_SQL, ROLE_SQL];
 
 function labelOf(roleJson: string): string | null {
   try {
@@ -48,6 +50,7 @@ export class ChatFamily {
   readonly #helpers: StatementSync;
   readonly #roles: StatementSync;
   readonly #handoffs: StatementSync;
+  readonly #role: StatementSync;
 
   constructor(db: DatabaseSync) {
     this.#helperParent = db.prepare(HELPER_PARENT_SQL);
@@ -56,6 +59,7 @@ export class ChatFamily {
     this.#helpers = db.prepare(HELPERS_SQL);
     this.#roles = db.prepare(ROLES_SQL);
     this.#handoffs = db.prepare(HANDOFFS_SQL);
+    this.#role = db.prepare(ROLE_SQL);
   }
 
   /** The chat the person opened: a helper's or a role's asking chat, and that chat's, up to the top. */
@@ -63,9 +67,14 @@ export class ChatFamily {
     return this.#climb(threadId, (id) => this.#one(this.#helperParent, id) ?? this.#one(this.#roleParent, id)).at(-1) ?? threadId;
   }
 
-  /** True for a chat that is no helper's and no role's. */
+  /** True for a chat that works for no other: no helper's, and no role's of a team that a chat started. */
   isTop(threadId: string): boolean {
     return this.topChat(threadId) === threadId;
+  }
+
+  /** True for a team role's chat, also when the team was started from no chat and it is its own top. */
+  isRole(threadId: string): boolean {
+    return this.#role.get(threadId) !== undefined;
   }
 
   /** 0 for a chat nobody delegated to, 1 for a helper's, 2 for a helper's helper's. */
