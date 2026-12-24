@@ -11,7 +11,7 @@ const REACHES = new Set(
     'CUBEKPIMEMBER CUBEMEMBER CUBEMEMBERPROPERTY CUBERANKEDMEMBER CUBESET CUBESETCOUNT CUBEVALUE'
   ).split(' '),
 );
-/** A web address with its host, or a place in the same file. */
+/** A whole web address with its host, or a place in the same file. */
 const GOOD_LINK = /^"(?:https:\/\/[^\s"/?#@\\]+(?:[/?#"]|$)|#)/i;
 const FILE_NAME = /[[\]/\\]|\.(?:xl[a-z]{1,2}|csv|ods)'?!/i;
 
@@ -30,7 +30,10 @@ export function leavesTheFile(formula: string): string | null {
     if (name !== 'HYPERLINK') continue;
     const open = tokens[i + 1];
     const link = tokens[i + 2];
+    const next = tokens[i + 3];
     if (token.t !== 'function' || open?.t !== 'text' || open.text.trim() !== '(' || link?.t !== 'string' || !GOOD_LINK.test(link.text)) return name;
+    // Nothing may be added to the address: it could lead elsewhere, or carry what a cell holds.
+    if (next?.t !== 'text' || !/^\s*[,)]/.test(next.text)) return name;
   }
   return null;
 }
