@@ -381,8 +381,8 @@ export class ThreadStore {
   }
 
   /**
-   * The chats the person sees: pinned first (the newest pin on top), then the newest. Archived ones
-   * only when asked, deleted ones never.
+   * The chats the person sees: pinned first (the newest pin on top), then the newest. With `archived`
+   * the archived ones instead, the last one put away on top. Deleted ones never.
    */
   list(options: { readonly archived?: boolean } = {}): ThreadSummary[] {
     const rows = this.db
@@ -391,8 +391,8 @@ export class ThreadStore {
            COALESCE(d.parent_thread_id, (SELECT r.thread_id FROM model_team_role_run m JOIN model_team_run r ON r.id = m.team_run_id
              WHERE m.thread_id = t.id AND r.thread_id IS NOT NULL LIMIT 1)) AS parent_thread_id
          FROM thread t LEFT JOIN delegate_task d ON d.child_thread_id = t.id
-         WHERE t.deleted_at IS NULL${options.archived === true ? '' : ' AND t.archived_at IS NULL'}
-         ORDER BY t.pinned_at DESC, t.updated_at DESC, t.rowid DESC`,
+         WHERE t.deleted_at IS NULL AND t.archived_at IS ${options.archived === true ? 'NOT NULL' : 'NULL'}
+         ORDER BY ${options.archived === true ? 't.archived_at' : 't.pinned_at'} DESC, t.updated_at DESC, t.rowid DESC`,
       )
       .all() as unknown as ThreadRow[];
     return rows.map(toSummary);

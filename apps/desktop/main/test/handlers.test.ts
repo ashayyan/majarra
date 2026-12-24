@@ -111,6 +111,7 @@ describe('createDefaultHandlers with a thread store', () => {
   it('creates, lists, sends to and reads back a thread', async () => {
     const created = await handlers['thread.create']({ title: 'First chat' });
     await expect(handlers['thread.list']({})).resolves.toEqual([created]);
+    await expect(handlers['thread.list']({ archived: true })).resolves.toEqual([]);
 
     const message = await handlers['thread.send']({ threadId: created.id, text: 'Hello' });
     expect(message).toMatchObject({ threadId: created.id, role: 'user', text: 'Hello' });

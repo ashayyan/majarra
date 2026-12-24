@@ -21,7 +21,7 @@ afterEach(() => db.close());
 
 const chat = (title: string): string => threads.create({ title }).id;
 const listed = (): string[] => threads.list().map((t) => t.title);
-const titleOf = (id: string): string | undefined => threads.list({ archived: true }).find((t) => t.id === id)?.title;
+const titleOf = (id: string): string | undefined => [...threads.list(), ...threads.list({ archived: true })].find((t) => t.id === id)?.title;
 
 function helper(parent: string, title: string): string {
   const child = chat(title);
@@ -131,7 +131,7 @@ describe('pins and the archive', () => {
     const [a] = [chat('A'), chat('B')];
     expect(threads.archive(a, true)?.archivedAt).toBeDefined();
     expect(listed()).toEqual(['B']);
-    expect(threads.list({ archived: true }).map((t) => t.title)).toEqual(['B', 'A']);
+    expect(threads.list({ archived: true }).map((t) => t.title)).toEqual(['A']);
     expect(threads.get(a)?.title).toBe('A');
     threads.send({ threadId: a, text: 'Hello again' });
     expect(listed()).toEqual(['A', 'B']);
@@ -139,6 +139,15 @@ describe('pins and the archive', () => {
     expect(threads.archive(a, false)).not.toHaveProperty('archivedAt');
     expect(listed()).toEqual(['A', 'B']);
     expect(threads.archive('gone', true)).toBeNull();
+  });
+
+  it('the archived chats are listed alone, the last one put away on top, and never a deleted one', () => {
+    const [a, b, c, d] = [chat('A'), chat('B'), chat('C'), chat('D')];
+    threads.pin(a, true);
+    for (const id of [b, a, d]) threads.archive(id, true);
+    threads.markDeleted(d, { forgetFacts: false });
+    expect(threads.list({ archived: true }).map((t) => t.title)).toEqual(['A', 'B']);
+    expect(threads.list().map((t) => t.id)).toEqual([c]);
   });
 });
 

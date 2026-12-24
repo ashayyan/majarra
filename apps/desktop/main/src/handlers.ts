@@ -3291,7 +3291,7 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     'botFiles.remove': removeBotFile,
     'recording.start': startRecording,
     'recording.stop': stopRecording,
-    'thread.list': async () => threads.list(),
+    'thread.list': async ({ archived }) => threads.list({ archived: archived === true }),
     'thread.create': async ({ title, botId, roomId, mode, model }) => roomCall(() => threads.create({ title, botId, roomId, mode, model })),
     // P1.5-F2: one bounded page when the renderer asks for one; the whole thread otherwise.
     'thread.get': async ({ threadId, limit, before, around }) => {

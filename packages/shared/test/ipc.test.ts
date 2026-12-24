@@ -414,6 +414,8 @@ describe('parseIpcRequest', () => {
 
   it('accepts valid thread stubs', () => {
     expect(parseIpcRequest('thread.list', {}).ok).toBe(true);
+    expect(parseIpcRequest('thread.list', { archived: true }).ok).toBe(true);
+    expect(parseIpcRequest('thread.list', { archived: 'only' }).ok).toBe(false);
     expect(parseIpcRequest('thread.create', { title: 'Hello' }).ok).toBe(true);
     expect(parseIpcRequest('thread.get', { threadId: THREAD_ID }).ok).toBe(true);
     expect(parseIpcRequest('thread.send', { threadId: THREAD_ID, text: 'hi' }).ok).toBe(true);

@@ -3922,7 +3922,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         if (
           !p ||
           typeof p !== 'object' ||
-          !Object.keys(p).every((k) => k === 'threadId' || k === 'goal' || k === 'budgetUsd' || k === 'persist') ||
+          !Object.keys(p).every((k) => k === 'threadId' || k === 'goal' || k === 'budgetUsd' || k === 'persist' || k === 'tries') ||
+          (p.tries !== undefined && p.tries !== 'no_limit' && !(Number.isInteger(p.tries) && (p.tries as number) >= 1 && (p.tries as number) <= 1000)) ||
           (p.persist !== undefined && typeof p.persist !== 'boolean') ||
           !isUuid(p.threadId) ||
           typeof p.goal !== 'string' ||

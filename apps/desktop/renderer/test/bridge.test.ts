@@ -33,6 +33,14 @@ describe('listThreads', () => {
     expect(bridge.invoke).toHaveBeenCalledWith('thread.list', {});
   });
 
+  it('asks for the archived chats, the last one put away on top', async () => {
+    const chat = (id: string, updatedAt: string, archivedAt: string) => ({ id, title: id, createdAt: '2026-12-01T00:00:00Z', updatedAt, archivedAt });
+    const bridge = bridgeReturning({ ok: true, data: [chat('a', '2026-12-09T00:00:00Z', '2026-12-10T00:00:00Z'), chat('b', '2026-12-02T00:00:00Z', '2026-12-11T00:00:00Z')] });
+    const result = await listThreads(bridge, { archived: true });
+    expect(bridge.invoke).toHaveBeenCalledWith('thread.list', { archived: true });
+    expect(result.ok && result.threads.map((t) => t.id)).toEqual(['b', 'a']);
+  });
+
   it('sorts the newest update first', async () => {
     const older = { id: 'o', title: 'old', createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z' };
     const newer = { id: 'n', title: 'new', createdAt: '2026-12-02T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' };

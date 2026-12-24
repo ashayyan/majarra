@@ -1333,13 +1333,14 @@ look: z.enum(['plain', 'blue', 'green', 'red']).optional(),
 | Channel | New in the request | New in the response |
 |---|---|---|
 | `godMode.enable` | `target` (left out: this PC), minutes 720 and 4320 | session gains `target`, `status`, `waiting` |
+| `thread.list` | `archived?: boolean`: true lists the archived chats and no others, the last one put away on top | |
 | `thread.get` | `around` (with `limit`, not with `before`) | `newer?: true` |
 | `thread.send` | `research?: true`, `secretOk?: true` | |
 | `thread.fork` | `text` may be left out: the fork keeps that message and sends nothing | `message` is null then |
 | `thread.setModel` | `engine?`, `effort?`: left out is unchanged, null is the bot's own | `ThreadSummary` |
 | `approval.listPending` | `family?: true` | each item may have `threadId`, `roleLabel` |
 | `room.update` | `pick?: 'lead' or 'best'` | a room has `pick` |
-| `job.start`, `job.answer`, `team.run`, `thread.queue.add`, `thread.queue.steer` | `secretOk?: true`; `job.answer` also `position?` | job items may have `after`, `parked` |
+| `job.start`, `job.answer`, `team.run`, `thread.queue.add`, `thread.queue.steer` | `secretOk?: true`; `job.answer` also `position?`; `job.start` also `tries?` (1 to 1000 or `'no_limit'`) | job items may have `after`, `parked` |
 | `fileView.open` | `{ libraryId }` or `{ root, path }` | format `sheet` with `book`, format `image`, problem `locked_file` |
 | `settings.setAutoReview` | `allowLow?: boolean` | `allowLow` |
 | `ThreadSummary`, `ThreadMessage` | | `engine`, `effort`, `pinnedAt`, `archivedAt`, `planMode`, `teamId`, `forkedFrom`; `why` |

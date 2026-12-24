@@ -593,7 +593,8 @@ export interface BridgeRequests extends MachineBridgeRequests, FeatureBridgeRequ
   'engine.detect': Record<string, never>;
   /** P3-B6: which engines offered only once installed main found on PATH; ids only. */
   'engine.installed': Record<string, never>;
-  'thread.list': Record<string, never>;
+  /** `archived`: the archived chats instead, the last one put away on top. */
+  'thread.list': { archived?: boolean };
   /** botId: a bot's thread (P2-B1); roomId: a room thread (P2-B2). Never both. */
   /** mode and model: the chat's own picks when it starts (never on a room). */
   'thread.create': { title: string; botId?: string; roomId?: string; mode?: ChatMode; model?: string };
@@ -2515,12 +2516,13 @@ function isThreadSummary(v: unknown): v is ThreadSummary {
 
 /**
  * Read thread.list. Never throws: the answer is checked, since main is trusted for content
- * but not for shape, and a rejected call never shows its error text in the UI.
+ * but not for shape, and a rejected call never shows its error text in the UI. With `archived`
+ * the archived chats, the last one put away on top; else the newest on top.
  */
-export async function listThreads(bridge: MajarraBridge): Promise<ThreadListResult> {
+export async function listThreads(bridge: MajarraBridge, which: { archived?: boolean } = {}): Promise<ThreadListResult> {
   let answer: unknown;
   try {
-    answer = await bridge.invoke('thread.list', {});
+    answer = await bridge.invoke('thread.list', which);
   } catch {
     return { ok: false, code: 'UNAVAILABLE' };
   }
@@ -2530,7 +2532,8 @@ export async function listThreads(bridge: MajarraBridge): Promise<ThreadListResu
     return { ok: false, code };
   }
   if (!Array.isArray(answer.data) || !answer.data.every(isThreadSummary)) return { ok: false, code: 'BAD_RESPONSE' };
-  const threads = [...(answer.data as ThreadSummary[])].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const at = (t: ThreadSummary) => (which.archived && t.archivedAt) || t.updatedAt;
+  const threads = [...(answer.data as ThreadSummary[])].sort((a, b) => at(b).localeCompare(at(a)));
   return { ok: true, threads };
 }
 

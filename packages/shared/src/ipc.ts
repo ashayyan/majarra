@@ -84,7 +84,8 @@ export const ipcRequestSchemas = {
   'engine.detect': z.strictObject({}),
   // P3-B6: which optional engine CLIs are on PATH; main decides where to look.
   'engine.installed': z.strictObject({}),
-  'thread.list': z.strictObject({}),
+  // The person's chats; `archived`: the archived ones instead (Settings), the last one put away on top.
+  'thread.list': z.strictObject({ archived: z.boolean().optional() }),
   // A thread may belong to a bot (P2-B1): its turns carry that bot's role prompt and model. Or to
   // a room (P2-B2): each message goes to the members it @mentions, else to the room's lead.
   // A chat may pick its own mode and model when it starts (owner, 2026-12-11); a room's members

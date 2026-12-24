@@ -72,6 +72,7 @@ export const createChatMock: MockPackage = ({ threads, queues, said, say, push }
     const thread = threads.find((t) => t.id === threadId);
     switch (channel) {
       case 'thread.list': {
+        if (p.archived === true) return answer(threads.filter((t) => t.archivedAt).sort((a, b) => String(b.archivedAt).localeCompare(String(a.archivedAt))));
         const shown = threads.filter((t) => t.archivedAt === undefined);
         return answer([...shown.filter((t) => t.pinnedAt).sort((a, b) => String(b.pinnedAt).localeCompare(String(a.pinnedAt))), ...shown.filter((t) => !t.pinnedAt)]);
       }

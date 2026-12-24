@@ -196,14 +196,22 @@ describe('the mock keeps what the person did', () => {
     expect(await on('thread.rename', { threadId, title: ' Plans ' })).toMatchObject({ title: 'Plans' });
     await on('thread.archive', { threadId, on: true });
     expect(await list()).not.toContain(threadId);
+    expect(await on('thread.list', { archived: true })).toMatchObject([{ id: threadId, title: 'Plans' }]);
     expect(await on('thread.search', { query: 'plans' })).toEqual({ hits: [] });
     expect(await on('thread.search', { query: 'plans', archived: true })).toMatchObject({ hits: [{ threadId, archived: true }] });
     await on('thread.archive', { threadId, on: false });
+    expect(await on('thread.list', { archived: true })).toEqual([]);
     expect(await on('thread.delete', { threadId, forgetFacts: false })).toMatchObject({ threadIds: [threadId] });
     expect(await list()).not.toContain(threadId);
     await on('thread.restore', { threadId });
     expect(await list()).toContain(threadId);
     expect(changed).toHaveBeenCalledTimes(6);
+  });
+
+  it('a goal starts with the tries the person chose', async () => {
+    const { bridge, on } = start();
+    for (const tries of [0, 1001, 1.5, 'always', null]) expect(await ask(bridge, 'job.start', { threadId, goal: 'x', tries }), String(tries)).toMatchObject({ ok: false });
+    expect(await on('job.start', { threadId, goal: 'x', tries: 'no_limit' })).toMatchObject({ status: 'planning' });
   });
 
   it('a plan is edited and approved, and an old one is refused', async () => {
