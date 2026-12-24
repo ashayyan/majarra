@@ -302,13 +302,13 @@ jobs:
 
   # Temporary: measures how often Electron crashes when it is closed right after it started.
   electron-close:
-    name: Electron closing early (measurement ${{ matrix.machine }})
+    name: Electron closing early (measurement ${{ matrix.how }})
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        machine: [1, 2, 3, 4, 5, 6]
+        how: [bare, encryption, later, window]
     defaults:
       run:
         shell: pwsh
@@ -321,22 +321,15 @@ jobs:
           cache: pnpm
       - name: Install (frozen lockfile)
         run: pnpm install --frozen-lockfile
-      - name: Keep a dump of a crash
-        run: |
-          $key = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\electron.exe'
-          New-Item $key -Force | Out-Null
-          Set-ItemProperty $key DumpFolder 'C:\dumps' -Type ExpandString
-          Set-ItemProperty $key DumpType 1 -Type DWord
-          New-Item C:\dumps -ItemType Directory -Force | Out-Null
       - name: Measure
         working-directory: apps/desktop/main
+        env:
+          HOW: ${{ matrix.how }}
         run: node ../../../.github/scripts/electron-close-measure.cjs
       - name: Where it crashed
         if: always()
         run: |
-          Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Application Error'} -MaxEvents 5 -ErrorAction SilentlyContinue |
-            ForEach-Object { 'EVENT ' + (($_.Message -split "`n" | Select-Object -First 8) -join ' | ') }
-          $dumps = Get-ChildItem C:\dumps -Filter *.dmp
+          $dumps = Get-ChildItem "$env:APPDATA" -Recurse -Filter *.dmp -ErrorAction SilentlyContinue
           "DUMPS $($dumps.Count)"
           $cdb = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe'
           "CDB $(Test-Path $cdb)"
@@ -344,8 +337,8 @@ jobs:
             $v = (Get-Content apps/desktop/main/package.json | ConvertFrom-Json).devDependencies.electron
             curl.exe -sSL -o pdb.zip "https://github.com/electron/electron/releases/download/v$v/electron-v$v-win32-x64-pdb.zip"
             Expand-Archive pdb.zip C:\pdb
-            foreach ($d in ($dumps | Select-Object -First 2)) {
-              & $cdb -z $d.FullName -y 'C:\pdb' -c '.ecxr;kn 40;~*kn 12;q' | Select-Object -Last 160 | ForEach-Object { "STACK $_" }
+            foreach ($d in ($dumps | Select-Object -First 3)) {
+              & $cdb -z $d.FullName -y 'C:\pdb' -c '.ecxr;kn 45;q' | Select-Object -Last 70 | ForEach-Object { "STACK $_" }
             }
           }
           exit 0
