@@ -12,6 +12,7 @@ import { listPriceUsd } from '../../ledger/prices.js';
 import { MCP_SERVER_NAME, type BridgeTools } from '../../mcp/mcp-bridge.js';
 import { riskFor } from '../../policy/approval-policy.js';
 import { WORKSPACE_READS, type WorkspaceTools } from '../../workspace-tools/workspace-tools.js';
+import { LiveThreads, threadsOf } from '../live-threads.js';
 import { PICTURE_BYTES_MAX, PICTURE_CHARS, PICTURES_MAX, pictureSupport, withoutPictures } from '../pictures.js';
 import { buildRecoveryPrompt } from '../recovery-prompt.js';
 import { CANCEL_DEADLINE_MS, EngineInputError, type EngineAdapter, type EnginePicture, type EngineRunRequest } from '../types.js';
@@ -374,7 +375,7 @@ export class ApiEngine implements EngineAdapter {
   readonly #fetch: typeof globalThis.fetch;
   readonly #maxSteps: number;
   readonly #sessions = new Map<string, Session>();
-  readonly #busy = new Set<string>();
+  readonly #busy = new LiveThreads();
   readonly #runs = new Map<string, Run>();
   readonly #controllers = new Set<AbortController>();
   /** Models that refused a picture and took the same message without it, until the app closes. */
@@ -463,6 +464,11 @@ export class ApiEngine implements EngineAdapter {
     run.pending = null;
     pending.resolve(value);
     return Promise.resolve();
+  }
+
+  async forgetThread(threadId: string): Promise<void> {
+    await this.#busy.ended(threadId);
+    for (const id of threadsOf(threadId, this.#sessions.keys())) this.#sessions.delete(id);
   }
 
   async closeAll(): Promise<void> {

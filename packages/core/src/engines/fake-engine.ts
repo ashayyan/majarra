@@ -7,6 +7,7 @@ import {
   type EngineEventBody,
   type EngineInput,
 } from '@majarra/shared';
+import { LiveThreads, threadsOf } from './live-threads.js';
 import { EngineInputError, type EngineAdapter, type EngineRunRequest, type EngineTimingMark, type HistoryTurn } from './types.js';
 
 type ApprovalBody = Extract<EngineEventBody, { type: 'approval_request' }>;
@@ -302,7 +303,7 @@ export class FakeEngine implements EngineAdapter {
   readonly #steerable: boolean;
   readonly #runs = new Map<string, RunState>();
   /** Threads with a turn running: like a warm engine, one turn per thread at a time (ADR 0001). */
-  readonly #busyThreads = new Set<string>();
+  readonly #busyThreads = new LiveThreads();
   /** Threads that already started a turn: their "process" is warm, so spawn/init are not reported. */
   readonly #warmThreads = new Set<string>();
   /** What each thread's session remembers, and the model and instructions it started with. */
@@ -341,6 +342,14 @@ export class FakeEngine implements EngineAdapter {
     state.waiting = null;
     waiting.resolve(msg.decision);
     return Promise.resolve();
+  }
+
+  async forgetThread(threadId: string): Promise<void> {
+    await this.#busyThreads.ended(threadId);
+    for (const id of threadsOf(threadId, this.#sessions.keys())) {
+      this.#sessions.delete(id);
+      this.#warmThreads.delete(id);
+    }
   }
 
   async *#run(request: EngineRunRequest, signal: AbortSignal): AsyncGenerator<EngineEvent> {

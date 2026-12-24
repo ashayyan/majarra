@@ -12,6 +12,7 @@ import {
 import { splitText } from '../acp/acp-mapper.js';
 import { JsonRpcClosedError, JsonRpcError } from '../acp/json-rpc.js';
 import { killTree, waitForExit } from '../process-tree.js';
+import { LiveThreads, threadsOf } from '../live-threads.js';
 import { pictureUrl } from '../pictures.js';
 import { buildRecoveryPrompt } from '../recovery-prompt.js';
 import {
@@ -312,7 +313,7 @@ export class CodexEngine implements EngineAdapter {
   /** threadId → its Codex thread on the current process. */
   readonly #threads = new Map<string, CodexThread>();
   readonly #runs = new Map<string, Run>();
-  readonly #busy = new Set<string>();
+  readonly #busy = new LiveThreads();
   #approvals = 0;
 
   constructor(options: CodexEngineOptions) {
@@ -660,6 +661,16 @@ export class CodexEngine implements EngineAdapter {
       if (!run || run.cancelling || run.ended) resolve(approvalAnswer(request, 'cancel'));
       else run.inbox.push({ kind: 'approval', request });
     });
+  }
+
+  async forgetThread(threadId: string): Promise<void> {
+    await this.#busy.ended(threadId);
+    for (const id of threadsOf(threadId, this.#threads.keys())) {
+      const thread = this.#threads.get(id);
+      this.#threads.delete(id);
+      thread?.proc.threads.delete(thread.codexThreadId);
+      this.#state.deleteThread(id);
+    }
   }
 
   /** The Majarra thread's Codex thread on `proc`: reused, resumed (thread/resume) or new. */

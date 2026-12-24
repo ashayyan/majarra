@@ -48,6 +48,8 @@ export interface CollectOptions {
   onToolOutput?: EngineRunRequest['onToolOutput'];
   onContext?: EngineRunRequest['onContext'];
   pictures?: EngineRunRequest['pictures'];
+  /** Anything else the request carries. */
+  request?: Partial<EngineRunRequest>;
 }
 
 export async function collect(engine: EngineAdapter, prompt: string, opts: CollectOptions = {}): Promise<EngineEvent[]> {
@@ -69,6 +71,7 @@ export async function collect(engine: EngineAdapter, prompt: string, opts: Colle
     ...(opts.onToolOutput !== undefined && { onToolOutput: opts.onToolOutput }),
     ...(opts.onContext !== undefined && { onContext: opts.onContext }),
     ...(opts.pictures !== undefined && { pictures: opts.pictures }),
+    ...opts.request,
   };
   const events: EngineEvent[] = [];
   for await (const event of engine.start(request, controller.signal)) {

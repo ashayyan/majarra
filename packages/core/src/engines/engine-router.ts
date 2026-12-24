@@ -179,8 +179,17 @@ export class EngineRouter implements EngineAdapter {
     }
   }
 
+  /** An engine not built yet keeps nothing in memory, and its saved id goes with the chat's row. */
+  async forgetThread(threadId: string): Promise<void> {
+    await Promise.allSettled(this.#all().map((e) => e.forgetThread?.(threadId)));
+  }
+
+  #all(): EngineAdapter[] {
+    return [...this.#built.values(), ...this.#profiles.values()];
+  }
+
   async closeAll(): Promise<void> {
-    const results = await Promise.allSettled([...this.#built.values(), ...this.#profiles.values()].map((e) => e.closeAll?.()));
+    const results = await Promise.allSettled(this.#all().map((e) => e.closeAll?.()));
     const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
     if (failed) throw failed.reason;
   }

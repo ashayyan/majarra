@@ -36,5 +36,6 @@ export function withWorktreeTurns(engine: EngineAdapter, snapshots: TurnSnapshot
   if (engine.closeAll) wrapped.closeAll = () => (engine.closeAll as () => Promise<void>)();
   if (engine.prewarm) wrapped.prewarm = (request) => (engine.prewarm as NonNullable<EngineAdapter['prewarm']>)(request);
   if (engine.engineIdFor) wrapped.engineIdFor = (id) => (engine.engineIdFor as NonNullable<EngineAdapter['engineIdFor']>)(id);
+  if (engine.forgetThread) wrapped.forgetThread = (threadId) => (engine.forgetThread as NonNullable<EngineAdapter['forgetThread']>)(threadId);
   return wrapped;
 }

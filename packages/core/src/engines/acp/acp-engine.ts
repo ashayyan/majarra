@@ -9,6 +9,7 @@ import {
   type EngineInput,
 } from '@majarra/shared';
 import { killTree, waitForExit } from '../process-tree.js';
+import { LiveThreads, threadsOf } from '../live-threads.js';
 import { pictureBase64, withoutPictures } from '../pictures.js';
 import { modelAllowed } from '../engine-policy.js';
 import { buildRecoveryPrompt } from '../recovery-prompt.js';
@@ -334,7 +335,7 @@ export class AcpEngine implements EngineAdapter {
   /** threadId → its session on the current process. */
   readonly #threads = new Map<string, Session>();
   readonly #runs = new Map<string, Turn>();
-  readonly #busy = new Set<string>();
+  readonly #busy = new LiveThreads();
   #approvals = 0;
   #fsCalls = 0;
 
@@ -444,6 +445,16 @@ export class AcpEngine implements EngineAdapter {
     this.#forget(proc);
     killTree(proc.child);
     await waitForExit(proc.child, KILL_WAIT_MS);
+  }
+
+  async forgetThread(threadId: string): Promise<void> {
+    await this.#busy.ended(threadId);
+    for (const id of threadsOf(threadId, this.#threads.keys())) {
+      const session = this.#threads.get(id);
+      this.#threads.delete(id);
+      session?.proc.sessions.delete(session.sessionId);
+      this.#store.delete(id);
+    }
   }
 
   /** Start the agent and open the thread's session ahead of its first turn; never prompts. */

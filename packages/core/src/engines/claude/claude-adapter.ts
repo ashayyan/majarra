@@ -16,6 +16,7 @@ import {
   type EngineRunRequest,
   type EngineWarmRequest,
 } from '../types.js';
+import { LiveThreads, threadsOf } from '../live-threads.js';
 import { pictureBlock } from '../pictures.js';
 import { buildRecoveryPrompt } from '../recovery-prompt.js';
 import { hasExited, killTree, waitForExit } from '../process-tree.js';
@@ -257,6 +258,7 @@ export class ClaudeAdapter implements EngineAdapter {
   readonly #clock: SessionClock;
   readonly #runs = new Map<string, { readonly session: Session; readonly turn: Turn }>();
   readonly #sessions = new Map<string, Session>();
+  readonly #busy = new LiveThreads();
   /** Sessions we closed (stdin EOF) whose process has not exited yet; closeAll kills these too. */
   readonly #closing = new Set<Session>();
 
@@ -319,6 +321,14 @@ export class ClaudeAdapter implements EngineAdapter {
       killTree(session.child);
     }
     await Promise.all(sessions.map((s) => waitForExit(s.child, KILL_WAIT_MS)));
+  }
+
+  /** Settles once the chat's processes have exited, so nothing holds its folder open. */
+  async forgetThread(threadId: string): Promise<void> {
+    await this.#busy.ended(threadId);
+    const sessions = threadsOf(threadId, this.#sessions.keys()).flatMap((id) => this.#sessions.get(id) ?? []);
+    for (const session of sessions) this.#close(session);
+    await Promise.all(sessions.map((s) => waitForExit(s.child, EXIT_GRACE_MS + KILL_WAIT_MS)));
   }
 
   /**
@@ -624,6 +634,7 @@ export class ClaudeAdapter implements EngineAdapter {
     session.idleTimer = null;
     const turn: Turn = { runId, inbox: new Inbox(), waiting: null, steered: false, cancelling: false };
     session.turn = turn;
+    this.#busy.add(threadId);
     session.lastUsed = this.#clock.now();
     this.#runs.set(runId, { session, turn });
     const { child } = session;
@@ -640,6 +651,7 @@ export class ClaudeAdapter implements EngineAdapter {
       clearTimeout(interruptTimer);
       this.#runs.delete(runId);
       if (session.turn === turn) this.#release(session, keep && !turn.steered);
+      this.#busy.delete(threadId);
     };
 
     writeLine(child, { type: 'user', message: { role: 'user', content } });
