@@ -85,7 +85,7 @@ describe('BrowserTools', () => {
     const { tools, driver, call, calls } = setup();
     driver.button = async (t) => (t === '#go' ? { label, type: 'button', action: '', method: '', card: false } : null);
     await call('open', { url: 'https://shop.example/' });
-    expect(await tools.button('chat', '#go')).toMatchObject({ label: 'Next' });
+    expect(await tools.button('chat', '#go')).toMatchObject({ label: 'Next', page: 'https://shop.example/' });
     expect((await call('click', { target: '#go' })).isError).toBe(false);
     await tools.button('chat', '#go');
     label = 'Buy now';

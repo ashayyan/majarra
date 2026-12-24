@@ -3,6 +3,7 @@ import { judgeCommand, judgeSql, type FileChange, type Judgement } from './comma
 import type { JudgePlace, ScriptReader } from './command-paths.js';
 import { classifyConnectorCall, toolWords } from './connector-policy.js';
 import { files, fileUri, GO, park, pathsOf, says, type StepContext, type StepJudgement } from './god-verdict.js';
+import { opensTool } from './pay-pass.js';
 import { spendAmount } from './spend-amount.js';
 import { askedOf, isRecord, isWindows, norm, shellsFor, whole, type Line } from './step-commands.js';
 
@@ -11,7 +12,8 @@ import { askedOf, isRecord, isWindows, norm, shellsFor, whole, type Line } from 
  * commands and SQL, change files of this PC, pay, or send a file away, whatever its tool is called.
  */
 
-function paying(call: ApprovalCall, ctx: StepContext): StepJudgement {
+function paying(call: ApprovalCall, server: string, ctx: StepContext): StepJudgement {
+  if (ctx.approved && opensTool(ctx.approved, server, call.input, ctx.currency)) return says({ do: 'go', approved: true });
   if (!ctx.paymentReady) return park('payment', 'No connected app can pay.');
   const spend = spendAmount(call.input);
   if (spend === null) return park('payment', 'Majarra cannot read how much this costs.');
@@ -148,7 +150,7 @@ export async function app(call: ApprovalCall, { server, name }: { readonly serve
   const does = actionClassFor(call, null)?.cls;
   const ran = await asked(name, call.input, ctx);
   if (ran !== null && ran.verdict.do !== 'go') return ran;
-  if (does === 'spend') return paying(call, ctx);
+  if (does === 'spend') return paying(call, server, ctx);
   const kind = classifyConnectorCall(name, call.input, call.hints, call.trustHints === true);
   if (kind !== 'read' && container(call.input)) return park('step', 'This gives a container a part of the computer it runs on.');
   const changes = await pcFiles(server, name, kind === 'read', call.input, ctx);

@@ -27,6 +27,8 @@ export interface ButtonInfo {
   readonly method: string;
   /** Its form asks for a card. */
   readonly card: boolean;
+  /** The address of the page it stands on, from the browser and never from the page. */
+  readonly page?: string;
 }
 
 export type GuardedField = 'password' | 'card-number' | 'card-code' | 'card-expiry' | 'one-time-code';

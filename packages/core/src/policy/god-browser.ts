@@ -1,6 +1,7 @@
 import type { ButtonInfo } from '../browser/field-guard.js';
 import { godScan, type ApprovalCall } from './approval-policy.js';
 import { GO, park, says, type StepContext, type StepJudgement } from './god-verdict.js';
+import { opensButton } from './pay-pass.js';
 import { isRecord } from './step-commands.js';
 
 /** What pressing something would do, by its words: in Majarra's browser and in the apps of this PC. */
@@ -19,8 +20,12 @@ const GONE_WORDS =
   /\b(delete|remove|destroy)[\s_-]+(this[\s_-]+|my[\s_-]+|your[\s_-]+)?(account|repository|repo|project|database|workspace|organi[sz]ation|site|domain|server)\b|\b(delete|erase)[\s_-]+(forever|permanently)\b|\bpermanently[\s_-]+delete\b/i;
 
 /** The answer for what these words say, or null when they say nothing that matters. */
-function pressing(words: readonly string[], ctx: StepContext): StepJudgement | null {
-  if (words.some((w) => PAY_WORDS.test(w))) return ctx.passOpen ? says({ do: 'go', pass: true }) : park('payment', 'This button pays, and no purchase within the cap was counted for it.');
+function pressing(words: readonly string[], ctx: StepContext, button?: ButtonInfo): StepJudgement | null {
+  if (words.some((w) => PAY_WORDS.test(w))) {
+    if (ctx.passOpen) return says({ do: 'go', pass: true });
+    if (button && ctx.approved && opensButton(ctx.approved, button.page, button.label)) return says({ do: 'go', approved: true });
+    return park('payment', 'This button pays, and no purchase within the cap was counted for it.');
+  }
   if (words.some((w) => GONE_WORDS.test(w))) return park('step', 'This button deletes something for good.');
   return words.some((w) => POST_WORDS.test(w)) ? says({ do: 'go', sent: true }) : null;
 }
@@ -42,7 +47,7 @@ export async function browser(call: ApprovalCall, ctx: StepContext): Promise<Ste
   }
   const submits = button.type === 'submit' || button.type === 'image';
   const pays = button.card || (submits && PAY_ADDRESS.test(button.action));
-  const judged = pressing([...words, button.label, ...(pays ? ['pay'] : []), ...(submits && button.method !== 'get' ? ['submit'] : [])], ctx);
-  if (judged !== null) return button.label.trim() === '' && judged.verdict.do === 'go' && !judged.verdict.pass ? park('step', NOT_READ) : judged;
+  const judged = pressing([...words, button.label, ...(pays ? ['pay'] : []), ...(submits && button.method !== 'get' ? ['submit'] : [])], ctx, button);
+  if (judged !== null) return button.label.trim() === '' && judged.verdict.do === 'go' && !judged.verdict.pass && !judged.verdict.approved ? park('step', NOT_READ) : judged;
   return button.label.trim() === '' ? park('step', NOT_READ) : GO;
 }

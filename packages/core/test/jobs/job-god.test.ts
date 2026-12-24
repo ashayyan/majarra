@@ -477,6 +477,85 @@ describe('money and apps', () => {
     expect(big.job(id).status).toBe('done');
   });
 
+  describe('a purchase over the cap that the person approves', () => {
+    const asks = (seller?: string) => blocked('payment', 'Order the domain?', { total: { amount: 400, currency: 'SAR', ...(seller !== undefined && { seller }) } });
+    /** Pays twice once it is told to go on, and says what came of each try. */
+    const orders = (said: boolean[], input: object, seller?: string) => (k: () => JobKit): Partial<Record<number, Play>> => ({
+      0: async (turn) => {
+        if (!turn.prompt.includes('Complete exactly that purchase once')) return asks(seller);
+        for (let i = 0; i < 2; i++) said.push(await turn.ask('mcp__majarra__bank__checkout', input));
+        k().write('a.md');
+        return DONE;
+      },
+    });
+    const right = { amount: 400, currency: 'SAR', merchant: 'names.example' };
+
+    it('says what is paid to whom, and goes through once', async () => {
+      const said: boolean[] = [];
+      const kit = kitOf([step('a', { pays: true })], orders(said, right, 'names.example'));
+      const { id } = await kit.carry('x');
+      expect(kit.step(id, 0).parked).toMatchObject({ kind: 'payment', text: '400 SAR to names.example. Order the domain? This total is more than what is left of the spending cap.' });
+      kit.runner.answer(id, 'Buy it', { position: 0, approve: true });
+      await kit.runner.idle();
+      expect(said).toEqual([true, false]);
+      expect(kit.god.god.state().sessions[0]?.spent).toBe(400);
+    });
+
+    it('goes through from the report too, after a restart', async () => {
+      const said: boolean[] = [];
+      const kit = kitOf([step('a', { pays: true })], orders(said, right, 'names.example'));
+      const { session } = await kit.carry('x');
+      kit.start().resume();
+      expect(kit.runner.answerEntry(kit.god.store.pending(session)[0]?.id ?? '', 'allow')).toBe(true);
+      await kit.runner.idle();
+      expect(said).toEqual([true, false]);
+    });
+
+    it('is not made again by the turn after one that a limit cut short', async () => {
+      const said: boolean[] = [];
+      const kit = kitOf([step('a', { pays: true })], (k) => ({
+        0: async (turn) => {
+          if (!turn.prompt.includes('Complete exactly that purchase once')) return asks('names.example');
+          said.push(await turn.ask('mcp__majarra__bank__checkout', right));
+          if (said.length === 1) return { limit: true };
+          k().write('a.md');
+          return DONE;
+        },
+      }));
+      const { id } = await kit.carry('x');
+      kit.runner.answer(id, 'Buy it', { position: 0, approve: true });
+      await kit.runner.idle();
+      expect(said).toEqual([true, false]);
+    });
+
+    it('another sum or seller waits again', async () => {
+      for (const input of [{ ...right, amount: 401 }, { ...right, merchant: 'other.example' }]) {
+        const said: boolean[] = [];
+        const kit = kitOf([step('a', { pays: true })], orders(said, input, 'names.example'));
+        const { id } = await kit.carry('x');
+        kit.runner.answer(id, 'Buy it', { position: 0, approve: true });
+        await kit.runner.idle();
+        expect(said).toEqual([false, false]);
+      }
+    });
+
+    it('words, a skip and a purchase that names no seller open nothing', async () => {
+      const said: boolean[] = [];
+      const kit = kitOf([step('a', { pays: true })], orders(said, right, 'names.example'));
+      const { id } = await kit.carry('x');
+      kit.runner.answer(id, 'Is it any good?', { position: 0 });
+      await kit.runner.idle();
+      expect(said).toEqual([]);
+
+      const nameless: boolean[] = [];
+      const other = kitOf([step('a', { pays: true })], orders(nameless, right));
+      const { id: second } = await other.carry('x');
+      other.runner.answer(second, 'Buy it', { position: 0, approve: true });
+      await other.runner.idle();
+      expect(nameless).toEqual([false, false]);
+    });
+  });
+
   it('a step whose app is not connected gets one try without it, and opens again once it is', async () => {
     let apps: string[] = [];
     const kit = kitOf([step('a', { needs: ['figma'] }), step('b')], (k) => ({ 0: () => (apps.length > 0 ? (k().write('a.md'), DONE) : DONE) }), { apps: () => apps });

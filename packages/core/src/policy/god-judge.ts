@@ -6,7 +6,7 @@ import { connectorTool } from './connector-policy.js';
 import { callFingerprint } from './earlier-yes.js';
 import { app } from './god-apps.js';
 import { browser, saidPress } from './god-browser.js';
-import { godFloorFor } from './god-floors.js';
+import { godFloorFor, holdsCardNumber } from './god-floors.js';
 import { back, files, GO, NO_PLACE, park, pathsOf, says, strictest, type StepContext, type StepJudgement } from './god-verdict.js';
 import { ownDataTool, writtenCells } from './own-tools.js';
 import { ABOUT_A_COMMAND, isRecord, lineOf, norm, shellsFor, whole } from './step-commands.js';
@@ -123,6 +123,11 @@ const OWN = new Set(
     .split(' ')
     .map((name) => `mcp__majarra__${name}`),
 );
+/**
+ * Puts saved secrets in a .env file by their names. Its input reads like a key file, and it checks
+ * the folder, git and the names itself (secrets/env-writer.ts).
+ */
+const WRITES_ENV = 'mcp__majarra__secrets__write_env';
 /** Our own tools that open or write one file in the chat's folder. */
 const OWN_READERS = new Set(['mcp__majarra__sheets__read', 'mcp__majarra__documents__read']);
 /** An engine's own tools that change nothing. */
@@ -155,6 +160,7 @@ export async function judgeStep(call: ApprovalCall, ctx: StepContext): Promise<S
   // Nothing of the step was seen, so nothing of it can be judged.
   if (call.input === undefined) return park('step', 'Majarra did not see what this step would do.');
   if (ownDataTool(call.tool)) return GO;
+  if (call.tool === WRITES_ENV) return godScan.strings(call.input).some(({ value }) => holdsCardNumber(value)) ? says({ do: 'refuse', floor: 'card_number' }) : GO;
   const t = norm(call.tool);
   const connector = connectorTool(call.tool);
   const shell = connector === null && godScan.isShell(call.tool);

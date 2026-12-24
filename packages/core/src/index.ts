@@ -314,6 +314,7 @@ export {
   GodMode,
   GodModePhraseError,
   godFloorFor,
+  type ApprovedPurchase,
   type GodCallContext,
   type GodFloor,
   type GodHold,
@@ -673,7 +674,7 @@ export {
 export { endCutShortRuns } from './orchestrator/cut-short.js';
 export { itemPrompt, planPrompt, readSignal, type BotSignal } from './jobs/job-protocol.js';
 export { JobBusyError, JobStore, type Job, type JobItem, type JobItemStatus, type JobStatus, type JobUsage, type JobHelper } from './jobs/job-store.js';
-export { JOB_TRIES_MAX, JobGoalError, JobRunner, JobTriesError, type JobRunnerOptions } from './jobs/job-runner.js';
+export { JobGoalError, JobRunner, JobTriesError, type JobRunnerOptions } from './jobs/job-runner.js';
 export { createParkForPerson, type JobGodMode, type JobGodReport, type ParkAsk, type ParkForPerson } from './jobs/god-job.js';
 export { botMayType, guardedField, type ButtonInfo, type FieldInfo, type GuardedField } from './browser/field-guard.js';
 export { SCREEN_IDLE_MS, SCREEN_WAIT_MS, ScreenQueue, type ScreenQueueOptions, type ScreenTurn } from './browser/screen-queue.js';

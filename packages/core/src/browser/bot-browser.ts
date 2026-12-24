@@ -186,7 +186,7 @@ export class BotBrowser {
     const found = this.#control === 'bot' ? ((await this.#driver.button?.(target)) ?? null) : null;
     if (found === null) this.#judged.delete(target);
     else this.#judged.set(target, this.#exactly(found));
-    return found;
+    return found === null ? null : { ...found, page: this.#driver.url() };
   }
 
   #exactly(button: ButtonInfo | null): string {

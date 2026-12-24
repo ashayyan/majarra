@@ -1,6 +1,6 @@
 /** P11-F1: the job view crosses main → renderer only through these strict schemas. */
 import { describe, expect, it } from 'vitest';
-import { JOB_HELPERS_MAX, WAIT_HOURS_MAX, clarifySchema, evidenceSchema, jobBlockSchema, jobItemViewSchema, jobRequestSchemas, jobViewSchema, parseJobUpdatedPayload, planSchema } from '../src/index.js';
+import { JOB_HELPERS_MAX, WAIT_HOURS_MAX, botBlockSchema, clarifySchema, evidenceSchema, jobBlockSchema, jobItemViewSchema, jobRequestSchemas, jobViewSchema, parseJobUpdatedPayload, planSchema } from '../src/index.js';
 
 const VIEW = {
   id: 'j1',
@@ -68,9 +68,20 @@ describe('job view (P11-F1)', () => {
     const THREAD = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
     expect(start.parse({ threadId: THREAD, goal: '  Build it  ' }).goal).toBe('Build it');
     expect(start.safeParse({ threadId: THREAD, goal: 'x', budgetUsd: -1 }).success).toBe(false);
+    for (const tries of [1, 1000, 'no_limit']) expect(start.parse({ threadId: THREAD, goal: 'x', tries }).tries).toBe(tries);
+    for (const tries of [0, 1001, 2.5, -1, 'forever', null, '3']) expect(start.safeParse({ threadId: THREAD, goal: 'x', tries }).success, String(tries)).toBe(false);
     const answer = jobRequestSchemas['job.answer'];
     expect(answer.safeParse({ jobId: 'j', text: 'yes', budgetUsd: null }).success).toBe(true);
     expect(answer.safeParse({ jobId: 'j', text: 'yes', budgetUsd: 2000 }).success).toBe(false);
+  });
+});
+
+describe('what a purchase costs and whom it pays', () => {
+  it('a payment block may name the seller of its total', () => {
+    const block = { kind: 'payment', question: 'Order it?', total: { amount: 40, currency: 'SAR', seller: ' shop.example ' } };
+    expect(botBlockSchema.parse(block).total).toEqual({ amount: 40, currency: 'SAR', seller: 'shop.example' });
+    expect(botBlockSchema.safeParse({ ...block, total: { amount: 40, currency: 'SAR' } }).success).toBe(true);
+    for (const seller of ['', ' ', 'x'.repeat(101)]) expect(botBlockSchema.safeParse({ ...block, total: { ...block.total, seller } }).success).toBe(false);
   });
 });
 

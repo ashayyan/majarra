@@ -62,7 +62,7 @@ function hostOf(value: string): string | null {
 }
 
 /** A run of 13 to 19 digits, spaces or dashes between them allowed, that passes the Luhn check. */
-function holdsCardNumber(value: string): boolean {
+export function holdsCardNumber(value: string): boolean {
   for (const m of value.matchAll(/\d(?:[ -]?\d){12,18}/g)) {
     const digits = m[0].replace(/\D/g, '');
     if (digits.length < 13 || digits.length > 19) continue;

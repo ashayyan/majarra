@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { ThreadNotFoundError } from '../store/threads.js';
 import { RUN_COST_SQL, runCostDetail } from '../ledger/bot-budget.js';
 import { ChatFamily } from '../team/family.js';
+import type { ApprovedPurchase } from '../policy/pay-pass.js';
 import { readObjection, type ReviewNotes } from '../team/role-brief.js';
 import type { TeamRunRow } from '../team/team-rows.js';
 import { APP_KEY, JOB_ITEMS_MAX, JOB_HELPERS_MAX, PARKED_KINDS, STEP_APPS_MAX, type JobHelperStatus, evidenceSchema, jobBlockSchema, type Evidence, type JobBlock, type JobPlan, type ParkedKind } from '@majarra/shared';
@@ -17,6 +18,8 @@ export interface ParkedStep {
   readonly text: string;
   /** The parked step it waits with, by position: it opens again by itself once that one is settled. */
   readonly with?: number;
+  /** The purchase a yes to it lets through. */
+  readonly purchase?: ApprovedPurchase;
 }
 
 export interface JobItem {
@@ -183,7 +186,10 @@ const readParked = (text: string | null): ParkedStep | undefined => {
   const value = text === null ? null : (parseJson(text) as Partial<ParkedStep> | null);
   if (value === null || typeof value !== 'object' || typeof value.text !== 'string') return undefined;
   const kind = PARKED_KINDS.find((k) => k === value.kind);
-  return kind === undefined ? undefined : { kind, text: value.text, ...(Number.isInteger(value.with) && { with: value.with as number }) };
+  if (kind === undefined) return undefined;
+  const { amount, currency, seller } = value.purchase ?? {};
+  const purchase = typeof amount === 'number' && typeof currency === 'string' && typeof seller === 'string' ? { amount, currency, seller } : undefined;
+  return { kind, text: value.text, ...(Number.isInteger(value.with) && { with: value.with as number }), ...(purchase && { purchase }) };
 };
 
 /** Jobs and their checklists (migration 16). Every write stamps updated_at. */

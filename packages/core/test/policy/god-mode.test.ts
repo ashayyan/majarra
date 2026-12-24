@@ -7,6 +7,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { ApprovalCall } from '../../src/policy/approval-policy.js';
 import { GodMode, GodModePhraseError, godFloorFor } from '../../src/policy/god-mode.js';
+import type { ApprovedPurchase } from '../../src/policy/pay-pass.js';
 import { GodKit, MACHINE, MINUTE, START, bash, call, pay } from './god-kit.js';
 import { JOB } from './judge-places.js';
 
@@ -148,6 +149,91 @@ describe('what a step gets', () => {
     expect(kit.god.purchase(chat, null, { amount: 30, currency: 'SAR' })).toBe('ok');
     expect(await kit.judge(chat, press)).toEqual({ action: 'allow', pass: true });
     expect(await kit.says(chat, press)).toBe('park');
+  });
+
+  describe('a purchase over the cap that the person approved', () => {
+    let domain: ApprovedPurchase;
+    const order = call('mcp__majarra__web_browser__click', { target: 'button#place-order' });
+    let page = '';
+    beforeEach(() => {
+      domain = { amount: 900, currency: 'SAR', seller: 'shop.example' };
+      page = 'https://shop.example/checkout';
+      kit.start({ buttonAt: () => Promise.resolve({ label: 'Place order', type: 'button', action: '', method: '', card: false, page }) });
+    });
+
+    it('opens its pay button once, and is counted when it is pressed', async () => {
+      const id = kit.on(chat, { cap: 100 });
+      expect(await kit.says(chat, order)).toBe('park');
+      expect(kit.god.approved(chat, domain)).toBe(true);
+      expect(sessions()[0]?.spent).toBe(0);
+      expect(await kit.judge(chat, order)).toEqual({ action: 'allow', spend: { amount: 900, currency: 'SAR' } });
+      expect(sessions()[0]?.spent).toBe(900);
+      expect(kit.entries(id).at(-1)).toMatchObject({ kind: 'bought', text: expect.stringContaining('900 SAR') });
+      expect(kit.god.approved(chat, domain)).toBe(false);
+      expect(await kit.says(chat, order)).toBe('park');
+      expect(await kit.says(chat, pay(1))).toBe('park');
+    });
+
+    it('stays closed for another seller, another sum and another chat', async () => {
+      const other = kit.chat('other');
+      kit.on(chat, { cap: 100 });
+      kit.on(other, { cap: 100 });
+      kit.god.approved(chat, domain);
+      expect(await kit.says(other, order)).toBe('park');
+      page = 'https://other.example/checkout';
+      expect(await kit.says(chat, order)).toBe('park');
+      const buy = (amount: number): ApprovalCall => call('mcp__majarra__bank__checkout', { amount, currency: 'SAR', merchant: 'shop.example' });
+      expect(await kit.says(chat, buy(901))).toBe('park');
+      expect(await kit.says(chat, buy(900))).toBe('allow');
+      expect(await kit.says(chat, buy(900))).toBe('park');
+    });
+
+    it('holds for the helpers of the chat', async () => {
+      const helper = kit.chat('helper');
+      kit.helper(chat, helper);
+      kit.on(chat, { cap: 100 });
+      kit.god.approved(chat, domain);
+      expect(await kit.says(helper, order)).toBe('allow');
+      expect(await kit.says(chat, order)).toBe('park');
+    });
+
+    it('is over after ten minutes, and with the session', async () => {
+      kit.on(chat, { cap: 100 });
+      kit.god.approved(chat, domain);
+      kit.now += 10 * MINUTE;
+      expect(await kit.says(chat, order)).toBe('park');
+      kit.god.approved(chat, domain);
+      kit.on(chat, { cap: 100 });
+      expect(await kit.says(chat, order)).toBe('park');
+      kit.god.stop(undefined);
+      expect(kit.god.approved(chat, domain)).toBe(false);
+    });
+
+    it('a newer one takes the place of the last, and two calls at once make it one time', async () => {
+      kit.on(chat, { cap: 100 });
+      kit.god.approved(chat, { ...domain, seller: 'other.example' });
+      kit.god.approved(chat, domain);
+      const said = await Promise.all([kit.says(chat, order), kit.says(chat, order)]);
+      expect(said.sort()).toEqual(['allow', 'park']);
+      page = 'https://other.example/checkout';
+      expect(await kit.says(chat, order)).toBe('park');
+    });
+
+    it('one in another currency than the cap is written down and leaves the cap as it was', async () => {
+      const id = kit.on(chat, { cap: 100 });
+      kit.god.approved(chat, { ...domain, currency: 'USD' });
+      expect(await kit.judge(chat, order)).toEqual({ action: 'allow', pass: true });
+      expect(sessions()[0]?.spent).toBe(0);
+      expect(kit.entries(id).at(-1)).toMatchObject({ kind: 'bought', text: expect.stringContaining('900 USD') });
+    });
+
+    it('one with no result is not known, and the person looks', async () => {
+      const id = kit.on(chat, { cap: 100 });
+      kit.god.approved(chat, domain);
+      await kit.judge(chat, order);
+      kit.god.runEnded('run');
+      expect(kit.store.pending(id).at(-1)?.text).toContain('Check whether this was bought');
+    });
   });
 
   it('a delete in the job folder runs once a copy is kept, and the report has the copy', async () => {

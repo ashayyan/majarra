@@ -1,7 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { GodModeSessionView, GodModeState, JobBlock, ParkedKind } from '@majarra/shared';
+import type { BotBlock, GodModeSessionView, GodModeState, JobBlock, ParkedKind } from '@majarra/shared';
 import type { ApprovalCall } from '../policy/approval-policy.js';
 import type { GodCallContext, GodJudgement } from '../policy/god-mode.js';
+import type { ApprovedPurchase } from '../policy/pay-pass.js';
 import type { GodAnswer, GodStore } from '../policy/god-store.js';
 import { ChatFamily } from '../team/family.js';
 import type { CheckApproval } from './evidence.js';
@@ -14,6 +15,8 @@ export type GodPurchase = 'ok' | 'off' | 'no_payment' | 'currency' | 'over_cap';
 /** What a goal asks of God mode; GodMode is one. With `purchase` alone a goal is never covered. */
 export interface JobGodMode {
   purchase(threadId: string, botId: string | null, total: { readonly amount: number; readonly currency: string }): GodPurchase;
+  /** The person said yes to a purchase the cap kept: it may go through once in this chat. */
+  approved?(threadId: string, purchase: ApprovedPurchase): boolean;
   covers?(threadId: string, botId: string | null): boolean;
   state?(): GodModeState;
   judge?(context: GodCallContext, call: ApprovalCall): Promise<GodJudgement>;
@@ -47,7 +50,13 @@ const PURCHASE_WAITS: Record<Exclude<GodPurchase, 'ok'> | 'no_total', string> = 
   over_cap: 'This total is more than what is left of the spending cap.',
   no_total: 'The bot named no exact total.',
 };
-export const purchaseWaits = (question: string, why: keyof typeof PURCHASE_WAITS): string => `${question} ${PURCHASE_WAITS[why]}`;
+/** The parked purchase: what is paid and to whom comes first, because a yes holds for exactly that. */
+export function purchaseWaits(question: string, why: keyof typeof PURCHASE_WAITS, total: BotBlock['total']): ParkedStep {
+  const text = `${question} ${PURCHASE_WAITS[why]}`;
+  if (total?.seller === undefined) return { kind: 'payment', text };
+  const purchase = { amount: total.amount, currency: total.currency.toUpperCase(), seller: total.seller.replace(/\s+/g, ' ') };
+  return { kind: 'payment', text: `${String(purchase.amount)} ${purchase.currency} to ${purchase.seller}. ${text}`, purchase };
+}
 
 /** The runs behind one turn: its own, those of a team's roles, and those of every helper. */
 const TURN_RUNS = `WITH RECURSIVE r(id) AS (
@@ -141,6 +150,11 @@ export class JobGod {
 
   purchase(threadId: string, total: { readonly amount: number; readonly currency: string } | undefined): GodPurchase | 'no_total' {
     return total === undefined ? 'no_total' : (this.#godMode?.purchase(threadId, null, total) ?? 'off');
+  }
+
+  /** The turn that begins makes a purchase the person approved. */
+  approved(threadId: string, purchase: ApprovedPurchase): void {
+    this.#godMode?.approved?.(threadId, purchase);
   }
 
   /** A script check, judged as the command it runs. */

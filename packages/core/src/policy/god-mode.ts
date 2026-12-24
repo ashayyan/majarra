@@ -22,6 +22,7 @@ import type { GodPlace, GodPlaces } from './god-places.js';
 import { decideRestart } from './god-restart.js';
 import type { GodEnding, GodSession, GodSnapshotRef, GodStore, NewGodEntry, StoredGodEntry } from './god-store.js';
 import type { StepContext, StepJudgement } from './god-verdict.js';
+import type { ApprovedPurchase } from './pay-pass.js';
 import { spendAmount } from './spend-amount.js';
 
 /**
@@ -44,7 +45,7 @@ import { spendAmount } from './spend-amount.js';
  * end of its window, at the end of the job it covers, at the kill switch and when the app is closed.
  */
 
-export { godFloorFor, spendAmount, type GodFloor };
+export { godFloorFor, spendAmount, type ApprovedPurchase, type GodFloor };
 
 export type GodJudgement =
   /** No session covers the call: the ordinary policy decides. */
@@ -77,7 +78,7 @@ export interface GodHold {
   readonly why: string;
 }
 
-/** How long a counted purchase keeps one pay button open in the browser. */
+/** How long a counted purchase keeps one pay button open in the browser, and an approved one its pay step. */
 export const GOD_PASS_MS = 10 * 60_000;
 /** Notes of one step of the job before it waits for the person. */
 const SEND_BACKS_MAX = 3;
@@ -181,6 +182,8 @@ interface Session {
   attendedFrom: number;
   /** Open pay-button passes, each from one counted purchase. */
   passes: { readonly until: number; readonly entryId: string | null }[];
+  /** Purchases over the cap that the person approved, by the chat they are for. Not counted before they are made. */
+  readonly approved: Map<string, { readonly until: number; readonly purchase: ApprovedPurchase }>;
   /** Purchases under way: run and tool call → their entry. */
   readonly buying: Map<string, { readonly entryId: string | null; readonly fingerprint: string | null }>;
   /** Notes for one step of the job, or for one chat without a job, since something of it was parked. */
@@ -220,6 +223,8 @@ export class GodMode {
   /** Scope key → its session; one per chat or bot. */
   readonly #sessions = new Map<string, Session>();
   readonly #gone: Gone[] = [];
+  /** Approved purchases that were made: opening one again changes nothing. */
+  readonly #made = new WeakSet<ApprovedPurchase>();
   /** Ended sessions whose end is not in the store yet. */
   #unsaved: GodSession[] = [];
 
@@ -403,7 +408,8 @@ export class GodMode {
     const copies: GodSnapshotRef[] = [];
     for (let look = 0; look < LOOKS_MAX; look++) {
       const at = (await this.#o.places?.of(ctx.threadId, session.data.target).catch(() => null)) ?? null;
-      const found = await judgeStep(call, await this.#stepContext(session, at, ctx.threadId));
+      const context = await this.#stepContext(session, at, ctx.threadId);
+      const found = await judgeStep(call, context);
       if (signal.aborted) return this.#stopped(ctx, call, hold);
       const { verdict } = found;
       if (verdict.do === 'refuse') return this.#refuse(session, ctx, call, verdict.floor);
@@ -428,6 +434,11 @@ export class GodMode {
         continue;
       }
       // What is left of the cap and the open passes may have changed while the step was judged.
+      if (verdict.do === 'go' && verdict.approved) {
+        const approved = this.#approvedFor(session, ctx.threadId);
+        if (approved === undefined || approved[1] !== context.approved) continue;
+        return this.#buyApproved(session, ctx, call, approved, fingerprint);
+      }
       if (verdict.do === 'go' && ((verdict.spend !== undefined && !allowed && cents(verdict.spend.amount) > this.#leftCents(session)) || (verdict.pass && this.#openPass(session) === undefined))) continue;
       if (allowed && this.#o.store?.takeAllowed(session.data.id, fingerprint ?? '') !== true) continue;
       return this.#allow(session, ctx, call, verdict, copies, allowed, fingerprint);
@@ -463,6 +474,19 @@ export class GodMode {
     return 'ok';
   }
 
+  /**
+   * The person said yes to a purchase that `purchase` left to them. Its pay step goes through once
+   * in this chat, or in one that works for it, within GOD_PASS_MS. A turn that was cut short may
+   * open the same purchase again. False when no session covers the chat, or it was made already.
+   */
+  approved(threadId: string, purchase: ApprovedPurchase): boolean {
+    const [session] = this.#covering(threadId, null);
+    if (session === undefined || this.#made.has(purchase)) return false;
+    session.approved.set(threadId, { until: this.#now() + GOD_PASS_MS, purchase });
+    this.#audit(session, `purchase over the cap approved: ${purchase.amount} ${purchase.currency}`);
+    return true;
+  }
+
   state(): GodModeState {
     this.sweep();
     return { sessions: [...this.#sessions.values()].map((s) => this.#view(s)), paymentReady: this.#paymentReady() };
@@ -490,6 +514,16 @@ export class GodMode {
     if (spend === undefined) return { action: 'allow' };
     session.buying.set(key, { entryId: this.#count(session, ctx.threadId, spend.amount, text, fingerprint), fingerprint });
     return { action: 'allow', spend };
+  }
+
+  #buyApproved(session: Session, ctx: GodCallContext, call: ApprovalCall, [chat, purchase]: readonly [string, ApprovedPurchase], fingerprint: string | null): GodJudgement {
+    this.#made.add(purchase);
+    session.approved.delete(chat);
+    const { amount } = purchase;
+    const { currency } = session.data;
+    const entryId = this.#count(session, ctx.threadId, amount, stepText(call), fingerprint, purchase.currency);
+    session.buying.set(callKey(ctx.runId, ctx.toolCallId), { entryId, fingerprint });
+    return purchase.currency === currency ? { action: 'allow', spend: { amount, currency } } : { action: 'allow', pass: true };
   }
 
   #refuse(session: Session, ctx: GodCallContext, call: ApprovalCall, floor: GodFloor): GodJudgement {
@@ -547,6 +581,7 @@ export class GodMode {
   async #stepContext(session: Session, at: GodPlace | null, threadId: string): Promise<StepContext> {
     const { buttonAt, places } = this.#o;
     const appsAt = session.data.target.kind === 'pc' ? null : ((await places?.of(threadId, THIS_PC).catch(() => null)) ?? null);
+    const approved = this.#approvedFor(session, threadId)?.[1];
     return {
       appsAt,
       ...(buttonAt && { button: (target: string) => buttonAt(threadId, target) }),
@@ -555,6 +590,7 @@ export class GodMode {
       left: this.#leftCents(session) / 100,
       currency: session.data.currency,
       passOpen: this.#openPass(session) !== undefined,
+      ...(approved && { approved }),
       paymentReady: this.#paymentReady(),
     };
   }
@@ -577,6 +613,15 @@ export class GodMode {
     return session.passes.find((pass) => pass.until > now);
   }
 
+  /** The approved purchase of the chat, or of one it works for, and whose it is. */
+  #approvedFor(session: Session, threadId: string): readonly [string, ApprovedPurchase] | undefined {
+    const now = this.#now();
+    for (const [chat, { until, purchase }] of session.approved) {
+      if (until > now && (chat === threadId || this.#o.family?.covers(chat, threadId) === true)) return [chat, purchase];
+    }
+    return undefined;
+  }
+
   #leftCents(session: Session): number {
     return Math.max(0, cents(session.data.cap) - session.spentCents);
   }
@@ -586,12 +631,17 @@ export class GodMode {
     return spend !== null && (spend.currency === null || spend.currency === session.data.currency) ? { amount: spend.amount, currency: session.data.currency } : undefined;
   }
 
-  /** Counted and written down before it is made, so a crash in between never loses it. Returns the entry. */
-  #count(session: Session, threadId: string, amount: number, text: string, fingerprint: string | null): string | null {
-    const { cap, currency } = session.data;
-    session.spentCents += cents(amount);
-    this.#save(session, { spent: session.spentCents / 100 });
-    this.#audit(session, `purchase: ${amount} ${currency} of ${cap} ${currency}`);
+  /**
+   * Counted and written down before it is made, so a crash in between never loses it. One in another
+   * currency than the cap (the person approved it) is only written down. Returns the entry.
+   */
+  #count(session: Session, threadId: string, amount: number, text: string, fingerprint: string | null, currency: string = session.data.currency): string | null {
+    const { cap, currency: capCurrency } = session.data;
+    if (currency === capCurrency) {
+      session.spentCents += cents(amount);
+      this.#save(session, { spent: session.spentCents / 100 });
+    }
+    this.#audit(session, `purchase: ${amount} ${currency} of ${cap} ${capCurrency}`);
     const entry = this.#add(session, threadId, { kind: 'bought', text: `${amount} ${currency}: ${text}`, ...(fingerprint !== null && { fingerprint }) });
     this.#o.onChange?.();
     return entry?.id ?? null;
@@ -734,6 +784,7 @@ function fresh(data: GodSession): Session {
     engaged: false,
     attendedFrom: Date.parse(data.startedAt),
     passes: [],
+    approved: new Map(),
     buying: new Map(),
     sentBack: new Map(),
     recorded: false,

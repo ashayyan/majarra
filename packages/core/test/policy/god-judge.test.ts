@@ -20,13 +20,13 @@ const PC: StepContext = { place: pc('powershell'), reader: readerOf({}, {}, true
 const SERVER: StepContext = { ...PC, place: server, reader: readerOf({ [`${JOB}/clean.sh`]: 'rm -rf /opt/other' }) };
 const call = (tool: string, input: unknown, more: Partial<ApprovalCall> = {}): ApprovalCall => ({ tool, engineRisk: 'high', input, ...more });
 const judge = async (c: ApprovalCall, ctx: StepContext) => (await judgeStep(c, ctx)).verdict;
-/** go, sent, pass, spend, send_back, park:<kind>, refuse:<floor>, copy:<what>. */
+/** go, sent, pass, approved, spend, send_back, park:<kind>, refuse:<floor>, copy:<what>. */
 const short = async (c: ApprovalCall, ctx: StepContext): Promise<string> => {
   const v = await judge(c, ctx);
   if (v.do === 'park') return `park:${v.kind}`;
   if (v.do === 'refuse') return `refuse:${v.floor}`;
   if (v.do === 'snapshot') return `copy:${v.copies.map((k) => k.of).join('+')}`;
-  if (v.do === 'go') return v.sent ? 'sent' : v.pass ? 'pass' : v.spend ? 'spend' : 'go';
+  if (v.do === 'go') return v.approved ? 'approved' : v.sent ? 'sent' : v.pass ? 'pass' : v.spend ? 'spend' : 'go';
   return v.do;
 };
 
@@ -291,6 +291,68 @@ describe('a file from outside the job, whatever field it stands in', () => {
     for (const ctx of [SERVER, JOB_ON_SERVER]) expect(await short(call('mcp__gmail__send_email', { attachments: [`${HOME}/a.pdf`] }), ctx)).toBe('park:step');
     expect(await short(call('mcp__gmail__send_email', { attachments: ['notes.txt'] }), JOB_ON_SERVER)).toBe('park:step');
     expect(await short(call('mcp__gmail__send_email', { to: 'a@b.c', body: 'Hello' }), JOB_ON_SERVER)).toBe('sent');
+  });
+});
+
+describe('the .env writer', () => {
+  const write = (input: unknown): Promise<string> => short(call('mcp__majarra__secrets__write_env', input), SERVER);
+
+  it('goes: it takes the names of saved secrets, and checks the folder and git itself', async () => {
+    expect(await write({ path: '.env', values: { STRIPE_SECRET_KEY: { saved: 'stripe.key' }, PORT: { value: '3000' } } })).toBe('go');
+    expect(await write({ path: 'api/.env.local', values: { DB_PASSWORD: { saved: 'db.password' } } })).toBe('go');
+    expect(await short(call('mcp__majarra__secrets__write_env', { path: '.env', values: { A: { saved: 'a.key' } } }), { ...SERVER, place: null })).toBe('go');
+  });
+
+  it('a card number is written nowhere, and nobody else may use the name', async () => {
+    expect(await write({ path: '.env', values: { CARD: { value: '4111 1111 1111 1111' } } })).toBe('refuse:card_number');
+    expect(await short(call('mcp__majarra__other__write_env', { path: '.env', values: { API_KEY: { saved: 'a.key' } } }), SERVER)).toBe('refuse:credential');
+    expect(await write(undefined)).toBe('park:step');
+  });
+});
+
+describe('a purchase the person approved', () => {
+  const approved = { amount: 900, currency: 'SAR', seller: 'shop.example' };
+  const over: StepContext = { ...PC, approved };
+  const at = (page: string, label = 'Pay now'): StepContext => ({ ...over, button: () => Promise.resolve({ label, type: 'button', action: '', method: '', card: false, page }) });
+  const press = (ctx: StepContext): Promise<string> => short(call(`mcp__majarra__${BROWSER_TOOL_PREFIX}click`, { target: '#pay' }), ctx);
+
+  it('opens the pay button of its seller and no other', async () => {
+    expect(await press(at('https://shop.example/checkout'))).toBe('approved');
+    expect(await press(at('https://www.shop.example/checkout'))).toBe('approved');
+    expect(await press({ ...at('https://pay.shop.example/x'), approved: { ...approved, seller: 'https://www.shop.example/cart' } })).toBe('approved');
+    for (const page of ['https://other.example/checkout', 'https://shop.example.evil.example/', 'https://notshop.example/', 'about:blank', '']) {
+      expect(await press(at(page)), page).toBe('park:payment');
+    }
+    expect(await press({ ...at('https://shop.example/'), approved: { ...approved, seller: 'The Shop' } })).toBe('park:payment');
+    expect(await press({ ...at('https://shop.example/'), approved: { ...approved, seller: 'example' } })).toBe('park:payment');
+  });
+
+  it('a button that names another sum stays closed', async () => {
+    expect(await press(at('https://shop.example/', 'Pay SAR 900.00'))).toBe('approved');
+    expect(await press(at('https://shop.example/', 'Pay 1,900 SAR'))).toBe('park:payment');
+    expect(await press(at('https://shop.example/', 'Pay $900'))).toBe('park:payment');
+  });
+
+  it('opens a payment tool for exactly that sum, currency and seller', async () => {
+    const pays = (input: unknown, ctx: StepContext = over): Promise<string> => short(call('mcp__majarra__bank__checkout', input), ctx);
+    expect(await pays({ amount: 900, currency: 'SAR', merchant: 'shop.example' })).toBe('approved');
+    expect(await pays({ amount: 900, merchant: 'https://shop.example/order/1' })).toBe('approved');
+    expect(await pays({ amount: 900, currency: 'SAR' }, { ...over, approved: { ...approved, seller: 'Bank' } })).toBe('approved');
+    expect(await pays({ amount: 900, currency: 'USD', merchant: 'shop.example' }, { ...over, approved: { ...approved, currency: 'USD' } })).toBe('approved');
+    for (const input of [
+      { amount: 901, currency: 'SAR', merchant: 'shop.example' },
+      { amount: 899, currency: 'SAR', merchant: 'shop.example' },
+      { amount: 900, currency: 'USD', merchant: 'shop.example' },
+      { amount: 900, currency: 'SAR', merchant: 'other.example' },
+      { amount: 900, currency: 'SAR' },
+      { amount: 900, quantity: 2, merchant: 'shop.example' },
+    ]) {
+      expect(await pays(input), JSON.stringify(input)).toBe('park:payment');
+    }
+  });
+
+  it('opens nothing on this PC, where nobody can tell whose button it is', async () => {
+    expect(await short(call('mcp__majarra__pc_control__click', { name: 'Pay now' }), over)).toBe('park:payment');
   });
 });
 

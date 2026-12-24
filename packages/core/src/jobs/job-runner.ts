@@ -1,11 +1,12 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { BLOCK_PREPARED_MAX, BLOCK_QUESTION_MAX, CONNECT_APPS_MAX, JOB_GOAL_MAX, WAIT_HOURS_DEFAULT, appKey, type BotBlock, type Evidence, type GodModeSessionView, type JobBlock } from '@majarra/shared';
+import { BLOCK_PREPARED_MAX, BLOCK_QUESTION_MAX, CONNECT_APPS_MAX, JOB_GOAL_MAX, JOB_TRIES_MAX, WAIT_HOURS_DEFAULT, appKey, type BotBlock, type Evidence, type GodModeSessionView, type JobBlock, type JobTries } from '@majarra/shared';
 import type { GodJudgement } from '../policy/god-mode.js';
 import type { AuditRecord } from '../audit/audit-log.js';
 import { BotBudgetReachedError } from '../ledger/bot-budget.js';
 import { SpendingCapReachedError } from '../ledger/spending-caps.js';
 import { ThreadBusyError, type Orchestrator, type RunOutcome } from '../orchestrator/orchestrator.js';
 import type { GodAnswer } from '../policy/god-store.js';
+import type { ApprovedPurchase } from '../policy/pay-pass.js';
 import { mailWhat, type EvidenceChecker, type EvidenceResult } from './evidence.js';
 import { JobGod, purchaseWaits, type GodPurchase, type JobGodMode, type JobGodReport } from './god-job.js';
 import { isParked, isSkipped, nextItem, parkedBlock } from './job-order.js';
@@ -93,8 +94,6 @@ export const GOAL_MODE_ATTEMPTS = 10;
 /** Agents (2026-12-19): planning turns in Goal mode before it asks what done looks like. */
 export const GOAL_MODE_PLAN_ATTEMPTS = 4;
 
-/** Most tries a goal can ask for on one step; past that, no limit is the honest word. */
-export const JOB_TRIES_MAX = 1000;
 /** Tries on one step after which the job rests before the next, a minute longer each time. */
 const REST_AFTER = 10;
 const REST_MINUTES_MAX = 10;
@@ -184,10 +183,10 @@ export class JobRunner {
   readonly #answeredText = new Map<string, { readonly approve: boolean; readonly runs: string }>();
   /**
    * P11-B8: a step that books or buys goes through only after the person said yes to what the bot
-   * got ready: the positions with a yes, per job, each good for one turn. In memory only, so after
-   * a restart the job asks again.
+   * got ready: the positions with a yes, per job, each good for one turn, with the purchase that
+   * God mode's cap had kept. In memory only, so after a restart the job asks again.
    */
-  readonly #payApproved = new Map<string, Set<number>>();
+  readonly #payApproved = new Map<string, Map<number, ApprovedPurchase | null>>();
   /** Jobs whose `connect` question the person answered: the next look at missing apps acts on it. */
   readonly #connectAnswered = new Set<string>();
   /** P11-B2: the planning turn's repeated question, told to the next planning turn. */
@@ -240,7 +239,7 @@ export class JobRunner {
    * step is tried before the job asks, or before the step is parked: by default 3, and 10 in Goal
    * mode and in God mode.
    */
-  start(input: { readonly threadId: string; readonly goal: string; readonly budgetUsd?: number | null; readonly persist?: boolean; readonly tries?: number | 'no_limit' }): Job {
+  start(input: { readonly threadId: string; readonly goal: string; readonly budgetUsd?: number | null; readonly persist?: boolean; readonly tries?: JobTries }): Job {
     const goal = input.goal.trim();
     if (goal.length === 0 || goal.length > JOB_GOAL_MAX) throw new JobGoalError();
     const { tries } = input;
@@ -296,7 +295,7 @@ export class JobRunner {
       }
       if (options.approve === true) this.#checkNext.add(jobId);
     }
-    if (job.block?.kind === 'purchase' && job.block.position !== undefined && options.approve === true) add(this.#payApproved, jobId, job.block.position);
+    if (job.block?.kind === 'purchase' && job.block.position !== undefined && options.approve === true) this.#mayPay(jobId, job.block.position);
     if (job.block?.kind === 'god_over') this.#withoutGod.add(jobId);
     if (job.block?.kind === 'connect') this.#connectAnswered.add(jobId);
     // P12-B11: the plan sees each answer next to the question it answers.
@@ -316,7 +315,7 @@ export class JobRunner {
     const approve = options.approve === true && parked.length === 1;
     for (const item of parked) {
       for (const entry of this.#god.waiting(job, item.position)) this.#god.answer(entry.id, approve ? 'allow' : 'text', text);
-      if (approve && item.parked?.kind === 'payment') add(this.#payApproved, job.id, item.position);
+      if (approve && item.parked?.kind === 'payment') this.#mayPay(job.id, item.position, item.parked.purchase);
       const words = approve ? [entryWords('allow', item.parked?.text ?? '', undefined, false), text].join('\n') : blockAnswer(item.parked?.kind, text);
       this.#open(job, item, [item.answer, words].filter((t) => t !== undefined).join('\n'));
     }
@@ -340,7 +339,8 @@ export class JobRunner {
     if (item.status === 'done' && answer !== 'allow') return true;
     const atWork = item.status === 'open' && !isParked(item);
     const said = [item.answer, entryWords(answer, place.text, text, atWork)].filter((t) => t !== undefined).join('\n');
-    if (answer === 'allow' && place.kind === 'payment') add(this.#payApproved, job.id, item.position);
+    // The step may hold another payment that waits beside the purchase itself.
+    if (answer === 'allow' && place.kind === 'payment') this.#mayPay(job.id, item.position, item.parked?.text === place.text ? item.parked.purchase : undefined);
     if (this.#god.waiting(job, item.position).length > 0) {
       this.#store.keepItemAnswer(job.id, item.position, said);
       return true;
@@ -670,7 +670,10 @@ export class JobRunner {
       if (item.attempts >= REST_AFTER && !(await this.#rest(job, Math.min(REST_MINUTES_MAX, item.attempts - REST_AFTER + 1) * MINUTE_MS))) return;
       if (this.#leftOut(job, item)) return;
       // P11-B8: a step that books or buys runs with a yes once; the yes is used up by this turn.
-      const approved = this.#payApproved.get(job.id)?.delete(item.position) === true;
+      const purchase = this.#payApproved.get(job.id)?.get(item.position);
+      const approved = purchase !== undefined;
+      this.#payApproved.get(job.id)?.delete(item.position);
+      if (purchase) this.#god.approved(job.threadId, purchase);
       const redo = session !== null && this.#worked.get(job.id)?.has(item.position) !== true && this.#store.workedBefore(job.id, item.position);
       add(this.#worked, job.id, item.position);
       const given = this.#wordsFor(job.id, item.position);
@@ -703,7 +706,7 @@ export class JobRunner {
       if (next.limited !== null && (session || job.persist)) {
         // The turn did not happen: what it was given is there for the next one.
         this.#giveBack(job, item, answer, given);
-        if (approved) add(this.#payApproved, job.id, item.position);
+        if (approved) this.#mayPay(job.id, item.position, purchase ?? undefined);
         return this.#waitForRoom(job, next.limited);
       }
       const signal = next.outcome === 'done' ? readSignal(next.reply) : null;
@@ -795,7 +798,7 @@ export class JobRunner {
     if (block.kind === 'payment') {
       const said = this.#god.purchase(job.threadId, block.total);
       if (said === 'ok') return this.#letPay(job, item);
-      return this.#park(job, item, { kind: 'payment', text: purchaseWaits(block.question, said) }, session, block.prepared);
+      return this.#park(job, item, purchaseWaits(block.question, said, block.total), session, block.prepared);
     }
     const before = this.#askedBefore(job.id, runId, item.position, block);
     if (before && this.#answeredSteps.get(job.id)?.has(item.position) === true) return this.#failed(job, item, repeatedBlock(block, 'at this step'), session);
@@ -807,9 +810,13 @@ export class JobRunner {
     this.#park(job, item, { kind: block.kind, text: block.question }, session, block.prepared);
   }
 
+  #mayPay(jobId: string, position: number, purchase?: ApprovedPurchase): void {
+    this.#payApproved.set(jobId, (this.#payApproved.get(jobId) ?? new Map<number, ApprovedPurchase | null>()).set(position, purchase ?? null));
+  }
+
   /** God mode counted the purchase: the next turn makes it, once. */
   #letPay(job: Job, item: JobItem): void {
-    add(this.#payApproved, job.id, item.position);
+    this.#mayPay(job.id, item.position);
     this.#record(job, `step ${item.position + 1} purchase let through by God mode`);
     this.#changed(job.id);
   }
@@ -817,9 +824,9 @@ export class JobRunner {
   /** The step waits for the person and the others go on. With `session` it also goes in the report. */
   #park(job: Job, item: JobItem, parked: ParkedStep, session: GodModeSessionView | null = null, why?: string, about?: string): void {
     if (this.#store.get(job.id)?.status !== job.status || this.#answeredMeanwhile(job, item)) return;
-    const { kind, text, with: beside } = parked;
+    const { kind, text, with: beside, purchase } = parked;
     const said = this.#wordsFor(job.id, item.position);
-    this.#store.itemParked(job.id, item.position, { kind, text, ...(beside !== undefined && { with: beside }) });
+    this.#store.itemParked(job.id, item.position, { kind, text, ...(beside !== undefined && { with: beside }), ...(purchase && { purchase }) });
     if (said !== undefined) this.#store.keepItemAnswer(job.id, item.position, said);
     if (session) this.#god.parked(session, job, item, parked, { why, about });
     this.#record(job, `step ${item.position + 1} waits (${kind})`);

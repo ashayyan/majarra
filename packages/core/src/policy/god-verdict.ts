@@ -3,13 +3,14 @@ import type { ButtonInfo } from '../browser/field-guard.js';
 import { judgeFileChange, type FileChange, type Judgement, type Keep } from './command-judge.js';
 import type { JudgePlace, ScriptReader } from './command-paths.js';
 import type { GodFloor } from './god-floors.js';
+import type { ApprovedPurchase } from './pay-pass.js';
 import { isRecord, isWindows, norm } from './step-commands.js';
 
 /** The answers of God mode's judges, what they are given, and the judge of files that they share. */
 
 export type StepVerdict =
-  /** `sent`: it reaches other people, so the report lists it. `pass`: it uses up an open pay pass. */
-  | { readonly do: 'go'; readonly sent?: true; readonly pass?: true; readonly spend?: { readonly amount: number; readonly currency: GodModeCurrency } }
+  /** `sent`: it reaches other people, so the report lists it. `pass`: it uses up an open pay pass. `approved`: it is the purchase the person approved. */
+  | { readonly do: 'go'; readonly sent?: true; readonly pass?: true; readonly approved?: true; readonly spend?: { readonly amount: number; readonly currency: GodModeCurrency } }
   | { readonly do: 'snapshot'; readonly copies: readonly Keep[]; readonly keeps?: readonly string[] }
   | { readonly do: 'send_back'; readonly note: string }
   | { readonly do: 'park'; readonly kind: ParkedKind; readonly why: string }
@@ -34,6 +35,8 @@ export interface StepContext {
   readonly currency: GodModeCurrency;
   /** A counted purchase opened one pay button in the browser. */
   readonly passOpen: boolean;
+  /** A purchase over the cap that the person approved for this chat, not made yet. */
+  readonly approved?: ApprovedPurchase;
   /** A connected app that can pay is there. */
   readonly paymentReady: boolean;
 }
