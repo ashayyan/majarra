@@ -44,7 +44,7 @@ describe('Import from Claude Code (P8-B7)', () => {
     expect(region).toHaveTextContent(fill(en.skillImportFiles, { count: '2' }));
 
     const list = within(region).getByRole('list', { name: en.skillsTitle });
-    const box = (name: string) => within(within(list).getByText(name).closest('label') as HTMLElement).getByRole('checkbox');
+    const box = (name: string) => within(within(list).getByText(name, { selector: '.connection-name' }).closest('label') as HTMLElement).getByRole('checkbox');
     expect(box('Weekly report')).toBeChecked();
     expect(box('Greet')).toBeDisabled();
     expect(box('Greet')).not.toBeChecked();
