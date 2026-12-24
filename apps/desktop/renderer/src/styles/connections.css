@@ -1,6 +1,7 @@
 /* Connected apps (P6-F1): one column of quiet rows. A row is a logo, words and at most one action;
    what else it can do is in its menu. Parts are split by space, not by boxes. The shared parts are in
-   ui.css, the gallery's own in gallery.css. Nothing moves here. Accounts, skills and settings use .app-rows and .row-menu too. */
+   ui.css, the gallery's own in gallery.css. Nothing moves here.
+   Accounts, skills, memory and settings use .app-rows and .row-menu too. */
 
 .shell[data-view='connections'] .run-slot {
   display: none;
@@ -265,6 +266,10 @@
 .row-menu-list[data-up] {
   inset-block: auto calc(100% + 4px);
   transform-origin: 100% 100%;
+}
+
+.row-menu-flip {
+  transform: scaleY(-1);
 }
 
 /* ---------- The part a person does once ---------- */

@@ -3059,7 +3059,7 @@
   "vizTypePie": "Pie chart",
   "vizTypeScatter": "Scatter chart",
   "vizLegend": "Series: press one to show or hide it",
-  "vizZoomHint": "Drag across the chart to zoom in. Escape zooms back out.",
+  "vizZoomHint": "Drag across the chart to zoom in.",
   "vizZoomReset": "Show all",
   "vizShowData": "Data as a table",
   "vizSortBy": "Sort by {column}",
