@@ -37,17 +37,18 @@ function renderRoom(opts: { threadId?: string | null; mock?: MockBridgeOptions; 
   return { bridge, user: userEvent.setup() };
 }
 
-const box = () => screen.getByRole('combobox', { name: 'Your message' });
+const box = () => screen.getByRole('textbox', { name: 'Your message' });
+const listOpen = () => screen.queryByRole('listbox', { name: 'Room members' }) !== null;
 
-describe('@mention autocomplete (combobox + listbox)', () => {
+describe('@mention autocomplete (text box + listbox)', () => {
   it('opens on @ with every member, filters as you type, arrows wrap, Tab inserts', async () => {
     const { user } = renderRoom();
     await screen.findByText(/A message with no @name goes to/);
     const input = box();
-    expect(input).toHaveAttribute('aria-expanded', 'false');
+    expect(listOpen()).toBe(false);
     await user.click(input);
     await user.keyboard('Hi @');
-    expect(input).toHaveAttribute('aria-expanded', 'true');
+    expect(listOpen()).toBe(true);
     const list = screen.getByRole('listbox', { name: 'Room members' });
     expect(within(list).getAllByRole('option').map((o) => o.textContent)).toEqual([
       'Generallead',
@@ -66,7 +67,7 @@ describe('@mention autocomplete (combobox + listbox)', () => {
     expect(options().map((o) => o.textContent)).toEqual(['Computer operator']);
     await user.keyboard('{Tab}');
     expect(input).toHaveValue('Hi @Computer operator ');
-    expect(input).toHaveAttribute('aria-expanded', 'false');
+    expect(listOpen()).toBe(false);
     expect(input).toHaveFocus();
   });
 
@@ -92,11 +93,11 @@ describe('@mention autocomplete (combobox + listbox)', () => {
     await user.keyboard('@zz');
     expect(document.querySelector('.mention-none')).toHaveTextContent('No member by that name.');
     await user.keyboard('{Escape}');
-    expect(input).toHaveAttribute('aria-expanded', 'false');
+    expect(listOpen()).toBe(false);
     await user.keyboard('z');
-    expect(input).toHaveAttribute('aria-expanded', 'false');
+    expect(listOpen()).toBe(false);
     await user.keyboard(' @');
-    expect(input).toHaveAttribute('aria-expanded', 'true');
+    expect(listOpen()).toBe(true);
     await user.keyboard('{Escape}{Enter}');
     await waitFor(() => expect(bridge.sent.map((s) => s.text)).toEqual(['@zzz @']));
   });
@@ -110,13 +111,13 @@ describe('@mention autocomplete (combobox + listbox)', () => {
     fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
     fireEvent.keyDown(input, { key: 'Tab', keyCode: 229 });
     expect(input).toHaveValue('@G');
-    expect(input).toHaveAttribute('aria-expanded', 'true');
+    expect(listOpen()).toBe(true);
   });
 
-  it('a plain thread has no combobox', async () => {
+  it('a plain thread has no list of names', async () => {
     const bridge = createMockBridge({ threads: [] });
     render(<ChatView bridge={bridge} threadId={null} />);
-    expect(screen.getByRole('textbox', { name: 'Your message' })).not.toHaveAttribute('role', 'combobox');
+    expect(screen.getByRole('textbox', { name: 'Your message' })).not.toHaveAttribute('aria-controls');
     expect(screen.queryByRole('listbox')).toBeNull();
   });
 });

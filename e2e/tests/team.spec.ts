@@ -39,7 +39,7 @@ test.afterEach(async () => {
 /** Open a new chat in the starter room; the composer has the cursor. */
 async function openStarterRoom(page: Page): Promise<void> {
   await pressInRow(page, 'roomsNav', STARTER.room, say('roomChatIn', { name: STARTER.room }));
-  await expect(chat(page).getByRole('combobox', { name: say('chatPromptLabel') })).toBeFocused();
+  await expect(chat(page).getByRole('textbox', { name: say('chatPromptLabel') })).toBeFocused();
 }
 
 /** Send what is in the box and wait until every routed member has answered. */
@@ -72,7 +72,7 @@ test('AC14: a mention picked in the autocomplete routes to that member only; two
   await expect(list.getByRole('option')).toHaveText([STARTER.researcher]);
   await page.keyboard.press('Enter');
   await page.keyboard.type('find the satellite launch date');
-  const box = chat(page).getByRole('combobox', { name: say('chatPromptLabel') });
+  const box = chat(page).getByRole('textbox', { name: say('chatPromptLabel') });
   await expect(box).toHaveValue(`@${STARTER.researcher} find the satellite launch date`);
   await sendAndWait(page, 1);
   await expect(speakers(page)).toHaveText([STARTER.researcher]);

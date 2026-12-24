@@ -158,7 +158,7 @@ test('create a room, mention a member through autocomplete, the routed reply is 
   const main = page.getByRole('main');
   await expect(main.getByRole('heading', { level: 2 })).toHaveText('New chat in Launch room');
   await expect(main.getByText('A message with no @name goes to General.', { exact: false })).toBeVisible();
-  const box = main.getByRole('combobox', { name: 'Your message' });
+  const box = main.getByRole('textbox', { name: 'Your message' });
   await expect(box).toBeFocused();
 
   // @ opens the members; typing filters; arrows + Enter insert the name.
@@ -202,7 +202,7 @@ test('an untagged message goes to the lead, two mentions answer in turn', async 
   await region.getByRole('listitem').filter({ hasText: 'Crew' }).hover();
   await region.getByRole('button', { name: 'New chat in Crew' }).click();
   const main = page.getByRole('main');
-  const box = main.getByRole('combobox', { name: 'Your message' });
+  const box = main.getByRole('textbox', { name: 'Your message' });
   await expect(box).toBeFocused();
 
   await page.keyboard.type('@comp');

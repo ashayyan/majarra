@@ -6,8 +6,8 @@ import { PlanetDot } from '../planets/PlanetDot';
 import type { Speaker } from './RoomSky';
 
 /**
- * @mention autocomplete for a room thread's composer (P2-F2): the WAI-ARIA combobox pattern on the
- * textarea. Typing `@` opens a listbox of the room's members filtered as you type (NFC + lower case,
+ * @mention autocomplete for a room thread's composer (P2-F2). The box stays a text box, the one
+ * role a textarea may have. Typing `@` opens a listbox of the room's members filtered as you type (NFC + lower case,
  * like main's routing); focus stays in the box and aria-activedescendant marks the option. Arrows
  * move (wrapping), Enter or Tab inserts "@Name ", Escape closes until the next `@`. Keys are never
  * taken while an IME is composing.
@@ -15,9 +15,7 @@ import type { Speaker } from './RoomSky';
 export interface Mentions {
   /** Spread on the textarea. */
   boxProps: {
-    role?: 'combobox';
     'aria-autocomplete'?: 'list';
-    'aria-expanded'?: boolean;
     'aria-controls'?: string;
     'aria-activedescendant'?: string;
   };
@@ -113,9 +111,7 @@ export function useMentions({
 
   const boxProps: Mentions['boxProps'] = on
     ? {
-        role: 'combobox',
         'aria-autocomplete': 'list',
-        'aria-expanded': open,
         'aria-controls': listId,
         ...(open && current >= 0 ? { 'aria-activedescendant': optionId(current) } : {}),
       }

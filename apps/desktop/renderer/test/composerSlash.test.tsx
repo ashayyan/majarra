@@ -17,7 +17,7 @@ describe('slash command list in the message box (composer audit)', () => {
     return { bridge, props, box, user: userEvent.setup() };
   }
 
-  it('typing / lists every command; the box becomes a combobox that marks the first', async () => {
+  it('typing / lists every command and marks the first; the box stays a text box, the one role a textarea may have', async () => {
     const { box, user } = await open();
     await user.type(box, '/');
     const list = screen.getByRole('listbox', { name: en.slashListLabel });
@@ -30,7 +30,9 @@ describe('slash command list in the message box (composer audit)', () => {
       `/help${en.slashCmdHelp}`,
     ]);
     const first = within(list).getAllByRole('option')[0] as HTMLElement;
-    expect(box).toHaveAttribute('aria-expanded', 'true');
+    expect(box).toHaveRole('textbox');
+    expect(box).not.toHaveAttribute('aria-expanded');
+    expect(box).toHaveAttribute('aria-controls', list.id);
     expect(box).toHaveAttribute('aria-activedescendant', first.id);
   });
 
