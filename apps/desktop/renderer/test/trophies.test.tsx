@@ -12,6 +12,7 @@ import { Planet } from '../src/planets/Planet';
 import { readTrophyState } from '../src/trophies/api';
 import { sampleTrophyState } from '../src/trophies/sample';
 import { TrophiesScreen } from '../src/trophies/TrophiesScreen';
+import { NoticeTray, useNoticesShown } from '../src/shell/NoticeTray';
 import { TrophyUnlock } from '../src/trophies/TrophyUnlock';
 import { useTrophies } from '../src/trophies/useTrophies';
 import en from '../src/i18n/en.json';
@@ -181,6 +182,26 @@ describe('a new moon’s notice', () => {
     expect(onOpen).toHaveBeenCalled();
     expect(screen.queryByText('You earned a moon: First skill kept')).toBeNull();
     view.unmount();
+
+    // Behind a more pressing notice it is not on screen, so it does not count as seen.
+    const behind = harness();
+    const Update = () => {
+      useNoticesShown('update', 1);
+      return null;
+    };
+    const tray = render(
+      <NoticeTray>
+        <Update />
+        <Unlock bridge={behind.bridge} onOpen={onOpen} />
+      </NoticeTray>,
+    );
+    const rest = await screen.findByRole('button', { name: en.noticesMoreLabel.replace('{count}', '1') });
+    expect(screen.queryByText(/You earned a moon/)).toBeNull();
+    expect(behind.invoke).not.toHaveBeenCalledWith('trophies.seen', expect.anything());
+    await userEvent.setup().click(rest);
+    expect(screen.getByText('You earned a moon: First skill kept')).toBeInTheDocument();
+    await waitFor(() => expect(behind.invoke).toHaveBeenCalledWith('trophies.seen', { ids: ['loom_first_skill'] }));
+    tray.unmount();
 
     const paused = harness();
     render(

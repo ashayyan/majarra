@@ -108,18 +108,16 @@ test('trophies by keyboard: a planet opens its moons, the arrows change tabs, a 
   await expect(page.getByText("Couldn't change that. Try again.")).toBeVisible();
 });
 
-test('a new moon is said in a row of its own, over no control', async ({ page }) => {
+test('a new moon is said in the notices, over no control', async ({ page }) => {
   await page.goto('/');
   const notice = page.locator('.trophy-unlock');
   await expect(notice.getByRole('status')).toContainText('You earned a moon: First skill kept');
   const box = await notice.boundingBox();
   if (!box) throw new Error('no notice on screen');
-  // Between the title bar and the page, and over neither.
-  const others = await page.locator('main > :not(.trophy-unlock)').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0).map((r) => ({ top: r.top, bottom: r.bottom })));
-  expect(others.length).toBeGreaterThan(1);
-  for (const r of others) expect(r.bottom <= box.y + 0.5 || r.top >= box.y + box.height - 0.5).toBe(true);
-  // Tab meets it before the page.
-  expect(await notice.evaluate((el) => Boolean(el.compareDocumentPosition(document.querySelector('.content-body') as Element) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
+  // In the tray, beside or under the page and over none of it.
+  const others = await page.locator('main, .side').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0).map((r) => ({ top: r.top, bottom: r.bottom, left: r.left, right: r.right })));
+  expect(others).toHaveLength(2);
+  for (const r of others) expect(r.bottom <= box.y + 0.5 || r.top >= box.y + box.height - 0.5 || r.right <= box.x + 0.5 || r.left >= box.x + box.width - 0.5).toBe(true);
   await notice.getByRole('button', { name: 'Close' }).click();
   await expect(notice).toHaveCount(0);
 });

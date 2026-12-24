@@ -3,11 +3,12 @@ import type { MajarraBridge, UpdateStatusView } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
+import { useNoticesShown } from '../shell/NoticeTray';
 import { getUpdateStatus, onUpdatesChanged, restartToUpdate, updateLater } from './updates';
 
 /**
  * P5-B3, automatic updates (2026-12-17): once main has downloaded and checked a newer version,
- * the first row of the notices says so, calmly: "Update ready, restart to finish", with
+ * a notice says so, calmly: "Update ready, restart to finish", with
  * Restart now and Later. Later hides it, and main installs the update when Majarra quits.
  *
  * It rises in, and the dot on its icon breathes while it waits for the person (motion.css). Still
@@ -36,7 +37,9 @@ export function UpdateNotice({ bridge }: { bridge: MajarraBridge }) {
     };
   }, [bridge]);
 
-  if (!status || status.state !== 'ready' || !status.notice) return null;
+  const ready = status?.state === 'ready' && status.notice;
+  const shown = useNoticesShown('update', ready ? 1 : 0);
+  if (!ready || shown === 0) return null;
 
   const restart = async () => {
     setBusy(true);

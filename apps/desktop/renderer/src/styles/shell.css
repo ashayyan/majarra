@@ -622,6 +622,13 @@
   min-block-size: 280px;
 }
 
+/* On a short window the words scroll, never the message box. */
+@media (max-height: 560px) {
+  .chat-layer > .chat {
+    min-block-size: 200px;
+  }
+}
+
 .chat-log-wrap,
 .chat-log {
   flex: 1 1 auto;

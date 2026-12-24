@@ -26,6 +26,7 @@ import { RoutineNotices } from './routines/RoutineNotices';
 import { createRunPanelStore, RunPanel } from './runpanel/RunPanel';
 import { MemoryPanel, Onboarding } from './screens';
 import { UpdateNotice } from './settings/UpdateNotice';
+import { NoticeTray } from './shell/NoticeTray';
 import { useNeedsYou, type NeedsYou } from './shell/needsYou';
 import { planInUse, usePlans } from './shell/planUse';
 import { Screens } from './shell/Screens';
@@ -274,6 +275,8 @@ export function App({
     }
   });
 
+  // What works in the open chat now.
+  const chatRun = sky.runs.find((r) => r.threadId === chat.threadId) ?? null;
   const editBot = withId(liveBots, (bot: BotSummary) => team.editBot(bot));
   const chatBot = withId(liveBots, team.chatWithBot);
   const chatRoom = withId(liveRooms, team.chatInRoom);
@@ -358,7 +361,6 @@ export function App({
               running={running}
               onStopAll={onStopAll}
             />
-            {bridge && <TrophyUnlock trophies={trophies} paused={view === 'trophies'} onOpen={() => nav.show('trophies')} />}
             {/* Esc cancels a run only while the thread is on screen; on a screen over it, Esc goes back. */}
             <div className="content-body" {...(view === 'chat' ? threadScope : {})}>
               {bridge && view !== 'chat' && (
@@ -409,7 +411,8 @@ export function App({
                     onOpenHelp={() => setShortcutsOpen(true)}
                     onOpenThread={openThreadId}
                     onBotLimit={sky.atLimit}
-                    liveRun={sky.runs.find((r) => r.threadId === chat.threadId) ?? null}
+                    liveRun={chatRun}
+                    onStop={onCancelRun}
                     home={
                       atHome
                         ? {
@@ -474,6 +477,7 @@ export function App({
                 focusComposer,
                 openThread: nav.openThread,
                 stopAll: onStopAll,
+                ...(chatRun && { stopRun: () => onCancelRun(chatRun.threadId) }),
                 openShortcuts: () => setShortcutsOpen(true),
                 ...(bridge && {
                   openGalaxy: nav.openGalaxy,
@@ -552,8 +556,8 @@ export function App({
           )}
 
           {bridge && (
-            <div className="app-notices">
-              <UpdateNotice bridge={bridge} />
+            <NoticeTray>
+              <JobNotices bridge={bridge} openThreadId={view === 'chat' ? chat.threadId : null} onOpen={(job) => openJobThread(nav, threads, job, refreshList)} />
               <RoutineNotices
                 bridge={bridge}
                 onOpen={openFired}
@@ -563,9 +567,10 @@ export function App({
                   refreshList();
                 }}
               />
-              <JobNotices bridge={bridge} openThreadId={view === 'chat' ? chat.threadId : null} onOpen={(job) => openJobThread(nav, threads, job, refreshList)} />
+              <UpdateNotice bridge={bridge} />
+              <TrophyUnlock trophies={trophies} paused={view === 'trophies'} onOpen={() => nav.show('trophies')} />
               <OfferNotices bridge={bridge} onTake={nav.startDraft} />
-            </div>
+            </NoticeTray>
           )}
         </div>
       </TitleBarContext>

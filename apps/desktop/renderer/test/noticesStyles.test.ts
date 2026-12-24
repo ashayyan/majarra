@@ -5,9 +5,9 @@ const css = sheet('notices.css');
 
 describe('notices never cover a title or a control', () => {
   it('stand in a row of the shell of their own, not over the window', () => {
-    expect(css).toMatch(/\.shell\[data-side\]:has\(> \.app-notices:not\(:empty\)\)\s*\{\s*grid-template-rows:\s*minmax\(0, 1fr\) auto;/);
+    expect(rulesOf(sheet('shell.css'), '.shell')).toMatch(/grid-template-rows:\s*auto minmax\(0, 1fr\) auto;/);
     const tray = rulesOf(css, '.shell[data-side] > .app-notices');
-    expect(tray).toMatch(/grid-row:\s*2/);
+    expect(tray).toMatch(/grid-row:\s*3/);
     expect(tray).not.toMatch(/position|z-index/);
     expect(rulesOf(css, '.app-notices')).not.toMatch(/position|z-index/);
   });

@@ -12,6 +12,13 @@
   order: -1;
 }
 
+/* A short window has room for one of them: the question and its box, then what waits, then the sky. */
+@media (max-height: 560px) {
+  .chat:has(> .galaxy) > .galaxy {
+    order: 1;
+  }
+}
+
 .chat:has(> .galaxy) > :not(.galaxy) {
   box-sizing: border-box;
   inline-size: 100%;

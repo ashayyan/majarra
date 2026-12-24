@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { onRoutineFired, type MajarraBridge, type RoutineFired } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
+import { useNoticesShown } from '../shell/NoticeTray';
 import { SuhailNote } from '../states/SuhailNote';
 import { BotTitle } from '../bots/BotTitle';
 import { fillTemplate } from '../galaxy/model';
@@ -59,8 +60,8 @@ interface RoutineNoticesProps {
 }
 
 /**
- * AC10 (P5-F4): a routine ran without you, said by Suhail in the window's inline-end corner. One
- * notice per routine (a run that settles replaces its "is running" notice), at most three, each
+ * AC10 (P5-F4): a routine ran without you, said in the notices' tray. One
+ * notice per routine (a run that settles replaces its "is running" notice), newest first, at most three, each
  * with Open (the thread it used) and Dismiss. Calm: a polite status unless the run failed.
  */
 export function RoutineNotices({ bridge, onOpen, onFired, quiet }: RoutineNoticesProps) {
@@ -90,10 +91,11 @@ export function RoutineNotices({ bridge, onOpen, onFired, quiet }: RoutineNotice
 
   const dismiss = (routineId: string) => setNotices((list) => list.filter((n) => n.routineId !== routineId));
 
-  if (notices.length === 0) return null;
+  const shown = useNoticesShown('routines', notices.length);
+  if (shown === 0) return null;
   return (
     <section className="routine-notices" aria-label={t('routineNoticesLabel')}>
-      {notices.map((fired) => {
+      {notices.toReversed().slice(0, shown).map((fired) => {
         const { key, reason, tone } = firedText(fired);
         return (
           <div key={fired.routineId} className="routine-notice" data-status={fired.status}>

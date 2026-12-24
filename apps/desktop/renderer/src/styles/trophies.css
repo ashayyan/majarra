@@ -381,44 +381,6 @@
   }
 }
 
-/* ---------- A new moon's notice ----------
-   A row of its own between the title bar and the page, so it never lies over a control. */
-
-.trophy-unlock {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--s-3);
-  box-sizing: border-box;
-  inline-size: min(720px, 100% - 2 * var(--s-4));
-  margin: 0 auto var(--s-2);
-  padding: var(--s-2) var(--s-2) var(--s-2) 14px;
-  background: var(--raise);
-  border-radius: var(--r-card);
-}
-
-.trophy-unlock > :is(svg, .btn) {
-  flex: none;
-}
-
-.trophy-unlock-words {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  min-inline-size: 0;
-  margin: 0;
-}
-
-.trophy-unlock-title {
-  color: var(--ink);
-}
-
-.trophy-unlock-more {
-  color: var(--ink-2);
-  font-size: var(--t-small);
-  line-height: 18px;
-}
-
 /* ---------- Motion ---------- */
 
 @media (prefers-reduced-motion: no-preference) {
