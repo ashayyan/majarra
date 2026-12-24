@@ -31,13 +31,20 @@ function setup(today: BriefView | null = BRIEF, withSection = false) {
 }
 
 describe('P12-G4 morning brief card', () => {
-  it("lists today's meetings, deadline mail and waiting jobs", async () => {
+  it("lists today's meetings and deadline mail, and leaves the waiting jobs to the Needs you list beside it", async () => {
     setup();
     const card = await screen.findByRole('region', { name: en.briefCardTitle });
     expect(within(card).getAllByText('Weekly marketing sync')).toHaveLength(2);
     expect(within(card).getByText('Marketing plan meeting')).toBeInTheDocument();
     expect(within(card).getAllByText('Grant report due by Thursday')).toHaveLength(2);
-    expect(within(card).getByText('Jobs that need you: 1.')).toBeInTheDocument();
+    expect(BRIEF.waiting).toBe(1);
+    expect(card).not.toHaveTextContent(/need you/i);
+  });
+
+  it('has no "look at these first" when only jobs wait', async () => {
+    setup({ ...BRIEF, first: [{ kind: 'waiting', title: null, at: null }] });
+    const card = await screen.findByRole('region', { name: en.briefCardTitle });
+    expect(within(card).queryByText(en.briefFirst)).toBeNull();
   });
 
   it('Plan my day gives a draft to a new chat and sends nothing', async () => {
@@ -119,9 +126,8 @@ describe('P12-G4 morning brief card', () => {
     const first = within(card).getAllByRole('list')[0];
     if (!first) throw new Error('no first list');
     const items = within(first).getAllByRole('listitem').map((li) => li.textContent);
-    expect(items[0]).toBe('Jobs that need you: 1');
-    expect(items[1]).toMatch(/^Meeting at .+: Weekly marketing sync$/);
-    expect(items[2]).toBe('Deadline in mail: Grant report due by Thursday');
+    expect(items[0]).toMatch(/^Meeting at .+: Weekly marketing sync$/);
+    expect(items[1]).toBe('Deadline in mail: Grant report due by Thursday');
     expect(within(card).getByText(en.briefMessages)).toBeInTheDocument();
     expect(within(card).getByText('Can you send the campaign numbers before the sync?')).toBeInTheDocument();
     expect(within(card).getByText('#marketing')).toBeInTheDocument();

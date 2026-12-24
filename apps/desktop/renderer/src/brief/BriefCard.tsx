@@ -47,11 +47,13 @@ export function briefDraft(brief: BriefView, t: (key: MessageKey) => string): st
   return parts.join(' ');
 }
 
+/** Jobs that wait are not among them: the Needs you list is on the same screen, each with its question. */
+type FirstLine = BriefFirstView & { kind: Exclude<BriefFirstView['kind'], 'waiting'> };
+const isFirstLine = (f: BriefFirstView): f is FirstLine => f.kind !== 'waiting';
+
 /** P12-G5: the label of one thing to look at first. */
-function firstLabel(first: BriefFirstView, brief: BriefView, t: (key: MessageKey) => string): string {
+function firstLabel(first: FirstLine, t: (key: MessageKey) => string): string {
   switch (first.kind) {
-    case 'waiting':
-      return fillTemplate(t('briefFirstWaiting'), { count: String(brief.waiting) });
     case 'meeting':
       return fillTemplate(t('briefFirstMeeting'), { time: first.at ? clockTime(Date.parse(first.at)) : '' });
     case 'deadline':
@@ -73,8 +75,8 @@ interface BriefCardProps {
 }
 
 /**
- * P12-G4: today's morning brief, the first card on Home (UX-10, DESIGN F2), once it is made: meetings still to come, mail that
- * names a deadline, and jobs waiting on the person. P12-G5 adds what to look at first, Slack
+ * P12-G4: today's morning brief, the first card on Home (UX-10, DESIGN F2), once it is made: meetings still to come and mail that
+ * names a deadline. Jobs waiting on the person go in the draft and stay in the Needs you list. P12-G5 adds what to look at first, Slack
  * messages to the person and Notion pages with action items. "Plan my day" puts a draft in a new chat;
  * Fold leaves one line until tomorrow's brief, and Show opens it again.
  */
@@ -148,6 +150,7 @@ export function BriefCard({ bridge, onPlan, reveal = false, onRevealed }: BriefC
     (brief.mail && brief.deadlines.length > BRIEF_LINES) ||
     (brief.chat && brief.messages.length > BRIEF_LINES) ||
     (brief.notebook && brief.notes.length > BRIEF_LINES);
+  const first = brief.first.filter(isFirstLine);
   const nothing = !brief.calendar && !brief.mail && !brief.chat && !brief.notebook;
   return (
     <section ref={card} tabIndex={-1} className="brief-card" aria-labelledby={headingId}>
@@ -164,12 +167,12 @@ export function BriefCard({ bridge, onPlan, reveal = false, onRevealed }: BriefC
       </header>
       <div className="brief-body">
         {nothing && <p className="brief-none">{t('briefNoApps')}</p>}
-        {brief.first.length > 0 && (
+        {first.length > 0 && (
           <BriefPart heading="briefFirst">
             <ol className="brief-list brief-first">
-              {brief.first.map((f) => (
+              {first.map((f) => (
                 <li key={`${f.kind}-${f.title ?? ''}`}>
-                  {firstLabel(f, brief, t)}
+                  {firstLabel(f, t)}
                   {f.title !== null && (
                     <>
                       {': '}
@@ -230,7 +233,6 @@ export function BriefCard({ bridge, onPlan, reveal = false, onRevealed }: BriefC
             </ul>
           </BriefPart>
         )}
-        {brief.waiting > 0 && <p className="brief-waiting">{fillTemplate(t('briefWaiting'), { count: String(brief.waiting) })}</p>}
         {long && (
           <button type="button" className="btn btn-small brief-all" aria-expanded={all} onClick={() => setAll(!all)}>
             {t(all ? 'briefLess' : 'briefAll')}

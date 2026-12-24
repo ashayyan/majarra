@@ -284,12 +284,8 @@
   justify-self: start;
 }
 
-.brief-body > :is(.brief-all, .brief-waiting, .brief-none) {
+.brief-body > :is(.brief-all, .brief-none) {
   grid-column: 1 / -1;
-}
-
-.brief-waiting {
-  color: var(--ink);
 }
 
 .brief-list {
