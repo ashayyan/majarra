@@ -14,7 +14,7 @@ import { chatReducer, initialChat, type ChatState, type RunEvent } from '../src/
 import { activityView } from '../src/chat/activity';
 import { createRunPanelStore, RunPanel } from '../src/runpanel/RunPanel';
 import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
-import { fakeWindow } from './helpers';
+import { fakeWindow, yesTo } from './helpers';
 import en from '../src/i18n/en.json';
 
 const THREAD = SAMPLE_THREADS[0] as ThreadSummary;
@@ -80,7 +80,7 @@ describe('UX-4 run panel: timeline from the run events', () => {
     // Suhail stands on the active step: the gate.
     expect(live[3]).toHaveAttribute('aria-current', 'step');
 
-    await user.click(screen.getByRole('button', { name: 'Allow' }));
+    await user.click(screen.getByRole('button', { name: yesTo('shell') }));
     emit(bridge, { seq: 3, type: 'text_delta', text: 'Done.' });
     emit(bridge, { seq: 4, type: 'usage', inputTokens: 1840, outputTokens: 412, cacheReadTokens: 1200, costUsd: 0.0186 });
     emit(bridge, { seq: 5, type: 'result', status: 'completed' });

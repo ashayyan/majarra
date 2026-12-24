@@ -124,9 +124,9 @@
   color: var(--ink-2);
 }
 
-.chat-older .btn {
-  min-block-size: 32px;
-  font-size: var(--t-ui);
+/* What failed is a note of its own, floating in the same place. */
+.chat-older:has(> .suhail-note) {
+  padding: 0;
 }
 
 .chat-jump {
@@ -327,7 +327,6 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  padding-inline-start: var(--s-2);
   min-inline-size: 0;
 }
 
@@ -433,7 +432,7 @@
   align-items: center;
   gap: 2px;
   min-block-size: 28px;
-  margin-inline: -6px;
+  margin-inline: -8px;
   opacity: 0;
   transition: opacity var(--dur-hover);
 }
@@ -445,10 +444,19 @@
   opacity: 1;
 }
 
+/* Under the person's words they stand partly in the room between two messages. */
+.chat-row--user > .msg-actions {
+  margin-block-end: -14px;
+}
+
 /* No pointer to hover with: always there. */
 @media (hover: none) {
   .msg-actions {
     opacity: 1;
+  }
+
+  .chat-row--user > .msg-actions {
+    margin-block-end: 0;
   }
 }
 
@@ -511,10 +519,6 @@
 .run-line:has(.run-line-mark) .run-line-text {
   font-weight: 560;
   color: var(--ink-2);
-}
-
-.run-line[data-phase='waiting'] .run-line-text {
-  color: var(--sun);
 }
 
 .chat-layer .chat-empty {
@@ -626,6 +630,23 @@
 /* P7-B1: a note the person handed a run while it worked, over their words. */
 .chat-steer-label {
   margin: 0;
+}
+
+.chat-step-line {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+  margin: 0;
+  padding-block: var(--s-2) var(--s-1);
+  color: var(--ink-2);
+  font: 560 var(--t-ui)/20px var(--font);
+  overflow-wrap: anywhere;
+}
+
+.chat-step-line > svg {
+  flex: none;
+  margin-block-start: 2px;
+  color: var(--hue);
 }
 
 .chat-note-line {

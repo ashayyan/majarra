@@ -11,7 +11,8 @@ import { currentPosition } from '../jobs/tree';
  */
 export function GoalBar({ job, asked, open, onToggle }: { job: JobView; asked: boolean; open: boolean; onToggle: () => void }) {
   const t = useT();
-  const at = currentPosition(job);
+  // A question is about a step: that one is where the goal stands until it is answered.
+  const at = job.block?.position ?? currentPosition(job);
   const index = at >= 0 ? job.items.findIndex((i) => i.position === at) : job.items.findIndex((i) => i.status !== 'done');
   const total = job.items.length;
   const done = job.items.filter((i) => i.status === 'done').length;

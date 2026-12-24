@@ -1290,6 +1290,7 @@
   "jobStatusCancelled": "Stopped: you stopped this job",
   "goalBarLabel": "Goal:",
   "goalBarCount": "Step {n} of {total}",
+  "goalStepLine": "Step {n} of {total}: {title}",
   "goalResultProven": "All {n} steps proven",
   "goalResultProvenOne": "Its one step is proven",
   "goalResultSteps": "See the steps",

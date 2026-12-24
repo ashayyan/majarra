@@ -380,7 +380,8 @@ export function App({
                     key={chat.view}
                     bridge={bridge}
                     threadId={chat.threadId}
-                    title={chat.title}
+                    // A chat started here has its title in the list as soon as main has named it.
+                    title={chat.title ?? threads.find((x) => x.id === chat.threadId)?.title}
                     // Same view, no remount: the first prompt keeps streaming into it.
                     onThreadCreated={(threadId) => {
                       panelStore.carry(`new-${chat.view}`, threadId);

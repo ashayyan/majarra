@@ -23,8 +23,7 @@ describe('screens in the shell', () => {
     expect(drawnBy(/t\('connBack'\)/)).toEqual(['states/ViewHead.tsx']);
     expect(drawnBy(/className="view-(head|top|back)/)).toEqual(['states/ViewHead.tsx']);
     expect(drawnBy(/t\('memoryClose'\)/).filter((f) => f !== 'teams/TeamScreen.tsx')).toEqual(['states/CloseButton.tsx']);
-    // The chat's own come with its new composer.
-    expect(drawnBy(/t\('retry'\)/).filter((f) => f !== 'chat/ChatView.tsx')).toEqual(['states/Blocks.tsx']);
+    expect(drawnBy(/t\('retry'\)/)).toEqual(['states/Blocks.tsx']);
     expect(drawnBy(/className="empty-mark"/)).toEqual(['states/Blocks.tsx']);
     const copy = readFileSync(join(src, 'i18n/en.json'), 'utf8');
     for (const words of ['Back to the chat', 'Try again']) expect(copy.match(new RegExp(`: "${words}"`, 'g')), words).toHaveLength(1);

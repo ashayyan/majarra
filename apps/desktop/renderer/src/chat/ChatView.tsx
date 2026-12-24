@@ -15,7 +15,7 @@ import type { PlanetColor } from '../planets/looks';
 import { Planet } from '../planets/Planet';
 import { WorkMark } from '../states/WorkMark';
 import { Skeleton } from '../states/Skeleton';
-import { SuhailNote } from '../states/SuhailNote';
+import { LoadError } from '../states/Blocks';
 import { ChatEmpty } from './ChatEmpty';
 import { ChatNotes } from './ChatNotes';
 import { ChatLog, logRows } from './ChatLog';
@@ -42,7 +42,7 @@ import { toolWords } from './toolWords';
 import { useGoalEnd } from './useGoalEnd';
 import { usePayers } from './usePayers';
 import { HelperLimits } from './HelperLimits';
-import { isJobActive } from '../jobs/api';
+import { isJobActive, startJob } from '../jobs/api';
 import { CodePanel, useWorktree } from '../code/CodePanel';
 import type { ChatMenuItem } from './ChatMenu';
 import { ChatHead, chatStanding } from './ChatHead';
@@ -51,6 +51,7 @@ import type { LiveRun } from '../shell/liveRuns';
 import { useThisWorkPanel, type WorkTab } from '../shell/workPanel';
 import { FileViewer, keptFile } from '../fileview/FileViewer';
 import type { FileViewRequest } from '../fileview/api';
+import { Message } from '../messages/Message';
 import { MessageToolsContext, type MessageTools } from '../messages/messageTools';
 import { GodModeScreen } from '../godmode/GodModeScreen';
 // Speed pass: the terminal loads apart from the start (screens.ts).
@@ -222,9 +223,10 @@ export function ChatView({
   const [jobForm, setJobForm] = useState(false);
   // Agents (2026-12-19): the composer's Goal mode, and the header's helper limits.
   const [goalOn, setGoalOn] = useState(false);
+  const [goalStarting, setGoalStarting] = useState(false);
   const [helpersOpen, setHelpersOpen] = useState(false);
-  // Goal mode is offered on a saved chat with no goal in progress (a room's chat has no single bot).
-  const goalShown = Boolean(bridge && state.threadId && !room && !(job.job && isJobActive(job.job)));
+  // Goal mode is offered where no goal is in progress (a room's chat has no single bot).
+  const goalShown = Boolean(bridge && !room && !(job.job && isJobActive(job.job)));
   // The panel beside the chat; null where a chat stands on its own, and then its parts show in place.
   const panel = useThisWorkPanel();
   // A plan opens the panel by itself, once per chat; so does each question it cannot go on without.
@@ -460,11 +462,37 @@ export function ChatView({
   });
 
   /** Agents (2026-12-19): with Goal mode on, Send starts a goal from the message instead. */
+  /** The chat the first message or goal goes in, with the picks made before it. */
+  const newChat = async (text: string) => {
+    if (!bridge) return { ok: false as const, code: 'IPC_ERROR' };
+    const created = room
+      ? await createThread(bridge, text, { roomId: room.id })
+      : await createThread(bridge, text, bot?.id, picksPayload(settings.picks, bot !== undefined));
+    // Composer: the apps the person turned off before the first message, set before it runs.
+    if (created.ok && !room) await plus.settle(created.threadId);
+    return created;
+  };
+  const openChat = (id: string) => {
+    chat.moveTo(id, { model: room || bot ? '' : settings.picks.model, mode: room ? null : settings.picks.mode, botId: bot?.id });
+    dispatch({ type: 'created', threadId: id });
+    onThreadCreated?.(id);
+  };
+
   const startGoal = async () => {
     const goal = draft.trim();
-    if (goal === '' || job.busy) return;
+    if (goal === '' || job.busy || goalStarting || !bridge) return;
     setSlashNote(null);
-    if (await job.start(goal, undefined, true)) {
+    let started: boolean;
+    if (state.threadId) started = await job.start(goal, undefined, true);
+    else {
+      // From Home or a new chat: the chat first, then the goal in it. It is read once the chat is open.
+      setGoalStarting(true);
+      const created = await newChat(goal);
+      started = created.ok && (await startJob(bridge, { threadId: created.threadId, goal, persist: true })).ok;
+      if (created.ok) openChat(created.threadId);
+      setGoalStarting(false);
+    }
+    if (started) {
       setDraft((now) => (now.trim() === goal ? '' : now));
       setGoalOn(false);
     } else setSlashNote(t('agentsGoalFailed'));
@@ -510,17 +538,10 @@ export function ChatView({
     };
     let id = state.threadId;
     if (!id) {
-      const forBot = bot !== undefined;
-      const created = room
-        ? await createThread(bridge, text, { roomId: room.id })
-        : await createThread(bridge, text, bot?.id, picksPayload(settings.picks, forBot));
+      const created = await newChat(text);
       if (!created.ok) return giveBack(created.code);
       id = created.threadId;
-      chat.moveTo(id, { model: room || bot ? '' : settings.picks.model, mode: room ? null : settings.picks.mode, botId: bot?.id });
-      // Composer: the apps the person turned off before the first message, set before it runs.
-      if (!room) await plus.settle(id);
-      dispatch({ type: 'created', threadId: id });
-      onThreadCreated?.(id);
+      openChat(id);
     }
     const sent = await sendPrompt(bridge, id, text, files.map((f) => f.id));
     if (!sent.ok) return giveBack(sent.code, sent.budget, sent.cap);
@@ -598,7 +619,7 @@ export function ChatView({
           : '';
   const startsGoal = goalShown && goalOn && editing === null;
   const sending = startsGoal
-    ? { label: t('agentsGoalSend'), ready: draft.trim() !== '' && !job.busy }
+    ? { label: t('agentsGoalSend'), ready: draft.trim() !== '' && !job.busy && !goalStarting }
     : queueing
       ? { label: t('chatQueue'), ready: canQueue }
       : { label: t('chatSend'), ready: canSend };
@@ -832,22 +853,18 @@ export function ChatView({
       )}
       <BrowserPanel bridge={bridge} botId={room ? null : chatBotId} />
 
-      {state.load === 'error' && (
-        <SuhailNote
-          action={
-            <button type="button" className="btn" onClick={chat.reload}>
-              {t('retry')}
-            </button>
-          }
-        >
-          <p className="suhail-note-text">{t('chatLoadError')}</p>
-        </SuhailNote>
-      )}
+      {state.load === 'error' && <LoadError onRetry={chat.reload}>{t('chatLoadError')}</LoadError>}
 
       {state.load === 'loading' && <Skeleton variant="thread" />}
 
       {showHome && home?.body}
-      {state.load === 'ready' && rows.length === 0 && !showHome && <ChatEmpty avatar={avatar ?? undefined} onPick={pickStarter} />}
+      {state.load === 'ready' && rows.length === 0 && !showHome && !plan && <ChatEmpty avatar={avatar ?? undefined} onPick={pickStarter} />}
+      {/* A goal just given, before its first turn is in the chat. */}
+      {state.load === 'ready' && rows.length === 0 && plan && (
+        <div className="chat-row chat-row--user">
+          <Message role="user" text={plan.goal} />
+        </div>
+      )}
 
       <ChatLog
         ref={logRef}
@@ -869,7 +886,8 @@ export function ChatView({
         onJump={() => boxRef.current?.focus()}
       />
 
-      <div className="run-line" data-phase={phase?.kind ?? state.notice ?? undefined}>
+      {/* A question docked below or the step in the reply says it better; this line is then only for a screen reader. */}
+      <div className={question || phase?.kind === 'tool' ? 'sr-only' : 'run-line'} data-phase={phase?.kind ?? state.notice ?? undefined}>
         {(phase || state.load === 'loading') && (
           <WorkMark state={phase?.kind === 'waiting' ? 'waiting' : 'working'} className="run-line-mark" />
         )}
@@ -902,7 +920,7 @@ export function ChatView({
         onKey={(e) => (Boolean(question) && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) || slashMenu.onKeyDown(e) || mentions.onKeyDown(e)}
         onCaret={mentions.sync}
         plus={{ sections: plus.sections, onOpen: plus.onOpen }}
-        goal={goalShown ? { on: goalOn, onChange: setGoalOn, disabled: job.busy } : undefined}
+        goal={goalShown ? { on: goalOn, onChange: setGoalOn, disabled: job.busy || goalStarting } : undefined}
         ask={!room && <AskPick mode={settings.mode} forBot={botChat} onPick={settings.pickMode} />}
         model={
           !room &&

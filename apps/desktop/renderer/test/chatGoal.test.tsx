@@ -46,6 +46,11 @@ describe('the goal over the message box', () => {
     expect(screen.getByRole('button')).not.toHaveTextContent(en.jobStatusBlocked);
   });
 
+  it('stands on the step its question is about', () => {
+    render(<GoalBar job={goal({ status: 'blocked', block: { kind: 'purchase', question: 'Buy it?', position: 2 } })} asked open={false} onToggle={() => {}} />);
+    expect(screen.getByRole('button')).toHaveTextContent(/Part 3\s+Step 3 of 3/);
+  });
+
   it('says it is planning before there are steps', () => {
     render(<GoalBar job={goal({ status: 'planning', items: [] })} asked={false} open={false} onToggle={() => {}} />);
     expect(screen.getByRole('button')).toHaveTextContent(en.jobStatusPlanning);

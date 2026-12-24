@@ -36,8 +36,13 @@
   }
 
   .chat-dock .approval-words {
-    max-block-size: 30vh;
+    max-block-size: 34vh;
     overflow-y: auto;
+  }
+
+  /* The question says which step it is about; the bar over it gives its room back. */
+  .chat-dock:has(> .approval-card) > .goal-bar {
+    display: none;
   }
 
   .chat-dock .approval-command {

@@ -134,7 +134,6 @@ describe('sun yellow means "this needs you"', () => {
     'planets/planets.css': /^\.planet\[data-state='waiting'\]/, // the eclipse
     'styles/approval.css': /^\.approval-card$/, // the bot asks; settled cards go grey
     'styles/askbar.css': /^\.ask-bar-state-(?:approval|blocked)$/,
-    'styles/chat.css': /^\.run-line\[data-phase='waiting'\]/,
     'styles/connections.css': /^\.connection-tag\[data-status='needs_keys'\]$/, // a program that waits for a value only you have
     'styles/galaxy.css': /^\.galaxy-planet\[data-state='waiting'\]/,
     'styles/gallery.css': /^\.gallery-item\[data-state='needs_sign_in'\] \.gallery-end$/, // a sign-in that ended

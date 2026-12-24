@@ -1,5 +1,6 @@
 import { useImperativeHandle, useState, type ReactNode, type Ref } from 'react';
 import { useT } from '../i18n';
+import { fillTemplate } from '../galaxy/model';
 import { LineIcon } from '../icons/LineIcon';
 import { Message } from '../messages/Message';
 import { SpeakerTag, type Speaker } from '../rooms/RoomSky';
@@ -12,7 +13,9 @@ import { FallbackNote } from './ReplyChips';
 import { Steps } from './Steps';
 import { isTodoTool, readTodos } from './todos';
 import type { ToolDetails } from './toolDetails';
+import { goalTurn, withoutGoalBlocks } from './goalTurns';
 import type { GoalEnd } from './useGoalEnd';
+import { LoadError } from '../states/Blocks';
 import { useVirtualLog } from './useVirtualLog';
 
 /** P8-F2: a line the app writes in the chat, e.g. after /model. Shown here only, never sent. */
@@ -30,6 +33,8 @@ export type LogRow =
   /** P8-F2: a line the app writes in the chat, e.g. after /model. Shown here only, never sent. */
   | { key: string; kind: 'note'; text: string }
   | { key: string; kind: 'approval'; approval: ApprovalEntry }
+  /** A turn on one step of the goal. */
+  | { key: string; kind: 'step'; n: string; total: string; title: string }
   /** The end of the chat's goal, with what it made. */
   | { key: string; kind: 'goal' }
   | { key: 'streaming'; kind: 'streaming' };
@@ -114,8 +119,20 @@ export function logRows(state: ChatState, notes: readonly ChatNote[], goalEnd: G
       rows.push({ key: `note-${n.id}`, kind: 'note', text: n.text });
     }
   };
+  let lastGoal: string | null = null;
   for (const m of state.messages) {
-    rows.push({ key: m.id, kind: 'message', message: m });
+    const turn = m.role === 'user' ? goalTurn(m.text) : null;
+    if (turn?.kind === 'step') {
+      rows.push({ key: m.id, kind: 'step', n: turn.n, total: turn.total, title: turn.title });
+    } else if (turn) {
+      // A plan asked for again is the same goal: said once.
+      if (turn.goal !== lastGoal) rows.push({ key: m.id, kind: 'message', message: { ...m, text: turn.goal, byMain: true } });
+      lastGoal = turn.goal;
+    } else {
+      const text = m.role === 'assistant' ? withoutGoalBlocks(m.text) : m.text;
+      // A reply that was only its note to Majarra has nothing to say here; its steps still show.
+      if (text !== '' || text === m.text || (m.tools?.length ?? 0) > 0) rows.push({ key: m.id, kind: 'message', message: text === m.text ? m : { ...m, text } });
+    }
     const candidates = m.role === 'assistant' ? approvalsByRun.get(m.id) : byPrompt.get(m.id);
     for (const a of candidates ?? []) {
       const anchored = m.role === 'assistant' || (!replied.has(a.runId) && a.runId !== streamingRun);
@@ -193,9 +210,16 @@ export function ChatLog({ ref, state, rows, room, speakerOf, details, editableId
     let body: ReactNode;
     if (row.kind === 'note') {
       body = <p className="chat-note-line">{row.text}</p>;
+    } else if (row.kind === 'step') {
+      body = (
+        <p className="chat-step-line" dir="auto">
+          <LineIcon name="goal" size={16} />
+          <span>{fillTemplate(t('goalStepLine'), { n: row.n, total: row.total, title: row.title })}</span>
+        </p>
+      );
     } else if (row.kind === 'message') {
       const m = row.message;
-      const editId = editableId(m);
+      const editId = m.byMain ? undefined : editableId(m);
       const steps = plainSteps(m.tools ?? []);
       body = (
         <>
@@ -217,11 +241,12 @@ export function ChatLog({ ref, state, rows, room, speakerOf, details, editableId
     } else {
       const run = state.run;
       const steps = plainSteps(run?.tools ?? []);
+      const said = withoutGoalBlocks(run?.text ?? '');
       body = run && (
         <>
           {room && <SpeakerTag speaker={speakerOf(run.botId)} live />}
           {steps.length > 0 && <Steps tools={steps} approvals={state.approvals} details={details} />}
-          {run.text && <Message role="assistant" text={run.text} streaming />}
+          {said && <Message role="assistant" text={said} streaming />}
           <ReplyCards tools={run.tools} approvals={state.approvals} details={details} clarify="waiting" onAnswer={onAnswer} />
           {run.text && <LiveSpeed text={run.text} firstTextAt={run.firstTextAt} />}
         </>
@@ -266,11 +291,10 @@ export function ChatLog({ ref, state, rows, room, speakerOf, details, editableId
       </ul>
       {(state.history.loading || state.history.failed) && (
         <div className="chat-older" aria-live="polite">
-          <p className="chat-older-text">{t(state.history.failed ? 'chatOlderFailed' : 'chatOlderLoading')}</p>
-          {state.history.failed && (
-            <button type="button" className="btn" onClick={() => onOlder(true)}>
-              {t('retry')}
-            </button>
+          {state.history.failed ? (
+            <LoadError onRetry={() => onOlder(true)}>{t('chatOlderFailed')}</LoadError>
+          ) : (
+            <p className="chat-older-text">{t('chatOlderLoading')}</p>
           )}
         </div>
       )}
