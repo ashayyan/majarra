@@ -9,7 +9,7 @@ import { LOOK, rgb, type Rgb } from './look.js';
 export type Mark =
   /** Nothing runs. The app's own icon. */
   | 'rest'
-  /** Something runs: the planet has left a bright trail along its orbit. */
+  /** Something runs: the planet goes round the sun, which moves to the middle, and leaves a broad bright trail. */
   | 'working'
   /** Routines are paused: two bars. */
   | 'paused'
@@ -44,6 +44,19 @@ function placesFor(size: number): Places {
       corner: size * 0.225,
     }
   );
+}
+
+const TURN = 2 * Math.PI;
+/** At work the planet stands up and to the right, and its trail reaches this much of the way round behind it. */
+const PLANET_AT = 0.125;
+const TRAIL = 0.74;
+
+/** The same sun and planet at work: the sun in the middle, so the whole way round fits on the tile. */
+function placesAtWork(size: number) {
+  const mid = size / 2;
+  const orbit = size * 0.34;
+  const on = (turn: number): readonly [number, number] => [mid + orbit * Math.cos(turn * TURN), mid + orbit * Math.sin(turn * TURN)];
+  return { sun: size * 0.17, orbit, trail: size * 0.125, planet: on(-PLANET_AT), planetR: size * 0.15, tail: on(-PLANET_AT - TRAIL) };
 }
 
 const TILE = rgb(LOOK.bg);
@@ -93,7 +106,7 @@ export function drawMark(size: number, mark: Mark = 'rest'): Uint8Array {
   const glow = size >= 40;
   // A line one pixel wide needs a lighter grey to be seen.
   const orbitInk = round ? ORBIT : mix(ORBIT, BARS, 0.5);
-  const trail = Math.max(orbit * 1.9, 2);
+  const going = placesAtWork(size);
   const out = new Uint8Array(size * size * 4);
 
   for (let j = 0; j < size; j++) {
@@ -107,7 +120,16 @@ export function drawMark(size: number, mark: Mark = 'rest'): Uint8Array {
       const rim = Math.max(1, size / 128);
       c = mix(c, RIM, 0.14 * cover(-(edge + rim)));
 
-      if (mark === 'rest' || mark === 'working') {
+      if (mark === 'working') {
+        const fromSun = far(x - mid, y - mid);
+        // How far behind the planet this is, as a part of the way round.
+        const behind = 1 - ((Math.atan2(y - mid, x - mid) / TURN + 1 + PLANET_AT) % 1);
+        const fromTrail = behind < TRAIL ? Math.abs(fromSun - going.orbit) : far(x - going.tail[0], y - going.tail[1]);
+        c = mix(c, PLANET, cover(fromTrail - going.trail / 2));
+        c = mix(c, mix(SUN_HEART, SUN, clamp((fromSun / going.sun - 0.35) / 0.6)), cover(fromSun - going.sun));
+        const fromPlanet = far(x - going.planet[0], y - going.planet[1]);
+        c = mix(c, PLANET_LIT, cover(fromPlanet - going.planetR));
+      } else if (mark === 'rest') {
         const fromSun = far(x - sx, y - sy);
         if (glow && fromSun > sr) {
           const t = clamp(1 - (fromSun - sr) / (sr * 0.9));
@@ -117,8 +139,7 @@ export function drawMark(size: number, mark: Mark = 'rest'): Uint8Array {
         const along = (x - sx) * ux + (y - sy) * uy;
         const across = (x - sx) * uy - (y - sy) * ux;
         const fromOrbit = along > ORBIT_END * orbitR ? Math.abs(fromSun - orbitR) : far(along - ORBIT_END * orbitR, Math.abs(across) - ORBIT_SIDE * orbitR);
-        const trailing = mark === 'working' && across > 0;
-        c = mix(c, trailing ? PLANET : orbitInk, cover(fromOrbit - (trailing ? trail : orbit) / 2));
+        c = mix(c, orbitInk, cover(fromOrbit - orbit / 2));
         c = mix(c, mix(SUN_HEART, SUN, clamp((fromSun / sr - 0.35) / 0.6)), cover(fromSun - sr));
         const fromPlanet = far(x - px, y - py);
         c = mix(c, TILE, cover(fromPlanet - pr - gap));

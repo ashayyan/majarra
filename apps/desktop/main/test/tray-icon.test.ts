@@ -61,6 +61,13 @@ describe('trayPng (P5-B6)', () => {
       }
     }
   });
+
+  it('shows work clearly beside rest, the two states seen most, also at 16 and 20 px', () => {
+    for (const { size } of TRAY_SCALES) {
+      const [rest, working] = [shape(size, 'rest'), shape(size, 'working')];
+      expect(rest.filter((on, i) => on !== working[i]).length / (size * size), `${size} px`).toBeGreaterThan(0.15);
+    }
+  });
 });
 
 describe('trayMark', () => {
