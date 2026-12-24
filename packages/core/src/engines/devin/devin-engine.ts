@@ -6,6 +6,7 @@ import {
   type EngineEventBody,
   type EngineInput,
 } from '@majarra/shared';
+import { withoutPictures } from '../pictures.js';
 import { buildRecoveryPrompt } from '../recovery-prompt.js';
 import { EngineInputError, type EngineAdapter, type EngineRunRequest } from '../types.js';
 
@@ -317,7 +318,7 @@ export class DevinEngine implements EngineAdapter {
         const reuse = this.#sessions.get(request.threadId);
         if (reuse) {
           try {
-            acusAtStart = stateOf(await this.#call(key, 'POST', this.#path(reuse, '/messages'), controller.signal, { message: request.prompt })).acus;
+            acusAtStart = stateOf(await this.#call(key, 'POST', this.#path(reuse, '/messages'), controller.signal, { message: withoutPictures(request.prompt, request.pictures ?? []) })).acus;
             session = reuse;
           } catch (error) {
             // A session that ended (Devin answers 409 or 410, or no longer knows it) starts over.
@@ -439,7 +440,8 @@ export class DevinEngine implements EngineAdapter {
     } catch {
       body = buildRecoveryPrompt(request.history ?? [], request.prompt);
     }
-    return instructions === '' ? body : `${instructions}\n\n${body}`;
+    const words = withoutPictures(body, request.pictures ?? []);
+    return instructions === '' ? words : `${instructions}\n\n${words}`;
   }
 
   /**

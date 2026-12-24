@@ -16,6 +16,7 @@ import {
   type EngineRunRequest,
   type EngineWarmRequest,
 } from '../types.js';
+import { pictureBlock } from '../pictures.js';
 import { buildRecoveryPrompt } from '../recovery-prompt.js';
 import { hasExited, killTree, waitForExit } from '../process-tree.js';
 import type { TelemetryLease, TelemetrySink } from '../../telemetry/otlp-receiver.js';
@@ -614,7 +615,8 @@ export class ClaudeAdapter implements EngineAdapter {
     // A process that has seen nothing of this thread yet (new, or prewarmed) is rebuilt from our
     // own history. The block is this process's first user message, so it becomes fixed history:
     // it never touches argv or the system prompt, and later turns leave it byte-identical.
-    const content = session.turns === 0 ? firstMessage(request) : request.prompt;
+    const text = session.turns === 0 ? firstMessage(request) : request.prompt;
+    const content = request.pictures?.length ? [...request.pictures.map(pictureBlock), { type: 'text', text }] : text;
     session.turns += 1;
     // OTel datapoints from this process now belong to this run, until its next turn starts.
     session.lease?.setRun(runId);

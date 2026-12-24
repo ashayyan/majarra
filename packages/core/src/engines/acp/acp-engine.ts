@@ -9,6 +9,7 @@ import {
   type EngineInput,
 } from '@majarra/shared';
 import { killTree, waitForExit } from '../process-tree.js';
+import { pictureBase64, withoutPictures } from '../pictures.js';
 import { buildRecoveryPrompt } from '../recovery-prompt.js';
 import {
   CANCEL_DEADLINE_MS,
@@ -117,6 +118,8 @@ type ReadyResult =
 interface InitInfo {
   readonly loadSession: boolean;
   readonly systemPrompt: boolean;
+  /** The agent takes image blocks in a prompt. */
+  readonly images: boolean;
   readonly authMethods: readonly { readonly id: string; readonly name: string }[];
   readonly version?: string;
 }
@@ -225,6 +228,7 @@ function parseInit(result: unknown): InitInfo | 'protocol' {
   return {
     loadSession: caps['loadSession'] === true,
     systemPrompt: isRecord(sessionCaps['systemPrompt']),
+    images: isRecord(caps['promptCapabilities']) && caps['promptCapabilities']['image'] === true,
     authMethods,
     ...(version !== undefined && { version }),
   };
@@ -695,11 +699,15 @@ export class AcpEngine implements EngineAdapter {
         content = `Instructions for this conversation:\n${s.pendingInstructions}\n\n---\n\n${content}`;
         s.pendingInstructions = null;
       }
+      const pictures = request.pictures ?? [];
+      const prompt = proc.init?.images
+        ? [{ type: 'text', text: content }, ...pictures.map((p) => ({ type: 'image', data: pictureBase64(p), mimeType: p.mimeType }))]
+        : [{ type: 'text', text: withoutPictures(content, pictures) }];
       s.fresh = false;
       s.turn = turn;
       const costAtStart = s.costUsd;
       let costReported = false;
-      proc.peer.request('session/prompt', { sessionId: s.sessionId, prompt: [{ type: 'text', text: content }] }).then(
+      proc.peer.request('session/prompt', { sessionId: s.sessionId, prompt }).then(
         (result) => turn.inbox.push({ kind: 'response', result }),
         (error: unknown) => turn.inbox.push(error instanceof JsonRpcError ? { kind: 'rpc_error', code: error.code } : { kind: 'gone' }),
       );

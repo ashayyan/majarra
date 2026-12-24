@@ -1,3 +1,5 @@
+import { pictureUrl } from '../pictures.js';
+import type { EnginePicture } from '../types.js';
 import {
   ApiEngine,
   API_TOOL_ARGS_MAX,
@@ -52,10 +54,14 @@ export function readUsage(raw: unknown): ApiUsage | null {
   return { input: prompt - cached, output: count(raw['completion_tokens']), cacheRead: cached, cacheWrite: 0 };
 }
 
+const textPart = (text: string): unknown => ({ type: 'text', text });
+const picturePart = (picture: EnginePicture): unknown => ({ type: 'image_url', image_url: { url: pictureUrl(picture) } });
+
 function messages(system: string | undefined, turns: readonly Turn[]): unknown[] {
   const out: unknown[] = system === undefined ? [] : [{ role: 'system', content: system }];
+  const toolOf = new Map<string, string>();
   for (const turn of turns) {
-    if (turn.role === 'user') out.push({ role: 'user', content: turn.text });
+    if (turn.role === 'user') out.push({ role: 'user', content: turn.pictures ? [textPart(turn.text), ...turn.pictures.map(picturePart)] : turn.text });
     else if (turn.role === 'assistant') {
       out.push({
         role: 'assistant',
@@ -69,8 +75,14 @@ function messages(system: string | undefined, turns: readonly Turn[]): unknown[]
           })),
         }),
       });
+      for (const c of turn.calls) toolOf.set(c.id, c.name);
     } else {
       for (const r of turn.results) out.push({ role: 'tool', tool_call_id: r.id, content: r.text });
+      // A tool message carries words only, so the pictures follow in a message of their own.
+      const pictures = turn.results.flatMap((r) =>
+        (r.pictures ?? []).flatMap((p) => [textPart(`The picture ${p.name} from the tool ${toolOf.get(r.id) ?? 'you called'}:`), picturePart(p)]),
+      );
+      if (pictures.length > 0) out.push({ role: 'user', content: pictures });
     }
   }
   return out;

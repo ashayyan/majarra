@@ -1,3 +1,4 @@
+import { pictureBlock } from '../pictures.js';
 import {
   ApiEngine,
   API_TOOL_ARGS_MAX,
@@ -49,11 +50,11 @@ function messages(turns: readonly Turn[]): { role: 'user' | 'assistant'; content
   const out: { role: 'user' | 'assistant'; content: Block[] }[] = [];
   for (const turn of turns) {
     if (turn.role === 'user') {
-      const text: Block = { type: 'text', text: turn.text.length > 0 ? turn.text : '…' };
+      const content: Block[] = [...(turn.pictures ?? []).map(pictureBlock), { type: 'text', text: turn.text.length > 0 ? turn.text : '…' }];
       // P7-B1: a note right after tool results goes in the same user message, after them.
       const prev = out.at(-1);
-      if (prev?.role === 'user') prev.content.push(text);
-      else out.push({ role: 'user', content: [text] });
+      if (prev?.role === 'user') prev.content.push(...content);
+      else out.push({ role: 'user', content });
     } else if (turn.role === 'assistant') {
       // Signed thinking must go back exactly as it came, in its place, to go on with the same turn.
       if (turn.replay !== undefined && turn.replay.length > 0) {
@@ -67,7 +68,12 @@ function messages(turns: readonly Turn[]): { role: 'user' | 'assistant'; content
     } else {
       out.push({
         role: 'user',
-        content: turn.results.map((r) => ({ type: 'tool_result', tool_use_id: r.id, content: r.text, ...(r.isError && { is_error: true }) })),
+        content: turn.results.map((r) => ({
+          type: 'tool_result',
+          tool_use_id: r.id,
+          content: r.pictures ? [{ type: 'text', text: r.text }, ...r.pictures.map(pictureBlock)] : r.text,
+          ...(r.isError && { is_error: true }),
+        })),
       });
     }
   }

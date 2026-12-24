@@ -242,11 +242,11 @@ describe('OpenAiCompatEngine', () => {
     expect(pressed).toHaveLength(8);
   });
 
-  it('says a picture from a tool did not reach this model, and never sends its data (P4-B4)', async () => {
+  it('says a picture from a tool did not reach a model that takes words only, and never sends its data (P4-B4)', async () => {
     const log: FakeFetchLog[] = [];
     const e = new OpenAiCompatEngine({
       id: 'api-openai',
-      provider: OPENAI,
+      provider: { ...OPENAI, defaultModel: 'gpt-3.5-turbo' },
       tools: { ...fakeTools(), call: async () => ({ text: 'A picture of the window.', isError: false, image: { data: 'iVBORpicturedata', mimeType: 'image/png' as const } }) },
       fetch: fakeFetch('openai', { log }),
     });

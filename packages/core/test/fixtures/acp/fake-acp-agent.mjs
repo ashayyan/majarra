@@ -26,6 +26,7 @@
  * - `flush_exit` writes 200 chunks (`w0 ` to `w199 `) and the prompt result in one write, then exits at once.
  * Environment:
  *   FAKE_ACP_LOAD_SESSION=1  advertise loadSession; session/load replays the session's history.
+ *   FAKE_ACP_IMAGES=1        advertise promptCapabilities.image.
  *   FAKE_ACP_SYSTEM_PROMPT=1 advertise sessionCapabilities.systemPrompt.
  *   FAKE_ACP_AUTH=required   session/new fails with -32000 until `authenticate` was called.
  *   FAKE_ACP_PROTOCOL=<n>    answer initialize with this protocol version.
@@ -279,7 +280,7 @@ function handle(msg) {
         protocolVersion: env.FAKE_ACP_PROTOCOL ? Number(env.FAKE_ACP_PROTOCOL) : 1,
         agentCapabilities: {
           loadSession: env.FAKE_ACP_LOAD_SESSION === '1',
-          promptCapabilities: { image: false, audio: false, embeddedContext: false },
+          promptCapabilities: { image: env.FAKE_ACP_IMAGES === '1', audio: false, embeddedContext: false },
           sessionCapabilities,
         },
         authMethods: [{ id: 'fake-login', name: 'Sign in with Fake' }],

@@ -12,6 +12,7 @@ import {
 import { splitText } from '../acp/acp-mapper.js';
 import { JsonRpcClosedError, JsonRpcError } from '../acp/json-rpc.js';
 import { killTree, waitForExit } from '../process-tree.js';
+import { pictureUrl } from '../pictures.js';
 import { buildRecoveryPrompt } from '../recovery-prompt.js';
 import {
   CANCEL_DEADLINE_MS,
@@ -830,12 +831,15 @@ export class CodexEngine implements EngineAdapter {
       const approval = request.askEveryTool === true ? ASK_ALWAYS_APPROVAL : DEFAULT_APPROVAL;
       const effort = engineEffort('codex', request.effort);
       // A goal (P11-B1): Codex takes its own turns with the overrides of our last turn/start, so
-      // only on a thread that already ran a turn with this run's approval policy and model.
+      // only on a thread that already ran a turn with this run's approval policy and model. A goal
+      // carries words only, so one with a picture runs as a plain turn.
+      const pictures = request.pictures ?? [];
       const objective = request.goal?.objective.trim() ?? '';
       const goalFits =
         objective.length > 0 &&
         objective.length <= GOAL_OBJECTIVE_MAX &&
         content === request.prompt &&
+        pictures.length === 0 &&
         !proc.goalsRefused &&
         thread.lastTurn !== null &&
         thread.lastTurn.approval === approval &&
@@ -864,7 +868,7 @@ export class CodexEngine implements EngineAdapter {
         proc.rpc
           .request(METHOD.turnStart, {
             threadId: thread.codexThreadId,
-            input: textInput(content),
+            input: [...textInput(content), ...pictures.map((p) => ({ type: 'image', url: pictureUrl(p) }))],
             approvalPolicy: approval,
             ...(model !== null && { model }),
             // Model teams: Codex's reasoning effort for this turn (shared ENGINE_EFFORT.codex).

@@ -28,7 +28,7 @@ import type { AuditLog } from '../audit/audit-log.js';
 import type { BackgroundScheduler } from '../background/background-queue.js';
 import type { RecoveryContextSource } from '../context/context-budgeter.js';
 import { buildRecoveryPrompt } from '../engines/recovery-prompt.js';
-import { EngineInputError, type EngineAdapter, type EngineFallback, type EngineTimingMark, type HistoryTurn } from '../engines/types.js';
+import { EngineInputError, type EngineAdapter, type EngineFallback, type EnginePicture, type EngineTimingMark, type HistoryTurn } from '../engines/types.js';
 import { checkEngineUse, holdsAccess, isSubscriptionEngine } from '../engines/engine-policy.js';
 import { routeTurn, type LightRouteReason } from '../engines/light-router.js';
 import type { PlanRoomSource } from '../engines/plan-headroom.js';
@@ -354,6 +354,7 @@ interface Turn {
   readonly recoveryPrompt?: (prompt: string) => string;
   /** Work the prompt as a goal where the engine has one (EngineRunRequest.goal). */
   readonly goal?: { readonly objective: string };
+  readonly pictures?: readonly EnginePicture[];
 }
 
 /** The review's result, or null once the run is stopped; what the review does after that is the policy's to drop. */
@@ -589,8 +590,19 @@ export class Orchestrator {
    *
    * `access: 'read'` (a plan): every run of this message only reads, on an engine that can be held
    * to it, and the policy refuses every other call.
+   *
+   * `pictures`: every run of this message carries them, and nothing keeps them. What a picture
+   * shows is outside text like any other, so the thread is untrusted from this message on.
    */
-  send(input: { threadId: string; text: string; goal?: boolean; context?: UntrustedContext; unattended?: boolean; access?: 'read' }): StartedRun {
+  send(input: {
+    threadId: string;
+    text: string;
+    goal?: boolean;
+    context?: UntrustedContext;
+    pictures?: readonly EnginePicture[];
+    unattended?: boolean;
+    access?: 'read';
+  }): StartedRun {
     const { threadId } = input;
     if (this.#chains.has(threadId)) throw new ThreadBusyError();
     // Fix the configs before writing anything: a failing source then writes nothing.
@@ -612,8 +624,9 @@ export class Orchestrator {
     // P12-B4: outside text (what the ask bar read) goes under the person's words, quoted and
     // marked as data, and the thread is untrusted from this message on: its runs start tainted.
     const { context, ...plain } = { ...input, text: this.#withSkill(threadId, input.text) };
-    const turnInput = context ? { ...plain, text: withUntrustedContext(plain.text, context), attached: true } : plain;
-    const message = this.#threads.send({ threadId, text: turnInput.text, ...(context && { untrusted: true }) });
+    const outside = context !== undefined || (input.pictures?.length ?? 0) > 0;
+    const turnInput = { ...plain, ...(context && { text: withUntrustedContext(plain.text, context) }), ...(outside && { attached: true }) };
+    const message = this.#threads.send({ threadId, text: turnInput.text, ...(outside && { untrusted: true }) });
     const controller = new AbortController();
     const [firstConfig, ...rest] = configs as [ThreadRunConfig, ...ThreadRunConfig[]];
     const first = this.#startRun(turnInput, message, firstConfig, controller, firstGuard ?? null);
@@ -827,7 +840,7 @@ export class Orchestrator {
 
   /** Write one run's row and drive it. Settles once the row has its final status. */
   #startRun(
-    input: { threadId: string; text: string; goal?: boolean; unattended?: boolean; attached?: boolean; access?: 'read' },
+    input: { threadId: string; text: string; goal?: boolean; pictures?: readonly EnginePicture[]; unattended?: boolean; attached?: boolean; access?: 'read' },
     message: ThreadMessage,
     chosen: ThreadRunConfig,
     chain: AbortController,
@@ -883,7 +896,11 @@ export class Orchestrator {
       ? this.#memberTurn(threadId, message.id, input.text, config.member.botId)
       : this.#plainTurn(threadId, message.id, input.text, input.goal === true);
     // The next account reads the handover ahead of the person's message, once.
-    const turn = pick?.handover !== undefined ? { ...baseTurn, prompt: handoverPrompt(pick.handover, baseTurn.prompt) } : baseTurn;
+    const turn: Turn = {
+      ...baseTurn,
+      ...(pick?.handover !== undefined && { prompt: handoverPrompt(pick.handover, baseTurn.prompt) }),
+      ...(input.pictures !== undefined && input.pictures.length > 0 && { pictures: input.pictures }),
+    };
     if (pick?.handover !== undefined) this.#accounts?.started(threadId, pick.accountId);
     // P2-B8: the approval level is read now, for this run only, from the bot row; a change in the
     // editor applies to the next run. The thread's earlier untrusted reads carry over (P4-B2).
@@ -1703,6 +1720,7 @@ export class Orchestrator {
       ...(config.fresh === true && { fresh: true }),
       ...(fallbacks !== undefined && { fallbacks, onEngineSwitch }),
       ...(turn.goal !== undefined && { goal: turn.goal }),
+      ...(turn.pictures !== undefined && { pictures: turn.pictures }),
     };
     const stream = this.#engine.start(request, signal)[Symbol.asyncIterator]();
     try {

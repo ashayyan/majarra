@@ -12,8 +12,9 @@ import { listPriceUsd } from '../../ledger/prices.js';
 import { MCP_SERVER_NAME, type BridgeTools } from '../../mcp/mcp-bridge.js';
 import { riskFor } from '../../policy/approval-policy.js';
 import { WORKSPACE_READS, type WorkspaceTools } from '../../workspace-tools/workspace-tools.js';
+import { PICTURE_BYTES_MAX, PICTURE_CHARS, PICTURES_MAX, pictureSupport, withoutPictures } from '../pictures.js';
 import { buildRecoveryPrompt } from '../recovery-prompt.js';
-import { CANCEL_DEADLINE_MS, EngineInputError, type EngineAdapter, type EngineRunRequest } from '../types.js';
+import { CANCEL_DEADLINE_MS, EngineInputError, type EngineAdapter, type EnginePicture, type EngineRunRequest } from '../types.js';
 import { providerEndpoint, providerUrlProblem, type ProviderPlace } from './provider-url.js';
 import { readSse } from './sse.js';
 
@@ -82,7 +83,7 @@ export interface WireCall {
 
 /** The conversation, in no provider's format. */
 export type Turn =
-  | { readonly role: 'user'; readonly text: string }
+  | { readonly role: 'user'; readonly text: string; readonly pictures?: readonly EnginePicture[] }
   | {
       readonly role: 'assistant';
       readonly text: string;
@@ -90,7 +91,15 @@ export type Turn =
       /** The reply's content blocks as the provider sent them, signed thinking included, to send back unchanged. */
       readonly replay?: readonly unknown[];
     }
-  | { readonly role: 'tool'; readonly results: readonly { readonly id: string; readonly text: string; readonly isError: boolean }[] };
+  | { readonly role: 'tool'; readonly results: readonly ToolResult[] };
+
+export interface ToolResult {
+  readonly id: string;
+  readonly text: string;
+  readonly isError: boolean;
+  /** A picture the tool gave, only for a model that sees them. */
+  readonly pictures?: readonly EnginePicture[];
+}
 
 /** Token counts with cache reads and writes apart from the rest of the input. */
 export interface ApiUsage {
@@ -199,7 +208,7 @@ const RESULT_LEFT_OUT = '[This result was left out to save room. Take the step a
 const REPEATED = 'You have now taken the same step with the same result several times. Do something else, or tell the person what stops you.';
 const LAST_WORDS = 'No more tools can run in this turn. Tell the person what is done and what is left.';
 
-/** Words the model reads when a tool gave a picture this engine cannot pass on (P4-B4). */
+/** Words the model reads when a tool gave a picture it cannot be shown (P4-B4). */
 const PICTURE_NOT_SENT = 'The picture could not be shown to this model, so it was not sent. Use look instead, or tell the person what you cannot see.';
 
 export class ProviderError extends Error {
@@ -225,6 +234,7 @@ interface StepResult {
   readonly isError: boolean;
   /** It changed something, so a step taken again after it is not a repeat. */
   readonly changed: boolean;
+  readonly pictures?: readonly EnginePicture[];
 }
 
 /** A call that is ready to be asked about and run. */
@@ -235,7 +245,7 @@ interface ReadyCall {
   readonly risk: 'low' | 'medium' | 'high';
   readonly summary: string;
   readonly quiet: boolean;
-  run(signal: AbortSignal, onOutput: (text: string) => void): Promise<StepResult>;
+  run(signal: AbortSignal, more: { readonly seesPictures: boolean; readonly onOutput: (text: string) => void }): Promise<StepResult>;
 }
 
 interface Run {
@@ -299,9 +309,38 @@ function readArgs(raw: string): Record<string, unknown> | null {
   }
 }
 
+const picturesIn = (turn: Turn): readonly EnginePicture[] =>
+  turn.role === 'user' ? (turn.pictures ?? []) : turn.role === 'tool' ? turn.results.flatMap((r) => r.pictures ?? []) : [];
+
+/** How long a conversation is, a picture counted for what it costs the model rather than for its bytes. */
+const charsOf = (turns: readonly Turn[]): number =>
+  JSON.stringify(turns, (key, value: unknown) => (key === 'pictures' ? undefined : value)).length +
+  PICTURE_CHARS * turns.reduce((n, t) => n + picturesIn(t).length, 0);
+
+/** Gives the turn without its pictures, `say` having the last word on each part that had some. */
+function dropPictures(turn: Turn, say: (text: string, pictures: readonly EnginePicture[]) => string): Turn {
+  if (turn.role === 'user' && turn.pictures) return { role: 'user', text: say(turn.text, turn.pictures) };
+  if (turn.role !== 'tool' || picturesIn(turn).length === 0) return turn;
+  return { role: 'tool', results: turn.results.map(({ pictures, ...r }) => (pictures ? { ...r, text: say(r.text, pictures) } : r)) };
+}
+
+const leftOut = (text: string, pictures: readonly EnginePicture[]): string =>
+  [text, ...pictures.map((p) => `[The picture ${p.name} was here. It was left out to save room.]`)].join('\n\n');
+
+/** Keeps the newest pictures and says where an older one was. */
+function keepNewestPictures(turns: Turn[]): void {
+  let kept = 0;
+  for (let i = turns.length - 1; i >= 0; i -= 1) {
+    const turn = turns[i];
+    if (turn === undefined) continue;
+    kept += picturesIn(turn).length;
+    if (kept > PICTURES_MAX) turns[i] = dropPictures(turn, leftOut);
+  }
+}
+
 /** Swaps the oldest tool results for a line, once the conversation is too long to go on with. What the person said always stays. */
 function makeRoom(turns: Turn[]): void {
-  let over = JSON.stringify(turns).length - TURN_MAX_CHARS;
+  let over = charsOf(turns) - TURN_MAX_CHARS;
   if (over <= 0) return;
   over += TURN_MAX_CHARS - TURN_CUT_TO_CHARS;
   let old = turns.reduce((n, t) => n + (t.role === 'tool' ? t.results.length : 0), 0) - RESULTS_KEPT;
@@ -311,8 +350,8 @@ function makeRoom(turns: Turn[]): void {
     const results = turn.results.map((result) => {
       old -= 1;
       if (old < 0 || over <= 0 || result.text.length <= RESULT_LEFT_OUT.length) return result;
-      over -= result.text.length - RESULT_LEFT_OUT.length;
-      return { ...result, text: RESULT_LEFT_OUT };
+      over -= result.text.length - RESULT_LEFT_OUT.length + PICTURE_CHARS * (result.pictures?.length ?? 0);
+      return { id: result.id, text: RESULT_LEFT_OUT, isError: result.isError };
     });
     turns[i] = { role: 'tool', results };
   }
@@ -338,6 +377,8 @@ export class ApiEngine implements EngineAdapter {
   readonly #busy = new Set<string>();
   readonly #runs = new Map<string, Run>();
   readonly #controllers = new Set<AbortController>();
+  /** Models that refused a picture and took the same message without it, until the app closes. */
+  readonly #blind = new Set<string>();
 
   constructor(options: ApiEngineOptions) {
     this.id = options.id;
@@ -480,11 +521,17 @@ export class ApiEngine implements EngineAdapter {
       const system = request.instructions !== undefined && request.instructions.length > 0 ? request.instructions : undefined;
       const { access } = request;
       const fingerprint = JSON.stringify([model, system ?? null, access ?? null]);
+      const support = this.#blind.has(model) ? 'no' : pictureSupport(provider.id, model);
+      const pictures = request.pictures ?? [];
+      const asked = (text: string): Turn => {
+        if (pictures.length === 0) return { role: 'user', text };
+        return support === 'no' ? { role: 'user', text: withoutPictures(text, pictures) } : { role: 'user', text, pictures };
+      };
       const warm = this.#sessions.get(request.threadId);
       let turns: Turn[];
       // P3-Q1: a fresh turn (another engine answered since) starts over from the history.
       if (warm?.fingerprint === fingerprint && request.fresh !== true) {
-        turns = [...warm.turns, { role: 'user', text: request.prompt }];
+        turns = [...warm.turns, asked(request.prompt)];
       } else {
         let first: string;
         try {
@@ -492,7 +539,7 @@ export class ApiEngine implements EngineAdapter {
         } catch {
           first = buildRecoveryPrompt(request.history ?? [], request.prompt);
         }
-        turns = [{ role: 'user', text: first }];
+        turns = [asked(first)];
       }
       this.#sessions.delete(request.threadId);
 
@@ -501,18 +548,25 @@ export class ApiEngine implements EngineAdapter {
       // Every tool call the model makes counts, run or not; past the limit none is shown or run.
       let steps = 0;
       let toolsOff = false;
+      /** The model refused a picture, so the message went once more without it. */
+      let withheld = false;
       const taken = new Map<string, number>();
       for (;;) {
         if (controller.signal.aborted) {
           yield stamp({ type: 'result', status: 'cancelled' });
           return;
         }
+        keepNewestPictures(turns);
         makeRoom(turns);
         let end: RoundEnd | null = null;
+        let answered = false;
         const round = { provider, key, model, system, turns, tools, ...(reasoningEffort !== null && { reasoningEffort }), ...(toolsOff && { toolsOff }) };
         for await (const item of this.#round(round, controller.signal)) {
           if ('kind' in item) end = item;
-          else yield stamp(item);
+          else {
+            answered = true;
+            yield stamp(item);
+          }
         }
         if (controller.signal.aborted) {
           yield stamp({ type: 'result', status: 'cancelled' });
@@ -523,9 +577,18 @@ export class ApiEngine implements EngineAdapter {
           return;
         }
         if (end.kind === 'error') {
+          // A local server says no to a picture with a failure of its own (5xx) as often as with a 4xx.
+          const refused = end.code === 'UNKNOWN' || (end.code === 'NETWORK' && provider.place === 'local');
+          if (support === 'try' && !withheld && !answered && refused && turns.some((t) => picturesIn(t).length > 0)) {
+            turns = turns.map((t) => dropPictures(t, withoutPictures));
+            withheld = true;
+            continue;
+          }
           yield fail(end.code, end.message, end.retryable);
           return;
         }
+        // It was the picture: this model gets none from now on.
+        if (withheld) this.#blind.add(model);
         if (end.usage) yield stamp(this.#usageBody(end.usage, request.model === undefined ? (end.model ?? model) : model));
         if (end.cutOff === 'context' || (end.cutOff === 'reply' && (end.calls.length === 0 || toolsOff))) {
           // Not a finished reply, and no tool call to send again in parts: the thread starts over.
@@ -553,7 +616,7 @@ export class ApiEngine implements EngineAdapter {
         }
         if (end.calls.length === 0) {
           // Kept before the result goes out: the caller closes the stream as soon as it sees it.
-          if (JSON.stringify(turns).length <= SESSION_MAX_CHARS) {
+          if (charsOf(turns) <= SESSION_MAX_CHARS) {
             this.#sessions.set(request.threadId, { fingerprint, turns });
             kept = true;
           }
@@ -561,7 +624,7 @@ export class ApiEngine implements EngineAdapter {
           return;
         }
 
-        const results: { id: string; text: string; isError: boolean }[] = [];
+        const results: { id: string; text: string; isError: boolean; pictures?: readonly EnginePicture[] }[] = [];
         for (const [i, call] of end.calls.entries()) {
           if (steps >= this.#maxSteps) {
             results.push({ id: call.id, text: 'Error: this step did not run. The turn has used all its tool steps.', isError: true });
@@ -601,7 +664,7 @@ export class ApiEngine implements EngineAdapter {
             } else {
               // A tool that does not heed the signal must not hold the end of the turn up.
               const out = await Promise.race([
-                ready.run(controller.signal, (chunk) => request.onToolOutput?.(call.id, chunk)).catch((): StepResult => ({ text: 'Error: the tool failed.', isError: true, changed: false })),
+                ready.run(controller.signal, { seesPictures: support === 'yes', onOutput: (chunk) => request.onToolOutput?.(call.id, chunk) }).catch((): StepResult => ({ text: 'Error: the tool failed.', isError: true, changed: false })),
                 onceAborted(controller.signal, CANCEL_DEADLINE_MS - 50),
               ]);
               if (out !== 'cancelled') request.onToolResult?.(call.id, out.isError ? 'error' : 'done');
@@ -617,7 +680,12 @@ export class ApiEngine implements EngineAdapter {
           const times = (taken.get(step) ?? 0) + 1;
           taken.set(step, times);
           if (times >= REPEATS_MAX) toolsOff = true;
-          results.push({ id: call.id, text: times >= REPEATS_TOLD ? `${result.text}\n\n${REPEATED}` : result.text, isError: result.isError });
+          results.push({
+            id: call.id,
+            text: times >= REPEATS_TOLD ? `${result.text}\n\n${REPEATED}` : result.text,
+            isError: result.isError,
+            ...(result.pictures && { pictures: result.pictures }),
+          });
         }
         const last = results.at(-1);
         if (last && steps >= this.#maxSteps) {
@@ -663,9 +731,9 @@ export class ApiEngine implements EngineAdapter {
         ...prepared,
         name: tool.full,
         summary: cut(prepared.summary, SUMMARY_MAX),
-        run: async (signal, onOutput) => {
-          const { text, isError } = await prepared.run(signal, { onOutput });
-          return { text, isError, changed: prepared.changes && !isError };
+        run: async (signal, more) => {
+          const { text, isError, image } = await prepared.run(signal, more);
+          return { text, isError, changed: prepared.changes && !isError, ...(image && { pictures: [image] }) };
         },
       };
     }
@@ -676,13 +744,14 @@ export class ApiEngine implements EngineAdapter {
       risk: 'medium',
       summary: cut(`${bridge} ${JSON.stringify(args)}`, 1_000),
       quiet: false,
-      run: async (signal) => {
+      run: async (signal, { seesPictures }) => {
         const out = await this.#tools?.call(bridge, args, signal, { threadId });
         const isError = out?.isError ?? true;
-        // P4-B4: these engines carry text only, so a picture stays here and the model is told so.
-        const text = `${out?.text ?? ''}${out?.image ? `\n${PICTURE_NOT_SENT}` : ''}`;
+        const image = out?.image && { data: Buffer.from(out.image.data, 'base64'), mimeType: out.image.mimeType, name: `${bridge}.png` };
+        const picture = seesPictures && image && image.data.length <= PICTURE_BYTES_MAX ? image : undefined;
+        const text = `${out?.text ?? ''}${image && !picture ? `\n${PICTURE_NOT_SENT}` : ''}`;
         const changed = !isError && riskFor({ tool: full, engineRisk: 'medium', input: args }, []) !== 'low';
-        return { text: WHOLE_RESULT.test(bridge) ? text : cut(text, API_TOOL_RESULT_MAX), isError, changed };
+        return { text: WHOLE_RESULT.test(bridge) ? text : cut(text, API_TOOL_RESULT_MAX), isError, changed, ...(picture && { pictures: [picture] }) };
       },
     };
   }

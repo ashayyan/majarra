@@ -317,7 +317,9 @@ for (;;) {
   }
   // A control response with no pending request (e.g. a late approval answer): ignore it.
   if (msg.type !== 'user') continue;
-  const content = typeof msg.message?.content === 'string' ? msg.message.content : '';
+  const given = msg.message?.content;
+  // A message with pictures comes as blocks; the words are in the text ones.
+  const content = Array.isArray(given) ? given.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n') : (given ?? '');
   turn += 1;
   await play(content);
   earlier.push(content);

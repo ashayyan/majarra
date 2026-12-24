@@ -164,9 +164,15 @@ export interface TextUserInput {
   text_elements: unknown[];
 }
 
+/** A picture as an address: ours are always `data:` ones, so no file is written. */
+export interface ImageUserInput {
+  type: 'image';
+  url: string;
+}
+
 export interface TurnStartParams {
   threadId: string;
-  input: TextUserInput[];
+  input: (TextUserInput | ImageUserInput)[];
   approvalPolicy?: AskForApproval | null;
   model?: string | null;
   /** Reasoning effort for this turn and the ones after it: minimal, low, medium, high or xhigh. */
@@ -196,7 +202,7 @@ export interface TurnStartResponse {
 
 export interface TurnSteerParams {
   threadId: string;
-  input: TextUserInput[];
+  input: (TextUserInput | ImageUserInput)[];
   expectedTurnId: string;
 }
 
