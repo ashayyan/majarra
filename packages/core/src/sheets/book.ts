@@ -7,7 +7,7 @@ import { applyOp, contentOf } from './edit.js';
 import { shownFormula } from './formula-text.js';
 import type { Cell } from './grid.js';
 import { newWorkbook } from './new-workbook.js';
-import { cellChanges, changedBelow, type Clash, inverse, isLines, layOver, type Laid, sheetOf, shiftOf, type Shifts, type Step } from './overlay.js';
+import { cellChanges, changedBelow, type Clash, inverse, isLines, layOver, type Laid, Laying, moved, sheetOf, shiftOf, type Shifts, type Step } from './overlay.js';
 import { type LineShift, shiftLine } from './refs.js';
 import type { Sheet } from './sheet.js';
 import { lockOf } from './structure.js';
@@ -32,6 +32,9 @@ interface Entry {
   readonly before: State;
   readonly after: State;
 }
+
+/** An edit that is not in the file on disk. */
+type Unsaved = Pick<Entry, 'by' | 'batch' | 'steps' | 'after'>;
 
 interface View {
   readonly id: string;
@@ -236,7 +239,7 @@ export class SheetBook {
     if (!made.ok) return made;
     let left = clashes;
     for (const { op, touched } of made.steps) {
-      if (isLines(op)) left = left.flatMap((clash) => movedClash(clash, shiftOf(op)));
+      if (isLines(op)) left = left.flatMap((clash) => moved(clash, shiftOf(op)));
       else if (by === null && op.op !== 'format') left = left.filter((x) => !touched.some((area) => sameName(area.sheet, x.sheet) && inBox(area, x.r, x.c)));
     }
     this.push(by, batch, made.steps, { book: made.book, clashes: left });
@@ -401,14 +404,10 @@ export class SheetBook {
           return laid;
         }
         shifts = afterSteps(shifts, next.steps);
-        const after: State = { book: next.by === null ? laid.book : this.pointedOut(laid, next.n), clashes: [] };
+        const after: State = { book: next.by === null ? laid.book : this.pointedOut(laid, next.n), clashes: allMoved(next.after.clashes, back) };
         kept.push({ ...next, steps: laid.steps, before: state, after });
         state = after;
       }
-      const { clashes } = this.#state;
-      state = { ...state, clashes: clashes.flatMap((clash) => [...back.values()].flat().reduce<Clash[]>((list, change) => list.flatMap((x) => movedClash(x, change)), [clash])) };
-      const last = kept.pop();
-      if (last) kept.push({ ...last, after: state });
     }
     this.#entries = [...this.#entries.slice(0, at), ...kept];
     if (batch === undefined) this.#redo.push(entry);
@@ -482,26 +481,22 @@ export class SheetBook {
     return countValues(texts, find);
   }
 
-  /** The steps from the file on disk to now, or null when they cannot be told as steps. */
-  private since(): readonly Step[] | null {
+  /** The edits from the file on disk to now, or null when they cannot be told as edits. */
+  private unsaved(): readonly Unsaved[] | null {
     if (!this.dirty) return [];
     const from = this.#entries.findIndex((e) => e.before === this.#disk);
-    if (from >= 0) return this.#entries.slice(from).flatMap((e) => e.steps);
-    const changes = cellChanges(this.#disk.book, this.#state.book);
-    if (!changes) return null;
-    const names = this.#state.book.nameSet;
-    return this.#state.book.sheets.flatMap((sheet): Step[] => {
-      const own = changes.filter((x) => x.sheet === sheet.name);
-      if (own.length === 0) return [];
-      const op: SheetOp = { op: 'set', sheet: sheet.name, cells: own.map((x) => ({ at: cellName(x.r, x.c), v: contentOf(x.now, 0, 0, names) })) };
-      const touched = own.map((x): Area => ({ sheet: x.sheet, r1: x.r, r2: x.r, c1: x.c, c2: x.c }));
-      return [{ op, before: this.#disk.book, after: this.#state.book, touched }];
-    });
+    if (from >= 0) return this.#entries.slice(from);
+    // The history starts later than the file, or goes back to before it.
+    const [first] = this.#entries;
+    const gap = first && stepsBetween(this.#disk.book, first.before.book);
+    if (gap) return [{ by: null, batch: null, steps: gap, after: first.before }, ...this.#entries];
+    const all = stepsBetween(this.#disk.book, this.#state.book);
+    return all && [{ by: null, batch: null, steps: all, after: this.#state }];
   }
 
   /** The unsaved edits, to be made again after a restart, or null when they cannot be told as edits. */
   pending(): SheetOp[] | null {
-    return this.since()?.map((s) => s.op) ?? null;
+    return this.unsaved()?.flatMap((e) => e.steps.map((s) => s.op)) ?? null;
   }
 
   /** The file as it is now, with every result worked out. */
@@ -549,8 +544,9 @@ export class SheetBook {
   prepare(ops: readonly SheetOp[], by: string, batch: string): { readonly ok: true; readonly bytes: Uint8Array; readonly touched: number } | Refused {
     this.#ready = null;
     this.settle();
-    const mine = this.since();
-    if (!mine) return changedBelow('There are unsaved changes in this file. Save or discard them first.');
+    const unsaved = this.unsaved();
+    if (!unsaved) return changedBelow('There are unsaved changes in this file. Save or discard them first.');
+    const mine = unsaved.flatMap((e) => e.steps);
     for (const op of ops) {
       const near = mine.filter((s) => sameName(sheetOf(s.op), sheetOf(op)));
       const theyMoved = near.some((s) => !isContent(s.op) && s.op.op !== 'format' && s.op.op !== 'width');
@@ -564,7 +560,7 @@ export class SheetBook {
     const n = this.#count + 1;
     const noted = this.pointedOut({ ok: true, book: made.book, steps: made.steps.every((s) => !isLines(s.op) && s.op.op !== 'sort') ? made.steps : [], clashes: [] }, n);
     const disk: State = { book: noted, clashes: [] };
-    const laid = this.lay(disk, mine, shifts);
+    const laid = this.lay(disk, unsaved, shifts, n);
     if (!laid.ok) return laid;
     const bytes = this.bytesOf(noted);
     this.show(this.#state.book);
@@ -573,7 +569,7 @@ export class SheetBook {
       const old = this.#entries.findIndex((e) => e.before === this.#disk);
       const past = old < 0 ? this.#entries.filter(() => !this.dirty) : this.#entries.slice(0, old);
       this.#entries = [...past, { n, by, batch, steps: made.steps, before: this.#disk, after: disk }, ...laid.entries];
-      this.#count = Math.max(this.#count, n, ...laid.entries.map((e) => e.n));
+      this.#count = n + laid.entries.length;
       this.#disk = disk;
       this.#redo = [];
       this.go(laid.state, null);
@@ -591,39 +587,51 @@ export class SheetBook {
     return ready.commit();
   }
 
-  /** The person's edits again, entry by entry, on another version of the file. */
-  private lay(disk: State, mine: readonly Step[], shifts: Shifts): { ok: true; state: State; entries: Entry[] } | Refused {
-    const laid = layOver(disk.book, mine, shifts, { ask: true, valuesFor: (book) => this.valuesFor(book) });
-    if (!laid.ok) {
-      this.show(this.#state.book);
-      return laid;
+  /** The unsaved edits again, one by one, on another version of the file. Their numbers follow `n`. */
+  private lay(disk: State, unsaved: readonly Unsaved[], shifts: Shifts, n: number): { ok: true; state: State; entries: Entry[] } | Refused {
+    const laying = new Laying();
+    const entries: Entry[] = [];
+    let state = disk;
+    let own = shifts;
+    for (const { by, batch, steps, after: was } of unsaved) {
+      const laid = layOver(state.book, steps, own, { ask: true, laying, valuesFor: (book) => this.valuesFor(book) });
+      if (!laid.ok) {
+        this.show(this.#state.book);
+        return laid;
+      }
+      own = afterSteps(own, steps);
+      const open = allMoved(was.clashes, shifts);
+      const clashes = [...open.filter((x) => !laid.clashes.some((y) => sameName(y.sheet, x.sheet) && y.r === x.r && y.c === x.c)), ...laid.clashes];
+      // Nothing of it is left to take back.
+      if (laid.steps.length === 0 && clashes.length === state.clashes.length && clashes.every((x, i) => x.mine === state.clashes[i]?.mine)) continue;
+      const number = n + entries.length + 1;
+      const made = by === null ? laid.book : this.pointedOut(laid, number);
+      const after: State = { book: this.restale(state.book, made, laid.steps.some((s) => isLines(s.op) || s.op.op === 'sort' || s.op.op === 'deleteSheet')), clashes };
+      entries.push({ n: number, by, batch, steps: laid.steps, before: state, after });
+      state = after;
     }
-    const open = this.#state.clashes.flatMap((clash) => (shifts.get(clash.sheet) ?? []).reduce<Clash[]>((list, change) => list.flatMap((x) => movedClash(x, change)), [clash]));
-    const clashes = [...open.filter((x) => !laid.clashes.some((y) => y.sheet === x.sheet && y.r === x.r && y.c === x.c)), ...laid.clashes];
-    if (laid.steps.length === 0 && clashes.length === 0) return { ok: true, state: disk, entries: [] };
-    const book = this.restale(disk.book, laid.book, laid.steps.some((s) => isLines(s.op) || s.op.op === 'sort' || s.op.op === 'deleteSheet'));
-    const state: State = { book, clashes };
-    return { ok: true, state, entries: [{ n: this.#count + 2, by: null, batch: null, steps: laid.steps, before: disk, after: state }] };
+    return { ok: true, state, entries };
   }
 
   /** The file changed on disk by another program: its version, with the unsaved edits laid over it. */
   overlay(bytes: Uint8Array): Edited | { readonly ok: false; readonly problem: SheetProblem } {
     const opened = openWorkbook(bytes, this.name);
     if (!opened.ok) return opened;
-    const mine = this.since();
-    if (!mine || mine.some((s) => !isContent(s.op) && s.op.op !== 'format' && s.op.op !== 'width')) return changedBelow('The file changed on disk, and there are unsaved row, column or sheet changes here. Save a copy, or use the new file.');
+    const unsaved = this.unsaved();
+    const mine = unsaved?.flatMap((e) => e.steps) ?? [];
+    if (!unsaved || mine.some((s) => !isContent(s.op) && s.op.op !== 'format' && s.op.op !== 'width')) return changedBelow('The file changed on disk, and there are unsaved row, column or sheet changes here. Save a copy, or use the new file.');
     if (mine.some((s) => !opened.book.sheet(sheetOf(s.op)))) return changedBelow('The file changed on disk, and a sheet with unsaved edits is gone from it. Save a copy, or use the new file.');
     const marked = this.#marked;
     const book = hasFormulas(opened.book) ? this.judged(this.calc(), opened.book) : opened.book;
     const disk: State = { book, clashes: [] };
-    const laid = this.lay(disk, mine, new Map());
+    const laid = this.lay(disk, unsaved, new Map(), this.#count);
     if (!laid.ok) {
       this.#marked = marked;
       return laid;
     }
     this.#settled = true;
     this.#entries = laid.entries;
-    this.#count += 2;
+    this.#count += laid.entries.length;
     this.#disk = disk;
     this.#redo = [];
     this.#ready = null;
@@ -652,7 +660,7 @@ export class SheetBook {
 
   /** Drops every unsaved edit. */
   discard(): Edited {
-    const touched = cellsIn(this.since() ?? []);
+    const touched = cellsIn(this.unsaved()?.flatMap((e) => e.steps) ?? []);
     const from = this.#entries.findIndex((e) => e.before === this.#disk);
     this.#entries = from < 0 ? [] : this.#entries.slice(0, from);
     this.#redo = [];
@@ -694,10 +702,22 @@ function formulasIn(book: Workbook, area: Area): { sheet: string; r: number; c: 
 
 const cellsIn = (steps: readonly Step[]): number => steps.reduce((n, s) => n + s.touched.reduce((m, a) => m + (a.r2 - a.r1 + 1) * (a.c2 - a.c1 + 1), 0), 0);
 
-function movedClash(clash: Clash, change: LineShift): Clash[] {
-  if (!sameName(clash.sheet, change.sheet)) return [clash];
-  const to = shiftLine(change.axis === 'row' ? clash.r : clash.c, change);
-  return to === null ? [] : [change.axis === 'row' ? { ...clash, r: to } : { ...clash, c: to }];
+const allMoved = (clashes: readonly Clash[], shifts: Shifts): Clash[] =>
+  clashes.flatMap((clash) => [...shifts.values()].flat().reduce<Clash[]>((list, change) => list.flatMap((x) => moved(x, change)), [clash]));
+
+/** One edit for each sheet whose cells differ, or null when lines or sheets moved between the two. */
+function stepsBetween(before: Workbook, after: Workbook): Step[] | null {
+  const changes = cellChanges(before, after);
+  return (
+    changes &&
+    after.sheets.flatMap((sheet): Step[] => {
+      const own = changes.filter((x) => x.sheet === sheet.name);
+      if (own.length === 0) return [];
+      const op: SheetOp = { op: 'set', sheet: sheet.name, cells: own.map((x) => ({ at: cellName(x.r, x.c), v: contentOf(x.now, 0, 0, after.nameSet) })) };
+      const touched = own.map((x): Area => ({ sheet: x.sheet, r1: x.r, r2: x.r, c1: x.c, c2: x.c }));
+      return [{ op, before, after, touched }];
+    })
+  );
 }
 
 /** Where lines go when these steps are taken back, or null when that cannot be said line by line. */

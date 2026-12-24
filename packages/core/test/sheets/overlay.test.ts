@@ -74,8 +74,75 @@ describe('a bot edits the file under unsaved edits', () => {
     expect(at(of, 'A1', 'A4', 'B4', 'B5', 'C5')).toEqual(['Budget', 'Food', '350', '1250', '700']);
     expect([cellAt(of, 'One', 'C5')?.f, cellAt(of, 'One', 'B4')?.b, of.info().clashes]).toEqual(['B4*2', true, []]);
     expect(of.undo()).toMatchObject({ ok: true });
-    of.undo();
+    expect([at(of, 'B4', 'C5'), cellAt(of, 'One', 'B4')?.b, of.dirty]).toEqual([['350', '700'], undefined, true]);
+    expect(of.undo()).toMatchObject({ ok: true });
     expect([at(of, 'B4', 'C5'), of.dirty]).toEqual([['300', ''], false]);
+  });
+
+  it('Ctrl+Z still takes back one edit at a time', () => {
+    const of = sheetBook(file([[1], [2], [3], [4]]));
+    const now = () => at(of, 'A1', 'A2', 'A3', 'A4');
+    of.edit([set('One', { A1: 10 })], null);
+    of.edit([set('One', { A2: 20 })], null);
+    of.edit([set('One', { A3: 30 })], null);
+    bot(of, set('One', { A4: 99 }));
+    expect(now()).toEqual(['10', '20', '30', '99']);
+    const undone = [1, 2, 3].map(() => [of.undo().ok, now(), of.dirty]);
+    expect(undone).toEqual([
+      [true, ['10', '20', '3', '99'], true],
+      [true, ['10', '2', '3', '99'], true],
+      [true, ['1', '2', '3', '99'], false],
+    ]);
+    expect(of.undo().ok).toBe(false);
+    for (let i = 0; i < 3; i++) of.undo({ redo: true });
+    expect(now()).toEqual(['10', '20', '30', '99']);
+  });
+
+  it('takes back one edit at a time also when there are more than the history keeps', () => {
+    const of = sheetBook(file([[0], ['theirs']]));
+    for (let i = 1; i <= 230; i++) of.edit([set('One', { A1: i })], null);
+    bot(of, set('One', { A2: 'bot' }));
+    of.undo();
+    expect(at(of, 'A1', 'A2')).toEqual(['229', 'bot']);
+    of.undo();
+    expect(at(of, 'A1', 'A2')).toEqual(['228', 'bot']);
+  });
+
+  it('asks about the cell where it is after rows the person put in', () => {
+    const of = sheetBook(file(start));
+    of.edit([set('One', { B1: 950 })], null);
+    of.edit([lines('insert', 1)], null);
+    bot(of, set('One', { B1: 999 }));
+    expect(of.info().clashes).toEqual([{ sheet: 'One', at: 'B2', mine: '950', theirs: '999' }]);
+    expect(of.undo().ok).toBe(true);
+    expect(of.info().clashes).toEqual([{ sheet: 'One', at: 'B1', mine: '950', theirs: '999' }]);
+    expect(of.undo().ok).toBe(true);
+    expect([of.info().clashes, at(of, 'B1'), of.dirty]).toEqual([[], ['999'], false]);
+  });
+
+  it('asks about the cell under the new name of its sheet', () => {
+    const of = sheetBook(file(start));
+    of.edit([set('One', { B1: 950 })], null);
+    of.edit([{ op: 'renameSheet', sheet: 'One', name: 'Uno' }], null);
+    of.edit([set('Uno', { B1: 960, B2: 310 })], null);
+    bot(of, set('One', { B1: 999 }));
+    expect([of.info().clashes, shownAt(of, 'Uno', 'B2')]).toEqual([[{ sheet: 'Uno', at: 'B1', mine: '960', theirs: '999' }], '310']);
+    of.undo();
+    of.undo();
+    expect([of.info().clashes, shownAt(of, 'One', 'B2')]).toEqual([[{ sheet: 'One', at: 'B1', mine: '950', theirs: '999' }], '300']);
+  });
+
+  it('keeps the last thing typed in a cell the bot changed too, and undoes to the one before', () => {
+    const of = sheetBook(file(start));
+    of.edit([set('One', { B1: 950 })], null);
+    of.edit([set('One', { B1: 960 })], null);
+    bot(of, set('One', { B1: 999 }));
+    const mine = () => of.info().clashes.map((c) => c.mine);
+    expect(mine()).toEqual(['960']);
+    of.undo();
+    expect(mine()).toEqual(['950']);
+    of.undo();
+    expect([mine(), of.dirty]).toEqual([[], false]);
   });
 
   it('refuses the bot when the row it deletes holds an unsaved edit, and changes nothing', () => {
@@ -160,6 +227,23 @@ describe('another program changes the file', () => {
     expect(of.overlay(changed(start, set('One', { B2: 333, C1: { f: 'B1*2' } })))).toMatchObject({ ok: true });
     expect([at(of, 'B1', 'B2', 'C1'), of.dirty]).toEqual([['950', '333', '1900'], true]);
     expect(of.info().clashes).toEqual([{ sheet: 'One', at: 'B2', mine: '310', theirs: '333' }]);
+  });
+
+  it('Ctrl+Z still takes back one edit at a time, and a bot keeps its own', () => {
+    const of = sheetBook(file([[1], [2], [3], [4]]));
+    const now = () => at(of, 'A1', 'A2', 'A3', 'A4');
+    of.edit([set('One', { A1: 10 })], null);
+    of.edit([set('One', { A2: 20 })], BOT, { batch: BATCH });
+    of.edit([set('One', { A3: 30 })], null);
+    expect(of.overlay(changed([[1], [2], [3], [4]], set('One', { A4: 44 })))).toMatchObject({ ok: true });
+    expect([now(), cellAt(of, 'One', 'A2')?.m]).toEqual([['10', '20', '30', '44'], 'bot']);
+    of.undo();
+    expect([now(), of.dirty]).toEqual([['10', '20', '3', '44'], true]);
+    of.undo();
+    expect(now()).toEqual(['1', '20', '3', '44']);
+    expect(of.undo().ok).toBe(false);
+    expect(of.undo({ batch: BATCH }).ok).toBe(true);
+    expect([now(), of.dirty]).toEqual([['1', '2', '3', '44'], false]);
   });
 
   it('does not guess when rows moved here, or a sheet is gone there', () => {
