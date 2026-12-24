@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { expectNoAxeViolations } from './axe';
 
 // P2-F1: the galaxy home against the real renderer build, the preload stubbed at the window.majarra
 // boundary (as bots.spec.ts and rooms.spec.ts do). Three bots, one room, a bot thread with an
@@ -112,6 +113,8 @@ test('home: a list of planets with their states; arrows in reading order; a plan
   await expect(page.locator('.galaxy-comet')).toHaveCount(1);
   await expect(list.getByRole('button', { name: 'Researcher, Working' })).toBeVisible();
   await expect(page.locator('.galaxy-comet')).toHaveCount(0, { timeout: 5_000 });
+  // One bot works and one waits: the words under their planets are part of their names.
+  await expectNoAxeViolations(page, 'home with bots at work');
 
   // One tab stop: Tab from the hold button's neighbour lands on the Sun; arrows go forward with ArrowRight.
   await list.getByRole('button').first().focus();

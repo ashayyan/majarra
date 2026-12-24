@@ -441,7 +441,7 @@ export function GalaxyHome({
                   {look?.badges[bot.id] && <Badge id={look.badges[bot.id] as BadgeId} className="galaxy-badge" />}
                   <span className="galaxy-planet-name">
                     <bdi>{bot.name}</bdi>
-                  </span>
+                  </span>{' '}
                   {bot.state !== 'idle' && <span className="galaxy-planet-state">{stateWord(bot)}</span>}
                 </button>
               </li>

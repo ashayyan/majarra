@@ -175,7 +175,7 @@ for (const width of [1440, 390]) {
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await page.keyboard.press('Escape');
       await fromPalette(page, SAMPLE_THREADS[0]?.title ?? '');
-      await page.locator('.chat-head').getByRole('button', { name: en.chatMore }).click();
+      await page.locator('.title-bar').getByRole('button', { name: en.chatMore }).click();
       await page.getByRole('menuitem', { name: en.godOpen }).click();
       await expectOpen(page, { title: en.godTitle, over: true }, 'God mode');
     });
