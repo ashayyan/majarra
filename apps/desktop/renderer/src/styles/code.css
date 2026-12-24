@@ -450,8 +450,3 @@ tr[data-kind='del'] > td,
 .terminal-screen[hidden] {
   display: none;
 }
-
-.terminal-screen .xterm-viewport {
-  scrollbar-color: var(--control) transparent;
-  scrollbar-width: thin;
-}

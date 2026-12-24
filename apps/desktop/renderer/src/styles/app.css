@@ -12,10 +12,27 @@ body {
   min-block-size: 100%;
 }
 
-/* Every scroll area gets a thin bar. Inherited, so one rule covers them all. */
-html {
-  scrollbar-width: thin;
-  scrollbar-color: var(--press) transparent;
+/* Every scroll area gets a thin bar without the arrows Windows adds. High contrast keeps the system's bar. */
+@media (forced-colors: none) {
+  ::-webkit-scrollbar {
+    inline-size: 12px;
+    block-size: 12px;
+  }
+
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  /* The clear edge keeps the part to grab wider than the part to see. */
+  ::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background: var(--press) content-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--control);
+  }
 }
 
 body {

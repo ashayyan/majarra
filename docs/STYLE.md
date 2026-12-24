@@ -56,8 +56,8 @@ Mona Sans for everything, JetBrains Mono for code only. Both are bundled.
 ## 4. Planets
 
 `planets/looks.ts` says how each of the eight looks; a bot stores only its avatar id. One shared canvas draws them all,
-at 40 frames a second at most, and stops when the window is hidden. Without WebGL a planet is a plain sphere in its two
-colours, with the same states.
+at 40 frames a second at most, and stops when the window is hidden. Without WebGL a planet is a still picture of
+itself with the same states; after a change to its looks, draw those again with `node scripts/bake-planets.mjs`.
 
 | Bot | Planet | Word beside it |
 |---|---|---|

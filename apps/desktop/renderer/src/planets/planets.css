@@ -1,4 +1,4 @@
-/* Planets (docs/STYLE.md, "Planets"). The canvas is drawn by planets/engine.ts; .planet-plain is the sphere shown until it
+/* Planets (docs/STYLE.md, "Planets"). The canvas is drawn by planets/engine.ts; .planet-plain is the still picture shown until it
    can be, and wherever it cannot. This is the one sheet that may use gradients: they are light on a sphere, never decoration. */
 .planet {
   position: relative;
@@ -18,17 +18,12 @@
 }
 
 .planet-plain {
-  position: relative;
-  inline-size: 66%;
-  block-size: 66%;
-  border-radius: 50%;
-  /* Lit as the painter lights it: from the upper left, into night at the lower right. */
-  background:
-    radial-gradient(circle at 24% 26%, transparent 30%, color-mix(in srgb, var(--deep) 14%, var(--side)) 74%),
-    radial-gradient(circle at 24% 26%, color-mix(in srgb, var(--light) 66%, var(--deep)), color-mix(in srgb, var(--light) 28%, var(--deep)) 58%);
+  inline-size: 100%;
+  block-size: 100%;
+  background: center / contain no-repeat;
 }
 
-/* The first picture fades in over the sphere, which goes with it. ARRIVE_MS in Planet.tsx is the same. */
+/* The first picture fades in over the still one, which goes with it. ARRIVE_MS in Planet.tsx is the same. */
 .planet[data-arriving] > canvas {
   animation: planet-arrive 200ms var(--ease-out);
 }
@@ -41,29 +36,6 @@
   from {
     opacity: 0;
   }
-}
-
-.planet-plain[data-ring] {
-  inline-size: 50%;
-  block-size: 50%;
-}
-
-.planet-plain[data-ring]::after {
-  content: '';
-  position: absolute;
-  inset: 24% -46%;
-  border: max(1px, 0.09em) solid color-mix(in srgb, var(--light) 65%, var(--deep));
-  border-radius: 50%;
-  rotate: -21deg;
-  /* The far half goes behind the planet. */
-  mask: linear-gradient(transparent 46%, var(--ink) 54%);
-}
-
-.planet[data-state='waiting'] > .planet-plain {
-  background: radial-gradient(circle at 66% 64%, var(--side) 28%, color-mix(in srgb, var(--light) 55%, var(--deep)) 62%);
-  box-shadow:
-    0 0 0 1px var(--sun),
-    0 0 0.4em rgb(255 207 92 / 60%);
 }
 
 .planet[data-state='error'] > .planet-plain {

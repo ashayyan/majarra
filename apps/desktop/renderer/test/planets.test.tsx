@@ -43,11 +43,21 @@ describe('Planet', () => {
     expect(new Set(BOT_AVATARS.map((c) => PLANET_LOOKS[c].hue)).size).toBe(8);
   });
 
-  it('says its state in words, and shows a plain sphere where WebGL is missing', () => {
+  it('says its state in words, and shows a still planet where WebGL is missing', () => {
     render(<Planet color="rose" state="waiting" label="Needs you" />);
     const planet = screen.getByRole('img', { name: 'Needs you' });
     expect(planet).toHaveAttribute('data-state', 'waiting');
     expect(planet.querySelector('.planet-plain')).not.toBeNull();
+  });
+
+  it('looks like itself without WebGL too: a still picture for every bot, another when it needs the person', () => {
+    const picture = (color: (typeof BOT_AVATARS)[number], waiting: boolean) => {
+      const { container } = render(waiting ? <Planet color={color} state="waiting" label="Needs you" /> : <Planet color={color} />);
+      return container.querySelector<HTMLElement>('.planet-plain')?.style.backgroundImage ?? '';
+    };
+    const all = BOT_AVATARS.flatMap((color) => [picture(color, false), picture(color, true)]);
+    for (const url of all) expect(url).toMatch(/\.webp/);
+    expect(new Set(all).size).toBe(16);
   });
 
   it('is hidden from screen readers when the name beside it already says everything', () => {

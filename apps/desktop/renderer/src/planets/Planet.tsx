@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { useReducedMotion } from '../motion/reducedMotion';
 import { addPlanet, canDraw, onDrawable, refreshPlanet, type PlanetState, type PlanetView } from './engine';
-import { PLANET_LOOKS, type PlanetColor, type PlanetSkin } from './looks';
+import type { PlanetColor, PlanetSkin } from './looks';
+import { stillOf } from './stills';
 
 const SUN: readonly [number, number] = [-0.62, 0.55];
-/** How long the plain sphere takes to turn into the first picture: planets.css has the same. */
+/** How long the still picture takes to turn into the first picture: planets.css has the same. */
 const ARRIVE_MS = 200;
 
 interface PlanetBase {
@@ -29,7 +30,7 @@ export type PlanetProps = PlanetBase &
 
 /**
  * A bot, alive: how it turns says what the bot is doing (docs/STYLE.md, "Planets"). The shared
- * painter draws it; until it can, and wherever it cannot, a plain sphere in the same two colours
+ * painter draws it; until it can, and wherever it cannot, a still picture of the same planet
  * stands there and shows the same states.
  */
 export function Planet({ color, size = 34, id, moons = 0, skin = null, sun = SUN, state = 'idle', label, reducedMotion, className }: PlanetProps) {
@@ -37,7 +38,7 @@ export function Planet({ color, size = 34, id, moons = 0, skin = null, sun = SUN
   const canvas = useRef<HTMLCanvasElement>(null);
   const view = useRef<PlanetView | null>(null);
   const live = useSyncExternalStore(onDrawable, canDraw, () => false);
-  // plain: no picture yet. arriving: the first one fades in over the plain sphere.
+  // plain: no picture yet. arriving: the first one fades in over the still picture.
   const [shown, setShown] = useState<'plain' | 'arriving' | 'drawn'>('plain');
   const [sunX, sunY] = sun;
   const key = id ?? `look:${color}:${state}`;
@@ -70,8 +71,7 @@ export function Planet({ color, size = 34, id, moons = 0, skin = null, sun = SUN
     refreshPlanet(view.current);
   }, [live, key, color, skin, state, moons, size, still, sunX, sunY]);
 
-  const look = PLANET_LOOKS[color];
-  const style = { inlineSize: size, blockSize: size, '--deep': look.deep, '--light': look.light } as CSSProperties;
+  const style: CSSProperties = { inlineSize: size, blockSize: size };
   return (
     <span
       className={`planet${className ? ` ${className}` : ''}`}
@@ -84,7 +84,7 @@ export function Planet({ color, size = 34, id, moons = 0, skin = null, sun = SUN
       style={style}
       {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
     >
-      {!(live && shown === 'drawn') && <span className="planet-plain" data-ring={look.ring || undefined} />}
+      {!(live && shown === 'drawn') && <span className="planet-plain" style={{ backgroundImage: `url("${stillOf(color, state)}")` }} />}
       {live && <canvas ref={canvas} />}
     </span>
   );

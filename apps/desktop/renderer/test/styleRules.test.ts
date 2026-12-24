@@ -72,10 +72,9 @@ describe('a rule', () => {
     // Written whole, or put together from a stem: `msg--${role}`.
     const named = new Set(worn.match(/(?<![\w-])[a-z][a-z0-9-]*(?![\w-])/g));
     const stems = [...worn.matchAll(/([a-z][a-z0-9-]*-)\$\{/g)].map((m) => m[1] ?? '');
-    const OTHERS = ['xterm-viewport'];
     for (const [file, css] of sheets) {
       const classes = new Set([...css.matchAll(/\.([a-z][a-z0-9-]*)(?=[^{}]*\{)/g)].map((m) => m[1] ?? ''));
-      expect([...classes].filter((c) => !named.has(c) && !OTHERS.includes(c) && !stems.some((stem) => c.startsWith(stem))), file).toEqual([]);
+      expect([...classes].filter((c) => !named.has(c) && !stems.some((stem) => c.startsWith(stem))), file).toEqual([]);
     }
   });
 

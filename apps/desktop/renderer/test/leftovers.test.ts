@@ -15,9 +15,7 @@ const SRC = join(process.cwd(), 'src');
 const KEPT_COPY: readonly { readonly keys: RegExp; readonly why: string }[] = [];
 
 /** Classes that are not ours to put on. */
-const KEPT_CLASSES: Readonly<Record<string, string>> = {
-  'xterm-viewport': 'xterm.js puts it on its own scroller in the terminal',
-};
+const KEPT_CLASSES: Readonly<Record<string, string>> = {};
 
 interface Module {
   /** Every string in the code: literals, and the fixed parts of templates. */
