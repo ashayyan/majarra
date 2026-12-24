@@ -93,6 +93,42 @@ describe('a Never rule', () => {
   });
 });
 
+describe('a step sent only so the rules see it', () => {
+  const TABLE: [engine: string, tool: string, input: unknown, quiet: boolean][] = [
+    ['openai', 'Read', { file_path: `${JOB}/a` }, true],
+    ['claude', 'Grep', { pattern: 'x' }, true],
+    ['openai', 'Read', { file_path: '/home/me/notes' }, false],
+    ['openai', 'Read', { file_path: `${JOB}/.env` }, false],
+    // An agent that asks about a read by itself meant to ask.
+    ['gemini', 'read_file', { path: `${JOB}/a` }, false],
+    ['claude', 'Bash', { command: 'git status' }, true],
+    ['claude', 'Bash', { command: 'ls -la src' }, true],
+    ['claude', 'Bash', { command: 'cat .env' }, false],
+    ['claude', 'Bash', { command: 'cat a > b' }, false],
+    ['claude', 'Bash', { command: 'npm test' }, false],
+    // A model behind an API asks for every command, and an approved command of Codex may leave its sandbox.
+    ['openai', 'Bash', { command: 'git status' }, false],
+    ['codex', 'shell', { command: 'npm test' }, false],
+    ['claude', 'Write', { file_path: `${JOB}/a`, content: 'x' }, false],
+    ['claude', 'mcp__notion__get_page', { id: '1' }, false],
+  ];
+
+  it.each(TABLE)('%s %s %j: no card %s', async (engine, tool, input, quiet) => {
+    kit.db.prepare('UPDATE run SET engine = ? WHERE id = ?').run(engine, run);
+    const policy = begin({}, { everyStep: true });
+    const review = await step(policy, tool, input);
+    expect(review.outcome).toBe(quiet ? 'approved' : undefined);
+    expect(policy.pendingFor(run)).toHaveLength(quiet ? 0 : 1);
+    policy.endRun(run);
+  });
+
+  it('a read that reaches the policy in any other run asks as before', async () => {
+    const policy = begin();
+    expect((await step(policy, 'Read', { file_path: `${JOB}/a` })).outcome).toBeUndefined();
+    policy.endRun(run);
+  });
+});
+
 describe('a chat that only plans', () => {
   const trusted = (readOnly: boolean): KnownHints => ({ hints: { readOnly }, trusted: true });
   const TABLE: [tool: string, known: KnownHints | undefined, reads: boolean][] = [

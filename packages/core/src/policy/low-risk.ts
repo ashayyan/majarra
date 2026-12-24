@@ -8,6 +8,10 @@ import { readerHere } from './god-places.js';
 /** Programs and forms that only look, build or test. */
 const PLAIN_COMMAND =
   /^\s*((npm|pnpm|yarn|bun)\s+(run\s+)?(test|build|lint|typecheck|check|format)(?![\w:-])|(npx|pnpm exec)\s+(vitest|jest|tsc|eslint|prettier)\b|(vitest|jest|tsc|eslint|pytest|ls|dir|cat|head|tail|wc|grep|rg|get-childitem|get-content)\b|(cargo|go|dotnet)\s+(test|build|check|vet)\b|git\s+(status|diff|log|show|add|commit)\b)/i;
+/** Programs and forms that only look. */
+const LOOKS = /^\s*((ls|pwd|dir|cat|head|tail|wc|grep|rg|get-childitem|get-content)\b|git\s+(status|diff|log|show)\b)/i;
+/** The file tools Claude Code and the engines behind an API run without asking, inside the folder. */
+const QUIET_READS: ReadonlySet<string> = new Set(['Read', 'Glob', 'Grep']);
 /** Anything that joins, redirects or fills in a second command. */
 const MORE_THAN_ONE = /[;&|<>`\n\r]|\$[({]/;
 
@@ -23,9 +27,24 @@ export async function mayBeLowRisk(call: ApprovalCall, yesRules: YesRules, works
   // No class for a tool of an app: it reads. One whose name cannot be read is anything.
   if (call.tool.startsWith('mcp__')) return connectorTool(call.tool) !== null;
   if (!godScan.isShell(call.tool)) return godScan.isWrite(call.tool) && !/delete|move/i.test(call.tool);
-  const [folder] = workspaceDirs;
+  return harmless(call, PLAIN_COMMAND, workspaceDirs);
+}
+
+/**
+ * Whether the engine would have run this step with no question, had it not been told to send every
+ * step for the person's rules. Only for a step that hits no floor. An engine that asks about its
+ * own reads meant to ask, and so did a model whose commands are always asked about; a command of
+ * Codex asks too, since a yes may let it leave its sandbox.
+ */
+export async function engineRunsUnasked(call: ApprovalCall, engine: string | null, workspaceDirs: readonly string[]): Promise<boolean> {
+  if (call.input === undefined) return false;
+  return QUIET_READS.has(call.tool) || (engine === 'claude' && godScan.isShell(call.tool) && (await harmless(call, LOOKS, workspaceDirs)));
+}
+
+/** One command of these forms, whose judge finds nothing against it. */
+async function harmless(call: ApprovalCall, forms: RegExp, [folder]: readonly string[]): Promise<boolean> {
   const command = typeof call.input === 'object' && call.input !== null ? (call.input as Record<string, unknown>)['command'] : undefined;
-  if (folder === undefined || typeof command !== 'string' || !PLAIN_COMMAND.test(command) || MORE_THAN_ONE.test(command)) return false;
+  if (folder === undefined || typeof command !== 'string' || !forms.test(command) || MORE_THAN_ONE.test(command)) return false;
   const shell = call.tool.toLowerCase() === 'powershell' ? 'powershell' : 'posix';
   const { verdict } = await judgeCommand(command, { kind: 'pc', shell, home: homedir(), folder, temp: [tmpdir()], ownApp: ['majarra', String(process.pid)] }, readerHere);
   return verdict.do === 'go';

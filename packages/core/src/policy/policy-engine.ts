@@ -18,7 +18,7 @@ import type { McpToolHints } from '../mcp/client/mcp-client.js';
 import { actionClassFor, decideApproval, isUntrustedSource, personOnlyTool, type ApprovalCall, type ApprovalVerdict } from './approval-policy.js';
 import { callFingerprint, EarlierYes, EARLIER_YES_MS } from './earlier-yes.js';
 import { AUTO_REVIEW_TIMEOUT_MS, runAutoReview, runLowRiskReview, type AutoReviewModel, type AutoReviewStep } from './auto-review.js';
-import { mayBeLowRisk } from './low-risk.js';
+import { engineRunsUnasked, mayBeLowRisk } from './low-risk.js';
 import { allowScopeFor, ANY, askRuleMatches, sameScope, type AllowRuleStore } from './always-allow.js';
 import { publicPostFindings } from './public-check.js';
 import type { GodCallContext, GodFloor, GodHold, GodJudgement } from './god-mode.js';
@@ -76,6 +76,11 @@ export interface RunPolicy {
   readonly threadId?: string;
   /** The turn only makes a plan: whatever is not a sure read is denied, before every other rule. */
   readonly planOnly?: true;
+  /**
+   * The engine sends every step here for God mode or the person's rules, not because the level asks
+   * for each: a step it would have run by itself needs no card.
+   */
+  readonly everyStep?: true;
 }
 
 /** A run that never got a RunPolicy is judged as ask_risky: every routed call asks. */
@@ -559,6 +564,9 @@ export class PolicyEngine {
       const held = this.requestApproval(runId, request, undefined, undefined, undefined, Math.max(this.#timeoutMs, ROUTINE_SEND_WAIT_MS));
       return { approvalId: held, verdict: { ...verdict, action: 'ask' }, routineSend: true };
     }
+    if (state.policy.everyStep === true && inputKnown && verdict.floor === null && (await engineRunsUnasked(call, row.engine, state.policy.workspaceDirs))) {
+      return this.#settleNow(runId, request, { ...verdict, action: 'allow' }, 'approve', 'policy', {});
+    }
     const remember = this.#rememberable(job, state.policy, call, inputKnown, verdict, yesRules, reads);
     const offer = this.#alwaysOfferFor(state.policy, call, inputKnown, verdict, yesRules, tainted);
     const approvalId = this.requestApproval(runId, request, remember, offer);
@@ -744,6 +752,19 @@ export class PolicyEngine {
       );
     } catch {
       return false;
+    }
+  }
+
+  /**
+   * Whether an Ask first or Never rule for one of these bots may cover a step the engine runs
+   * without asking, so the engine must send every step here. Rules for one tool of a connected app
+   * never do: those are always sent. Rules that cannot be read may cover anything.
+   */
+  rulesNeedEveryStep(botIds: readonly (string | null)[]): boolean {
+    try {
+      return this.#allowRules?.list().some((rule) => rule.effect !== 'allow' && (rule.botId === ANY || botIds.includes(rule.botId)) && !rule.scope.tool.startsWith('mcp__')) ?? false;
+    } catch {
+      return true;
     }
   }
 

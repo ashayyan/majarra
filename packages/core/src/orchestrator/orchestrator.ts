@@ -917,6 +917,7 @@ export class Orchestrator {
     // P2-B8: the approval level is read now, for this run only, from the bot row; a change in the
     // editor applies to the next run. The thread's earlier untrusted reads carry over (P4-B2).
     const level = this.#levelFor(threadId, config);
+    const everyTool = this.#everyTool(threadId, config, level);
     let tainted: boolean;
     try {
       tainted = this.#policy.threadTainted(threadId);
@@ -935,11 +936,12 @@ export class Orchestrator {
       // P12-S8: a routine's run sends nothing without the person's press.
       ...(input.unattended === true && { unattended: true }),
       ...(config.access === 'read' && { planOnly: true as const }),
+      ...(everyTool && level !== 'ask_always' && { everyStep: true as const }),
     });
     const frame: FrameHook = { flush: () => undefined };
     // Background jobs hold off while this reply is in flight (P1.5-B6).
     const releaseForeground = this.#background?.foreground();
-    const done = this.#drive(runId, threadId, turn, controller.signal, startedAt, frame, config, held, level)
+    const done = this.#drive(runId, threadId, turn, controller.signal, startedAt, frame, config, held, everyTool)
       .finally(() => {
         chain.signal.removeEventListener('abort', onChainAbort);
         this.#live.delete(runId);
@@ -975,9 +977,9 @@ export class Orchestrator {
     }
   }
 
-  /** Whether the engine must send every tool call here: the level asks for each, or God mode judges them all. */
+  /** Whether the engine must send every tool call here: the level asks for each, a rule of the person may cover one, or God mode judges them all. */
   #everyTool(threadId: string, config: ThreadRunConfig, level: PolicyLevel): boolean {
-    if (level === 'ask_always') return true;
+    if (level === 'ask_always' || this.#policy.rulesNeedEveryStep([config.member?.botId ?? null, config.botId])) return true;
     try {
       return this.#godMode?.covers(threadId, config.member?.botId ?? config.botId) ?? false;
     } catch {
@@ -1604,7 +1606,7 @@ export class Orchestrator {
     frameHook: FrameHook,
     config: ThreadRunConfig,
     guard: RunGuard | null,
-    level: PolicyLevel,
+    everyTool: boolean,
   ): Promise<RunOutcome> {
     const { prompt, history, recoveryPrompt } = turn;
     const memberBotId = config.member?.botId;
@@ -1746,7 +1748,7 @@ export class Orchestrator {
       ...(model !== undefined && { model }),
       ...(effort !== undefined && { effort }),
       ...(recoveryPrompt !== undefined && { recoveryPrompt }),
-      ...(this.#everyTool(threadId, config, level) && { askEveryTool: true }),
+      ...(everyTool && { askEveryTool: true }),
       ...(config.access !== undefined && { access: config.access }),
       ...(engine !== undefined && { engine }),
       ...(config.account !== undefined && { account: config.account }),
