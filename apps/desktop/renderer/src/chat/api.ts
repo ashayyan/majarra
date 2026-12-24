@@ -111,10 +111,10 @@ export function readRunEvent(raw: unknown): { threadId: string; event: RunEvent 
   return { threadId: raw.threadId, event };
 }
 
-type Called = { ok: true; data: unknown } | { ok: false; code: string; budget?: unknown; cap?: unknown };
+export type Called = { ok: true; data: unknown } | { ok: false; code: string; budget?: unknown; cap?: unknown };
 
 /** Never throws, and never passes main's error text on: the UI only gets a code. */
-async function call(run: () => Promise<unknown>): Promise<Called> {
+export async function call(run: () => Promise<unknown>): Promise<Called> {
   let answer: unknown;
   try {
     answer = await run();

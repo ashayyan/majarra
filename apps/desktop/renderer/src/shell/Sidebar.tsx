@@ -161,7 +161,7 @@ function SideTop({ onSearch, searchOpen, onNewChat, current, mode, drawerOpen, o
         </button>
       </div>
       {onNewChat && (
-        <button type="button" className="row" aria-current={current === 'home' ? 'page' : undefined} aria-keyshortcuts={SHORTCUTS.newChat.aria} onClick={onNewChat}>
+        <button type="button" className="row" aria-current={current === 'home' ? 'page' : undefined} aria-keyshortcuts={SHORTCUTS.newChat.aria} data-new-chat="" onClick={onNewChat}>
           <LineIcon name="plus" />
           {t('chatNew')}
           {/* Said once, by aria-keyshortcuts, so the key cap stays out of the name. */}
@@ -313,7 +313,7 @@ function RecentChats({ id, name, chats, selectedId, onOpenThread, chatMenu }: { 
     <ul id={id} className="rows side-chats" aria-label={name}>
       {chats.slice(0, RECENT_MAX).map((chat) => (
         <li key={chat.id} className={chatMenu && 'side-row'}>
-          <button type="button" className="row" title={chat.title} aria-current={chat.id === selectedId ? 'true' : undefined} onClick={() => onOpenThread?.(chat.id)}>
+          <button type="button" className="row" title={chat.title} aria-current={chat.id === selectedId ? 'true' : undefined} data-thread={chat.id} onClick={() => onOpenThread?.(chat.id)}>
             <span className="side-cut" dir="auto">
               {chat.title}
             </span>

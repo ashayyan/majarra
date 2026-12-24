@@ -67,6 +67,10 @@
   outline-offset: 2px;
 }
 
+.chat-menu-item[data-bad] {
+  color: var(--bad);
+}
+
 .chat-menu-item[aria-checked='true']::before {
   content: '✓';
   color: var(--ink-2);

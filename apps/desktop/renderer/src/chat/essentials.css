@@ -1,0 +1,217 @@
+/* What can be done with a whole chat: its row's menu, its name while it is written, the dialogs that
+   save and delete it, and a message a search led to. Logical sides only. */
+
+/* ---------- A chat's row ---------- */
+
+.thread-pin {
+  margin-inline-end: 5px;
+  color: var(--mute);
+  vertical-align: -2px;
+}
+
+/* While its menu is open the row stays as if it were pointed at. */
+.side-acts:has([aria-expanded='true']) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* The name's field takes the row's place. */
+.side-row:has(.chat-rename) > button {
+  display: none;
+}
+
+.side-acts:has(.chat-rename) {
+  position: static;
+  display: block;
+  padding: 2px 0;
+  background: none;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.chat-rename {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--s-1);
+  min-inline-size: 0;
+}
+
+.chat-rename-input {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 32px;
+  padding-inline: 7px;
+  color: var(--ink);
+  font: 400 var(--t-ui)/20px var(--font);
+  background: var(--bg);
+  border: 1px solid var(--control);
+  border-radius: var(--r-row);
+}
+
+.chat-title .chat-rename {
+  inline-size: min(26rem, 100%);
+}
+
+.chat-rename-failed {
+  color: var(--bad);
+  font: 400 var(--t-small)/18px var(--font);
+  white-space: normal;
+}
+
+/* ---------- Its dialogs ---------- */
+
+.chat-dialog {
+  inline-size: min(460px, 100vw - 24px);
+}
+
+.chat-dialog .sheet-title {
+  font-size: var(--t-lead);
+  line-height: 24px;
+  overflow-wrap: anywhere;
+}
+
+.chat-dialog .sheet-title:focus {
+  outline: none;
+}
+
+.chat-dialog p {
+  margin: 0;
+}
+
+.chat-dialog .sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding-block-start: 0;
+}
+
+.chat-dialog-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s-2);
+}
+
+.chat-dialog-check {
+  align-self: flex-start;
+}
+
+.chat-dialog-failed {
+  color: var(--bad);
+}
+
+.chat-goes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-goes [data-bad] {
+  color: var(--bad);
+}
+
+.chat-kinds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.chat-kind {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: start;
+  align-items: center;
+  gap: 2px 10px;
+  padding: var(--s-3);
+  background: var(--raise);
+  border-radius: var(--r-card);
+  cursor: pointer;
+}
+
+.chat-kind:hover,
+.chat-kind:has(input:checked) {
+  background: var(--hover);
+}
+
+.chat-kind-name {
+  color: var(--ink);
+  font-weight: 560;
+}
+
+.chat-kind .field-hint {
+  grid-column: 2;
+}
+
+@media (max-width: 420px) {
+  .chat-kinds {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- A message a search led to ---------- */
+
+.hit-mark {
+  color: var(--ink);
+  font-weight: 620;
+  background: none;
+}
+
+.chat-row[data-found] {
+  position: relative;
+  outline: none;
+}
+
+.chat-row[data-found]::before {
+  position: absolute;
+  inset: -6px -10px;
+  background: var(--hover);
+  border-radius: var(--r-card);
+  opacity: 0;
+  pointer-events: none;
+  content: '';
+  animation: chat-found 2.4s var(--ease-out);
+}
+
+.chat-row[data-found]:focus-visible::before {
+  outline: var(--focus-width) solid var(--ink);
+}
+
+@keyframes chat-found {
+  from {
+    opacity: 0.9;
+  }
+}
+
+/* ---------- The archived chats, in Settings ---------- */
+
+.chat-archived-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-block-size: 48px;
+}
+
+.chat-archived-row + .chat-archived-row {
+  border-block-start: 1px solid var(--line);
+}
+
+.chat-archived-row > .row-text {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.chat-archived-words {
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

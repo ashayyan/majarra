@@ -75,7 +75,8 @@ export async function attachDropped(bridge: MajarraBridge, entries: DropEntry[])
   return readPicked(() => bridge.invoke('attach.drop', { entries }));
 }
 
-async function readPicked(ask: () => Promise<unknown>): Promise<AttachPicked> {
+/** What main says of things to attach: those it took, and those it did not with why. */
+export async function readPicked(ask: () => Promise<unknown>): Promise<AttachPicked> {
   let answer: unknown;
   try {
     answer = await ask();

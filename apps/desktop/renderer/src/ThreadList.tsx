@@ -2,6 +2,7 @@ import { useCallback, useEffect, useEffectEvent, useId, useRef, useState, type R
 import { listThreads, onThreadUpdated, type MajarraBridge, type ThreadSummary } from './bridge';
 import { useT } from './i18n';
 import { dayAndClock } from './i18n/clock';
+import { LineIcon } from './icons/LineIcon';
 import { shortWhen } from './shell/shortWhen';
 import { useMinute } from './shell/useMinute';
 import { LoadError } from './states/Blocks';
@@ -49,6 +50,11 @@ export function groupThreads(threads: readonly ThreadSummary[]): ThreadGroup[] {
     .map((thread) => ({ thread, helpers: helpers.get(thread.id) ?? [] }));
 }
 
+/** The chats the person pinned first, the last one pinned on top; the rest keep their order. */
+export function pinsFirst(threads: readonly ThreadSummary[]): ThreadSummary[] {
+  return threads.toSorted((a, b) => (b.pinnedAt ?? '').localeCompare(a.pinnedAt ?? ''));
+}
+
 /** The rail's order: each chat, then its helpers. */
 export function railOrder(threads: readonly ThreadSummary[]): ThreadSummary[] {
   return groupThreads(threads).flatMap((g) => [g.thread, ...g.helpers]);
@@ -61,6 +67,12 @@ function ThreadRow({ thread, helper = false }: { thread: ThreadSummary; helper?:
     <>
       <span className="thread-title" data-testid="thread-title">
         {helper && <span className="thread-helper muted small">{t('threadHelper')}: </span>}
+        {thread.pinnedAt !== undefined && (
+          <>
+            <LineIcon name="pin" size={14} className="thread-pin" />
+            <span className="sr-only">{t('chatPinned')}: </span>
+          </>
+        )}
         <bdi>{thread.title}</bdi>
       </span>
       <time className="thread-time muted small" dateTime={thread.updatedAt} title={dayAndClock(thread.updatedAt)}>
@@ -90,6 +102,7 @@ function Pick({
       className="thread-pick"
       title={thread.title}
       aria-current={thread.id === selectedId ? 'true' : undefined}
+      data-thread={thread.id}
       onClick={() => onSelect(thread)}
     >
       <ThreadRow thread={thread} helper={helper} />
@@ -118,12 +131,13 @@ export function ThreadList({ bridge, onSelect, selectedId = null, reloadKey = 0,
     let live = true;
     void listThreads(bridge).then((result) => {
       if (!live) return;
-      if (result.ok) loaded(railOrder(result.threads));
+      const threads = result.ok ? pinsFirst(result.threads) : [];
+      if (result.ok) loaded(railOrder(threads));
       setAnswer({
         bridge,
         attempt,
         state: result.ok
-          ? { kind: 'ready', threads: result.threads }
+          ? { kind: 'ready', threads }
           : // Main answers NOT_IMPLEMENTED until thread storage lands: a retry can never help.
             result.code === 'NOT_IMPLEMENTED'
             ? { kind: 'notReady' }

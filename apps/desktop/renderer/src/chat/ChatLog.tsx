@@ -1,4 +1,4 @@
-import { useImperativeHandle, useState, type ReactNode, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
 import { useT } from '../i18n';
 import { fillTemplate } from '../galaxy/model';
 import { LineIcon } from '../icons/LineIcon';
@@ -175,8 +175,14 @@ export function logRows(state: ChatState, notes: readonly ChatNote[], goalEnd: G
   return rows;
 }
 
+export interface ChatLogHandle {
+  toEnd: () => void;
+  /** Goes to a message, marks it for a moment and gives it the focus. */
+  toRow: (messageId: string) => void;
+}
+
 export interface ChatLogProps {
-  ref: Ref<{ toEnd: () => void }>;
+  ref: Ref<ChatLogHandle>;
   state: ChatState;
   rows: readonly LogRow[];
   /** Whether replies say who spoke. */
@@ -213,8 +219,25 @@ export function ChatLog({ ref, state, rows, room, speakerOf, details, editableId
     onScroll: onLogScroll,
     pinned: logPinned,
     toEnd: logToEnd,
+    toRow: logToRow,
   } = useVirtualLog({ keys: rows.map((r) => r.key), keep, onNearStart: onOlder });
-  useImperativeHandle(ref, () => ({ toEnd: logToEnd }), [logToEnd]);
+  /** The message a search led to. */
+  const [found, setFound] = useState<{ key: string } | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  useImperativeHandle(
+    ref,
+    () => ({
+      toEnd: logToEnd,
+      toRow: (key) => {
+        logToRow(key);
+        setFound({ key });
+      },
+    }),
+    [logToEnd, logToRow],
+  );
+  useEffect(() => {
+    if (found) root.current?.querySelector<HTMLElement>(`[data-vkey="${CSS.escape(found.key)}"]`)?.focus({ preventScroll: true });
+  }, [found]);
   if (rows.length === 0) return null;
 
   // P1.5-F2: only the rows the window plans are built; the rest are spacers.
@@ -282,6 +305,7 @@ export function ChatLog({ ref, state, rows, room, speakerOf, details, editableId
         ref={measureRow}
         data-vkey={row.key}
         className={className}
+        {...(found?.key === row.key && { 'data-found': '', tabIndex: -1 })}
         aria-posinset={index + 1}
         aria-setsize={rows.length}
       >
@@ -291,7 +315,7 @@ export function ChatLog({ ref, state, rows, room, speakerOf, details, editableId
   };
 
   return (
-    <div className="chat-log-wrap">
+    <div ref={root} className="chat-log-wrap">
       <ul
         ref={attachLog}
         className="chat-log"
@@ -302,7 +326,9 @@ export function ChatLog({ ref, state, rows, room, speakerOf, details, editableId
           if (key !== focusKey) setFocusKey(key);
         }}
         onBlur={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusKey(null);
+          if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+          setFocusKey(null);
+          setFound(null);
         }}
       >
         {logPlan.map((p) =>

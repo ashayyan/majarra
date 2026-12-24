@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { MajarraBridge } from '../bridge';
+import type { MajarraBridge, ThreadSummary } from '../bridge';
 import { BoardTab } from '../boards/BoardTab';
 import type { BoardTarget } from '../boards/BoardsScreen';
 import { DiagramBlock } from '../boards/DiagramBlock';
@@ -24,7 +24,7 @@ import { LoadError } from '../states/Blocks';
 import { ChatEmpty } from './ChatEmpty';
 import { goalTurn } from './goalTurns';
 import { ChatNotes } from './ChatNotes';
-import { ChatLog, logRows } from './ChatLog';
+import { ChatLog, logRows, type ChatLogHandle } from './ChatLog';
 import { BotTitle } from '../bots/BotTitle';
 import { LineIcon } from '../icons/LineIcon';
 import { AskPick, ModelPick, picksPayload } from './ChatPicks';
@@ -92,12 +92,14 @@ import { PlanCard } from './PlanCard';
 import { promptPlus } from './plus';
 import type { PlusContext } from './PlusMenu';
 import { CHAT_READY } from './ready';
+import { RenameField } from './RenameField';
 import { ReplyActions } from './ReplyActions';
 import { SidePanel } from './SidePanel';
 import { AttachTray, useAttachments } from './useAttachments';
 import { useChatRun } from './useChatRun';
 import { useChatSettings, useSlashCommands } from './useChatSettings';
-import { useJumpTo } from './useJumpTo';
+import { useChatActions } from './useChatActions';
+import { useJumpTo, type Jump } from './useJumpTo';
 import { usePlanMode } from './usePlanMode';
 import { usePlusSections } from './usePlusSections';
 import { useQueue, WaitingList } from './Waiting';
@@ -192,7 +194,13 @@ interface ChatViewProps {
   /** Stops this chat's run and nothing else. */
   onStop?: ((threadId: string) => void) | undefined;
   /** A message to bring on screen, found by a search. */
-  jumpTo?: string | undefined;
+  jumpTo?: Jump | undefined;
+  /** The chat as the list has it: its name now, and whether it is pinned. */
+  thread?: ThreadSummary | undefined;
+  /** Its name, pin or place changed here. */
+  onChanged?: (() => void) | undefined;
+  /** These chats are gone: this one, with its helpers. */
+  onDeleted?: ((threadIds: readonly string[]) => void) | undefined;
   /** Gives a board the main surface. Left out until Boards is ready. */
   onOpenBoard?: ((target: BoardTarget) => void) | undefined;
   /** Gives the open file the main surface. Left out until the Library is ready. */
@@ -231,6 +239,9 @@ export function ChatView({
   onSignIn,
   onStop,
   jumpTo,
+  thread,
+  onChanged,
+  onDeleted,
   onOpenBoard,
   onFullView,
 }: ChatViewProps) {
@@ -241,7 +252,7 @@ export function ChatView({
   const [draft, setDraft] = useState(initialDraft ?? '');
   const [viewing, setViewing] = useState<FileViewRequest | null>(() => keptFile(threadId));
   const boxRef = useRef<HTMLTextAreaElement>(null);
-  const logRef = useRef<{ toEnd: () => void }>(null);
+  const logRef = useRef<ChatLogHandle>(null);
   const logToEnd = useCallback(() => logRef.current?.toEnd(), []);
   const attach = useAttachments(bridge, boxRef);
   // Messages sent from here with files: sent again as they are, the files would be missing.
@@ -272,7 +283,6 @@ export function ChatView({
 
   const live = Boolean(bridge?.onRunEvent);
 
-  useJumpTo({ bridge: CHAT_READY ? bridge : null, messageId: jumpTo, state });
   const planMode = usePlanMode(CHAT_READY && !room ? bridge : null, state.threadId);
   const godReport = useGodReport(GOD_READY ? bridge : null, state.threadId);
   const chatTeam = useChatTeam(TEAMS_READY && !room ? bridge : null, state.threadId);
@@ -319,6 +329,15 @@ export function ChatView({
   const botChat = bot !== undefined || info?.botId !== undefined;
   const settings = useChatSettings({ bridge, chat, botChat, setDraft, boxRef, toEnd: logToEnd });
   const { setNote: setSlashNote } = settings;
+  useJumpTo({ jump: jumpTo, state, loadOlder: chat.loadOlder, toRow: (id) => logRef.current?.toRow(id), onGone: () => setSlashNote(t('chatJumpGone')) });
+  const [renaming, setRenaming] = useState(false);
+  const actions = useChatActions({
+    bridge: CHAT_READY ? bridge : null,
+    thread,
+    rename: () => setRenaming(true),
+    onChanged: () => onChanged?.(),
+    onDeleted: (ids) => onDeleted?.(ids),
+  });
   // P8-F2: `/model` in the box opens the picker over it (a plain chat only), with the same costs.
   const slashOpen = !room && !botChat && typingModel(draft);
   const engineUsage = useEngineUsage(!room && !botChat && bridge ? bridge : null);
@@ -753,7 +772,7 @@ export function ChatView({
     );
   }
 
-  const heading = chat.title ?? title ?? (threadId && threadId !== chat.createdId ? '' : t('chatNew'));
+  const heading = thread?.title ?? chat.title ?? title ?? (threadId && threadId !== chat.createdId ? '' : t('chatNew'));
   const showHome = Boolean(home) && !state.threadId && state.load === 'ready' && rows.length === 0;
   const phase = runPhase(state);
   // P2-F2: in a room the run line says whose turn it is and who waits.
@@ -884,6 +903,7 @@ export function ChatView({
     menuItems.push({ id: 'helpers', label: t('agentsHelpersOpen'), open: helpersOpen, run: () => setHelpersOpen((o) => !o) });
   }
   if (threadId && onNewChat) menuItems.push({ id: 'new', label: t('chatNew'), run: onNewChat });
+  menuItems.push(...actions.items.map(({ id, label, bad, run }, i) => ({ id, label, bad, run, apart: i === 0 })));
 
   return (
     <MessageToolsContext.Provider value={messageTools}>
@@ -896,7 +916,17 @@ export function ChatView({
         <ChatHead
           headingId={headingId}
           title={
-            room && heading === t('chatNew') ? (
+            renaming && thread ? (
+              <RenameField
+                bridge={bridge}
+                chat={thread}
+                onDone={(name) => {
+                  setRenaming(false);
+                  boxRef.current?.focus();
+                  if (name !== null) onChanged?.();
+                }}
+              />
+            ) : room && heading === t('chatNew') ? (
               <BotTitle template={t('roomChatIn')} name={room.name} />
             ) : bot && heading === t('chatNew') ? (
               <BotTitle template={t('botChatWith')} name={bot.name} />
@@ -918,6 +948,7 @@ export function ChatView({
           menu={state.threadId || threadId ? menuItems : NO_ITEMS}
         />
       )}
+      {actions.dialog}
       {room && room.members.length > 0 && (
         <div className="chat-room">
           <RoomMembers members={room.members} leadId={room.leadId} ownerId={leadId} />

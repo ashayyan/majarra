@@ -146,6 +146,34 @@
   color: var(--ink-2);
 }
 
+/* ---------- What was said in the chats: the chat's name over the words found ---------- */
+
+.palette-label[data-hit] {
+  display: flex;
+  flex-direction: column;
+  padding-block: 5px;
+}
+
+.palette-found-chat,
+.palette-found-words {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.palette-found-words {
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  line-height: 18px;
+}
+
+.palette-when {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  color: var(--mute);
+  font-size: var(--t-small);
+}
+
 /* ---------- Footer: the palette's own keys ---------- */
 
 .palette-foot {

@@ -13,6 +13,8 @@ import type { BoardTarget } from './boards/BoardsScreen';
 import { BOARDS_READY } from './boards/ready';
 import { BriefCard } from './brief/BriefCard';
 import { ChatRowMenu } from './chat/ChatRowMenu';
+import { onChatChange } from './chat/essentialsApi';
+import { PutAwayNotices } from './chat/PutAwayNotices';
 import { CHAT_READY } from './chat/ready';
 import { ChatView, type RoomChat } from './chat/ChatView';
 import { EngineGate } from './engines/EngineGate';
@@ -96,6 +98,8 @@ export function App({
   const { chat, view } = nav;
   const [reloadKey, setReloadKey] = useState(0);
   const refreshList = () => setReloadKey((n) => n + 1);
+  // A chat was named, pinned, put away or brought back.
+  useEffect(() => (CHAT_READY && bridge ? onChatChange(bridge, (change) => change.what !== 'context' && setReloadKey((n) => n + 1)) : undefined), [bridge]);
   const [settingsGroup, setSettingsGroup] = useState<SettingsGroup | undefined>();
   const openSettings = (group?: SettingsGroup) => {
     setSettingsGroup(group);
@@ -244,6 +248,11 @@ export function App({
     if (thread) nav.openThread(thread, false);
     else nav.open({ threadId });
   };
+  const chatsGone = (ids: readonly string[]) => {
+    if (chat.threadId && ids.includes(chat.threadId)) nav.newChat();
+    refreshList();
+  };
+  const jump = useMemo(() => (chat.messageId === undefined ? undefined : { messageId: chat.messageId }), [chat]);
   /** What a chat's row in the sidebar can do besides opening it. */
   const chatMenu =
     CHAT_READY && bridge
@@ -252,10 +261,7 @@ export function App({
             bridge={bridge}
             thread={thread}
             onRename={refreshList}
-            onDeleted={(ids) => {
-              if (chat.threadId && ids.includes(chat.threadId)) nav.newChat();
-              refreshList();
-            }}
+            onDeleted={chatsGone}
           />
         )
       : undefined;
@@ -458,7 +464,10 @@ export function App({
                     onSkillsClosed={() => setSkillsAsked(false)}
                     onOpenHelp={() => setShortcutsOpen(true)}
                     onOpenThread={openThreadId}
-                    jumpTo={chat.messageId}
+                    jumpTo={jump}
+                    thread={threads.find((x) => x.id === chat.threadId)}
+                    onChanged={refreshList}
+                    onDeleted={chatsGone}
                     onOpenBoard={BOARDS_READY ? openBoards : undefined}
                     onFullView={LIBRARY_READY ? openLibrary : undefined}
                     onBotLimit={sky.atLimit}
@@ -522,6 +531,17 @@ export function App({
           {paletteOpen && (
             <CommandPalette
               onClose={() => setPaletteOpen(false)}
+              chats={
+                CHAT_READY && bridge
+                  ? {
+                      bridge,
+                      open: (hit) => {
+                        const roomId = threads.find((x) => x.id === hit.threadId)?.roomId;
+                        nav.open({ threadId: hit.threadId, title: hit.title, ...(hit.messageId !== null && { messageId: hit.messageId }), ...(roomId && { roomId }) });
+                      },
+                    }
+                  : undefined
+              }
               commands={appCommands({
                 threads: bridge ? threads : [],
                 canChat: bridge !== null,
@@ -611,6 +631,7 @@ export function App({
 
           {bridge && (
             <NoticeTray>
+              {CHAT_READY && <PutAwayNotices bridge={bridge} threads={threads} onBack={refreshList} />}
               <JobNotices bridge={bridge} openThreadId={view === 'chat' ? chat.threadId : null} onOpen={(job) => openJobThread(nav, threads, job, refreshList)} />
               <RoutineNotices
                 bridge={bridge}

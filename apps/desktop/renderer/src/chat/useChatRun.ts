@@ -53,7 +53,8 @@ export interface ChatRun {
   /** Keeps the events of chats not shown here, until `release` gives back what came for one (an edit on its way). */
   hold: () => void;
   release: (threadId: string | null) => readonly RunEvent[];
-  loadOlder: (retry?: boolean) => void;
+  /** `limit`: how many messages, where a page is not enough. */
+  loadOlder: (retry?: boolean, limit?: number) => void;
   reload: () => void;
   /** Opened tool rows and their fetched inputs, for this view's life (P1.5-F2). */
   details: ToolDetails | undefined;
@@ -226,12 +227,12 @@ export function useChatRun(bridge: MajarraBridge | null, threadId: string | null
     historyRef.current = { history: state.history, first: state.messages[0]?.id, threadId: state.threadId };
   });
   const loadOlder = useCallback(
-    (retry = false) => {
+    (retry = false, limit = HISTORY_PAGE) => {
       const { history, first, threadId: id } = historyRef.current;
       if (!bridge || !id || !first || !history.hasMore || history.loading || (history.failed && !retry)) return;
       historyRef.current = { ...historyRef.current, history: { ...history, loading: true } };
       dispatch({ type: 'olderLoading' });
-      void getThread(bridge, id, { limit: HISTORY_PAGE, before: first }).then((r) => {
+      void getThread(bridge, id, { limit, before: first }).then((r) => {
         if (threadRef.current !== id) return;
         dispatch(r.ok ? { type: 'olderLoaded', messages: r.thread.messages, hasMore: r.thread.hasMore } : { type: 'olderFailed' });
       });

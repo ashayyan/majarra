@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { useT } from '../i18n';
 
 export interface ChatMenuItem {
@@ -9,6 +9,10 @@ export interface ChatMenuItem {
   icon?: ReactNode;
   /** The page it opens is on show. */
   current?: boolean;
+  /** It deletes something: its words are red. */
+  bad?: boolean | undefined;
+  /** A line stands over it: another kind of thing begins. */
+  apart?: boolean;
   run: () => void;
 }
 
@@ -108,24 +112,27 @@ export function ChatMenu({ items, label, name, className = 'btn', placement = 'b
       {open && (
         <div ref={listRef} id={`${id}-list`} role="menu" aria-labelledby={`${id}-button`} className="chat-menu-items" onKeyDown={onKey}>
           {items.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              role={item.open === undefined ? 'menuitem' : 'menuitemcheckbox'}
-              aria-checked={item.open}
-              aria-current={item.current ? 'page' : undefined}
-              tabIndex={-1}
-              className="chat-menu-item"
-              onClick={() => {
-                // Back to the menu's button first, so a dialog the item opens returns the focus there.
-                buttonRef.current?.focus();
-                setOpen(false);
-                item.run();
-              }}
-            >
-              {item.icon}
-              {item.label}
-            </button>
+            <Fragment key={item.id}>
+              {item.apart && <div role="separator" className="plus-sep" />}
+              <button
+                type="button"
+                role={item.open === undefined ? 'menuitem' : 'menuitemcheckbox'}
+                aria-checked={item.open}
+                aria-current={item.current ? 'page' : undefined}
+                tabIndex={-1}
+                className="chat-menu-item"
+                data-bad={item.bad || undefined}
+                onClick={() => {
+                  // Back to the menu's button first, so a dialog the item opens returns the focus there.
+                  buttonRef.current?.focus();
+                  setOpen(false);
+                  item.run();
+                }}
+              >
+                {item.icon}
+                {item.label}
+              </button>
+            </Fragment>
           ))}
         </div>
       )}
