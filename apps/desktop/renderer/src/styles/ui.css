@@ -249,7 +249,7 @@ select:is(.field, .bot-input, .memory-input, .connections-input) {
 }
 
 /* ---------- Checks and switches ----------
-   The native checkbox, drawn. .switch is the same control for a setting that takes effect at once. */
+   The native checkbox, drawn. With role="switch" it is a setting that takes effect at once. */
 
 .check,
 .memory-check,
@@ -319,7 +319,6 @@ select:is(.field, .bot-input, .memory-input, .connections-input) {
   transform: scale(1);
 }
 
-.switch,
 input[role='switch'] {
   appearance: none;
   position: relative;
@@ -336,7 +335,6 @@ input[role='switch'] {
     border-color var(--dur-hover);
 }
 
-.switch::before,
 input[role='switch']::before {
   content: '';
   position: absolute;
@@ -349,19 +347,16 @@ input[role='switch']::before {
   transition: transform var(--dur-spring) var(--ease-spring);
 }
 
-.switch:is(:checked, [aria-checked='true']),
 input[role='switch']:checked {
   background: var(--ink);
   border-color: var(--ink);
 }
 
-.switch:is(:checked, [aria-checked='true'])::before,
 input[role='switch']:checked::before {
   background: var(--on-ink);
   transform: translateX(14px);
 }
 
-.switch:disabled,
 input[role='switch']:disabled {
   opacity: 0.5;
   cursor: not-allowed;
@@ -416,7 +411,7 @@ input[role='switch']:disabled {
   background: var(--hover);
 }
 
-:is(.chip, .gallery-chip):is([aria-pressed='true'], [aria-checked='true'], :has(input:checked)) {
+:is(.chip, .gallery-chip):is([aria-pressed='true'], [aria-checked='true']) {
   color: var(--ink);
   background: var(--hover);
 }
@@ -426,15 +421,6 @@ input[role='switch']:disabled {
   color: color-mix(in oklab, var(--hue) 70%, var(--ink-press));
   background: color-mix(in oklab, var(--hue) 18%, var(--raise));
   box-shadow: none;
-}
-
-.chip:has(input:focus-visible) {
-  outline: var(--focus-width) solid var(--ink);
-  outline-offset: 2px;
-}
-
-.chip input:focus-visible {
-  outline: none;
 }
 
 /* ---------- Rows: everything that can be opened from a list ----------
@@ -465,8 +451,7 @@ input[role='switch']:disabled {
   cursor: pointer;
 }
 
-:is(button, a, summary, label).row:hover,
-.row[data-selected] {
+:is(button, a, summary, label).row:hover {
   color: var(--ink);
   background: var(--raise);
 }
@@ -553,7 +538,7 @@ input[role='switch']:disabled {
   min-block-size: 34px;
 }
 
-.menu .row:is(:hover, :focus-visible, [data-selected], [aria-selected='true']) {
+.menu .row:is(:hover, :focus-visible, [aria-selected='true']) {
   color: var(--ink);
   background: var(--pop-hover);
 }
@@ -567,7 +552,7 @@ input[role='switch']:disabled {
 }
 
 /* ---------- Sheets and dialogs ----------
-   .sheet[data-side] slides in from the edge; without it, it is a dialog in the middle. */
+   .sheet is a dialog in the middle, over .sheet-veil. */
 
 .sheet-layer {
   position: fixed;
@@ -605,23 +590,6 @@ input[role='switch']:disabled {
   margin-inline: auto;
   border-radius: var(--r-card);
   animation: menu-in var(--dur-menu) var(--ease-out);
-}
-
-.sheet[data-side] {
-  inset-block: 0;
-  inset-inline: 0 auto;
-  inline-size: min(560px, 100vw);
-  max-block-size: none;
-  margin: 0;
-  border-radius: 0 var(--r-card) var(--r-card) 0;
-  animation: sheet-in var(--dur-enter) var(--ease-out);
-}
-
-@keyframes sheet-in {
-  from {
-    opacity: 0;
-    transform: translateX(-24px);
-  }
 }
 
 .sheet-head {
@@ -662,11 +630,6 @@ input[role='switch']:disabled {
 }
 
 @media (max-width: 760px) {
-  .sheet[data-side] {
-    inline-size: 100vw;
-    border-radius: 0;
-  }
-
   .sheet-head,
   .sheet-body,
   .sheet-foot {
@@ -772,10 +735,6 @@ input[role='switch']:disabled {
 
 .note[data-tone='bad'] {
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--bad) 45%, var(--raise));
-}
-
-.note[data-tone='needs-you'] {
-  background: var(--sun-wash);
 }
 
 .suhail-note-mark {
@@ -888,10 +847,6 @@ kbd {
   inline-size: min(720px, 100%);
   margin-inline: auto;
   padding-block: 22px var(--s-7);
-}
-
-.view[data-wide] {
-  inline-size: min(960px, 100%);
 }
 
 .view-head {

@@ -46,9 +46,6 @@ export function planUnitsText(units: readonly PlanUnitsView[]): string {
   return units.map((u) => `${translate(PLAN_UNIT_WORD[u.unit])} ${formatPlanUnits(u.amount)}`).join(', ');
 }
 
-/** A day's cost in a tooltip or table: a fraction of a cent stays visible. */
-export const formatDayCost = (usd: number): string => formatCost(usd);
-
 /** To the cent, so a column lines up; less than a cent says so instead of showing $0.00. */
 export const cents = (usd: number): string => (usd > 0 && usd < 0.01 ? translate('costUnderCent') : formatUsd(usd));
 

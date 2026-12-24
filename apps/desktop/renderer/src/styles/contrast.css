@@ -106,9 +106,9 @@
 
   :root :is(
       .btn[aria-pressed='true'],
-      .chip:is([aria-pressed='true'], [aria-checked='true'], [aria-current='true'], :has(input:checked)),
-      .gallery-chip:is([aria-pressed='true'], [aria-checked='true'], :has(input:checked)),
-      .row:is([aria-current]:not([aria-current='false']), [aria-selected='true'], [data-selected]),
+      .chip:is([aria-pressed='true'], [aria-checked='true'], [aria-current='true']),
+      .gallery-chip:is([aria-pressed='true'], [aria-checked='true']),
+      .row:is([aria-current]:not([aria-current='false']), [aria-selected='true']),
       .thread-pick[aria-current='true'],
       .plan-line[aria-current='page'],
       [role='tab'][aria-selected='true'],

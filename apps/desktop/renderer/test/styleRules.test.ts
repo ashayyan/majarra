@@ -61,17 +61,30 @@ describe('every stylesheet', () => {
   });
 });
 
-describe('a class with a rule', () => {
-  it('is on something: a rule left behind by a rename styles nothing and says nothing', () => {
-    const files = readdirSync(join(process.cwd(), 'src'), { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f));
-    const code = files.map((f) => read(`src/${f}`)).join('\n');
+describe('a rule', () => {
+  const files = readdirSync(join(process.cwd(), 'src'), { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f));
+  // Without comments: a name that is only spoken of styles nothing.
+  const code = files.map((f) => read(`src/${f}`)).join('\n').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '');
+
+  it('has its class on something: a rule left behind by a rename styles nothing and says nothing', () => {
+    // Neither role="switch" nor a switch statement is a class "switch": only the attributes that carry a class count.
+    const worn = code.replace(/\s(?!\w*[cC]lass(?:Name)?=)[a-zA-Z][\w-]*="[^"]*"|\bswitch \(/g, '');
     // Written whole, or put together from a stem: `msg--${role}`.
-    const named = new Set(code.match(/[a-z][a-z0-9-]*/g));
-    const stems = [...code.matchAll(/([a-z][a-z0-9-]*-)\$\{/g)].map((m) => m[1] ?? '');
+    const named = new Set(worn.match(/(?<![\w-])[a-z][a-z0-9-]*(?![\w-])/g));
+    const stems = [...worn.matchAll(/([a-z][a-z0-9-]*-)\$\{/g)].map((m) => m[1] ?? '');
     const OTHERS = ['xterm-viewport'];
     for (const [file, css] of sheets) {
       const classes = new Set([...css.matchAll(/\.([a-z][a-z0-9-]*)(?=[^{}]*\{)/g)].map((m) => m[1] ?? ''));
       expect([...classes].filter((c) => !named.has(c) && !OTHERS.includes(c) && !stems.some((stem) => c.startsWith(stem))), file).toEqual([]);
+    }
+  });
+
+  it('asks only for data attributes that something sets', () => {
+    const set = new Set(code.match(/\bdata-[a-z0-9-]+/g));
+    for (const [, name = ''] of code.matchAll(/dataset\.(\w+)/g)) set.add(`data-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`);
+    for (const [file, css] of sheets) {
+      const asked = new Set([...css.matchAll(/\[(data-[a-z0-9-]+)/g)].map((m) => m[1] ?? ''));
+      expect([...asked].filter((name) => !set.has(name)), file).toEqual([]);
     }
   });
 });
@@ -93,7 +106,6 @@ describe('focus', () => {
     const HELD: Readonly<Record<string, string>> = {
       '.chat-box:focus-visible': '.chat-composer:focus-within',
       '.plus-search-input': '.plus-search:focus-within',
-      '.chip input:focus-visible': '.chip:has(input:focus-visible)',
       '.day-chart-days': '.day-chart-days:focus-visible > [data-at] > .day-chart-slot',
     };
     for (const [file, css] of sheets) {
