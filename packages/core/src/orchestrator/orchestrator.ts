@@ -1380,6 +1380,16 @@ export class Orchestrator {
     return true;
   }
 
+  /** True while the thread has a message being answered, also between two members of a room. */
+  isBusy(threadId: string): boolean {
+    return this.#chains.has(threadId);
+  }
+
+  /** Resolves once the thread's message is answered and its rows are written; at once when none is. Never rejects. */
+  async idle(threadId: string): Promise<void> {
+    await this.#chains.get(threadId)?.done.catch(() => undefined);
+  }
+
   /** P5-B6: how many threads have a reply in progress now (the tray's "running now"). */
   get busyThreadCount(): number {
     return this.#chains.size;

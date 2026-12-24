@@ -172,3 +172,19 @@ describe('Compact', () => {
     expect(engine.runs.map((r) => r.fresh)).toEqual([true]);
   });
 });
+
+it('says whether a chat is being answered, and when that ended', async () => {
+  const orch = build();
+  expect(orch.isBusy(threadId)).toBe(false);
+  await orch.idle(threadId);
+  const run = orch.send({ threadId, text: 'slow' });
+  expect(orch.isBusy(threadId)).toBe(true);
+  const order: string[] = [];
+  const idle = orch.idle(threadId).then(() => order.push('idle'));
+  await Promise.resolve();
+  order.push('stopped');
+  orch.cancelThread(threadId);
+  await Promise.all([idle, run.done]);
+  expect(order).toEqual(['stopped', 'idle']);
+  expect(orch.isBusy(threadId)).toBe(false);
+});

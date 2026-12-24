@@ -296,6 +296,26 @@ describe('WorktreeManager.discard', () => {
     expect((await manager.discard(t)).removed).toBe(true);
     expect(git(repo, 'worktree', 'list', '--porcelain')).not.toContain('copies');
   });
+
+  it('finishes a copy git already let go of when its folder could not be deleted', async () => {
+    const t = newThread();
+    const branch = (await manager.create(t, repo)).worktree?.branch as string;
+    const dir = manager.cwdFor(t) as string;
+    // What `git worktree remove` leaves when a program holds a file open on Windows.
+    rmSync(path.join(repo, '.git', 'worktrees'), { recursive: true });
+    expect(await manager.discard(t)).toEqual({ removed: true, problem: null });
+    expect(existsSync(dir)).toBe(false);
+    expect(git(repo, 'branch', '--list', branch)).toBe('');
+  });
+
+  it('leaves a copy alone that git still holds', async () => {
+    const t = newThread();
+    await manager.create(t, repo);
+    const dir = manager.cwdFor(t) as string;
+    git(repo, 'worktree', 'lock', dir);
+    expect(await manager.discard(t)).toEqual({ removed: false, problem: 'failed' });
+    expect(existsSync(path.join(dir, 'a.txt'))).toBe(true);
+  });
 });
 
 describe('nothing is pushed', () => {

@@ -286,7 +286,7 @@ export class WorktreeManager {
         if (existsSync(row.repo_dir)) {
           if (existsSync(row.dir)) {
             const removed = await this.#run(row.repo_dir, ['worktree', 'remove', '--force', row.dir]);
-            if (removed.code !== 0) return { removed: false, problem: 'failed' };
+            if (removed.code !== 0 && (await this.#holds(row))) return { removed: false, problem: 'failed' };
           } else {
             await this.#run(row.repo_dir, ['worktree', 'prune']);
           }
@@ -301,6 +301,15 @@ export class WorktreeManager {
       this.#db.prepare('DELETE FROM thread_worktree WHERE thread_id = ?').run(threadId);
       return { removed: true, problem: null };
     });
+  }
+
+  /**
+   * False once git let go of the copy: a folder with a file open in a program (Windows) stays behind
+   * when git removes it, and git does not know it the next time.
+   */
+  async #holds(row: Row): Promise<boolean> {
+    const list = await this.#run(row.repo_dir, ['worktree', 'list', '--porcelain']);
+    return list.code !== 0 || list.stdout.split(/\r?\n/).some((line) => line.startsWith('worktree ') && path.basename(line) === path.basename(row.dir));
   }
 
   /**
