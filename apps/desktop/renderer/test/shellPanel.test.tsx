@@ -4,7 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { App } from '../src/App';
 import { createMockBridge, SAMPLE_BOTS, SAMPLE_THREADS } from '../src/mockBridge';
 import type { JobView } from '../src/bridge';
-import { fakeWindow } from './helpers';
+import { KEY_GUARD_MS } from '../src/approval/ApprovalCard';
+import { askOf, fakeWindow } from './helpers';
 import en from '../src/i18n/en.json';
 
 // The whole shell with a real chat in it: what opens the work panel, and what it must not lose.
@@ -211,6 +212,20 @@ describe('Esc and what it reaches', () => {
     await user.click(screen.getByRole('textbox', { name: en.chatPromptLabel }));
     await user.keyboard('{Escape}');
     expect(sent(invoke, 'run.cancel')).toEqual([{ threadId: thread.id }]);
+  });
+
+  it.each([en.chatMore, en.workPanel])('while a question waits it denies it from the title bar too (%s), and stops nothing', async (name) => {
+    const { bridge, user, invoke } = await running();
+    act(() => bridge.emit(live({ type: 'approval_request', approvalId: 'a1', toolCallId: 'c', tool: 'Bash', summary: 'pnpm build', risk: 'high', seq: 1 })));
+    await screen.findByRole('region', { name: askOf('Bash') });
+    await new Promise((done) => setTimeout(done, KEY_GUARD_MS + 50));
+    // The panel is open beside the question: Esc answers the question first.
+    if (name === en.workPanel) await user.click(screen.getByRole('button', { name }));
+    act(() => screen.getByRole('button', { name }).focus());
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(sent(invoke, 'approval.decide')).toEqual([{ approvalId: 'a1', decision: 'deny' }]));
+    expect(sent(invoke, 'run.cancel')).toEqual([]);
+    expect(isOpen()).toBe(name === en.workPanel);
   });
 });
 

@@ -36,7 +36,8 @@ const OUTCOME_ICON: Record<ApprovalCardDecision, LineIconName> = { approved: 'ch
 
 /**
  * Put on the element a question belongs to (its chat, the ask bar): Ctrl+Enter and Esc answer the
- * question from anywhere inside it, and from the page itself while it is on show. A box that holds
+ * question from anywhere inside it, and from the page itself while it is on show. One inside another
+ * counts as the outer: the title bar over a chat is the chat's too (App.tsx). A box that holds
  * words keeps its Ctrl+Enter: the person is writing, not answering.
  */
 export const approvalScope = { 'data-approval-scope': '' } as const;
@@ -280,7 +281,8 @@ export function ApprovalCard({
   const onScopeKey = useEffectEvent((e: globalThis.KeyboardEvent) => {
     const allow = e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey;
     if ((!allow && e.key !== 'Escape') || e.defaultPrevented || e.isComposing) return;
-    const chat = cardRef.current?.closest('[data-approval-scope]') ?? null;
+    let chat: Element | null = null;
+    for (let up: Element | null | undefined = cardRef.current; (up = up?.closest('[data-approval-scope]')); up = up.parentElement) chat = up;
     const target = e.target as Element;
     if (!(chat ?? cardRef.current)?.contains(target) && !(chat && onThePage(target, chat))) return;
     const box = allow ? textBox(target) : null;
