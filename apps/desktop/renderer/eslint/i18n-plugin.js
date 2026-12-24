@@ -1,6 +1,6 @@
 // @ts-check
 // P0-F2 lint rules (TASKS.md): every user-visible string comes from en.json,
-// and layout uses logical sides (inline-start), one way of writing it everywhere (BRAND.md §7).
+// and layout uses logical sides (inline-start), one way of writing it everywhere.
 
 /** Text attributes a user hears or sees. Non-visible ones (lang, dir, data-*, className) are fine. */
 const TEXT_ATTRS = new Set([
@@ -149,8 +149,8 @@ function resolveConstInit(id, scope) {
 const noInlineStrings = {
   meta: {
     type: 'problem',
-    docs: { description: 'User-visible text must come from ar.json / en.json via t().' },
-    messages: { inline: 'Inline user-visible text. Add it to ar.json and en.json and use t().' },
+    docs: { description: 'User-visible text must come from en.json via t().' },
+    messages: { inline: 'Inline user-visible text. Add it to en.json and use t().' },
     schema: [],
   },
   create(context) {

@@ -1,190 +1,114 @@
-# STYLE.md — Majarra visual tokens v2
+# Style
 
-Status: proposed 2026-12-14, replaces BRAND.md v0.1 sections 3, 4, 6 and 7 once UX-8 lands.
-Read with [DESIGN.md](./DESIGN.md) (how screens behave) and [BRAND.md](./BRAND.md) (who we are).
-Every value here becomes a CSS custom property in `apps/desktop/renderer/src/styles/tokens.css`.
-Components use tokens only: no raw colours, sizes or shadows in component CSS.
+The values and the parts. The code is the source: `apps/desktop/renderer/src/styles/tokens.css` holds the values and
+`styles/ui.css` the shared parts. This page says what they are for. Why it looks like this: [BRAND.md](./BRAND.md).
 
 ## 1. Colour
 
-Two layers. **UI colours** paint the app's chrome: calm, low-saturation, warm night. **Art colours**
-(`--art-*`, unchanged from v0.1) paint only pixel sprites, planets and the galaxy scene.
-
-### UI
-
-Dark only: there is no light theme.
-
-| Token | Value | Use | Contrast (text on bg / surface / raised) |
-|---|---|---|---|
-| `--bg` | #0D0E14 | window background | – |
-| `--surface` | #14161F | sidebar, panels, cards | – |
-| `--raised` | #1D202C | hover, selected row, popovers | – |
-| `--line` | #2B2F3E | dividers, card edges (decorative) | 1.4 |
-| `--control` | #70758A | input and toggle borders (≥ 3:1) | 4.2 / 3.9 / 3.5 |
-| `--text` | #F3EEE2 | primary text | 16.6 / 15.6 / 14.0 |
-| `--text-2` | #C9C2B3 | secondary text | 10.9 / 10.2 / 9.1 |
-| `--muted` | #9A9384 | hints, timestamps | 6.3 / 5.9 / 5.3 |
-| `--gold` | #E8B04B | the one accent: primary button, focus ring, "waiting for you" | 9.9 / 9.2 / 8.3 |
-| `--on-gold` | #0D0E14 | text on gold | 9.9 |
-| `--oasis` | #4FB89A | running, success | 7.9 / 7.4 / 6.7 |
-| `--ember` | #EE7A5F | error, stop, danger | 7.0 / 6.5 / 5.9 |
-| `--sky` | #79B2E6 | info, links | 8.6 / 8.0 / 7.2 |
-
-Rules:
-- The neutrals lose v0.1's indigo tint (#17142E, #231E42): the app no longer reads as purple.
-- Gold appears at most twice per view: the primary action and whatever waits for the person.
-  Focus rings are gold too, but they only show on keyboard focus.
-- A state is never colour alone: a word, an icon or a shape goes with it (WCAG 1.4.1).
-- Tints for status backgrounds: the status colour at 12% over `--surface` (`color-mix(in oklab, var(--ember) 12%, var(--surface))`).
-- Contrast numbers come from `docs/brand/contrast.py`; rerun it when a value changes.
-
-## 2. Type
-
-One family for the interface, one for headings, one pixel face for the brand.
-
-| Role | Font | Size / line-height / weight |
-|---|---|---|
-| UI text (labels, buttons, lists) | IBM Plex Sans | 14 / 20 / 400 and 500 |
-| Reading text (messages, briefs) | IBM Plex Sans | 16 / 26 / 400 |
-| Small (hints, time, chips) | IBM Plex Sans | 12 / 16 / 400, never for an only-copy instruction |
-| Section title | Readex Pro | 15 / 22 / 600 |
-| View title | Readex Pro | 20 / 28 / 600 |
-| Display (empty states, onboarding only) | Readex Pro | 28 / 36 / 700, no shadow |
-| Numbers in UI | IBM Plex Sans, `tabular-nums` | as the text they sit in |
-| Big numbers (Usage hero tile only) | Jersey 10 | 36 |
-| Wordmark | Pixelify Sans | brand mark only |
-
-- Pixel fonts leave the interface: no Pixelify keycaps, no Jersey in the header. Keycaps use the UI font
-  at 12 px in a `--raised` box.
-- No all-caps, no letter-spacing on labels, no pixel shadow on titles.
-- Reading lines stay under 72 characters (`max-inline-size: 72ch` on message bodies).
-
-## 3. Space, size, shape
-
-| Token | Value |
-|---|---|
-| Spacing scale | 2, 4, 8, 12, 16, 24, 32, 48 (`--s-0` … `--s-7`) |
-| `--radius-s` | 4px: buttons, inputs, chips |
-| `--radius-m` | 8px: cards, panels, popovers |
-| `--radius-l` | 12px: dialogs |
-| `--border` | 1px: every border in the UI |
-| `--control-h` | 32px desktop, 40px when `pointer: coarse` or narrower than 600px |
-| `--icon` | 16px in controls, 20px in the sidebar |
-| `--sidebar-w` | 264px (resizable 220–360) |
-| `--content-w` | 760px for the thread and forms, 1040px for tables |
-
-- Square pixel corners stay in the **art** (sprites, the galaxy frame). UI chrome uses the small radii above.
-- Hit targets: 32px controls meet WCAG 2.5.8 (24px); icon-only buttons are 32 × 32.
-
-## 4. Elevation
-
-| Level | Use | Style |
-|---|---|---|
-| 0 | the page, sidebar, inline cards | no shadow; a `--line` border only where two surfaces meet |
-| 1 | popovers, menus, palette | `0 8px 24px rgb(0 0 0 / .35)` |
-| 2 | dialogs, drawers | level 1 plus a scrim `rgb(0 0 0 / .5)` |
-
-The 4px card borders and 8px hard drop shadows of v0.1 are removed everywhere.
-
-## 5. Motion: a living app
-
-Rewritten 2026-12-17 on the owner's word: "I don't like static things. I like things moved, rolling,
-like they have a life, not something static that only shows we are working." Majarra moves all the
-time, quietly, the way a night sky does: nothing waits frozen, and nothing shouts.
-
-### Principles
-
-1. **Alive at rest.** Something always moves a little: planets breathe, the galaxy turns, a waiting
-   card glows. Rest motion is slow (2–10 s loops), small (≤ 5% scale, ≤ 8px travel) and eased, never a blink.
-2. **Motion says what is happening.** Working spins, waiting pulses, progress travels, a new number
-   rolls. A state still has its word (WCAG 1.4.1); motion repeats it, never replaces it.
-3. **Everything arrives.** Screens and cards rise 8px and fade in over 240 ms, children 30 ms apart,
-   capped at the fourth, so a whole screen has landed inside 350 ms.
-4. **Touch answers.** Hover lifts a control 1px; press springs it to 96%, both with a spring curve.
-5. **Cheap and safe.** Opacity and transform only, so the compositor runs it at 60 fps and nothing lays
-   out again. No animation hides, moves away or disables a control, and none ever delays input.
-6. **Still means still.** Under `prefers-reduced-motion: reduce` or the in-app "Reduce motion" switch
-   (Settings, General; `<html data-motion="still">`), every part rests at its first frame and numbers
-   show their value at once. Nothing is hidden or skipped when still.
-
-### Tokens and where they live
+Raw colours live in `tokens.css` and `planets/`, and nowhere else.
 
 | Token | Value | Use |
 |---|---|---|
-| `--ease-out` | `cubic-bezier(.2, 0, 0, 1)` | entrances, UI changes |
-| `--ease-in-out` | `cubic-bezier(.45, 0, .55, 1)` | rest loops (breathe, glow, pulse) |
-| `--ease-spring` | `cubic-bezier(.34, 1.56, .64, 1)` | hover and press, a job's planet stepping |
-| `--dur-hover` / `--dur-enter` | 120 / 300 ms | hover and press, entrance |
-| `--stagger` | 30 ms | delay between children entering |
+| `--side` | #101214 | window, sidebar, work panel |
+| `--bg` | #17191c | the main surface |
+| `--raise` | #1f2226 | composer, cards, code |
+| `--hover` | #282c31 | hover, selected row, secondary button |
+| `--pop` | #24282c | what floats: menus, the palette, dialogs |
+| `--line` | #2c3035 | rules; decorative |
+| `--control` | #737b84 | edges of inputs and switches, 3:1 or better |
+| `--ink` | #eceef0 | text; the fill of the primary button; the focus ring |
+| `--ink-2` | #b0b6bd | second text |
+| `--mute` | #969da5 | hints and times |
+| `--on-ink` | #111315 | text on the primary button |
+| `--sun` | #ffcf5c | this needs you |
+| `--bad` | #ff8676 | failed, stop, delete; always with a word |
+| `--hue` | #c8ccd2 | the bot's colour inside its own chat; this grey everywhere else |
 
-All living motion is in `styles/motion.css`, inside `@media (prefers-reduced-motion: no-preference)` and
-under `:root:not([data-motion='still'])`; a test (`test/motionStyles.test.ts`) keeps it to opacity and
-transform. Numbers roll with `motion/useCountUp` (450 ms, ease-out; the first value shows at once).
+- All three text greys are 4.5:1 or better on every surface.
+- A state is never colour alone. A word goes with it.
+- Every place that uses `--sun` is listed with its reason in `test/tokens.test.ts`. A new one is a decision.
+- Charts use `--c-1` to `--c-6`, in that order. They were measured for colour blindness; they are not planets.
 
-### What moves
+## 2. Type
 
-| Thing | Motion |
-|---|---|
-| Galaxy home | planets glide between orbit steps (900 ms linear), so the sky turns continuously |
-| A bot's planet, idle | breathes: scale 1 → 1.05 → 1 over 4.8 s |
-| A bot's planet, working | its body and ring spin once every 9 s; its halo glows softly (1.8 s) instead of blinking |
-| Job progress | a small orbit beside the job's title; its planet turns one step per checklist item done (700 ms spring) and breathes while the job runs |
-| Streaming reply | a living caret: fades and settles (opacity 1 → .35, scaleY 1 → .7) every 1.1 s |
-| Approval waiting for you | a gold edge breathes (opacity .25 → 1, 2.4 s) until you decide |
-| Screens, cards, notices | rise in with a short stagger (principle 3) |
-| Buttons and chips | 1px lift on hover, 96% on press (spring) |
-| Cost, tokens on Usage and the title bar | count up from the last value to the new one |
-| Activity panel, live run | a three-dot trail moving toward the reading direction, never a spinner |
-| Pixel sprites (Suhail twinkle, comet) | stepped, as BRAND §5 |
+Mona Sans for everything, JetBrains Mono for code only. Both are bundled.
+
+| Token | Size | Use |
+|---|---|---|
+| `--t-small` | 12.5px | second lines, times, hints |
+| `--t-ui` | 14px | the interface |
+| `--t-read` | 15.5px | messages, the composer, inputs |
+| `--t-lead` | 17px | section and panel titles |
+| `--t-head` | 22px | sheet titles |
+| `--t-view` | 32px | Home and view titles |
+
+- Titles are weight 620 at width 112%. No capitals, no letter spacing on labels.
+- Figures are tabular only in columns: the font slashes its tabular zero, which reads as code elsewhere.
+
+## 3. Space and shape
+
+- Space: 4, 8, 12, 16, 24, 32, 48 (`--s-1` to `--s-7`).
+- Corners: `--r-small` 5px for tags and key caps, `--r-row` 9px for rows, buttons and inputs, `--r-card` 14px for cards,
+  menus and the main surface, `--r-composer` 18px.
+- Controls are 34px high, 40px on touch or under 760px. A target is never under 24px.
+- Surfaces step in lightness. Only what floats has a shadow. No card inside a card, no border on every box.
+
+## 4. Planets
+
+`planets/looks.ts` says how each of the eight looks; a bot stores only its avatar id. One shared canvas draws them all,
+at 40 frames a second at most, and stops when the window is hidden. Without WebGL a planet is a plain sphere in its two
+colours, with the same states.
+
+| Bot | Planet | Word beside it |
+|---|---|---|
+| Idle | turns slowly | Idle |
+| Working | turns fast; from 40px up, one moon per working helper, six at most | Working, and for how long |
+| Needs you | an eclipse: dark face, yellow ring | Needs you |
+| Limit reached, paused, failed | grey and still | the same word |
+
+Nothing else in the app is drawn as a planet or in a planet's colour.
+
+## 5. Motion
+
+Motion answers an action or shows real work. Nothing moves to look alive except the planets.
+
+- Times and curves are tokens: hover 120ms, menus 220ms, entrances 300ms, the work panel 420ms.
+- Loops and entrances live in `styles/motion.css` and move opacity and transform only.
+- A press gives way a little and springs back. Views change with a short rise.
+- No animation hides a control, moves it out of reach or delays input.
+- Reduced motion, from Windows or from Settings, stops everything at once. Every state still has its word, and a
+  counted number shows its value straight away.
 
 ### 5a. The apps gallery (P11-F7)
 
-The owner asked for motion on the gallery of apps at the top of Connected apps (2026-12-17). It keeps
-its own rules, within §5's principles (`styles/gallery.css`,
-`connections/gallery/GallerySection.tsx`):
+- On first open the rows rise 6px in 220ms, each 12ms after the one before, up to the twelfth. The whole entrance ends
+  inside 400ms and never plays again, whatever the filter shows.
+- Under the pointer or the keyboard a logo takes its brand colour in 120ms. Brand colours are never used for text.
+- Under reduced motion every row is in its place from the first frame.
 
-- The apps are plain rows, and a row is the button. First open only: rows fade and rise 6px, 220 ms each, `cubic-bezier(.2, 0, 0, 1)`, each 12 ms after
-  the one before, capped at the 12th, so the whole entrance ends inside 400 ms. It never replays when
-  the filter changes or a row reappears.
-- Hover or keyboard focus on a row: its fill, and the logo tinting to its brand colour in 120 ms. Nothing lifts.
-- A search or category change: the grid fades from 40% to full in 160 ms. Rows are never animated
-  in or out one by one, so nothing jumps.
-- Opacity and transform only; no layout property animates.
-- Reduced motion (OS or the in-app setting): no entrance, no fade; every row is visible at
-  its final place from the first frame.
-- Brand colours are art, not UI colour: they appear only as the hover tint of a logo, and never for text.
+## 6. Parts
 
-### 5b. Trophies and the season (P12-G9)
+Shared parts are in `ui.css`; a screen places them and does not restyle them.
 
-Within §5's principles (`styles/trophies.css`, `trophies/`):
-
-- Four planets (Jobs, Routines, Skills, Saved tokens), each with its moons. A planet stays dark until it has all of them.
-- Once: a trophy just earned rises in, in the notice and on the Trophies screen, then rests. Bars grow to their value.
-- Never: a countdown, a streak, a flashing call to act. Reduced motion (OS or in-app): everything rests at its first
-  frame and every number shows at once.
-
-## 6. Components
-
-| Component | Spec |
+| Part | Rule |
 |---|---|
-| Primary button | `--gold` fill, `--on-gold` text, 500 weight, `--radius-s`, `--control-h`; one per view or dialog |
-| Secondary button | `--raised` fill, `--text` label, no border; slightly lighter on hover |
-| Outline button | 1px `--control` border; only where a secondary must stand out next to a primary (dialog footers) |
-| Danger button | `--ember` text; filled `--ember` only inside a confirm step |
-| Icon button | 32 × 32, 16px icon, tooltip and `aria-label` with the same words |
-| Input / textarea | `--surface` fill, 1px `--control` border, `--radius-s`, label above in 13px 500 |
-| Toggle | switch for on/off settings (replaces checkboxes in Settings); label on the start side, switch on the end side |
-| Segmented control | for 2–4 exclusive options (range); 1px `--line` frame, selected = `--raised` + `--text` |
-| Tabs | text tabs with a 2px `--gold` underline on the selected one; no boxes |
-| List row | 40px (sidebar 36px); icon or planet 20px, title, one muted meta line at most; actions appear on hover/focus |
-| Card | `--surface`, `--radius-m`, 1px `--line`; used for messages from tools, approvals and settings groups only |
-| Status | 8px dot or 16px icon + word: Idle (muted), Working (oasis, pulsing planet), Waiting for you (gold), Failed (ember) |
-| Chip | 24px, `--raised`, `--radius-s`, 12px text: cost, tokens, model |
-| Keycap | 20px tall, `--raised`, 1px `--line`, 12px UI font |
-| Focus ring | `:focus-visible` only: 2px `--gold` outline, 2px offset. Never on a heading focused by script |
-| Tooltip | after 500 ms, `--raised`, 12px, level 1 shadow |
+| Primary button | `--ink` fill; at most one in a view |
+| Button | `--hover` fill, no border |
+| Quiet button | no fill until it is pointed at |
+| Delete, stop | `--bad` words; filled only where it is confirmed |
+| Icon button | a name for screen readers and a tooltip, in the same words |
+| Field | label above, `--control` edge, error below in words |
+| Switch | a setting that takes effect at once; a checkbox is a choice that waits for Save |
+| Row | opens as a whole; one visible action at most, the rest in its menu |
+| Tabs | words with a line under the chosen one |
+| Bar | how much of a limit is used, with the number in words beside it |
+| Note | something the app says, beside the work |
+| Focus | 2px in `--ink`, 2px away, on the keyboard only |
 
-## 7. Icons
+Icons are one line set, 18px, 1.6 stroke, round caps.
 
-- One line icon set at 16 and 20px, 1.5px stroke, drawn to match (Lucide-style geometry; Lucide itself is ISC-licensed if we adopt it).
-- Pixel icons are reserved for brand moments (Suhail, planets, the comet). They are not mixed into toolbars.
+## 7. What the tests hold
+
+Colours, contrast, type sizes and the use of yellow: `test/tokens.test.ts`. Corners, shadows, gradients and focus:
+`test/styleRules.test.ts`. Copy nobody reads, classes nothing wears and movement nothing makes: `test/leftovers.test.ts`.
+The table in section 1: `test/brand.test.ts`.

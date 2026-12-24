@@ -9,7 +9,7 @@ import {
 } from '../src/usage/format';
 import type { UsageRunView } from '../src/usage/api';
 
-// P1-F3: the usage screen's numbers, written like the header's (BRAND.md §4).
+// P1-F3: the usage screen's numbers.
 
 describe('formatCount', () => {
   it('writes whole token counts in full in full', () => {

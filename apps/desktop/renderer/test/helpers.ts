@@ -22,7 +22,7 @@ export function first(root: ParentNode): Element {
   return el;
 }
 
-/** Elements that carry a brand animation (BRAND.md §6). */
+/** Elements that carry a brand animation (STYLE.md §5). */
 export const animated = (root: ParentNode) => Array.from(root.querySelectorAll<HTMLElement | SVGElement>('.sprite-anim'));
 
 /** True when no animated element in the tree is left running. */

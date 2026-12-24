@@ -315,7 +315,7 @@ test('the sidebar foot opens Usage and Settings and marks the open one', async (
   expect(await overflow(page)).toBeLessThanOrEqual(0);
 });
 
-// UX-14 (DESIGN.md §7): axe on Home, Usage, both Trophies tabs, every Settings tab and every Connected apps tab.
+// UX-14 (DESIGN.md §8): axe on Home, Usage, both Trophies tabs, every Settings tab and every Connected apps tab.
 test('axe: Home, Usage, Settings and Connected apps have no WCAG A or AA violations', async ({ page }) => {
   await page.goto('/');
   await expect(planLine(page)).toBeVisible();

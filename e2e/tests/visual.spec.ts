@@ -61,7 +61,7 @@ async function settle(width: number): Promise<void> {
 for (const width of WIDTHS) {
   test(`shell ${width}px matches the baseline`, async () => {
     await settle(width);
-    // No sideways page scroll at any width (BRAND.md layout rule).
+    // No sideways page scroll at any width.
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await expect(page).toHaveScreenshot(`shell-en-dark-${width}.png`, { fullPage: true });
   });

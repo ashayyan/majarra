@@ -32,6 +32,12 @@ describe('the face of the app', () => {
     expect(notices).not.toMatch(/ibm-plex|readex|pixelify|jersey-10/i);
   });
 
+  it('is written down as it is: every value in the tables of docs/STYLE.md is the token itself', () => {
+    const rows = [...read('../../../docs/STYLE.md').matchAll(/^\| `(--[\w-]+)` \| (#[0-9a-f]+|[\d.]+px) \|/gm)];
+    expect(rows.length).toBeGreaterThanOrEqual(20);
+    for (const [, name, value] of rows) expect(tokens, name).toMatch(new RegExp(`${name}:\\s*${value};`));
+  });
+
   it('sets the large figure at 32px and the ones beside it at 22px', () => {
     const ui = sheet('ui.css');
     const size = (selector: string) => {

@@ -214,7 +214,7 @@ export function overallCacheShare(days: readonly UsageSeriesDayView[]): number |
   return all > 0 ? read / all : null;
 }
 
-/** The chart's takeaway in a sentence or two (BRAND.md §8): the period's total or share, and its top day. */
+/** The chart's takeaway in a sentence or two: the period's total or share, and its top day. */
 export function trendTakeaway(
   days: readonly UsageSeriesDayView[],
   measure: TrendMeasure,

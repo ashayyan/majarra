@@ -16,7 +16,7 @@ export const APP_SCHEME_PRIVILEGES = Object.freeze({ standard: true, secure: tru
 
 /**
  * Strict CSP for every renderer response. Everything is bundled locally
- * (fonts included, per BRAND.md), so nothing needs a remote origin.
+ * (fonts included), so nothing needs a remote origin.
  */
 export const CONTENT_SECURITY_POLICY = [
   "default-src 'none'",

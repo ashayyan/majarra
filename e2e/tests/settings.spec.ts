@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { launchApp } from '../launch-app.js';
 import { openPlace, say, shellReady } from '../team.js';
 
-// UX-12 (DESIGN.md §5-6, F9, F13) in the real app: Settings are rows with switches, words on the
+// UX-12 (DESIGN.md §6) in the real app: Settings are rows with switches, words on the
 // start side and the switch on the end side, and switches still save through main. Connected apps
 // opens on the app list; adding by a server address is the last row, folded.
 
