@@ -148,7 +148,7 @@ describe('UX-5 palette commands in the shell', () => {
       within(screen.getByRole('group', { name: group }))
         .getAllByRole('option')
         .map((o) => o.querySelector('.palette-label')?.textContent);
-    expect(labels('New')).toEqual(['New chat', 'New pipeline', 'Model team', 'New bot', 'New room', 'New routine']);
+    expect(labels('New')).toEqual(['New chat', 'New pipeline', 'Model team', en.boardNew, 'New bot', 'New room', 'New routine']);
     expect(labels('Go to')).toEqual([
       'Go to the message box',
       en.cmdGalaxy,
@@ -158,6 +158,7 @@ describe('UX-5 palette commands in the shell', () => {
       'Open the logbook',
       'Open connected apps',
       'Open settings',
+      en.boardTitle,
       'Review documents',
       'Open skills',
       'Meetings',

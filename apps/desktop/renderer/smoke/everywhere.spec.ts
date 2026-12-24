@@ -29,6 +29,7 @@ const PALETTE: readonly Place[] = [
   { row: en.cmdSettings, title: en.settingsTitle },
   { row: en.cmdPipeline, title: en.pipeTitle },
   { row: en.cmdTeam, title: en.teamTitle },
+  { row: en.boardTitle, title: en.boardTitle },
   { row: en.cmdDocuments, title: en.docTitle },
   { row: en.cmdMeetings, title: en.meetTitle },
   { row: en.cmdTrophies, title: en.trophiesTitle },
@@ -118,6 +119,7 @@ for (const width of [1440, 390]) {
     const SIDE: readonly (Omit<Place, 'row'> & { name: string; open: (page: Page) => Promise<void> })[] = [
       ...[
         [en.routinesNav, en.routinesNav],
+        [en.boardTitle, en.boardTitle],
         [en.connTitle, en.connTitle],
         [en.settingsTitle, en.settingsTitle],
       ].map(([name = '', title = '']) => ({ name, title, open: async (page: Page) => (await openSide(page)).getByRole('button', { name, exact: true }).click() })),
