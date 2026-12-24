@@ -222,12 +222,12 @@ export function permissionOutcome(
 }
 
 /**
- * What shapes a session (ADR 0001 §4): the role text. A thread whose role text changes gets a new
- * session. Stored as a hash so a persisted session store never holds the role prompt itself.
+ * What shapes a session (ADR 0001 §4): the role text, and a folder other than the engine's own. A
+ * thread where one of them changes gets a new session. Stored as a hash so a persisted session store never holds the role prompt itself.
  */
-export function acpFingerprint(instructions: string | undefined): string {
+export function acpFingerprint(instructions: string | undefined, cwd?: string): string {
   return createHash('sha256')
-    .update(instructions ?? '')
+    .update(cwd === undefined ? (instructions ?? '') : JSON.stringify([cwd, instructions ?? '']))
     .digest('hex')
     .slice(0, 32);
 }

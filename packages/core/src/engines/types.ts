@@ -162,6 +162,8 @@ export interface EngineWarmRequest {
   readonly engine?: string;
   /** Same meaning as EngineRunRequest.access. */
   readonly access?: EngineAccess;
+  /** Same meaning as EngineRunRequest.cwd. */
+  readonly cwd?: string;
 }
 
 /**

@@ -7,6 +7,7 @@ import { AcpEngine, type AcpSessionStore, type AcpStoredSession } from '../../sr
 import { acpFingerprint } from '../../src/engines/acp/acp-mapper.js';
 import type { AcpLogEntry } from '../../src/engines/acp/json-rpc.js';
 import { CANCEL_DEADLINE_MS, type EngineTimingMark } from '../../src/engines/types.js';
+import type { EngineLauncher } from '../../src/machines/machine-engines.js';
 import { collect, expectWellFormed } from '../contract/engine-contract.js';
 import { closeFakeAcpEngines, fakeAcpEngine, readAgentLog } from './fake-acp.js';
 
@@ -195,6 +196,18 @@ describe('AcpEngine: sessions', () => {
     expect(text(events).startsWith('ECHO')).toBe(true);
     expect(sentTo('session/load')).toHaveLength(1);
     expect(sentTo('session/load')[0]?.['params']).toMatchObject({ sessionId: one.sessionId });
+  });
+
+  it('works in the folder of the turn, with a session for each folder, except on another machine', async () => {
+    const env = { FAKE_ACP_LOG: log };
+    const engine = fakeAcpEngine({ env, cwd: dir });
+    const copy = join(dir, 'copy');
+    for (const cwd of [undefined, dir, copy]) await collect(engine, 'plain', { threadId: 'W', ...(cwd !== undefined && { request: { cwd } }) });
+    expect(await engine.prewarm?.({ threadId: 'W', cwd: copy })).toBe(true);
+    expect(sentTo('session/new').map((m) => (m['params'] as { cwd: string }).cwd)).toEqual([dir, copy]);
+    const launcher: EngineLauncher = { machineId: 'm', launch: (command, args) => ({ command, args }), cwd: () => '/there' };
+    await collect(fakeAcpEngine({ env, launcher }), 'plain', { threadId: 'M', request: { cwd: copy } });
+    expect(sentTo('session/new').at(-1)?.['params']).toMatchObject({ cwd: '/there' });
   });
 
   it('falls back to session/new with recovery when session/load fails', async () => {

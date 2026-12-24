@@ -68,7 +68,7 @@ export interface CodexEngineOptions {
   readonly args?: readonly string[];
   /** Extra environment for the app-server, on top of engineEnv. Never credentials (AC5). */
   readonly env?: Readonly<Record<string, string>>;
-  /** Working folder of every Codex thread (`thread/start` cwd). Default process.cwd(). */
+  /** Working folder of a Codex thread (`thread/start` cwd) whose turn names none. Default process.cwd(). */
   readonly cwd?: string;
   /** Model for turns that name none. Default: the thread's own model (Codex config). */
   readonly model?: string;
@@ -693,7 +693,9 @@ export class CodexEngine implements EngineAdapter {
   /** The Majarra thread's Codex thread on `proc`: reused, resumed (thread/resume) or new. */
   async #threadFor(proc: AppServer, request: EngineRunRequest): Promise<CodexThread> {
     const { threadId, instructions, access } = request;
-    const fingerprint = codexFingerprint(instructions, access);
+    // The folder on another machine is that machine's to name.
+    const cwd = this.#options.launcher ? this.#cwd : (request.cwd ?? this.#cwd);
+    const fingerprint = codexFingerprint(instructions, access, cwd === this.#cwd ? undefined : cwd);
     const existing = this.#threads.get(threadId);
     // P3-Q1: a fresh turn (another engine answered since) keeps only a thread that saw nothing yet.
     const stale = request.fresh === true && !(existing?.fresh ?? false);
@@ -703,7 +705,7 @@ export class CodexEngine implements EngineAdapter {
       existing.proc.threads.delete(existing.codexThreadId);
     }
     const common = {
-      cwd: this.#cwd,
+      cwd,
       approvalPolicy: DEFAULT_APPROVAL,
       sandbox: access === undefined ? SANDBOX : READING_SANDBOX,
       developerInstructions: instructions ?? null,

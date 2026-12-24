@@ -15,10 +15,13 @@ const MAX_ERROR = 2_000;
 const MAX_NAME = 200;
 const MAX_VERSION = 64;
 
-/** Stable hash of the role text and what the turn may touch: a different value starts a new Codex thread. */
-export function codexFingerprint(instructions: string | undefined, access?: EngineAccess): string {
+/**
+ * Stable hash of the role text, what the turn may touch and a folder other than the engine's own: a
+ * different value starts a new Codex thread.
+ */
+export function codexFingerprint(instructions: string | undefined, access?: EngineAccess, cwd?: string): string {
   return createHash('sha256')
-    .update(access === undefined ? (instructions ?? '') : `${access}\u0000${instructions ?? ''}`)
+    .update(access === undefined && cwd === undefined ? (instructions ?? '') : JSON.stringify([access ?? null, cwd ?? null, instructions ?? '']))
     .digest('hex')
     .slice(0, 32);
 }

@@ -57,7 +57,7 @@ export interface AcpClientFs {
 /** Where a thread's ACP session id is kept, so a restarted agent can `session/load` it. */
 export interface AcpStoredSession {
   readonly sessionId: string;
-  /** acpFingerprint(instructions) the session was created with. */
+  /** acpFingerprint the session was created with. */
   readonly fingerprint: string;
 }
 export interface AcpSessionStore {
@@ -74,7 +74,7 @@ export interface AcpEngineOptions {
   readonly args?: readonly string[];
   /** Extra environment for the agent, on top of engineEnv. Never vendor credentials (AC5). */
   readonly env?: Readonly<Record<string, string>>;
-  /** Working folder of the agent process and of every session (absolute). Default process.cwd(). */
+  /** Working folder of the agent process, and of a session whose turn names none (absolute). Default process.cwd(). */
   readonly cwd?: string;
   /** MCP servers passed to session/new and session/load, in ACP's McpServer shape. Default none. */
   readonly mcpServers?: readonly unknown[];
@@ -178,6 +178,9 @@ interface ModelChoice {
   readonly offered: ReadonlySet<string>;
   readonly current: string;
 }
+
+/** What of a turn shapes its session. */
+type SessionRequest = Pick<EngineWarmRequest, 'threadId' | 'instructions' | 'cwd'>;
 
 /** One ACP session on one agent process, serving one Majarra thread. */
 interface Session {
@@ -462,12 +465,11 @@ export class AcpEngine implements EngineAdapter {
   /** Start the agent and open the thread's session ahead of its first turn; never prompts. */
   async prewarm(request: EngineWarmRequest): Promise<boolean> {
     const existing = this.#threads.get(request.threadId);
-    const fingerprint = acpFingerprint(request.instructions);
-    if (existing?.turn) return existing.fingerprint === fingerprint;
+    if (existing?.turn) return existing.fingerprint === this.#fingerprintOf(request);
     try {
       const proc = this.#ensureProcess().proc;
       if (!(await proc.ready).ok) return false;
-      await this.#sessionFor(proc, request.threadId, request.instructions);
+      await this.#sessionFor(proc, request);
       return true;
     } catch {
       return false;
@@ -628,9 +630,20 @@ export class AcpEngine implements EngineAdapter {
     throw new JsonRpcError(JSON_RPC_METHOD_NOT_FOUND, 'Method not found');
   }
 
+  /** The folder of a session. The one on another machine is that machine's to name. */
+  #cwdOf({ cwd }: SessionRequest): string {
+    return cwd === undefined || this.#options.launcher ? this.#cwd : cwd;
+  }
+
+  #fingerprintOf(request: SessionRequest): string {
+    const cwd = this.#cwdOf(request);
+    return acpFingerprint(request.instructions, cwd === this.#cwd ? undefined : cwd);
+  }
+
   /** The thread's session on `proc`: reused, loaded (session/load) or new (session/new). */
-  async #sessionFor(proc: AgentProcess, threadId: string, instructions: string | undefined, fresh = false): Promise<Session> {
-    const fingerprint = acpFingerprint(instructions);
+  async #sessionFor(proc: AgentProcess, request: SessionRequest, fresh = false): Promise<Session> {
+    const { threadId, instructions } = request;
+    const fingerprint = this.#fingerprintOf(request);
     const existing = this.#threads.get(threadId);
     // P3-Q1: a fresh turn (another engine answered since) keeps only a session that saw nothing yet.
     const stale = fresh && !(existing?.fresh ?? false);
@@ -639,7 +652,7 @@ export class AcpEngine implements EngineAdapter {
     const init = proc.init as InitInfo;
     const useSystemPrompt = instructions !== undefined && init.systemPrompt;
     const common = {
-      cwd: this.#cwd,
+      cwd: this.#cwdOf(request),
       mcpServers: [...(this.#options.mcpServers ?? [])],
       ...(useSystemPrompt && { systemPrompt: { mode: 'append', content: [{ type: 'text', text: instructions }] } }),
     };
@@ -770,7 +783,7 @@ export class AcpEngine implements EngineAdapter {
 
       // 2. The thread's session.
       try {
-        const got = await raceAbort(this.#sessionFor(proc, threadId, request.instructions, request.fresh === true), signal);
+        const got = await raceAbort(this.#sessionFor(proc, request, request.fresh === true), signal);
         if (got.aborted) {
           yield stamp({ type: 'result', status: 'cancelled' });
           return;
