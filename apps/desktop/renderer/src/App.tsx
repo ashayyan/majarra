@@ -218,9 +218,9 @@ export function App({
   };
   /** A row under Needs you: its chat, at the question. */
   const openNeed = (need: NeedsYou) => {
+    if (need.kind === 'approval' && need.threadId === chat.threadId) return nav.toQuestion();
     openThreadId(need.threadId);
     if (need.kind === 'plan') panelStore.show(need.threadId, 'plan');
-    else if (need.threadId === chat.threadId) nav.toQuestion();
     // A chat that is still to open gives the focus to its waiting card when nothing else has it.
     else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   };

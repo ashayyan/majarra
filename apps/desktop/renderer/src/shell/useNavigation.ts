@@ -144,8 +144,15 @@ export function useNavigation() {
       /** A bot or room was deleted: a new chat with it, not sent yet, can no longer be created. Start a plain one. */
       botGone: (id: string) => setChat((c) => (c.bot?.id === id && !c.threadId ? { view: c.view + 1, threadId: null } : c)),
       roomGone: (id: string) => setChat((c) => (c.roomId === id && !c.threadId ? { view: c.view + 1, threadId: null } : c)),
-      /** Puts the cursor on what the open chat asks, once it is on screen. */
-      toQuestion: () => setAnswering((n) => n + 1),
+      /** To what the open chat asks. From a screen over it the cursor waits until the chat shows. */
+      toQuestion: () => {
+        const answer = () => setAnswering((n) => n + 1);
+        if (here.current.view === 'chat') return answer();
+        changeView(() => {
+          setView('chat');
+          answer();
+        });
+      },
       briefShown: () => setBriefReveal(false),
     }),
     [open, show, back, showBrief, openThread],

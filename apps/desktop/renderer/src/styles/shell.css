@@ -283,17 +283,16 @@
 
 /* That a row opens shows when you are about to use it, or once it is open. */
 .side-open-mark {
+  /* Until then the name has its place. */
+  display: none;
   flex: none;
   align-self: center;
   color: var(--mute);
-  opacity: 0;
-  transition:
-    opacity var(--dur-hover),
-    transform var(--dur-hover);
+  transition: transform var(--dur-hover);
 }
 
 :is(.row:hover, .row:focus-visible, .row[aria-expanded='true']) .side-open-mark {
-  opacity: 1;
+  display: block;
 }
 
 .row[aria-expanded='true'] .side-open-mark {
