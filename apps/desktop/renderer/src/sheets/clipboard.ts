@@ -1,5 +1,5 @@
 import type { SheetCell, SheetOp } from './api';
-import { areaName, cellName, COL_MAX, colName, colNumber, ROW_MAX } from './cells';
+import { areaName, cellName, COL_MAX, colName, colNumber, holds, ROW_MAX, type Area, type At } from './cells';
 import { editText, readTyped, type Typed } from './typed';
 
 /** The most cells one operation sets, and the most operations one edit holds. */
@@ -36,6 +36,24 @@ export function shiftFormula(f: string, down: number, right: number): string {
   });
 }
 
+const CELL = /(\$?)([A-Za-z]{1,3})(\$?)(\d{1,7})/g;
+const POINTS = /"(?:[^"]|"")*"|(?:'(?:[^']|'')*'|[A-Za-z_\\][\w.\\]*)!\$?\w+(?::\$?\w+)?|[A-Za-z_\\][\w.\\]*\(|(\$?[A-Za-z]{1,3}\$?\d{1,7}(?::\$?[A-Za-z]{1,3}\$?\d{1,7})?|\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}|\$?\d{1,7}:\$?\d{1,7})(?![\w.(!])|[A-Za-z_\\][\w.\\]*/g;
+
+/**
+ * A formula that was cut and lands `down` and `right` of where it was. What it points at stays, and only
+ * cells that were cut with it go along. `from` is the sheet it left, when it lands on another one.
+ */
+export function movedFormula(f: string, cut: Area | null, { down, right, from }: { down: number; right: number; from: string | null }): string {
+  return f.replace(POINTS, (all: string, points?: string) => {
+    if (points === undefined) return all;
+    const cells = [...points.matchAll(CELL)].map((m): At => ({ col: colNumber(m[2] ?? ''), row: Number(m[4]) }));
+    if (cut && cells.length > 0 && cells.every((at) => holds(cut, at))) {
+      return points.replace(CELL, (_, fixCol: string, col: string, fixRow: string, row: string) => `${fixCol}${colName(colNumber(col) + right)}${fixRow}${String(Number(row) + down)}`);
+    }
+    return from === null ? all : `'${from.replace(/'/g, "''")}'!${all}`;
+  });
+}
+
 /** What a copied cell is when it lands `down` and `right` of where it was. */
 export function copied(cell: SheetCell | null, down: number, right: number, plain: boolean): Typed {
   if (cell?.f !== undefined) return { v: { f: shiftFormula(cell.f, down, right) } };
@@ -49,9 +67,16 @@ export interface Put extends Typed {
   col: number;
 }
 
-/** One edit that puts these in their cells. Looks go on in runs down a column, as far as one edit holds them. */
-export function putOps(sheet: string, cells: readonly Put[]): SheetOp[] {
+/** Cells of a sheet that were cut, and are empty once they are pasted. */
+export interface Left {
+  sheet: string;
+  cells: readonly At[];
+}
+
+/** One edit that puts these in their cells, and empties the ones they left. Looks go on in runs down a column, as far as one edit holds them. */
+export function putOps(sheet: string, cells: readonly Put[], left: Left = { sheet, cells: [] }): SheetOp[] {
   const ops: SheetOp[] = [];
+  for (let i = 0; i < left.cells.length; i += SET_MAX) ops.push({ op: 'set', sheet: left.sheet, cells: left.cells.slice(i, i + SET_MAX).map((at) => ({ at: cellName(at), v: null })) });
   for (let i = 0; i < cells.length; i += SET_MAX) ops.push({ op: 'set', sheet, cells: cells.slice(i, i + SET_MAX).map((c) => ({ at: cellName(c), v: c.v })) });
   const runs: { row: number; col: number; end: number; look: NonNullable<Typed['look']> }[] = [];
   for (const { row, col, look } of [...cells].sort((a, b) => a.col - b.col || a.row - b.row)) {

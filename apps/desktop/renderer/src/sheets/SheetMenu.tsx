@@ -67,7 +67,9 @@ export function SheetMenu({ grid, at, onFilter, onFit, onClose }: {
   const onCols = lines !== 'row';
   const groups: ReactNode[][] = [
     [
+      !grid.readOnly && item('cut', 'cut', t('sheetCut'), () => grid.copy(null, true), { keys: t('sheetKeysCut') }),
       item('copy', 'copy', t('sheetCopy'), () => grid.copy(null, false), { keys: t('sheetKeysCopy') }),
+      !grid.readOnly && item('paste', 'paste', t('sheetPaste'), grid.pasteOwn, { keys: t('sheetKeysPaste') }),
       !grid.readOnly && item('clear', 'close', t('sheetClear'), grid.clear, { keys: t('sheetKeysClear') }),
     ],
     [

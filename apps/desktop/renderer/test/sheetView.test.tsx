@@ -73,6 +73,74 @@ describe('a spreadsheet and its file', () => {
     expect(grid).toHaveFocus();
   });
 
+  it('lets Tab go through the formula line, and starts typing in it only with the first letter', async () => {
+    const { user, sent, grid } = await open();
+    const address = screen.getByRole('textbox', { name: en.sheetAddress });
+    const formula = screen.getByRole('textbox', { name: en.sheetFormula });
+    await user.tab({ shift: true });
+    expect(formula).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(address).toHaveFocus();
+    await user.tab();
+    await user.tab();
+    expect(grid).toHaveFocus();
+    expect(address).toHaveValue('A1');
+    expect(sent('sheets.edit')).toEqual([]);
+    await user.click(formula);
+    await user.keyboard('s{Tab}');
+    await waitFor(() => expect(sent('sheets.edit').at(-1)?.ops).toEqual([{ op: 'set', sheet: 'December', cells: [{ at: 'A1', v: 'Items' }] }]));
+    expect(address).toHaveValue('B1');
+    expect(grid).toHaveFocus();
+  });
+
+  it('dims Undo and Redo while there is no step to take', async () => {
+    const { user, sent } = await open();
+    const off = () => [en.sheetUndo, en.sheetRedo].map((name) => button(name).getAttribute('aria-disabled'));
+    expect(off()).toEqual(['true', 'true']);
+    await user.click(button(en.sheetUndo));
+    expect(sent('sheets.undo')).toEqual([]);
+    await user.click(screen.getByRole('grid'));
+    await user.keyboard('x{Enter}');
+    await waitFor(() => expect(off()).toEqual(['false', 'true']));
+    await user.click(button(en.sheetUndo));
+    await waitFor(() => expect(off()).toEqual(['true', 'false']));
+    expect(button(en.sheetUndo)).toHaveFocus();
+  });
+
+  it('reads the rows again when they could not be read', async () => {
+    let broken = true;
+    const mock = createMockBridge();
+    const asked = vi.fn();
+    const bridge = {
+      ...mock,
+      invoke: (async (channel: string, payload: Record<string, unknown>) => {
+        if (channel !== 'sheets.rows') return mock.invoke(channel as never, payload as never);
+        asked();
+        return broken ? { ok: false, error: { code: 'INTERNAL' } } : mock.invoke(channel as never, payload as never);
+      }) as MajarraBridge['invoke'],
+    } as MajarraBridge;
+    const user = userEvent.setup();
+    render(<FileViewer bridge={bridge} request={{ libraryId: LIBRARY_ID }} onClose={vi.fn()} chat={null} />);
+    const again = await screen.findByRole('button', { name: en.retry });
+    const before = asked.mock.calls.length;
+    broken = false;
+    await user.click(again);
+    await waitFor(() => expect(words(2, 1)).toBe('Rent'));
+    expect(asked.mock.calls.length).toBeGreaterThan(before);
+    expect(screen.queryByRole('button', { name: en.retry })).toBeNull();
+  });
+
+  it('keeps the words of a refused change until they are copied', async () => {
+    const { user, mock } = await open({ fake: (channel) => (channel === 'sheets.edit' ? { ok: false, problem: 'changed' } : undefined) });
+    await user.keyboard('A long name{Enter}{ArrowDown}{ArrowDown}');
+    const said = await screen.findByRole('alert');
+    expect(said).toHaveTextContent(en.sheetMoved);
+    expect(said).toHaveTextContent('A long name');
+    await user.click(button(en.sheetCopyMine));
+    await waitFor(() => expect(mock.copied).toEqual(['A long name']));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it.each([
     ['gone', 'The file is not there any more. Save a copy to keep your changes.', [en.fileViewSaveAs]],
     ['changed', 'The file changed on the disk. Save a copy, or use the new file.', [en.sheetSaveAgain, en.fileViewSaveAs, en.sheetDiscard]],
@@ -92,6 +160,7 @@ describe('a spreadsheet and its file', () => {
     await user.click(button(more));
     await user.click(screen.getByRole('menuitem', { name: en.sheetOriginal }));
     expect(screen.getByRole('alertdialog')).toHaveTextContent(en.sheetOriginalAsk);
+    expect(button(en.fileViewKeepEditing)).toHaveFocus();
     await user.click(button(en.fileViewKeepEditing));
     expect(sent('sheets.resolve')).toEqual([]);
     await user.click(screen.getByRole('grid'));
@@ -181,6 +250,64 @@ describe('a filter, the sheets and the sum', () => {
     expect(words(4, 1)).toBe('Adverts');
   });
 
+  it('keeps the rows of a filtered list, and every word typed in it, until it is filtered again', async () => {
+    const { user, sent } = await open();
+    await user.click(button(fillTemplate(en.sheetColumnMore, { name: 'A' })));
+    await user.click(screen.getByRole('menuitem', { name: fillTemplate(en.sheetFilterBy, { name: 'A' }) }));
+    const dialog = screen.getByRole('dialog');
+    await user.click(await within(dialog).findByRole('button', { name: en.sheetFilterNobody }));
+    await user.click(within(dialog).getByRole('checkbox', { name: /Ads/ }));
+    await user.click(within(dialog).getByRole('checkbox', { name: /Boxes/ }));
+    await user.click(within(dialog).getByRole('button', { name: en.sheetFilterApply }));
+    await waitFor(() => expect(words(2, 1)).toBe('Boxes'));
+    await user.keyboard('{ArrowDown}Bags{Enter}');
+    await waitFor(() => expect(sent('sheets.edit')).toHaveLength(1));
+    await user.keyboard('Adverts{Enter}');
+    await waitFor(() => expect(sent('sheets.edit').map((p) => p.ops)).toEqual([[{ op: 'set', sheet: 'December', cells: [{ at: 'A3', v: 'Bags' }] }], [{ op: 'set', sheet: 'December', cells: [{ at: 'A4', v: 'Adverts' }] }]]));
+    await waitFor(() => expect([words(2, 1), words(3, 1)]).toEqual(['Bags', 'Adverts']));
+  });
+
+  it('stays on its row in a filtered list when a bot adds one that fits above it', async () => {
+    const { user, sent, mock } = await open();
+    await user.click(button(fillTemplate(en.sheetColumnMore, { name: 'B' })));
+    await user.click(screen.getByRole('menuitem', { name: fillTemplate(en.sheetFilterBy, { name: 'B' }) }));
+    await user.type(screen.getByRole('textbox', { name: en.sheetFilterMin }), '1000');
+    await user.click(screen.getByRole('button', { name: en.sheetFilterApply }));
+    await waitFor(() => expect(words(3, 1)).toBe('Ads'));
+    await user.keyboard('{ArrowDown}{ArrowDown}1999');
+    await act(async () => void (await mock.invoke('sheets.edit', { token: SAMPLE_BOOK.token, base: 9, by: BOT?.id, ops: [{ op: 'insert', sheet: 'December', axis: 'row', at: 2, count: 1 }, { op: 'set', sheet: 'December', cells: [{ at: 'B2', v: 2000 }] }] } as never)));
+    await waitFor(() => expect(words(2, 2)).toBe('2,000'));
+    expect(await screen.findByRole('textbox', { name: 'B5' })).toHaveValue('1999');
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(sent('sheets.edit').at(-1)?.ops).toEqual([{ op: 'set', sheet: 'December', cells: [{ at: 'B5', v: 1999 }] }]));
+    await waitFor(() => expect(words(4, 2)).toBe('1,999'));
+  });
+
+  it('finds words in the sheet with Ctrl and F, goes from one to the next and round again', async () => {
+    const { user, grid, sent } = await open();
+    await user.keyboard('{Control>}f{/Control}');
+    const field = screen.getByRole('searchbox', { name: en.sheetFind });
+    const place = () => screen.getByRole('textbox', { name: en.sheetAddress });
+    expect(field).toHaveFocus();
+    await user.keyboard('00');
+    expect(await screen.findByText(fillTemplate(en.sheetFindCount, { n: '1', count: '5' }))).toHaveAttribute('role', 'status');
+    expect(place()).toHaveValue('B2');
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(place()).toHaveValue('C2'));
+    await user.click(button(en.sheetFindBack));
+    await user.click(button(en.sheetFindBack));
+    await waitFor(() => expect(place()).toHaveValue('B5'));
+    expect(screen.getByText(fillTemplate(en.sheetFindCount, { n: '5', count: '5' }))).toBeInTheDocument();
+    await user.clear(field);
+    await user.type(field, 'nobody');
+    expect(await screen.findByText(en.sheetFindNone)).toBeInTheDocument();
+    expect(button(en.sheetFindNext)).toHaveAttribute('aria-disabled', 'true');
+    expect(sent('sheets.find').at(-1)).toMatchObject({ sheet: 'December', view: null, find: 'nobody', way: 'here' });
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    expect(grid).toHaveFocus();
+  });
+
   it('adds, renames and deletes a sheet, and gives a deleted one back', async () => {
     const { user, sent } = await open();
     await user.click(button(en.sheetAddSheet));
@@ -242,6 +369,7 @@ describe('closing', () => {
     await waitFor(() => expect(words(1, 1)).toBe('x'));
     await user.click(button(en.memoryClose));
     expect(screen.getByRole('alertdialog')).toHaveTextContent(en.fileViewConfirmClose);
+    expect(button(en.fileViewKeepEditing)).toHaveFocus();
     expect(onClose).not.toHaveBeenCalled();
     await user.click(button(en.fileViewDiscard));
     expect(onClose).toHaveBeenCalledWith(undefined);

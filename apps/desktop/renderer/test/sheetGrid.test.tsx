@@ -3,8 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { MajarraBridge } from '../src/bridge';
+import type { SheetOp } from '../src/featureRequests';
 import { endHeld } from '../src/keymap/escapeOrder';
-import { createMockBridge } from '../src/mockBridge';
+import { createMockBridge, SAMPLE_BOTS } from '../src/mockBridge';
 import { SAMPLE_BOOK } from '../src/mock/sheets';
 import { readBook, type SheetBook } from '../src/sheets/api';
 import { SheetGrid } from '../src/sheets/SheetGrid';
@@ -37,9 +38,10 @@ type Fake = (channel: string, payload: Record<string, unknown>) => unknown;
 function Harness({ bridge, book: opened, view, readOnly }: { bridge: MajarraBridge; book: SheetBook; view?: { id: string; total: number } | undefined; readOnly?: boolean | undefined }) {
   const { book, edit, undo } = useBook(bridge, opened);
   const [why, setWhy] = useState<string | null>(null);
+  const [lost, setLost] = useState<{ words: string; why: string } | null>(null);
   const [tab] = book.tabs;
   if (!tab) throw new Error('no sheet');
-  const grid = useSheetGrid({ bridge, book, tab, view: view ?? null, onChange: edit, onProblem: setWhy, ...(readOnly && { readOnly }) });
+  const grid = useSheetGrid({ bridge, book, tab, view: view ?? null, onChange: edit, onProblem: setWhy, onLost: setLost, ...(readOnly && { readOnly }) });
   return (
     <div
       onKeyDown={(e) => {
@@ -49,7 +51,8 @@ function Harness({ bridge, book: opened, view, readOnly }: { bridge: MajarraBrid
     >
       <SheetGrid grid={grid} label="Budget" onFilter={() => undefined} />
       <p role="status">{why}</p>
-      <output>{String(grid.reach.rows)}</output>
+      {lost && <p role="alert">{`${lost.words}: ${lost.why}`}</p>}
+      <output aria-label="rows">{String(grid.reach.rows)}</output>
     </div>
   );
 }
@@ -69,7 +72,9 @@ async function open({ book = BOOK, fake, view, readOnly }: { book?: SheetBook; f
   const grid = screen.getByRole('grid', { name: 'Budget' });
   act(() => grid.focus());
   const ops = () => calls.filter((c) => c.channel === 'sheets.edit').map((c) => c.payload.ops);
-  return { mock, calls, ops, grid, user: userEvent.setup() };
+  /** A bot changes the book while the person is in it. */
+  const bot = (...made: SheetOp[]) => act(async () => void (await mock.invoke('sheets.edit', { token: BOOK.token, base: 1_000, by: SAMPLE_BOTS[0]?.id, ops: made } as never)));
+  return { mock, calls, ops, grid, bot, user: userEvent.setup() };
 }
 
 /** Where the grid says it is: its active cell's own row and column. */
@@ -162,10 +167,28 @@ describe('typing in a sheet', () => {
     expect(words(2, 2)).toBe('42');
     expect(at()).toBe('3:2');
     expect(screen.getByRole('grid')).toHaveFocus();
-    // A refusal puts the old value back and says why.
+    // A refusal puts the old value back, says why, and keeps the words that were typed.
     hold.resolve({ ok: true, data: { ok: false, problem: 'changed' } });
-    expect(await screen.findByText(en.sheetMoved)).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent(`42: ${en.sheetMoved}`);
     expect(words(2, 2)).toBe('4,000');
+  });
+
+  it('opens the cell again with the words in it when they are refused', async () => {
+    const detail = 'The formula in B2 cannot be read: =SUM(B3';
+    const { user, ops } = await open({ fake: (channel) => (channel === 'sheets.edit' ? { ok: true, data: { ok: false, problem: 'bad_op', detail } } : undefined) });
+    await ready();
+    await user.keyboard('{ArrowDown}{ArrowRight}=SUM(B3{Enter}');
+    expect(await screen.findByRole('textbox', { name: 'B2' })).toHaveValue('=SUM(B3');
+    expect(screen.getByRole('textbox', { name: 'B2' })).toHaveFocus();
+    expect(screen.getByRole('status', { name: '' })).toHaveTextContent(detail);
+    expect(at()).toBe('2:2');
+    // Left for another cell, it does not pull the person back, and the words are not lost either.
+    fireEvent.pointerDown(cell(4, 1), { ...spot(4, 1), button: 0 });
+    fireEvent.pointerUp(window);
+    expect(await screen.findByRole('alert')).toHaveTextContent(`=SUM(B3: ${detail}`);
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(at()).toBe('4:1');
+    expect(ops()).toHaveLength(2);
   });
 
   it('opens what is there with F2 or a double press, and Escape leaves it', async () => {
@@ -241,6 +264,65 @@ describe('typing in a sheet', () => {
   });
 });
 
+describe('a bot at work in the same rows', () => {
+  const insert = { op: 'insert', sheet: 'December', axis: 'row', at: 2, count: 1 } as const;
+
+  it('leaves what is typed on its own cell when a row comes in above it', async () => {
+    const { user, ops, bot } = await open();
+    await ready();
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}{ArrowRight}1999');
+    await bot(insert);
+    expect(screen.getByRole('textbox', { name: 'C5' })).toHaveValue('1999');
+    expect(at()).toBe('5:3');
+    await user.keyboard('{Enter}');
+    expect(ops()).toEqual([[{ op: 'set', sheet: 'December', cells: [{ at: 'C5', v: 1999 }] }]]);
+    await waitFor(() => expect([words(4, 3), words(5, 3)]).toEqual(['745', '1,999']));
+  });
+
+  it('keeps the choice on its cells as rows and columns come and go, but not for what the person does', async () => {
+    const { user, bot } = await open();
+    await ready();
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowRight}');
+    await bot(insert, { op: 'insert', sheet: 'December', axis: 'col', at: 1, count: 2 });
+    expect(at()).toBe('4:4');
+    await bot({ op: 'delete', sheet: 'December', axis: 'row', at: 2, count: 1 }, { op: 'move', sheet: 'December', axis: 'row', from: 3, count: 1, to: 2 });
+    expect(at()).toBe('2:4');
+    await bot({ op: 'insert', sheet: 'Notes', axis: 'row', at: 1, count: 1 });
+    expect(at()).toBe('2:4');
+    fireEvent.contextMenu(cell(2, 4), spot(2, 4));
+    await user.click(await screen.findByRole('menuitem', { name: en.sheetInsertAbove }));
+    // The new row is what the person asked for, and where they are.
+    await waitFor(() => expect(words(2, 4)).toBe(''));
+    expect(at()).toBe('2:4');
+  });
+
+  it.each([
+    ['its row is gone', { op: 'delete', sheet: 'December', axis: 'row', at: 4, count: 1 }],
+    ['the rows are in another order', { op: 'sort', sheet: 'December', col: 1, dir: 'desc', header: true }],
+  ] as const)('writes in no other cell when %s, and keeps the words', async (_, op) => {
+    const { user, bot } = await open();
+    await ready();
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}{ArrowRight}1999');
+    await bot(op as SheetOp);
+    // Later moves that can be followed do not make up for it.
+    await bot(insert);
+    await user.keyboard('{Enter}');
+    expect(await screen.findByRole('alert')).toHaveTextContent(`1999: ${en.sheetMoved}`);
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(document.querySelector('.sg')).not.toHaveTextContent('1,999');
+  });
+
+  it("does not write over a bot's value when nothing was typed", async () => {
+    const { user, ops, bot } = await open();
+    await ready();
+    await user.keyboard('{ArrowDown}{ArrowRight}{F2}');
+    await bot({ op: 'set', sheet: 'December', cells: [{ at: 'B2', v: 4100 }] });
+    await user.keyboard('{Enter}');
+    expect(ops()).toEqual([]);
+    await waitFor(() => expect(words(2, 2)).toBe('4,100'));
+  });
+});
+
 describe('the clipboard and undo', () => {
   it('pastes three by three cells as one change, which one undo takes back', async () => {
     const { user, ops, calls } = await open();
@@ -268,10 +350,42 @@ describe('the clipboard and undo', () => {
     await user.keyboard('{ArrowRight}');
     fireEvent.paste(grid, { clipboardData: held });
     await waitFor(() => expect(ops().at(-1)).toEqual([{ op: 'set', sheet: 'December', cells: [{ at: 'D5', v: { f: 'SUM(D2:D4)' } }] }]));
-    await user.keyboard('{ArrowUp}{ArrowUp}{ArrowUp}{ArrowUp}{Home}');
+  });
+
+  it('moves what was cut: its formula stays as it is, and the cell it came from is emptied by the paste, as one change', async () => {
+    const { user, ops, grid } = await open();
+    await ready();
+    await user.keyboard('{Control>}{End}{/Control}');
+    const held = clipboard();
     fireEvent.cut(grid, { clipboardData: held });
-    expect(held.getData()).toBe('Item');
-    await waitFor(() => expect(ops().at(-1)).toEqual([{ op: 'set', sheet: 'December', cells: [{ at: 'A1', v: null }] }]));
+    expect(held.getData()).toBe('6,065');
+    expect(ops()).toEqual([]);
+    expect(document.querySelector('.sg-cut')).not.toBeNull();
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}');
+    fireEvent.paste(grid, { clipboardData: held });
+    await waitFor(() => expect(ops()).toEqual([[{ op: 'set', sheet: 'December', cells: [{ at: 'C5', v: null }] }, { op: 'set', sheet: 'December', cells: [{ at: 'C9', v: { f: 'SUM(C2:C4)' } }] }]]));
+    await waitFor(() => expect(words(9, 3)).toBe('6,065'));
+    expect(words(5, 3)).toBe('');
+    expect(document.querySelector('.sg-cut')).toBeNull();
+    // Pasted again it is a copy.
+    await user.keyboard('{ArrowRight}');
+    fireEvent.paste(grid, { clipboardData: held });
+    await waitFor(() => expect(ops().at(-1)).toEqual([{ op: 'set', sheet: 'December', cells: [{ at: 'D9', v: { f: 'SUM(D6:D8)' } }] }]));
+  });
+
+  it('lets a cut go with Escape, and follows the cells when rows come above them', async () => {
+    const { user, ops, grid, bot } = await open();
+    await ready();
+    const held = clipboard();
+    await user.keyboard('{ArrowDown}');
+    fireEvent.cut(grid, { clipboardData: held });
+    await user.keyboard('{Escape}');
+    expect(document.querySelector('.sg-cut')).toBeNull();
+    fireEvent.cut(grid, { clipboardData: held });
+    await bot({ op: 'insert', sheet: 'December', axis: 'row', at: 1, count: 1 });
+    await user.keyboard('{Control>}{End}{/Control}{ArrowDown}');
+    fireEvent.paste(grid, { clipboardData: held });
+    await waitFor(() => expect(ops().at(-1)).toEqual([{ op: 'set', sheet: 'December', cells: [{ at: 'A3', v: null }] }, { op: 'set', sheet: 'December', cells: [{ at: 'C7', v: 'Rent' }] }]));
   });
 });
 
@@ -375,13 +489,33 @@ describe('the menu', () => {
     await waitFor(() => expect(ops().at(-1)).toEqual([{ op: 'delete', sheet: 'December', axis: 'row', at: 3, count: 1 }]));
   });
 
+  it('cuts and pastes, with the keys beside them', async () => {
+    const { user, ops } = await open();
+    await ready();
+    const press = async (row: number, col: number, name: string) => {
+      fireEvent.contextMenu(cell(row, col), spot(row, col));
+      const item = await screen.findByRole('menuitem', { name: new RegExp(`^${name}`) });
+      expect(item).toHaveTextContent(/Ctrl [XV]/);
+      await user.click(item);
+    };
+    await press(2, 1, en.sheetCut);
+    await waitFor(() => expect(document.querySelector('.sg-cut')).not.toBeNull());
+    await press(6, 1, en.sheetPaste);
+    await waitFor(() => expect(ops()).toEqual([[{ op: 'set', sheet: 'December', cells: [{ at: 'A2', v: null }] }, { op: 'set', sheet: 'December', cells: [{ at: 'A6', v: 'Rent' }] }]]));
+    // Another window may have copied something since, and only the keys may read what.
+    fireEvent.blur(window);
+    await press(7, 1, en.sheetPaste);
+    await waitFor(() => expect(screen.getByRole('status', { name: '' })).toHaveTextContent(en.sheetPasteKeys));
+    expect(ops()).toHaveLength(1);
+  });
+
   it('is walked with the arrows, and Escape goes back to the sheet', async () => {
     const { user, grid } = await open();
     await ready();
     await user.keyboard('{ArrowDown}{ArrowRight}{Shift>}{F10}{/Shift}');
     const menu = await screen.findByRole('menu', { name: en.sheetMenu });
     expect(within(menu).getAllByRole('menuitem')[0]).toHaveFocus();
-    await user.keyboard('{ArrowDown}{ArrowDown}');
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}');
     expect(document.activeElement).toHaveTextContent(en.sheetSortLow);
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('menu')).toBeNull();

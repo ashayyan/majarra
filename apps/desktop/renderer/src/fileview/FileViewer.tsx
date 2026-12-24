@@ -29,17 +29,24 @@ type Loaded = { kind: 'loading' } | { kind: 'failed'; problem: FileViewProblem }
 interface Kept {
   request: FileViewRequest;
   file: FileViewData | null;
+  name: string;
   text: string;
 }
 const kept = new Map<string, Kept>();
 /** The file this chat still has unsaved edits in. */
 export const keptFile = (chat: string | null): FileViewRequest | null => (chat === null ? null : (kept.get(chat)?.request ?? null));
 
-/** A sheet that was closed with changes main keeps: they are not in the file yet. */
+/** A sheet that was left with changes main keeps: they are not in the file yet. */
 export interface FileLeft {
   name: string;
   request: FileViewRequest;
 }
+/** The one this chat was left with, without closing it. */
+export function keptLeft(chat: string): FileLeft | null {
+  const was = kept.get(chat);
+  return was && was.file === null ? { name: was.name, request: was.request } : null;
+}
+export const letGo = (chat: string): void => void kept.delete(chat);
 
 interface FileViewerProps {
   bridge: MajarraBridge;
@@ -124,7 +131,7 @@ export function FileViewer({ bridge, request, onClose, onKeep, chat = null, onFu
   // Kept while there is something to lose; let go with a save, a discard or a close.
   useEffect(() => {
     if (chat === null) return;
-    if (file && (dirty || book?.dirty)) kept.set(chat, { request: shown, file: again ? null : file, text });
+    if (file && (dirty || book?.dirty)) kept.set(chat, { request: shown, file: again ? null : file, name: file.name, text });
     else kept.delete(chat);
   }, [chat, dirty, file, book, again, shown, text]);
 

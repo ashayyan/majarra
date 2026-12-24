@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SheetCell } from '../src/sheets/api';
 import { areaName, cellName, colName, colNumber, readArea } from '../src/sheets/cells';
-import { copied, fromTsv, putOps, shiftFormula, toTsv } from '../src/sheets/clipboard';
+import { copied, fromTsv, movedFormula, putOps, shiftFormula, toTsv } from '../src/sheets/clipboard';
 import { areaOf, edge, fillArea, landing, usedArea } from '../src/sheets/selection';
 import { editText, readTyped } from '../src/sheets/typed';
 
@@ -120,6 +120,16 @@ describe('the clipboard', () => {
     expect(shiftFormula('LOG10(A1)&"B2"&Q1!A1', 1, 0)).toBe('LOG10(A2)&"B2"&Q1!A2');
     expect(shiftFormula("'Q1 B2'!A1+tax_2", 2, 0)).toBe("'Q1 B2'!A3+tax_2");
     expect(shiftFormula('A1', -1, 0)).toBe('#REF!');
+  });
+
+  it('leaves the references of a cut formula where they point, and takes along those to cells that were cut with it', () => {
+    const cut = { top: 2, left: 2, bottom: 5, right: 2 };
+    const here = (f: string) => movedFormula(f, cut, { down: 4, right: 1, from: null });
+    expect(here('SUM(B2:B4)+A1+B$6')).toBe('SUM(C6:C8)+A1+B$6');
+    expect(here('$B$3&"B3"&LOG10(B1:B4)')).toBe('$C$7&"B3"&LOG10(B1:B4)');
+    expect(here("'Q1 B2'!B3:B4+Notes!B3+tax_2")).toBe("'Q1 B2'!B3:B4+Notes!B3+tax_2");
+    // On another sheet, what stayed behind is named with its sheet.
+    expect(movedFormula('B3+A1:A2+Notes!C1', cut, { down: 0, right: 0, from: "Q1 'a'" })).toBe("B3+'Q1 ''a'''!A1:A2+Notes!C1");
   });
 
   it('copies a cell with its look, and puts a block in as one edit', () => {

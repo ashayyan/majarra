@@ -327,6 +327,12 @@
   pointer-events: none;
 }
 
+/* Cut, and waiting for its place. */
+.sg-cut {
+  z-index: 1;
+  border-color: var(--ink-2);
+}
+
 .sg-drop {
   position: absolute;
   z-index: 5;
@@ -529,6 +535,15 @@
   margin: 0;
 }
 
+/* What the person typed, in their own words and lines. */
+.sv-bar-words {
+  display: block;
+  max-block-size: 60px;
+  overflow-y: auto;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+}
+
 .sv-bar-actions {
   display: flex;
   flex-wrap: wrap;
@@ -549,6 +564,27 @@
 .sv-clash-title {
   color: var(--sun);
   font-weight: 560;
+}
+
+.sv-find {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.sv-find > .field {
+  flex: 0 1 18rem;
+  min-inline-size: 0;
+}
+
+.sv-find-count {
+  flex: none;
+  min-inline-size: 5.5rem;
+  margin: 0;
+  padding-inline: var(--s-2);
+  color: var(--ink-2);
+  font: 400 var(--t-ui)/20px var(--font);
+  font-variant-numeric: tabular-nums;
 }
 
 /* The line over the cells, the cells and the sheets are one thing with one edge. */
@@ -649,6 +685,24 @@
   min-inline-size: 0;
   overflow-x: auto;
   scrollbar-width: none;
+  position: relative;
+}
+
+.sv-tabs > [role='tab'] {
+  flex: none;
+}
+
+/* Sheets go on past this side. */
+.sv-tabs[data-after] {
+  mask-image: linear-gradient(to left, transparent, black 28px);
+}
+
+.sv-tabs[data-before] {
+  mask-image: linear-gradient(to right, transparent, black 28px);
+}
+
+.sv-tabs[data-before][data-after] {
+  mask-image: linear-gradient(to right, transparent, black 28px, black calc(100% - 28px), transparent);
 }
 
 .sv-tabs > [role='tab']:focus-visible {

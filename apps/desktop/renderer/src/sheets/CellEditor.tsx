@@ -15,31 +15,27 @@ export function editorKey(e: KeyboardEvent<HTMLTextAreaElement>, grid: SheetGrid
   }
   if (e.key === 'Enter' && !e.altKey) {
     e.preventDefault();
-    if (e.ctrlKey || e.metaKey) grid.commit('stay', true);
-    else grid.commit(e.shiftKey ? 'up' : 'down');
-    return true;
+    return e.ctrlKey || e.metaKey ? grid.commit('stay', true) : grid.commit(e.shiftKey ? 'up' : 'down');
   }
   if (e.key === 'Tab') {
     e.preventDefault();
-    grid.commit(e.shiftKey ? 'left' : 'right');
-    return true;
+    return grid.commit(e.shiftKey ? 'left' : 'right');
   }
   const way = STEPS[e.key as keyof typeof STEPS];
   if (way && grid.editing?.over && !grid.editing.text.startsWith('=') && !e.shiftKey && !e.ctrlKey && !e.altKey) {
     e.preventDefault();
-    grid.commit(way);
-    return true;
+    return grid.commit(way);
   }
   return false;
 }
 
 /** Alt and Enter start a new line inside the cell. */
-export function lineBreak(e: KeyboardEvent<HTMLTextAreaElement>, grid: SheetGridState): void {
+export function lineBreak(e: KeyboardEvent<HTMLTextAreaElement>, type: (text: string) => void): void {
   if (e.key !== 'Enter' || !e.altKey) return;
   e.preventDefault();
   const field = e.currentTarget;
   field.setRangeText('\n', field.selectionStart, field.selectionEnd, 'end');
-  grid.type(field.value);
+  type(field.value);
 }
 
 /** The field a cell turns into while it is typed in. */
@@ -66,7 +62,7 @@ export function CellEditor({ grid, label }: { grid: SheetGridState; label: strin
       onChange={(e) => grid.type(e.target.value)}
       onKeyDown={(e) => {
         if (e.key === 'F2') grid.caret();
-        lineBreak(e, grid);
+        lineBreak(e, grid.type);
         if (editorKey(e, grid)) ended.current = true;
       }}
       onBlur={(e) => {

@@ -85,11 +85,11 @@ export function FileQuestion({ asking, file, busy, onSave, onDiscard, onKeep }: 
             {t(file.savesAs ? 'fileViewSaveAs' : 'fileViewReplace')}
           </button>
         ) : (
-          <button type="button" className="btn btn-bad-fill btn-small" autoFocus onClick={onDiscard}>
+          <button type="button" className="btn btn-bad-fill btn-small" onClick={onDiscard}>
             {t('fileViewDiscard')}
           </button>
         )}
-        <button type="button" className="btn btn-quiet btn-small" onClick={onKeep}>
+        <button type="button" className="btn btn-quiet btn-small" autoFocus={!save} onClick={onKeep}>
           {t('fileViewKeepEditing')}
         </button>
       </div>

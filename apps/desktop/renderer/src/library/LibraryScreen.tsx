@@ -3,7 +3,7 @@ import type { BoardTarget } from '../boards/BoardsScreen';
 import { listThreads, type BotSummary, type MajarraBridge } from '../bridge';
 import { DocumentReview } from '../documents/DocumentReview';
 import { viewableName, type FileViewRequest } from '../fileview/api';
-import { FileViewer, keptFile, type FileLeft } from '../fileview/FileViewer';
+import { FileViewer, keptFile, keptLeft, letGo, type FileLeft } from '../fileview/FileViewer';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
@@ -39,9 +39,9 @@ const PAUSE = 180;
 const DID: Readonly<Partial<Record<LibraryAction, MessageKey>>> = { reveal: 'libraryRevealed', trash: 'libraryTrashed', forget: 'libraryForgotten', keep: 'libraryKept' };
 
 type Open = { file: FileViewRequest } | { review: string };
-/** What it starts with: the file it was asked for, else the one with edits that are not saved. */
+/** What it starts with: the file it was asked for, else the one whose edits only this window has. */
 const startWith = (file: FileViewRequest | undefined): Open | null => {
-  const start = file ?? keptFile(HERE);
+  const start = file ?? (keptLeft(HERE) ? null : keptFile(HERE));
   return start && { file: start };
 };
 
@@ -54,7 +54,7 @@ export function LibraryScreen({ bridge, onClose, bots, file, onOpenThread, onOpe
   const [open, setOpen] = useState<Open | null>(() => startWith(file));
   const [part, setPart] = useState<Part>('made');
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
-  const [left, setLeft] = useState<FileLeft | null>(null);
+  const [left, setLeft] = useState<FileLeft | null>(() => keptLeft(HERE));
   const [typed, setTyped] = useState('');
   const [find, setFind] = useState('');
   const [kind, setKind] = useState('');
@@ -252,6 +252,7 @@ export function LibraryScreen({ bridge, onClose, bots, file, onOpenThread, onOpe
           left={left}
           onOpen={() => show({ file: left.request })}
           onDismiss={() => {
+            letGo(HERE);
             setLeft(null);
             heading.current?.focus();
           }}

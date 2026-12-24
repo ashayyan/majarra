@@ -73,6 +73,33 @@ describe('the library', () => {
     await user.click(screen.getByRole('button', { name: en.memoryClose }));
   });
 
+  it('says the same when the person leaves by another way than Close', async () => {
+    const leave = async () => {
+      const { user, unmount } = setup();
+      await user.click(await row('Budget.xlsx'));
+      await screen.findByRole('grid');
+      await waitFor(() => expect(document.querySelector('[data-wait]')).toBeNull());
+      await user.keyboard('x{Enter}');
+      await screen.findByText(`${en.sheetKindXlsx}, ${en.sheetUnsaved}`);
+      unmount();
+    };
+    await leave();
+    const back = setup();
+    expect(await screen.findByText(fillTemplate(en.sheetLeft, { name: 'Budget.xlsx' }))).toHaveAttribute('role', 'status');
+    expect(await row('Budget.xlsx')).toBeInTheDocument();
+    await back.user.click(screen.getByRole('button', { name: en.sheetDismiss }));
+    back.unmount();
+    // Seen to, it is not said again.
+    const again = setup();
+    await row('Budget.xlsx');
+    expect(screen.queryByRole('button', { name: en.sheetLeftOpen })).toBeNull();
+    again.unmount();
+    await leave();
+    const { user } = setup();
+    await user.click(await screen.findByRole('button', { name: en.sheetLeftOpen }));
+    expect(await screen.findByRole('grid')).toBeInTheDocument();
+  });
+
   it('opens a board where boards are', async () => {
     const { user, onOpenBoard } = setup();
     await user.click(await row('Shop at a glance'));

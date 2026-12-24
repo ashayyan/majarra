@@ -364,6 +364,7 @@ export function SheetGrid({ grid, label, filters, onFilter }: SheetGridProps) {
         // Pressed often here, to stop typing or choosing, so it never closes what the sheet is in.
         done();
         e.stopPropagation();
+        grid.keepCut();
         return grid.go(at);
       case 'ContextMenu':
         done();
@@ -429,7 +430,7 @@ export function SheetGrid({ grid, label, filters, onFilter }: SheetGridProps) {
         active={active ? selection.at.col : 0}
         whole={inside && (selection.lines === 'row' || selection.lines === 'all')}
         handle={row === area.bottom && !selection.lines && !grid.readOnly && !grid.filtered && drag?.kind !== 'fill'}
-        editor={editing?.at.row === row ? <CellEditor grid={grid} label={cellName({ row: store.number(row) ?? row, col: editing.at.col })} /> : null}
+        editor={editing?.at.row === row ? <CellEditor grid={grid} label={cellName({ row: editing.n ?? row, col: editing.at.col })} /> : null}
       />
     );
   };
@@ -442,7 +443,12 @@ export function SheetGrid({ grid, label, filters, onFilter }: SheetGridProps) {
   for (let col = 1; col <= frozen; col++) cols.push(col);
   for (let col = Math.max(win.c1, frozen + 1); col <= win.c2; col++) if (x[col] !== x[col - 1]) cols.push(col);
 
-  const ghost = drag?.kind === 'fill' ? drag.to : null;
+  const box = (area: Area) => ({
+    insetBlockStart: ROW_H * area.top,
+    blockSize: ROW_H * (area.bottom - area.top + 1),
+    insetInlineStart: gutter + (x[area.left - 1] ?? 0),
+    inlineSize: (x[Math.min(area.right, reach.cols)] ?? 0) - (x[area.left - 1] ?? 0),
+  });
   return (
     <>
       <div
@@ -542,17 +548,8 @@ export function SheetGrid({ grid, label, filters, onFilter }: SheetGridProps) {
           <div role="rowgroup" className="sg-body">
             {rows.map((row) => rowOf(row, ROW_H * row))}
           </div>
-          {ghost && (
-            <div
-              className="sg-ghost"
-              style={{
-                insetBlockStart: ROW_H * ghost.top,
-                blockSize: ROW_H * (ghost.bottom - ghost.top + 1),
-                insetInlineStart: gutter + (x[ghost.left - 1] ?? 0),
-                inlineSize: (x[ghost.right] ?? 0) - (x[ghost.left - 1] ?? 0),
-              }}
-            />
-          )}
+          {grid.cut && <div className="sg-ghost sg-cut" style={box(grid.cut)} />}
+          {drag?.kind === 'fill' && <div className="sg-ghost" style={box(drag.to)} />}
           {drag?.kind === 'move' && drag.to !== null && (
             <div className="sg-drop" data-axis={drag.axis} style={drag.axis === 'col' ? { insetInlineStart: gutter + (x[drag.to - 1] ?? 0) } : { insetBlockStart: ROW_H * drag.to }} />
           )}

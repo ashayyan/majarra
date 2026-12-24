@@ -16,6 +16,7 @@ export interface OpenBook {
   botEdit: BotEdit | null;
   forgetBotEdit: () => void;
   saving: boolean;
+  /** Made on the cells as they are shown: main refuses it when lines moved after that. */
   edit: (ops: SheetOp[]) => Promise<SheetChanged>;
   undo: (what?: { redo?: true; botBatch?: string }) => Promise<SheetChanged>;
   save: (as?: boolean) => Promise<SheetChanged>;
@@ -68,7 +69,8 @@ export function useBook(bridge: MajarraBridge, opened: SheetBook): OpenBook {
     [take],
   );
 
-  const edit = useCallback((ops: SheetOp[]) => inTurn(() => editSheet(bridge, token, rev.current, ops)), [bridge, token, inTurn]);
+  const { rev: base } = book;
+  const edit = useCallback((ops: SheetOp[]) => inTurn(() => editSheet(bridge, token, base, ops)), [bridge, token, base, inTurn]);
   const undo = useCallback((what: { redo?: true; botBatch?: string } = {}) => inTurn(() => undoSheet(bridge, token, what)), [bridge, token, inTurn]);
   const resolve = useCallback((action: Resolve, cells?: { sheet: string; at: string }[]) => inTurn(() => resolveSheet(bridge, token, action, cells)), [bridge, token, inTurn]);
   const save = useCallback(

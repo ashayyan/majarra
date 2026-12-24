@@ -71,11 +71,17 @@ export class RowStore {
     return null;
   }
 
-  /** Where the sheet's own row stands in the list; null when that is not known or it is not in it. */
-  place(n: number): number | null {
+  /** Whether what is held of this row is from this version of the book or a later one. */
+  since(row: number, rev: number): boolean {
+    const block = `${String(Math.floor((row - 1) / PAGE_ROWS))}:`;
+    return [...this.#pages].every(([key, page]) => !key.startsWith(block) || page.rows === null || page.rev >= rev);
+  }
+
+  /** Where the sheet's own row stands in the list, as this version of the book or a later one has it; null when that is not known or it is not in it. */
+  place(n: number, rev = 0): number | null {
     if (this.at.view === null) return n;
-    for (const [key, { rows }] of this.#pages) {
-      const i = rows?.findIndex((r) => r.n === n) ?? -1;
+    for (const [key, { rows, rev: read }] of this.#pages) {
+      const i = read < rev ? -1 : (rows?.findIndex((r) => r.n === n) ?? -1);
       if (i >= 0) return Number(key.split(':')[0]) * PAGE_ROWS + i + 1;
     }
     return null;

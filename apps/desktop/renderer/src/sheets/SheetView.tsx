@@ -15,13 +15,15 @@ import { readArea } from './cells';
 import { ClashBar } from './ClashBar';
 import type { Point } from './Floating';
 import { FilterMenu } from './FilterMenu';
+import { FindBar } from './FindBar';
 import { findMarked } from './findMarked';
 import { FormulaBar } from './FormulaBar';
+import { doubtCopy } from './lastCopy';
 import { cellOnly } from './selection';
 import { SheetGrid } from './SheetGrid';
 import { SheetTabs } from './SheetTabs';
 import { useBook, type OpenBook } from './useBook';
-import { useSheetGrid } from './useSheetGrid';
+import { useSheetGrid, type Lost } from './useSheetGrid';
 import { useSum } from './useSum';
 import { counted, lockWords, problemWords } from './words';
 
@@ -81,6 +83,9 @@ export function SheetView({ bridge, book: opened, request, titleId, onBook, onCl
   const [asking, setAsking] = useState<'original' | 'discard' | null>(null);
   const [why, setWhy] = useState<string | null>(null);
   const [said, setSaid] = useState<Said | null>(null);
+  /** What the person typed and main would not have. It stays until they have seen to it. */
+  const [lost, setLost] = useState<Lost | null>(null);
+  const [finding, setFinding] = useState(false);
   const [noted, setNoted] = useState(false);
 
   useEffect(() => onBook(book), [book, onBook]);
@@ -103,6 +108,7 @@ export function SheetView({ bridge, book: opened, request, titleId, onBook, onCl
       setWhy(text);
       if (text !== null) setSaid(null);
     },
+    onLost: setLost,
   });
   const sum = useSum(grid, book.rev);
 
@@ -128,8 +134,17 @@ export function SheetView({ bridge, book: opened, request, titleId, onBook, onCl
     void settle(open.save(as));
   };
   const undo = (redo = false) => {
+    if (!(redo ? book.redo : book.undo)) return;
     setSaid(null);
     void open.undo(redo ? { redo: true } : {}).then((answer) => setWhy(answer.ok ? null : problemWords(t, answer)));
+  };
+
+  const copyLost = async (words: string) => {
+    const copied = await (bridge.copyText?.(words) ?? navigator.clipboard.writeText(words).then(() => true)).catch(() => false);
+    if (!copied) return setWhy(t('sheetCopyMineFailed'));
+    doubtCopy();
+    setLost(null);
+    toGrid();
   };
 
   // ---------- The rows that show ----------
@@ -200,6 +215,12 @@ export function SheetView({ bridge, book: opened, request, titleId, onBook, onCl
     if (key === 's') {
       e.preventDefault();
       if (book.dirty || grid.editing) save();
+    } else if (key === 'f' && !e.shiftKey) {
+      e.preventDefault();
+      const field = root.current?.querySelector<HTMLInputElement>('.sv-find input');
+      field?.focus();
+      field?.select();
+      setFinding(true);
     } else if ((key === 'z' || key === 'y') && !inField) {
       e.preventDefault();
       undo(key === 'y' || e.shiftKey);
@@ -209,6 +230,7 @@ export function SheetView({ bridge, book: opened, request, titleId, onBook, onCl
   const state = saving ? 'sheetSaving' : book.savesAs ? 'sheetNoFile' : book.dirty ? 'sheetUnsaved' : 'sheetSaved';
   const reveal = 'libraryId' in request ? () => bridge.invoke('library.act', { id: request.libraryId, action: 'reveal' }) : 'root' in request ? () => bridge.invoke('folder.act', { root: request.root, path: request.path, action: 'reveal' }) : null;
   const items: RowMenuItem[] = [
+    { id: 'find', icon: 'search', label: t('sheetFind'), run: () => setFinding(true) },
     { id: 'copy', icon: 'copy', label: t('fileViewSaveAs'), run: () => void save(true) },
     ...(book.savesAs ? [] : [{ id: 'original', icon: 'undo' as const, label: t('sheetOriginal'), run: () => setAsking('original') }]),
     ...(reveal ? [{ id: 'reveal', icon: 'folder' as const, label: t('sheetReveal'), run: () => void reveal().catch(() => undefined) }] : []),
@@ -229,10 +251,10 @@ export function SheetView({ bridge, book: opened, request, titleId, onBook, onCl
           </p>
         </div>
         <div className="sv-actions">
-          <button type="button" className="btn btn-icon" aria-label={t('sheetUndo')} title={t('sheetUndo')} aria-keyshortcuts="Control+Z" onClick={() => undo()}>
+          <button type="button" className="btn btn-icon" aria-label={t('sheetUndo')} title={t('sheetUndo')} aria-disabled={!book.undo} aria-keyshortcuts="Control+Z" onClick={() => undo()}>
             <LineIcon name="undo" />
           </button>
-          <button type="button" className="btn btn-icon" aria-label={t('sheetRedo')} title={t('sheetRedo')} aria-keyshortcuts="Control+Y" onClick={() => undo(true)}>
+          <button type="button" className="btn btn-icon" aria-label={t('sheetRedo')} title={t('sheetRedo')} aria-disabled={!book.redo} aria-keyshortcuts="Control+Y" onClick={() => undo(true)}>
             <LineIcon name="redo" />
           </button>
           <button type="button" className={question || asking || offered ? 'btn btn-small' : 'btn btn-primary btn-small'} aria-keyshortcuts="Control+S" disabled={saving || offered || (!book.dirty && !book.savesAs)} onClick={() => save()}>
@@ -261,10 +283,10 @@ export function SheetView({ bridge, book: opened, request, titleId, onBook, onCl
       )}
       {asking && (
         <Bar text={t(asking === 'original' ? 'sheetOriginalAsk' : 'sheetDiscardAsk')} role="alertdialog">
-          <button type="button" className="btn btn-bad-fill btn-small" autoFocus onClick={() => void settle(open.resolve(asking), t(asking === 'original' ? 'sheetOriginalDone' : 'sheetDiscardDone')).then(toGrid)}>
+          <button type="button" className="btn btn-bad-fill btn-small" onClick={() => void settle(open.resolve(asking), t(asking === 'original' ? 'sheetOriginalDone' : 'sheetDiscardDone')).then(toGrid)}>
             {t(asking === 'original' ? 'sheetOriginal' : 'sheetDiscard')}
           </button>
-          <button type="button" className="btn btn-quiet btn-small" onClick={() => setAsking(null)}>
+          <button type="button" className="btn btn-quiet btn-small" autoFocus onClick={() => setAsking(null)}>
             {t('fileViewKeepEditing')}
           </button>
         </Bar>
@@ -315,6 +337,14 @@ export function SheetView({ bridge, book: opened, request, titleId, onBook, onCl
           <Dismiss onClick={open.forgetBotEdit} />
         </Bar>
       )}
+      {lost && (
+        <Bar text={lost.why} role="alert" words={lost.words}>
+          <button type="button" className="btn btn-small" onClick={() => void copyLost(lost.words)}>
+            {t('sheetCopyMine')}
+          </button>
+          <Dismiss onClick={() => setLost(null)} />
+        </Bar>
+      )}
       {(why ?? said) !== null && (
         <Bar text={why ?? said?.text ?? ''}>
           {why === null && said?.undo && (
@@ -338,6 +368,20 @@ export function SheetView({ bridge, book: opened, request, titleId, onBook, onCl
         </Bar>
       )}
 
+      {finding && (
+        <FindBar
+          bridge={bridge}
+          grid={grid}
+          view={filtered?.id ?? null}
+          rev={book.rev}
+          onProblem={(answer) => setWhy(problemWords(t, answer))}
+          onClose={() => {
+            setFinding(false);
+            toGrid();
+          }}
+        />
+      )}
+
       <div className="sv-sheet">
         <FormulaBar grid={grid} plain={plain} onGone={toGrid} />
         <div id={panelId} role="tabpanel" aria-label={tab.name} className="sv-panel">
@@ -349,7 +393,7 @@ export function SheetView({ bridge, book: opened, request, titleId, onBook, onCl
                   <p className="suhail-note-text">{problemWords(t, { problem: 'gone' })}</p>
                 </SuhailNote>
               ) : (
-                <LoadError onRetry={grid.store.retry}>{problemWords(t, { problem: grid.store.problem })}</LoadError>
+                <LoadError onRetry={() => grid.store.retry()}>{problemWords(t, { problem: grid.store.problem })}</LoadError>
               )}
             </div>
           )}
@@ -404,12 +448,13 @@ export function SheetView({ bridge, book: opened, request, titleId, onBook, onCl
 }
 
 /** One line over the sheet: what happened, and what can be done about it. */
-function Bar({ text, mark, role = 'status', children }: { text: string; mark?: ReactNode; role?: 'status' | 'alert' | 'alertdialog'; children: ReactNode }) {
+function Bar({ text, words, mark, role = 'status', children }: { text: string; words?: string; mark?: ReactNode; role?: 'status' | 'alert' | 'alertdialog'; children: ReactNode }) {
   return (
     <div className="sv-bar" role={role === 'alertdialog' ? role : undefined} aria-label={role === 'alertdialog' ? text : undefined}>
       {mark}
       <p className="sv-bar-text" role={role === 'alertdialog' ? undefined : role} dir="auto">
         {text}
+        {words !== undefined && <bdi className="sv-bar-words">{words}</bdi>}
       </p>
       <div className="sv-bar-actions">{children}</div>
     </div>

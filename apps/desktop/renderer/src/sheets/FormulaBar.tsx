@@ -1,9 +1,17 @@
-import { useState } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { useT } from '../i18n';
 import { areaName, cellName, COL_MAX, readArea, ROW_MAX } from './cells';
 import { editorKey, lineBreak } from './CellEditor';
 import { editText } from './typed';
 import { lineName, type SheetGridState } from './useSheetGrid';
+
+/** Enter and Escape go back to the sheet when nothing was typed. */
+function leaves(e: KeyboardEvent): boolean {
+  if (e.nativeEvent.isComposing || e.altKey || (e.key !== 'Enter' && e.key !== 'Escape')) return false;
+  e.preventDefault();
+  e.stopPropagation();
+  return true;
+}
 
 /** The line over the sheet: where you are, which takes you to another cell, and what is really in this one. */
 export function FormulaBar({ grid, plain, onGone }: { grid: SheetGridState; plain: boolean; onGone: () => void }) {
@@ -19,6 +27,8 @@ export function FormulaBar({ grid, plain, onGone }: { grid: SheetGridState; plai
     : at.row === to.row && at.col === to.col ? cellName({ row: n(at.row), col: at.col })
     : areaName({ ...area, top: n(area.top), bottom: n(area.bottom) });
   const cell = grid.cell(at);
+  /** The first letter starts it, so that the field can be walked through without touching the cell. */
+  const type = (text: string) => (editing ? grid.type(text) : grid.begin(text, 'bar'));
 
   const go = () => {
     const found = readArea(asked ?? '');
@@ -64,14 +74,11 @@ export function FormulaBar({ grid, plain, onGone }: { grid: SheetGridState; plai
         placeholder={grid.readOnly ? undefined : t('sheetFormulaHint')}
         readOnly={grid.readOnly}
         value={editing ? editing.text : editText(cell, plain)}
-        onFocus={() => {
-          if (!editing) grid.begin(null, 'bar');
-          else if (editing.from === 'cell') grid.toBar();
-        }}
-        onChange={(e) => grid.type(e.target.value)}
+        onFocus={() => editing?.from === 'cell' && grid.toBar()}
+        onChange={(e) => type(e.target.value)}
         onKeyDown={(e) => {
-          lineBreak(e, grid);
-          if (editorKey(e, grid)) onGone();
+          if (!grid.readOnly) lineBreak(e, type);
+          if (editing ? editorKey(e, grid) : leaves(e)) onGone();
         }}
         onBlur={(e) => {
           if (editing?.from === 'bar' && !(e.relatedTarget instanceof HTMLElement && e.relatedTarget.dataset.sheetEditor !== undefined)) grid.commit('stay');
