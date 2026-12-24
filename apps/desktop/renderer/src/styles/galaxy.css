@@ -143,6 +143,12 @@
   block-size: var(--planet);
 }
 
+/* Round the body, which is two thirds of its square, so the ring never crosses the name under it. */
+.galaxy-planet-button:focus-visible {
+  border-radius: 50%;
+  outline-offset: calc(var(--planet) * -0.15);
+}
+
 .galaxy-sun-name {
   position: absolute;
   inset-block-start: calc(100% + 6px);

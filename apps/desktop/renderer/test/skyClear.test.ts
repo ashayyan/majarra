@@ -110,8 +110,8 @@ describe('the sky never covers a name', () => {
   it('leaves the sky at half the window, 430 px at most, and gives a crowded narrow one more', () => {
     expect(skyHeight(1164, 900, 3)).toBe(430);
     expect(skyHeight(1004, 800, 3)).toBe(400);
-    expect(skyHeight(390, 844, 3)).toBe(320);
-    expect(skyHeight(390, 844, 8)).toBeGreaterThan(320);
+    expect(skyHeight(390, 844, 3)).toBe(340);
+    expect(skyHeight(390, 844, 8)).toBeGreaterThan(340);
     for (const width of WIDTHS) expect(skyHeight(surface(width), 360, 8)).toBeLessThanOrEqual(480);
   });
 });

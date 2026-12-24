@@ -79,7 +79,7 @@ const FITS: readonly (readonly [planet: number, words: number])[] = [
   [40, 84],
 ];
 /** Wider names to try once the planets have their places. */
-const WIDER = [150, 134, 120] as const;
+const WIDER = [150, 140, 130, 120] as const;
 /** From this size down the orbits may come together; above it every bot keeps an orbit of its own. */
 const CLOSE_FROM = 56;
 /** How far apart the orbits lie: 1 from beside the sun to the edge, 0 all on the outermost. */
@@ -235,10 +235,10 @@ export function skyGeometry(width: number, height: number, count: number): SkyGe
   return fit(w, h, count) ?? build({ width: w, height: h, count, planet, words, spread: 0, order: orders(count)[0] ?? [] });
 }
 
-/** Home's sky is half the window, 430 px at most (320 when narrow); a crowded or narrow one gets the height its names need. */
+/** Home's sky is half the window, 430 px at most (340 when narrow); a crowded or narrow one gets the height its names need. */
 export function skyHeight(width: number, windowHeight: number, count: number): number {
   const w = Math.max(240, width);
-  let height = Math.round(Math.min(w < 620 ? 320 : 430, Math.max(240, windowHeight / 2)));
+  let height = Math.round(Math.min(w < 620 ? 340 : 430, Math.max(240, windowHeight / 2)));
   while (height < 480) {
     const g = fit(w, height, count);
     if (g && g.planet >= COMFORTABLE) return height;
