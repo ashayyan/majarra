@@ -12,7 +12,7 @@ const RAN_LAST = 'SELECT 1 FROM routine_run WHERE run_id = (SELECT id FROM run W
 const ITEM = "SELECT g.job_id, g.position FROM run r JOIN goal_run g ON g.run_id = r.id WHERE r.thread_id = ? AND r.status = 'running' ORDER BY r.rowid DESC LIMIT 1";
 
 export interface GodModeDeps
-  extends Omit<GodPlacesDeps, 'machines'>, Pick<GodModeOptions, 'now' | 'audit' | 'paymentReady' | 'botOf' | 'onChange' | 'enginesOf' | 'onParked'> {
+  extends Omit<GodPlacesDeps, 'machines'>, Pick<GodModeOptions, 'now' | 'audit' | 'paymentReady' | 'botOf' | 'onChange' | 'enginesOf' | 'onParked' | 'buttonAt'> {
   readonly db: DatabaseSync;
   /** From godSealKey. */
   readonly sealKey: Uint8Array;
@@ -74,6 +74,7 @@ export function createGodMode(deps: GodModeDeps): { readonly godMode: GodMode; r
     ...(deps.onChange && { onChange: deps.onChange }),
     ...(deps.enginesOf && { enginesOf: deps.enginesOf }),
     ...(deps.onParked && { onParked: deps.onParked }),
+    ...(deps.buttonAt && { buttonAt: deps.buttonAt }),
   });
   return { godMode, store };
 }

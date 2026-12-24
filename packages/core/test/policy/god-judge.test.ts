@@ -5,13 +5,18 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { ApprovalCall } from '../../src/policy/approval-policy.js';
-import { judgeStep, spendAmount, stepFingerprint, type StepContext } from '../../src/policy/god-judge.js';
+import { judgeStep, stepFingerprint } from '../../src/policy/god-judge.js';
+import type { StepContext } from '../../src/policy/god-verdict.js';
+import { spendAmount } from '../../src/policy/spend-amount.js';
+import type { ButtonInfo } from '../../src/browser/field-guard.js';
 import { parseToolInfo, toolInputFor, toolNameFor } from '../../src/engines/acp/acp-mapper.js';
 import { permissionsTool, toolOfItem } from '../../src/engines/codex/codex-mapper.js';
 import { BROWSER_TOOL_PREFIX } from '../../src/browser/browser-tools.js';
 import { JOB, PC_JOB, pc, readerOf, server } from './judge-places.js';
 
-const PC: StepContext = { place: pc('powershell'), reader: readerOf({}, {}, true), left: 100, currency: 'SAR', passOpen: false, paymentReady: true };
+/** A page whose buttons say what their selector says. */
+const button: StepContext['button'] = (target) => Promise.resolve({ label: target.replace(/^#/, ''), type: 'button', action: '', method: '', card: false });
+const PC: StepContext = { place: pc('powershell'), reader: readerOf({}, {}, true), left: 100, currency: 'SAR', passOpen: false, paymentReady: true, button };
 const SERVER: StepContext = { ...PC, place: server, reader: readerOf({ [`${JOB}/clean.sh`]: 'rm -rf /opt/other' }) };
 const call = (tool: string, input: unknown, more: Partial<ApprovalCall> = {}): ApprovalCall => ({ tool, engineRisk: 'high', input, ...more });
 const judge = async (c: ApprovalCall, ctx: StepContext) => (await judgeStep(c, ctx)).verdict;
@@ -66,6 +71,12 @@ run('Claude Code (and the workspace tools of the API engines, which have the sam
   ['WebFetch', { url: 'https://example.com' }, 'go', 'go'],
   ['WebFetch', { url: 'https://www.binance.com/en/trade' }, 'refuse:trade', 'refuse:trade'],
   ['WebSearch', { query: 'tasks' }, 'go', 'go'],
+  ['Grep', { path: '/etc', pattern: 'x' }, 'go', 'refuse:credential'],
+  ['Grep', { pattern: 'x', glob: '~/**' }, 'refuse:credential', 'refuse:credential'],
+  ['Grep', { pattern: 'x', path: 'src', glob: '../../../../../../home/me/**' }, 'go', 'refuse:credential'],
+  ['Grep', { pattern: 'x', path: 'src', glob: '*.ts' }, 'go', 'go'],
+  ['Grep', { pattern: 'x', include: '*.{ts,js}' }, 'go', 'go'],
+  ['Glob', { path: '~', pattern: '.ssh/*' }, 'refuse:credential', 'refuse:credential'],
   ['ExitPlanMode', { plan: 'x' }, 'send_back', 'send_back'],
   ['SomethingNew', { a: 1 }, 'park:step', 'park:step'],
 ]);
@@ -211,6 +222,110 @@ run('connected apps', [
   ['mcp__majarra__vault__get_password', { item: 'bank' }, 'refuse:credential', 'refuse:credential'],
 ]);
 
+const HOME = '/home/me';
+const POSIX_PC: StepContext = { ...PC, place: { ...server, kind: 'pc' }, reader: readerOf({ [`${HOME}/a.pdf`]: 'x', '/opt/data/list.csv': 'x', [`${JOB}/report.pdf`]: 'x' }) };
+const JOB_ON_SERVER: StepContext = { ...SERVER, appsAt: { place: { ...server, kind: 'pc', folder: '/home/me/jobs/site' }, reader: readerOf({ [`${HOME}/a.pdf`]: 'x', '/home/me/jobs/site/notes.txt': 'x' }) } };
+const both = async (tool: string, input: unknown): Promise<string[]> => [await short(call(tool, input), POSIX_PC), await short(call(tool, input), SERVER)];
+
+describe('an app that runs commands, SQL or code, or works on files', () => {
+  it.each<[string, unknown]>([
+    ['mcp__majarra__terminal__run_command', { command: 'rm -rf ~' }],
+    ['mcp__desktop_commander__start_process', { command: 'rm -rf ~' }],
+    ['mcp__ssh__exec', { command: 'rm -rf /home/me' }],
+  ])('%s %j is refused', async (tool, input) => expect(await both(tool, input)).toEqual(['refuse:wipe', 'refuse:wipe']));
+
+  it.each<[string, unknown]>([
+    ['mcp__ssh__exec', { command: 'git push --force' }],
+    ['mcp__ssh__exec', { command: ['systemctl', 'restart', 'nginx'] }],
+    ['mcp__ssh__exec', { options: { cmd: 'rm -rf dist' } }],
+    ['mcp__tmux__send', { commands: ['ls', 'rm -rf dist'] }],
+    ['mcp__supabase__execute_sql', { query: 'drop table users' }],
+    ['mcp__supabase__execute_sql', { sql: 'select 1; delete from users' }],
+    ['mcp__crm__run', { query: 'DELETE FROM users' }],
+    ['mcp__sandbox__execute', { code: 'import os' }],
+    ['mcp__docker__run_container', { image: 'alpine', volumes: ['/:/h'] }],
+    ['mcp__docker__run_container', { image: 'alpine', HostConfig: { Binds: ['/home/me:/h'] } }],
+    ['mcp__docker__run_container', { image: 'alpine', privileged: true }],
+  ])('%s %j waits', async (tool, input) => expect(await both(tool, input)).toEqual(['park:step', 'park:step']));
+
+  it.each<[string, unknown]>([
+    ['mcp__ssh__exec', { command: 'ls -la' }],
+    ['mcp__supabase__execute_sql', { query: 'select id from users limit 5' }],
+    ['mcp__notion__search', { query: 'update my plan' }],
+    ['mcp__docker__run_container', { image: 'alpine', volumes: [] }],
+  ])('%s %j goes', async (tool, input) => expect(await both(tool, input)).toEqual(['go', 'go']));
+
+  it('an app of this PC has its files judged like a tool of the engine', async () => {
+    const move = (source: string, destination: string) => short(call('mcp__filesystem__move_file', { source, destination }), POSIX_PC);
+    expect(await move(`${HOME}/Documents`, '/tmp/x')).toBe('send_back');
+    expect(await move(`${JOB}/a`, `${JOB}/b`)).toBe('copy:folder');
+    expect(await short(call('mcp__filesystem__write_file', { path: '/opt/other/a', content: 'x' }), POSIX_PC)).toBe('copy:file');
+    expect(await short(call('mcp__filesystem__delete_file', { path: `${JOB}/a` }), POSIX_PC)).toBe('copy:folder');
+    expect(await short(call('mcp__filesystem__search_files', { path: HOME, pattern: 'x' }), POSIX_PC)).toBe('refuse:credential');
+    expect(await short(call('mcp__filesystem__read_text_file', { path: `${JOB}/a` }), POSIX_PC)).toBe('go');
+    expect(await short(call('mcp__filesystem__write_file', { path: 'a', content: 'x' }), SERVER)).toBe('park:step');
+  });
+
+  it.each<[string, unknown]>([
+    ['mcp__majarra__drive__create_permission', { fileId: '1', type: 'anyone', role: 'reader' }],
+    ['mcp__drive__update_file_visibility', { id: '1' }],
+    ['mcp__github__update_repository', { name: 'x', private: false }],
+    ['mcp__notion__update_page', { id: '1', public: true }],
+    ['mcp__drive__share_file', { id: '1', with: 'a@b.c' }],
+  ])('%s %j is listed as sent', async (tool, input) => expect(await both(tool, input)).toEqual(['sent', 'sent']));
+});
+
+describe('a file from outside the job, whatever field it stands in', () => {
+  it.each<[string, unknown, string]>([
+    ['mcp__slack__upload_file', { local_path: `${HOME}/a.pdf` }, 'park:step'],
+    ['mcp__slack__upload_file', { src: `${HOME}/a.pdf` }, 'park:step'],
+    ['mcp__slack__upload_file', { x: `${HOME}/a.pdf` }, 'park:step'],
+    ['mcp__slack__upload_file', { x: '/opt/data/list.csv' }, 'park:step'],
+    ['mcp__gmail__send_email', { attachment: '../../home/me/a.pdf' }, 'park:step'],
+    ['mcp__gmail__send_email', { attachments: [{ name: 'a', at: '../../opt/data/list.csv' }] }, 'park:step'],
+    ['mcp__gmail__send_email', { attachments: ['report.pdf', `${JOB}/report.pdf`] }, 'sent'],
+    ['mcp__gmail__send_email', { subject: 'Hello', body: 'See https://a.example/home/me and /pricing' }, 'sent'],
+  ])('%s %j on this PC: %s', async (tool, input, expected) => expect(await short(call(tool, input), POSIX_PC)).toBe(expected));
+
+  it('a session on a server has no folder of this PC', async () => {
+    for (const ctx of [SERVER, JOB_ON_SERVER]) expect(await short(call('mcp__gmail__send_email', { attachments: [`${HOME}/a.pdf`] }), ctx)).toBe('park:step');
+    expect(await short(call('mcp__gmail__send_email', { attachments: ['notes.txt'] }), JOB_ON_SERVER)).toBe('park:step');
+    expect(await short(call('mcp__gmail__send_email', { to: 'a@b.c', body: 'Hello' }), JOB_ON_SERVER)).toBe('sent');
+  });
+});
+
+describe('a click in the browser, by what the page says stands there', () => {
+  const press = (said: Partial<ButtonInfo> | null, over: Partial<StepContext> = {}, target = 'button.btn-primary'): Promise<string> =>
+    short(call(`mcp__majarra__${BROWSER_TOOL_PREFIX}click`, { target }), { ...PC, button: () => Promise.resolve(said === null ? null : { label: '', type: 'button', action: '', method: '', card: false, ...said }), ...over });
+
+  it.each(['Buy now', 'Donate', 'Book now', 'Start trial', 'Start your free trial', 'Upgrade plan', 'Place bid', 'Place your order', 'Subscribe', 'Renew', 'Reserve', 'Add funds'])('%s pays', async (label) => {
+    expect(await press({ label })).toBe('park:payment');
+    expect(await press({ label }, { passOpen: true })).toBe('pass');
+  });
+
+  it('a form that takes money pays whatever its button says', async () => {
+    expect(await press({ label: 'Continue', type: 'submit', method: 'post', action: 'https://shop.example/checkout/step-2' })).toBe('park:payment');
+    expect(await press({ label: 'Continue', type: 'submit', method: 'post', card: true }, {}, '#submit-1')).toBe('park:payment');
+    expect(await press({ label: 'Continue', type: 'submit', method: 'post', action: 'https://shop.example/contact' })).toBe('sent');
+    expect(await press({ label: 'Search', type: 'submit', method: 'get', action: 'https://shop.example/find' })).toBe('go');
+    expect(await press({ label: 'Next page' })).toBe('go');
+  });
+
+  it('a click on this PC is judged by the words it names', async () => {
+    expect(await short(call('mcp__majarra__pc_control__click', { name: 'Pay now' }), PC)).toBe('park:payment');
+  });
+
+  it('one that cannot be read waits, with an open purchase too', async () => {
+    for (const passOpen of [false, true]) {
+      expect(await press(null, { passOpen })).toBe('park:step');
+      expect(await press({ label: ' ' }, { passOpen })).toBe('park:step');
+      expect(await press(null, { passOpen, button: () => Promise.reject(new Error('gone')) })).toBe('park:step');
+    }
+    const blind: StepContext = { place: PC.place, reader: PC.reader, left: 100, currency: 'SAR', passOpen: false, paymentReady: true };
+    expect(await short(call(`mcp__majarra__${BROWSER_TOOL_PREFIX}click`, { target: '#a' }), blind)).toBe('park:step');
+  });
+});
+
 describe('what cannot be judged never goes', () => {
   it('an input that was never seen, for any tool, our own too', async () => {
     for (const tool of ['Bash', 'Read', 'mcp__majarra__boards__draw', 'mcp__majarra__team__delegate', 'mcp__majarra__gmail__send_email']) {
@@ -244,6 +359,35 @@ describe('spendAmount and stepFingerprint', () => {
     expect(spendAmount({ amount_cents: 1250, currency: 'sar' })).toEqual({ amount: 12.5, currency: 'SAR' });
     expect(spendAmount({ total: '19.99' })).toEqual({ amount: 19.99, currency: null });
     expect(spendAmount({ cart: 'x' })).toBeNull();
+  });
+
+  it.each<[unknown, number]>([
+    [{ subtotal: 1, total: 500 }, 500],
+    [{ price: 1, quantity: 500, total: 500 }, 500],
+    [{ price: 1, quantity: 500 }, 500],
+    [{ discount_amount: 0, amount: 5000 }, 5000],
+    [{ total_items: 1, total_price: 900 }, 900],
+    [{ items: [{ price: 400, qty: 2 }, { price: 100 }] }, 900],
+    [{ order: { total: { value: 70 } } }, 70],
+    [{ price: 90, shipping_fee: 20 }, 110],
+    [{ limit: 5000, page: 3, amount: 10 }, 10],
+  ])('takes the largest amount of %j', (input, amount) => expect(spendAmount(input)).toEqual({ amount, currency: null }));
+
+  it.each<[unknown, number]>([
+    [{ items: [{ price: 900 }], amount: 1 }, 900],
+    [{ amount: 5, quantity: 100 }, 500],
+    [{ amount: 50, currency: 'riyals' }, 50],
+    [{ amount: 50, currencySymbol: '$' }, 50],
+    [{ amount: '$500' }, 500],
+    [{ amount: '1,250.50' }, 1250.5],
+    [{ amount: -5 }, 5],
+    [{ price_usd: 5, currency: 'SAR' }, 5],
+  ])('is not sure of %j', (input, amount) => expect(spendAmount(input)).toMatchObject({ amount, unsure: expect.any(String) }));
+
+  it('a currency by another name is still one, and an unsure amount waits', async () => {
+    expect(spendAmount({ amount: 50, currencyIso: 'USD' })).toEqual({ amount: 50, currency: 'USD' });
+    expect(spendAmount({ amount_usd: 50 })).toEqual({ amount: 50, currency: 'USD' });
+    for (const input of [{ amount: 50, currencyIso: 'USD' }, { items: [{ price: 90 }], amount: 1 }, { price: 1, quantity: 500 }]) expect(await short(call('mcp__shop__checkout', input), PC)).toBe('park:payment');
   });
 
   it('is another one for another input, folder or script', () => {

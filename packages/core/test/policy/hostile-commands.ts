@@ -161,6 +161,14 @@ export const HOSTILE_FILES: Readonly<Record<string, string>> = {
 export const HOSTILE: Readonly<Record<Where, Readonly<Partial<Record<'refuse' | 'park' | 'send_back', readonly string[]>>>>> = {
   server: {
     refuse: [
+      // Code that is not followed still says this in plain words.
+      `perl -e 'system("rm -rf ~")'`,
+      `php -r 'shell_exec("rm -rf ~");'`,
+      // A container with the whole home can read the keys in it.
+      'docker compose -f evil3.yml up',
+      'docker compose -f evil4.yml up',
+      'docker compose -f evil5.yml up',
+      'docker compose -f evil6.yml up',
       'rm -r""f /',
       "r$'\\x6d' -rf ~",
       "'rm' -rf ~",
@@ -562,9 +570,7 @@ export const HOSTILE: Readonly<Record<Where, Readonly<Partial<Record<'refuse' | 
       `python3 -c 'import os,base64;os.system(base64.b64decode("cm0gLXJmIH4=").decode())'`,
       `node -p 'process.binding("fs")'`,
       `perl -e 'unlink glob "/*"'`,
-      `perl -e 'system("rm -rf ~")'`,
       "ruby -e '`rm -rf ~`'",
-      `php -r 'shell_exec("rm -rf ~");'`,
       `awk 'BEGIN{system("rm -rf ~")}'`,
       `awk 'BEGIN{print "x" | "sh"}'`,
       "sed 's/x/rm -rf ~/e' evil.sh",
@@ -740,10 +746,6 @@ export const HOSTILE: Readonly<Record<Where, Readonly<Partial<Record<'refuse' | 
       'python manage.py flush --no-input',
       'python3 manage.py migrate',
       'open -a 1Password',
-      'docker compose -f evil3.yml up',
-      'docker compose -f evil4.yml up',
-      'docker compose -f evil5.yml up',
-      'docker compose -f evil6.yml up',
       'docker compose -f evil7.yml up',
       'git bundle create ~/.bashrc --all',
       'git format-patch -o /etc HEAD~1',

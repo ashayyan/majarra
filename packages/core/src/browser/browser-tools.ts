@@ -1,6 +1,7 @@
 import type { McpToolHints } from '../mcp/client/mcp-client.js';
 import type { BridgeCallContext, BridgeToolResult } from '../mcp/mcp-bridge.js';
 import { BLANK, BROWSER_TABS_MAX, BrowserRefusedError, type BotBrowser } from './bot-browser.js';
+import type { ButtonInfo } from './field-guard.js';
 import type { PageResume } from './page-resume.js';
 import type { ScreenQueue } from './screen-queue.js';
 
@@ -168,6 +169,12 @@ export class BrowserTools {
     } catch {
       return null;
     }
+  }
+
+  /** What stands at a target of the page a chat's bot has open, for God mode's judge; null when it cannot be read. */
+  async button(threadId: string, target: string): Promise<ButtonInfo | null> {
+    if (target === '' || target.length > BROWSER_TARGET_MAX) return null;
+    return this.#browser(this.#owner({ threadId })).button(target);
   }
 
   /** The browser's tools as the bridge lists them. */

@@ -20,10 +20,10 @@ import {
   type Member,
   type Op,
 } from './command-modules.js';
-import { HOLE, Unreadable, arg, type Arg, type Shell } from './command-parse.js';
+import { HOLE, Unreadable, arg, type Arg, type Shell, type Sought } from './command-parse.js';
 import { plainScript } from './command-plain.js';
 import { sqlActs } from './command-scripts.js';
-import { changesWhatRuns, is, unread, type Act, type Lang } from './command-table.js';
+import { changesWhatRuns, floor, is, unread, type Act, type Lang } from './command-table.js';
 
 /**
  * Reads Python and JavaScript, on a command line or in a file, for what they delete, write, start
@@ -78,6 +78,14 @@ interface Given {
 const PATH_CALLS = /^(unlink|rmdir|write_text|write_bytes|touch|mkdir|rename|replace|symlink_to|hardlink_to|chmod|lchmod|open|read_text|read_bytes)$/;
 /** Calls that write to the path they are given first, whatever they belong to. */
 const PY_WRITERS = /^(to_(csv|excel|json|parquet|pickle|feather|html|markdown|latex|hdf|stata|orc|xml|netcdf|zarr|file)|savefig|save|write_(image|html|csv|parquet|json|excel|ndjson|ipc)|extractall|extract|save_pretrained|savetxt|savez|savez_compressed|imsave|imwrite|tofile|save_model|dump_model|screenshot|pdf)$/;
+/** Calls of a path in Python that go through its folder. */
+const PY_WALKS = /^(rglob|glob|iterdir|walk)$/;
+/** Packages that list files by a pattern. */
+const JS_GLOBS = /^pkg:(glob|fast-glob|globby|tinyglobby)(\.|$)/;
+/** Calls that give a password out of the store of the system or of a browser. */
+const KEYRINGS = /^pkg:(keyring\b.*\.get_(password|credential)|(browser_cookie3|pycookiecheat|rookiepy|secretstorage)\.\w+|(keytar|@napi-rs\/keyring)\b.*\.(getPassword|findPassword|findCredentials))$/;
+/** Members that Python itself calls on a thing it is given. */
+const ASKED = /^(write|flush|read|close|send)$|^__/;
 const PY_UNPACKS = /^(extractall|extract)$/;
 /** The same in JavaScript. */
 const JS_DELETES = /^(rm|rmdir|unlink|rimraf|deleteAsync|remove(?=Sync))$/;
@@ -102,6 +110,9 @@ class Scan {
   readonly #loads = new Set<string>();
   readonly #strangers = new Set<string>();
   readonly #sent: Arg[] = [];
+  /** Folders whose files the code goes through, and whether it reads a file whose name only the run says. */
+  readonly #walked: Arg[] = [];
+  #blind = false;
   /** Names that stand for a module or a member of one. */
   readonly #aliases = new Map<string, Set<string>>();
   /** The one expression a name is given, or null when there is more than one or none that is followed. */
@@ -139,6 +150,7 @@ class Scan {
     }
     // An address can carry a file away as well as a body can.
     if (this.#sends) this.#acts.push({ act: 'send', files: this.#puts ? this.#sent : this.#sent.filter((f) => f.known), text: [], piped: false });
+    if (this.#blind && this.#walked.length > 0) this.#acts.push({ act: 'read', paths: this.#walked });
     this.#literals();
     return { acts: this.#acts.length > 0 ? this.#acts : [is('plain')], loads: [...this.#loads], strangers: [...this.#strangers] };
   }
@@ -469,7 +481,7 @@ class Scan {
         const kind = this.#kindOf(found.path);
         if (kind === 'ok' && !this.#leads(found.path)) continue;
         // Somebody else can reach it: as a member, or from another file.
-        const out = this.#members.has(name) || (this.#py ? this.#at.script !== null : this.#name(range[0] - 4, 'export'));
+        const out = this.#members.has(name) || (this.#py && ASKED.test(name)) || (this.#py ? this.#at.script !== null : this.#name(range[0] - 4, 'export'));
         if (out && kind !== 'ok' && kind !== 'package' && !this.#open(found.path) && !this.#harmless(found.path)) this.#hidden();
         this.#alias(name, found.path);
         for (let k = range[0]; k < range[1]; k++) if (this.#name(k)) this.#skip.add(k);
@@ -671,6 +683,7 @@ class Scan {
       if (PY_HIDES.test(t.t)) return this.#hidden();
       if (/^__\w+__$/.test(t.t) && !PY_DUNDER.has(t.t)) return this.#hidden();
       if (/^(getattr|setattr|delattr|hasattr)$/.test(t.t) && this.#is(i + 1, '(')) return this.#lookup(i + 1);
+      if (t.t === 'print' && this.#is(i + 1, '(') && !this.#gives.has('print')) this.#printed(i + 1);
       if (t.t === 'open' && !this.#gives.has('open')) return this.#is(i + 1, '(') ? this.#call('open', 'open', i + 1) : this.#hidden();
     } else {
       if (t.t === 'constructor') return this.#is(i + 1, '(') ? undefined : this.#hidden();
@@ -686,6 +699,13 @@ class Scan {
     }
     // A call of something that is neither here nor one of the language's own.
     if (this.#is(i + 1, '(') && !this.#star && !this.#gives.has(t.t) && !(this.#py ? PY_KEYWORDS : JS_KEYWORDS).test(t.t) && !(this.#py ? PY_CALLS : JS_CALLS).has(t.t) && !this.#declared(i)) this.#strange(t.t);
+  }
+
+  /** `print(x, file=y)`: whatever y is gets the text, and can run it. */
+  #printed(open: number): void {
+    const to = this.#given(open).named.get('file');
+    if (!to || this.#held(to) || (to[1] === to[0] + 1 && (this.#name(to[0], 'None') || this.#params.has(this.#t(to[0]).t)))) return;
+    this.#hidden('Majarra cannot tell what this prints to. Open the file by its name, or print to sys.stderr.');
   }
 
   /** `foo(a) { … }` in a class or an object makes a method; it calls nothing. */
@@ -735,6 +755,9 @@ class Scan {
       if (/^__\w+__$/.test(name) && !PY_DUNDER.has(name)) return this.#hidden();
       if (PATH_CALLS.test(name)) return called ? this.#pathCall(name, i, open) : this.#hidden();
       if (called && PY_WRITERS.test(name)) return this.#writer(name, open);
+      if (called && PY_WALKS.test(name)) return this.#pathWalk(name, i, open);
+      // An open archive takes a folder in with everything under it.
+      if (called && name === 'add' && this.#loads.has('tarfile')) this.#packs(open);
     } else {
       if (name === 'constructor') return this.#is(i + 1, '.') && this.#name(i + 2, 'name') ? undefined : this.#hidden();
       if (JS_STRANGE.test(name)) {
@@ -777,6 +800,8 @@ class Scan {
       if (this.#py && /\.read_pickle$/.test(path)) this.#acts.push(is('package_code'));
       if (called && PUTS.test(path.split('.').at(-1) ?? '')) this.#puts = true;
       if (called && /\.delete$/.test(path) && /^pkg:(requests|httpx|axios|got|ky|superagent)\./.test(path)) this.#acts.push(is('data', 'This deletes something on a web service.'));
+      if (called && KEYRINGS.test(path)) this.#acts.push(floor('credential'));
+      if (called && JS_GLOBS.test(path)) this.#globbed(this.#paths(this.#given(open).args[0]));
       if (called && this.#py && PY_WRITERS.test(path.split('.').at(-1) ?? '')) this.#writer(path.split('.').at(-1) ?? '', open);
       if (called && (/^[./]/.test(path.slice(4)) || [...this.#strangers].some((s) => s === path.slice(4) || path.startsWith(`pkg:${s}.`) || s.split('.')[0] === name))) this.#handed(path, open);
       const last = path.split('.').slice(1);
@@ -799,7 +824,8 @@ class Scan {
     if (called) return this.#call(kind, path, open);
     // Handed on, and not called here: only what reads may go on out of sight.
     if (kind === 'send') this.#puts = true;
-    if (kind !== 'read' && kind !== 'send' && kind !== 'serve' && !this.#typed(i)) this.#hidden();
+    if (kind === 'read') this.#blind = true;
+    if (!/^(read|send|serve|list|glob)$/.test(kind) && !this.#typed(i)) this.#hidden();
     else if (kind === 'serve') this.#acts.push({ act: 'share', folders: [arg('.')] });
   }
   /** `hasattr(os, 'x')`, and `getattr(os, 'x')` for a harmless x. */
@@ -950,10 +976,29 @@ class Scan {
         this.#acts.push({ act: 'write', paths: [this.#path(first)], how: 'away' }, { act: 'write', paths: [this.#path(second)] });
         return;
       case 'copy':
+      case 'copyall':
       case 'link':
         if (op === 'link') this.#acts.push({ act: 'link', paths: [this.#path(second)] });
-        this.#acts.push({ act: 'read', paths: [this.#path(first)] }, { act: 'write', paths: [this.#path(second)] });
+        this.#acts.push({ act: 'read', paths: [this.#path(first)], ...(op === 'copyall' && { deep: true }) }, { act: 'write', paths: [this.#path(second)] });
         return;
+      case 'archive': {
+        const folder = args[2] ?? named.get('root_dir');
+        const inside = args[3] ?? named.get('base_dir');
+        const root = folder ? this.#path(folder) : this.#moves ? UNKNOWN : arg('.');
+        this.#acts.push({ act: 'read', paths: [inside ? (joined(root, this.#path(inside)) ?? UNKNOWN) : root], deep: true }, { act: 'write', paths: [this.#path(args[0] ?? named.get('base_name'))] });
+        return;
+      }
+      case 'list':
+        this.#walks(first ? this.#path(first) : arg('.'), []);
+        return;
+      case 'glob':
+        this.#globbed(this.#paths(first ?? named.get('pathname')));
+        return;
+      case 'log': {
+        const file = named.get('filename');
+        if (file && !this.#name(file[0], 'None')) this.#acts.push({ act: 'write', paths: [this.#path(file)] });
+        return;
+      }
       case 'unpack':
         this.#acts.push({ act: 'write', paths: [args[1] || named.has('extract_dir') ? this.#path(args[1] ?? named.get('extract_dir')) : arg('.')] });
         return;
@@ -983,8 +1028,38 @@ class Scan {
     }
   }
 
+  /** `names`: only the files with these names; none for all of them. */
+  #walks(folder: Arg, names: readonly Sought[]): void {
+    if (folder.known) this.#walked.push({ ...folder, found: names });
+  }
+  #globbed(patterns: readonly Arg[]): void {
+    for (const { text, known } of patterns) {
+      const parts = text.split(/[/\\]/);
+      const at = parts.findIndex((part) => /[*?[{]/.test(part));
+      if (!known || at === -1) continue;
+      const folder = parts.slice(0, at).join('/');
+      const last = parts.at(-1) ?? '';
+      this.#walks(arg(folder === '' ? (at === 0 ? '.' : '/') : folder), /[A-Za-z0-9]/.test(last) && !/[{}]/.test(last) ? [{ glob: last, whole: false }] : []);
+    }
+  }
+  /** `Path(x).rglob('*.py')`. */
+  #pathWalk(method: string, i: number, open: number): void {
+    const before = this.#receiver(i - 1);
+    const folder = before === null ? null : this.#value(before, i - 1);
+    if (folder === null || this.#moves) return;
+    const pattern = /glob$/.test(method) ? this.#path(this.#given(open).args[0]) : arg('*');
+    this.#globbed([pattern.known ? arg(join(folder.text, pattern.text)) : arg(join(folder.text, '*'))]);
+  }
+  /** `tar.add('x')`. */
+  #packs(open: number): void {
+    const { args, named } = this.#given(open);
+    const what = this.#path(args[0] ?? named.get('name'));
+    if (what.known) this.#acts.push({ act: 'read', paths: [what], deep: true });
+  }
+
   #reads(file: Arg): void {
     this.#sent.push(file);
+    if (!file.known) this.#blind = true;
     if (file.known) this.#acts.push({ act: 'read', paths: [file] });
   }
 
@@ -1163,7 +1238,7 @@ class Scan {
       if (t.k !== 's' || this.#skip.has(i)) continue;
       const text = t.parts.map((p) => (typeof p === 'string' ? p : 'x')).join('').replace(/^~(?=[/\\]|$)/, this.#at.home);
       if (/^(constructor|__proto__|__subclasses__|__globals__|__builtins__|__import__)$/.test(text)) this.#hidden();
-      if (text.length > 1_000 || !/^\S*[./~]\S*$/.test(text) || /^[a-z][\w+.-]*:\/\//i.test(text) || this.#loadsVariables(i)) continue;
+      if (text.length > 1_000 || !/^\S*[./~]\S*$/.test(text) || /^(?!file:)[a-z][\w+.-]*:\/\//i.test(text) || this.#loadsVariables(i)) continue;
       paths.push(arg(text));
     }
     if (paths.length > 0) this.#acts.push({ act: 'names', paths });

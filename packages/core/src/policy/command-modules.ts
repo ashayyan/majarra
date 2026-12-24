@@ -16,6 +16,15 @@ export type Op =
   | 'move'
   | 'copy'
   | 'link'
+  /** The same for a whole folder with everything in it. */
+  | 'copyall'
+  /** Packs a folder into the file its first argument names. */
+  | 'archive'
+  /** Gives the names in a folder, or those that fit a pattern. */
+  | 'list'
+  | 'glob'
+  /** Sends the notes of a program to the file it is given. */
+  | 'log'
   /** Reads or writes, as its second argument says. */
   | 'open'
   /** Unpacks the first argument into the second. */
@@ -68,14 +77,15 @@ export const PY_MODULES = modules({
   [`math cmath decimal fractions numbers random statistics string re difflib textwrap unicodedata stringprep struct datetime zoneinfo calendar collections collections.abc heapq bisect array weakref copy pprint reprlib enum graphlib
     itertools functools errno json json.decoder json.encoder binascii base64 html html.parser html.entities xml xml.etree xml.etree.ElementTree xml.dom xml.dom.minidom xml.sax xml.sax.saxutils shlex fcntl termios tty msvcrt winsound dis cmd hashlib hmac secrets uuid getpass gettext locale argparse optparse getopt curses
     warnings dataclasses contextlib abc atexit traceback typing threading queue concurrent concurrent.futures contextvars time sched selectors select signal platform sysconfig gc ast tokenize token keyword unittest
-    unittest.mock ipaddress mimetypes email email.message email.mime email.mime.text email.mime.multipart email.mime.base email.utils email.policy email.parser email.header urllib urllib.parse urllib.error urllib.robotparser http http.cookies colorsys zlib fnmatch glob filecmp
+    unittest.mock ipaddress mimetypes email email.message email.mime email.mime.text email.mime.multipart email.mime.base email.utils email.policy email.parser email.header urllib urllib.parse urllib.error urllib.robotparser http http.cookies colorsys zlib fnmatch filecmp
     stat csv configparser tomllib plistlib tracemalloc faulthandler resource pwd grp ssl cgi quopri uu _thread __future__ tkinter tkinter.ttk tkinter.messagebox tkinter.filedialog turtle graphlib this antigravity`]: '*',
-  os: `del: remove unlink rmdir removedirs write: mkdir makedirs truncate chmod chown lchown mkfifo utime setxattr removexattr move: rename renames replace copy: link link: symlink line: system popen startfile words: spawnlp spawnl open: open chdir: chdir fchdir
-    ok: path environ getenv getenvb environb getcwd getcwdb listdir scandir walk fwalk stat lstat fstat sep altsep linesep pathsep curdir pardir extsep name uname getpid getppid getuid geteuid getgid getegid getlogin cpu_count access F_OK R_OK W_OK X_OK urandom PathLike fspath fsencode fsdecode
+  os: `del: remove unlink rmdir removedirs write: mkdir makedirs truncate chmod chown lchown mkfifo utime setxattr removexattr move: rename renames replace copy: link link: symlink line: system popen startfile words: spawnlp spawnl open: open chdir: chdir fchdir list: listdir scandir walk fwalk
+    ok: path environ getenv getenvb environb getcwd getcwdb stat lstat fstat sep altsep linesep pathsep curdir pardir extsep name uname getpid getppid getuid geteuid getgid getegid getlogin cpu_count access F_OK R_OK W_OK X_OK urandom PathLike fspath fsencode fsdecode
     get_terminal_size terminal_size devnull DirEntry stat_result error strerror umask read write close fdopen dup pipe isatty readlink O_RDONLY O_WRONLY O_RDWR O_CREAT O_TRUNC O_APPEND O_EXCL O_NOFOLLOW O_NONBLOCK O_DIRECTORY O_CLOEXEC O_BINARY SEEK_SET SEEK_CUR SEEK_END lseek fsync sync wait waitpid WNOHANG times getloadavg sched_getaffinity
     EX_OK EX_USAGE WIFEXITED WEXITSTATUS get_exec_path supports_follow_symlinks statvfs process_cpu_count abort _exit`,
   'os.path posixpath ntpath': '*',
-  shutil: 'del: rmtree move: move copy: copy copy2 copyfile copytree copymode copystat write: make_archive chown unpack: unpack_archive ok: which disk_usage get_terminal_size copyfileobj ignore_patterns get_archive_formats Error SameFileError',
+  glob: 'glob: glob iglob ok: escape has_magic translate',
+  shutil: 'del: rmtree move: move copy: copy copy2 copyfile copymode copystat copyall: copytree archive: make_archive write: chown unpack: unpack_archive ok: which disk_usage get_terminal_size copyfileobj ignore_patterns get_archive_formats Error SameFileError',
   subprocess: 'argv: run call check_call check_output Popen line: getoutput getstatusoutput ok: PIPE STDOUT DEVNULL CalledProcessError TimeoutExpired CompletedProcess SubprocessError list2cmdline STARTUPINFO CREATE_NO_WINDOW CREATE_NEW_CONSOLE STARTF_USESHOWWINDOW SW_HIDE',
   sys: `ok: argv exit stdin stdout stderr version version_info platform executable maxsize byteorder getsizeof path getrecursionlimit setrecursionlimit exc_info getdefaultencoding getfilesystemencoding implementation flags hexversion prefix base_prefix exec_prefix float_info int_info hash_info intern
     is_finalizing orig_argv stdlib_module_names builtin_module_names getrefcount getwindowsversion winver warnoptions dont_write_bytecode excepthook displayhook set_int_max_str_digits getswitchinterval setswitchinterval last_value breakpointhook`,
@@ -90,8 +100,9 @@ export const PY_MODULES = modules({
   linecache: 'ok: getline getlines clearcache checkcache',
   tempfile: 'ok: gettempdir gettempdirb mkdtemp mkstemp mktemp TemporaryDirectory NamedTemporaryFile TemporaryFile SpooledTemporaryFile gettempprefix',
   sqlite3: 'db: connect ok: Row Connection Cursor Error DatabaseError OperationalError IntegrityError ProgrammingError PARSE_DECLTYPES PARSE_COLNAMES register_adapter register_converter sqlite_version sqlite_version_info Binary Date Time Timestamp version complete_statement',
-  logging: `write: FileHandler ok: getLogger basicConfig DEBUG INFO WARNING WARN ERROR CRITICAL FATAL NOTSET debug info warning warn error critical exception log Logger Handler StreamHandler NullHandler Formatter Filter LoggerAdapter LogRecord disable captureWarnings addLevelName getLevelName
-    getLevelNamesMapping shutdown root lastResort setLoggerClass getLoggerClass handlers`,
+  logging: `write: FileHandler ok: getLogger DEBUG INFO WARNING WARN ERROR CRITICAL FATAL NOTSET debug info warning warn error critical exception log Logger Handler StreamHandler NullHandler Formatter Filter LoggerAdapter LogRecord disable captureWarnings addLevelName getLevelName
+    getLevelNamesMapping shutdown root lastResort setLoggerClass getLoggerClass handlers
+    log: basicConfig`,
   'logging.handlers': 'write: RotatingFileHandler TimedRotatingFileHandler WatchedFileHandler ok: MemoryHandler QueueHandler QueueListener',
   operator: `ok: itemgetter add sub mul truediv floordiv mod neg pos and_ or_ xor not_ eq ne lt le gt ge contains concat getitem setitem delitem index inv invert lshift rshift pow truth is_ is_not countOf indexOf iadd length_hint matmul`,
   types: 'ok: SimpleNamespace ModuleType MappingProxyType GeneratorType CoroutineType MethodType BuiltinFunctionType NoneType TracebackType FrameType UnionType GenericAlias EllipsisType NotImplementedType DynamicClassAttribute new_class',
@@ -111,7 +122,7 @@ export const PY_MODULES = modules({
   marshal: 'ok: dump dumps',
   webbrowser: 'ok: open open_new open_new_tab Error',
   pty: 'argv: spawn',
-  'distutils.dir_util': 'del: remove_tree write: mkpath copy: copy_tree',
+  'distutils.dir_util': 'del: remove_tree write: mkpath copyall: copy_tree',
   'distutils.file_util': 'copy: copy_file move: move_file',
   'distutils.version': 'ok: LooseVersion StrictVersion Version',
   pkgutil: 'ok: get_data iter_modules',
@@ -185,8 +196,8 @@ const FS = `del: rm rmSync rmdir rmdirSync unlink unlinkSync remove removeSync e
   write: writeFile writeFileSync appendFile appendFileSync createWriteStream WriteStream mkdir mkdirSync mkdtemp mkdtempSync mkdtempDisposable mkdtempDisposableSync truncate truncateSync chmod chmodSync chown chownSync lchown lchownSync lchmod lchmodSync utimes utimesSync lutimes lutimesSync
   outputFile outputFileSync outputJson outputJsonSync outputJSON outputJSONSync writeJson writeJsonSync writeJSON writeJSONSync ensureDir ensureDirSync ensureFile ensureFileSync mkdirp mkdirpSync mkdirs mkdirsSync createFile createFileSync
   read: readFile readFileSync createReadStream ReadStream openAsBlob readJson readJsonSync readJSON readJSONSync
-  move: rename renameSync move moveSync copy: copyFile copyFileSync cp cpSync copy copySync link linkSync link: symlink symlinkSync ensureSymlink ensureSymlinkSync ensureLink ensureLinkSync open: open openSync
-  ok: promises constants existsSync exists access accessSync stat statSync lstat lstatSync fstat fstatSync statfs statfsSync readdir readdirSync opendir opendirSync readlink readlinkSync realpath realpathSync watch watchFile unwatchFile glob globSync close closeSync read readSync readv readvSync write writeSync
+  move: rename renameSync move moveSync copy: copyFile copyFileSync copyall: cp cpSync copy copySync link linkSync link: symlink symlinkSync ensureSymlink ensureSymlinkSync ensureLink ensureLinkSync open: open openSync list: readdir readdirSync opendir opendirSync glob: glob globSync
+  ok: promises constants existsSync exists access accessSync stat statSync lstat lstatSync fstat fstatSync statfs statfsSync readlink readlinkSync realpath realpathSync watch watchFile unwatchFile close closeSync read readSync readv readvSync write writeSync
   writev writevSync fsync fsyncSync fdatasync fdatasyncSync ftruncate ftruncateSync fchmod fchmodSync futimes futimesSync pathExists pathExistsSync F_OK R_OK W_OK X_OK Stats Dirent Dir PathLike FSWatcher StatWatcher BigIntStats Mode PathOrFileDescriptor MakeDirectoryOptions FileHandle`;
 export const JS_MODULES = modules({
   fs: FS,
@@ -205,8 +216,8 @@ export const JS_MODULES = modules({
     config emitWarning getuid geteuid getgid getegid allowedNodeEnvironmentFlags noDeprecation throwDeprecation traceDeprecation constrainedMemory availableMemory send connected disconnect channel abort loadEnvFile sourceMapsEnabled setSourceMapsEnabled setUncaughtExceptionCaptureCallback report browser type client server`,
   globalThis: '*',
   Reflect: 'ok: ownKeys has getPrototypeOf getOwnPropertyDescriptor defineProperty deleteProperty set defineMetadata getMetadata hasMetadata getOwnMetadata isExtensible preventExtensions',
-  Deno: `del: remove removeSync write: writeTextFile writeTextFileSync writeFile writeFileSync mkdir mkdirSync create createSync truncate truncateSync chmod chmodSync chown chownSync move: rename renameSync copy: copyFile copyFileSync link linkSync link: symlink symlinkSync read: readTextFile readTextFileSync readFile readFileSync
-    ok: args env exit cwd stat statSync lstat lstatSync readDir readDirSync build version test bench serve listen stdin stdout stderr errors realPath realPathSync hostname osRelease pid ppid inspect makeTempDir makeTempDirSync makeTempFile makeTempFileSync isatty consoleSize mainModule addSignalListener memoryUsage`,
+  Deno: `del: remove removeSync write: writeTextFile writeTextFileSync writeFile writeFileSync mkdir mkdirSync create createSync truncate truncateSync chmod chmodSync chown chownSync move: rename renameSync copy: copyFile copyFileSync link linkSync link: symlink symlinkSync read: readTextFile readTextFileSync readFile readFileSync list: readDir readDirSync
+    ok: args env exit cwd stat statSync lstat lstatSync build version test bench serve listen stdin stdout stderr errors realPath realPathSync hostname osRelease pid ppid inspect makeTempDir makeTempDirSync makeTempFile makeTempFileSync isatty consoleSize mainModule addSignalListener memoryUsage`,
   Bun: 'write: write read: file ok: serve argv env version hash password sleep sleepSync gzipSync gunzipSync deflateSync inflateSync escapeHTML main revision which stringWidth fileURLToPath pathToFileURL resolveSync inspect deepEquals nanoseconds peek color semver TOML',
   rimraf: 'del: self rimraf rimrafSync sync native nativeSync manual manualSync windows windowsSync posix posixSync moveRemove moveRemoveSync',
   'del trash-cli': 'del: self deleteAsync deleteSync sync',

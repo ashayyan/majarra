@@ -68,6 +68,46 @@ describe('a Never rule', () => {
     expect(by()).toBe('never');
   });
 
+  const files = { [`${JOB}/package.json`]: JSON.stringify({ scripts: { ship: 'tsc && git push' } }) };
+  const hidden: [string, unknown][] = [
+    ['shell', { command: "/bin/bash -lc 'git push'" }],
+    ['Bash', { command: 'git -C . push' }],
+    ['Bash', { command: 'sudo git push' }],
+    ['Bash', { command: 'env git push' }],
+    ['Bash', { command: '"git" push' }],
+    ['Bash', { command: 'bash -c "git push"' }],
+    ['Bash', { command: 'if true; then git push; fi' }],
+    ['Bash', { command: 'echo a | xargs git push' }],
+    ['Bash', { command: 'npm run ship' }],
+    ['Bash', { command: ['git', 'push'] }],
+  ];
+  it.each(hidden)('sees the command in %s %j, in God mode and at Full access', async (tool, input) => {
+    Object.assign(kit.files, files);
+    expect(await step(begin({ allowRules: never(ANY), godMode: kit.god }, { level: 'full_access' }), tool, input)).toMatchObject({ outcome: 'denied' });
+    expect(by()).toBe('never');
+    kit.on(chat);
+    expect(await step(begin({ allowRules: never(ANY), godMode: kit.god }), tool, input)).toMatchObject({ outcome: 'denied' });
+    expect(by()).toBe('never');
+  });
+
+  it('refuses a command that cannot be read, and says so', async () => {
+    kit.on(chat);
+    const policy = begin({ allowRules: never(ANY), godMode: kit.god });
+    expect(await step(policy, 'Bash', { command: 'git $VERB' })).toMatchObject({ outcome: 'denied' });
+    expect(sent.at(-1)).toMatchObject({ note: expect.stringContaining('cannot read this step') });
+    expect(await step(policy, 'Bash', { command: 'git status' })).toMatchObject({ outcome: 'approved' });
+  });
+
+  it('for a site sees every address of a step', async () => {
+    kit.on(chat);
+    const rules = new MemoryAllowRules();
+    rules.add(ANY, { kind: 'host', tool: ANY, value: 'bank.example' }, 'never');
+    const policy = begin({ allowRules: rules, godMode: kit.god });
+    expect(await step(policy, 'Bash', { command: 'curl https://bank.example/pay' })).toMatchObject({ outcome: 'denied' });
+    expect(await step(policy, 'mcp__majarra__web_research__read_pages', { urls: ['https://bank.example/x'] })).toMatchObject({ outcome: 'denied' });
+    expect(await step(policy, 'Bash', { command: 'curl https://a.example/x' })).toMatchObject({ outcome: 'approved' });
+  });
+
   it('for a bot holds in the bot’s own chat, where only the run names it', async () => {
     const { id, threadId } = kit.bot('Ship');
     chat = threadId;

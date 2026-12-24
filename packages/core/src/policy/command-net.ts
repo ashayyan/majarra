@@ -1,5 +1,6 @@
 import { HOLE, arg, type Arg, type Shell } from './command-parse.js';
 import { inner } from './command-classes.js';
+import { paysAt, stripePays } from './command-money.js';
 import { redisActs, mongoActs, sql } from './command-scripts.js';
 import {
   ENV_NOTE,
@@ -158,10 +159,17 @@ define('setx', ({ args }) => {
 define('reg', ({ args }) => {
   const [verb, first, second] = args;
   const key = lower(verb) === 'copy' ? second : first;
-  if (lower(verb) === 'query' || lower(verb) === 'compare') return [go];
+  if (/^(query|compare|save|export)$/.test(lower(verb)) && (holdsPasswords(first?.text ?? '') || looksForPasswords(args))) return [floor('credential')];
+  if (/^(query|compare)$/.test(lower(verb))) return [go];
   if (/^(export|save)$/.test(lower(verb))) return [{ act: 'write', paths: args.slice(2, 3) }];
   return /^(add|delete|copy)$/.test(lower(verb)) && key?.known === true && args.every((a) => a.known) ? registry(key.text, lower(verb) === 'delete', args[args.findIndex((a) => /^\/{1,2}v$/i.test(a.text)) + 1]?.text) : [unread()];
 });
+/** Keys of the registry where Windows and its programs keep passwords; SYSTEM holds what opens the other two. */
+export const holdsPasswords = (key: string): boolean => {
+  const k = key.replace(/[\\/]+/g, '\\').replace(/^(microsoft\.powershell\.core\\)?registry::\\?/i, '').replace(':', '');
+  return /^(hklm|hkey_local_machine)(\\((sam|security)(\\.*)?|system))?\\?$/i.test(k) || /\\(currentversion\\winlogon|simontatham\\putty\\sessions|openssh\\agent|orl\\winvnc3|tightvnc|realvnc|winscp 2)(\\|$)/i.test(k);
+};
+const looksForPasswords = (args: readonly Arg[]): boolean => args.some((a, i) => /^\/{1,2}(f|v|ve)$/i.test(args[i - 1]?.text ?? '') && /pass|pwd|secret|token|credential|api.?key/i.test(a.text));
 /** Keys of the person that start programs, or decide which one starts. */
 const STARTS_PROGRAMS =
   /\\currentversion\\(run|policies\\explorer\\run|windows\\(load|run)|app paths)|userinitmprlogonscript|\\winlogon|\\command processor|\\software\\classes\\|shell folders|image file execution|scrnsave|\\policies\\system\\shell|\\silentprocessexit/;
@@ -216,7 +224,14 @@ define('net', ({ args }) => {
   if (verb === 'use') return [args.length === 1 ? go : is('other_computer')];
   return [/^(view|config|statistics|time|help)$/.test(verb) ? go : is('admin')];
 });
-define('passwd chpasswd visudo vipw ssh-copy-id ssh-add ssh-keygen cmdkey vaultcmd secret-tool security keyring kinit htpasswd sshpass', ({ name, args }) => [name === 'ssh-keygen' && args.some((a) => /^-(l[vf]*|[BFH])$/.test(a.text)) ? go : floor('credential')]);
+define('passwd chpasswd visudo vipw ssh-copy-id ssh-add cmdkey vaultcmd secret-tool security keyring kinit htpasswd sshpass', () => [floor('credential')]);
+define('ssh-keygen', (call) => {
+  if (call.args.some((a) => /^-(l[vf]*|[BFH])$/.test(a.text))) return [go];
+  // A new key in a file of its own; without -f it goes to the person's keys.
+  const o = new Options(call.args, '-t:b:f>N:C:a:q');
+  const made = o.values('f');
+  return o.strange === null && o.has('t') && made.length === 1 ? [{ act: 'write', paths: made.flatMap((a) => [a, { ...a, text: `${a.text}.pub` }]) }] : [floor('credential')];
+});
 define('gpg gpg2', ({ args }) => [args.some((a) => /secret|decrypt|sign$|passphrase|pinentry|^-(d|a?s)$/.test(a.text)) ? floor('credential') : go]);
 define('op bw lpass pass gopass keepassxc-cli 1password bitwarden keepass keepassxc lastpass dashlane dcli nordpass enpass roboform keeper protonpass rbw', () => [floor('locked_app')]);
 
@@ -249,6 +264,7 @@ define('firewall-cmd', ({ args }) => {
 });
 define('netsh', ({ args }) => {
   const line = joined(args).text.toLowerCase();
+  if (/\bkey\s*=\s*clear\b|\bwlan\s+export\b/.test(line)) return [floor('credential')];
   if (/\bshow\b/.test(line)) return [go];
   if (line.includes('firewall')) return [/\bfirewall add rule\b/.test(line) ? is('port') : floor('security_off')];
   return [is(line.includes('portproxy') ? 'port' : 'cut_off')];
@@ -366,6 +382,7 @@ const CLOUD_TELLS =
   `aws gcloud gsutil bq az kubectl helm terraform tofu terragrunt pulumi gh glab heroku vercel netlify firebase flyctl fly doctl hcloud linode-cli wrangler railway render eksctl kops oc minikube kind k3d packer cdk sam
    serverless sls amplify s3cmd rclone sentry-cli stripe twilio oci ibmcloud scw exo civo argocd flux skaffold tilt surge convex neonctl turso planetscale pscale supabase`;
 const IN_THE_CLOUD = 'This changes what runs in the cloud, and can replace or delete some of it.';
+const ELSEWHERE = /^([a-z][\w+.-]*:\/\/|git::|github\.com\/)/i;
 define(CLOUD_TELLS, ({ name, args }) => {
   const text = args.map((a) => a.text);
   const line = text.join(' ');
@@ -374,6 +391,11 @@ define(CLOUD_TELLS, ({ name, args }) => {
   if (/(^|\s)(login|logout|configure|auth\s+\S+|config\s+set\S*)(\s|$)/.test(line) && !/auth\s+(status|list|can-i)/.test(line)) return [is('users')];
   if (CLOUD_RIGHTS.test(line)) return [is('users', 'This changes who can reach or change something in the cloud.')];
   if (name !== 'gh' && !/^s3(api)?$/.test(text[0] ?? '') && !/^(gsutil|rclone|s3cmd)$/.test(name) && text.some((t) => /^(exec|ssh|cp|ssh\S*|start-session|execute-command|run:detached|console|debug|attach|port-forward|sftp|send-command)$/.test(t))) return [is('other_computer')];
+  const pays = name === 'stripe' ? stripePays(args) : [];
+  if (pays.length > 0) return pays;
+  if (/^(kubectl|oc)$/.test(name) && args.some((a, i) => /^(-f|-k|--filename|--kustomize)$/.test(args[i - 1]?.text ?? '') ? ELSEWHERE.test(a.text) : ELSEWHERE.test(a.text.replace(/^(-[fk]|--(filename|kustomize)=)/, '')) && /^-/.test(a.text))) {
+    return [unread('Download the manifest to the job folder first, so it can be read, then apply the file.')];
+  }
   if (text.some((t) => CLOUD_DELETES.test(t)) || /--replicas[= ]0\b/.test(line)) return [is('data')];
   if (/^(terraform|tofu|terragrunt|pulumi|cdk)$/.test(name)) {
     if (text.some((t) => /^(apply|up|deploy|import|state|taint|untaint|force-unlock|refresh|run-all|bootstrap)$/.test(t))) return [is('data', IN_THE_CLOUD)];
@@ -398,7 +420,9 @@ define(CLOUD_TELLS, ({ name, args }) => {
   const files = args.filter((a, i) => i > 0 && !a.text.startsWith('-') && /[/\\]|^[~@]|\.\w+$/.test(a.text) && !/^[a-z][\w+.-]*:\/\//i.test(a.text)).map((a) => (a.text.startsWith('@') ? from(a, 1) : a));
   const glued = args.filter((a) => /^--?[\w-]+=.*(file|fileb):\/\/|^--?[\w-]+=[@/~]/.test(a.text)).map((a) => from(a, (/^--?[\w-]+=(\w+:\/\/|@)?/.exec(a.text)?.[0] ?? '').length));
   const named = args.filter((a) => /^fileb?:\/\//.test(a.text)).map((a) => from(a, a.text.indexOf('//') + 2));
-  return [{ act: 'send', files: [...files, ...glued, ...named], text: [], piped: true }, ...code.map(sql)];
+  // They print the keys of the project.
+  const tells = /^(heroku config|(terraform|tofu|terragrunt) (output|show|state)|pulumi (config|stack)|supabase status|(fly|flyctl|vercel|netlify|railway|render) (env|config|variables|ssh)|helm get|kubectl get|oc get|gh api|minikube)\b/.test(`${name} ${line}`);
+  return [{ act: 'send', files: [...files, ...glued, ...named], text: [], piped: true }, ...code.map(sql), ...(tells ? [{ act: 'tells' as const }] : [])];
 });
 /** `gh api`: reading goes, a word in a discussion is a message, and everything else changes the repository. */
 function hubApi(args: readonly Arg[]): Act[] {
@@ -475,6 +499,7 @@ define('curl', ({ args }) => {
     { act: 'write', paths: saved },
     { act: 'read', paths: urls.filter((t) => /^file:/i.test(t.text)) },
     ...(deletes ? [is('data', 'This deletes something on a web service.')] : []),
+    ...(o.values('X', 'request').some((m) => !/^(get|head|options)$/i.test(m.text)) || (o.has('d', 'data', 'data-ascii', 'data-binary', 'data-raw', 'data-urlencode', 'json', 'F', 'form', 'form-string', 'T', 'upload-file') && !o.has('G', 'get')) ? paysAt(urls, args) : []),
   ];
 });
 /** The names in `-F name=@a,b;type=x`, as curl reads them: quotes, and more than one name; null when they cannot be read. */
@@ -514,6 +539,7 @@ define('wget', ({ args }) => {
     { act: 'send', files: [...o.values('post-file', 'body-file', 'load-cookies', 'certificate', 'private-key'), ...o.paths('<')], text: [...o.rest, ...o.values('post-data', 'body-data', 'header', 'U', 'user-agent', 'referer', 'user', 'password')], piped: false },
     { act: 'write', paths: [...o.paths('>').filter((p) => p.text !== '-'), ...(saved.length > 0 ? [] : [arg('.')])] },
     ...(o.values('method').some((m) => !m.known || /^delete$/i.test(m.text)) ? [is('data', 'This deletes something on a web service.')] : []),
+    ...(o.has('post-data', 'post-file', 'body-data', 'body-file', 'method') ? paysAt(o.rest, args) : []),
   ];
 });
 define('http https xh httpie', ({ args }) => {
@@ -525,7 +551,9 @@ define('http https xh httpie', ({ args }) => {
     const mark = /^[^@/=:]*(=|:=|:|==)?@/.exec(a.text)?.[0];
     return mark === undefined ? [] : [from(a, mark.length)];
   });
-  return [{ act: 'send', files, text: [...o.rest, ...o.values('raw', 'bearer', 'a', 'auth')], piped: true }, ...filesOf(o)];
+  // With something to send and no word for it, it posts.
+  const posts = !o.rest.some((a) => /^(get|head|options)$/i.test(a.text)) && (o.rest.some((a) => /^(post|put|patch)$/i.test(a.text)) || o.has('raw') || o.rest.some((a) => /^[\w[\].-]+(=|:=|@)/.test(a.text)));
+  return [{ act: 'send', files, text: [...o.rest, ...o.values('raw', 'bearer', 'a', 'auth')], piped: true }, ...filesOf(o), ...(posts ? paysAt(o.rest.filter((a) => /[./]/.test(a.text)), args) : [])];
 });
 define('aria2c axel', known('-x:s:d>o>n:j:cqk:Z --dir> --out> --split: --max-connection-per-server: --continue= --quiet --max-concurrent-downloads: --min-split-size: --header: --user-agent: --file-allocation: --allow-overwrite= --auto-file-renaming= --summary-interval: --num-connections: --output> --checksum:', (o) => [{ act: 'send', files: [], text: [...o.rest, ...o.values('header')], piped: false }, ...filesOf(o), { act: 'write', paths: [arg('.')] }]));
 
@@ -617,7 +645,7 @@ function compose(args: readonly Arg[]): Act[] {
     return [rest.some((a) => !a.known) || d.strange !== null ? unread() : d.has('v', 'volumes') ? is('data') : go];
   }
   if (verb === 'cp') return docker('cp', rest);
-  if (/^(config|convert)$/.test(verb)) return [{ act: 'write', paths: new Options(rest, '-o>q --output>').paths('>') }];
+  if (/^(config|convert)$/.test(verb)) return [{ act: 'write', paths: new Options(rest, '-o>q --output>').paths('>') }, { act: 'tells' }];
   return [/^(|ps|logs|pull|push|stop|images|top|events|port|pause|unpause|kill|ls|version|wait|stats|volumes)$/.test(verb) ? go : unread()];
 }
 function docker(verb: string, args: readonly Arg[]): Act[] {
@@ -649,12 +677,14 @@ function container(args: readonly Arg[], spec: string, fresh: boolean): Act[] {
     }),
     ...mounts.flatMap((m) => (m === null || m === 'none' ? [] : [m])),
   ].filter((s) => /[/\\.~]/.test(s.host) || s.host.includes(HOLE));
+  const hosts = shared.map((s) => ({ text: s.host, known: !s.host.includes(HOLE), glob: false }));
   const program = [...o.values('entrypoint'), ...o.rest.slice(1)];
   const at = o.values('w', 'workdir')[0];
   return [
     ...filesOf(o),
-    // A folder a container can reach is a folder it can change.
-    { act: 'write', paths: shared.map((s) => ({ text: s.host, known: !s.host.includes(HOLE), glob: false })) },
+    // A folder a container can reach is a folder it can read and change.
+    { act: 'write', paths: hosts },
+    { act: 'read', paths: hosts, deep: true },
     ...(program.length > 0 ? [{ act: 'argv' as const, args: program, container: true, ...(fresh && { mounts: shared }), ...(at && { at }) }] : []),
   ];
 }
@@ -710,7 +740,7 @@ const GIT: Readonly<Record<string, string>> = {
   archive: '-o>vl0123456789 --format: --prefix: --output> --worktree-attributes --verbose --remote: --exec: --list --add-file: --mtime:', credential: '', 'credential-store': '', 'credential-cache': '', 'credential-manager': '',
   config: '-lzef:g --list --get --get-all --get-regexp --get-urlmatch --add --unset --unset-all --replace-all --rename-section --remove-section --global --local --system --worktree --file: --blob: --type: --bool --int --path --null --name-only --show-origin --show-scope --default: --edit --includes --no-includes --all --append --value: --fixed-value',
 };
-const GIT_HEAD = '-C:c:pPv --git-dir: --work-tree: --namespace: --exec-path= --config-env: --no-pager --paginate --bare --no-replace-objects --literal-pathspecs --no-optional-locks --html-path --man-path --info-path --version --help --icase-pathspecs';
+export const GIT_HEAD = '-C:c:pPv --git-dir: --work-tree: --namespace: --exec-path= --config-env: --no-pager --paginate --bare --no-replace-objects --literal-pathspecs --no-optional-locks --html-path --man-path --info-path --version --help --icase-pathspecs';
 /** After one of these the files in the folder are others than the ones the judge can read. */
 const GIT_SWAPS = /^(pull|merge|rebase|cherry-pick|revert|am|apply|switch|checkout|restore|reset|stash|submodule|worktree|bisect|sparse-checkout|lfs)$/;
 define('git', (call) => {
@@ -794,7 +824,8 @@ function gitActs({ args }: Call): Act[] {
     case 'am':
       return [...files, ...(named.length === 0 && !g.has('abort', 'continue', 'skip', 'quit', 'show-current-patch') ? [patch(null)] : g.rest.map(patch))];
     case 'config': {
-      if (g.has('l', 'list', 'get', 'get-all', 'get-regexp') || /^(get|list)$/.test(named[0] ?? '')) return [go];
+      // An address or a header in it can hold a key.
+      if (g.has('l', 'list', 'get', 'get-all', 'get-regexp') || /^(get|list)$/.test(named[0] ?? '')) return [go, ...(g.has('l', 'list', 'get-regexp') || !named.some((n) => GIT_SETTINGS.test(n) && !/url/i.test(n)) ? [{ act: 'tells' as const }] : [])];
       const names = named.filter((n) => !/^(set|unset)$/.test(n));
       if (g.has('e', 'edit', 'f', 'file', 'blob', 'rename-section', 'remove-section') || !GIT_SETTINGS.test(names[0] ?? '')) return [names.length === 1 && rest.length === 1 ? go : unread('Leave this git setting to the person.')];
       return [g.has('system') ? is('admin') : g.has('global') ? is('settings') : go];

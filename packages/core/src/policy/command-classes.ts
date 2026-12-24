@@ -1,4 +1,5 @@
-import { HOLE, arg, type Arg } from './command-parse.js';
+import { HOLE, arg, type Arg, type Sought } from './command-parse.js';
+import { isEnvName } from './command-paths.js';
 import { plainAwk, plainSed } from './command-scripts.js';
 import {
   ENV_NOTE,
@@ -62,10 +63,10 @@ simple('fmt column', '-cdmnpstuw:xeo:s:N:T:R:E:H:C:l:O:JLn:g:p: --width: --table
 simple('cut', '-b:c:d:f:nsz --bytes: --characters: --delimiter: --fields: --complement --only-delimited --output-delimiter: --zero-terminated', 'read');
 simple('tr', '-cCdst --complement --delete --squeeze-repeats --truncate-set1');
 simple('paste join comm', '-d:sz123a:e:i1:2:j:o:t:v: --delimiters: --serial --check-order --nocheck-order --header --output-delimiter: --total --ignore-case --zero-terminated', 'read');
-simple('diff cmp colordiff gdiff', `-abBcdeEilnNpqrstTuwyBC:U:F:I:L:S:W:x:X<Zo:n: --normal --brief --report-identical-files --context= --unified= --ed --rcs --side-by-side --width: --left-column --suppress-common-lines --show-c-function
+define('diff cmp colordiff gdiff', known(`-abBcdeEilnNpqrstTuwyBC:U:F:I:L:S:W:x:X<Zo:n: --normal --brief --report-identical-files --context= --unified= --ed --rcs --side-by-side --width: --left-column --suppress-common-lines --show-c-function
    --show-function-line: --label: --expand-tabs --initial-tab --tabsize: --recursive --no-dereference --new-file --unidirectional-new-file --ignore-file-name-case --exclude: --exclude-from< --starting-file: --ignore-case
    --ignore-tab-expansion --ignore-trailing-space --ignore-space-change --ignore-all-space --ignore-blank-lines --ignore-matching-lines: --text --strip-trailing-cr --minimal --speed-large-files --color= --verbose --silent
-   --quiet --bytes: --print-bytes`, 'read');
+   --quiet --bytes: --print-bytes`, (o) => [...filesOf(o), { act: 'read', paths: o.rest, deep: o.has('r', 'recursive') }]));
 simple('md5sum md5 sha1sum sha224sum sha256sum sha384sum sha512sum shasum cksum b2sum b3sum sum', '-a:bctUzwqrspl: --algorithm: --binary --check --tag --text --zero --ignore-missing --quiet --status --strict --warn --length: --untagged --raw --base64', 'read');
 simple('base32', '-diw: --decode --ignore-garbage --wrap:', 'read');
 define('xxd', known('-abc:Cdeg:il:n:o:prs:uvER: _ps _len _seek _cols', (o) => [{ act: 'read', paths: o.rest.slice(0, 1) }, { act: 'write', paths: o.rest.slice(1) }]));
@@ -89,7 +90,11 @@ define('jq gojq jaq', (call) => {
   return known(
     `-acCeMnrRsjShL<f< --compact-output --null-input --exit-status --color-output --monochrome-output --raw-output --raw-output0 --raw-input --slurp --join-output --ascii-output --sort-keys --seq --stream --stream-errors --tab
      --indent: --unbuffered --from-file< --args --jsonargs --binary`,
-    (o) => [...filesOf(o), { act: 'read', paths: [...files, ...o.rest.slice(o.has('f', 'from-file') ? 0 : 1)] }],
+    (o) => [
+      ...filesOf(o),
+      { act: 'read', paths: [...files, ...o.rest.slice(o.has('f', 'from-file') ? 0 : 1)] },
+      ...(!o.has('f', 'from-file') && /\$ENV\b|(?<![.\w"$])env\b/.test(o.rest[0]?.text ?? '') ? [{ act: 'tells' as const }] : []),
+    ],
   )({ ...call, args });
 });
 define('yq', (call) => known('-aceEijnNrPsyYSI:Lo:p:M --arg: --exit-status --inplace --in-place --indent: --input-format: --output-format: --prettyPrint --no-colors --colors --null-input --no-doc --yaml-output --raw-output --unwrapScalar= --slurp --compact-output', (o) => [
@@ -134,7 +139,7 @@ define(
      --sort-files --include-zero --stop-on-nonmatch`,
     (o, { name }) => {
       // `-g` takes a pattern in ripgrep and lists files in the others; `-G` takes one there.
-      const deep = o.has('hidden', 'u', 'no-ignore', 'unrestricted');
+      const deep = o.has('hidden', 'u', 'no-ignore', 'unrestricted') ? true : 'shown';
       return [...filesOf(o), { act: 'read', paths: o.rest.slice(o.has('e', 'f', 'regexp', 'file', 'files') || (name !== 'rg' && o.has('g')) ? 0 : 1), deep }];
     },
   ),
@@ -231,19 +236,28 @@ const FIND_TESTS = words(
    -warn -nowarn -ignore_readdir_race -fstype: -lname: -ilname: -used: -delete -fls: -fprint: -fprint0: -fprintf: -exec -execdir -ok -okdir -E -X -s -x ! ( ) ,`,
 );
 /** The folders `find` looks in, and whether its tests keep only files with a certain name. */
-function searched(args: readonly Arg[]): { roots: Arg[]; tests: readonly Arg[]; narrow: boolean; links: boolean } {
+function searched(args: readonly Arg[]): { roots: Arg[]; tests: readonly Arg[]; narrow: boolean; names: readonly Sought[]; links: boolean } {
   const start = args.findIndex((a) => /^[-!(]/.test(a.text) && !/^-([HLPD]|O\d?)$/.test(a.text));
   const named = (start === -1 ? args : args.slice(0, start)).filter((a) => !a.text.startsWith('-'));
   const tests = start === -1 ? [] : args.slice(start);
   // An "or" or a "not" can widen what a name narrows.
-  const narrow =
-    !tests.some((a) => /^(-o|-or|!|-not|,)$/.test(a.text)) && tests.some((a, i) => /^-i?(name|path|wholename)$/.test(a.text) && /[A-Za-z0-9]/.test((tests[i + 1]?.text ?? '').replace(/\[[^\]]*\]/g, '')));
-  return { roots: named.length > 0 ? named : [arg('.')], tests, narrow, links: args.some((a) => /^-(L|follow)$/.test(a.text)) };
+  const plain = !tests.some((a) => /^(-o|-or|!|-not|,)$/.test(a.text));
+  const narrow = plain && tests.some((a, i) => /^-i?(name|path|wholename)$/.test(a.text) && /[A-Za-z0-9]/.test((tests[i + 1]?.text ?? '').replace(/\[[^\]]*\]/g, '')));
+  const names = tests.flatMap((a, i): Sought[] => {
+    const test = /^-i?(name|path|wholename)$/.exec(a.text)?.[1];
+    const next = tests[i + 1];
+    // A path that starts in the folder it was given is written another way than the one it leads to.
+    return !plain || test === undefined || !next?.known || (test !== 'name' && !/^[*/]/.test(next.text)) ? [] : [{ glob: next.text, whole: test !== 'name' }];
+  });
+  return { roots: named.length > 0 ? named : [arg('.')], tests, narrow, names, links: args.some((a) => /^-(L|follow)$/.test(a.text)) };
 }
+/** The files `find` lists under a folder, for the program that gets them: one that only names or counts them reads nothing in them. */
+const listed = (root: Arg, { narrow, names }: { narrow: boolean; names: readonly Sought[] }, program: string): Arg => ({ ...under(root, narrow), ...(!filesNamed(program) && { found: names }) });
 const LINKED = 'This follows links while it deletes or changes files, so it can leave the folder. Do it without -L and -follow.';
 define('find gfind', ({ args }) => {
   if (args.some(couldBeOption)) return [unread()];
-  const { roots, tests, narrow, links } = searched(args);
+  const search = searched(args);
+  const { roots, tests, narrow, links } = search;
   const acts: Act[] = [{ act: 'read', paths: roots }];
   for (let i = 0; i < tests.length; i++) {
     const test = tests[i]?.text ?? '';
@@ -257,14 +271,29 @@ define('find gfind', ({ args }) => {
     const inner = tests.slice(i + 1, end === -1 ? undefined : end);
     if (links && !filesShown(inner[0]?.text ?? '')) acts.push(unread(LINKED));
     for (const root of roots) {
-      acts.push({ act: 'argv', args: inner.map((a) => (a.text === '{}' ? under(root, narrow) : a.text.includes('{}') ? { ...a, text: a.text.replaceAll('{}', HOLE), known: false } : a)) });
+      acts.push({ act: 'argv', args: inner.map((a) => (a.text === '{}' ? listed(root, search, inner[0]?.text ?? '') : a.text.includes('{}') ? { ...a, text: a.text.replaceAll('{}', HOLE), known: false } : a)) });
     }
     i = end === -1 ? tests.length : end;
   }
   return acts;
 });
+/** Programs that show a file's name, size or hash, and nothing of what is in it. */
+const filesNamed = (name: string): boolean => /^(wc|ls|stat|file|du|md5sum|sha1sum|sha256sum|basename|dirname|echo)$/.test(name);
+/** The words of a program start that may name a file with keys: whether it is there, where an example goes, and the certificate that is shown. */
+export function namesOnly(name: string, args: readonly Arg[]): readonly Arg[] {
+  if (/^(\[\[?|test)$/.test(name)) return args.filter((_, i) => /^-[defrsw]$/.test(args[i - 1]?.text ?? ''));
+  if (name === 'cp') {
+    const [from, to, ...more] = plainArgs(args);
+    return from && to && more.length === 0 && /\.(example|sample|template)$/.test(from.text) && isEnvName(from.text) && isEnvName(to.text) ? [to] : [];
+  }
+  return name === 'openssl' && showsCertificate(args) ? args : [];
+}
+/** `openssl x509` without a key to sign with shows what everybody may see. */
+export const showsCertificate = (args: readonly Arg[]): boolean => args[0]?.text === 'x509' && !args.some((a) => !a.known || /^-(\w*key\w*|CA\w*|sign\w*|req|engine|provider\S*|passin)$/i.test(a.text));
 /** Programs that only show the files they are given. */
 export const filesShown = (name: string): boolean => /^(cat|head|tail|wc|ls|stat|file|du|grep|egrep|fgrep|rg|md5sum|sha1sum|sha256sum|basename|dirname|jq|echo)$/.test(name);
+/** The same, and sed: a script that only puts one text in place of another is all it goes on with. */
+export const takesFiles = (name: string): boolean => filesShown(name) || /^g?sed$/.test(name);
 define(
   'fd fdfind',
   known(
@@ -280,14 +309,14 @@ define(
     true,
   ),
 );
-/** The files whose names a step prints, as patterns under the folders it looks in, and whether each name ends in a zero; null when it prints something else. */
-export function filesPrinted([program, ...args]: readonly Arg[]): { files: Arg[]; whole: boolean } | null {
+/** The files whose names a step prints for the program `to`, as patterns under the folders it looks in, and whether each name ends in a zero; null when it prints something else. */
+export function filesPrinted([program, ...args]: readonly Arg[], to: string): { files: Arg[]; whole: boolean } | null {
   const name = lower(program);
   if (!args.every((a) => a.known)) return null;
   if (/^g?find$/.test(name)) {
-    const { roots, narrow, links } = searched(args);
-    if (links || args.some((a) => /^-(printf|fprint\w*|exec|execdir|ok|okdir|ls|fls)$/.test(a.text))) return null;
-    return { files: roots.map((root) => under(root, narrow)), whole: args.some((a) => a.text === '-print0') };
+    const search = searched(args);
+    if (search.links || args.some((a) => /^-(printf|fprint\w*|exec|execdir|ok|okdir|ls|fls)$/.test(a.text))) return null;
+    return { files: search.roots.map((root) => listed(root, search, to)), whole: args.some((a) => a.text === '-print0') };
   }
   const has = (letters: string, ...names: string[]): boolean => args.some((a) => new RegExp(`^-[a-zA-Z0-9]*[${letters}]`).test(a.text) || names.includes(a.text));
   const lists = (/^(e|f|g)?grep$/.test(name) || name === 'rg') && has('l', '--files-with-matches');
@@ -300,6 +329,8 @@ export function filesPrinted([program, ...args]: readonly Arg[]): { files: Arg[]
 
 // ---------------------------------------------------------------- files
 
+/** With these rights a program runs as its owner from then on. */
+const runsAsOwner = (mode: Arg): boolean => /[+=][rwxXtugo]*s|^[-+=]?0*[2-7]\d{3}$/.test(mode.text);
 define('rm grm unlink shred srm', known('-fiIrRdvPWxn:s:uz --force --interactive= --recursive --dir --verbose --one-file-system --preserve-root= --no-preserve-root --iterations: --size: --remove= --zero --exact --random-source<', (o) => [{ act: 'delete', paths: o.rest }]));
 define('rmdir rimraf del-cli', known('-pvrfsgG= --parents --verbose --ignore-fail-on-non-empty --glob --no-glob --force --dry-run --preserve-root --impl=', (o) => [{ act: 'delete', paths: o.rest }]));
 define('trash trash-put trash-cli recycle', known('-rfvi --verbose', (o) => [{ act: 'delete', paths: o.rest, bin: true }]));
@@ -325,6 +356,8 @@ define(
       if (/^g?install$/.test(name) && o.has('d', 'directory')) return [{ act: 'write', paths: o.rest }];
       const to = into.length > 0 ? into : o.rest.length > 1 ? o.rest.slice(-1) : [arg('.')];
       return [
+        // `install -m` gives rights like chmod does.
+        ...(o.values('m', 'mode').some((m) => /install$/.test(name) && runsAsOwner(m)) ? [is('users')] : []),
         { act: 'read', paths: into.length > 0 ? o.rest : o.rest.slice(0, -1), deep: o.has('r', 'R', 'a', 'recursive', 'archive') },
         { act: 'write', paths: to },
         ...(o.has('clean') ? [{ act: 'delete' as const, paths: to }] : []),
@@ -363,8 +396,7 @@ define('dd', ({ args }) => {
 define(
   'chmod chown chgrp setfacl gchmod gchown',
   known('-cfvRhHLPwrxXstugoam:M<X<b:kndpe --changes --quiet --silent --verbose --recursive --reference< --dereference --no-dereference --preserve-root --from: --modify: --modify-file< --remove: --remove-all --remove-default --default --physical --logical', (o, { name, args }) => {
-    // Runs as its owner from then on.
-    if (/chmod$/.test(name) && /[+=][rwxXtugo]*s|^[-+=]?0*[2-7]\d{3}$/.test(o.rest[0]?.text ?? '')) return [is('users')];
+    if (/chmod$/.test(name) && o.rest[0] && runsAsOwner(o.rest[0])) return [is('users')];
     // `chmod -w file`: the mode looks like an option.
     const mode = name === 'chmod' && args.some((a) => /^-[rwxX]+$/.test(a.text));
     if (o.rest.length > 0 && !o.rest[0]?.known) return [unread()];

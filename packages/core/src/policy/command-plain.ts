@@ -58,12 +58,23 @@ const RUBY_LIBRARIES = /^(json|set|date|time|securerandom|digest(\/\w+)?|bigdeci
 
 export function plainScript(source: string, lang: Lang): Act[] {
   if (lang !== 'ruby' && lang !== 'perl' && lang !== 'php') return [unread(NOTE)];
+  const not = [unread(NOTE), ...plainHarm(source)];
   let text = source.replace(/\r\n?/g, '\n');
   if (text.startsWith('#!')) text = text.replace(/^.*/, '');
   if (lang === 'php' && text.includes('<?')) text = phpOnly(text);
   const cut = lex(text, lang);
-  if (cut === null) return [unread(NOTE)];
-  return judge(cut, lang);
+  if (cut === null) return not;
+  const acts = judge(cut, lang);
+  return acts.some((a) => a.act === 'is' && a.kind === 'unread') ? not : acts;
+}
+
+/** What code that is not followed still says in plain words: the files it deletes and the commands it starts. */
+function plainHarm(source: string): Act[] {
+  const texts = (calls: RegExp): string[] => [...source.matchAll(calls)].map((m) => m[2] ?? '').filter((text) => !/[$#\\]/.test(text));
+  return [
+    ...texts(/\b(?:rm|rm_r|rm_f|rm_rf|rmtree|remove_dir|remove_entry\w*|remove_tree|safe_unlink|unlink|rmdir|delete)\b[\s([]*(["'])([^"'\n]+)\1/g).map((path): Act => ({ act: 'delete', paths: [arg(path)] })),
+    ...texts(/\b(?:system|exec|spawn|shell_exec|passthru|popen)\b[\s(]*(["'])([^"'\n]+)\1/g).map((text): Act => ({ act: 'text', text: arg(text), shell: 'posix' })),
+  ];
 }
 
 /** What stands between `<?php` and `?>`; the page around it is only printed. */

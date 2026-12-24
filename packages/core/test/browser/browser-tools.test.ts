@@ -61,7 +61,7 @@ function setup(redirects: Record<string, string> = {}) {
   });
   const signal = new AbortController().signal;
   const call = (name: string, args: Record<string, unknown> = {}) => tools.call(`${BROWSER_TOOL_PREFIX}${name}`, args, signal);
-  return { tools, calls, call, made: () => made, browser: () => current };
+  return { tools, driver, calls, call, made: () => made, browser: () => current };
 }
 
 describe('BrowserTools', () => {
@@ -76,6 +76,23 @@ describe('BrowserTools', () => {
     // An app's part of a name is lower-case letters and digits only, never an underscore.
     for (const n of names) expect(connectorTool(`mcp__majarra__${n}`)?.server).toBe('majarra');
     for (const t of await tools.list()) expect(t.inputSchema).toMatchObject({ type: 'object', additionalProperties: false });
+  });
+
+  it('tells what stands at a target, and clicks only what was told', async () => {
+    let label = 'Next';
+    const { tools, driver, call, calls } = setup();
+    driver.button = async (t) => (t === '#go' ? { label, type: 'button', action: '', method: '', card: false } : null);
+    await call('open', { url: 'https://shop.example/' });
+    expect(await tools.button('chat', '#go')).toMatchObject({ label: 'Next' });
+    expect((await call('click', { target: '#go' })).isError).toBe(false);
+    await tools.button('chat', '#go');
+    label = 'Buy now';
+    expect(await call('click', { target: '#go' })).toMatchObject({ isError: true, text: expect.stringContaining('changed') });
+    expect(calls.filter((c) => c === 'click #go')).toHaveLength(1);
+    expect(await tools.button('chat', '#gone')).toBeNull();
+    expect(await tools.button('chat', 'a'.repeat(BROWSER_TARGET_MAX + 1))).toBeNull();
+    await call('ask_person', { step: 'sign in' });
+    expect(await tools.button('chat', '#go')).toBeNull();
   });
 
   it('does not open a page until a tool is called', async () => {

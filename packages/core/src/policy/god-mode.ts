@@ -12,14 +12,17 @@ import {
   type GodModeWindow,
   type ParkedKind,
 } from '@majarra/shared';
+import type { ButtonInfo } from '../browser/field-guard.js';
 import { enginePolicy } from '../engines/engine-policy.js';
 import { godScan, type ApprovalCall } from './approval-policy.js';
 import { connectorTool, toolWords } from './connector-policy.js';
 import { godFloorFor, type GodFloor } from './god-floors.js';
-import { judgeStep, spendAmount, stepFingerprint, type StepContext, type StepJudgement } from './god-judge.js';
+import { judgeStep, stepFingerprint } from './god-judge.js';
 import type { GodPlace, GodPlaces } from './god-places.js';
 import { decideRestart } from './god-restart.js';
 import type { GodEnding, GodSession, GodSnapshotRef, GodStore, NewGodEntry, StoredGodEntry } from './god-store.js';
+import type { StepContext, StepJudgement } from './god-verdict.js';
+import { spendAmount } from './spend-amount.js';
 
 /**
  * God mode (owner, 2026-12-17): "the agent can do whatever it wants from A to Z: purchase, order,
@@ -157,6 +160,8 @@ export interface GodModeOptions {
   readonly itemOf?: (threadId: string) => { readonly jobId: string; readonly position: number | null } | null;
   /** Folders, readers and copies. Absent: every command and every file step waits. */
   readonly places?: GodPlaces;
+  /** What stands at a target of the page the chat's bot has open (BrowserTools.button). Absent: every click waits. */
+  readonly buttonAt?: (threadId: string, target: string) => Promise<ButtonInfo | null>;
   /** Keeps the sessions and their reports. Absent: they are gone with the app. */
   readonly store?: GodStore;
   /** Of the computer, as it runs now (it changes when the computer restarts). */
@@ -178,7 +183,7 @@ interface Session {
   passes: { readonly until: number; readonly entryId: string | null }[];
   /** Purchases under way: run and tool call → their entry. */
   readonly buying: Map<string, { readonly entryId: string | null; readonly fingerprint: string | null }>;
-  /** Notes in a row for one step of the job, or for one chat without a job. */
+  /** Notes for one step of the job, or for one chat without a job, since something of it was parked. */
   readonly sentBack: Map<string, number>;
   /** The record of the server's system is in the report. */
   recorded: boolean;
@@ -383,6 +388,11 @@ export class GodMode {
     return session !== undefined && this.#alone(session);
   }
 
+  /** Where a chat's commands run and its files are, covered or not: the rules of the person read commands there. */
+  async placeOf(threadId: string): Promise<GodPlace | null> {
+    return (await this.#o.places?.of(threadId, this.#targetOf(threadId)).catch(() => null)) ?? null;
+  }
+
   /** PolicyEngine's question for one call. `hold`: a rule of the person keeps the step for them. */
   async judge(ctx: GodCallContext, call: ApprovalCall, hold?: GodHold): Promise<GodJudgement> {
     const session = this.#sessionFor(ctx);
@@ -393,8 +403,8 @@ export class GodMode {
     const copies: GodSnapshotRef[] = [];
     for (let look = 0; look < LOOKS_MAX; look++) {
       const at = (await this.#o.places?.of(ctx.threadId, session.data.target).catch(() => null)) ?? null;
-      const found = await judgeStep(call, this.#stepContext(session, at));
-      if (signal.aborted) return this.#stopped(ctx);
+      const found = await judgeStep(call, await this.#stepContext(session, at, ctx.threadId));
+      if (signal.aborted) return this.#stopped(ctx, call, hold);
       const { verdict } = found;
       if (verdict.do === 'refuse') return this.#refuse(session, ctx, call, verdict.floor);
 
@@ -410,7 +420,7 @@ export class GodMode {
       }
       if (verdict.do === 'snapshot' && !(kept !== null && sameStep(kept, at, found))) {
         const refs = at === null ? null : await this.#copies(session, at, found, signal);
-        if (signal.aborted) return this.#stopped(ctx);
+        if (signal.aborted) return this.#stopped(ctx, call, hold);
         if (refs === null) return this.#sendBack(session, ctx, call, NO_COPY, fingerprint);
         copies.push(...refs);
         kept = { place: at, found };
@@ -463,7 +473,6 @@ export class GodMode {
   #allow(session: Session, ctx: GodCallContext, call: ApprovalCall, verdict: StepJudgement['verdict'], refs: readonly GodSnapshotRef[], allowed: boolean, fingerprint: string | null): GodJudgement {
     const text = stepText(call);
     for (const snapshot of refs) this.#add(session, ctx.threadId, { kind: 'snapshot', text, snapshot });
-    session.sentBack.delete(this.#itemKey(ctx.threadId));
     if (verdict.do === 'snapshot') {
       if (verdict.copies.some((copy) => copy.of === 'system')) this.#add(session, ctx.threadId, { kind: 'changed', text });
       for (const name of verdict.keeps ?? []) this.#add(session, ctx.threadId, { kind: 'keeps_running', text: name });
@@ -517,8 +526,9 @@ export class GodMode {
   }
 
   /** The session ended, or the run did, while the step was judged. */
-  #stopped(ctx: GodCallContext): GodJudgement {
-    return ctx.signal.aborted ? { action: 'send_back', note: STOPPED } : this.#overFor(ctx);
+  #stopped(ctx: GodCallContext, call: ApprovalCall, hold: GodHold | undefined): GodJudgement | Promise<GodJudgement> {
+    // The person may have turned it on again meanwhile: then that session judges the step.
+    return ctx.signal.aborted ? { action: 'send_back', note: STOPPED } : this.judge(ctx, call, hold);
   }
 
   /**
@@ -534,8 +544,12 @@ export class GodMode {
 
   // -------------------------------------------------------------- what it needs to know
 
-  #stepContext(session: Session, at: GodPlace | null): StepContext {
+  async #stepContext(session: Session, at: GodPlace | null, threadId: string): Promise<StepContext> {
+    const { buttonAt, places } = this.#o;
+    const appsAt = session.data.target.kind === 'pc' ? null : ((await places?.of(threadId, THIS_PC).catch(() => null)) ?? null);
     return {
+      appsAt,
+      ...(buttonAt && { button: (target: string) => buttonAt(threadId, target) }),
       place: at?.place ?? null,
       reader: at?.reader ?? { read: () => Promise.resolve({ problem: 'missing' }), real: () => Promise.resolve(null) },
       left: this.#leftCents(session) / 100,

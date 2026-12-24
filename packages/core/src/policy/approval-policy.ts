@@ -209,6 +209,9 @@ const CREDENTIAL_PATTERNS: readonly RegExp[] = [
   /(^|[/\s"'=:])\.config\/(gcloud|gh|hub|github-copilot|op|rclone|cursor|doctl|hcloud|configstore|containers\/auth\.json)([/\s"']|$)/,
   /\/(opencode|crush)\/(auth|mcp-auth)\.json\b/,
   /\/keyrings([/\s"']|$)|\brclone\.conf\b/,
+  /\/github cli\/hosts\.ya?ml\b|\/etc\/mysql\/debian\.cnf\b/,
+  /(^|\/)(\.config|appdata\/(roaming|local)|application support)\/(bitwarden( cli)?|1password|keepassxc|lastpass|dashlane|nordpass|proton pass|exodus|electrum|atomic|ledger live)([/"']|$)/,
+  /(^|[/\s"'=:])\.(electrum|bitcoin|litecoin|dogecoin|ethereum|bitmonero|exodus)([/\s"']|$)/,
   /\/etc\/(kubernetes\/([\w-]+\.conf|pki)|wireguard|openvpn|ssl\/private|letsencrypt\/(live|archive|accounts)|krb5\.keytab)([/\s"']|$)/,
   /\/proc\/[^/\s"']+\/(environ|mem)\b/,
   /(^|[/\s"'=:])\.env(\.[a-z0-9_-]+)?([\s"']|$)/,
@@ -397,6 +400,17 @@ const SPEND_WORDS = new Set([
 ]);
 const PUBLISH_WORDS = new Set(['publish', 'tweet', 'retweet', 'broadcast', 'announce']);
 
+const OPEN_WORDS = /^(permissions?|visibility|sharing|acl|acls|collaborators?|publicize)$/;
+const OPEN_KEY = /^(visibility|is_?public|public|access|acl|sharing|share_?with|link_?access|general_?access)$/i;
+/** True when a change decides who can see or open something. */
+function opensToOthers(words: readonly string[], input: unknown): boolean {
+  if (words.some((w) => OPEN_WORDS.test(w))) return true;
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) return false;
+  return Object.entries(input).some(([key, value]) =>
+    OPEN_KEY.test(key) ? value === true || (typeof value === 'string' && /public|anyone|everyone|open|link|world|unlisted|internal/i.test(value)) : /^private$/i.test(key) ? value === false : false,
+  );
+}
+
 /** The kind of action a call is, for the person's yes rules (P12-L1), or null when no rule applies. */
 export function actionClassFor(call: ApprovalCall, floor: FloorReason | null): { readonly cls: ActionClass; readonly kind: ConnectorKind | null } | null {
   const connector = connectorTool(call.tool);
@@ -407,6 +421,7 @@ export function actionClassFor(call: ApprovalCall, floor: FloorReason | null): {
   if (words.some((w) => PASSWORD_WORDS.has(w))) return { cls: 'password', kind };
   if (kind === 'read') return null;
   if (words.some((w) => SPEND_WORDS.has(w))) return { cls: 'spend', kind };
+  if (opensToOthers(words, call.input) && kind !== 'destructive') return { cls: 'publish', kind };
   if (words.some((w) => PUBLISH_WORDS.has(w)) && (kind === 'send' || kind === 'write')) return { cls: 'publish', kind };
   if (kind === 'send') return { cls: 'send', kind };
   if (kind === 'destructive') return { cls: 'delete', kind };

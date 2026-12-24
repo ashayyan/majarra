@@ -97,9 +97,9 @@ export type Act =
   /** `key`: the registry key that is changed. */
   | { readonly act: 'is'; readonly kind: Kind; readonly note?: string; readonly keeps?: string; readonly key?: string }
   | { readonly act: 'floor'; readonly floor: FloorName }
-  /** `deep` reads everything under a folder, hidden files too. */
+  /** `deep` reads everything under a folder; `shown` leaves hidden files out. */
   /** `piped`: with no path named, what comes down the pipe. */
-  | { readonly act: 'read'; readonly paths: readonly Arg[]; readonly deep?: boolean; readonly piped?: boolean }
+  | { readonly act: 'read'; readonly paths: readonly Arg[]; readonly deep?: boolean | 'shown'; readonly piped?: boolean }
   /** A web server shows everything under these folders to whoever can reach it. */
   | { readonly act: 'share'; readonly folders: readonly Arg[] }
   /** Paths the code names, whatever it does with them: only looked at for keys and Majarra's own data. */
@@ -126,18 +126,29 @@ export type Act =
    * understood in it costs a copy first, and what is clearly harmful still counts.
    */
   | { readonly act: 'file'; readonly path: Arg; readonly lang: Lang; readonly here?: boolean; readonly soft?: boolean }
+  /** Files a tool runs by itself when they are there: from each folder in `at`, and with `up` in those above. */
+  | { readonly act: 'loads'; readonly names: readonly string[]; readonly lang: Lang; readonly up: boolean; readonly at: readonly Arg[] }
+  /** The files that say where packages come from and what starts in place of a program. */
+  | { readonly act: 'sources'; readonly names: readonly string[]; readonly installs: boolean }
+  | { readonly act: 'requirements'; readonly files: readonly Arg[] }
+  /** A tool takes its settings from here; nobody has looked at those outside the job. */
+  | { readonly act: 'settings'; readonly paths: readonly Arg[] }
   /** Reads what to do from its input. */
   | { readonly act: 'input'; readonly lang: Lang }
   /** `whole`: it takes names that end in a zero, so no name can turn into two. */
   | { readonly act: 'xargs'; readonly args: readonly Arg[]; readonly mark: string | null; readonly whole: boolean }
   /** Scripts of the nearest package.json with `args` after them; `or` starts instead when there is no such script. */
   | { readonly act: 'script'; readonly names: readonly string[]; readonly at?: Arg; readonly args?: readonly Arg[]; readonly or?: readonly Arg[] }
+  /** The program at this path is made out of files that were just read. */
+  | { readonly act: 'builds'; readonly path: Arg }
   /** These become links; the same paths are in a `write` too. */
   | { readonly act: 'link'; readonly paths: readonly Arg[] }
   | { readonly act: 'make'; readonly targets: readonly string[]; readonly vars: ReadonlyMap<string, string>; readonly file?: Arg; readonly at?: Arg }
   | { readonly act: 'module'; readonly name: string; readonly soft?: boolean }
   /** Starts the containers of a compose file: `files`, or the one in the folder. */
   | { readonly act: 'compose'; readonly files: readonly Arg[]; readonly at?: Arg }
+  /** Its output can hold keys that come from outside the job folder. */
+  | { readonly act: 'tells' }
   /** `null` goes back to a folder that is not followed. */
   | { readonly act: 'cd'; readonly to: Arg | 'home' | null }
   | { readonly act: 'kill'; readonly names: readonly Arg[]; readonly pattern: boolean };
@@ -207,7 +218,11 @@ class Spec {
     this.equals = tokens.includes('=');
     for (const token of tokens) {
       const takes = (/[=:<>]$/.exec(token)?.[0] ?? '') as Takes;
-      if (token.startsWith('--')) this.names.set(token.slice(2).replace(/[=:<>]$/, ''), takes);
+      if (token.startsWith('--')) {
+        const name = token.slice(2).replace(/[=:<>]$/, '');
+        // `--watch=` takes the plain form too.
+        if (takes !== '' || this.names.get(name) !== '=') this.names.set(name, takes);
+      }
       else if (token.startsWith('_')) this.names.set(token.replace(/[=:<>]$/, ''), takes);
       else if (token.startsWith('-')) for (const m of token.slice(1).matchAll(/([^=:<>])([=:<>]?)/g)) this.names.set(m[1] ?? '', (m[2] ?? '') as Takes);
     }
@@ -308,6 +323,11 @@ export class Options {
 
   values(...names: string[]): Arg[] {
     return this.#given.flatMap((g) => (g.value !== null && names.includes(g.name) ? [g.value] : []));
+  }
+
+  /** The files its settings come from. */
+  settings(): Arg[] {
+    return this.#given.flatMap((g) => (g.value !== null && /^(c|config|config-file|project|tsconfig|rcfile|settings|settings-path)$/.test(g.name) && this.paths('<').includes(g.value) ? [g.value] : []));
   }
 
   /** What the options that name a file to read, or a path to write, were given. */

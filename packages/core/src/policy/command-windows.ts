@@ -1,6 +1,7 @@
 import { arg, type Arg } from './command-parse.js';
 import { moved } from './command-classes.js';
-import { opens, registry, service } from './command-net.js';
+import { paysAt } from './command-money.js';
+import { holdsPasswords, opens, registry, service } from './command-net.js';
 import { changesWhatRuns, floor, go, is, isProgram, joined, knownParams, lower, programActs, unread, words, type Act, type Call, type Handler, type Params } from './command-table.js';
 
 /**
@@ -218,7 +219,10 @@ cmdlet(
 const shows = (names: string, spec: string): void =>
   cmdlet(
     names,
-    knownParams(`${AT}credential: ${spec}`, (p) => [{ act: 'read', paths: [...named(p), ...p.rest], piped: true }]),
+    knownParams(`${AT}credential: ${spec}`, (p) => {
+      const paths = [...named(p), ...p.rest];
+      return [paths.some((a) => REGISTRY.test(a.text) && holdsPasswords(a.text)) ? floor('credential') : { act: 'read', paths, piped: true }];
+    }),
   );
 shows('get-content', 'totalcount: head: first: tail: last: readcount: delimiter: raw wait encoding: stream: asbytestream');
 shows('get-childitem get-item resolve-path test-path convert-path split-path', 'recurse depth: file directory hidden readonly system attributes: name followsymlink pathtype: isvalid newerthan: olderthan: relative stream: leaf parent leafbase extension noqualifier qualifier isabsolute resolve');
@@ -298,6 +302,7 @@ const request = knownParams(
     { act: 'send', files: p.values('infile'), text: [...p.values('uri', 'body', 'headers', 'form'), ...p.rest], piped: true },
     { act: 'write', paths: p.values('outfile') },
     ...(p.values('method', 'custommethod').some((m) => !m.known || /^delete$/i.test(m.text)) ? [is('data', 'This deletes something on a web service.')] : []),
+    ...(p.values('method', 'custommethod').some((m) => !/^(get|head|options)$/i.test(m.text)) ? paysAt([...p.values('uri'), ...p.rest], [...p.values('uri', 'headers', 'body', 'token'), ...p.rest]) : []),
   ],
 );
 cmdlet('invoke-webrequest invoke-restmethod', request);

@@ -193,6 +193,30 @@ describe('what a step gets', () => {
     expect(kit.parked).toMatchObject([{ parked: 'step', threadId: chat }]);
   });
 
+  it('a step that goes in between does not start the count again', async () => {
+    kit.on(chat);
+    const said: string[] = [];
+    for (const n of [1, 2, 3]) {
+      said.push(await kit.says(chat, bash(`unheard-of-program ${String(n)}`)));
+      expect(await kit.says(chat, call('Read', { file_path: 'a.ts' }))).toBe('allow');
+    }
+    expect(said).toEqual(['send_back', 'send_back', 'park']);
+  });
+
+  it('turned on again while a copy is made, the new session judges the step from the start', async () => {
+    kit.on(chat);
+    let again = '';
+    kit.copying = () => {
+      kit.copying = () => Promise.resolve('kept');
+      kit.god.stop(undefined);
+      again = kit.on(chat);
+      return Promise.resolve('kept');
+    };
+    expect(await kit.says(chat, bash('rm -rf dist'))).toBe('allow');
+    expect(kit.copied).toHaveLength(2);
+    expect(kit.entries(again).map((e) => e.kind)).toEqual(['snapshot']);
+  });
+
   it('send backs are counted for each step of the job', async () => {
     let position = 0;
     kit.start({ itemOf: () => ({ jobId: 'j', position }) });

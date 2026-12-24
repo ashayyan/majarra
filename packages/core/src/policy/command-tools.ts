@@ -1,5 +1,5 @@
 import { HOLE, arg, type Arg } from './command-parse.js';
-import { inner } from './command-classes.js';
+import { inner, showsCertificate } from './command-classes.js';
 import {
   Options,
   couldBeOption,
@@ -185,6 +185,8 @@ const loaded = (paths: readonly Arg[], lang?: Lang): Act[] =>
     .map((path) => ({ act: 'file', path, lang: lang ?? (/\.py$/i.test(path.text) ? 'python' : /\.rb$/i.test(path.text) ? 'ruby' : 'js'), soft: true }));
 define('node nodejs', (call) => {
   const { args } = call;
+  // It only looks whether the file can be read as code.
+  if (/^(-c|--check)$/.test(args[0]?.text ?? '')) return [{ act: 'read', paths: args.slice(1) }];
   const run = args.findIndex((a) => a.text === '--run');
   if (run !== -1) return [run === 0 ? { act: 'script', names: [args[1]?.text ?? ''] } : unread()];
   // Code that is loaded before the program itself.
@@ -297,6 +299,7 @@ function toolActs(call: Call, spec: string, rest: Rest): Act[] {
     { act: 'write', paths: o.paths('>').filter((p) => p.text !== '-') },
     // A setting file of a tool is a program too.
     ...loaded(files),
+    { act: 'settings', paths: o.settings() },
     ...(rest === 'text' ? [] : [{ act: rest !== 'write' && !edits ? 'read' : 'write', paths: [...plain, ...outside] } as const]),
     ...(rest === 'load' ? loaded(o.rest) : []),
   ];
@@ -313,7 +316,7 @@ tools('jest mocha ava playwright cypress vitest-run jasmine karma cucumber-js cu
 define('gulp grunt lint-staged turbo nx lerna wireit moon rush lage ultra changeset semantic-release release-it np standard-version npm-check-updates ncu plop hygen patch-package husky simple-git-hooks lefthook', ({ name, args }) => {
   const at = args.findIndex((a) => /^(exec|--)$/.test(a.text));
   if (/^(nx|lerna)$/.test(name) && args[at]?.text === 'exec') return inner(args.slice(at + 1).filter((a, i, all) => a.text !== '--' && (all.some((b) => b.text === '--') ? i >= all.findIndex((b) => b.text === '--') : true)));
-  if (/^(husky|patch-package|changeset|ncu|npm-check-updates|simple-git-hooks)$/.test(name) && !args.some((a) => STARTS.test(a.text) || strangeValue(a))) return [go];
+  if (/^(husky|patch-package|changeset|ncu|npm-check-updates|simple-git-hooks)$/.test(name) && !args.some((a, i) => STARTS.test(a.text) || (strangeValue(a) && !(i === 0 && /^(init|install)$/.test(a.text))))) return [go];
   return args.some((a) => STARTS.test(a.text)) ? [unread()] : oddOption(args);
 });
 define('c8 nyc', ({ args }) => {
@@ -459,15 +462,26 @@ define('gcc g++ cc c++ clang clang++ cpp emcc em++ tcc arm-none-eabi-gcc aarch64
     if (value && /^(o|MF)$/.test(option)) writes.push(value);
     else if (value && /^(I|L|i\w+)$/.test(option)) reads.push(value);
   }
+  const only = args.some((a) => /^-(c|S|E|shared|M|fsyntax-only)$/.test(a.text));
+  const made = args.flatMap((a, i) => (a.text === '-o' ? (args[i + 1] ?? []) : /^-o./.test(a.text) ? from(a, 2) : []))[0] ?? arg('a.out');
   return [
     { act: 'read', paths: reads },
     { act: 'write', paths: writes },
+    ...(only ? [] : [{ act: 'builds' as const, path: made }]),
   ];
 });
 define('ar ranlib strip objdump nm size ldd readelf addr2line c++filt otool lipo', ({ name, args }) => [
   args.some((a) => /plugin|^@/.test(a.text)) || couldBeOption(args[0] ?? arg('')) ? unread() : { act: /^(ar|ranlib|strip|lipo)$/.test(name) ? 'write' : name === 'ldd' ? 'read' : 'read', paths: plainArgs(args).filter((a) => /[./\\~]/.test(a.text) || !a.known) },
 ]);
-define('rustc', (call) => (call.args.some((a, i) => /(linker|link-arg|plugin)/.test(a.text) || (/^-Z/.test(a.text) && i >= 0)) ? [unread()] : toolActs(call, `${SHARED} -C:L:Oo> --edition: --crate-type: --crate-name: --emit: --cfg: --explain: --test --extern: --print: --error-format:`, 'write')));
+define('rustc', (call) => (call.args.some((a, i) => /(linker|link-arg|plugin)/.test(a.text) || (/^-Z/.test(a.text) && i >= 0)) ? [unread()] : [...toolActs(call, `${SHARED} -C:L:Oo> --edition: --crate-type: --crate-name: --emit: --cfg: --explain: --test --extern: --print: --error-format:`, 'read'), { act: 'write', paths: [arg('.')] }, ...rustBuilds(call.args)]));
+/** `rustc a.rs` makes `a` here, unless `-o` names it. */
+function rustBuilds(args: readonly Arg[]): Act[] {
+  if (args.some((a) => /^--(crate-type|emit|out-dir|crate-name|test|target)(=|$)/.test(a.text))) return [];
+  const source = args.find((a) => a.text.endsWith('.rs'));
+  const at = args.findIndex((a) => a.text === '-o');
+  const made = at === -1 ? source && { ...source, text: (/[^/\\]*$/.exec(source.text)?.[0] ?? '').slice(0, -3) } : args[at + 1];
+  return made ? [{ act: 'builds', path: made }] : [];
+}
 tools('nasm yasm javac javap jar kotlinc scalac clang-tidy cppcheck cpplint clangd clippy-driver sourcekit-lsp swiftc swiftlint swiftformat ktlint detekt checkstyle google-java-format', 'write', '-f:F:g:I:P:d>s:x:e:cp: _cp: _classpath: _source: _target: _d> _encoding: _Xlint= _parameters _nowarn _proc:none _jvm-target: _include-runtime _module-name: -xtcuvfme0MW: --release: --class-path: --enable: --suppress: --error-exitcode: --std= --language: --inline-suppr --checks: --quiet --lint --autocorrect --replace -a:i:');
 define('ccache sccache', ({ args }) => (args[0]?.text.startsWith('-') ? [args.length === 1 && /^-(s|z|C|p|h|V|-show-stats|-zero-stats|-clear|-version|-help)$/.test(args[0].text) ? go : unread()] : inner(args)));
 const CMAKE_TOOLS: Readonly<Record<string, string>> = { rm: 'rm', remove: 'rm', remove_directory: 'rm', copy: 'cp', copy_directory: 'cp', copy_if_different: 'cp', rename: 'mv', make_directory: 'mkdir', touch: 'touch', echo: 'echo', env: 'env', time: 'time', cat: 'cat', sleep: 'sleep' };
@@ -587,6 +601,9 @@ define('redis-server postgres mongod mysqld traefik minio mailhog mailpit locals
 define('code cursor subl zed idea webstorm', ({ args }) => [args.every((a) => a.known && !/^-/.test(a.text)) || args.every((a) => /^(--list-extensions|--version|--status|-r|-n|-g|--goto|--wait|--diff|--install-extension)$/.test(a.text) || !/^-/.test(a.text)) ? { act: 'read', paths: args.filter((a) => /[/\\~]/.test(a.text)) } : unread()]);
 define('openssl', (call) => {
   const [verb, ...rest] = call.args;
+  if (showsCertificate(call.args)) {
+    return known('_in: _out> _noout _text _subject _issuer _dates _enddate _startdate _fingerprint _checkend: _serial _sha256 _sha1 _md5 _outform: _inform: _pubkey _purpose _ext: _nameopt: _certopt: _email _modulus _hash _checkhost: _checkip:', (o) => [go, { act: 'write', paths: o.paths('>') }])({ ...call, args: rest });
+  }
   const o = new Options(rest, '-hd _base64 _hex _out> _in< _inkey< _noout _text _subject _issuer _dates _enddate _startdate _fingerprint _checkend: _serial _sha256 _sha384 _sha512 _sha1 _md5 _r _hmac: _nodes _new _x509 _newkey: _keyout> _days: _subj: _addext: _key< _outform: _inform: _pubout _algorithm: _pkeyopt: _name: _genkey _verify: _signature< _CAfile< _connect: _servername: _showcerts _brief _tls1_2 _tls1_3 _alpn: _starttls: _pubin _check _modulus _aes-256-cbc _pbkdf2 _salt _d _e _a _A _iter: _nocerts _nokeys _clcerts _export _legacy _passout: _passin: _quiet _purpose _ext: _nameopt: _certopt: _verify_return_error');
   // -engine and -provider load a library.
   if (o.strange !== null || verb?.known === false || !/^(rand|dgst|sha\d*|md5|base64|enc|x509|req|genrsa|genpkey|ecparam|rsa|ec|pkey|pkcs12|pkcs8|verify|s_client|version|ciphers|dhparam|speed|list|help|crl|asn1parse|prime|passwd|)$/.test(verb?.text ?? '')) return [unread()];
@@ -646,6 +663,7 @@ const PACKAGE_PROGRAMS: Readonly<Record<string, string>> = { 'aws-cdk': 'cdk', '
 export function packaged(args: readonly Arg[]): Act[] {
   const [program, ...rest] = args;
   if (!program) return [go];
+  if (program.known && /\s/.test(program.text)) return [{ act: 'text', text: joined(args), shell: 'posix' }];
   if (!program.known || /^[.~/\\]|:/.test(program.text)) return [unread()];
   const whole = program.text.replace(/(?<=.)@.*$/, '').toLowerCase();
   const name = PACKAGE_PROGRAMS[whole] ?? whole.replace(/^@[^/]+\//, '');
@@ -656,7 +674,7 @@ define('npx bunx pnpx uvx', npx);
 verbs('nest', { plain: 'build start new generate g info add', spec: '--watch --path: --no-spec --flat' });
 verbs('shadcn shadcn-ui', { plain: 'add init diff build search view list', spec: '-yoac: --overwrite --all --cwd: --base-color: --src-dir --css-variables' });
 const REGISTRIES = /^(registry\.npmjs\.org|registry\.yarnpkg\.com|npm\.pkg\.github\.com|npm\.jsr\.io|pypi\.org|files\.pythonhosted\.org|test\.pypi\.org|download\.pytorch\.org|rubygems\.org|index\.crates\.io|crates\.io|repo\.packagist\.org|api\.nuget\.org|repo\.maven\.apache\.org|conda\.anaconda\.org)$/;
-const registry = (address: string): boolean => {
+export const registry = (address: string): boolean => {
   const url = URL.canParse(address) ? new URL(address) : null;
   return url?.protocol === 'https:' && url.username === '' && url.port === '' && REGISTRIES.test(url.hostname);
 };
@@ -683,7 +701,7 @@ export function installs({ name, args }: Call): Act[] {
   return [...(folders.length > 0 ? [{ act: 'write' as const, paths: folders }] : []), ...(odd ? [is('package_code')] : [])];
 }
 const NODE_PACKAGES =
-  /^(i|install|ci|cit|it|install-test|add|remove|rm|r|un|uninstall|up|update|upgrade|dedupe|prune|link|unlink|ln|rebuild|import|audit|outdated|ls|list|ll|la|view|info|show|search|pack|init|create|version|why|explain|fund|doctor|ping|whoami|root|prefix|bin|help|get|fetch|store|patch|patch-commit|licenses|cache|publish|dist-tag|deprecate|setup|self-update|workspaces|query|completion|node|approve-builds|catalog)$/;
+  /^(i|install|ci|cit|it|install-test|add|remove|rm|r|un|uninstall|up|update|upgrade|dedupe|prune|link|unlink|ln|rebuild|import|audit|outdated|ls|list|ll|la|view|info|show|search|pack|init|create|version|why|explain|fund|doctor|ping|whoami|root|prefix|bin|help|get|fetch|store|patch|patch-commit|licenses|cache|publish|dist-tag|deprecate|setup|self-update|workspaces|query|completion|approve-builds|catalog)$/;
 /** The project's own scripts that a verb starts by itself. */
 const HOOKS: readonly (readonly [RegExp, readonly string[]])[] = [
   [/^(i|install|ci|cit|it|install-test|add|up|update|upgrade|rebuild|dedupe|prune|remove|rm|r|un|uninstall|link|ln)$/, ['pnpm:devPreinstall', 'preinstall', 'install', 'postinstall', 'prepublish', 'prepare']],
@@ -716,6 +734,9 @@ define('npm pnpm yarn bun', (call) => {
   if (name === 'bun' && v === 'test') return toolActs({ ...call, args: rest }, SHARED, 'load');
   if (/^(test|t|tst|start|stop)$/.test(v)) return script([v.startsWith('t') ? 'test' : v], rest);
   if (v === 'restart') return script(['stop', 'start', 'restart']);
+  // yarn 1 hands the words to a shell.
+  if (name === 'yarn' && v === 'exec') return rest.length > 0 ? [{ act: 'text', text: joined(rest.filter((a) => a.text !== '--')), shell: 'posix' }] : [unread()];
+  if (v === 'node' && name !== 'npm') return inner([arg('node'), ...rest]);
   if (/^(exec|x|dlx)$/.test(v)) return npx({ ...call, args: rest[0]?.text === '--' ? rest.slice(1) : rest });
   if (v === 'token') return [floor('credential')];
   if (/^(login|adduser|logout|profile|owner|access|team|org|hook)$/.test(v)) return [is('users')];
@@ -856,8 +877,9 @@ define('dotnet', (call) => {
   return [/^(add|remove|restore|tool|nuget|workload|new)$/.test(lower(verb)) ? is(o.has('g', 'global') ? 'system_packages' : 'packages') : go, ...filesOf(o)];
 });
 define('mvn mvnd', ({ args }) => {
+  const files = args.flatMap((a, i) => (/^(-f|--file)$/.test(a.text) ? (args[i + 1] ?? []) : /^--file=|^-f./.test(a.text) ? from(a, a.text.startsWith('--') ? 7 : 2) : []));
   if (args.some((a) => couldBeOption(a) || STARTS.test(a.text) || /^(-Dexec\.|.*\b(exec|antrun|groovy|script)[\w-]*:|-Dmaven\.ext)/.test(a.text) || (/^-/.test(a.text) && !/^-(D[\w.-]+(=[\w./:, -]*)?|[qBUeXoVNTPprfa]+|[TPf]?[\w.,-]+|-(batch-mode|quiet|errors|debug|offline|update-snapshots|also-make|also-make-dependents|projects|threads|activate-profiles|version|no-transfer-progress|fail-at-end|fail-fast|show-version|file|resume-from)(=.*)?)$/.test(a.text)) || /^-(s|gs|gt|t|ep|emp)$/.test(a.text))) return [unread()];
-  return plainArgs(args).some((a) => /:/.test(a.text) && !/^(dependency|versions|spotless|checkstyle|surefire|failsafe|jacoco|help|license|archetype|enforcer|compiler|site|javadoc|source|release|sonar|flyway|spring-boot:(build-\S+|repackage)|quarkus:(build|info))\b/.test(a.text)) ? [is('package_code')] : [go];
+  return plainArgs(args).some((a) => /:/.test(a.text) && !/^(dependency|versions|spotless|checkstyle|surefire|failsafe|jacoco|help|license|archetype|enforcer|compiler|site|javadoc|source|release|sonar|flyway|spring-boot:(build-\S+|repackage)|quarkus:(build|info))\b/.test(a.text)) ? [is('package_code')] : [go, { act: 'settings', paths: files }];
 });
 define('gradle', ({ args }) => {
   const o = new Options(args, '-P:D:x:p:b:c:qiwdsSam --project-prop: --system-prop: --exclude-task: --project-dir: --quiet --info --warn --debug --stacktrace --full-stacktrace --scan --no-scan --daemon --no-daemon --parallel --no-parallel --build-cache --no-build-cache --configuration-cache --no-configuration-cache --offline --refresh-dependencies --rerun-tasks --continue --dry-run --console: --warning-mode: --max-workers: --tests: --stop --status --version --gradle-version: --type: --dsl: --test-framework: --configuration: --dependency: --all --continuous --rerun --args: --profile --write-locks --package: --project-name:');

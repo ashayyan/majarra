@@ -1,5 +1,5 @@
 import type { WebPreferences } from 'electron';
-import { BLANK, BOT_PARTITION, botAddressProblem, isBotPartition, type BrowserDriver, type FieldInfo } from '@majarra/core';
+import { BLANK, BOT_PARTITION, botAddressProblem, isBotPartition, type BrowserDriver, type ButtonInfo, type FieldInfo } from '@majarra/core';
 
 /**
  * The desktop side of Majarra's own browser (P11-B9). Pages the bots open live in their own
@@ -127,6 +127,37 @@ function targetJson(target: string): string {
 const FIND = (t: string): string =>
   `(() => { try { return document.querySelector(${targetJson(t)}); } catch { return null; } })()`;
 
+/** The most words of a button that are read; one that says more is no button, and is not judged as one. */
+const LABEL_MAX = 1_000;
+
+/**
+ * What a click at the target presses: the button or link around it, all it says to people who see
+ * it and who do not, and the form it sends. A form's fields can take the names of its own members,
+ * so those are read past the form.
+ */
+const BUTTON = (t: string): string =>
+  `(() => {
+    const el = ${FIND(t)};
+    if (!el) return null;
+    const get = (e, name) => Element.prototype.getAttribute.call(e, name) || '';
+    const all = (e, css) => Array.from(Element.prototype.querySelectorAll.call(e, css));
+    const it = Element.prototype.closest.call(el, 'button, a[href], input, summary, label, [role="button"], [role="link"], [role="menuitem"]') || el;
+    const drawn = [it, ...all(it, '*').slice(0, 50)].flatMap((e) => ['::before', '::after'].map((part) => getComputedStyle(e, part).content)).filter((c) => /^".*[a-z]/i.test(c));
+    const said = [it.innerText, it instanceof HTMLInputElement ? it.value : '', ...[it, ...all(it, '[aria-label], [title], img[alt], svg title')].flatMap((e) => [get(e, 'aria-label'), get(e, 'title'), get(e, 'alt'), e.tagName.toLowerCase() === 'title' ? e.textContent : '']), ...get(it, 'aria-labelledby').split(/\\s+/).map((id) => (id && document.getElementById(id) ? document.getElementById(id).innerText : '')), ...drawn];
+    const form = it instanceof HTMLButtonElement || it instanceof HTMLInputElement ? it.form : null;
+    const sends = form !== null && (it.type === 'submit' || it.type === 'image');
+    const address = sends ? get(it, 'formaction') || get(form, 'action') : '';
+    let action = '';
+    try { action = sends ? new URL(address, document.baseURI).href : ''; } catch { action = address; }
+    return {
+      label: said.filter((s) => typeof s === 'string' && s.trim() !== '').join('\\n'),
+      type: sends ? it.type : it instanceof HTMLAnchorElement ? 'link' : 'button',
+      action,
+      method: sends ? (get(it, 'formmethod') || get(form, 'method') || 'get').toLowerCase() : '',
+      card: form !== null && all(form, 'input[autocomplete*="cc-"], iframe[src*="stripe"], iframe[src*="checkout"], iframe[name*="card"]').length > 0,
+    };
+  })()`;
+
 /** A BrowserDriver over one bot page. Targets are CSS selectors. */
 export class ElectronBotDriver implements BrowserDriver {
   readonly #contents: BotContentsLike;
@@ -168,6 +199,10 @@ export class ElectronBotDriver implements BrowserDriver {
     await this.#contents.insertText(text);
   }
 
+  async button(target: string): Promise<ButtonInfo | null> {
+    return readButton(await this.#run(BUTTON(target)));
+  }
+
   async click(target: string): Promise<void> {
     const clicked = await this.#run(`(() => { const el = ${FIND(target)}; if (!el) return false; el.click(); return true; })()`);
     if (clicked !== true) throw new Error('Nothing found there to click.');
@@ -193,6 +228,14 @@ export class ElectronBotDriver implements BrowserDriver {
 }
 
 const FIELD_KEYS = ['tag', 'type', 'autocomplete', 'name', 'id', 'label', 'placeholder', 'inputMode'] as const;
+
+/** The same for a button; null when an answer is missing or too long to be one, so nobody judges half of it. */
+function readButton(raw: unknown): ButtonInfo | null {
+  if (raw === null || typeof raw !== 'object') return null;
+  const { label, type, action, method, card } = raw as Record<string, unknown>;
+  if (typeof label !== 'string' || typeof type !== 'string' || typeof action !== 'string' || typeof method !== 'string' || typeof card !== 'boolean') return null;
+  return label.length > LABEL_MAX ? null : { label, type: type.slice(0, 20), action: action.slice(0, 2_048), method: method.slice(0, 20), card };
+}
 
 /** What the page answered is the page's word: keep only short strings under known keys. */
 function readField(raw: unknown): FieldInfo | null {

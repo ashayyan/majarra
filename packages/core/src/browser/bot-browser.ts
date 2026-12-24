@@ -1,6 +1,6 @@
 import { BROWSER_TABS_MAX } from '@majarra/shared';
 import { botAddressProblem } from './address-policy.js';
-import { guardedField, type FieldInfo, type GuardedField } from './field-guard.js';
+import { guardedField, type ButtonInfo, type FieldInfo, type GuardedField } from './field-guard.js';
 import { keepableText, resumableUrl, RESUME_FIELDS_MAX, type PageResume } from './page-resume.js';
 import { looksBlocked } from './site-warnings.js';
 
@@ -25,6 +25,8 @@ export interface BrowserDriver {
   /** What the field at this target is, so the guard can check it before anything is typed. */
   field(target: string): Promise<FieldInfo | null>;
   type(target: string, text: string): Promise<void>;
+  /** What the element a click at this target would press says and does; null when there is none. */
+  button?(target: string): Promise<ButtonInfo | null>;
   click(target: string): Promise<void>;
   /** The page's readable text, cut to a size the bot can take. */
   read(): Promise<string>;
@@ -77,6 +79,7 @@ export type BrowserRefusal =
   | { readonly reason: 'address'; readonly detail: string }
   | { readonly reason: 'guarded-field'; readonly field: GuardedField }
   | { readonly reason: 'unknown-field' }
+  | { readonly reason: 'changed' }
   | { readonly reason: 'tab-limit' }
   | { readonly reason: 'unknown-tab' }
   | { readonly reason: 'person-in-control' }
@@ -99,6 +102,8 @@ function refusalWords(r: BrowserRefusal): string {
       return `That is a ${r.field.replace(/-/g, ' ')} field. The person enters it: ask them to take control for this step.`;
     case 'unknown-field':
       return 'No field found there to type into.';
+    case 'changed':
+      return 'The page changed since this step was checked, so nothing was clicked. Read the page and try again.';
     case 'tab-limit':
       return `Your browser already has ${BROWSER_TABS_MAX} tabs open. Close one first.`;
     case 'unknown-tab':
@@ -134,6 +139,8 @@ export class BotBrowser {
   #step: string | null = null;
   /** P12-C4: plain fields the bot typed into on the page open now, for going back after a pause. */
   readonly #typed = new Map<string, string>();
+  /** What stood at a target when a click on it was judged. */
+  readonly #judged = new Map<string, string>();
   /** The page when the person took control, to tell the bot what changed when they hand back. */
   #before: { readonly url: string; readonly title: string } | null = null;
   /** What changed while the person had control, told to the bot once. */
@@ -174,7 +181,24 @@ export class BotBrowser {
     this.#checkWhereWeLanded('open');
   }
 
+  /** What a click at this target would press, for who judges that click. The click then goes only to the same thing on the same page. */
+  async button(target: string): Promise<ButtonInfo | null> {
+    const found = this.#control === 'bot' ? ((await this.#driver.button?.(target)) ?? null) : null;
+    if (found === null) this.#judged.delete(target);
+    else this.#judged.set(target, this.#exactly(found));
+    return found;
+  }
+
+  #exactly(button: ButtonInfo | null): string {
+    return JSON.stringify([this.#driver.url(), button]);
+  }
+
   async click(target: string): Promise<void> {
+    this.#ready('click');
+    const judged = this.#judged.get(target);
+    this.#judged.clear();
+    if (judged !== undefined && judged !== this.#exactly((await this.#driver.button?.(target)) ?? null)) this.#refuse('click', { reason: 'changed' });
+    // Control may have moved while the button was read.
     this.#ready('click');
     this.#log({ kind: 'click', target });
     const before = this.#driver.url();

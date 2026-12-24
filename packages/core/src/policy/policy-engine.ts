@@ -19,10 +19,12 @@ import { actionClassFor, decideApproval, isUntrustedSource, personOnlyTool, type
 import { callFingerprint, EarlierYes, EARLIER_YES_MS } from './earlier-yes.js';
 import { AUTO_REVIEW_TIMEOUT_MS, runAutoReview, runLowRiskReview, type AutoReviewModel, type AutoReviewStep } from './auto-review.js';
 import { engineRunsUnasked, mayBeLowRisk } from './low-risk.js';
-import { allowScopeFor, ANY, askRuleMatches, sameScope, type AllowRuleStore } from './always-allow.js';
+import { allowScopeFor, ANY, sameScope, type AllowRuleStore } from './always-allow.js';
 import { publicPostFindings } from './public-check.js';
 import type { GodCallContext, GodFloor, GodHold, GodJudgement } from './god-mode.js';
+import type { GodPlace } from './god-places.js';
 import { surelyReads } from './plan-mode.js';
+import { placeHere, ruleCovers, StepReading, type Covered } from './rule-steps.js';
 
 /** How long a pending approval waits for the user before it is denied. */
 export const APPROVAL_TIMEOUT_MS = 5 * 60_000;
@@ -113,12 +115,15 @@ export interface GodModeGate {
   judge(context: GodCallContext, call: ApprovalCall, hold?: GodHold): Promise<GodJudgement>;
   toolEnded(runId: string, toolCallId: string, ok: boolean): void;
   runEnded(runId: string): void;
+  /** Where the chat's commands run and its files are; null when that cannot be told. */
+  placeOf(threadId: string): Promise<GodPlace | null>;
 }
 
 /** What the bot is told when a step did not run, with no person to ask. */
 const NOTES = {
   plan: 'This chat is only making a plan now. Put this step in the plan and do not run it.',
   never: 'The person said this never runs. Do not try it another way; go on without it.',
+  neverUnread: 'The person said some commands or sites never run, and Majarra cannot read this step well enough to tell that it is none of them. Write it out plainly, without a variable, an alias or a hidden script.',
   ended: 'The run was stopped.',
   failed: 'Majarra could not check this step, so it did not run.',
 } as const;
@@ -504,18 +509,19 @@ export class PolicyEngine {
       this.#settleNow(runId, request, { ...verdict, action: 'ask' }, 'deny', by, { note, ...more });
 
     if (state.policy.planOnly === true && !surelyReads(call.tool, known)) return refused('plan_mode', NOTES.plan);
-    const botId = state.policy.botId ?? null;
-    const row = this.#runRow(runId);
-    // A bot's own chat names it only on the run's row; the rules set for that bot hold there too.
-    const ruled = this.#ruleFor([botId, row.botId], call);
-    if (ruled === 'never') return refused('never', NOTES.never);
-
     // The call about to run reads untrusted content: every later call of the run is judged tainted
     // (also when the person approves it; a Deny leaves the flag on, which only asks more).
     if (isUntrustedSource(request.tool)) {
       state.tainted = true;
       this.#countRead(state, runId, request.toolCallId);
     }
+    const botId = state.policy.botId ?? null;
+    const row = this.#runRow(runId);
+    // A bot's own chat names it only on the run's row; the rules set for that bot hold there too.
+    const { rule: ruled, unread } = await this.#ruleFor([botId, row.botId], call, state.policy);
+    if (ruled === 'never') return refused('never', unread ? NOTES.neverUnread : NOTES.never);
+    if (state.over.signal.aborted) return refused('run_ended', NOTES.ended);
+
     const reads = this.#jobReads.get(job) ?? 0;
     const privateData = publicPostFindings(call);
     const personOnly = personOnlyTool(call.tool);
@@ -769,16 +775,19 @@ export class PolicyEngine {
   }
 
   /** The strictest rule for one of these bots, or for every bot, that covers the call: Never (denied) before Ask first (P12-L4). A store that throws asks. */
-  #ruleFor(botIds: readonly (string | null)[], call: ApprovalCall): 'never' | 'ask' | null {
-    if (!this.#allowRules) return null;
+  async #ruleFor(botIds: readonly (string | null)[], call: ApprovalCall, { threadId, workspaceDirs }: RunPolicy): Promise<{ readonly rule: 'never' | 'ask' | null; readonly unread?: boolean }> {
+    if (!this.#allowRules) return { rule: null };
     try {
-      const covering = this.#allowRules
-        .list()
-        .filter((rule) => rule.effect !== 'allow' && (rule.botId === ANY || botIds.includes(rule.botId)) && askRuleMatches(rule.scope, call.tool, call.input));
-      if (covering.some((rule) => rule.effect === 'never')) return 'never';
-      return covering.length > 0 ? 'ask' : null;
+      const rules = this.#allowRules.list().filter((rule) => rule.effect !== 'allow' && (rule.botId === ANY || botIds.includes(rule.botId)));
+      if (rules.length === 0) return { rule: null };
+      const step = new StepReading(call, async () => (threadId === undefined ? null : await this.#godMode?.placeOf(threadId)) ?? placeHere(workspaceDirs[0]));
+      const covering: { readonly never: boolean; readonly covered: Covered }[] = [];
+      for (const rule of rules) covering.push({ never: rule.effect === 'never', covered: await ruleCovers(rule.scope, step) });
+      const never = covering.filter((c) => c.never && c.covered !== 'no');
+      if (never.length > 0) return { rule: 'never', unread: never.every((c) => c.covered === 'unread') };
+      return { rule: covering.some((c) => c.covered !== 'no') ? 'ask' : null };
     } catch {
-      return 'ask';
+      return { rule: 'ask' };
     }
   }
 

@@ -9,6 +9,7 @@ import {
   type BrowserLogEntry,
   type BrowserTab,
   type BrowserTabsDriver,
+  type ButtonInfo,
   type FieldInfo,
   type PageResume,
 } from '@majarra/core';
@@ -385,6 +386,10 @@ class TabbedDriver implements BrowserDriver {
 
   type(target: string, text: string): Promise<void> {
     return this.#tab().type(target, text);
+  }
+
+  button(target: string): Promise<ButtonInfo | null> {
+    return this.#tab().button(target);
   }
 
   click(target: string): Promise<void> {

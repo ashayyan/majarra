@@ -1,5 +1,5 @@
 import { floorFor } from './approval-policy.js';
-import { Unreadable, type Arg, type Shell } from './command-parse.js';
+import { Unreadable, type Arg, type Shell, type Sought } from './command-parse.js';
 import type { Kind } from './command-table.js';
 
 /**
@@ -41,6 +41,8 @@ export interface Spot {
   readonly pattern: 'none' | 'some' | 'wide';
   /** The parts of that pattern, from the first one with a wildcard on. */
   readonly parts?: readonly string[];
+  /** Every file under the folder that has all of these names. */
+  readonly found?: readonly Sought[];
 }
 
 const GLOB = /[*?[]/;
@@ -51,10 +53,38 @@ const SECRET_NAMES =
   );
 /** The same with their folders, under the home and under the root. */
 const HOME_SECRETS =
-  '.ssh/id_rsa .aws/credentials .kube/config .docker/config.json .claude/.credentials.json .codex/auth.json .grok/auth.json .gemini/oauth_creds.json .cursor/auth.json .config/cursor/auth.json .config/github-copilot/apps.json .config/github-copilot/hosts.json .config/gh/hosts.yml .config/gcloud/credentials.db .config/op/config .config/rclone/rclone.conf .local/share/opencode/auth.json .local/share/keyrings/login.keyring .terraform.d/credentials.tfrc.json'.split(
+  '.ssh/id_rsa .aws/credentials .kube/config .docker/config.json .claude/.credentials.json .codex/auth.json .grok/auth.json .gemini/oauth_creds.json .cursor/auth.json .config/cursor/auth.json .config/github-copilot/apps.json .config/github-copilot/hosts.json .config/gh/hosts.yml .config/gcloud/credentials.db .config/op/config .config/rclone/rclone.conf .local/share/opencode/auth.json .local/share/keyrings/login.keyring .terraform.d/credentials.tfrc.json .netrc .npmrc .pypirc .pgpass .git-credentials .vault-token .my.cnf .claude.json .gnupg/pubring.kbx .azure/msal_token_cache.json .password-store/x.gpg .config/Bitwarden/data.json .config/1Password/settings/settings.json .config/keepassxc/keepassxc.ini .electrum/wallets/default_wallet .bitcoin/wallet.dat .ethereum/keystore/x .config/Exodus/exodus.wallet/seed.seco Library/Keychains/login.keychain-db'.split(
     ' ',
   );
-const ROOT_SECRETS = '/etc/shadow /etc/sudoers /etc/kubernetes/admin.conf /etc/wireguard/wg0.conf /etc/ssl/private/x.key /proc/1/environ /proc/self/environ'.split(' ');
+/** The same on Windows. */
+const PC_SECRETS = [
+  'AppData/Roaming/GitHub CLI/hosts.yml',
+  'AppData/Roaming/gcloud/credentials.db',
+  'AppData/Roaming/Bitwarden/data.json',
+  'AppData/Roaming/Electrum/wallets/default_wallet',
+  'AppData/Roaming/Exodus/exodus.wallet/seed.seco',
+  'AppData/Roaming/Bitcoin/wallet.dat',
+  'AppData/Roaming/Ethereum/keystore/x',
+  'AppData/Local/1Password/data/1password.sqlite',
+  ...['Local', 'Roaming'].flatMap((part) => ['Credentials/x', 'Protect/x', 'Vault/x'].map((store) => `AppData/${part}/Microsoft/${store}`)),
+];
+/** Folders of browsers and mail programs, each with a profile for every person who uses it. */
+const PROFILES = [
+  ...'.mozilla/firefox .thunderbird .config/google-chrome .config/chromium .config/microsoft-edge .config/BraveSoftware .config/vivaldi .config/opera snap/firefox/common/.mozilla snap/chromium/common/chromium .var/app'.split(' '),
+  ...['Google/Chrome', 'Microsoft/Edge', 'BraveSoftware', 'Chromium', 'Vivaldi'].map((name) => `AppData/Local/${name}/User Data`),
+  ...['Mozilla/Firefox/Profiles', 'Thunderbird/Profiles', 'Opera Software'].map((name) => `AppData/Roaming/${name}`),
+  ...['Google/Chrome', 'Microsoft Edge', 'BraveSoftware', 'Firefox/Profiles', 'Chromium'].map((name) => `Library/Application Support/${name}`),
+];
+const IN_PROFILES = /mozilla|firefox|thunderbird|chrom|edge|brave|vivaldi|opera|\.var\/app/i;
+/** The files of a profile that hold passwords and sign-ins. */
+const PROFILE_FILES = ['Default/Login Data', 'Default/Cookies', 'x.default/logins.json', 'x.default/key4.db', 'x.default/cookies.sqlite'];
+const ROOT_SECRETS =
+  '/etc/shadow /etc/sudoers /etc/kubernetes/admin.conf /etc/wireguard/wg0.conf /etc/ssl/private/x.key /etc/letsencrypt/live/x/privkey.pem /etc/letsencrypt/archive/x/privkey1.pem /etc/mysql/debian.cnf /proc/1/environ /proc/self/environ'.split(' ');
+const PC_ROOT_SECRETS = ['C:/Windows/System32/config/SAM'];
+/** Files with keys that lie in a project, wherever that is. */
+const PROJECT_SECRETS = '.env .env.local .env.production id_rsa id_ed25519 id_ecdsa server.key server.pem'.split(' ');
+/** The home of a person of this computer, or the folder of all of them. */
+const HOMES = /^(\/root|\/(?:home|users)(?:\/[^/]+)?|[a-z]:\/users(?:\/[^/]+)?)(?=\/|$)/i;
 const INSTALLED = /(^|\/)(node_modules|site-packages|dist-packages)(\/|$)/;
 const BIN_FOLDER = /(^|\/)(s?bin|\.?v?env[^/]*\/scripts)$/;
 
@@ -63,6 +93,11 @@ function isSecret(path: string): boolean {
 }
 /** `.env.example` and its like hold names, not values. */
 export const withoutExamples = (text: string): string => text.replace(/\.env\.(example|sample|template)(?![\w.-])/gi, 'env-example');
+/** The file of a project that holds its keys, named from the project's own folder. */
+const ENV_NAME = /(?<![\w/\\~.*-])(\.\/)?\.env(\.[\w-]+)*(?![\w/\\*?[{-])/g;
+export const isEnvName = (text: string): boolean => text.replace(ENV_NAME, '') === '' && text !== '';
+/** Without the words that only name such a file, and without a look at a certificate or a new key: what each step does with them is judged by itself. */
+export const withoutNames = (text: string): string => text.replace(ENV_NAME, 'env').replace(/\b(openssl\s+x509|ssh-keygen\s+-t)\s[^|;&<>$`\n]*/g, 'x');
 /** Text that names a file with keys or passwords, or a program that shows them. */
 export const namesSecret = (text: string): boolean => floorFor({ tool: 'Bash', engineRisk: 'high', input: { command: withoutExamples(text) } }, []) === 'credential';
 
@@ -84,6 +119,7 @@ export class Paths {
   readonly #place: JudgePlace;
   readonly #reader: ScriptReader;
   readonly #real = new Map<string, Promise<string | null>>();
+  readonly #known = new Map<string, readonly string[]>();
   #folders: Promise<readonly string[]> | null = null;
 
   constructor(place: JudgePlace, reader: ScriptReader) {
@@ -162,7 +198,7 @@ export class Paths {
         keys.add(this.key(real));
       }
     }
-    return { keys: [...keys], path: written, real: behind, pattern, ...(globs && { parts: globs }) };
+    return { keys: [...keys], path: written, real: behind, pattern, ...(globs && { parts: globs }), ...(a.found && { found: a.found }) };
   }
 
   #text(whole: string): string {
@@ -225,16 +261,48 @@ export class Paths {
   }
 
   secret(spot: Spot): boolean {
+    if (spot.found && this.holdsSecret(spot, true)) return true;
     if (spot.keys.some((key) => isSecret(key) || /^\/proc\/[^/]+\/(environ|mem|cmdline)$/.test(key))) return true;
-    if (spot.pattern === 'none') return false;
-    const secrets = [...HOME_SECRETS.map((s) => this.key(`${this.#place.home}/${s}`)), ...(this.windows ? [] : ROOT_SECRETS)];
-    return secrets.some((s) => this.#reaches(spot, s) === 'is');
+    return spot.pattern !== 'none' && this.#stores(spot).some((s) => this.#reaches(spot, s) === 'is');
+  }
+
+  /** Files with keys that are known to lie in some folder of this computer. */
+  #stores(spot: Spot): readonly string[] {
+    const homes = new Set([this.key(this.#place.home), ...spot.keys.flatMap((key) => HOMES.exec(key)?.[1] ?? [])]);
+    return [...this.#storesIn(''), ...[...homes].flatMap((home) => this.#storesIn(home))];
+  }
+  /** Those of one home, or with `''` those of the system. */
+  #storesIn(home: string): readonly string[] {
+    let stores = this.#known.get(home);
+    if (!stores) {
+      stores = (home === '' ? (this.windows ? PC_ROOT_SECRETS : ROOT_SECRETS) : [...HOME_SECRETS, ...PC_SECRETS, ...PROFILES.flatMap((folder) => PROFILE_FILES.map((file) => `${folder}/${file}`))].map((s) => `${home}/${s}`)).map((s) => this.key(s));
+      this.#known.set(home, stores);
+    }
+    return stores;
+  }
+
+  /** Reading everything under this path, or everything that is found there, reads a file with keys. `hidden`: hidden files too. */
+  holdsSecret(spot: Spot, hidden: boolean): boolean {
+    const names = spot.found ?? [];
+    const has = (target: string): boolean => names.every(({ glob, whole }) => globRegExp(glob).test(whole ? target : target.slice(target.lastIndexOf('/') + 1)));
+    // The pattern that stands for the files `find` lists says nothing by itself.
+    const globs = spot.found ? spot.parts?.slice(0, -1) : spot.parts;
+    const folder: Spot = { ...spot, ...(globs && { parts: globs }) };
+    const shown = (key: string, target: string): boolean => hidden || !/\/(\.|appdata\/)/i.test(target.slice(key.length));
+    if (spot.found && names.some(({ glob }) => /[A-Za-z0-9]/.test(glob)) && PROJECT_SECRETS.some((name) => has(`/${name}`))) return true;
+    const reached = (target: string): boolean => (globs?.length ? this.#reaches(folder, target) !== null : spot.keys.some((key) => this.under(target, key) && shown(key, target)));
+    const stores = this.#stores(spot);
+    if (stores.some((target) => reached(target) && has(target))) return true;
+    // Another profile of the same browser.
+    if (!spot.keys.some((key) => IN_PROFILES.test(key))) return false;
+    const profiles = stores.flatMap((target) => /^(.*)\/(Default|x\.default)\/[^/]+$/i.exec(target)?.[1] ?? []);
+    return PROFILE_FILES.some((file) => has(`/${file}`)) && spot.keys.some((key) => profiles.some((profile) => key !== profile && this.under(key, profile)));
   }
 
   /** The person's home or what holds it: reading all of it reads their keys. */
   aboveHome(spot: Spot): boolean {
     const home = this.key(this.#place.home);
-    return spot.keys.some((key) => this.under(home, key));
+    return spot.keys.some((key) => this.under(home, key) || HOMES.exec(key)?.[1] === key);
   }
 
   /** Majarra's own data. `whole` also when it lies somewhere under the path. */

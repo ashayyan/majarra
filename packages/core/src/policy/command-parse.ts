@@ -17,9 +17,10 @@ export class Unreadable extends Error {
 export type Cell =
   | { readonly t: 'c'; readonly c: string; readonly q: boolean }
   | { readonly t: 'v'; readonly name: string; readonly q: boolean }
-  /** `file`: the word is the name of a pipe to or from the command. `block`: a `{…}` of PowerShell, which runs later. */
-  | { readonly t: 's'; readonly text: string; readonly q: boolean; readonly file?: true; readonly block?: true }
-  | { readonly t: 'x'; readonly q: boolean; readonly block?: true };
+  /** `file`: the word is the name of a pipe to or from the command. `block`: a `{…}` of PowerShell, which runs later. `sum`: its output is part of a sum. */
+  | { readonly t: 's'; readonly text: string; readonly q: boolean; readonly file?: true; readonly block?: true; readonly sum?: true }
+  /** `of`: the variables it is made of. */
+  | { readonly t: 'x'; readonly q: boolean; readonly block?: true; readonly of?: readonly string[] };
 export type Word = readonly Cell[];
 
 export interface Redirect {
@@ -273,7 +274,7 @@ function dollar(s: string, at: number, q: boolean, out: Cell[]): number {
     const inner = s.slice(at + 2, end);
     if (inner.startsWith('(') && inner.endsWith(')')) {
       // Arithmetic: a number, but a command inside it still runs.
-      out.push(...commandsIn(inner.slice(1, -1), q), { t: 'x', q });
+      out.push(...sumsIn(inner.slice(1, -1), q), { t: 'x', q });
     } else {
       out.push({ t: 's', text: inner, q });
     }
@@ -288,7 +289,9 @@ function dollar(s: string, at: number, q: boolean, out: Cell[]): number {
     else {
       // `${x:-$(command)}`: the closing brace is not simply the next one.
       if (/["'\\{`]|\$[({]/.test(inner)) throw new Unreadable('a variable with a command in it');
-      out.push({ t: 'x', q });
+      // It reads the value as a prompt, and runs what stands in it.
+      if (inner.endsWith('@P')) throw new Unreadable('a variable with a command in it');
+      out.push({ t: 'x', q, ...(!inner.startsWith('#') && { of: [...(inner.match(/[A-Za-z_]\w*/g) ?? []), ...(/^[\d@*]/.test(inner) ? ['@'] : [])] }) });
     }
     return end + 1;
   }
@@ -299,17 +302,16 @@ function dollar(s: string, at: number, q: boolean, out: Cell[]): number {
   }
   if (next !== undefined && /[0-9@*#?$!-]/.test(next)) {
     // `$$` is a number; which one does not matter.
-    out.push(next === '$' ? lit('12345', q) : next === '0' ? { t: 'v', name: '0', q } : { t: 'x', q });
+    out.push(next === '$' ? lit('12345', q) : next === '0' ? { t: 'v', name: '0', q } : { t: 'x', q, ...(/[\d@*]/.test(next) && { of: ['@'] }) });
     return at + 2;
   }
   out.push(lit('$', q));
   return at + 1;
 }
 
-/** The commands in text a shell expands but does not run as a line: arithmetic, a heredoc. */
-function commandsIn(s: string, q: boolean): Cell[] {
-  return doubleQuoted(s, 0, null, q).cells.filter((c) => c.t === 's');
-}
+/** The commands in text a shell expands but does not run as a line. */
+const commandsIn = (s: string, q: boolean): (Cell & { t: 's' })[] => doubleQuoted(s, 0, null, q).cells.filter((c) => c.t === 's');
+const sumsIn = (s: string, q: boolean): Cell[] => commandsIn(s, q).map((c) => ({ ...c, sum: true }));
 
 function doubleQuoted(s: string, from: number, end: '"' | null, q = true): { cells: Cell[]; next: number } {
   const cells: Cell[] = [];
@@ -421,7 +423,7 @@ function assignment(word: Word): { name: string; value: Word } | null {
     if (cell.c !== '=') continue;
     const name = /^([A-Za-z_]\w*)(\[.*\])?(\+)?=$/.exec(head);
     if (!name) return null;
-    return { name: name[1] ?? '', value: name[2] === undefined && name[3] === undefined ? word.slice(i + 1) : [{ t: 'x', q: false }] };
+    return { name: name[1] ?? '', value: [...(name[2] === undefined && name[3] === undefined ? [] : [{ t: 'x' as const, q: false, of: [name[1] ?? ''] }]), ...word.slice(i + 1)] };
   }
   return null;
 }
@@ -523,7 +525,7 @@ function parsePosix(s: string): Parsed {
       b.openGroup(true, true);
       if (s.startsWith('((', i)) {
         const end = closingParen(s, i + 1);
-        b.step.words = [[lit(':', false)], commandsIn(s.slice(i + 2, end - 1), false)];
+        b.step.words = [[lit(':', false)], sumsIn(s.slice(i + 2, end - 1), false)];
         b.end(';');
         i = end + 1;
         return true;
@@ -608,7 +610,7 @@ function parsePosix(s: string): Parsed {
       if (b.empty) {
         if (two === '((') {
           const end = closingParen(s, i + 1);
-          b.step.words = [[lit(':', false)], commandsIn(s.slice(i + 2, end - 1), false)];
+          b.step.words = [[lit(':', false)], sumsIn(s.slice(i + 2, end - 1), false)];
           i = end + 1;
           continue;
         }
@@ -1235,6 +1237,12 @@ export function parseCommand(text: string, shell: Shell): Parsed {
 
 // ---------------------------------------------------------------- words to text
 
+/** A name `find` looks for: `whole` when it is held against the whole path. */
+export interface Sought {
+  readonly glob: string;
+  readonly whole: boolean;
+}
+
 /** One argument as the program gets it. */
 export interface Arg {
   readonly text: string;
@@ -1244,6 +1252,8 @@ export interface Arg {
   readonly glob: boolean;
   /** A `{…}` of PowerShell, judged where it stands. */
   readonly block?: true;
+  /** It stands for every file under its folder, at any depth, that has all of these names. */
+  readonly found?: readonly Sought[];
 }
 
 export const arg = (text: string): Arg => ({ text, known: true, glob: false });
@@ -1294,6 +1304,7 @@ export function expandWord(word: Word, shell: Shell, value: (name: string) => st
   return variants.map((cells) => {
     let text = '';
     let glob = false;
+    let found: Arg['found'];
     for (const [i, cell] of cells.entries()) {
       if (cell.t === 'c') {
         const next = cells[i + 1];
@@ -1310,6 +1321,7 @@ export function expandWord(word: Word, shell: Shell, value: (name: string) => st
         if (known !== null && typeof known !== 'string') {
           text += known.text;
           glob ||= known.glob;
+          found ??= known.found;
           continue;
         }
         // Without quotes a shell splits the text and opens its patterns.
@@ -1317,6 +1329,6 @@ export function expandWord(word: Word, shell: Shell, value: (name: string) => st
       } else text += HOLE;
     }
     const only = cells.length === 1 ? cells[0] : undefined;
-    return { text, known: !text.includes(HOLE), glob, ...(only?.t === 'x' && only.block === true && { block: true as const }) };
+    return { text, known: !text.includes(HOLE), glob, ...(found && { found }), ...(only?.t === 'x' && only.block === true && { block: true as const }) };
   });
 }

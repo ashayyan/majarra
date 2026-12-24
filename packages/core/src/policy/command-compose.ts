@@ -25,12 +25,26 @@ const RIGHTS = /^(privileged|cap_add|devices|device_cgroup_rules|security_opt|vo
 const BUILD = /^(context|dockerfile|dockerfile_inline|args|target|cache_from|cache_to|labels|network|shm_size|tags|platforms|extra_hosts|no_cache|pull|secrets|ssh|additional_contexts)$/;
 const SOCKET = /(docker|podman|containerd|crio)[\w.-]*\.sock|^\/(var\/)?run\/?$/i;
 
-export function readCompose(source: string): Compose {
+/** What the files say together: a service of a later file adds to the one of the same name. */
+export function readCompose(sources: readonly string[]): Compose {
+  const services = new Map<string, Service>();
+  const parts = sources.map((source) => readFile(source, services));
+  const shares = [...parts.flatMap((part) => part.shares), ...[...services.values()].flatMap((service) => service.shares)];
+  const starts = [...services.values()].flatMap((service) => service.commands.map((command) => ({ command, shares: service.shares })));
+  return { shares, starts, rights: parts.some((part) => part.rights) || shares.some((s) => SOCKET.test(s.host)) };
+}
+
+interface Service {
+  readonly shares: Compose['shares'][number][];
+  readonly commands: (string | readonly string[])[];
+}
+
+/** Puts the services of one file to those of the files before it; gives what belongs to none of them. */
+function readFile(source: string, services: Map<string, Service>): { shares: Compose['shares']; rights: boolean } {
   const tree = new Yaml(source).read();
   if (!isMap(tree) || ![...tree.keys()].every((key) => TOP.test(key))) throw new Unreadable('a compose file');
   let rights = false;
   const shares: Compose['shares'][number][] = [];
-  const starts: Compose['starts'][number][] = [];
   const named = new Map<string, string>();
   for (const [name, volume] of entries(tree.get('volumes'))) {
     const options = isMap(volume) ? volume.get('driver_opts') : undefined;
@@ -44,9 +58,10 @@ export function readCompose(source: string): Compose {
       if (typeof file === 'string') shares.push({ host: file, inside: '/run', readOnly: true });
     }
   }
-  for (const [, service] of entries(tree.get('services'))) {
+  for (const [name, service] of entries(tree.get('services'))) {
     if (!isMap(service)) throw new Unreadable('a service');
-    const own: Compose['shares'][number][] = [];
+    const { shares: own, commands } = services.get(name) ?? { shares: [], commands: [] };
+    services.set(name, { shares: own, commands });
     for (const [key, value] of service) {
       if (RIGHTS.test(key)) rights ||= !(value === 'false' || (key === 'security_opt' && isList(value) && value.every((v) => /^no-new-privileges/.test(String(v)))));
       else if (key === 'volumes') {
@@ -58,14 +73,13 @@ export function readCompose(source: string): Compose {
         if (isMap(value) && ![...value.keys()].every((k) => BUILD.test(k))) throw new Unreadable('a build');
       } else if (key !== 'command' && key !== 'entrypoint' && !HARMLESS.test(key)) throw new Unreadable('a key of a compose file');
     }
-    shares.push(...own);
     for (const key of ['entrypoint', 'command']) {
       const value = service.get(key);
-      if (typeof value === 'string') starts.push({ command: value, shares: own });
-      else if (isList(value)) starts.push({ command: value.map((v) => (typeof v === 'string' ? v : bad('a command'))), shares: own });
+      if (typeof value === 'string') commands.push(value);
+      else if (isList(value)) commands.push(value.map((v) => (typeof v === 'string' ? v : bad('a command'))));
     }
   }
-  return { shares, starts, rights: rights || shares.some((s) => SOCKET.test(s.host)) };
+  return { shares, rights };
 }
 
 function bad(what: string): never {

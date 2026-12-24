@@ -17,6 +17,18 @@ export interface FieldInfo {
   readonly inputMode?: string;
 }
 
+/** What the page says about an element before the bot clicks it. */
+export interface ButtonInfo {
+  /** Its visible words, or the name it has for people who cannot see it. */
+  readonly label: string;
+  readonly type: string;
+  /** Where its form is sent to, and how; both empty when it sends none. */
+  readonly action: string;
+  readonly method: string;
+  /** Its form asks for a card. */
+  readonly card: boolean;
+}
+
 export type GuardedField = 'password' | 'card-number' | 'card-code' | 'card-expiry' | 'one-time-code';
 
 const AUTOCOMPLETE: ReadonlyArray<readonly [RegExp, GuardedField]> = [

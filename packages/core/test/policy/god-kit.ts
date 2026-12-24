@@ -58,6 +58,7 @@ export class GodKit {
       places: this.#places(),
       family: new ChatFamily(this.db),
       targetOf: (id) => this.targets.get(id) ?? { kind: 'pc' },
+      buttonAt: (_id, target) => Promise.resolve({ label: target.replace(/^#/, ''), type: 'button', action: '', method: '', card: false }),
       runsPrograms: (id) => (id === MACHINE ? true : null),
       routineRuns: (id, last) =>
         this.db.prepare(`SELECT 1 FROM routine_run rr JOIN run r ON r.id = rr.run_id WHERE r.thread_id = ? ${last ? '' : "AND r.status = 'running'"}`).get(id) !== undefined,

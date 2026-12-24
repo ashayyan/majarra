@@ -109,41 +109,6 @@ export const sameScope = (a: AllowScope, b: AllowScope): boolean => a.kind === b
 /** Any tool (in a rule's tool) or any bot (in an Ask first rule's botId). */
 export const ANY = '*';
 
-/** The first word of a command, as a name: its last path part, lower case (`C:\\x\\Git.exe` is `git.exe`). */
-const commandName = (word: string) => lower(word.split(/[\\/]/).pop() ?? word).replace(/\.exe$/, '');
-
-/**
- * Whether an Ask first rule (P12-L4) covers this step. Wider than allowScopeFor on purpose, since
- * an Ask first rule can only make a step ask: a command rule matches any part of a chained or
- * piped command that starts with its words, and a site rule matches the site and its subdomains.
- * The tool `*` stands for any tool, so a site or command rule holds whatever tool the engine names.
- */
-export function askRuleMatches(scope: AllowScope, tool: string, input: unknown): boolean {
-  if (scope.tool !== ANY && lower(scope.tool) !== lower(tool)) return false;
-  if (scope.kind === 'tool') return true;
-  if (typeof input !== 'object' || input === null || Array.isArray(input)) return false;
-  const fields = input as Record<string, unknown>;
-  if (scope.kind === 'host') {
-    const host = hostOf(fields.url);
-    const want = lower(scope.value);
-    return host !== null && (host === want || host.endsWith(`.${want}`));
-  }
-  const key = Object.keys(fields).find((k) => COMMAND_INPUT_KEYS.includes(lower(k)));
-  const command = key === undefined ? undefined : fields[key];
-  if (typeof command !== 'string') return false;
-  const want = scope.value.trim().split(/\s+/);
-  const [wantFirst, ...wantRest] = want;
-  if (wantFirst === undefined) return false;
-  return command
-    .split(/;|&&|\|\||\||&|\n|\r|\$\(|`|\(|\)/)
-    .map((part) => part.trim().split(/\s+/))
-    .some((words) => {
-      const [first, ...rest] = words;
-      if (first === undefined || commandName(first) !== commandName(wantFirst)) return false;
-      return wantRest.every((w, i) => lower(rest[i] ?? '') === lower(w));
-    });
-}
-
 /** Where the rules live; main keeps them in a file. Every method may throw: a failure asks. */
 export interface AllowRuleStore {
   list(): readonly AllowRule[];

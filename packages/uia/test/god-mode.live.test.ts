@@ -18,6 +18,7 @@ const ROOT = process.env['SystemRoot'] ?? 'C:\\Windows';
 const BOT = 'helper';
 const THREAD = '22222222-2222-4222-8222-222222222222';
 const signal = new AbortController().signal;
+const ctx = { threadId: THREAD, botId: BOT, runId: 'run', toolCallId: 'call', engine: 'claude', unattended: false, startedAt: 0, signal };
 
 function closeNotepad(): void {
   spawnSync('taskkill', ['/IM', 'notepad.exe', '/F'], { windowsHide: true });
@@ -52,12 +53,12 @@ describe.runIf(WINDOWS)('God mode: a bot opens an app that is not on its list, w
   it('on: the step needs no yes, and Notepad opens though it is not on the list', async () => {
     god.enable({ scope: { kind: 'chat', threadId: THREAD }, minutes: 15, untilJobEnd: true, cap: 0, currency: 'SAR', phrase: 'I take the risk' });
     const step = { tool: 'mcp__majarra__pc_control__open', engineRisk: 'high' as const, input: { app: 'notepad.exe' } };
-    expect(god.judge(THREAD, BOT, step)).toEqual({ action: 'allow' });
+    expect(await god.judge(ctx, step)).toEqual({ action: 'allow' });
     control.start(BOT);
     const opened = await tools.call('pc_control__open', { app: 'notepad.exe' }, signal, { threadId: THREAD });
     expect(opened.isError, opened.text).toBe(false);
     // A password manager stays closed, and the policy refuses it first.
-    expect(god.judge(THREAD, BOT, { ...step, input: { app: 'keepass.exe' } })).toEqual({ action: 'refuse', floor: 'locked_app' });
+    expect(await god.judge(ctx, { ...step, input: { app: 'keepass.exe' } })).toMatchObject({ action: 'refuse', floor: 'locked_app' });
   }, 120_000);
 
   it('the kill switch ends God mode and control: Notepad cannot be reached again', async () => {
