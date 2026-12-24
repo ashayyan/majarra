@@ -544,7 +544,7 @@ export function GalaxyHome({
               </span>
               <span className="galaxy-menu-meta">{stateWord(menuBot)}</span>
               {spend?.has(menuBot.id) && (
-                <span className="galaxy-menu-meta num-small">
+                <span className="galaxy-menu-meta">
                   {fillTemplate(t('galaxySpentToday'), { usd: formatUsd(spend.get(menuBot.id) ?? 0) })}
                 </span>
               )}

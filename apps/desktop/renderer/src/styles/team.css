@@ -198,7 +198,6 @@
 .team-total-figure {
   color: var(--ink);
   font: 560 var(--t-lead)/24px var(--font);
-  font-variant-numeric: tabular-nums;
 }
 
 .team-pack-text {

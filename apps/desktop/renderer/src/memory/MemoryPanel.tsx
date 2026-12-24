@@ -458,7 +458,7 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine, onOpe
                 <p id={addHintId} className="field-hint">
                   {t('memoryAddHint')}
                 </p>
-                <span id={addCountId} className="field-count num-small">
+                <span id={addCountId} className="field-count">
                   {fillTemplate(t('memoryCount'), { count: String(draft.length), max: String(MEMORY_TEXT_MAX) })}
                 </span>
                 {/* One main button at a time: while a fact is being edited, that is its Save. */}

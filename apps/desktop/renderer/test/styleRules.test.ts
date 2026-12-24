@@ -36,6 +36,11 @@ describe('every stylesheet', () => {
     }
   });
 
+  // The font's tabular figures slash the zero: "2026" and "$20.00" then read as code.
+  it('keeps tabular figures to columns of numbers: a usage table, a data table, the lines and cells of a file', () => {
+    expect(sheets.filter(([, css]) => /tabular-nums/.test(css)).map(([file]) => file).sort()).toEqual(['fileview/fileView.css', 'styles/usage.css', 'viz/viz.css']);
+  });
+
   it('gives a shadow only to things that float', () => {
     for (const [file, css] of sheets) {
       if (file === 'styles/tokens.css' || file === 'planets/planets.css') continue;

@@ -262,7 +262,6 @@
 .brief-time {
   margin-inline-end: 6px;
   color: var(--ink-2);
-  font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 640px) {

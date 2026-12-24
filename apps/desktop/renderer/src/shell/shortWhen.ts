@@ -1,9 +1,9 @@
-import { APP_LANG, type MessageKey } from '../i18n';
+import type { MessageKey } from '../i18n';
 import { fillTemplate } from '../galaxy/model';
 import { formatTime } from '../routines/schedule';
 
-const WEEKDAY = new Intl.DateTimeFormat(APP_LANG, { weekday: 'short' });
-const DATE = new Intl.DateTimeFormat(APP_LANG, { day: 'numeric', month: 'short' });
+const WEEKDAY = new Intl.DateTimeFormat('en-GB', { weekday: 'short' });
+const DATE = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
 const DAY = 86_400_000;
 
 /** When a chat last moved, short enough for the end of a row: the time today, then the day, then the date. */

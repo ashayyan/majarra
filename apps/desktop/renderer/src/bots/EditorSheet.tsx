@@ -220,7 +220,7 @@ export function ChoiceRow({
 /** How much of a field is used. Always there for a screen reader; seen once the end is near. */
 export function FieldCount({ id, text, used, max }: { id: string; text: string; used: number; max: number }) {
   return (
-    <span id={id} className={used >= max * 0.8 ? 'field-count num-small' : 'sr-only'}>
+    <span id={id} className={used >= max * 0.8 ? 'field-count' : 'sr-only'}>
       {text}
     </span>
   );

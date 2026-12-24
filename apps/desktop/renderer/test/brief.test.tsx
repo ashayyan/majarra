@@ -37,7 +37,7 @@ describe('P12-G4 morning brief card', () => {
     expect(within(card).getAllByText('Weekly marketing sync')).toHaveLength(2);
     expect(within(card).getByText('Marketing plan meeting')).toBeInTheDocument();
     expect(within(card).getAllByText('Grant report due by Thursday')).toHaveLength(2);
-    expect(within(card).getByText('Jobs waiting on you: 1.')).toBeInTheDocument();
+    expect(within(card).getByText('Jobs that need you: 1.')).toBeInTheDocument();
   });
 
   it('Plan my day gives a draft to a new chat and sends nothing', async () => {
@@ -119,7 +119,7 @@ describe('P12-G4 morning brief card', () => {
     const first = within(card).getAllByRole('list')[0];
     if (!first) throw new Error('no first list');
     const items = within(first).getAllByRole('listitem').map((li) => li.textContent);
-    expect(items[0]).toBe('Jobs waiting on you: 1');
+    expect(items[0]).toBe('Jobs that need you: 1');
     expect(items[1]).toMatch(/^Meeting at .+: Weekly marketing sync$/);
     expect(items[2]).toBe('Deadline in mail: Grant report due by Thursday');
     expect(within(card).getByText(en.briefMessages)).toBeInTheDocument();

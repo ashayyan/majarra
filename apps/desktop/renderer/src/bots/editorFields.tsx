@@ -100,7 +100,7 @@ export function CapField({
             <span aria-hidden="true">$</span>
             <input
               id={`${id}-amount`}
-              className="field num-small"
+              className="field"
               inputMode="decimal"
               autoComplete="off"
               value={amount}

@@ -148,8 +148,8 @@
   color: var(--mute);
 }
 
-/* The caret comes into view above the buttons that stay at the foot, in the window or in the page. */
-:is(:root, .content):has(.documents-foot) {
+/* The caret comes into view above the buttons that stay at the foot. */
+.content-body:has(.documents-foot) {
   scroll-padding-block-end: 96px;
 }
 

@@ -843,7 +843,7 @@ function RolePanel({
           </label>
           <input
             id={`${id}-cap`}
-            className="field num-small"
+            className="field"
             inputMode="decimal"
             autoComplete="off"
             value={role.cap}

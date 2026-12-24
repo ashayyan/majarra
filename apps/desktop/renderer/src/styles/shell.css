@@ -208,7 +208,6 @@
 .side-count {
   color: var(--mute);
   font-size: var(--t-small);
-  font-variant-numeric: tabular-nums;
 }
 
 .side-add,

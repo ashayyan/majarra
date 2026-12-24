@@ -454,7 +454,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
       titleId={ids.title}
       title={creating ? t('botEditorNew') : <BotTitle template={t('botEditorEdit')} name={bot.name} />}
       aside={
-        creating ? <p className="editor-aside num-small">{fillTemplate(t('botsCountOf'), { count: String(bots.length), max: String(MAX_BOTS) })}</p> : undefined
+        creating ? <p className="editor-aside">{fillTemplate(t('botsCountOf'), { count: String(bots.length), max: String(MAX_BOTS) })}</p> : undefined
       }
       veilId="bot-backdrop"
       color={draft.avatar}

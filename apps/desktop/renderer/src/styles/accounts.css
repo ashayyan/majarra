@@ -106,7 +106,6 @@
 
 .account-place {
   font-size: var(--t-small);
-  font-variant-numeric: tabular-nums;
 }
 
 .account-card:hover .account-grip > svg {

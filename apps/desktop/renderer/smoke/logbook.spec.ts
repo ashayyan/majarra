@@ -207,8 +207,8 @@ test('keyboard only: palette by "history", a filter, arrows through entries, Esc
   const title = page.getByRole('heading', { level: 2, name: 'Logbook' });
   await expect(title).toBeFocused();
   await expect(entries(page)).toHaveCount(12);
-  // Title, back, then what to show: a letter picks Tools.
-  await page.keyboard.press('Tab');
+  // The way back stands before the title; after it, what to show: a letter picks Tools.
+  await page.keyboard.press('Shift+Tab');
   await expect(page.getByRole('button', { name: 'Back to the chat' })).toBeFocused();
   await page.keyboard.press('Tab');
   const kinds = page.getByRole('combobox', { name: 'What to show' });

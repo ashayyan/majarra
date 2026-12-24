@@ -510,7 +510,6 @@ input[role='switch']:disabled {
   margin-inline-start: auto;
   color: var(--mute);
   font-size: var(--t-small);
-  font-variant-numeric: tabular-nums;
 }
 
 /* A plain list: no bullets, rows one under another. */
@@ -658,17 +657,11 @@ input[role='switch']:disabled {
   overflow-y: auto;
 }
 
-.memory-foot {
+.sheet-foot {
   flex: none;
   padding-block: var(--s-3);
   padding-inline: var(--s-5);
   border-block-start: 1px solid var(--line);
-}
-
-.memory-close {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-2);
 }
 
 :is(.sheet, .memory-sheet, .sheet-veil, .memory-backdrop)[data-motion='still'] {
@@ -685,12 +678,8 @@ input[role='switch']:disabled {
   .sheet-head,
   .memory-head,
   .sheet-body,
-  .memory-foot {
+  .sheet-foot {
     padding-inline: var(--s-4);
-  }
-
-  .memory-close > span {
-    display: none;
   }
 }
 
@@ -1106,10 +1095,6 @@ kbd {
 .figure-main {
   font-size: var(--t-view);
   line-height: 38px;
-}
-
-.num-small {
-  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- A part of the screen: its title, an action for all of it, its rows ---------- */

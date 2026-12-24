@@ -820,7 +820,7 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
                   </label>
                   <input
                     id={`${id}-minutes`}
-                    className="field num-small routine-minutes"
+                    className="field routine-minutes"
                     inputMode="numeric"
                     autoComplete="off"
                     value={draft.minutes}

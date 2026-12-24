@@ -76,15 +76,6 @@
     transition: transform 900ms linear;
   }
 
-  /* ---------- Job progress: the planet walks its orbit, one step per checklist item ---------- */
-  :root:not([data-motion='still']) .job-orbit-arm {
-    transition: transform 700ms var(--ease-spring);
-  }
-
-  :root:not([data-motion='still']) .job[data-status='running'] .job-orbit-planet {
-    animation: motion-breathe 2.4s var(--ease-in-out) infinite;
-  }
-
   /* ---------- Streaming: a living caret ---------- */
   :root:not([data-motion='still']) .msg-caret[data-motion='blink'] {
     transform-origin: bottom;
@@ -112,32 +103,6 @@
   :root:not([data-motion='still']) .account-card[data-dragging] {
     transform: scale(1.02);
   }
-}
-
-/* The job's orbit: a ring, and a planet on an arm turned to how far the checklist is. */
-.job-orbit {
-  position: relative;
-  flex: none;
-  inline-size: 28px;
-  block-size: 28px;
-  border: var(--border-card) solid var(--control);
-  border-radius: 50%;
-}
-
-.job-orbit-arm {
-  position: absolute;
-  inset: 0;
-  transform: rotate(var(--turn, 0turn));
-}
-
-.job-orbit-planet {
-  position: absolute;
-  inset-block-start: -4px;
-  inset-inline-start: calc(50% - 4px);
-  inline-size: 8px;
-  block-size: 8px;
-  border-radius: 50%;
-  background: var(--hue);
 }
 
 @keyframes motion-rise {
