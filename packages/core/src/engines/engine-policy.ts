@@ -15,6 +15,8 @@ export interface EnginePolicy {
   readonly allowUnattended: boolean;
   /** Model ids (`*` wildcard) a bot may pick; null = no extra limit. */
   readonly allowedModels: readonly string[] | null;
+  /** Where the model comes from: any id, one of those the agent offers when it runs, or no choice at all. */
+  readonly modelChoice: 'any' | 'agent' | 'none';
 }
 
 /**
@@ -31,18 +33,19 @@ export const ACP_BOT_ENGINES: Readonly<Record<string, string>> = Object.freeze({
 
 const NATIVE: Readonly<Record<string, EnginePolicy>> = Object.freeze({
   // The engine Majarra was built on: chat and routines. D28 still asks Anthropic before release.
-  claude: { engine: 'claude', acpAgentId: null, termsChecked: true, allowUnattended: true, allowedModels: null },
+  claude: { engine: 'claude', acpAgentId: null, termsChecked: true, allowUnattended: true, allowedModels: null, modelChoice: 'any' },
   // The person's own Codex CLI, signed in by them (RESEARCH 1.2): OpenAI allows ChatGPT sign-in in
   // local apps, never in a hosted or commercial service, so the desktop app may drive it and a
   // hosted runtime must use API keys. Chat only until that is confirmed for scheduled runs.
-  codex: { engine: 'codex', acpAgentId: null, termsChecked: true, allowUnattended: false, allowedModels: null },
+  codex: { engine: 'codex', acpAgentId: null, termsChecked: true, allowUnattended: false, allowedModels: null, modelChoice: 'any' },
   // Devin in Cognition's cloud through its API v3 with the person's own token (RESEARCH 1.4c,
   // 2026-12-17). Chat only: a routine would start Devin sessions, billed in ACUs, with nobody there.
-  devin: { engine: 'devin', acpAgentId: null, termsChecked: true, allowUnattended: false, allowedModels: null },
+  // That API takes no model.
+  devin: { engine: 'devin', acpAgentId: null, termsChecked: true, allowUnattended: false, allowedModels: null, modelChoice: 'none' },
   // P3-F1: a model's own API with the person's own key, paid per token under the provider's API
   // terms, which allow automated use; or a model server on this PC. Spend counts toward budgets.
   ...Object.fromEntries(
-    API_ENGINES.map((engine) => [engine, { engine, acpAgentId: null, termsChecked: true, allowUnattended: true, allowedModels: null }]),
+    API_ENGINES.map((engine) => [engine, { engine, acpAgentId: null, termsChecked: true, allowUnattended: true, allowedModels: null, modelChoice: 'any' as const }]),
   ),
 });
 
@@ -58,6 +61,7 @@ export function enginePolicy(engine: string): EnginePolicy | undefined {
     termsChecked: agent.termsChecked,
     allowUnattended: agent.allowUnattended,
     allowedModels: agent.allowedModels,
+    modelChoice: 'agent',
   };
 }
 

@@ -5,7 +5,7 @@
  * that is gone, the wake lock, and the audit log.
  */
 import type { DatabaseSync } from 'node:sqlite';
-import type { Routine, ThreadMessage } from '@majarra/shared';
+import type { Routine, TeamRole, ThreadMessage } from '@majarra/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AuditLog } from '../../src/audit/audit-log.js';
 import { SpendingCapReachedError } from '../../src/ledger/spending-caps.js';
@@ -16,6 +16,8 @@ import { RoutineScheduler, type RoutineFiring } from '../../src/routines/schedul
 import { BotStore, RoomStore, ThreadStore, openDatabase, runMigrations } from '../../src/store/index.js';
 import { MIGRATIONS } from '../../src/store/migrations.js';
 import { routineSkillName, routineSkillText } from '../../src/skills/routine-skill.js';
+import { TeamRows } from '../../src/team/team-rows.js';
+import { role, rolesOf } from '../team/team-roles.js';
 import { FakeClock } from './fake-clock.js';
 
 /** A stub orchestrator: each send starts a run that stays live until `finish`. */
@@ -470,6 +472,30 @@ describe('engine policy for routines (P3-B9)', () => {
     expect(orch.sent).toHaveLength(2);
     orch.finish();
     await settle();
+  });
+
+  it('a routine that writes in a chat with a team is judged by every role of the team and their backups', async () => {
+    const r = routines.create({ name: 'Nightly', botId, prompt: 'x', schedule: daily9 });
+    start();
+    clock.advance(HOUR);
+    orch.finish();
+    await settle();
+    const teams = new TeamRows(db);
+    const team = (over: Partial<TeamRole>) => teams.changeTeam('t', { name: 'Team', botId, roles: rolesOf([role({ engine: 'claude', model: null, effort: null }), role({ kind: 'builder', engine: 'claude', model: null, effort: null, ...over })]) });
+    teams.addTeam('t', { name: 'Team', botId, roles: [] });
+    db.prepare("UPDATE thread SET team_id = 't' WHERE id = ?").run(routines.get(r.id)?.threadId ?? '');
+    for (const over of [{ engine: 'antigravity' }, { backups: [{ engine: 'codex', model: null }] }] satisfies Partial<TeamRole>[]) {
+      team(over);
+      clock.advance(DAY);
+      await settle();
+      expect(orch.sent).toHaveLength(1);
+      expect(fired.at(-1)).toMatchObject({ status: 'refused', code: 'ENGINE_NOT_UNATTENDED' });
+    }
+    team({ engine: 'openai' });
+    clock.advance(DAY);
+    orch.finish();
+    await settle();
+    expect(orch.sent).toHaveLength(2);
   });
 
   it('a room routine is refused when any live member is on such an engine', async () => {

@@ -879,6 +879,7 @@ export {
   type StartedPipeline,
 } from './team/pipeline.js';
 export { ModelTeamError, ModelTeams, TEAM_RUNS_LISTED, type ModelTeamErrorCode, type ModelTeamsOptions } from './team/model-teams.js';
+export { allowedPick, checkTeam, pickProblem, type RolePick, type RoleProblemCode, type TeamUse } from './team/team-check.js';
 export { TeamFigures, spread, type RoleTaken, type TeamFiguresOptions } from './team/team-figures.js';
 export { ChatFamily, FAMILY_STEPS_MAX, type FamilyKind, type FamilyMember } from './team/family.js';
 export {

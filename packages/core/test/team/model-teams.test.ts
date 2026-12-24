@@ -268,6 +268,15 @@ describe('ModelTeams', () => {
     expect(() => teams.save(draft('x', [role(), role({ kind: 'builder', botId: gone })]))).toThrow(/BOT_GONE \(Builder\)/);
   });
 
+  it('antigravity with an Opus model is refused on save, as a backup too, and the refusal names the role', () => {
+    const opus = { engine: 'antigravity', model: 'claude-opus' } as const;
+    expect(() => teams.save(draft('x', [role(), role({ kind: 'executor', effort: null, ...opus })]))).toThrow(/ENGINE_NOT_ALLOWED \(Executor\)/);
+    expect(() => teams.save(draft('x', [role({ backups: [opus] })]))).toThrow(/ENGINE_NOT_ALLOWED \(Planner\)/);
+    // An engine that may work only while the person is here is not refused: that depends on use.
+    expect(teams.save(draft('x', [role({ engine: 'antigravity', model: 'gemini-3-pro', effort: null })])).roles).toHaveLength(1);
+    expect(() => teams.save(draft('x', [role({ engine: 'devin', model: 'swe-1', effort: null })]))).toThrow(/ENGINE_NOT_ALLOWED \(Planner\)/);
+  });
+
   it('a pipeline runs a line of roles and refuses a team with more to it', () => {
     const side = teams.save(draft('Side by side', [role({ stage: 0 }), role({ kind: 'builder', stage: 1 }), role({ kind: 'researcher', stage: 1 })]));
     expect(() => teams.run(side.id, 'Go')).toThrow(expect.objectContaining({ code: 'BAD_STEPS' }));

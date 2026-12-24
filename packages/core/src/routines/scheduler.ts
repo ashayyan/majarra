@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { EVENT_TEXT_MAX, type EventSource, type Routine, type RoutineRunStatus, type RoutineTrigger } from '@majarra/shared';
+import { EVENT_TEXT_MAX, type EventSource, type Routine, type RoutineRunStatus, type RoutineTrigger, readTeamRoles } from '@majarra/shared';
 import type { AuditLog } from '../audit/audit-log.js';
 import { BotBudgetReachedError } from '../ledger/bot-budget.js';
 import { SpendingCapReachedError } from '../ledger/spending-caps.js';
@@ -8,6 +8,8 @@ import { readFallbacks } from '../store/bots.js';
 import { RoomEmptyError, ThreadBusyError, type RunOutcome, type StartedRun, type UntrustedContext } from '../orchestrator/orchestrator.js';
 import type { ThreadStore } from '../store/threads.js';
 import { nextRunAfter } from './next-run.js';
+import { pickProblem } from '../team/team-check.js';
+import { TeamRows } from '../team/team-rows.js';
 import { RoutineStoreError, type RoutineStore } from './routine-store.js';
 import type { RoutineRuns } from './routine-runs.js';
 import { routineSkillName, routineSkillText } from '../skills/routine-skill.js';
@@ -366,10 +368,16 @@ export class RoutineScheduler {
   /**
    * True when every engine the routine's bot, or its room's live members, run on allows unattended
    * use, backups included (P3-B7): a backup could take a turn over with nobody there. A chat the
-   * routine writes in may have an engine of its own; it then runs on that one alone.
+   * routine writes in may have an engine of its own; it then runs on that one alone. With a team on,
+   * the chat works on the engines of the team's roles.
    */
   #unattendedAllowed(routine: Routine): boolean {
     if (routine.botId !== null && routine.threadMode === 'same' && routine.threadId !== null) {
+      const chat = this.#db.prepare('SELECT team_id AS teamId FROM thread WHERE id = ? AND deleted_at IS NULL').get(routine.threadId) as { teamId: string | null } | undefined;
+      if (chat && chat.teamId !== null) {
+        const picks = (readTeamRoles(new TeamRows(this.#db).team(chat.teamId)?.roles) ?? []).flatMap((r) => [r, ...r.backups]);
+        return picks.length > 0 && picks.every((p) => pickProblem(p, { unattended: true }) === null);
+      }
       const own = this.#db
         .prepare('SELECT t.engine FROM thread t JOIN bot b ON b.id = t.bot_id WHERE t.id = ? AND t.deleted_at IS NULL AND t.engine <> b.engine')
         .get(routine.threadId) as { engine: string } | undefined;

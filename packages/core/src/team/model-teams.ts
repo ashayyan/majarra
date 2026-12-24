@@ -20,11 +20,11 @@ import {
   type TeamRun,
 } from '@majarra/shared';
 import { holdsSecret } from '../bots/bot-pack.js';
-import { checkEngineUse } from '../engines/engine-policy.js';
 import type { PriceBook } from '../ledger/price-book.js';
 import type { BotStore } from '../store/bots.js';
 import { PipelineError, type Pipeline, type PipelineResult, type PipelineRole, type PipelineStepStatus } from './pipeline.js';
 import { rolePart } from './role-brief.js';
+import { pickProblem } from './team-check.js';
 import { TeamFigures } from './team-figures.js';
 import { TeamRows, type TeamRow } from './team-rows.js';
 
@@ -241,7 +241,7 @@ export class ModelTeams {
     if (this.#bots.get(team.botId) === null) throw new ModelTeamError('BOT_GONE');
     for (const role of team.roles) {
       if (role.botId !== null && this.#bots.get(role.botId) === null) throw new ModelTeamError('BOT_GONE', role.label);
-      if ([role, ...role.backups].some((pick) => checkEngineUse(pick.engine, { model: pick.model }) !== null)) throw new ModelTeamError('ENGINE_NOT_ALLOWED', role.label);
+      if ([role, ...role.backups].some((pick) => pickProblem(pick, { unattended: false }) !== null)) throw new ModelTeamError('ENGINE_NOT_ALLOWED', role.label);
     }
   }
 
