@@ -20,6 +20,7 @@ import {
   type ApiEngineId,
 } from '../bridge';
 import { ENGINE_NAME } from './engineNames';
+import { CLOUD_AGENTS, ENGINE_GROUPS, EngineOptions, LOCAL_API_ENGINES } from './engineGroups';
 import { installedEngines } from '../engines/api';
 import { PcAppsSection } from '../pc/PcAppsSection';
 import { BotFilesSection } from './BotFilesSection';
@@ -72,24 +73,10 @@ export const PLANET_NAME: Readonly<Record<BotAvatar, MessageKey>> = {
   sulphur: 'planetSulphur',
 };
 
-const LOCAL_API_ENGINES: readonly ApiEngineId[] = ['ollama', 'lmstudio'];
-
 /** One message for the cloud model APIs and one for the model servers on this PC (P3-F1). */
 function apiEngineKeys(cloud: MessageKey, local: MessageKey): Record<ApiEngineId, MessageKey> {
   return Object.fromEntries(API_ENGINE_IDS.map((id) => [id, LOCAL_API_ENGINES.includes(id) ? local : cloud])) as Record<ApiEngineId, MessageKey>;
 }
-
-const isApiEngine = (e: BotEngineChoice): e is ApiEngineId => (API_ENGINE_IDS as readonly string[]).includes(e);
-/** Coding agents that work in their own machine in the cloud, not on this PC (Devin). */
-const CLOUD_AGENTS: readonly BotEngineChoice[] = ['devin'];
-
-/** The engine pickers in four kinds, so 15 engines never sit in one row. */
-const ENGINE_GROUPS: readonly { key: string; label: MessageKey; has: (e: BotEngineChoice) => boolean }[] = [
-  { key: 'tools', label: 'botEngineGroupTools', has: (e) => !isApiEngine(e) && !CLOUD_AGENTS.includes(e) },
-  { key: 'cloud', label: 'botEngineGroupCloud', has: (e) => CLOUD_AGENTS.includes(e) },
-  { key: 'apis', label: 'botEngineGroupApis', has: (e) => isApiEngine(e) && !LOCAL_API_ENGINES.includes(e) },
-  { key: 'local', label: 'botEngineGroupLocal', has: (e) => isApiEngine(e) && LOCAL_API_ENGINES.includes(e) },
-];
 
 /** What the model field says on each engine: Claude has aliases; the others take their default or a typed id. */
 const MODEL_HINT: Readonly<Record<BotEngineChoice, MessageKey>> = {
@@ -824,18 +811,7 @@ export function BotEditor({ bridge, bot, bots, onDone, onClose, onNewChat, onOpe
                             if (picked) setFallback(index, ENGINE_OWN_MODEL.includes(picked) ? { engine: picked, model: '' } : { engine: picked });
                           }}
                         >
-                          {ENGINE_GROUPS.map((group) => {
-                            const engines = offered.filter(group.has);
-                            return engines.length === 0 ? null : (
-                              <optgroup key={group.key} label={t(group.label)}>
-                                {engines.map((engine) => (
-                                  <option key={engine} value={engine}>
-                                    {ENGINE_NAME[engine]}
-                                  </option>
-                                ))}
-                              </optgroup>
-                            );
-                          })}
+                          <EngineOptions engines={offered} />
                         </select>
                       </label>
                       <label className="field-group">

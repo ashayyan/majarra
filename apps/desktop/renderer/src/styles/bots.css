@@ -293,6 +293,23 @@
   outline-offset: 2px;
 }
 
+/* A bot or a room as an answer: its planet, then its name. */
+.choice-bot {
+  max-inline-size: 100%;
+  min-block-size: 40px;
+}
+
+.choice-bot .planet {
+  margin-inline-start: -6px;
+}
+
+.choice-bot-name {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .choice-rows {
   display: flex;
   flex-direction: column;

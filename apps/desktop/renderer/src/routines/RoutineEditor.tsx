@@ -518,7 +518,7 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
   const examples = draft.mode === 'sentence' && (problems.schedule === 'scheduleNotUnderstood' || (creating && draft.sentence.trim() === ''));
 
   const target = (key: string, name: string, mark: ReactNode) => (
-    <label key={key} className="choice routine-target">
+    <label key={key} className="choice choice-bot">
       <input
         type="radio"
         name={`${id}-target`}
@@ -528,7 +528,7 @@ export function RoutineEditor({ bridge, routine, bots, rooms, onDone, onClose, o
         onChange={() => set('target', key)}
       />
       {mark}
-      <span className="routine-target-name" dir="auto">
+      <span className="choice-bot-name" dir="auto">
         {name}
       </span>
     </label>

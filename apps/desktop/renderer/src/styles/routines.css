@@ -240,22 +240,6 @@
   max-inline-size: 22rem;
 }
 
-.routine-target {
-  max-inline-size: 100%;
-  min-block-size: 40px;
-}
-
-.routine-target .planet {
-  margin-inline-start: -6px;
-}
-
-.routine-target-name {
-  min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .routine-honest {
   max-inline-size: 64ch;
   margin: 0;
