@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BrowserAction, BrowserActProblem, BrowserView, MajarraBridge } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
 import { actInBrowser, clearBrowser, getBrowser, handBack, placeBrowser, takeControl, toPlace, type BrowserResult } from './api';
-import './botBrowser.css';
+import { BrowserSurface } from './BrowserSurface';
 
 /** How often the panel reads the browser's state while it is shown. */
 export const BROWSER_POLL_MS = 1000;
@@ -42,18 +42,6 @@ const PROBLEM_WORDS: Record<BrowserActProblem, MessageKey> = {
   closed: 'botBrowserClosed',
 };
 
-const BLANK = 'about:blank';
-
-function tabLabel(tab: { url: string; title: string }, empty: string): string {
-  if (tab.title !== '') return tab.title;
-  if (tab.url === '' || tab.url === BLANK) return empty;
-  try {
-    return new URL(tab.url).host || tab.url;
-  } catch {
-    return tab.url;
-  }
-}
-
 export function BrowserPanel({ bridge, botId = null }: { bridge: MajarraBridge | null; botId?: string | null }) {
   // Another chat's bot: its own browser, shown afresh.
   return <BotBrowserPanel key={botId ?? 'shared'} bridge={bridge} botId={botId} />;
@@ -65,8 +53,6 @@ function BotBrowserPanel({ bridge, botId }: { bridge: MajarraBridge | null; botI
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<MessageKey | null>(null);
   const [hidden, setHidden] = useState(false);
-  const [asking, setAsking] = useState(false);
-  const [draft, setDraft] = useState<string | null>(null);
   const frame = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -134,165 +120,33 @@ function BotBrowserPanel({ bridge, botId }: { bridge: MajarraBridge | null; botI
   );
 
   if (!view || !open) return null;
-  const person = view.control === 'person';
-  const badge = person ? t('botBrowserYouHave') : t('botBrowserDriving');
-
   if (hidden) {
+    const person = view.control === 'person';
     return (
       <section className="browser-panel bb-hidden" aria-label={t('browserTitle')} data-control={view.control}>
-        <span className="bb-badge" data-control={view.control}>
-          {badge}
-        </span>
-        <p className="bb-hidden-note">{t('botBrowserHidden')}</p>
-        <button type="button" onClick={() => setHidden(false)}>
+        <p className="browser-status">
+          <b className="bb-badge" data-control={view.control}>
+            {t(person ? 'botBrowserYouHave' : 'botBrowserDriving')}
+          </b>{' '}
+          <span className="bb-hidden-note">{t('botBrowserHidden')}</span>
+        </p>
+        <button type="button" className="btn btn-small" onClick={() => setHidden(false)}>
           {t('botBrowserShow')}
         </button>
       </section>
     );
   }
-
-  const go = async (event: FormEvent) => {
-    event.preventDefault();
-    const url = (draft ?? '').trim();
-    if (!person || url === '') return;
-    if (await act('go', { url })) setDraft(null);
-  };
-
   return (
-    <section className="browser-panel" aria-label={t('browserTitle')} data-control={view.control}>
-      <header className="browser-head bb-head">
-        <div className="bb-head-text">
-          <h2 className="browser-title">{t('browserTitle')}</h2>
-          <p className="bb-whose">{view.botId === null ? t('botBrowserShared') : t('botBrowserOwn')}</p>
-        </div>
-        <span className="bb-badge" data-control={view.control}>
-          {badge}
-        </span>
-        <button type="button" className="bb-quiet" onClick={() => setHidden(true)}>
-          {t('botBrowserHide')}
-        </button>
-      </header>
-
-      <div className="bb-tabs" role="tablist" aria-label={t('botBrowserTabs')}>
-        {view.tabs.map((tab) => (
-          <div key={tab.id} className="bb-tab" data-active={tab.active}>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab.active}
-              disabled={!person || busy}
-              onClick={() => void act('switchTab', { tabId: tab.id })}
-            >
-              <bdi dir="auto">{tabLabel(tab, t('botBrowserEmptyTab'))}</bdi>
-            </button>
-            {person && (
-              <button
-                type="button"
-                className="bb-tab-close"
-                aria-label={t('botBrowserCloseTab')}
-                disabled={busy}
-                onClick={() => void act('closeTab', { tabId: tab.id })}
-              >
-                ×
-              </button>
-            )}
-          </div>
-        ))}
-        {person && (
-          <button type="button" className="bb-tab-new" aria-label={t('botBrowserNewTab')} disabled={busy} onClick={() => void act('newTab')}>
-            +
-          </button>
-        )}
-      </div>
-
-      <form className="bb-bar" onSubmit={(e) => void go(e)}>
-        <button type="button" aria-label={t('botBrowserBack')} disabled={!person || busy || !view.canGoBack} onClick={() => void act('back')}>
-          ←
-        </button>
-        <button
-          type="button"
-          aria-label={t('botBrowserForward')}
-          disabled={!person || busy || !view.canGoForward}
-          onClick={() => void act('forward')}
-        >
-          →
-        </button>
-        <button type="button" aria-label={t('botBrowserReload')} disabled={!person || busy} onClick={() => void act('reload')}>
-          ↻
-        </button>
-        <input
-          className="bb-url"
-          aria-label={t('botBrowserAddress')}
-          value={draft ?? view.url}
-          readOnly={!person}
-          spellCheck={false}
-          onFocus={() => {
-            if (person) setDraft(view.url);
-          }}
-          onBlur={() => setDraft((d) => (d === view.url ? null : d))}
-          onChange={(e) => setDraft(e.target.value)}
-        />
-        {person && (
-          <>
-            <button type="submit" disabled={busy}>
-              {t('botBrowserGo')}
-            </button>
-            <button type="button" disabled={busy} onClick={() => void act('paste')}>
-              {t('botBrowserPaste')}
-            </button>
-          </>
-        )}
-      </form>
-
-      <p className="browser-status" role="status">
-        {person ? t('browserPersonHas') : t('browserBotHas')}
-        {person && view.step !== null && (
-          <>
-            {' '}
-            <bdi dir="auto">{view.step}</bdi>
-          </>
-        )}
-      </p>
-      <div className="browser-actions">
-        {person ? (
-          <button type="button" className="primary" disabled={busy} onClick={() => void run((b) => handBack(b, botId))}>
-            {t('browserHandBack')}
-          </button>
-        ) : (
-          <button type="button" disabled={busy} onClick={() => void run((b) => takeControl(b, botId))}>
-            {t('browserTakeControl')}
-          </button>
-        )}
-        {asking ? (
-          <span className="bb-ask" role="group" aria-label={t('botBrowserClearAsk')}>
-            <span>{t('botBrowserClearAsk')}</span>
-            <button
-              type="button"
-              className="danger"
-              disabled={busy}
-              onClick={() => {
-                setAsking(false);
-                void run((b) => clearBrowser(b, botId));
-              }}
-            >
-              {t('botBrowserClearYes')}
-            </button>
-            <button type="button" disabled={busy} onClick={() => setAsking(false)}>
-              {t('botBrowserClearNo')}
-            </button>
-          </span>
-        ) : (
-          <button type="button" className="bb-quiet" disabled={busy} onClick={() => setAsking(true)}>
-            {t('botBrowserClear')}
-          </button>
-        )}
-      </div>
-      {problem !== null && (
-        <p className="browser-error" role="alert">
-          {t(problem)}
-        </p>
-      )}
-      <div ref={frame} className="browser-frame" aria-hidden="true" />
-    </section>
+    <BrowserSurface
+      view={view}
+      busy={busy}
+      problem={problem}
+      frame={frame}
+      act={act}
+      onTake={() => void run((b) => takeControl(b, botId))}
+      onHandBack={() => void run((b) => handBack(b, botId))}
+      onClear={() => void run((b) => clearBrowser(b, botId))}
+      onHide={() => setHidden(true)}
+    />
   );
 }

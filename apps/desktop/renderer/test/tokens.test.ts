@@ -129,13 +129,15 @@ describe('one place for the look', () => {
 describe('sun yellow means "this needs you"', () => {
   // A new place that uses it is a decision: add it here with the reason it needs the person.
   const NEEDS_YOU: Readonly<Record<string, RegExp>> = {
-    'browser/botBrowser.css': /^(?:\.browser-panel|\.bb-badge)\[data-control='person'\]$/, // you hold the browser; the bot waits for it back
+    'browser/botBrowser.css': /^(?:\.browser-panel\[data-control='person'\] \.browser-window|\.bb-badge\[data-control='person'\])$/, // you hold the browser; the bot waits for it back
     'planets/planets.css': /^\.planet\[data-state='waiting'\]/, // the eclipse
     'styles/accounts.css': /^\.account-card\[data-near\]/, // a limit about to run out
     'styles/approval.css': /^\.approval-card$/, // the bot asks; settled cards go grey
     'styles/askbar.css': /^\.ask-bar-state-(?:approval|blocked)$/,
     'styles/chat.css': /^\.run-line\[data-phase='waiting'\]/,
+    'styles/connections.css': /^\.connection-tag\[data-status='needs_keys'\]$/, // a program that waits for a value only you have
     'styles/galaxy.css': /^\.galaxy-planet\[data-state='waiting'\]/,
+    'styles/gallery.css': /^\.gallery-item\[data-state='needs_sign_in'\] \.gallery-end$/, // a sign-in that ended
     'styles/jobs.css': /^(?:\.job-item\[data-state='jobItemNeedsYou'\] \.job-item-state|\.job-ask|\.job-ask-title)$/, // the step and the question that wait for you
     'styles/logbook.css': /^\.logbook-road-step\[data-kind='approval'\]/,
     'styles/notices.css': /^\.update-notice-edge$/, // an update waits for your yes

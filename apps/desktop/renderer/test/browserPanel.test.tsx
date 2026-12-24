@@ -148,6 +148,30 @@ describe('BrowserPanel', () => {
     expect(bridge.browserPlace()).toMatchObject({ visible: false });
   });
 
+  it('asks before clearing with the focus on the way out, and gives it back', async () => {
+    show(OPEN);
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: en.botBrowserClear }));
+    expect(screen.getByRole('button', { name: en.botBrowserClearNo })).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: en.botBrowserClearNo }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20);
+    });
+    expect(screen.getByRole('button', { name: en.botBrowserClear })).toHaveFocus();
+  });
+
+  it('draws its buttons as line icons with names, and the way back is the one filled button', async () => {
+    const { container } = show({ ...OPEN, control: 'person' });
+    await settle();
+    expect(container.textContent).not.toMatch(/[←→↻×+·]/);
+    for (const name of [en.botBrowserBack, en.botBrowserForward, en.botBrowserReload, en.botBrowserNewTab, en.botBrowserCloseTab]) {
+      expect(screen.getByRole('button', { name }).querySelector('svg')).not.toBeNull();
+    }
+    expect([...container.querySelectorAll('.btn-primary')].map((b) => b.textContent)).toEqual([en.browserHandBack]);
+    // Nothing to open until the address is changed.
+    expect(screen.queryByRole('button', { name: en.botBrowserGo })).toBeNull();
+  });
+
   it('in the person\'s control: opens an address, opens, switches and closes tabs, and pastes', async () => {
     const { wrapped, calls } = recording(createMockBridge({ browser: { ...OPEN, control: 'person', step: 'Sign in' } }));
     render(
