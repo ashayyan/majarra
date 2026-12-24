@@ -356,7 +356,10 @@ export class DocumentTools {
     if (!put.ok) return { problem: put.problem };
     const kept = this.#record(put, words, item.botId, item.threadId);
     this.#library.setKept(kept, true);
-    return { document: this.#find(kept).document };
+    // Words that hold a secret are in the file alone, so there may be none to find.
+    const entry = this.#library.get(kept);
+    const [shown = document] = entry ? this.#view(entry) : [];
+    return { document: shown };
   }
 
   /** P12-O3b: delete a delivered document's file and forget it. A file already gone is fine. */

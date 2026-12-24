@@ -190,6 +190,17 @@ describe('documents in the library', () => {
     expect(await readFile(path.join(work, 'plan.docx'))).toEqual(before);
   });
 
+  it('writes words that hold a secret in the file, and keeps no copy of them', async () => {
+    const t = tools();
+    await write(t, { path: 'plan.docx', title: 'Plan', blocks: say });
+    const id = t.delivered()[0]?.id ?? '';
+    await expect(t.keep(id, { title: 'Plan', blocks: [{ kind: 'paragraph', text: 'The key is hunter2-secret' }] })).resolves.toMatchObject({ document: { id, kept: true } });
+    const check = inspectDocument(await readFile(path.join(work, 'plan.docx')), 'docx');
+    expect(check.ok && documentHolds(check.text, 'hunter2-secret')).toBe(true);
+    expect(JSON.stringify(db.prepare('SELECT * FROM library_item').all())).not.toContain('hunter2-secret');
+    expect(() => t.words(id)).toThrow('Document not found');
+  });
+
   it('puts a picture of the chat\'s folder in, and refuses one from anywhere else', async () => {
     const t = tools();
     const image = (at: string) => ({ path: 'map.docx', title: 'Map', replace: true, blocks: [{ kind: 'image', path: at, alt: 'Map' }] });
