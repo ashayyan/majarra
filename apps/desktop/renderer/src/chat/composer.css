@@ -1,0 +1,249 @@
+/* The message box (Composer.tsx): one component on Home, in chats and in rooms. One line high, it
+   grows with the words up to 200px and then scrolls. Lists open over it. */
+
+.chat-composer {
+  container: composer / inline-size;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-inline-size: 0;
+  padding: var(--s-3) 10px var(--s-2) var(--s-4);
+  background: var(--raise);
+  border: 1px solid var(--line);
+  border-radius: var(--r-composer);
+  transition: border-color var(--dur-menu), box-shadow var(--dur-menu);
+}
+
+.chat-composer:focus-within {
+  border-color: color-mix(in oklab, var(--hue) 70%, var(--line));
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--hue) 12%, transparent);
+}
+
+.chat-box {
+  field-sizing: content;
+  inline-size: 100%;
+  min-block-size: 28px;
+  max-block-size: min(200px, 36vh);
+  padding: 2px 0;
+  resize: none;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  font: 400 var(--t-read)/24px var(--font);
+}
+
+.chat-box::placeholder {
+  color: var(--mute);
+  opacity: 1;
+}
+
+.chat-box:focus-visible {
+  outline: none;
+}
+
+.chat-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-inline-size: 0;
+  margin-inline-start: -6px;
+}
+
+.chat-actions-gap {
+  flex: 1 1 0;
+}
+
+/* Send: a filled circle. It keeps its place and its name; the name says what it does now. */
+.chat-send {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 34px;
+  block-size: 34px;
+  margin-inline-start: 6px;
+  padding: 0;
+  color: var(--on-ink);
+  background: var(--ink);
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  transition:
+    transform var(--dur-spring) var(--ease-spring),
+    background var(--dur-hover);
+}
+
+.chat-send:hover {
+  background: var(--ink-press);
+}
+
+.chat-send:active {
+  transform: scale(0.86);
+}
+
+.chat-send[aria-disabled='true'] {
+  color: var(--mute);
+  background: var(--hover);
+  cursor: default;
+}
+
+.chat-send[aria-disabled='true']:active {
+  transform: none;
+}
+
+/* Who reads a room's message with no @name. */
+.chat-hint {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  padding-inline: var(--s-2);
+  color: var(--mute);
+  font: 400 var(--t-small)/18px var(--font);
+}
+
+/* A short row: Goal and When to ask keep their icons; their names stay for a screen reader. */
+@container composer (max-width: 520px) {
+  .chat-goal-words,
+  .pick-button:has(> .line-icon) .pick-words {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .chat-actions {
+    flex-wrap: wrap;
+  }
+
+  .chat-hint {
+    order: -1;
+    flex-basis: 100%;
+  }
+}
+
+/* Something is dragged over the composer. */
+.chat-composer[data-drop] {
+  outline: 2px dashed var(--ink);
+  outline-offset: 4px;
+}
+
+.chat-drop-hint {
+  margin: 0;
+  color: var(--ink);
+  font: 560 var(--t-ui)/20px var(--font);
+}
+
+/* ---------- One choice in the row: when to ask, the model ---------- */
+
+.pick {
+  position: relative;
+  display: inline-flex;
+  min-inline-size: 0;
+}
+
+.pick-button {
+  min-inline-size: 0;
+}
+
+.pick-words {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pick-button[aria-expanded='true'] {
+  color: var(--ink);
+  background: var(--hover);
+  anchor-name: --pick;
+}
+
+.pick-pop {
+  position: fixed;
+  position-anchor: --pick;
+  position-area: block-start span-inline-end;
+  inset-inline: 0 var(--s-2);
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  inline-size: max-content;
+  max-inline-size: min(20rem, 90vw);
+  margin-block: 6px;
+}
+
+.pick[data-align='end'] .pick-pop {
+  position-area: block-start span-inline-start;
+  inset-inline: var(--s-2) 0;
+}
+
+.pick-title {
+  margin: 0;
+  padding: 6px var(--s-2);
+  color: var(--mute);
+  font: 500 var(--t-small)/18px var(--font);
+}
+
+.pick-on {
+  color: var(--ink);
+}
+
+.pick-note {
+  max-inline-size: 17rem;
+  padding: 6px var(--s-2);
+  color: var(--mute);
+  font: 400 var(--t-small)/18px var(--font);
+}
+
+.pick-note p {
+  margin: 0;
+}
+
+.pick-ask {
+  display: grid;
+  gap: var(--s-2);
+  max-inline-size: 18rem;
+  padding: var(--s-2);
+}
+
+.pick-ask-title,
+.pick-ask-body {
+  margin: 0;
+}
+
+.pick-ask-title {
+  font-weight: 600;
+}
+
+.pick-ask-body {
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  line-height: 18px;
+}
+
+.pick-ask-answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin-block-start: var(--s-1);
+}
+
+/* ---------- Hold to talk. Shown only when voice input is ready; the note says what is happening. ---------- */
+
+.mic {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.mic-button {
+  touch-action: none;
+  user-select: none;
+}
+
+.mic-button.mic-listening {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.mic-status:empty {
+  display: none;
+}

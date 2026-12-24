@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useT } from '../i18n';
+import { LineIcon } from '../icons/LineIcon';
 import { foldText } from '../palette/foldText';
 import { PlusIcon, type PlusIconName } from './plusIcons';
 import './plusMenu.css';
@@ -40,9 +41,9 @@ export function filterSections(sections: readonly PlusSection[], query: string):
 /**
  * The composer's "+" (composer, 2026-12-19): one menu with sections and icons for what can go with
  * a message (files, images, a folder, a link), where the chat works (a repository, its git copy),
- * the skills and connected apps this chat uses, and its mode and model. Menu button pattern: the
- * arrows, Home and End move, Enter or Space picks, Escape closes back to the button, and typing
- * searches once the menu is long. Its button stays the composer's quiet "+".
+ * and the skills and connected apps this chat uses. Menu button pattern: the arrows, Home and End
+ * move, Enter or Space picks, Escape closes back to the button, and typing searches once the menu
+ * is long.
  */
 export function PlusMenu({ sections, name, onOpen }: { sections: readonly PlusSection[]; name: string; onOpen?: () => void }) {
   const t = useT();
@@ -147,13 +148,12 @@ export function PlusMenu({ sections, name, onOpen }: { sections: readonly PlusSe
   };
 
   return (
-    // `chat-menu` keeps the button exactly where the old "+" sat in the composer row.
-    <div ref={rootRef} className="chat-menu plus-menu">
+    <div ref={rootRef} className="plus-menu">
       <button
         ref={buttonRef}
         id={`${id}-button`}
         type="button"
-        className="btn"
+        className="btn btn-icon"
         aria-haspopup="menu"
         aria-label={name}
         title={name}
@@ -175,7 +175,7 @@ export function PlusMenu({ sections, name, onOpen }: { sections: readonly PlusSe
           }
         }}
       >
-        +
+        <LineIcon name="plus" />
       </button>
       {open && (
         <div className="plus-pop">

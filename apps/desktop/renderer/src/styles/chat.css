@@ -211,57 +211,6 @@
   background: var(--raise);
 }
 
-.chat-composer {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-  padding: var(--s-3) 10px var(--s-2) var(--s-4);
-  background: var(--raise);
-  border: 1px solid var(--line);
-  border-radius: var(--r-composer);
-  transition: border-color var(--dur-menu), box-shadow var(--dur-menu);
-}
-
-.chat-composer:focus-within {
-  border-color: color-mix(in oklab, var(--hue) 70%, var(--line));
-  box-shadow: 0 0 0 4px color-mix(in oklab, var(--hue) 12%, transparent);
-}
-
-.chat-label {
-  font: 500 var(--t-small)/18px var(--font);
-  color: var(--mute);
-}
-
-.chat-box {
-  inline-size: 100%;
-  min-block-size: 56px;
-  resize: vertical;
-  padding: 0;
-  color: var(--ink);
-  background: transparent;
-  /* Line is for decoration only. */
-  border: 0;
-  border-radius: 0;
-  font: 400 var(--t-read)/24px var(--font);
-}
-
-.chat-box:focus-visible {
-  outline: none;
-  outline-offset: 2px;
-}
-
-.chat-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-2);
-}
-
-/* The hint keeps the near side; what you press sits together at the far one. */
-.chat-actions > p {
-  margin-inline-end: auto;
-}
-
 /* P7-B1: messages written while the bot answers, each sent after the reply before it ends. */
 .chat-waiting {
   display: grid;
@@ -297,50 +246,6 @@
   align-items: center;
   gap: var(--s-2);
 }
-
-/* A new chat's mode and model, picked before its first prompt. */
-.chat-head-picks {
-  font-size: var(--t-small);
-  max-inline-size: 24rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.chat-head-panel {
-  padding-block-end: var(--s-2);
-  border-block-end: 1px solid var(--line);
-}
-
-.chat-picks {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--s-3);
-}
-
-.chat-pick {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
-}
-
-.chat-pick .chat-pick-select {
-  inline-size: auto;
-  min-inline-size: 12rem;
-}
-
-.chat-pick-hint {
-  flex-basis: 100%;
-  margin: 0;
-}
-
-/* P7-F2: Full access waits for a second press under the pickers. */
-.chat-pick-warning {
-  flex-basis: 100%;
-}
-
-/* ---------- UX-3 ---------- */
 
 .chat-row--assistant {
   gap: 0;
@@ -612,28 +517,6 @@
   .chat-empty .starters {
     display: none;
   }
-}
-
-/* P12-B3: hold to talk. Shown only when voice input is ready; the note under it says what is happening. */
-.mic {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-2);
-}
-
-.mic-button {
-  touch-action: none;
-  user-select: none;
-}
-
-.mic-button.mic-listening {
-  background: var(--ink);
-  color: var(--on-ink);
-}
-
-.mic-status:empty {
-  display: none;
 }
 
 /* P7-B1: edit from here. The button sits under the prompt it edits; the note sits over the box. */
@@ -912,18 +795,6 @@
   color: var(--ink);
 }
 
-/* Composer audit: something is dragged over the composer. */
-.chat-composer[data-drop] {
-  outline: 2px dashed var(--ink);
-  outline-offset: 4px;
-}
-
-.chat-drop-hint {
-  margin: 0;
-  color: var(--ink);
-  font: 560 var(--t-ui)/20px var(--font);
-}
-
 /* Composer audit: the address Attach > A link opens. */
 .chat-attach-link {
   display: flex;
@@ -941,33 +812,6 @@
 .chat-attach-link-input {
   flex: 1 1 16rem;
   min-block-size: 40px;
-}
-
-/* Composer audit: the Attach menu sits in the composer's row and opens upward, inside the window. */
-.chat-actions .chat-menu {
-  margin-inline-start: 0;
-}
-
-.chat-actions .chat-menu-items {
-  inset-block-start: auto;
-  inset-block-end: calc(100% + var(--s-1));
-  inset-inline-end: auto;
-  inset-inline-start: 0;
-}
-
-/* Dec 17 tidy-up: the composer row is "+", the mic and Send (Steer and Queue while a bot works).
-   "+" is icon-sized, and on a narrow window the hint takes its own line, so Send never wraps. */
-.chat-actions .chat-menu > .btn {
-  min-inline-size: var(--control-h);
-  padding-inline: var(--s-2);
-  font-size: var(--t-lead);
-  line-height: 1;
-}
-
-@media (max-width: 600px) {
-  .chat-actions > p {
-    flex-basis: 100%;
-  }
 }
 
 /* UX-14: the empty chat can take focus to be scrolled by keyboard. */
@@ -1009,6 +853,7 @@
 
 .chat-room-owner .chat-pick-select {
   inline-size: auto;
+  min-inline-size: 12rem;
   max-inline-size: 100%;
 }
 
@@ -1045,10 +890,6 @@
   gap: var(--s-2);
   margin-block-end: var(--s-1);
   color: var(--ink-2);
-}
-
-.chat-composer {
-  position: relative;
 }
 
 .mention-pop {

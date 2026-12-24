@@ -40,29 +40,18 @@ interface ChatHeadProps {
   standing: BotState;
   /** The run on screen, for its clock. */
   run: ActivityView | null;
-  /** Opens the chat's mode and model; null where they cannot be picked. */
-  picks: { label: string; open: boolean; onToggle: () => void } | null;
   menu: readonly ChatMenuItem[];
 }
 
 /** A chat's part of the title bar: whose it is, what it is called, how it stands, and its menu. */
-export function ChatHead({ headingId, title, name, bot, roomName, standing, run, picks, menu }: ChatHeadProps) {
+export function ChatHead({ headingId, title, name, bot, roomName, standing, run, menu }: ChatHeadProps) {
   const t = useT();
   const word = t(STATE_WORD[standing]);
   const who = bot?.name ?? roomName;
   return (
     <TitleBarSlot
       actions={
-        (picks || menu.length > 0) && (
-          <>
-            {picks && (
-              <button type="button" className="btn btn-quiet btn-small chat-head-picks" aria-expanded={picks.open} title={t('chatHeadPicksHint')} onClick={picks.onToggle}>
-                {picks.label}
-              </button>
-            )}
-            <ChatMenu items={menu} name={t('chatMore')} label={<LineIcon name="more" />} className="btn btn-icon" />
-          </>
-        )
+        menu.length > 0 && <ChatMenu items={menu} name={t('chatMore')} label={<LineIcon name="more" />} className="btn btn-icon" />
       }
     >
       {bot && (

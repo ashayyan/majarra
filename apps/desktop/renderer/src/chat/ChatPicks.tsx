@@ -1,11 +1,11 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { CHAT_MODES, type ChatMode } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
 import type { UsageEngineView } from '../usage/api';
 import { RunCostLine } from '../usage/RunCostLine';
+import { PickMenu } from './PickMenu';
 
 /**
- * What a new chat picks before its first prompt (owner, 2026-12-11): its mode, and for a plain
+ * What the composer picks for a chat (owner, 2026-12-11): when it asks before acting, and for a plain
  * chat its model. A bot's chat may keep the bot's own level ("As the bot is set") and always keeps
  * the bot's model, which the bot editor sets. A room has no picks: its members keep their own.
  *
@@ -53,126 +53,56 @@ export function picksPayload(value: ChatPicksValue, forBot: boolean): { mode?: C
   };
 }
 
-export function ChatPicks({
-  value,
-  onChange,
-  forBot,
+/** When this chat asks before it acts, in the composer's row. Full access warns first and needs a second press. */
+export function AskPick({ mode, forBot, onPick }: { mode: ChatMode | null; forBot: boolean; onPick: (mode: ChatMode | null) => void }) {
+  const t = useT();
+  const word = (m: ChatMode | null) => t(m === null ? 'chatModeBot' : MODE_KEYS[m]);
+  const modes: readonly (ChatMode | null)[] = forBot ? [null, ...CHAT_MODES] : CHAT_MODES;
+  return (
+    <PickMenu
+      name={t('chatModeLabel')}
+      icon="shield"
+      current={word(mode)}
+      value={mode}
+      options={modes.map((m) => ({ value: m, label: word(m) }))}
+      onPick={onPick}
+      note={mode === 'full_access' ? <p className="field-hint">{t('chatModeFullHint')}</p> : undefined}
+      ask={{
+        value: 'full_access',
+        title: t('chatModeFullWarning'),
+        body: t('chatModeFullWarningBody'),
+        yes: t('chatModeFullConfirm'),
+        no: t('chatModeFullCancel'),
+      }}
+    />
+  );
+}
+
+/** A plain chat's model, in the composer's row, with what a run on it lately cost where runs have a price. */
+export function ModelPick({
+  model,
+  current,
   costs,
+  onPick,
 }: {
-  value: ChatPicksValue;
-  onChange: (next: ChatPicksValue) => void;
-  forBot: boolean;
+  /** One of the models offered; undefined when the chat runs on another. */
+  model: ChatModel | undefined;
+  /** What the chip says. */
+  current: string;
   /** P3-F1: runs and cost per engine and model lately; a plain chat runs on Claude Code. */
   costs?: readonly UsageEngineView[] | null | undefined;
+  onPick: (model: ChatModel) => void;
 }) {
   const t = useT();
-  const modeId = useId();
-  const modelId = useId();
-  const hintId = useId();
-  const costId = useId();
-  const warnId = useId();
-  // P7-F2: Full access waits here for the second press; the mode in force does not change until then.
-  const [confirmingFull, setConfirmingFull] = useState(false);
-  const modeSelect = useRef<HTMLSelectElement>(null);
-  const confirmButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (confirmingFull) confirmButton.current?.focus();
-  }, [confirmingFull]);
-  const stepBack = () => {
-    setConfirmingFull(false);
-    modeSelect.current?.focus();
-  };
-  const onWarningKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key !== 'Escape' || e.nativeEvent.isComposing) return;
-    e.preventDefault();
-    e.stopPropagation();
-    stepBack();
-  };
   return (
-    <div className="chat-picks">
-      <div className="chat-pick">
-        <label htmlFor={modeId} className="muted small">
-          {t('chatModeLabel')}
-        </label>
-        <select
-          id={modeId}
-          ref={modeSelect}
-          className="bot-input chat-pick-select"
-          value={value.mode ?? ''}
-          aria-describedby={value.mode === 'full_access' ? hintId : undefined}
-          onChange={(e) => {
-            const v = e.target.value;
-            const mode = (CHAT_MODES as readonly string[]).includes(v) ? (v as ChatMode) : null;
-            if (mode === 'full_access' && value.mode !== 'full_access') {
-              setConfirmingFull(true);
-              return;
-            }
-            setConfirmingFull(false);
-            onChange({ ...value, mode: forBot ? mode : (mode ?? 'ask_risky') });
-          }}
-        >
-          {forBot && <option value="">{t('chatModeBot')}</option>}
-          {CHAT_MODES.map((m) => (
-            <option key={m} value={m}>
-              {t(MODE_KEYS[m])}
-            </option>
-          ))}
-        </select>
-      </div>
-      {!forBot && (
-        <div className="chat-pick">
-          <label htmlFor={modelId} className="muted small">
-            {t('chatModelLabel')}
-          </label>
-          <select
-            id={modelId}
-            className="bot-input chat-pick-select"
-            value={value.model}
-            aria-describedby={costs ? costId : undefined}
-            onChange={(e) => {
-              const v = e.target.value;
-              onChange({ ...value, model: (CHAT_MODELS as readonly string[]).includes(v) ? (v as ChatModel) : '' });
-            }}
-          >
-            {CHAT_MODELS.map((m) => (
-              <option key={m} value={m}>
-                {t(MODEL_KEYS[m])}
-              </option>
-            ))}
-          </select>
-          <RunCostLine id={costId} rows={costs} engine="claude" model={value.model === '' ? null : value.model} />
-        </div>
-      )}
-      {value.mode === 'full_access' && (
-        <p id={hintId} className="muted small chat-pick-hint">
-          {t('chatModeFullHint')}
-        </p>
-      )}
-      {confirmingFull && (
-        <div className="fact-forget chat-pick-warning" role="group" aria-labelledby={warnId} onKeyDown={onWarningKey}>
-          <p id={warnId} className="fact-forget-title">
-            {t('chatModeFullWarning')}
-          </p>
-          <p className="fact-forget-body">{t('chatModeFullWarningBody')}</p>
-          <div className="fact-actions">
-            <button type="button" className="btn btn-small" onClick={stepBack}>
-              {t('chatModeFullCancel')}
-            </button>
-            <button
-              type="button"
-              ref={confirmButton}
-              className="btn btn-bad-fill btn-small"
-              onClick={() => {
-                setConfirmingFull(false);
-                onChange({ ...value, mode: 'full_access' });
-                modeSelect.current?.focus();
-              }}
-            >
-              {t('chatModeFullConfirm')}
-            </button>
-          </div>
-        </div>
-      )}
-    </div>
+    <PickMenu
+      name={t('chatModelLabel')}
+      align="end"
+      current={current}
+      value={model}
+      options={CHAT_MODELS.map((m) => ({ value: m, label: t(MODEL_KEYS[m]) }))}
+      onPick={onPick}
+      note={<RunCostLine rows={costs} engine="claude" model={model ? model : null} />}
+    />
   );
 }

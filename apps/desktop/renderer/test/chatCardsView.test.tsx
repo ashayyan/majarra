@@ -207,7 +207,7 @@ describe('/model', () => {
     const onThreadCreated = vi.fn();
     render(<ChatView bridge={bridge} threadId={null} onThreadCreated={onThreadCreated} />);
     await typeAndSend('/model opus');
-    expect(screen.getByRole('combobox', { name: en.chatModelLabel })).toHaveValue('opus');
+    expect(screen.getByRole('button', { name: `${en.chatModelLabel}: ${en.chatModelOpus}` })).toBeInTheDocument();
     expect(screen.getByText(en.slashModelPicked.replace('{model}', 'Opus'))).toBeInTheDocument();
     expect(onThreadCreated).not.toHaveBeenCalled();
     await typeAndSend('start');
@@ -235,7 +235,7 @@ describe('/model', () => {
     const bridge = createMockBridge({ threads: [thread], bots: SAMPLE_BOTS, reply: 'manual' });
     render(<ChatView bridge={bridge} threadId={thread.id} />);
     const user = userEvent.setup();
-    await screen.findByRole('button', { name: en.chatHeadMode.replace('{mode}', en.chatModeBot) });
+    await screen.findByRole('button', { name: `${en.chatModeLabel}: ${en.chatModeBot}` });
     await user.type(screen.getByRole('textbox', { name: en.chatPromptLabel }), '/model{Enter}');
     expect(screen.getByText(en.slashModelBot)).toBeInTheDocument();
     expect(screen.queryByText(en.slashModelChoose)).toBeNull();
@@ -243,41 +243,38 @@ describe('/model', () => {
   });
 });
 
-describe('the open chat’s header mode and model', () => {
+describe('the open chat’s mode and model, in the composer', () => {
   const modeOf = async (bridge: MockBridge, threadId: string) =>
     ((await bridge.invoke('thread.get', { threadId })) as { data?: { mode?: string } }).data?.mode;
 
   it('shows the mode and model; the mode changes after the first message, and Full access warns first', async () => {
     const bridge = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' });
     render(<ChatView bridge={bridge} threadId={THREAD.id} />);
-    const head = await screen.findByRole('button', {
-      name: en.chatHeadModeModel.replace('{mode}', en.chatModeAskRisky).replace('{model}', en.chatModelDefault),
-    });
+    const mode = await screen.findByRole('button', { name: `${en.chatModeLabel}: ${en.chatModeAskRisky}` });
+    expect(screen.getByRole('button', { name: `${en.chatModelLabel}: ${en.chatModelDefault}` })).toBeInTheDocument();
     const user = userEvent.setup();
-    await user.click(head);
-    expect(head).toHaveAttribute('aria-expanded', 'true');
-    const mode = screen.getByRole('combobox', { name: en.chatModeLabel });
-    await user.selectOptions(mode, 'ask_always');
+    await user.click(mode);
+    expect(mode).toHaveAttribute('aria-expanded', 'true');
+    await user.click(screen.getByRole('menuitemradio', { name: en.chatModeAskAlways }));
     expect(await screen.findByText(en.chatModeChanged.replace('{mode}', en.chatModeAskAlways))).toBeInTheDocument();
     expect(await modeOf(bridge, THREAD.id)).toBe('ask_always');
-    await user.selectOptions(mode, 'full_access');
+    await user.click(mode);
+    await user.click(screen.getByRole('menuitemradio', { name: en.chatModeFull }));
     expect(screen.getByText(en.chatModeFullWarning)).toBeInTheDocument();
     expect(await modeOf(bridge, THREAD.id)).toBe('ask_always');
     await user.click(screen.getByRole('button', { name: en.chatModeFullConfirm }));
     expect(await screen.findByText(en.chatModeChanged.replace('{mode}', en.chatModeFull))).toBeInTheDocument();
     expect(await modeOf(bridge, THREAD.id)).toBe('full_access');
-    expect(
-      screen.getByRole('button', { name: en.chatHeadModeModel.replace('{mode}', en.chatModeFull).replace('{model}', en.chatModelDefault) }),
-    ).toBeInTheDocument();
+    expect(mode).toHaveAccessibleName(`${en.chatModeLabel}: ${en.chatModeFull}`);
     expect(bridge.sent).toEqual([]);
   });
 
-  it('the model changes from the header too', async () => {
+  it('the model changes there too', async () => {
     const bridge = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' });
     render(<ChatView bridge={bridge} threadId={THREAD.id} />);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: new RegExp(en.chatModelDefault) }));
-    await user.selectOptions(screen.getByRole('combobox', { name: en.chatModelLabel }), 'haiku');
+    await user.click(await screen.findByRole('button', { name: `${en.chatModelLabel}: ${en.chatModelDefault}` }));
+    await user.click(screen.getByRole('menuitemradio', { name: en.chatModelHaiku }));
     await waitFor(() => expect(bridge.modelSets).toEqual([{ threadId: THREAD.id, model: 'haiku' }]));
     expect(await screen.findByText(en.chatModelChanged.replace('{model}', 'Haiku'))).toBeInTheDocument();
   });
@@ -289,10 +286,10 @@ describe('the open chat’s header mode and model', () => {
     // A saved bot chat: App no longer passes `bot`, so the view reads it from the thread.
     render(<ChatView bridge={bridge} threadId={thread.id} />);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: en.chatHeadMode.replace('{mode}', en.chatModeAskAlways) }));
-    expect(screen.queryByRole('combobox', { name: en.chatModelLabel })).toBeNull();
-    await user.selectOptions(screen.getByRole('combobox', { name: en.chatModeLabel }), '');
-    expect(await screen.findByRole('button', { name: en.chatHeadMode.replace('{mode}', en.chatModeBot) })).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: `${en.chatModeLabel}: ${en.chatModeAskAlways}` }));
+    expect(screen.queryByRole('button', { name: new RegExp(`^${en.chatModelLabel}: `) })).toBeNull();
+    await user.click(screen.getByRole('menuitemradio', { name: en.chatModeBot }));
+    expect(await screen.findByRole('button', { name: `${en.chatModeLabel}: ${en.chatModeBot}` })).toBeInTheDocument();
     expect(await modeOf(bridge, thread.id)).toBeUndefined();
   });
 });

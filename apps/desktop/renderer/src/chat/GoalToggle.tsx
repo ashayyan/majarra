@@ -2,8 +2,8 @@ import { useT } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
 
 /**
- * Agents (owner, 2026-12-19): Goal mode, one press away in the composer next to the "+" menu (mode
- * and model). While it is on, Send starts a goal from the message: the bot plans the steps, works
+ * Agents (owner, 2026-12-19): Goal mode, one press away in the composer next to the "+" menu.
+ * While it is on, Send starts a goal from the message: the bot plans the steps, works
  * them until every check passes, and stops only for what the person alone can do, a plan limit or
  * a budget, or Stop. It is a toggle button, so its state is said as pressed or not.
  */
@@ -23,7 +23,7 @@ export function GoalToggle({ on, onChange, disabled = false }: { on: boolean; on
       }}
     >
       <LineIcon name="goal" size={16} />
-      {t('agentsGoalMode')}
+      <span className="chat-goal-words">{t('agentsGoalMode')}</span>
     </button>
   );
 }

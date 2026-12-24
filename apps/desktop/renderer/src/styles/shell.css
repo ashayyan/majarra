@@ -785,14 +785,7 @@ span.chat-head-mark {
   box-shadow: 0 0 0 2px var(--bg);
 }
 
-/* As the bar gets short the mode goes first (it is in the + menu too), then the bot's name, which
-   its planet stands for. */
-@container title-bar (max-width: 760px) {
-  .chat-head-picks {
-    display: none;
-  }
-}
-
+/* As the bar gets short the bot's name goes, which its planet stands for. */
 @container title-bar (max-width: 620px) {
   .chat-head-who {
     display: none;

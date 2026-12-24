@@ -1,8 +1,8 @@
 /* The composer's "+" menu (composer, 2026-12-19): opens upward from the composer row, sections
    with quiet headings, an icon beside every entry and a check for what is on. Logical sides only. */
 
-/* Placed from its button: over it, opening toward the start; toward the end where the start has no
-   room, and pushed inside the window where neither has. */
+/* Placed from its button: over it, opening toward the end; under it where there is more room, and
+   pushed inside the view where neither side has enough. */
 .plus-menu > .btn {
   anchor-name: --plus;
 }
@@ -10,8 +10,9 @@
 .plus-pop {
   position: fixed;
   position-anchor: --plus;
-  position-area: block-start span-inline-start;
-  position-try-fallbacks: flip-inline;
+  position-area: block-start span-inline-end;
+  inset-inline: 0 var(--s-2);
+  position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
   margin-block-end: var(--s-1);
   z-index: 6;
   display: flex;

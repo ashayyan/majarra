@@ -54,16 +54,16 @@ async function editFirst(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('ChatView: edit from here (P7-B1)', () => {
-  it('the new chat keeps the source chat’s mode and model, and its header says so', async () => {
+  it('the new chat keeps the source chat’s mode and model, and its composer says so', async () => {
     const bridge = bridgeWithHistory({ threads: [{ ...THREAD, mode: 'full_access', model: 'haiku' }, ...SAMPLE_THREADS.slice(1)] });
     const onThreadCreated = vi.fn();
     const user = await open(bridge, onThreadCreated);
-    const head = en.chatHeadModeModel.replace('{mode}', en.chatModeFull).replace('{model}', en.chatModelHaiku);
-    expect(await screen.findByRole('button', { name: head })).toBeInTheDocument();
+    const chips = [`${en.chatModeLabel}: ${en.chatModeFull}`, `${en.chatModelLabel}: ${en.chatModelHaiku}`];
+    for (const name of chips) expect(await screen.findByRole('button', { name })).toBeInTheDocument();
     await editFirst(user);
     await user.keyboard('{Enter}');
     await waitFor(() => expect(onThreadCreated).toHaveBeenCalledTimes(1));
-    expect(screen.getByRole('button', { name: head })).toBeInTheDocument();
+    for (const name of chips) expect(screen.getByRole('button', { name })).toBeInTheDocument();
   });
 
   it('sends the edited prompt into a new chat holding only what came before it', async () => {

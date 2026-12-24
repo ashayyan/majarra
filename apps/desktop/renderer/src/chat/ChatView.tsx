@@ -8,8 +8,6 @@ import {
   useReducer,
   useRef,
   useState,
-  type FormEvent,
-  type KeyboardEvent,
   type ReactNode,
 } from 'react';
 import { CHAT_MODES, onThreadUpdated, QUEUE_MAX_PER_THREAD, readRoom, type ChatMode, type MajarraBridge } from '../bridge';
@@ -67,7 +65,7 @@ import { ToolRow, type ToolStatus } from './ToolRow';
 import { createToolDetails, type ToolDetails } from './toolDetails';
 import { useVirtualLog } from './useVirtualLog';
 import { LineIcon } from '../icons/LineIcon';
-import { CHAT_MODELS, ChatPicks, initialPicks, MODE_KEYS, MODEL_KEYS, picksPayload, type ChatModel, type ChatPicksValue } from './ChatPicks';
+import { CHAT_MODELS, ModelPick, AskPick, initialPicks, MODE_KEYS, MODEL_KEYS, picksPayload, type ChatModel, type ChatPicksValue } from './ChatPicks';
 import { LoadedClarify, LoadedTodo, type ClarifyState } from './ChatCards';
 import { isTodoTool, readTodos } from './todos';
 import { isClarifyTool } from './clarify';
@@ -93,7 +91,7 @@ import { RoomSky, SpeakerTag, type Speaker } from '../rooms/RoomSky';
 import { useMentions } from '../rooms/useMentions';
 import { useJob } from '../jobs/useJob';
 import { JobPanel } from '../jobs/JobPanel';
-import { GoalToggle } from './GoalToggle';
+import { Composer } from './Composer';
 import { HelperLimits } from './HelperLimits';
 import { isJobActive } from '../jobs/api';
 import { CodePanel, useWorktree } from '../code/CodePanel';
@@ -102,7 +100,7 @@ import { ChatHead, chatStanding } from './ChatHead';
 import { WorkPanelSlot } from '../shell/WorkPanel';
 import type { LiveRun } from '../shell/liveRuns';
 import { useThisWorkPanel, type WorkTab } from '../shell/workPanel';
-import { PlusMenu, type PlusSection } from './PlusMenu';
+import type { PlusSection } from './PlusMenu';
 import { getChatTools, setChatTools, toggled, type ChatToolView } from './chatTools';
 import { FileViewer, keptFile } from '../fileview/FileViewer';
 import type { FileViewRequest } from '../fileview/api';
@@ -113,7 +111,6 @@ import { TerminalPanel } from '../screens';
 import { AttachedFiles } from './AttachedFiles';
 import { useEngineUsage } from '../usage/RunCostLine';
 import { useChatPlan } from '../usage/useChatPlan';
-import { MicButton } from '../voice/MicButton';
 import { withTranscript } from '../voice/api';
 import {
   ATTACH_FILES_MAX,
@@ -283,9 +280,9 @@ interface ChatViewProps {
   initialDraft?: string | undefined;
   /**
    * P2-F1: the home (the galaxy) shown in place of the empty thread while nothing is sent yet,
-   * under `homeTitle`. The composer stays below it: the first prompt starts a plain chat.
+   * under its title. The composer comes after it, then `below`: the first prompt starts a plain chat here.
    */
-  home?: { title: string; body: ReactNode } | undefined;
+  home?: { title: string; body: ReactNode; below?: ReactNode } | undefined;
   /**
    * P7-F1: the palette's "Work in a git copy" for this chat; each new value opens the code panel
    * (to pick a folder, or to show the copy it has). 0: never asked.
@@ -349,11 +346,8 @@ export function ChatView({
   const [picks, setPicks] = useState(() => initialPicks(bot !== undefined));
   /** P8-F2 /model: an opened chat's own model ('' is the default), the lines it wrote, and a note under the box. */
   const [threadModel, setThreadModelNow] = useState<{ threadId: string; model: string; engine?: string | undefined } | null>(null);
-  /** An opened chat's own mode (null: the bot's level), and whether its picks are open under the header. */
+  /** An opened chat's own mode (null: the bot's level). */
   const [threadMode, setThreadModeNow] = useState<{ threadId: string; mode: ChatMode | null } | null>(null);
-  const [headPicksOpen, setHeadPicksOpen] = useState(false);
-  /** Dec 17 tidy-up: a new chat's mode and model show when picked from the composer's "+" menu. */
-  const [picksOpen, setPicksOpen] = useState(false);
   // The open thread when it is a bot's: App stops passing `bot` once a chat is saved.
   const [botThread, setBotThread] = useState<string | null>(null);
   /** The open chat's bot, for the skills pop-up (its own skills show beside the shared ones). */
@@ -363,11 +357,10 @@ export function ChatView({
   // P12-O3: files that go with the next message (ids and names only), and a line about the last pick.
   const [attached, setAttached] = useState<AttachedFileView[]>([]);
   const [attachNote, setAttachNote] = useState<string | null>(null);
-  // Composer audit: the address box Attach > A link opens, and whether something is dragged over the box.
+  // Composer audit: the address box Attach > A link opens, as typed.
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkDraft, setLinkDraft] = useState('');
   const [linkBusy, setLinkBusy] = useState(false);
-  const [dragOver, setDragOver] = useState(false);
   const linkRef = useRef<HTMLInputElement>(null);
   // Composer (2026-12-19): the image picker the "+" menu opens, the file in the viewer, and the
   // connected apps this chat uses (a new chat keeps its choice here until it has an id).
@@ -488,7 +481,7 @@ export function ChatView({
   // P8-F2: `/model` in the box opens the picker under it (a plain chat only), with the same costs.
   const botChat = bot !== undefined || (state.threadId !== null && botThread === state.threadId);
   const slashOpen = !room && !botChat && typingModel(draft);
-  const engineUsage = useEngineUsage(!room && !botChat && ((!state.threadId && !createdId) || slashOpen || headPicksOpen) ? bridge : null);
+  const engineUsage = useEngineUsage(!room && !botChat && bridge ? bridge : null);
   const currentModel = state.threadId ? (threadModel?.threadId === state.threadId ? threadModel.model : '') : picks.model;
   // A plain chat that never picked a mode asks for risky steps; a bot's chat follows its bot.
   const currentMode = state.threadId ? ((threadMode?.threadId === state.threadId ? threadMode.mode : null) ?? (botChat ? null : 'ask_risky')) : picks.mode;
@@ -980,7 +973,6 @@ export function ChatView({
       if (!bridge) return;
       if (!id) {
         setPicks((now) => ({ ...now, model }));
-        setPicksOpen(true);
         setSlashNote(fillTemplate(t('slashModelPicked'), { model: name }));
         return;
       }
@@ -1109,7 +1101,6 @@ export function ChatView({
     setDraft('');
     if (!state.threadId) {
       setPicks((now) => ({ ...now, mode }));
-      setPicksOpen(true);
       setSlashNote(fillTemplate(t('slashModePicked'), { mode: modeName(mode) }));
       return;
     }
@@ -1179,6 +1170,15 @@ export function ChatView({
     }
     void pickModel(model, text);
     return true;
+  };
+
+  const pickAsk = (mode: ChatMode | null) => {
+    if (state.threadId) return void changeHeadPicks({ mode, model: modelPick });
+    setPicks((now) => ({ ...now, mode: mode ?? (bot ? null : 'ask_risky') }));
+  };
+  const pickChatModel = (model: ChatModel) => {
+    if (state.threadId) return void changeHeadPicks({ mode: currentMode, model });
+    setPicks((now) => ({ ...now, model }));
   };
 
   const slashMenu = useSlashMenu({
@@ -1273,19 +1273,6 @@ export function ChatView({
     if (stored !== undefined) setStoredIds((now) => new Map(now).set(localId, stored));
   };
 
-  const onSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    void submit();
-  };
-
-  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (slashMenu.onKeyDown(e)) return;
-    if (mentions.onKeyDown(e)) return;
-    if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
-    e.preventDefault();
-    void submit();
-  };
-
   const decide = useCallback(
     async (approvalId: string, decision: ApprovalDecision, always = false): Promise<boolean | undefined> => {
       if (!bridge) return undefined;
@@ -1360,6 +1347,14 @@ export function ChatView({
         ? t('chatSendFailed')
         : null;
   const boxId = `${headingId}-box`;
+  const startsGoal = goalShown && goalOn && editing === null;
+  const sending = startsGoal
+    ? { label: t('agentsGoalSend'), ready: draft.trim() !== '' && !job.busy }
+    : queueing
+      ? { label: t('chatQueue'), ready: canQueue }
+      : { label: t('chatSend'), ready: canSend };
+  const talksTo = room?.name ?? bot?.name ?? speakerOf(chatBotId)?.name;
+  const placeholder = home && !state.threadId ? t('composerJob') : talksTo ? fillTemplate(t('composerMessage'), { name: talksTo }) : t('composerPlain');
 
   const approvalRow = (a: ApprovalEntry) => {
     const decision = a.status === 'approved' || a.status === 'denied' || a.status === 'expired' ? a.status : null;
@@ -1467,7 +1462,6 @@ export function ChatView({
       </li>
     );
   };
-  const hintId = `${headingId}-hint`;
 
   const closeJobForm = () => {
     setJobForm(false);
@@ -1533,7 +1527,6 @@ export function ChatView({
    * message, where the chat works, the skills and connected apps it uses, and its mode and model.
    */
   const canAttach = (!queueing || attached.length > 0) && bridge !== null && bridge !== undefined && editing === null;
-  const newChatPicks = !room && !state.threadId && !createdId;
   const openLinkBox = () => {
     setLinkOpen(true);
     requestAnimationFrame(() => linkRef.current?.focus());
@@ -1624,15 +1617,6 @@ export function ChatView({
           },
         ]
       : []),
-    {
-      id: 'picks',
-      label: t('composerSecPicks'),
-      entries: newChatPicks
-        ? [{ id: 'picks', icon: 'picks', label: t('chatPicksMenu'), checked: picksOpen, run: () => setPicksOpen((o) => !o) }]
-        : !room && state.threadId
-          ? [{ id: 'picks', icon: 'picks', label: t('chatPicksMenu'), checked: headPicksOpen, run: () => setHeadPicksOpen((o) => !o) }]
-          : [],
-    },
   ];
   // What a reply's visuals and file links may ask of this chat.
   const messageTools: MessageTools = {
@@ -1677,17 +1661,6 @@ export function ChatView({
           roomName={room ? room.name : null}
           standing={chatStanding(state, job.job, liveRun)}
           run={panelView}
-          picks={
-            state.threadId && !room
-              ? {
-                  label: botChat
-                    ? fillTemplate(t('chatHeadMode'), { mode: modeName(currentMode) })
-                    : fillTemplate(t('chatHeadModeModel'), { mode: modeName(currentMode), model: modelName }),
-                  open: headPicksOpen,
-                  onToggle: () => setHeadPicksOpen((o) => !o),
-                }
-              : null
-          }
           menu={state.threadId || threadId ? menuItems : NO_ITEMS}
         />
       )}
@@ -1713,16 +1686,6 @@ export function ChatView({
         </div>
       )}
 
-      {headPicksOpen && state.threadId && !room && (
-        <div className="chat-head-panel">
-          <ChatPicks
-            value={{ mode: currentMode, model: modelPick }}
-            onChange={(next) => void changeHeadPicks(next)}
-            forBot={botChat}
-            costs={engineUsage}
-          />
-        </div>
-      )}
       {helpersOpen && bridge && state.threadId && !room && (
         <HelperLimits bridge={bridge} threadId={state.threadId} onClose={() => setHelpersOpen(false)} />
       )}
@@ -1920,32 +1883,80 @@ export function ChatView({
         </p>
       )}
 
-      <form
-        className="chat-composer"
-        data-drop={dragOver || undefined}
-        onSubmit={onSubmit}
-        // Composer audit: files, folders and images dropped anywhere on the composer are attached.
-        onDragOver={(e) => {
-          if (!bridge || editing !== null || ![...e.dataTransfer.types].includes('Files')) return;
-          e.preventDefault();
-          e.dataTransfer.dropEffect = 'copy';
-          if (!dragOver) setDragOver(true);
+      <Composer
+        value={draft}
+        onChange={(text, caret) => {
+          setDraft(text);
+          setSlashNote(null);
+          mentions.sync(text, caret);
+          warmOnTyping();
         }}
-        onDragLeave={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false);
+        onSubmit={() => void submit()}
+        send={sending}
+        placeholder={placeholder}
+        boxRef={boxRef}
+        boxProps={{ ...mentions.boxProps, ...slashMenu.boxProps }}
+        onKey={(e) => slashMenu.onKeyDown(e) || mentions.onKeyDown(e)}
+        onCaret={mentions.sync}
+        plus={{ sections: plusSections, onOpen: refreshTools }}
+        goal={goalShown ? { on: goalOn, onChange: setGoalOn, disabled: job.busy } : undefined}
+        ask={!room && <AskPick mode={currentMode} forBot={botChat} onPick={(mode) => pickAsk(mode)} />}
+        model={
+          !room &&
+          !botChat && (
+            <ModelPick model={modelPick === currentModel ? modelPick : undefined} current={modelName} costs={engineUsage} onPick={(model) => pickChatModel(model)} />
+          )
+        }
+        mic={{
+          bridge,
+          onText: (heard) => {
+            setDraft((now) => withTranscript(now, heard));
+            boxRef.current?.focus();
+          },
         }}
-        onDrop={(e) => {
-          if (!bridge || editing !== null || e.dataTransfer.files.length === 0) return;
-          e.preventDefault();
-          setDragOver(false);
-          void attachData(e.dataTransfer);
-        }}
+        beside={
+          queueing &&
+          !state.approvals.some((a) => a.status === 'pending') && (
+            // P7-B1: beside Queue while a bot works. Hidden while a card waits: a note can't reach the run then.
+            <button type="button" className="chip" aria-disabled={!canQueue} title={t('chatSteerHelp')} onClick={() => void steerDraft()}>
+              {t('chatSteer')}
+            </button>
+          )
+        }
+        hint={
+          room &&
+          leadId && (
+            // P2-F2: where an untagged message goes, before it goes there.
+            <span className="room-hint">
+              <LineIcon name="crown" size={16} />
+              <span>
+                <BotTitle template={t('roomComposerHint')} name={speakerOf(leadId)?.name ?? ''} />
+              </span>
+            </span>
+          )
+        }
+        onFiles={bridge && editing === null ? (data) => void attachData(data) : undefined}
+        over={
+          <>
+            {mentions.list}
+            {skillsOpen && bridge && (
+              <SkillsPopup
+                bridge={bridge}
+                botId={skillBotId}
+                onUse={(name) => {
+                  setSkillNames((now) => (now.has(name) ? now : new Set(now).add(name)));
+                  setDraft((now) => withSkillRef(now, name));
+                  setSlashNote(null);
+                  closeSkills();
+                  boxRef.current?.focus();
+                }}
+                onClose={closeSkills}
+              />
+            )}
+            {slashMenu.list}
+          </>
+        }
       >
-        {dragOver && (
-          <p className="chat-drop-hint" role="status">
-            {t('chatAttachDropHint')}
-          </p>
-        )}
         {editing && (
           // P7-B1: what Send does now, and the way back.
           <div className="chat-editing" role="status">
@@ -1955,54 +1966,51 @@ export function ChatView({
             </button>
           </div>
         )}
-        <label htmlFor={boxId} className="chat-label">
-          {t('chatPromptLabel')}
-        </label>
-        <textarea
-          id={boxId}
-          ref={boxRef}
-          className="chat-box"
-          dir="auto"
-          rows={3}
-          value={draft}
-          aria-describedby={hintId}
-          {...mentions.boxProps}
-          {...slashMenu.boxProps}
-          onPaste={(e) => {
-            // Composer audit: a pasted image or file is attached; pasted text stays text.
-            if (!bridge || e.clipboardData.files.length === 0) return;
-            e.preventDefault();
-            void attachData(e.clipboardData);
-          }}
-          onChange={(e) => {
-            setDraft(e.target.value);
-            setSlashNote(null);
-            mentions.sync(e.target.value, e.target.selectionStart);
-            warmOnTyping();
-          }}
-          onSelect={(e) => mentions.sync(e.currentTarget.value, e.currentTarget.selectionStart)}
-          onKeyDown={onKeyDown}
-        />
-        {mentions.list}
-        {skillsOpen && bridge && (
-          <SkillsPopup
-            bridge={bridge}
-            botId={skillBotId}
-            onUse={(name) => {
-              setSkillNames((now) => (now.has(name) ? now : new Set(now).add(name)));
-              setDraft((now) => withSkillRef(now, name));
-              setSlashNote(null);
-              closeSkills();
-              boxRef.current?.focus();
-            }}
-            onClose={closeSkills}
-          />
+        {!room && state.waiting.length > 0 && (
+          <section className="chat-waiting" data-testid="chat-queue" aria-labelledby={`${boxId}-queue`}>
+            <p id={`${boxId}-queue`} className="small">
+              {fillTemplate(t('chatQueueTitle'), { count: String(state.waiting.length) })}
+            </p>
+            <p className="muted small">{running || state.notice === 'done' ? t('chatQueueHint') : t('chatQueueHeld')}</p>
+            <ol>
+              {state.waiting.map((w) => (
+                <li key={w.id}>
+                  <bdi className="chat-waiting-text" dir="auto">
+                    {w.text}
+                  </bdi>
+                  {!w.id.startsWith(SENT_ID) && (
+                    <button
+                      type="button"
+                      className="btn btn-small"
+                      aria-label={fillTemplate(t('chatQueueRemoveOne'), { text: w.text.slice(0, 60) })}
+                      onClick={() => void removeQueued(w)}
+                    >
+                      {t('chatQueueRemove')}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ol>
+            {!running && (
+              <button type="button" className="btn" onClick={() => void sendNextQueued()}>
+                {t('chatQueueSendNext')}
+              </button>
+            )}
+          </section>
         )}
-        {slashMenu.list}
-        {slashOpen && <ModelSlash current={currentModel} costs={engineUsage} onPick={(m) => void pickModel(m, draft)} />}
-        {slashNote && (
-          <p className="muted small chat-slash-note" role="status">
-            {slashNote}
+        {queueNote && (
+          <p className="muted small" role="status">
+            {queueNote}
+          </p>
+        )}
+        <AttachedFiles
+          files={attached}
+          onRemove={(id) => setAttached((kept) => kept.filter((f) => f.id !== id))}
+          onOpen={bridge ? (f) => view({ attachmentId: f.id }) : undefined}
+        />
+        {attachNote && (
+          <p className="muted small chat-attach-note" role="status">
+            {attachNote}
           </p>
         )}
         {linkOpen && (
@@ -2051,116 +2059,32 @@ export function ChatView({
             </button>
           </div>
         )}
-        <AttachedFiles
-          files={attached}
-          onRemove={(id) => setAttached((kept) => kept.filter((f) => f.id !== id))}
-          onOpen={bridge ? (f) => view({ attachmentId: f.id }) : undefined}
-        />
-        {attachNote && (
-          <p className="muted small chat-attach-note" role="status">
-            {attachNote}
+        {slashOpen && <ModelSlash current={currentModel} costs={engineUsage} onPick={(m) => void pickModel(m, draft)} />}
+        {slashNote && (
+          <p className="muted small chat-slash-note" role="status">
+            {slashNote}
           </p>
-        )}
-        {!room && !state.threadId && !createdId && picksOpen && (
-          <ChatPicks value={picks} onChange={setPicks} forBot={bot !== undefined} costs={engineUsage} />
-        )}
-        {queueNote && (
-          <p className="muted small" role="status">
-            {queueNote}
-          </p>
-        )}
-        {!room && state.waiting.length > 0 && (
-          <section className="chat-waiting" data-testid="chat-queue" aria-labelledby={`${boxId}-queue`}>
-            <p id={`${boxId}-queue`} className="small">
-              {fillTemplate(t('chatQueueTitle'), { count: String(state.waiting.length) })}
-            </p>
-            <p className="muted small">{running || state.notice === 'done' ? t('chatQueueHint') : t('chatQueueHeld')}</p>
-            <ol>
-              {state.waiting.map((w) => (
-                <li key={w.id}>
-                  <bdi className="chat-waiting-text" dir="auto">
-                    {w.text}
-                  </bdi>
-                  {!w.id.startsWith(SENT_ID) && (
-                    <button
-                      type="button"
-                      className="btn btn-small"
-                      aria-label={fillTemplate(t('chatQueueRemoveOne'), { text: w.text.slice(0, 60) })}
-                      onClick={() => void removeQueued(w)}
-                    >
-                      {t('chatQueueRemove')}
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ol>
-            {!running && (
-              <button type="button" className="btn" onClick={() => void sendNextQueued()}>
-                {t('chatQueueSendNext')}
-              </button>
-            )}
-          </section>
         )}
         {goalShown && goalOn && editing === null && (
           <p className="muted small chat-goal-note" role="status">
             {t('agentsGoalModeOn')}
           </p>
         )}
-        <div className="chat-actions">
-          <p id={hintId} className="muted small">
-            {room && leadId && (
-              // P2-F2: where an untagged message goes, before it goes there.
-              <span className="room-hint">
-                <LineIcon name="crown" />
-                <span>
-                  <BotTitle template={t('roomComposerHint')} name={speakerOf(leadId)?.name ?? ''} />
-                </span>
-              </span>
-            )}
-            {t('chatPromptHint')}
-          </p>
-          {/* Dec 17 tidy-up: Skills, Attach and the mode and model picks fold into one "+" menu, so
-              the row is +, the mic and Send, and Send never wraps at 360px. */}
-          <PlusMenu name={t('chatPlusMenu')} sections={plusSections} onOpen={refreshTools} />
-          <input
-            ref={imageRef}
-            type="file"
-            accept="image/png,image/jpeg,image/gif,image/webp"
-            multiple
-            hidden
-            tabIndex={-1}
-            onChange={(e) => {
-              const files = e.currentTarget.files;
-              if (files && files.length > 0) void attachData({ files });
-              e.currentTarget.value = '';
-            }}
-          />
-          {goalShown && <GoalToggle on={goalOn} onChange={setGoalOn} disabled={job.busy} />}
-          <MicButton
-            bridge={bridge}
-            disabled={!bridge}
-            onText={(heard) => {
-              setDraft((now) => withTranscript(now, heard));
-              boxRef.current?.focus();
-            }}
-          />
-          {queueing && !state.approvals.some((a) => a.status === 'pending') && (
-            // P7-B1: beside Queue while a bot works; no bar of its own. Hidden while a card waits: a note can't reach the run then.
-            <button type="button" className="btn" aria-disabled={!canQueue} title={t('chatSteerHelp')} onClick={() => void steerDraft()}>
-              {t('chatSteer')}
-            </button>
-          )}
-          {goalShown && goalOn && editing === null ? (
-            <button type="submit" className="btn btn-primary" aria-disabled={draft.trim() === '' || job.busy}>
-              {t('agentsGoalSend')}
-            </button>
-          ) : (
-            <button type="submit" className="btn btn-primary" aria-disabled={queueing ? !canQueue : !canSend}>
-              {queueing ? t('chatQueue') : t('chatSend')}
-            </button>
-          )}
-        </div>
-      </form>
+        <input
+          ref={imageRef}
+          type="file"
+          accept="image/png,image/jpeg,image/gif,image/webp"
+          multiple
+          hidden
+          tabIndex={-1}
+          onChange={(e) => {
+            const files = e.currentTarget.files;
+            if (files && files.length > 0) void attachData({ files });
+            e.currentTarget.value = '';
+          }}
+        />
+      </Composer>
+      {showHome && home?.below}
       {viewing && bridge && (
         <WorkPanelSlot tab="files">
           <FileViewer bridge={bridge} request={viewing} onClose={closeFile} onKeep={setViewing} chat={state.threadId} />

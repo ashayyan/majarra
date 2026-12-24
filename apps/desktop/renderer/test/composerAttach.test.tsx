@@ -34,11 +34,10 @@ describe('attach more than files (composer audit)', () => {
     await user.click(await screen.findByRole('menuitem', { name: item }));
   }
 
-  it('one "+" menu in sections: attach, where to work, skills, apps, then mode and model (composer, 2026-12-19)', async () => {
+  it('one "+" menu in sections: attach, where to work, skills and apps (composer, 2026-12-19)', async () => {
     const { user } = setup();
     await screen.findByRole('textbox', { name: en.chatPromptLabel });
     const plus = screen.getByRole('button', { name: en.chatPlusMenu });
-    expect(plus).toHaveTextContent('+');
     await user.click(plus);
     const attach = screen.getByRole('group', { name: en.composerSecAttach });
     expect(within(attach).getAllByRole('menuitem').map((m) => m.querySelector('.plus-item-label')?.textContent)).toEqual([
@@ -53,7 +52,6 @@ describe('attach more than files (composer audit)', () => {
     expect(within(work).getByRole('menuitem', { name: en.composerOpenFile })).toBeInTheDocument();
     expect(within(screen.getByRole('group', { name: en.composerSecSkills })).getByRole('menuitem', { name: en.chatSkills })).toBeInTheDocument();
     expect(within(screen.getByRole('group', { name: en.composerSecApps })).getByText(en.composerAppsNone)).toBeInTheDocument();
-    expect(screen.getByRole('menuitemcheckbox', { name: en.chatPicksMenu })).toBeInTheDocument();
     // Every entry has its own icon, hidden from assistive tech.
     for (const item of screen.getAllByRole('menuitem')) expect(item.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
     expect(screen.queryByRole('button', { name: en.chatSkills })).toBeNull();
