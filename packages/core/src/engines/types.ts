@@ -119,6 +119,29 @@ export interface EngineRunRequest {
    * the caller stamps the time, and the renderer stream is unchanged.
    */
   readonly onTiming?: (mark: EngineTimingMark) => void;
+  /** The folder this turn works in, on this PC only, for an engine with one fixed folder (Codex, ACP). Absent: the engine's own. */
+  readonly cwd?: string;
+  /** What the engine may touch: 'read' for a plan, 'none' for a side question. Part of the config fingerprint. Absent: as the bot's level says. */
+  readonly access?: EngineAccess;
+  /** Pictures the person attached to this turn. Held in memory only and never logged. */
+  readonly pictures?: readonly EnginePicture[];
+  /** How full the engine's own context is, when it says so. Core-only. */
+  readonly onContext?: (reading: EngineContextReading) => void;
+  /** A piece of a running command's output. Core-only; the caller masks it and stores none of it. */
+  readonly onToolOutput?: (toolCallId: string, chunk: string) => void;
+}
+
+export type EngineAccess = 'read' | 'none';
+export interface EngineContextReading {
+  readonly usedTokens: number;
+  readonly windowTokens: number | null;
+  /** The vendor's tool has just summed the chat up by itself. */
+  readonly compacted?: true;
+}
+export interface EnginePicture {
+  readonly data: Uint8Array;
+  readonly mimeType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif';
+  readonly name: string;
 }
 
 /**
@@ -137,6 +160,8 @@ export interface EngineWarmRequest {
   readonly askEveryTool?: boolean;
   /** Same meaning as EngineRunRequest.engine. */
   readonly engine?: string;
+  /** Same meaning as EngineRunRequest.access. */
+  readonly access?: EngineAccess;
 }
 
 /**
@@ -173,6 +198,11 @@ export interface EngineAdapter {
    * EngineRouter answers per engine; absent, every turn runs on this adapter's own `id`.
    */
   engineIdFor?(engine: string | undefined): string;
+  /**
+   * The chat is being deleted: end its idle session and drop the saved resume id. A chat whose
+   * turn still runs is left until that turn ends. Every wrapper passes this on.
+   */
+  forgetThread?(threadId: string): Promise<void>;
 }
 
 export type EngineInputErrorCode =

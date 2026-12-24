@@ -192,6 +192,47 @@ describe('ThreadStore.fork', () => {
   });
 });
 
+describe('a copy up to a reply', () => {
+  it('stops at the chosen message, that one included, and says where it came from', () => {
+    const { thread, u2 } = threeTurns();
+    const reply = threads.get(thread.id)?.messages[3]?.id ?? '';
+    const copy = threads.fork({ threadId: thread.id, throughMessageId: reply });
+    expect(threads.get(copy.id)?.messages.map((m) => m.text)).toEqual(['First', 'First reply', 'Second', 'Second reply']);
+    expect(copy.forkedFrom).toEqual({ threadId: thread.id, messageId: reply });
+    // One of the person's own messages works too, and nothing after it comes along.
+    expect(threads.get(threads.fork({ threadId: thread.id, throughMessageId: u2 }).id)?.messages.at(-1)?.text).toBe('Second');
+    const other = threeTurns();
+    expect(() => threads.fork({ threadId: thread.id, throughMessageId: other.u2 })).toThrow(ThreadForkError);
+  });
+
+  it('keeps the engine, model, level, backups, team, machine, name and mark, but not plan mode, a pin or the archive', () => {
+    const botId = bots.create({ name: 'Noor', avatar: 'sky' }).id;
+    const { thread, u3 } = threeTurns(botId);
+    threads.setChoice(thread.id, { model: 'opus', engine: 'claude', effort: 'high' });
+    threads.rename(thread.id, 'My launch');
+    threads.markUntrusted(thread.id);
+    db.prepare("INSERT INTO model_team (id, name, bot_id, roles_json, created_at, updated_at) VALUES ('w', 'Team', ?, '[]', 'x', 'x')").run(botId);
+    db.prepare("INSERT INTO machine (id, kind, name, distro, position, created_at) VALUES ('mc', 'wsl', 'Ubuntu', 'Ubuntu', 0, 'x')").run();
+    db.prepare("INSERT INTO thread_machine (thread_id, machine_id, updated_at) VALUES (?, 'mc', 'x')").run(thread.id);
+    db.prepare("UPDATE thread SET team_id = 'w', fallbacks_json = '[]', plan_mode = 1, pinned_at = 'x', archived_at = 'x' WHERE id = ?").run(thread.id);
+    const copy = threads.fork({ threadId: thread.id, throughMessageId: u3 });
+    expect(copy).toMatchObject({ title: 'My launch', botId, model: 'opus', engine: 'claude', effort: 'high', teamId: 'w' });
+    for (const key of ['planMode', 'pinnedAt', 'archivedAt']) expect(copy).not.toHaveProperty(key);
+    expect(db.prepare('SELECT fallbacks_json, titled_by_person FROM thread WHERE id = ?').get(copy.id)).toEqual({ fallbacks_json: '[]', titled_by_person: 1 });
+    expect(db.prepare('SELECT machine_id FROM thread_machine WHERE thread_id = ?').get(copy.id)).toEqual({ machine_id: 'mc' });
+    expect(marked(copy.id)).not.toBeNull();
+  });
+
+  it('sends nothing', () => {
+    const { thread } = threeTurns();
+    const reply = threads.get(thread.id)?.messages[1]?.id ?? '';
+    const made = make().fork({ threadId: thread.id, messageId: reply });
+    expect(made.message).toBeNull();
+    expect(threads.get(made.thread.id)?.messages.map((m) => m.text)).toEqual(['First', 'First reply']);
+    expect(engine.runs).toEqual([]);
+  });
+});
+
 describe('Orchestrator.fork', () => {
   it('sends the new words in the copy, with the copied turns as history', async () => {
     const { thread, u3 } = threeTurns();

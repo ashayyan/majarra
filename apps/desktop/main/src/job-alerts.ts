@@ -43,6 +43,9 @@ const REASONS: Readonly<Record<NonNullable<JobView['block']>['kind'], string>> =
   connect: 'apps to connect',
   purchase: 'your yes to a purchase',
   clarify: 'a few questions before it plans',
+  secret: 'a key only you can add',
+  parked: 'steps that need you',
+  god_over: 'God mode ended before the work did',
 });
 
 /** The goal on one line, cut to ALERT_GOAL_MAX characters. */

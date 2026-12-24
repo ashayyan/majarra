@@ -4,11 +4,15 @@ import { composerRequestSchemas, composerResponseSchemas, FILE_VIEW_TEXT_MAX } f
 const uuid = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
 
 describe('composer IPC schemas', () => {
-  it('opens a file by attachment, by a path a reply named, or from the dialog, and nothing else', () => {
+  it('opens a file by attachment, by a path a reply named, from the library, under a named folder, or from the dialog, and nothing else', () => {
     const open = composerRequestSchemas['fileView.open'];
     expect(open.safeParse({ attachmentId: uuid }).success).toBe(true);
     expect(open.safeParse({ threadId: uuid, path: 'out/data.csv' }).success).toBe(true);
     expect(open.safeParse({ pick: true }).success).toBe(true);
+    expect(open.safeParse({ libraryId: uuid }).success).toBe(true);
+    expect(open.safeParse({ root: 'work', path: 'out/data.csv' }).success).toBe(true);
+    expect(open.safeParse({ root: 'work', path: '' }).success).toBe(false);
+    expect(open.safeParse({ root: '/etc', path: 'passwd' }).success).toBe(false);
     expect(open.safeParse({ path: '/etc/passwd' }).success).toBe(false);
     expect(open.safeParse({ attachmentId: uuid, extra: 1 }).success).toBe(false);
   });

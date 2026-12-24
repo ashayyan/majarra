@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { secretOk } from './paste.js';
 
 /**
  * Goal mode (P11-B1, P11-B2): the checklist a bot plans for a goal, the evidence that proves each
@@ -129,6 +130,8 @@ const planItemSchema = z.strictObject({
   parent: z.number().int().min(0).max(JOB_ITEMS_MAX - 1).optional(),
   /** Agents (2026-12-19): the bot does the step itself, or hands it to helpers with its delegate tool. */
   by: z.enum(JOB_ITEM_BY).optional(),
+  /** God mode: the earlier steps this one needs done first, by index. Left out: it needs none. */
+  after: z.array(z.number().int().min(0).max(JOB_ITEMS_MAX - 1)).max(20).optional(),
 });
 
 /** How many tasks above a step: 0 for a top-level task. Assumes every parent comes earlier. */
@@ -149,6 +152,7 @@ export const planSchema = z
         ctx.addIssue({ code: 'custom', path: [index, 'parent'], message: 'a subtask comes after its task' });
         return;
       }
+      if (item.after?.some((n) => n >= index)) ctx.addIssue({ code: 'custom', path: [index, 'after'], message: 'a step waits for earlier steps only' });
       if (planDepth(plan, index) >= JOB_TREE_DEPTH_MAX) {
         ctx.addIssue({ code: 'custom', path: [index, 'parent'], message: `at most ${JOB_TREE_DEPTH_MAX} levels` });
       }
@@ -167,7 +171,7 @@ export type JobPlan = z.infer<typeof planSchema>;
  * with what the bot got ready in `prepared`. `clarify` (P12-B11) holds, in `questions`, the few
  * questions the bot asked before planning; the plan is made once the person answered them.
  */
-export const BLOCK_KINDS = ['login', 'payment', 'captcha', 'decision', 'cap', 'stuck', 'run_check', 'connect', 'purchase', 'clarify'] as const;
+export const BLOCK_KINDS = ['login', 'payment', 'captcha', 'decision', 'cap', 'stuck', 'run_check', 'connect', 'purchase', 'clarify', 'secret', 'parked', 'god_over'] as const;
 export type BlockKind = (typeof BLOCK_KINDS)[number];
 
 /** What the bot may say it is blocked on: everything but the runner's own kinds. */
@@ -214,6 +218,9 @@ export const JOB_DETAIL_MAX = 500;
 export const JOB_STATUSES = ['planning', 'running', 'blocked', 'done', 'failed', 'cancelled'] as const;
 export type JobStatusName = (typeof JOB_STATUSES)[number];
 export const JOB_ITEM_STATUSES = ['open', 'done', 'failed'] as const;
+/** What a parked step needs. 'step': a command or action the judge parked. */
+export const PARKED_KINDS = ['login', 'captcha', 'payment', 'secret', 'connect', 'decision', 'stuck', 'step'] as const;
+export type ParkedKind = (typeof PARKED_KINDS)[number];
 
 const jobRef = z.string().min(1).max(128);
 
@@ -236,6 +243,10 @@ export const jobItemViewSchema = z.strictObject({
   parent: z.number().int().min(0).max(JOB_ITEMS_MAX).optional(),
   /** Agents (2026-12-19): planned for the bot itself or for helpers. */
   by: z.enum(JOB_ITEM_BY).optional(),
+  /** God mode: the steps this one waits for, by position; absent when none. */
+  after: z.array(z.number().int().min(0).max(JOB_ITEMS_MAX)).max(20).optional(),
+  /** God mode: parked until the person does their part; absent otherwise. */
+  parked: z.strictObject({ kind: z.enum(PARKED_KINDS), text: z.string().max(300) }).optional(),
 });
 export type JobItemView = z.infer<typeof jobItemViewSchema>;
 
@@ -304,6 +315,7 @@ export const jobRequestSchemas = {
      * it stops only to ask what only the person can do, at a plan limit or budget, or when stopped.
      */
     persist: z.boolean().optional(),
+    secretOk,
   }),
   // The thread's newest job, finished or not; null when it never had one.
   'job.get': z.strictObject({ threadId: z.uuid() }),
@@ -318,6 +330,9 @@ export const jobRequestSchemas = {
      * purchase go through; anything else refuses it.
      */
     approve: z.boolean().optional(),
+    /** God mode: answer this one parked step while the others go on. */
+    position: z.number().int().min(0).max(JOB_ITEMS_MAX).optional(),
+    secretOk,
   }),
   // Stop the job and its running turn; cancelled false when it had already ended.
   'job.cancel': z.strictObject({ jobId: jobRef }),

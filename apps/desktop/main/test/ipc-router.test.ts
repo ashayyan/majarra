@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_YES_RULES, IPC_CHANNELS } from '@majarra/shared';
+import { boardHandlers } from '../src/board-handlers.js';
+import { chatHandlers } from '../src/chat-handlers.js';
+import { godModeHandlers } from '../src/god-handlers.js';
+import { modelHandlers } from '../src/model-handlers.js';
+import { orchestraHandlers } from '../src/orchestra-handlers.js';
+import { sheetHandlers } from '../src/sheet-handlers.js';
 import {
   BotRuleError,
   BusyError,
@@ -27,8 +33,19 @@ const THREAD = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
 
 const AT = '2026-12-10T09:00:00.000Z';
 
+const notYet = (channel: string) =>
+  vi.fn(async (): Promise<never> => {
+    throw new NotImplementedError(channel);
+  });
+
 function makeHandlers(): IpcHandlers {
   return {
+    ...orchestraHandlers(notYet),
+    ...boardHandlers(notYet),
+    ...sheetHandlers(notYet),
+    ...chatHandlers(notYet),
+    ...modelHandlers(notYet),
+    ...godModeHandlers(undefined, notYet),
     'app.ping': vi.fn(async (p: { nonce?: string | undefined }) => ({
       pong: true as const,
       nonce: p.nonce ?? null,
@@ -50,8 +67,8 @@ function makeHandlers(): IpcHandlers {
     'thread.setHelpers': vi.fn(async () => ({ perTask: 16, parallel: 3 })),
     'approval.decide': vi.fn(async (p: { approvalId: string }) => ({ approvalId: p.approvalId, decision: 'denied' as const })),
     'settings.getYesRules': vi.fn(async () => DEFAULT_YES_RULES),
-    'settings.getAutoReview': vi.fn(async () => ({ enabled: false })),
-    'settings.setAutoReview': vi.fn(async () => ({ enabled: false })),
+    'settings.getAutoReview': vi.fn(async () => ({ enabled: false, allowLow: false })),
+    'settings.setAutoReview': vi.fn(async () => ({ enabled: false, allowLow: false })),
     'approval.alwaysOffer': vi.fn(async () => ({ scope: null })),
     'approval.privateCheck': vi.fn(async () => ({ kinds: [] })),
     'skills.list': vi.fn(async () => ({ skills: [] })),
@@ -216,6 +233,7 @@ function makeHandlers(): IpcHandlers {
       memberIds: [THREAD],
       leadBotId: THREAD,
       capDaily: null,
+      pick: 'lead' as const,
       createdAt: AT,
       updatedAt: AT,
     })),

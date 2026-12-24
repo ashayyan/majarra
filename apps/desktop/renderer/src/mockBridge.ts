@@ -28,6 +28,7 @@ import {
   type VoiceSettingView,
   type VoiceStatusView,
   MAX_BOTS,
+  MAX_CLIPBOARD_TEXT,
   MAX_ROOM_MEMBERS,
   MAX_SECRET_VALUE_BYTES,
   MAX_ROUTINES,
@@ -155,6 +156,13 @@ import { describeSchedule, nextRuns, parseCron } from './mock/scheduleMirror';
 import { isIntervalMinutes, isTimeZone, systemTimeZone } from './routines/schedule';
 import type { RoutineForecastView } from './routines/api';
 import { createMachineMock } from './settings/mockMachines';
+import { createBoardsMock } from './mock/boards';
+import { createChatMock } from './mock/chat';
+import { createGodMock } from './mock/god';
+import { createModelMock } from './mock/model';
+import { createOrchestraMock } from './mock/orchestra';
+import type { MockPush, MockWorld } from './mock/packages';
+import { createSheetsMock } from './mock/sheets';
 
 /** P12-B6: the mock's stand-in for the figure list main adds to a fact-check question. */
 /** Google's Gmail MCP server, as main names the connection made with the person's own client (P6-B5). */
@@ -274,6 +282,7 @@ export const SAMPLE_ROOMS: readonly RoomSummary[] = Object.freeze([
     memberIds: SAMPLE_BOTS.map((b) => b.id),
     leadBotId: SAMPLE_BOTS[0]?.id ?? null,
     capDaily: null,
+    pick: 'lead',
     createdAt: '2026-12-08T09:00:03.000Z',
     updatedAt: '2026-12-08T09:00:03.000Z',
   },
@@ -1096,6 +1105,14 @@ export interface MockBridge extends MajarraBridge {
   onUpdatesChanged(listener: (payload: unknown) => void): () => void;
   /** P5-B3: push one raw updates.changed payload, as main would (no checks: tests send bad ones too). */
   emitUpdatesChanged(payload: unknown): void;
+  onBoardChanged(listener: (payload: unknown) => void): () => void;
+  onFilesChanged(listener: (payload: unknown) => void): () => void;
+  onTeamUpdated(listener: (payload: unknown) => void): () => void;
+  onThreadChanged(listener: (payload: unknown) => void): () => void;
+  onSideEvent(listener: (payload: unknown) => void): () => void;
+  onToolOutput(listener: (payload: unknown) => void): () => void;
+  /** Push one raw payload of packages 1 to 6, as main would (no checks: tests send bad ones too). */
+  emitPush(channel: MockPush, payload: unknown): void;
   /** P5-B3: how many times updates.restart quit to install. */
   updateRestarts(): number;
   /** P12-B4: chats askBar.ask started and their first message, oldest first. */
@@ -1296,6 +1313,8 @@ function messageView(m: StoredMessage) {
     tools: tools.map((t) => ({ id: t.id, name: t.name, target: toolTarget(t.input), status: t.status ?? 'done' })),
   };
 }
+
+const hasSecretOk = (request: unknown): request is { secretOk: true } => typeof request === 'object' && request !== null && (request as { secretOk?: unknown }).secretOk === true;
 
 /**
  * Stand-in for window.majarra. Same channel list and the same { ok, data | error }
@@ -2127,7 +2146,28 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
 
   const painted = new Set<string>();
   const machineMock = createMachineMock();
-  const invoke = async (channel: BridgeChannel, payload: unknown) => {
+  const pushListeners = new Map<MockPush, Set<(payload: unknown) => void>>();
+  const listen = (channel: MockPush) => (listener: (payload: unknown) => void) => {
+    const list = pushListeners.get(channel) ?? new Set();
+    pushListeners.set(channel, list.add(listener));
+    return () => {
+      list.delete(listener);
+    };
+  };
+  const emitPush = (channel: MockPush, payload: unknown) => {
+    for (const listener of [...(pushListeners.get(channel) ?? [])]) listener(payload);
+  };
+  // One line for each package: it answers its own channels in its own file.
+  const world: MockWorld = { threads, bots, push: emitPush };
+  const packages = [
+    createGodMock(world),
+    createOrchestraMock(world),
+    createBoardsMock(world),
+    createSheetsMock(world),
+    createChatMock(world),
+    createModelMock(world),
+  ];
+  const invoke = async (channel: BridgeChannel, request: unknown) => {
     if (!(BRIDGE_CHANNELS as readonly string[]).includes(channel)) {
       return { ok: false, error: { code: 'UNKNOWN_CHANNEL', message: 'Channel is not allowlisted' } };
     }
@@ -2136,6 +2176,12 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     const failure = options.fail?.[channel];
     if (typeof failure === 'string') return { ok: false, error: { code: failure, message: 'Request failed' } };
     if (failure) return { ok: false, error: { ...failure, message: 'Request failed' } };
+    // Nothing here reads the person's words for secrets, so "send as it is" changes nothing.
+    const payload = hasSecretOk(request) ? Object.fromEntries(Object.entries(request).filter(([key]) => key !== 'secretOk')) : request;
+    for (const ask of packages) {
+      const answer = ask(channel, payload);
+      if (answer) return answer;
+    }
     if (channel.startsWith('machine.')) return machineMock(channel, payload);
     switch (channel) {
       case 'app.ping': {
@@ -2617,12 +2663,12 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         return { ok: true, data: { ...yesRules } };
       }
       case 'settings.getAutoReview':
-        return { ok: true, data: { enabled: autoReview } };
+        return { ok: true, data: { enabled: autoReview, allowLow: false } };
       case 'settings.setAutoReview': {
         const p = payload as Record<string, unknown> | null;
-        if (!hasKeys(payload, ['enabled']) || typeof p?.enabled !== 'boolean') return badSecret(channel);
+        if (!hasKeys(payload, p?.allowLow === false ? ['enabled', 'allowLow'] : ['enabled']) || typeof p?.enabled !== 'boolean') return badSecret(channel);
         autoReview = p.enabled;
-        return { ok: true, data: { enabled: autoReview } };
+        return { ok: true, data: { enabled: autoReview, allowLow: false } };
       }
       case 'settings.getOnboarding':
         return { ok: true, data: { ...onboarding } };
@@ -3713,6 +3759,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           memberIds: [...memberIds],
           leadBotId: (p.leadBotId as string | undefined) ?? memberIds[0] ?? null,
           capDaily: (p.capDaily as number | null | undefined) ?? null,
+          pick: 'lead',
           createdAt: at,
           updatedAt: at,
         };
@@ -4887,8 +4934,9 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         if (!hasKeys(payload, [])) return badSecret(channel);
         return { ok: true, data: godView() };
       case 'godMode.enable': {
-        if (!hasKeys(payload, ['scope', 'minutes', 'untilJobEnd', 'cap', 'currency', 'phrase'])) return badSecret(channel);
-        const p = payload as Record<string, unknown>;
+        const { target, ...p } = payload as Record<string, unknown>;
+        if (!hasKeys(p, ['scope', 'minutes', 'untilJobEnd', 'cap', 'currency', 'phrase'])) return badSecret(channel);
+        if (target !== undefined && (target as { kind?: unknown } | null)?.kind !== 'pc') return badSecret(channel);
         const scope = p.scope as Record<string, unknown> | null;
         const scopeOk =
           typeof scope === 'object' && scope !== null && ((scope.kind === 'chat' && typeof scope.threadId === 'string') || (scope.kind === 'bot' && typeof scope.botId === 'string'));
@@ -4910,6 +4958,9 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         godSessions = godSessions.filter((g) => !same(g));
         const now = Date.now();
         godSessions.push({
+          target: { kind: 'pc' },
+          status: 'on',
+          waiting: 0,
           id: `god-${++godIds}`,
           scope: s.kind === 'chat' ? { kind: 'chat', threadId: s.threadId } : { kind: 'bot', botId: s.botId },
           startedAt: new Date(now).toISOString(),
@@ -5206,6 +5257,13 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     emitUpdatesChanged(payload: unknown) {
       for (const listener of [...updateListeners]) listener(payload);
     },
+    onBoardChanged: listen('board.changed'),
+    onFilesChanged: listen('files.changed'),
+    onTeamUpdated: listen('team.updated'),
+    onThreadChanged: listen('thread.changed'),
+    onSideEvent: listen('side.event'),
+    onToolOutput: listen('run.toolOutput'),
+    emitPush,
     updateRestarts: () => updateRestarts,
     askBarAsks: () => askBarAsks.map((a) => ({ ...a })),
     documentsNow: () => structuredClone(documents),
@@ -5278,9 +5336,9 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     onboarding: () => ({ ...onboarding }),
     botToBot: () => botToBot,
     tokenSavings: () => ({ ...tokenSavings }),
-    // Same limits as the preload: 1 to 8192 characters, false otherwise, never throws.
+    // Same limits as the preload: 1 to a million characters, false otherwise, never throws.
     async copyText(text: string) {
-      if (typeof text !== 'string' || text.length === 0 || text.length > 8192) return false;
+      if (typeof text !== 'string' || text.length === 0 || text.length > MAX_CLIPBOARD_TEXT) return false;
       copied.push(text);
       return true;
     },

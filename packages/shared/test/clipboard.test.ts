@@ -8,20 +8,20 @@ describe('clipboard write channel', () => {
     expect(IPC_CHANNEL_NAMES as readonly string[]).not.toContain(CLIPBOARD_WRITE_CHANNEL);
   });
 
-  it('caps copied text at 8192 characters', () => {
-    expect(MAX_CLIPBOARD_TEXT).toBe(8192);
+  it('caps copied text at a million characters', () => {
+    expect(MAX_CLIPBOARD_TEXT).toBe(1_000_000);
   });
 });
 
 describe('parseClipboardWrite', () => {
   it('accepts a plain string', () => {
     expect(parseClipboardWrite({ text: 'claude login' })).toEqual({ ok: true, text: 'claude login' });
-    expect(parseClipboardWrite({ text: 'x'.repeat(8192) })).toMatchObject({ ok: true });
+    expect(parseClipboardWrite({ text: 'x'.repeat(MAX_CLIPBOARD_TEXT) })).toMatchObject({ ok: true });
   });
 
   it.each([
     ['empty text', { text: '' }],
-    ['oversized text', { text: 'x'.repeat(8193) }],
+    ['oversized text', { text: 'x'.repeat(MAX_CLIPBOARD_TEXT + 1) }],
     ['a non-string', { text: 42 }],
     ['extra keys', { text: 'a', html: '<b>a</b>' }],
     ['no object', 'claude login'],

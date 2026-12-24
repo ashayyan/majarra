@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { ThreadNotFoundError } from '../store/threads.js';
 import { RUN_COST_SQL, runCostDetail } from '../ledger/bot-budget.js';
+import { ChatFamily } from '../team/family.js';
 import { APP_KEY, JOB_HELPERS_MAX, STEP_APPS_MAX, type JobHelperStatus, evidenceSchema, jobBlockSchema, type Evidence, type JobBlock, type JobPlan } from '@majarra/shared';
 
 export type JobStatus = 'planning' | 'running' | 'blocked' | 'done' | 'failed' | 'cancelled';
@@ -68,13 +69,16 @@ export interface JobHelper {
   readonly depth: number;
 }
 
-/** P11-B11, agents (2026-12-19): the job's helpers and their own helpers, each with the step that started it. */
-const JOB_HELPERS_SQL = `WITH RECURSIVE h(id, child, step, depth) AS (
-    SELECT d.id, d.child_thread_id, g.position, 1 FROM delegate_task d JOIN goal_run g ON g.run_id = d.parent_run_id WHERE g.job_id = ?
-    UNION ALL
-    SELECT d.id, d.child_thread_id, h.step, h.depth + 1 FROM delegate_task d JOIN h ON d.parent_thread_id = h.child WHERE h.depth < 2
-  )
-  SELECT d.title, d.status, d.child_thread_id, d.run_id, h.step, h.depth FROM h JOIN delegate_task d ON d.id = h.id
+/**
+ * The turns a job made: its own runs, and where a team worked on one, the runs of the team's roles
+ * in its place (the team's own run only waits for them, so counting both would count the time twice).
+ */
+const JOB_RUNS_SQL = `SELECT COALESCE(t.run_id, g.run_id) AS run, g.run_id AS own, g.position AS step
+  FROM goal_run g LEFT JOIN model_team_run m ON m.run_id = g.run_id LEFT JOIN model_team_turn t ON t.team_run_id = m.id
+  WHERE g.job_id = ?`;
+/** The helpers a turn handed parts to. */
+const RUN_HELPERS_SQL = 'SELECT child_thread_id AS id FROM delegate_task WHERE parent_run_id = ?';
+const HELPER_ROWS_SQL = `SELECT d.title, d.status, d.child_thread_id, d.run_id FROM json_each(?) j JOIN delegate_task d ON d.child_thread_id = j.value
   ORDER BY d.created_at, d.rowid`;
 
 /** P11-F4: what a job's runs used, each run counted once. */
@@ -149,11 +153,13 @@ export class JobStore {
   readonly #db: DatabaseSync;
   readonly #now: () => Date;
   readonly #newId: () => string;
+  readonly #family: ChatFamily;
 
   constructor(db: DatabaseSync, options: { readonly now?: () => Date; readonly newId?: () => string } = {}) {
     this.#db = db;
     this.#now = options.now ?? (() => new Date());
     this.#newId = options.newId ?? randomUUID;
+    this.#family = new ChatFamily(db);
   }
 
   #stamp(): string {
@@ -396,32 +402,31 @@ export class JobStore {
     const block = row.block_json === null ? null : jobBlockSchema.safeParse(parseJson(row.block_json));
     // Each run counted once, like the budgets: its result cost, else its OTel cost (P2-B5).
     const runCost = this.#db.prepare(RUN_COST_SQL);
-    const ownRuns = this.#db.prepare('SELECT run_id FROM goal_run WHERE job_id = ?').all(row.id) as { run_id: string }[];
+    const turns = this.#db.prepare(JOB_RUNS_SQL).all(row.id) as { run: string; own: string; step: number | null }[];
     // P11-B11: the helpers' runs are the job's work too, so their spend and usage count.
-    const helperRows = this.#db.prepare(JOB_HELPERS_SQL).all(row.id) as {
+    const stepOf = this.#helperSteps(turns);
+    const helperRows = this.#db.prepare(HELPER_ROWS_SQL).all(JSON.stringify([...stepOf.keys()])) as {
       title: string;
       status: JobHelper['status'];
       child_thread_id: string;
       run_id: string | null;
-      step: number | null;
-      depth: number;
     }[];
     const helpers: JobHelper[] = helperRows.map((h) => ({
       title: h.title,
       status: h.status,
       threadId: h.child_thread_id,
       costUsd: h.run_id === null ? 0 : runCostDetail(runCost, h.run_id).cost,
-      step: h.step,
-      depth: h.depth,
+      step: stepOf.get(h.child_thread_id) ?? null,
+      depth: this.#family.helperDepth(h.child_thread_id),
     }));
-    const runIds = [...ownRuns, ...helperRows.flatMap((h) => (h.run_id === null ? [] : [{ run_id: h.run_id }]))];
+    const runIds = [...new Set([...turns.map((t) => t.run), ...helperRows.flatMap((h) => (h.run_id === null ? [] : [h.run_id]))])];
     const spent = { usd: 0, estimated: false };
-    for (const r of runIds) {
-      const cost = runCostDetail(runCost, r.run_id);
+    for (const runId of runIds) {
+      const cost = runCostDetail(runCost, runId);
       spent.usd = (Math.round(spent.usd * 1e9) + Math.round(cost.cost * 1e9)) / 1e9;
       spent.estimated ||= cost.estimated;
     }
-    const usage = this.#usage(runIds.map((r) => r.run_id));
+    const usage = this.#usage(runIds);
     return {
       id: row.id,
       threadId: row.thread_id,
@@ -441,6 +446,20 @@ export class JobStore {
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
+  }
+
+  /** Every helper the turns started, their own helpers included → the step it works on (null for planning). */
+  #helperSteps(turns: readonly { readonly run: string; readonly own: string; readonly step: number | null }[]): Map<string, number | null> {
+    const started = this.#db.prepare(RUN_HELPERS_SQL);
+    const steps = new Map<string, number | null>();
+    for (const { run, own, step } of turns) {
+      for (const runId of new Set([own, run])) {
+        for (const { id } of started.all(runId) as { id: string }[]) {
+          for (const chat of [id, ...this.#family.descendants(id, { handoffs: false }).map((m) => m.threadId)]) steps.set(chat, step);
+        }
+      }
+    }
+    return steps;
   }
 
   /** P11-F4: tokens (result rows, else OTel rows, like the cost) and working time of the runs. */

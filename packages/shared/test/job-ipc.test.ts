@@ -1,6 +1,6 @@
 /** P11-F1: the job view crosses main → renderer only through these strict schemas. */
 import { describe, expect, it } from 'vitest';
-import { JOB_HELPERS_MAX, WAIT_HOURS_MAX, clarifySchema, evidenceSchema, jobBlockSchema, jobItemViewSchema, jobRequestSchemas, jobViewSchema, parseJobUpdatedPayload } from '../src/index.js';
+import { JOB_HELPERS_MAX, WAIT_HOURS_MAX, clarifySchema, evidenceSchema, jobBlockSchema, jobItemViewSchema, jobRequestSchemas, jobViewSchema, parseJobUpdatedPayload, planSchema } from '../src/index.js';
 
 const VIEW = {
   id: 'j1',
@@ -87,6 +87,30 @@ describe('questions before a plan (P12-B11)', () => {
     const block = { kind: 'clarify', question: 'Before I plan, 2 questions.', questions: ['Which city?', 'How many?'] };
     expect(jobBlockSchema.parse(block)).toEqual(block);
     expect(jobBlockSchema.safeParse({ ...block, questions: [''] }).success).toBe(false);
+  });
+});
+
+describe('steps that wait for others, and parked steps', () => {
+  const file = (p: string) => ({ kind: 'file', path: p });
+
+  it('a planned step waits for earlier steps only', () => {
+    const plan = (after: number[]) => planSchema.safeParse([{ title: 'A', evidence: file('a') }, { title: 'B', evidence: file('b'), after }]).success;
+    expect(plan([0])).toBe(true);
+    expect(plan([1])).toBe(false);
+    expect(plan([2])).toBe(false);
+  });
+
+  it('an item view may say what it waits for and why it is parked', () => {
+    const item = { ...VIEW.items[1], after: [0], parked: { kind: 'payment', text: 'Pay for the domain' } };
+    expect(jobItemViewSchema.safeParse(item).success).toBe(true);
+    expect(jobItemViewSchema.safeParse({ ...item, parked: { kind: 'mood', text: '' } }).success).toBe(false);
+    expect(jobBlockSchema.safeParse({ kind: 'god_over', question: 'Carry on?' }).success).toBe(true);
+  });
+
+  it('an answer may be for one parked step', () => {
+    const answer = jobRequestSchemas['job.answer'];
+    expect(answer.safeParse({ jobId: 'j1', text: 'Paid', position: 1 }).success).toBe(true);
+    expect(answer.safeParse({ jobId: 'j1', text: 'Paid', position: -1 }).success).toBe(false);
   });
 });
 

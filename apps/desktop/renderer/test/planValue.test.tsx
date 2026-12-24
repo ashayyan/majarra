@@ -171,6 +171,8 @@ describe('PlanValueBlock', () => {
     const claude = (await screen.findByText('Claude Code')).closest('article') as HTMLElement;
     const line = () => claude.querySelector('.plan-value-api')?.textContent ?? '';
     const final = 'At API prices this month\'s usage would cost ≈$581.60.';
+    // The text is on the page a moment before React starts the roll, and the loop below never lets it catch up.
+    await waitFor(() => expect(frames.size).toBeGreaterThan(0));
     run(0);
     expect(line()).toContain('≈$0.00.');
     // On a slow machine the figures can arrive in two steps, and each restarts the roll, so step the

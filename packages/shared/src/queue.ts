@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { secretOk } from './paste.js';
 
 /**
  * P7-B1 (part one): messages the person writes while a run is live wait in the thread's queue and
@@ -30,6 +31,7 @@ export const queueRequestSchemas = {
       .string()
       .max(QUEUE_TEXT_MAX)
       .refine((t) => t.trim().length > 0, { message: 'Message is empty' }),
+    secretOk,
   }),
   'thread.queue.list': z.strictObject({ threadId: id }),
   'thread.queue.remove': z.strictObject({ threadId: id, id }),
@@ -42,6 +44,7 @@ export const queueRequestSchemas = {
       .string()
       .max(QUEUE_TEXT_MAX)
       .refine((t) => t.trim().length > 0, { message: 'Message is empty' }),
+    secretOk,
   }),
 } as const;
 

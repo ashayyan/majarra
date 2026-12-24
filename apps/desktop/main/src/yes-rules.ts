@@ -22,11 +22,11 @@ export function openAutoReviewSettings(dataDir: string): AutoReviewSettings {
   const stored = readSettingsFile(file)?.[AUTO_REVIEW_KEY] as { enabled?: unknown } | undefined;
   let enabled = typeof stored === 'object' && stored !== null && stored.enabled === true;
   return {
-    get: () => ({ enabled }),
+    get: () => ({ enabled, allowLow: false }),
     set(setting) {
       enabled = setting.enabled === true;
       writeSettingsKey(dataDir, file, AUTO_REVIEW_KEY, { enabled });
-      return { enabled };
+      return { enabled, allowLow: false };
     },
   };
 }

@@ -21,7 +21,7 @@ export const ALLOW_RULES_MAX = 20;
  * ask: the step always asks, even on a bot set to Just do it or in Full access (P12-L4). An Ask
  * first rule can only make a step ask, so it has none of those limits.
  */
-export const ALLOW_RULE_EFFECTS = ['allow', 'ask'] as const;
+export const ALLOW_RULE_EFFECTS = ['allow', 'ask', 'never'] as const;
 export type AllowRuleEffect = (typeof ALLOW_RULE_EFFECTS)[number];
 export const ALLOW_SCOPE_KINDS = ['tool', 'host', 'command'] as const;
 export type AllowScopeKind = (typeof ALLOW_SCOPE_KINDS)[number];
@@ -51,7 +51,7 @@ export const allowRuleSchema = z.strictObject({
   createdAt: z.iso.datetime(),
 })
   // `*` (any tool, any bot) is for Ask first only: an Always allow rule is always narrow.
-  .refine((rule) => rule.effect === 'ask' || (rule.botId !== ALLOW_ANY && rule.scope.tool !== ALLOW_ANY), {
+  .refine((rule) => rule.effect !== 'allow' || (rule.botId !== ALLOW_ANY && rule.scope.tool !== ALLOW_ANY), {
     message: 'an Always allow rule names one tool and one bot',
   });
 export type AllowRule = z.output<typeof allowRuleSchema>;
@@ -63,6 +63,8 @@ export const alwaysAllowRequestSchemas = {
   'settings.removeAllowRule': z.strictObject({ id: z.uuid() }),
   // P12-L4: an Ask first rule the person writes in settings. botId null: chats with no bot; `*`: every bot.
   'settings.addAskRule': z.strictObject({ botId: z.string().min(1).max(ALLOW_BOT_MAX).nullable(), scope: allowScopeSchema }),
+  // The step never runs, in God mode too.
+  'settings.addNeverRule': z.strictObject({ botId: z.string().min(1).max(ALLOW_BOT_MAX).nullable(), scope: allowScopeSchema }),
 } as const;
 
 export interface AlwaysOfferResponse {

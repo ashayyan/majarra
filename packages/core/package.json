@@ -5,7 +5,8 @@
   "description": "Engines, orchestrator, tools, policy, vault, store, scheduler, meter.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./sheets-calc": "./src/sheets/calc.ts"
   },
   "scripts": {
     "test": "vitest run",
@@ -15,6 +16,7 @@
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "2.14.0",
+    "@ironcalc/wasm": "0.9.1",
     "@majarra/shared": "workspace:*",
     "@modelcontextprotocol/client": "2.5.0",
     "croner": "11.1.0",

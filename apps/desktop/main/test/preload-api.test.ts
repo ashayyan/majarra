@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { MAX_CLIPBOARD_TEXT } from '@majarra/shared';
 import { createRendererApi, type SubscribeFn } from '../src/preload-api.js';
 
 const noSubscribe: SubscribeFn = () => () => undefined;
@@ -21,7 +22,7 @@ describe('createRendererApi', () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
-  it('exposes only invoke, the nine push listeners, copyText and a frozen channel list', () => {
+  it('exposes only invoke, the fifteen push listeners, copyText and a frozen channel list', () => {
     const api = createRendererApi(vi.fn(), noSubscribe);
     expect(Object.keys(api).sort()).toEqual([
       'channels',
@@ -29,11 +30,17 @@ describe('createRendererApi', () => {
       'invoke',
       'onAskBarDraft',
       'onAuditAppended',
+      'onBoardChanged',
       'onDeepLink',
+      'onFilesChanged',
       'onJobUpdated',
       'onRoutineFired',
       'onRunEvent',
+      'onSideEvent',
+      'onTeamUpdated',
+      'onThreadChanged',
       'onThreadUpdated',
+      'onToolOutput',
       'onUpdatesChanged',
       'onUsageUpdated',
     ]);
@@ -55,6 +62,28 @@ describe('onUpdatesChanged (P5-B3)', () => {
     expect(subscribe).toHaveBeenCalledWith('updates.changed', expect.any(Function));
     handler?.({ state: 'ready' });
     expect(listener).toHaveBeenCalledWith({ state: 'ready' });
+  });
+});
+
+describe('the pushes of packages 1 to 6', () => {
+  it.each([
+    ['onBoardChanged', 'board.changed'],
+    ['onFilesChanged', 'files.changed'],
+    ['onTeamUpdated', 'team.updated'],
+    ['onThreadChanged', 'thread.changed'],
+    ['onSideEvent', 'side.event'],
+    ['onToolOutput', 'run.toolOutput'],
+  ] as const)('%s subscribes on %s only and hands the listener just the payload', (name, channel) => {
+    let handler: ((payload: unknown) => void) | undefined;
+    const subscribe = vi.fn((_channel: string, h: (payload: unknown) => void) => {
+      handler = h;
+      return () => undefined;
+    });
+    const listener = vi.fn();
+    createRendererApi(vi.fn(), subscribe)[name](listener);
+    expect(subscribe).toHaveBeenCalledWith(channel, expect.any(Function));
+    handler?.({ threadId: 't' });
+    expect(listener.mock.calls).toEqual([[{ threadId: 't' }]]);
   });
 });
 
@@ -251,7 +280,7 @@ describe('copyText', () => {
     const copy = vi.fn();
     const api = createRendererApi(vi.fn(), noSubscribe, copy);
     await expect(api.copyText('')).resolves.toBe(false);
-    await expect(api.copyText('x'.repeat(8193))).resolves.toBe(false);
+    await expect(api.copyText('x'.repeat(MAX_CLIPBOARD_TEXT + 1))).resolves.toBe(false);
     await expect(api.copyText(42 as never)).resolves.toBe(false);
     expect(copy).not.toHaveBeenCalled();
   });

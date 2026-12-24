@@ -5,6 +5,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { CHAT_MODES, POLICY_LEVELS, type ChatMode, type PolicyLevel } from '@majarra/shared';
 import { BotBudgetReachedError } from '../ledger/bot-budget.js';
 import { SpendingCapReachedError } from '../ledger/spending-caps.js';
+import { MachineStore } from '../machines/machine-store.js';
 import type { Orchestrator } from '../orchestrator/orchestrator.js';
 import { resolveApprovalLevel, resolveChatMode } from '../policy/approval-policy.js';
 import { botNameKey, type BotStore } from '../store/bots.js';
@@ -15,7 +16,8 @@ import type { ThreadStore } from '../store/threads.js';
  *
  * - The receiver works in a new chat of its own, with its own role, model and tools. Its chat
  *   starts at the lower of two approval levels: the asking chat's (its own mode, else its bot's)
- *   and the receiver's own. So it never gets more access than either side.
+ *   and the receiver's own. So it never gets more access than either side. It runs on the asking
+ *   chat's machine.
  * - The brief reaches the receiver quoted and marked as another bot's words, and its chat is
  *   untrusted from that message on (P12-B4), so a just_do_it receiver still asks for every
  *   risky step.
@@ -205,6 +207,7 @@ export class Handoff {
   readonly #workspaceDir: string | undefined;
   readonly #now: () => Date;
   readonly #newId: () => string;
+  readonly #machines: MachineStore;
 
   constructor(options: HandoffOptions) {
     this.#db = options.db;
@@ -215,6 +218,7 @@ export class Handoff {
     this.#workspaceDir = options.workspaceDir;
     this.#now = options.now ?? (() => new Date());
     this.#newId = options.newId ?? randomUUID;
+    this.#machines = new MachineStore(this.#db, this.#now);
   }
 
   #on(): boolean {
@@ -232,12 +236,15 @@ export class Handoff {
 
   /**
    * P12-C3: the newest chat this chat handed a task to under that title (case and spaces
-   * ignored), or null. Only a chat's own handoffs count.
+   * ignored), or null. Only a chat's own handoffs count, and a deleted chat is gone.
    */
   handedTo(threadId: string, title: string): string | null {
     const want = title.trim().replace(/\s+/g, ' ').toLowerCase();
     const rows = this.#db
-      .prepare('SELECT to_thread_id, title FROM bot_handoff WHERE from_thread_id = ? ORDER BY created_at DESC, rowid DESC')
+      .prepare(
+        `SELECT h.to_thread_id, h.title FROM bot_handoff h JOIN thread t ON t.id = h.to_thread_id AND t.deleted_at IS NULL
+         WHERE h.from_thread_id = ? ORDER BY h.created_at DESC, h.rowid DESC`,
+      )
       .all(threadId) as { to_thread_id: string; title: string }[];
     return rows.find((r) => r.title.trim().replace(/\s+/g, ' ').toLowerCase() === want)?.to_thread_id ?? null;
   }
@@ -249,7 +256,7 @@ export class Handoff {
 
   /** Whether a thread may hand a task on. */
   check(threadId: string): HandoffErrorCode | null {
-    const row = this.#db.prepare('SELECT room_id FROM thread WHERE id = ?').get(threadId) as { room_id: string | null } | undefined;
+    const row = this.#db.prepare('SELECT room_id FROM thread WHERE id = ? AND deleted_at IS NULL').get(threadId) as { room_id: string | null } | undefined;
     if (row === undefined) return 'NO_THREAD';
     if (row.room_id !== null) return 'IN_ROOM';
     if (this.#db.prepare('SELECT 1 FROM delegate_task WHERE child_thread_id = ?').get(threadId) !== undefined) return 'NESTED';
@@ -318,6 +325,7 @@ export class Handoff {
     this.#db
       .prepare('INSERT INTO bot_handoff (id, from_thread_id, to_thread_id, from_bot_id, to_bot_id, title, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run(this.#newId(), input.threadId, child.id, parent.bot_id, to.id, brief.title, at);
+    this.#machines.inheritMachine(input.threadId, child.id);
 
     const ask =
       `${fromName} handed you a task from the chat "${parent.title}". ` +

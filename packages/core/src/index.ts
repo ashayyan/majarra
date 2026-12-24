@@ -100,6 +100,7 @@ export {
   type ClaudeCommand,
   type ResolveClaudeDeps,
 } from './engines/claude/resolve-claude.js';
+export { INSTALL_COMMANDS, installLines, installShell, sameInstallLine, type InstallCommand } from './engines/install-commands.js';
 export {
   ClaudeStreamMapper,
   classifyClaudeTool,
@@ -318,6 +319,28 @@ export {
   type GodModeOptions,
   type GodRefusal,
 } from './policy/god-mode.js';
+export {
+  judgeCommand,
+  judgeFileChange,
+  type FileChange,
+  type JudgeFloor,
+  type Judgement,
+  type Keep,
+  type Verdict,
+} from './policy/command-judge.js';
+export type { Shell } from './policy/command-parse.js';
+export type { JudgePlace, ScriptReader } from './policy/command-paths.js';
+export {
+  GOD_SEAL_LABEL,
+  GodStore,
+  godSealKey,
+  type GodAnswer,
+  type GodEnding,
+  type GodSession,
+  type GodSnapshotRef,
+  type NewGodEntry,
+  type StoredGodEntry,
+} from './policy/god-store.js';
 export {
   AUTO_REVIEW_TIMEOUT_MS,
   buildAutoReviewRequest,
@@ -845,6 +868,17 @@ export {
   type StartedPipeline,
 } from './team/pipeline.js';
 export { ModelTeamError, ModelTeams, TEAM_RUNS_LISTED, spread, type ModelTeamErrorCode, type ModelTeamsOptions } from './team/model-teams.js';
+export { ChatFamily, FAMILY_STEPS_MAX, type FamilyKind, type FamilyMember } from './team/family.js';
+export {
+  TEAM_ENGINE_ID,
+  TeamRows,
+  promptHash,
+  type TeamRoleRow,
+  type TeamRow,
+  type TeamRowDraft,
+  type TeamRunRow,
+  type TeamTurnRow,
+} from './team/team-rows.js';
 export {
   parseSkillFile,
   renderSkillFile,
@@ -868,7 +902,7 @@ export type { ClaudeImportReading, ClaudeImportSkill } from './skills/claude-imp
 export type { SkillToolsOptions } from './skills/skill-tools.js';
 export { BRIDGE_TOOL_PREFIX, dryRunSkill, rememberListedTools, toolsNamedIn } from './skills/skill-replay.js';
 export type { ListedTools, SkillReplayProblem, SkillReplayResult } from './skills/skill-replay.js';
-export { crc32, readZip, writeZip, ZIP_PARTS_MAX } from './documents/zip.js';
+export { crc32, patchZip, readZip, writeZip, ZIP_PARTS_MAX, zipOpenSize } from './documents/zip.js';
 export type { ZipPart } from './documents/zip.js';
 export { isRtl, pdfUnsupported, writeDocument, writeDocx, writePdf, writePptx, xmlText } from './documents/write.js';
 export type { DocumentWords } from './documents/write.js';
@@ -955,6 +989,7 @@ export {
 } from './coding/github-remote.js';
 export { TURN_SNAPSHOT_WAIT_MS, withWorktreeTurns, type TurnSnapshots } from './coding/worktree-turns.js';
 export { parseUnifiedDiff, unquoteGitPath, type ParseLimits, type ParsedDiff } from './coding/diff-parse.js';
+export { FolderSnapshots, type FolderSnapshotsOptions, type RestoreProblem, type SnapshotInfo, type SnapshotProblem, type SnapshotRestored, type SnapshotTaken } from './coding/folder-snapshots.js';
 export { GitUnavailableError, runGit, type GitResult, type GitRunOptions } from './coding/git.js';
 export {
   buildRepoMap,
@@ -1069,3 +1104,12 @@ export {
 } from './machines/machine-command.js';
 export { MACHINE_CHECK_MS, checkMachine, listWslDistros, localClis, runCommand, type CommandOutput as MachineCommandOutput, type MachineCheckDeps } from './machines/machine-probe.js';
 export { MachineEngines, launcherFor, type EngineLauncher, type MachineEnginesOptions } from './machines/machine-engines.js';
+export { MachineExec, type MachineExecDeps, type MachineRunOptions, type MachineRunResult } from './machines/machine-exec.js';
+export { MachineCopies, exportRegistryKeys, type CopyProblem, type MachineCopiesOptions, type MachineCopy, type MachineRestored } from './machines/system-record.js';
+// Feature packages (2026-12-24): each one exports from its own index.
+export * from './boards/index.js';
+export * from './sheets/index.js';
+export * from './library/index.js';
+export * from './research/index.js';
+export * from './pictures/index.js';
+export * from './workspace-tools/index.js';

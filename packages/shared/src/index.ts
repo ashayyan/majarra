@@ -20,6 +20,12 @@ export {
   ASK_BAR_DRAFT_CHANNEL,
   DEEP_LINK_CHANNEL,
   UPDATES_CHANGED_CHANNEL,
+  BOARD_CHANGED_CHANNEL,
+  FILES_CHANGED_CHANNEL,
+  TEAM_UPDATED_CHANNEL,
+  THREAD_CHANGED_CHANNEL,
+  SIDE_EVENT_CHANNEL,
+  TOOL_OUTPUT_CHANNEL,
   JOB_UPDATED_CHANNEL,
   CLIPBOARD_WRITE_CHANNEL,
   IPC_CHANNEL_NAMES,
@@ -206,6 +212,24 @@ export {
   type TeamRoleKind,
   type TeamRoleRun,
   type TeamRun,
+  OLD_TEAM_ROLE_KINDS,
+  OLD_TEAM_ROLES_MIN,
+  OLD_TEAM_ROLES_MAX,
+  oldTeamRoleSchema,
+  TEAM_STYLES,
+  TEAM_PARALLEL_MAX,
+  TEAM_PART_MAX,
+  TEAM_MINUTES_MAX,
+  TEAM_SEND_BACKS_MAX,
+  TEAM_SEND_BACKS_DEFAULT,
+  TEAM_ASKS_MAX,
+  TEAM_ASKS_DEFAULT,
+  teamRoleKind,
+  teamRoleId,
+  teamDraftSchema,
+  type OldTeamRoleKind,
+  type OldTeamRole,
+  type TeamDraft,
 } from './model-team.js';
 
 export {
@@ -500,6 +524,7 @@ export {
   type RoomOwner,
   type RoomOwnerChange,
   type RoomPatch,
+  ROOM_PICKS,
 } from './room.js';
 
 export {
@@ -641,6 +666,8 @@ export {
   type JobUpdatedParseResult,
   type JobUsageView,
   type JobView,
+  PARKED_KINDS,
+  type ParkedKind,
 } from './job.js';
 export {
   DEFAULT_HELPER_LIMITS,
@@ -1323,6 +1350,20 @@ export {
   type GodModeSessionView,
   type GodModeState,
   type GodModeWindow,
+  GOD_MODE_ATTENDED_MINUTES,
+  godModeTargetSchema,
+  GOD_ENTRY_KINDS,
+  GOD_ANSWERS,
+  GOD_ENDINGS,
+  godEntrySchema,
+  godReportSchema,
+  godHistorySchema,
+  GOD_ERROR_CODES,
+  type GodModeTarget,
+  type GodEntry,
+  type GodReport,
+  type GodErrorCode,
+  type GodModeResponses,
 } from './god-mode.js';
 export {
   SEASON_CHALLENGE_IDS,
@@ -1419,3 +1460,10 @@ export {
   type MachineResponses,
   type SshOs,
 } from './machine.js';
+export * from './paste.js';
+export * from './team-live.js';
+export * from './board.js';
+export * from './sheets.js';
+export * from './library.js';
+export * from './chat-essentials.js';
+export * from './model-tools.js';

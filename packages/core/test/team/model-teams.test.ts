@@ -3,7 +3,7 @@
  * real orchestrator and store; estimates from the person's own past runs only.
  */
 import type { DatabaseSync } from 'node:sqlite';
-import type { EngineEvent, TeamRole } from '@majarra/shared';
+import type { EngineEvent, OldTeamRole } from '@majarra/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FakeEngine, type FakeScript } from '../../src/engines/fake-engine.js';
 import type { EngineAdapter, EngineRunRequest } from '../../src/engines/types.js';
@@ -54,7 +54,7 @@ let engine: Rules;
 let teams: ModelTeams;
 let botId: string;
 
-const role = (over: Partial<TeamRole> = {}): TeamRole => ({ kind: 'planner', label: '', engine: 'openai', model: 'gpt-x', effort: 'high', capUsd: null, ...over });
+const role = (over: Partial<OldTeamRole> = {}): OldTeamRole => ({ kind: 'planner', label: '', engine: 'openai', model: 'gpt-x', effort: 'high', capUsd: null, ...over });
 
 beforeEach(() => {
   db = openDatabase(':memory:');
@@ -105,6 +105,13 @@ describe('ModelTeams', () => {
     expect(() => teams.save({ id: '00000000-0000-4000-8000-000000000009', name: 'x', botId, roles: team.roles })).toThrow(/NOT_FOUND/);
     expect(teams.delete(team.id)).toBe(true);
     expect(teams.list()).toEqual([]);
+  });
+
+  it('a run whose team is deleted while it works ends without an error', async () => {
+    const team = teams.save({ name: 'Short', botId, roles: [role(), role({ kind: 'reviewer' })] });
+    const started = teams.run(team.id, 'Write it.');
+    teams.delete(team.id);
+    expect(await started.done).toMatchObject({ id: started.runId, status: 'done', roles: [] });
   });
 
   it('says "no runs yet" rather than inventing numbers', () => {
@@ -166,6 +173,12 @@ describe('ModelTeams', () => {
     ]);
     expect(teams.estimate([role()]).roles[0]?.runs).toBe(1);
     expect(teams.runs(team.id)[0]?.id).toBe(started.runId);
+    // Each role is a step of its own, and its state ends with its part.
+    expect(db.prepare('SELECT position, stage, state FROM model_team_role_run ORDER BY position').all()).toEqual([
+      { position: 0, stage: 0, state: 'done' },
+      { position: 1, stage: 1, state: 'done' },
+      { position: 2, stage: 2, state: 'done' },
+    ]);
   });
 
   it('the reviewer can still send the work back, at most twice', async () => {

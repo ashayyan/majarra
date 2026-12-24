@@ -4,7 +4,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { GodMode } from '@majarra/core';
-import { createDefaultHandlers, type GodModeForIpc } from '../src/handlers.js';
+import type { GodModeForIpc } from '../src/god-handlers.js';
+import { createDefaultHandlers } from '../src/handlers.js';
 import { createIpcDispatcher } from '../src/ipc-router.js';
 
 const T = '11111111-1111-4111-8111-111111111111';

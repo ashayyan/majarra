@@ -45,6 +45,7 @@ import type { ThreadBotConfig } from '../store/bots.js';
 import { QueueError, type QueuedMessages } from '../store/queued-messages.js';
 import type { RoomMemberConfig, RoomRouting } from '../store/rooms.js';
 import { ThreadNotFoundError, type ThreadStore } from '../store/threads.js';
+import { ChatFamily } from '../team/family.js';
 
 /**
  * Most recent messages handed to the engine as history. The engine keeps only what fits its
@@ -476,6 +477,7 @@ export class Orchestrator {
   readonly #rooms: RoomConversation;
   readonly #background: BackgroundScheduler | undefined;
   readonly #onRunEnded: OrchestratorOptions['onRunEnded'];
+  readonly #family: ChatFamily;
   readonly #onRunStarted: OrchestratorOptions['onRunStarted'];
   readonly #onLightRoute: OrchestratorOptions['onLightRoute'];
   readonly #plans: PlanRoomSource | undefined;
@@ -506,6 +508,7 @@ export class Orchestrator {
     this.#skillNames = options.skillNames;
     this.#background = options.background;
     this.#onRunEnded = options.onRunEnded;
+    this.#family = new ChatFamily(options.db);
     this.#onRunStarted = options.onRunStarted;
     this.#onLightRoute = options.onLightRoute;
     this.#plans = options.plans;
@@ -669,9 +672,15 @@ export class Orchestrator {
    * P7-B1 "edit from here": a new chat with the messages before `messageId` (one of the person's
    * own), then `text` sent in it as the person's next message. The original chat is not touched.
    * If the send is refused (a cap), the new chat is taken back and the refusal thrown.
-   * Throws ThreadForkError, ThreadNotFoundError, or what send throws.
+   * Without `text`: a new chat with the messages up to and including `messageId`, a reply too, and
+   * nothing is sent. Throws ThreadForkError, ThreadNotFoundError, or what send throws.
    */
-  fork(input: { threadId: string; messageId: string; text: string }): StartedRun & { readonly thread: ThreadSummary } {
+  fork(input: { threadId: string; messageId: string; text: string }): StartedRun & { readonly thread: ThreadSummary };
+  fork(input: { threadId: string; messageId: string }): { readonly thread: ThreadSummary; readonly message: null };
+  fork(input: { threadId: string; messageId: string; text?: string }): { readonly thread: ThreadSummary; readonly message: ThreadMessage | null } {
+    if (input.text === undefined) {
+      return { thread: this.#threads.fork({ threadId: input.threadId, throughMessageId: input.messageId }), message: null };
+    }
     const thread = this.#threads.fork({ threadId: input.threadId, beforeMessageId: input.messageId });
     try {
       return { ...this.send({ threadId: thread.id, text: input.text }), thread };
@@ -721,6 +730,7 @@ export class Orchestrator {
       if (run.threadId === threadId && !run.controller.signal.aborted) runId = id;
     }
     if (runId === undefined) return this.#steerToQueue(threadId, text, 'ending');
+    if (!this.#threads.isLive(threadId)) throw new QueueError('THREAD_NOT_FOUND');
     if (this.#policy.pendingFor(runId).length > 0) return { ...none, outcome: 'approval_pending', queued: this.queuedMessages(threadId) };
     try {
       await this.#engine.send(runId, { type: 'user_text', text });
@@ -1029,9 +1039,7 @@ export class Orchestrator {
    * when the engine has no prewarm or could not warm; throws ThreadNotFoundError for an unknown thread.
    */
   async prewarm(threadId: string): Promise<boolean> {
-    if (this.#db.prepare('SELECT 1 FROM thread WHERE id = ?').get(threadId) === undefined) {
-      throw new ThreadNotFoundError();
-    }
+    if (!this.#threads.isLive(threadId)) throw new ThreadNotFoundError();
     const engine = this.#engine;
     if (!engine.prewarm) return false;
     // A room warms its lead, the member an untagged message goes to (P2-B2).
@@ -1064,12 +1072,23 @@ export class Orchestrator {
    * The thread's approvals still waiting on the person, oldest first (P1-B9), so the chat view
    * can show their cards again after a thread switch or reload. Only live runs count: a run that
    * ended (done, cancelled, crashed) has had its approvals denied. Throws ThreadNotFoundError
-   * for an unknown thread.
+   * for an unknown thread. With `family`, the cards of every chat that works for it come too, each
+   * with the chat it waits in and the name of the team role that chat works for.
    */
-  pendingApprovals(threadId: string): PendingApproval[] {
-    if (this.#db.prepare('SELECT 1 FROM thread WHERE id = ?').get(threadId) === undefined) {
+  pendingApprovals(threadId: string, options: { readonly family?: boolean } = {}): PendingApproval[] {
+    if (this.#db.prepare('SELECT 1 FROM thread WHERE id = ? AND deleted_at IS NULL').get(threadId) === undefined) {
       throw new ThreadNotFoundError();
     }
+    if (options.family !== true) return this.#waitingIn(threadId);
+    return [
+      ...this.#waitingIn(threadId).map((a) => ({ ...a, threadId })),
+      ...this.#family
+        .descendants(threadId)
+        .flatMap((m) => this.#waitingIn(m.threadId).map((a) => ({ ...a, threadId: m.threadId, ...(m.roleLabel !== null && { roleLabel: m.roleLabel }) }))),
+    ];
+  }
+
+  #waitingIn(threadId: string): PendingApproval[] {
     const list: PendingApproval[] = [];
     for (const [runId, run] of this.#live) {
       // A cancelled run still settling has nobody left to answer its cards.

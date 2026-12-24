@@ -1,3 +1,11 @@
+import type { BoardResponses } from './board.js';
+import type { ChatEssentialsResponses } from './chat-essentials.js';
+import type { GodModeResponses } from './god-mode.js';
+import type { LibraryResponses } from './library.js';
+import type { TeamEffort } from './model-team.js';
+import type { ModelToolsResponses } from './model-tools.js';
+import type { SheetResponses } from './sheets.js';
+import type { OrchestraResponses, ReplyWhy } from './team-live.js';
 import type { ApiEngineId, Bot, BotDeleteResponse, BotDraft, BotListResponse, ChatMode } from './bot.js';
 import type { BotPackExportResponse, BotPackImportResponse, BotPackPreview, BotTemplatesResponse } from './bot-pack.js';
 import type { Room, RoomDeleteResponse, RoomListResponse, RoomOwner } from './room.js';
@@ -38,7 +46,6 @@ import type { TrophiesEquipResponse, TrophiesSeenResponse, TrophyState } from '.
 import type { MeetingsGetResponse, MeetingsSeriesResponse, MeetingsSummaryResponse } from './meetings.js';
 import type { BrowserActResponse, BrowserPlaceResponse, BrowserState } from './browser.js';
 import type { BotPcAppsView, PcState } from './pc.js';
-import type { GodModeState } from './god-mode.js';
 import type { DeepLinkPayload } from './deep-link.js';
 import type { ApprovalListPendingResponse } from './approval.js';
 import type {
@@ -135,6 +142,16 @@ export interface ThreadSummary {
   model?: string;
   /** Set on a helper's chat (P8-B5): the chat whose bot handed it this part; absent otherwise. */
   parentThreadId?: string;
+  /** The chat's own engine and thinking level; absent keeps the bot's. */
+  engine?: string;
+  effort?: TeamEffort;
+  pinnedAt?: string;
+  archivedAt?: string;
+  planMode?: true;
+  /** The team this chat works with. */
+  teamId?: string;
+  /** The chat and message this one was made from (Try again, Fork from here, edit). */
+  forkedFrom?: { threadId: string; messageId: string };
 }
 
 export type MessageRole = 'user' | 'assistant' | 'system' | 'tool';
@@ -154,12 +171,16 @@ export interface ThreadMessage {
    * run, which read it at its next step without stopping. Absent on every other message.
    */
   steering?: true;
+  /** Why this reply came from another model or bot than the chat's own; absent otherwise. */
+  why?: ReplyWhy;
 }
 
 export interface ThreadDetail extends ThreadSummary {
   messages: ThreadMessage[];
   /** Older messages exist before this page (P1.5-F2). Always false for a whole thread. */
   hasMore: boolean;
+  /** Newer messages exist after this page: only on a page opened with `around`. */
+  newer?: true;
   /**
    * The thread's newest run ended in an error: its code from the run row (never the engine's
    * words) and whether it left text behind. Absent otherwise, and on an older page.
@@ -205,11 +226,14 @@ export interface CancelRunResponse {
 /** What thread.fork made (P7-B1): the new chat and the person's message stored in it. */
 export interface ThreadForkResponse {
   thread: ThreadSummary;
-  message: ThreadMessage;
+  /** null when the request had no text: nothing was sent. */
+  message: ThreadMessage | null;
 }
 
 /** What each channel's handler resolves to, so main and renderer agree on response shapes. */
-export interface IpcResponses extends ModelTeamResponses, MachineResponses {
+export interface IpcResponses
+  extends ModelTeamResponses, MachineResponses, OrchestraResponses, BoardResponses, SheetResponses, LibraryResponses, ChatEssentialsResponses, ModelToolsResponses, GodModeResponses {
+  'settings.addNeverRule': AddAskRuleResponse;
   'app.ping': AppPingResponse;
   'engine.detect': EngineDetectResult;
   'engine.installed': EngineInstalledResponse;
@@ -465,9 +489,6 @@ export interface IpcResponses extends ModelTeamResponses, MachineResponses {
   'pc.setApps': BotPcAppsView;
   'pc.start': PcState;
   'pc.stop': PcState;
-  'godMode.get': GodModeState;
-  'godMode.enable': GodModeState;
-  'godMode.stop': GodModeState;
   'askBar.get': AskBarState;
   'askBar.set': AskBarState;
   'askBar.item': { item: AskBarItem | null };

@@ -365,9 +365,16 @@ export class RoutineScheduler {
 
   /**
    * True when every engine the routine's bot, or its room's live members, run on allows unattended
-   * use, backups included (P3-B7): a backup could take a turn over with nobody there.
+   * use, backups included (P3-B7): a backup could take a turn over with nobody there. A chat the
+   * routine writes in may have an engine of its own; it then runs on that one alone.
    */
   #unattendedAllowed(routine: Routine): boolean {
+    if (routine.botId !== null && routine.threadMode === 'same' && routine.threadId !== null) {
+      const own = this.#db
+        .prepare('SELECT t.engine FROM thread t JOIN bot b ON b.id = t.bot_id WHERE t.id = ? AND t.deleted_at IS NULL AND t.engine <> b.engine')
+        .get(routine.threadId) as { engine: string } | undefined;
+      if (own) return checkEngineUse(own.engine, { unattended: true }) === null;
+    }
     const rows = (
       routine.botId !== null
         ? this.#db.prepare('SELECT engine, fallbacks FROM bot WHERE id = ?').all(routine.botId)
@@ -385,7 +392,7 @@ export class RoutineScheduler {
   /** 'same' reuses the routine's thread while it exists; otherwise a new thread for the target. */
   #threadFor(routine: Routine): string {
     if (routine.threadMode === 'same' && routine.threadId !== null) {
-      const live = this.#db.prepare('SELECT 1 FROM thread WHERE id = ?').get(routine.threadId) !== undefined;
+      const live = this.#db.prepare('SELECT 1 FROM thread WHERE id = ? AND deleted_at IS NULL').get(routine.threadId) !== undefined;
       if (live) return routine.threadId;
     }
     return this.#threads.create({

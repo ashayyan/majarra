@@ -186,7 +186,7 @@ export type EngineInstalledResponse = z.output<typeof engineInstalledResponseSch
 
 /** Input sent into a live run: an approval decision or a follow-up message. */
 export const engineInputSchema = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('approval_decision'), approvalId: id, decision: z.enum(['approve', 'deny']) }),
+  z.strictObject({ type: z.literal('approval_decision'), approvalId: id, decision: z.enum(['approve', 'deny']), note: z.string().min(1).max(500).optional() }),
   z.strictObject({
     type: z.literal('user_text'),
     text: z.string().max(MAX_TEXT).refine((t) => t.trim().length > 0, { message: 'Message is empty' }),

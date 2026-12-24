@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
 import { TOOL_INPUT_TEXT_MAX } from '@majarra/shared';
-import { ThreadStore, openDatabase, runMigrations } from '../../src/store/index.js';
+import { ThreadNotFoundError, ThreadStore, openDatabase, runMigrations } from '../../src/store/index.js';
 
 // P1.5-F2: thread.get hands the chat view one bounded page of history at a time, and a stored
 // reply lists its tool calls (name, target, status) without their input; tool.get has that.
@@ -104,6 +104,37 @@ describe('ThreadStore.get pages', () => {
     const b = thread(3);
     const other = must(must(store.get(b.id)).messages[0]).id;
     expect(store.get(a.id, { limit: 10, before: other })).toMatchObject({ messages: [], hasMore: false });
+  });
+
+  it('opens on the page that holds one message, with about as many before it as after it', () => {
+    const t = thread(50);
+    const all = must(store.get(t.id)).messages;
+    const open = (i: number) => {
+      const page = must(store.get(t.id, { limit: 10, around: must(all[i]).id }));
+      return { texts: page.messages.map((m) => m.text), hasMore: page.hasMore, newer: page.newer };
+    };
+    expect(open(20)).toEqual({ texts: t.texts.slice(16, 26), hasMore: true, newer: true });
+    // Near an end the page is still full, and `newer` is absent on the newest page.
+    expect(open(1)).toEqual({ texts: t.texts.slice(0, 10), hasMore: false, newer: true });
+    expect(open(48)).toEqual({ texts: t.texts.slice(40), hasMore: true, newer: undefined });
+    expect(must(store.get(t.id, { limit: 1, around: must(all[7]).id })).messages.map((m) => m.text)).toEqual(['m7']);
+    const short = thread(3);
+    expect(store.get(short.id, { limit: 10, around: must(must(store.get(short.id)).messages[1]).id })).toMatchObject({ messages: [{}, {}, {}], hasMore: false });
+  });
+
+  it('a message of another chat, or none, is not found', () => {
+    const [a, b] = [thread(3), thread(3)];
+    const other = must(must(store.get(b.id)).messages[0]).id;
+    expect(() => store.get(a.id, { limit: 10, around: other })).toThrow(ThreadNotFoundError);
+    expect(() => store.get(a.id, { limit: 10, around: randomUUID() })).toThrow(ThreadNotFoundError);
+  });
+
+  it('says how the newest run ended only on a page that shows the newest messages', () => {
+    const t = thread(20);
+    db.prepare("INSERT INTO run (id, thread_id, engine, status, error_code, started_at, ended_at) VALUES ('bad', ?, 'claude', 'error', 'crash', ?, ?)").run(t.id, stamp(), stamp());
+    const all = must(store.get(t.id)).messages;
+    expect(store.get(t.id, { limit: 4, around: must(all[5]).id })).not.toHaveProperty('lastRunError');
+    expect(store.get(t.id, { limit: 4, around: must(all[19]).id })).toHaveProperty('lastRunError');
   });
 
   it('lists a reply’s tool calls with target and status, never the input', () => {

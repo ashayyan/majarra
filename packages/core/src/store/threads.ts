@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import {
   ENGINE_ERROR_CODES,
+  engineEffort,
   toolInputText,
   toolTarget,
   type ChatMode,
@@ -15,9 +16,12 @@ import {
   type ToolRunStatus,
   type ToolSummary,
 } from '@majarra/shared';
+import { checkEngineUse, type EngineUseRefusal } from '../engines/engine-policy.js';
 import { threadTaintedIn } from '../policy/policy-engine.js';
 import { patternRedactor, type Redactor } from '../secrets/redact.js';
-import { BotStoreError } from './bots.js';
+import { ChatFamily } from '../team/family.js';
+import { BotStoreError, inSavepoint } from './bots.js';
+import { eraseChat } from './chat-erase.js';
 import { RoomStoreError } from './rooms.js';
 
 export class ThreadNotFoundError extends Error {
@@ -28,10 +32,22 @@ export class ThreadNotFoundError extends Error {
 }
 
 /**
- * P7-B1 "edit from here": a fork was refused. MESSAGE_NOT_FOUND: the message is not the person's
- * own message in that thread. ROOM: a room thread is not forked (its members' turns follow who saw
- * what). BOT_GONE: the thread's bot was archived or deleted. EVENT_NOT_FOUND (fork from event N):
- * the chat's log has no event N.
+ * A chat's own engine, model or thinking level was refused, and nothing was written.
+ * CHAT_NOT_ALLOWED: a room's members, a team's roles and helpers keep what they were given. The
+ * others say what the engine's terms do not allow.
+ */
+export class ThreadChoiceError extends Error {
+  constructor(readonly code: 'CHAT_NOT_ALLOWED' | EngineUseRefusal) {
+    super(`Thread choice refused: ${code}`);
+    this.name = 'ThreadChoiceError';
+  }
+}
+
+/**
+ * A fork was refused. MESSAGE_NOT_FOUND: "edit from here" needs one of the person's own messages in
+ * that thread, a copy up to a message one that is in it. ROOM: a room thread is not forked (its
+ * members' turns follow who saw what). BOT_GONE: the thread's bot was archived or deleted.
+ * EVENT_NOT_FOUND (fork from event N): the chat's log has no event N.
  */
 export class ThreadForkError extends Error {
   constructor(readonly code: 'MESSAGE_NOT_FOUND' | 'ROOM' | 'BOT_GONE' | 'EVENT_NOT_FOUND') {
@@ -68,9 +84,26 @@ export interface ThreadRow {
   model: string | null;
   created_at: string;
   updated_at: string;
-  /** The chat that handed this one its part (P8-B5), read by list(). */
+  engine?: string | null;
+  effort?: TeamEffort | null;
+  pinned_at?: string | null;
+  archived_at?: string | null;
+  plan_mode?: number;
+  team_id?: string | null;
+  forked_from_thread_id?: string | null;
+  forked_from_message_id?: string | null;
+  /** The chat this one works for, as its helper or its team's role; read by list(). */
   parent_thread_id?: string | null;
 }
+
+/** What a summary shows of a chat. */
+const SUMMARY_COLUMNS = [
+  'id', 'title', 'bot_id', 'room_id', 'mode', 'model', 'created_at', 'updated_at', 'engine', 'effort', 'pinned_at', 'archived_at',
+  'plan_mode', 'team_id', 'forked_from_thread_id', 'forked_from_message_id',
+];
+
+/** What a chat with no bot and no pick of its own runs on (the engine router's default). */
+const DEFAULT_ENGINE = 'claude';
 
 export interface MessageRow {
   id: string;
@@ -90,10 +123,21 @@ interface ToolRunRow {
   status: ToolRunStatus;
 }
 
-/** One page of history (P1.5-F2): the newest `limit` messages, or those just before `before`. */
+/** One page of history (P1.5-F2): the newest `limit` messages, those just before `before`, or those `around` one. */
 export interface ThreadPage {
   limit: number;
   before?: string | undefined;
+  around?: string | undefined;
+}
+
+/** What goes with a chat when it is deleted. */
+export interface ThreadDeleteInfo {
+  /** The chats of its helpers and team roles, all levels. A chat the task was handed to stays. */
+  readonly helpers: string[];
+  /** Facts the bots learned in these chats that still hold. */
+  readonly facts: number;
+  /** The routine that writes in this chat; it starts a new one next time. */
+  readonly routine: string | null;
 }
 
 /** The stored input as the engine sent it; text that is not JSON is shown as is. */
@@ -116,6 +160,14 @@ export const toSummary = (r: ThreadRow): ThreadSummary => ({
   ...(r.mode !== null && { mode: r.mode }),
   ...(r.model !== null && { model: r.model }),
   ...(typeof r.parent_thread_id === 'string' && { parentThreadId: r.parent_thread_id }),
+  ...(typeof r.engine === 'string' && { engine: r.engine }),
+  ...(typeof r.effort === 'string' && { effort: r.effort }),
+  ...(typeof r.pinned_at === 'string' && { pinnedAt: r.pinned_at }),
+  ...(typeof r.archived_at === 'string' && { archivedAt: r.archived_at }),
+  ...(r.plan_mode === 1 && { planMode: true as const }),
+  ...(typeof r.team_id === 'string' && { teamId: r.team_id }),
+  ...(typeof r.forked_from_thread_id === 'string' &&
+    typeof r.forked_from_message_id === 'string' && { forkedFrom: { threadId: r.forked_from_thread_id, messageId: r.forked_from_message_id } }),
 });
 
 export const toMessage = (r: MessageRow): ThreadMessage => ({
@@ -145,6 +197,12 @@ export class ThreadStore {
     this.now = options.now ?? (() => new Date());
     this.newId = options.newId ?? (() => randomUUID());
     this.redactor = options.redactor ?? patternRedactor;
+  }
+
+  /** A chat's summary, or null when it is unknown or deleted. */
+  private summary(id: string): ThreadSummary | null {
+    const row = this.db.prepare(`SELECT ${SUMMARY_COLUMNS.join(', ')} FROM thread WHERE id = ? AND deleted_at IS NULL`).get(id) as ThreadRow | undefined;
+    return row === undefined ? null : toSummary(row);
   }
 
   /** A stored tool input, parsed and redacted. */
@@ -190,6 +248,8 @@ export class ThreadStore {
       model: input.model ?? null,
       created_at: at,
       updated_at: at,
+      engine: input.engine ?? null,
+      effort: input.effort ?? null,
     };
     this.db
       .prepare('INSERT INTO thread (id, title, bot_id, room_id, mode, model, engine, effort, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
@@ -208,7 +268,7 @@ export class ThreadStore {
 
   /** The chat's own mode, model, engine and effort, picked when it started; absent ones keep the bot's or the default. */
   choice(id: string): ThreadChoice | undefined {
-    const row = this.db.prepare('SELECT mode, model, engine, effort FROM thread WHERE id = ?').get(id) as
+    const row = this.db.prepare('SELECT mode, model, engine, effort FROM thread WHERE id = ? AND deleted_at IS NULL').get(id) as
       | (Pick<ThreadRow, 'mode' | 'model'> & { engine: string | null; effort: TeamEffort | null })
       | undefined;
     if (!row) return undefined;
@@ -226,14 +286,11 @@ export class ThreadStore {
    * throw RoomStoreError ROOM_INVALID and nothing is written. An unknown thread is null.
    */
   setModel(id: string, model: string | null): ThreadSummary | null {
-    const found = this.db.prepare('SELECT bot_id, room_id FROM thread WHERE id = ?').get(id) as Pick<ThreadRow, 'bot_id' | 'room_id'> | undefined;
+    const found = this.db.prepare('SELECT bot_id, room_id FROM thread WHERE id = ? AND deleted_at IS NULL').get(id) as Pick<ThreadRow, 'bot_id' | 'room_id'> | undefined;
     if (!found) return null;
     if (found.bot_id !== null || found.room_id !== null) throw new RoomStoreError('ROOM_INVALID');
     this.db.prepare('UPDATE thread SET model = ? WHERE id = ?').run(model, id);
-    const row = this.db
-      .prepare('SELECT id, title, bot_id, room_id, mode, model, created_at, updated_at FROM thread WHERE id = ?')
-      .get(id) as unknown as ThreadRow;
-    return toSummary(row);
+    return this.summary(id);
   }
 
   /**
@@ -242,45 +299,159 @@ export class ThreadStore {
    * room's chat throws RoomStoreError ROOM_INVALID and nothing is written. An unknown thread is null.
    */
   setMode(id: string, mode: ChatMode | null): ThreadSummary | null {
-    const found = this.db.prepare('SELECT room_id FROM thread WHERE id = ?').get(id) as Pick<ThreadRow, 'room_id'> | undefined;
+    const found = this.db.prepare('SELECT room_id FROM thread WHERE id = ? AND deleted_at IS NULL').get(id) as Pick<ThreadRow, 'room_id'> | undefined;
     if (!found) return null;
     if (found.room_id !== null) throw new RoomStoreError('ROOM_INVALID');
     this.db.prepare('UPDATE thread SET mode = ? WHERE id = ?').run(mode, id);
-    const row = this.db
-      .prepare('SELECT id, title, bot_id, room_id, mode, model, created_at, updated_at FROM thread WHERE id = ?')
-      .get(id) as unknown as ThreadRow;
-    return toSummary(row);
+    return this.summary(id);
   }
 
-  list(): ThreadSummary[] {
+  /**
+   * A chat's own engine, model and thinking level for its next messages: the one writer of all
+   * three. An engine or level left out stays as it is; null goes back to the bot's. A level the
+   * engine does not have is not kept. Throws ThreadChoiceError; an unknown thread is null.
+   */
+  setChoice(id: string, choice: { model: string | null; engine?: string | null; effort?: TeamEffort | null }): ThreadSummary | null {
+    const row = this.db
+      .prepare(
+        `SELECT t.room_id, t.engine, t.effort, b.engine AS bot_engine FROM thread t LEFT JOIN bot b ON b.id = t.bot_id
+         WHERE t.id = ? AND t.deleted_at IS NULL`,
+      )
+      .get(id) as { room_id: string | null; engine: string | null; effort: TeamEffort | null; bot_engine: string | null } | undefined;
+    if (!row) return null;
+    if (row.room_id !== null || !new ChatFamily(this.db).isTop(id)) throw new ThreadChoiceError('CHAT_NOT_ALLOWED');
+    const own = choice.engine === undefined ? row.engine : choice.engine;
+    const engine = own ?? row.bot_engine ?? DEFAULT_ENGINE;
+    const refused = checkEngineUse(engine, { model: choice.model });
+    if (refused !== null) throw new ThreadChoiceError(refused);
+    const effort = choice.effort === undefined ? row.effort : choice.effort;
+    this.db
+      .prepare('UPDATE thread SET model = ?, engine = ?, effort = ? WHERE id = ?')
+      .run(choice.model, own, engineEffort(engine, effort) === null ? null : effort, id);
+    return this.summary(id);
+  }
+
+  /**
+   * The chats the person sees: pinned first (the newest pin on top), then the newest. Archived ones
+   * only when asked, deleted ones never.
+   */
+  list(options: { readonly archived?: boolean } = {}): ThreadSummary[] {
     const rows = this.db
       .prepare(
-        `SELECT t.id, t.title, t.bot_id, t.room_id, t.mode, t.model, t.created_at, t.updated_at, d.parent_thread_id
+        `SELECT ${SUMMARY_COLUMNS.map((c) => `t.${c}`).join(', ')},
+           COALESCE(d.parent_thread_id, (SELECT r.thread_id FROM model_team_role_run m JOIN model_team_run r ON r.id = m.team_run_id
+             WHERE m.thread_id = t.id AND r.thread_id IS NOT NULL LIMIT 1)) AS parent_thread_id
          FROM thread t LEFT JOIN delegate_task d ON d.child_thread_id = t.id
-         ORDER BY t.updated_at DESC, t.rowid DESC`,
+         WHERE t.deleted_at IS NULL${options.archived === true ? '' : ' AND t.archived_at IS NULL'}
+         ORDER BY t.pinned_at DESC, t.updated_at DESC, t.rowid DESC`,
       )
       .all() as unknown as ThreadRow[];
     return rows.map(toSummary);
   }
 
+  /** True for a chat that is there and not deleted. */
+  isLive(id: string): boolean {
+    return this.db.prepare('SELECT 1 FROM thread WHERE id = ? AND deleted_at IS NULL').get(id) !== undefined;
+  }
+
+  /** The person's own name for a chat; no title is made up for it any more. An unknown thread is null. */
+  rename(id: string, title: string): ThreadSummary | null {
+    this.db.prepare('UPDATE thread SET title = ?, titled_by_person = 1 WHERE id = ?').run(title, id);
+    return this.summary(id);
+  }
+
+  /** Keeps a chat on top of the list, or lets it go. A chat that is pinned already keeps its place. */
+  pin(id: string, on: boolean): ThreadSummary | null {
+    this.db.prepare('UPDATE thread SET pinned_at = CASE WHEN ? THEN COALESCE(pinned_at, ?) END WHERE id = ?').run(on ? 1 : 0, this.now().toISOString(), id);
+    return this.summary(id);
+  }
+
+  /** Takes a chat out of the list, or puts it back. A new message puts it back too. */
+  archive(id: string, on: boolean): ThreadSummary | null {
+    this.db.prepare('UPDATE thread SET archived_at = CASE WHEN ? THEN COALESCE(archived_at, ?) END WHERE id = ?').run(on ? 1 : 0, this.now().toISOString(), id);
+    return this.summary(id);
+  }
+
+  /** What a delete would take along; null for an unknown thread. */
+  deleteInfo(id: string): ThreadDeleteInfo | null {
+    if (!this.isLive(id)) return null;
+    const helpers = this.workingFor(id).filter((h) => this.isLive(h));
+    const { n } = this.db
+      .prepare(
+        `SELECT COUNT(*) AS n FROM memory m JOIN run r ON r.id = m.source_run_id
+         WHERE m.superseded_by IS NULL AND r.thread_id IN (SELECT value FROM json_each(?))`,
+      )
+      .get(JSON.stringify([id, ...helpers])) as { n: number };
+    const routine = this.db.prepare("SELECT name FROM routine WHERE thread_id = ? AND thread_mode = 'same' ORDER BY created_at LIMIT 1").get(id) as
+      | { name: string }
+      | undefined;
+    return { helpers, facts: n, routine: routine?.name ?? null };
+  }
+
+  /**
+   * Deletes a chat with the chats of its helpers and team roles: gone for every reader at once,
+   * erased later. `forgetFacts` is kept with them, so the choice holds after a restart. Returns the
+   * chats that went, none for a chat that is unknown or already deleted.
+   */
+  markDeleted(id: string, options: { readonly forgetFacts: boolean }): string[] {
+    return inSavepoint(this.db, () => {
+      if (!this.isLive(id)) return [];
+      const at = this.now().toISOString();
+      const mark = this.db.prepare('UPDATE thread SET deleted_at = ?, delete_facts = ? WHERE id = ? AND deleted_at IS NULL');
+      return [id, ...this.workingFor(id)].filter((chat) => Number(mark.run(at, options.forgetFacts ? 1 : 0, chat).changes) > 0);
+    });
+  }
+
+  /** Undoes a delete: the chat and what went with it, not what was deleted before. Returns the chats that are back. */
+  restore(id: string): string[] {
+    return inSavepoint(this.db, () => {
+      const row = this.db.prepare('SELECT deleted_at AS at FROM thread WHERE id = ?').get(id) as { at: string | null } | undefined;
+      if (!row?.at) return [];
+      const back = this.db.prepare('UPDATE thread SET deleted_at = NULL, delete_facts = 0 WHERE id = ? AND deleted_at = ?');
+      const { at } = row;
+      return [id, ...this.workingFor(id)].filter((chat) => Number(back.run(chat, at).changes) > 0);
+    });
+  }
+
+  /** The deleted chats that wait to be erased, oldest first: those deleted by `at`, or all with null. */
+  deletedBefore(at: Date | null): string[] {
+    const rows = this.db
+      .prepare('SELECT id FROM thread WHERE deleted_at IS NOT NULL AND (? IS NULL OR deleted_at <= ?) ORDER BY deleted_at, rowid')
+      .all(at?.toISOString() ?? null, at?.toISOString() ?? null) as { id: string }[];
+    return rows.map((r) => r.id);
+  }
+
+  /** Erases a deleted chat for good (chat-erase.ts). A chat that is not deleted, or not there, is left alone. */
+  erase(id: string, options: { readonly keepRow?: true } = {}): void {
+    eraseChat(this.db, id, options);
+  }
+
+  /** The chats of a chat's helpers and team roles, all levels. */
+  private workingFor(id: string): string[] {
+    return new ChatFamily(this.db).descendants(id, { handoffs: false }).map((m) => m.threadId);
+  }
+
   /**
    * A thread with its messages, oldest first. With a page (P1.5-F2), only the newest `limit`
    * messages before the `before` message (a cursor from another thread gives an empty page), and
-   * hasMore says whether older ones exist. Replies list their tool calls without the input.
+   * hasMore says whether older ones exist. With `around`, the page holds that message with about
+   * as many before it as after it, and `newer` says that newer ones exist; a message that is not in
+   * this thread throws ThreadNotFoundError. Replies list their tool calls without the input.
    */
   get(id: string, page?: ThreadPage): ThreadDetail | null {
-    const row = this.db
-      .prepare('SELECT id, title, bot_id, room_id, mode, model, created_at, updated_at FROM thread WHERE id = ?')
-      .get(id) as unknown as ThreadRow | undefined;
-    if (!row) return null;
+    const summary = this.summary(id);
+    if (!summary) return null;
     let rows: MessageRow[];
     let hasMore = false;
+    let newer = false;
     if (!page) {
       rows = this.db
         .prepare(
           'SELECT id, thread_id, run_id, bot_id, role, text, created_at FROM message WHERE thread_id = ? ORDER BY created_at, rowid',
         )
         .all(id) as unknown as MessageRow[];
+    } else if (page.around !== undefined) {
+      ({ rows, hasMore, newer } = this.pageAround(id, page.around, page.limit));
     } else {
       const cursor =
         page.before === undefined
@@ -288,7 +459,7 @@ export class ThreadStore {
           : (this.db
               .prepare('SELECT created_at, rowid AS r FROM message WHERE id = ? AND thread_id = ?')
               .get(page.before, id) as { created_at: string; r: number } | undefined);
-      if (cursor === undefined) return { ...toSummary(row), messages: [], hasMore: false };
+      if (cursor === undefined) return { ...summary, messages: [], hasMore: false };
       const newest = (
         cursor === null
           ? this.db
@@ -308,8 +479,33 @@ export class ThreadStore {
       rows = newest.slice(0, page.limit).reverse();
     }
     // The newest page says whether the chat's last run failed; an older page has nothing to add.
-    const failed = page?.before === undefined ? this.lastRunError(id) : null;
-    return { ...toSummary(row), messages: this.withTools(rows), hasMore, ...(failed && { lastRunError: failed }) };
+    const failed = page?.before === undefined && !newer ? this.lastRunError(id) : null;
+    return { ...summary, messages: this.withTools(rows), hasMore, ...(newer && { newer: true as const }), ...(failed && { lastRunError: failed }) };
+  }
+
+  /** The page that holds one message, in its middle where the chat is long enough on both sides. */
+  private pageAround(threadId: string, messageId: string, limit: number): { rows: MessageRow[]; hasMore: boolean; newer: boolean } {
+    const at = this.db.prepare('SELECT created_at, rowid AS r FROM message WHERE id = ? AND thread_id = ?').get(messageId, threadId) as
+      | { created_at: string; r: number }
+      | undefined;
+    if (!at) throw new ThreadNotFoundError();
+    const side = (where: string, order: string): MessageRow[] =>
+      this.db
+        .prepare(
+          `SELECT id, thread_id, run_id, bot_id, role, text, created_at FROM message
+           WHERE thread_id = ? AND (created_at, rowid) ${where} (?, ?) ORDER BY created_at ${order}, rowid ${order} LIMIT ?`,
+        )
+        .all(threadId, at.created_at, at.r, limit + 1) as unknown as MessageRow[];
+    const upTo = side('<=', 'DESC');
+    const after = side('>', 'ASC');
+    const half = limit - Math.floor(limit / 2);
+    const newerCount = Math.min(after.length, limit - Math.min(upTo.length, half));
+    const olderCount = Math.min(upTo.length, limit - newerCount);
+    return {
+      rows: [...upTo.slice(0, olderCount).reverse(), ...after.slice(0, newerCount)],
+      hasMore: upTo.length > olderCount,
+      newer: after.length > newerCount,
+    };
   }
 
   /**
@@ -399,22 +595,26 @@ export class ThreadStore {
   }
 
   /**
-   * P7-B1 "edit from here": a new chat holding the messages written before `beforeMessageId` (one
-   * of the person's own messages in this thread), so the person can say that message again
-   * differently. The original thread stays as it was. The copy keeps the chat's bot, mode and model,
-   * and a thread that ever read outside content (a marked message, or an earlier run that used a web
-   * or connector tool) gives its copy the mark, so its runs start tainted too: the copied replies may
-   * carry what that content said. Only the words are copied: no runs, tools or approvals. One transaction.
+   * A new chat holding the messages written before `beforeMessageId` (one of the person's own
+   * messages in this thread, "edit from here"), so the person can say that message again
+   * differently, or those up to and including `throughMessageId`, to go on from there. The original
+   * thread stays as it was. The copy keeps the chat's bot, mode, engine, model, level, backups, team
+   * and machine, not its plan mode, and says where it came from. A thread that ever read outside
+   * content (a marked message, or an earlier run that used a web or connector tool) gives its copy
+   * the mark, so its runs start tainted too: the copied replies may carry what that content said.
+   * Only the words are copied: no runs, tools or approvals. One transaction.
    */
-  fork(input: { threadId: string; beforeMessageId: string }): ThreadSummary {
+  fork(input: { threadId: string } & ({ beforeMessageId: string } | { throughMessageId: string })): ThreadSummary {
     const source = this.db
-      .prepare('SELECT id, title, bot_id, room_id, mode, model, untrusted_at FROM thread WHERE id = ?')
-      .get(input.threadId) as (ThreadRow & { untrusted_at: string | null }) | undefined;
+      .prepare('SELECT bot_id, room_id, untrusted_at FROM thread WHERE id = ? AND deleted_at IS NULL')
+      .get(input.threadId) as { bot_id: string | null; room_id: string | null; untrusted_at: string | null } | undefined;
     if (!source) throw new ThreadNotFoundError();
     if (source.room_id !== null) throw new ThreadForkError('ROOM');
+    const through = 'throughMessageId' in input;
+    const messageId = through ? input.throughMessageId : input.beforeMessageId;
     const target = this.db
-      .prepare("SELECT created_at, rowid AS r FROM message WHERE id = ? AND thread_id = ? AND role = 'user'")
-      .get(input.beforeMessageId, input.threadId) as { created_at: string; r: number } | undefined;
+      .prepare(`SELECT created_at, rowid AS r FROM message WHERE id = ? AND thread_id = ? AND role IN (${through ? "'user', 'assistant'" : "'user'"})`)
+      .get(messageId, input.threadId) as { created_at: string; r: number } | undefined;
     if (!target) throw new ThreadForkError('MESSAGE_NOT_FOUND');
     if (source.bot_id !== null && this.db.prepare('SELECT 1 FROM bot WHERE id = ? AND archived_at IS NULL').get(source.bot_id) === undefined) {
       throw new ThreadForkError('BOT_GONE');
@@ -422,40 +622,28 @@ export class ThreadStore {
     const earlier = this.db
       .prepare(
         `SELECT bot_id, role, text, created_at FROM message
-         WHERE thread_id = ? AND role IN ('user', 'assistant') AND (created_at < ? OR (created_at = ? AND rowid < ?))
+         WHERE thread_id = ? AND role IN ('user', 'assistant') AND (created_at, rowid) ${through ? '<=' : '<'} (?, ?)
          ORDER BY created_at, rowid`,
       )
-      .all(input.threadId, target.created_at, target.created_at, target.r) as unknown as Pick<
-      MessageRow,
-      'bot_id' | 'role' | 'text' | 'created_at'
-    >[];
+      .all(input.threadId, target.created_at, target.r) as unknown as Pick<MessageRow, 'bot_id' | 'role' | 'text' | 'created_at'>[];
     const at = this.now().toISOString();
     const untrustedAt = source.untrusted_at ?? (threadTaintedIn(this.db, input.threadId) ? at : null);
-    const row: ThreadRow = {
-      id: this.newId(),
-      title: source.title,
-      bot_id: source.bot_id,
-      room_id: null,
-      mode: source.mode,
-      model: source.model,
-      created_at: at,
-      updated_at: at,
-    };
-    this.db.exec('BEGIN IMMEDIATE;');
-    try {
+    const id = this.newId();
+    return inSavepoint(this.db, () => {
       this.db
         .prepare(
-          'INSERT INTO thread (id, title, bot_id, room_id, mode, model, created_at, updated_at, untrusted_at) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?)',
+          `INSERT INTO thread (id, title, bot_id, mode, model, engine, effort, fallbacks_json, team_id, titled_by_person, created_at, updated_at,
+             untrusted_at, forked_from_thread_id, forked_from_message_id)
+           SELECT ?, title, bot_id, mode, model, engine, effort, fallbacks_json, team_id, titled_by_person, ?, ?, ?, id, ? FROM thread WHERE id = ?`,
         )
-        .run(row.id, row.title, row.bot_id, row.mode, row.model, row.created_at, row.updated_at, untrustedAt);
+        .run(id, at, at, untrustedAt, messageId, input.threadId);
+      this.db
+        .prepare('INSERT INTO thread_machine (thread_id, machine_id, updated_at) SELECT ?, machine_id, ? FROM thread_machine WHERE thread_id = ?')
+        .run(id, at, input.threadId);
       const insert = this.db.prepare('INSERT INTO message (id, thread_id, bot_id, role, text, created_at) VALUES (?, ?, ?, ?, ?, ?)');
-      for (const m of earlier) insert.run(this.newId(), row.id, m.bot_id ?? null, m.role, m.text, m.created_at);
-      this.db.exec('COMMIT;');
-    } catch (error) {
-      this.db.exec('ROLLBACK;');
-      throw error;
-    }
-    return toSummary(row);
+      for (const m of earlier) insert.run(this.newId(), id, m.bot_id ?? null, m.role, m.text, m.created_at);
+      return this.summary(id) as ThreadSummary;
+    });
   }
 
   /**
@@ -480,11 +668,6 @@ export class ThreadStore {
   }
 
   /**
-   * Append a user message and mark the thread active. Unknown thread: nothing is written.
-   * `untrusted` (P12-B4): the message carries outside text, so the thread is marked untrusted
-   * from now on, in the same write.
-   */
-  /**
    * P7-B1 steering: store a note the person handed to a live run as their message on that run
    * (`run_id` set, which marks it as a steering note), so the chat shows it and the run event log
    * records it under the run. The caller has already given it to the engine. Throws
@@ -501,7 +684,7 @@ export class ThreadStore {
     };
     this.db.exec('BEGIN IMMEDIATE;');
     try {
-      const touched = this.db.prepare('UPDATE thread SET updated_at = ? WHERE id = ?').run(row.created_at, row.thread_id);
+      const touched = this.db.prepare('UPDATE thread SET updated_at = ?, archived_at = NULL WHERE id = ? AND deleted_at IS NULL').run(row.created_at, row.thread_id);
       if (Number(touched.changes) === 0) throw new ThreadNotFoundError();
       this.db
         .prepare('INSERT INTO message (id, thread_id, run_id, role, text, created_at) VALUES (?, ?, ?, ?, ?, ?)')
@@ -514,6 +697,12 @@ export class ThreadStore {
     return toMessage(row);
   }
 
+  /**
+   * Append a user message and mark the thread active. An archived chat
+   * is back in the list. Unknown or deleted thread: nothing is written.
+   * `untrusted` (P12-B4): the message carries outside text, so the thread is marked untrusted
+   * from now on, in the same write.
+   */
   send(input: { threadId: string; text: string; untrusted?: boolean }): ThreadMessage {
     const row: MessageRow = {
       id: this.newId(),
@@ -526,9 +715,9 @@ export class ThreadStore {
     try {
       const touched = input.untrusted === true
         ? this.db
-            .prepare('UPDATE thread SET updated_at = ?, untrusted_at = COALESCE(untrusted_at, ?) WHERE id = ?')
+            .prepare('UPDATE thread SET updated_at = ?, archived_at = NULL, untrusted_at = COALESCE(untrusted_at, ?) WHERE id = ? AND deleted_at IS NULL')
             .run(row.created_at, row.created_at, row.thread_id)
-        : this.db.prepare('UPDATE thread SET updated_at = ? WHERE id = ?').run(row.created_at, row.thread_id);
+        : this.db.prepare('UPDATE thread SET updated_at = ?, archived_at = NULL WHERE id = ? AND deleted_at IS NULL').run(row.created_at, row.thread_id);
       if (Number(touched.changes) === 0) throw new ThreadNotFoundError();
       this.db
         .prepare('INSERT INTO message (id, thread_id, role, text, created_at) VALUES (?, ?, ?, ?, ?)')

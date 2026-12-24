@@ -650,16 +650,16 @@ describe('settings.getAutoReview / settings.setAutoReview (P12-L3)', () => {
     await expect(none['settings.getAutoReview']({})).rejects.toBeInstanceOf(NotImplementedError);
     let enabled = false;
     const autoReview = {
-      get: vi.fn(() => ({ enabled })),
+      get: vi.fn(() => ({ enabled, allowLow: false })),
       set: vi.fn((s: { enabled: boolean }) => {
         enabled = s.enabled;
-        return { enabled };
+        return { enabled, allowLow: false };
       }),
     };
     const handlers = createDefaultHandlers({ appVersion: '0.0.0', autoReview });
-    await expect(handlers['settings.getAutoReview']({})).resolves.toEqual({ enabled: false });
-    await expect(handlers['settings.setAutoReview']({ enabled: true })).resolves.toEqual({ enabled: true });
-    expect(autoReview.set).toHaveBeenCalledWith({ enabled: true });
+    await expect(handlers['settings.getAutoReview']({})).resolves.toEqual({ enabled: false, allowLow: false });
+    await expect(handlers['settings.setAutoReview']({ enabled: true, allowLow: false })).resolves.toEqual({ enabled: true, allowLow: false });
+    expect(autoReview.set).toHaveBeenCalledWith({ enabled: true, allowLow: false });
   });
 });
 
