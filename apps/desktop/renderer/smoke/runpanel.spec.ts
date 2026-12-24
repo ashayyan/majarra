@@ -131,7 +131,7 @@ test('1280: the steps follow the run through the approval to the end', async ({ 
   // UX-14: the chat with its work panel and an approval waiting.
   await expectNoAxeViolations(page, 'chat with work panel and approval');
 
-  await page.getByRole('button', { name: 'Allow' }).click();
+  await page.getByRole('button', { name: 'Run this command' }).click();
   await expect(steps.last()).toContainText('Finished');
   await expect(panel.getByRole('group', { name: 'Usage of this run' })).toContainText('2,252');
   await expect(panel.getByRole('button', { name: 'Stop this run' })).toHaveCount(0);

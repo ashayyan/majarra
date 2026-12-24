@@ -107,7 +107,6 @@ test('AC9 / Phase 2 exit: the 3-bot team answers one task with a visible per-bot
   await useWideLayout(launched.page);
   const { page } = launched;
   const members = [STARTER.general, STARTER.researcher, STARTER.operator];
-  const cost = `$${COSTED_TURN_USD.toFixed(2)}`;
   await openStarterRoom(page);
 
   // One task for the whole team: each member tagged through the autocomplete.
@@ -117,10 +116,10 @@ test('AC9 / Phase 2 exit: the 3-bot team answers one task with a visible per-bot
   await page.keyboard.type('plan the launch together');
   await sendAndWait(page, 3);
 
-  // In the chat: three replies, each under its member's name with its own cost chip.
+  // In the chat: three replies, each under its member's name. A plan paid, so none says a price.
   await expect(speakers(page)).toHaveText(members);
-  const costChips = replies(page).locator('.reply-chip[data-kind="cost"] bdi');
-  await expect(costChips).toHaveText([cost, cost, cost]);
+  await expect(page.locator('.chat-log .reply-chip').first()).toBeAttached();
+  await expect(page.locator('.chat-log .reply-chip[data-kind="cost"]')).toHaveCount(0);
 
   // On the usage screen: today's run table names each member, and says its plan paid: no price there.
   await page.getByRole('navigation').getByTitle(say('usageOpen'), { exact: true }).click();
