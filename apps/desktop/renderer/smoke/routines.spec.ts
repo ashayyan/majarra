@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import en from '../src/i18n/en.json' with { type: 'json' };
+import { expectNoAxeViolations } from './axe';
 
 // P5-F4: routines against the real renderer build, the preload stubbed at the window.majarra
 // boundary (as rooms.spec.ts does). routine.parseSchedule knows a small grammar here (main reads
@@ -256,4 +257,5 @@ test('360px, reduced motion: the editor takes the window, holds still, Tab stays
     expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await expectNoAxeViolations(page, 'the routine editor');
 });

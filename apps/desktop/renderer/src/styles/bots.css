@@ -202,6 +202,11 @@
   cursor: pointer;
 }
 
+/* What is inside is said whole, on two lines if it must be. */
+.editor-fold > summary .row-text > * {
+  white-space: normal;
+}
+
 .editor-fold > summary::-webkit-details-marker {
   display: none;
 }

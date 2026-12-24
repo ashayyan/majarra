@@ -93,19 +93,6 @@
     animation: motion-breathe 2.4s var(--ease-in-out) infinite;
   }
 
-  /* ---------- Model team: each role a planet on its own orbit, at its own pace ---------- */
-  :root:not([data-motion='still']) .team-orbit-arm {
-    animation: team-orbit-turn var(--period, 12s) linear infinite;
-  }
-
-  :root:not([data-motion='still']) .team-orbit-planet {
-    animation: motion-breathe 4.8s var(--ease-in-out) infinite;
-  }
-
-  :root:not([data-motion='still']) .team-orbit[data-busy] .team-orbit-arm {
-    animation-duration: calc(var(--period, 12s) / 3);
-  }
-
   /* ---------- Streaming: a living caret ---------- */
   :root:not([data-motion='still']) .msg-caret[data-motion='blink'] {
     transform-origin: bottom;
@@ -148,18 +135,6 @@
 
   :root:not([data-motion='still']) .account-card[data-dragging] {
     transform: scale(1.02);
-  }
-
-  :root:not([data-motion='still']) .account-meter-fill {
-    animation: account-fill 700ms var(--ease-out) backwards;
-    transition: transform 450ms var(--ease-out);
-  }
-
-  /* A card at its limit: its meter breathes, so the switch to come is felt, not only read. */
-  :root:not([data-motion='still']) .account-card[data-near] .account-meter-fill {
-    animation:
-      account-fill 700ms var(--ease-out) backwards,
-      account-near 2.4s var(--ease-in-out) 700ms infinite;
   }
 }
 
@@ -214,27 +189,6 @@
   block-size: 8px;
   border-radius: 50%;
   background: var(--hue);
-}
-
-@keyframes account-fill {
-  from {
-    transform: scaleX(0);
-  }
-
-  to {
-    transform: scaleX(var(--fill));
-  }
-}
-
-@keyframes account-near {
-  0%,
-  100% {
-    opacity: 1;
-  }
-
-  50% {
-    opacity: 0.6;
-  }
 }
 
 @keyframes motion-rise {
@@ -299,14 +253,5 @@
   50% {
     opacity: 1;
     transform: translateX(4px);
-  }
-}
-
-@keyframes team-orbit-turn {
-  from {
-    transform: rotate(var(--start));
-  }
-  to {
-    transform: rotate(calc(var(--start) + 360deg));
   }
 }

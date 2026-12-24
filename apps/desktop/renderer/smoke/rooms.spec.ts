@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import en from '../src/i18n/en.json' with { type: 'json' };
+import { expectNoAxeViolations } from './axe';
 
 // P2-F2: rooms against the real renderer build, the preload stubbed at the window.majarra boundary
 // (as bots.spec.ts does). The stub keeps main's room rules (P2-B2) in a simple form: room.create
@@ -226,4 +227,6 @@ test('360px: the room editor fits and the page never scrolls sideways', async ({
   expect(await dialog.evaluate((el) => (el as HTMLElement).offsetWidth)).toBe(360);
   await expect.poll(async () => (await dialog.boundingBox())?.x).toBe(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await dialog.getByRole('checkbox').first().click();
+  await expectNoAxeViolations(page, 'the room editor');
 });
