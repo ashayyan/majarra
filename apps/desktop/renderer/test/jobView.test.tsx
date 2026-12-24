@@ -386,7 +386,7 @@ describe('job panel states', () => {
   });
 
   it('apps to connect (P11-B8): says where to connect them, and Continue alone answers', async () => {
-    const block = { kind: 'connect' as const, question: 'This job needs "figma" for step 1.', apps: ['figma'], position: 0 };
+    const block = { kind: 'connect' as const, question: 'This goal needs "figma" for step 1.', apps: ['figma'], position: 0 };
     const bridge = mock([view({ status: 'blocked', block })]);
     open(bridge);
     const card = await panel();
@@ -397,7 +397,7 @@ describe('job panel states', () => {
   });
 
   it('connect from the question (P12-K4): finds the app, connects it on a press, and the job goes on', async () => {
-    const block = { kind: 'connect' as const, question: 'This job needs "figma" and "vercel".', apps: ['figma', 'vercel'], position: 0 };
+    const block = { kind: 'connect' as const, question: 'This goal needs "figma" and "vercel".', apps: ['figma', 'vercel'], position: 0 };
     const { bridge, invoke } = watched(mock([view({ status: 'blocked', block })]));
     open(bridge);
     const card = await panel();
@@ -412,7 +412,7 @@ describe('job panel states', () => {
   });
 
   it('connect from the question (P12-K4): once every app is connected the job is answered', async () => {
-    const block = { kind: 'connect' as const, question: 'This job needs "figma".', apps: ['figma'], position: 0 };
+    const block = { kind: 'connect' as const, question: 'This goal needs "figma".', apps: ['figma'], position: 0 };
     const bridge = mock([view({ status: 'blocked', block })]);
     open(bridge);
     const card = await panel();
@@ -421,7 +421,7 @@ describe('job panel states', () => {
   });
 
   it('connect from the question (P12-K4): an app already connected shows as connected and is not offered', async () => {
-    const block = { kind: 'connect' as const, question: 'This job needs "notion".', apps: ['notion'], position: 0 };
+    const block = { kind: 'connect' as const, question: 'This goal needs "notion".', apps: ['notion'], position: 0 };
     const bridge = mock([view({ status: 'blocked', block })]);
     await bridge.invoke('connection.connect', { serverUrl: 'https://mcp.notion.com/mcp', name: 'Notion' });
     open(bridge);
