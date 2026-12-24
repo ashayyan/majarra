@@ -100,6 +100,7 @@ import { CodePanel, useWorktree } from '../code/CodePanel';
 import type { ChatMenuItem } from './ChatMenu';
 import { ChatHead, chatStanding } from './ChatHead';
 import { WorkPanelSlot } from '../shell/WorkPanel';
+import type { LiveRun } from '../shell/liveRuns';
 import { useThisWorkPanel, type WorkTab } from '../shell/workPanel';
 import { PlusMenu, type PlusSection } from './PlusMenu';
 import { getChatTools, setChatTools, toggled, type ChatToolView } from './chatTools';
@@ -303,6 +304,10 @@ interface ChatViewProps {
   onOpenHelp?: (() => void) | undefined;
   /** Agents (2026-12-19): open another chat by id (a helper's, from the job's steps). */
   onOpenThread?: ((threadId: string) => void) | undefined;
+  /** Main refused a bot's message at its daily cap: no run ever says so. */
+  onBotLimit?: ((botId: string) => void) | undefined;
+  /** What runs in this chat now, as the sidebar says it: it may have begun before the chat was opened. */
+  liveRun?: LiveRun | null;
 }
 
 /**
@@ -332,6 +337,8 @@ export function ChatView({
   onSkillsClosed,
   onOpenHelp,
   onOpenThread,
+  onBotLimit,
+  liveRun = null,
 }: ChatViewProps) {
   const t = useT();
   const headingId = useId();
@@ -520,6 +527,38 @@ export function ChatView({
       current = false;
     };
   }, [bridge, threadId, attempt]);
+
+  // A run this view did not start (a routine, the ask bar, the phone): main has the prompt it answers.
+  const chatId = state.threadId;
+  const adoptedRun = state.run?.adopted ? state.run.runId : null;
+  useEffect(() => {
+    if (!bridge || !chatId || !adoptedRun) return undefined;
+    let current = true;
+    void getThread(bridge, chatId, { limit: HISTORY_PAGE }).then((r) => {
+      if (current && r.ok) dispatch({ type: 'adopted', runId: adoptedRun, messages: r.thread.messages });
+    });
+    return () => {
+      current = false;
+    };
+  }, [bridge, chatId, adoptedRun]);
+
+  // A run ended without its reply on screen: read the chat again, once nothing streams into it.
+  const { missed } = state;
+  const reread = useRef(0);
+  const settled = state.run === null && state.load === 'ready';
+  useEffect(() => {
+    if (!bridge || !chatId || !settled || missed === reread.current) return undefined;
+    let current = true;
+    void Promise.all([getThread(bridge, chatId, { limit: HISTORY_PAGE }), listPendingApprovals(bridge, chatId)]).then(([r, pending]) => {
+      if (!current) return;
+      reread.current = missed;
+      if (!r.ok) return;
+      dispatch({ type: 'loaded', messages: r.thread.messages, pending, hasMore: r.thread.hasMore, ...(r.thread.runError && { runError: r.thread.runError }) });
+    });
+    return () => {
+      current = false;
+    };
+  }, [bridge, chatId, settled, missed]);
 
   // P1.5-F2: the page before the oldest message here, once at a time; a failed page waits for Retry.
   const historyRef = useRef({ history: state.history, first: state.messages[0]?.id, threadId: state.threadId });
@@ -1178,6 +1217,8 @@ export function ChatView({
     boxRef.current?.focus();
     const giveBack = (code: string, budget?: { capUsd: number; spentUsd: number; botId?: string }, cap?: CapFigures) => {
       dispatch({ type: 'sendFailed', localId, code, ...(budget && { budget }), ...(cap && { cap }) });
+      const limited = budget && (budget.botId ?? skillBotId);
+      if (limited) onBotLimit?.(limited);
       setDraft((now) => (now === '' ? text : now));
       // P12-O3: the files stay with the message, unless main no longer keeps them.
       if (files.length === 0) return;
@@ -1606,9 +1647,15 @@ export function ChatView({
               <bdi>{heading}</bdi>
             )
           }
+          name={
+            heading !== t('chatNew') ? heading
+            : room ? fillTemplate(t('roomChatIn'), { name: room.name })
+            : bot ? fillTemplate(t('botChatWith'), { name: bot.name })
+            : heading
+          }
           bot={!room && avatar && skillBotId ? { id: skillBotId, name: speakerOf(skillBotId)?.name ?? bot?.name ?? '', avatar } : null}
           roomName={room ? room.name : null}
-          standing={chatStanding(state, job.job)}
+          standing={chatStanding(state, job.job, liveRun)}
           run={panelView}
           picks={
             state.threadId && !room

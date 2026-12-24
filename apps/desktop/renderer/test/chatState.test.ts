@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { chatReducer, initialChat, type ChatState, type RunEvent } from '../src/chat/chatState';
+import { chatReducer, initialChat, runPhase, type ChatState, type RunEvent } from '../src/chat/chatState';
 
 const RUN = 'run-1';
 const delta = (seq: number, text: string, runId = RUN): RunEvent => ({ type: 'text_delta', runId, seq, text });
 const usage = (seq: number): RunEvent => ({ type: 'usage', runId: RUN, seq, inputTokens: 12, outputTokens: 9 });
-const done = (seq: number, status: 'completed' | 'cancelled' = 'completed'): RunEvent => ({
+const done = (seq: number, status: 'completed' | 'cancelled' = 'completed', runId = RUN): RunEvent => ({
   type: 'result',
-  runId: RUN,
+  runId,
   seq,
   status,
 });
@@ -79,6 +79,71 @@ describe('chatReducer', () => {
     expect(feed(ended, delta(2, 'zzz'))).toBe(ended);
     const idle = chatReducer(initialChat(null), { type: 'loaded', messages: [] });
     expect(feed(idle, delta(0, 'zzz'))).toBe(idle);
+  });
+
+  // A routine, the ask bar or the phone can write in the chat that is open here.
+  describe('a run this chat did not start', () => {
+    const open = () => chatReducer(initialChat('t1'), { type: 'loaded', messages: [{ id: 'm1', role: 'user', text: 'Before' }] });
+    const asks = (seq: number, runId = 'run-9'): RunEvent => ({
+      type: 'approval_request', runId, seq, approvalId: 'a1', toolCallId: 'c1', tool: 'shell', summary: 'pnpm build', risk: 'high',
+    });
+
+    it('is followed from its first event to its end', () => {
+      let s = feed(open(), delta(0, 'From a ', 'run-9'), delta(1, 'routine.', 'run-9'));
+      expect(s.run).toMatchObject({ runId: 'run-9', text: 'From a routine.', adopted: true });
+      s = feed(s, asks(2));
+      expect(runPhase(s)).toEqual({ kind: 'waiting' });
+      expect(s.approvals).toMatchObject([{ approvalId: 'a1', status: 'pending' }]);
+      s = feed(s, done(3, 'completed', 'run-9'));
+      expect(s.run).toBeNull();
+      expect(s.messages.at(-1)).toMatchObject({ id: 'run-9', text: 'From a routine.' });
+    });
+
+    it('shows the prompt that started it once main hands it over, and nothing twice', () => {
+      const stored = [{ id: 'm1', role: 'user' as const, text: 'Before' }, { id: 'm2', role: 'user' as const, text: 'Daily check' }];
+      const running = feed(open(), delta(0, 'Hi', 'run-9'));
+      const synced = chatReducer(running, { type: 'adopted', runId: 'run-9', messages: stored });
+      expect(synced.messages).toEqual(stored);
+      expect(synced.run).toMatchObject({ promptId: 'm2', text: 'Hi' });
+      // The answer came after the run had ended: the reply on screen stays.
+      const ended = feed(running, done(1, 'completed', 'run-9'));
+      expect(chatReducer(ended, { type: 'adopted', runId: 'run-9', messages: stored })).toBe(ended);
+    });
+
+    it('seen part way through still brings its question, and goes on from there', () => {
+      let s = feed(open(), delta(4, 'half a word', 'run-9'));
+      expect(s.run).toBeNull();
+      s = feed(s, asks(5));
+      expect(runPhase(s)).toEqual({ kind: 'waiting' });
+      s = feed(s, delta(6, 'Done.', 'run-9'));
+      expect(s.approvals).toMatchObject([{ status: 'expired' }]);
+      expect(s.run?.text).toBe('Done.');
+    });
+
+    it('asks for the chat again when a run it never saw ends, or one ends before the chat was read', () => {
+      const s = open();
+      const ended = feed(s, delta(7, 'x', 'run-9'), done(8, 'completed', 'run-9'));
+      expect(ended).toMatchObject({ run: null, missed: s.missed + 1 });
+      const early = feed(initialChat('t1'), delta(0, 'Hi', 'run-9'), done(1, 'completed', 'run-9'));
+      expect(early).toMatchObject({ load: 'loading', missed: 1 });
+    });
+
+    it('does not wake for what arrives after a run of its own ended', () => {
+      const s = { ...feed(sending(), delta(0, 'a'), done(1)), threadId: 't1' };
+      expect(feed(s, asks(2, RUN))).toBe(s);
+    });
+
+    it('is the queued message main had already started, when its events come before the answer', () => {
+      const s = feed(open(), delta(0, 'On it', 'run-9'));
+      const told = chatReducer(s, { type: 'queuedSent', localId: 'sent:run-9', text: 'Next one' });
+      expect(told.waiting).toEqual([]);
+      expect(told.messages.at(-1)).toMatchObject({ role: 'user', text: 'Next one' });
+      expect(told.run).toMatchObject({ runId: 'run-9', text: 'On it', promptId: 'sent:run-9' });
+      // Over before the answer: nothing is waited for, the chat is read again.
+      const over = feed(s, done(1, 'completed', 'run-9'));
+      const late = chatReducer(over, { type: 'queuedSent', localId: 'sent:run-9', text: 'Next one' });
+      expect(late).toMatchObject({ run: null, missed: over.missed + 1 });
+    });
   });
 
   it('takes the prompt back out of the thread when the send fails', () => {

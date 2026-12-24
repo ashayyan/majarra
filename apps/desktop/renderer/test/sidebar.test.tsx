@@ -69,8 +69,26 @@ describe('sidebar: order and names', () => {
     await ready();
     const apps = within(side()).getByRole('button', { name: en.connTitle });
     expect(apps).not.toHaveAttribute('aria-current');
+    // At Home it is New chat, which is where it leads.
+    const newChat = within(side()).getByRole('button', { name: en.chatNew });
+    expect(newChat).toHaveAttribute('aria-current', 'page');
     await user.click(apps);
     expect(apps).toHaveAttribute('aria-current', 'page');
+    expect(newChat).not.toHaveAttribute('aria-current');
+    // A place under More marks More, since its own row is not on screen.
+    const more = within(side()).getByRole('button', { name: en.sideMore });
+    expect(more).not.toHaveAttribute('aria-current');
+    await user.click(more);
+    await user.click(screen.getByRole('menuitem', { name: en.sideLogbook }));
+    expect(more).toHaveAttribute('aria-current', 'true');
+    expect(apps).not.toHaveAttribute('aria-current');
+  });
+
+  it('gives a cut chat title in full as a tooltip', async () => {
+    setup();
+    const list = await ready();
+    const [thread] = SAMPLE_THREADS;
+    expect(within(list).getByRole('button', { name: new RegExp(thread?.title ?? '') })).toHaveAttribute('title', thread?.title);
   });
 });
 
@@ -93,6 +111,53 @@ describe('sidebar: needs you', () => {
     act(() => bridge.emit(runEvent(thread.id, { type: 'result', status: 'completed', seq: 2 })));
     expect(within(side()).queryByRole('heading', { name: en.sideNeedsYou })).toBeNull();
   });
+
+  const ask = { type: 'approval_request', approvalId: 'a1', toolCallId: 'c1', tool: 'Bash', summary: 'Buy the domain?', risk: 'high' };
+
+  it('lists a bot that waits once, with what it asks, since when and its buttons', async () => {
+    const [bot] = SAMPLE_BOTS;
+    if (!bot) throw new Error('no sample bot');
+    const [thread] = SAMPLE_THREADS;
+    const { bridge } = setup({ threads: [{ ...thread, id: 'bot-chat', title: 'Prices', botId: bot.id }] as never });
+    await ready();
+    await within(side()).findByText(bot.name, { selector: '.bot-name' });
+    act(() => bridge.emit(runEvent('bot-chat', ask)));
+    const list = within(side()).getByRole('list', { name: en.sideNeedsYou });
+    expect(within(side()).getAllByText(bot.name, { exact: true })).toHaveLength(1);
+    expect(within(list).getByText(bot.name)).toBeInTheDocument();
+    expect(list).toHaveTextContent(en.sideNow);
+    expect(within(list).getByRole('button', { name: en.botChatWith.replace('{name}', bot.name) })).toBeInTheDocument();
+    expect(within(list).getByRole('button', { name: `${bot.name}, ${en.botStateWaiting}: edit` })).toBeInTheDocument();
+    // Answered: back among the bots.
+    act(() => bridge.emit(runEvent('bot-chat', { type: 'text_delta', text: 'Bought.', seq: 2 })));
+    expect(within(within(side()).getByRole('list', { name: en.botsNav })).getByText(bot.name)).toBeInTheDocument();
+  });
+
+  it('on the open chat it goes to the question and keeps what is being written', async () => {
+    const [thread] = SAMPLE_THREADS;
+    if (!thread) throw new Error('no sample chat');
+    const { bridge, user } = setup();
+    await user.click(within(await ready()).getByRole('button', { name: new RegExp(thread.title) }));
+    await screen.findByRole('heading', { level: 2, name: thread.title });
+    const box = () => screen.getByRole('textbox', { name: en.chatPromptLabel });
+    await waitFor(() => expect(screen.getByRole('main').querySelector('.chat')).toHaveAttribute('aria-busy', 'false'));
+    act(() => bridge.emit(runEvent(thread.id, ask)));
+    await screen.findByRole('region', { name: en.approvalTitle });
+    await user.type(box(), 'Half a thought');
+    const row = within(within(side()).getByRole('list', { name: en.sideNeedsYou })).getByRole('button', { name: /Buy the domain/ });
+    expect(row).toHaveAttribute('aria-current', 'true');
+    await user.click(row);
+    expect(box()).toHaveValue('Half a thought');
+    expect(screen.getByRole('button', { name: en.approvalDeny })).toHaveFocus();
+    // From another screen too.
+    await user.click(within(side()).getByRole('button', { name: en.settingsTitle }));
+    await user.click(row);
+    expect(box()).toHaveValue('Half a thought');
+    await waitFor(() => expect(screen.getByRole('button', { name: en.approvalDeny })).toHaveFocus());
+    // And from its own row in Recent.
+    await user.click(within(await ready()).getByRole('button', { name: new RegExp(thread.title) }));
+    expect(box()).toHaveValue('Half a thought');
+  });
 });
 
 describe('sidebar: a bot', () => {
@@ -111,13 +176,28 @@ describe('sidebar: a bot', () => {
     expect(row).toHaveTextContent(en.botStateIdle);
     expect(row).toHaveTextContent('Prices for the studio');
     act(() => bridge.emit(runEvent('bot-chat', { type: 'tool_call', toolCallId: 'c', name: 'Read', input: { file_path: 'prices.csv' } })));
-    expect(row).toHaveTextContent('prices.csv');
+    expect(row).toHaveTextContent('Reading prices.csv');
+    // Its state in words, for a screen reader, before what it does.
+    expect(row).toHaveTextContent(en.botStateThinking);
     expect(row).toHaveAttribute('aria-expanded', 'false');
     await user.click(row);
     expect(row).toHaveAttribute('aria-expanded', 'true');
     const chats = within(side()).getByRole('list', { name: en.sideChatsOf.replace('{name}', bot.name) });
     await user.click(within(chats).getByRole('button', { name: /Prices for the studio/ }));
     expect(await screen.findByRole('heading', { level: 2, name: 'Prices for the studio' })).toBeInTheDocument();
+  });
+
+  it('says its limit in its own words, not as an error', async () => {
+    const [bot] = SAMPLE_BOTS;
+    if (!bot) throw new Error('no sample bot');
+    const { bridge } = setup({ threads: [{ ...SAMPLE_THREADS[0], id: 'bot-chat', botId: bot.id }] as never });
+    await ready();
+    const row = (await within(side()).findByText(bot.name, { selector: '.bot-name' })).closest('li');
+    act(() => bridge.emit(runEvent('bot-chat', { type: 'text_delta', text: 'Hi' })));
+    act(() => bridge.emit(runEvent('bot-chat', { type: 'error', code: 'RATE_LIMITED', message: 'x', retryable: true, seq: 2 })));
+    expect(row).toHaveTextContent(en.botStateLimit);
+    expect(row).toHaveAttribute('data-state', 'limit');
+    expect(row?.querySelector('.planet')).toHaveAttribute('data-state', 'error');
   });
 
   it('keeps its new chat and edit buttons beside it', async () => {

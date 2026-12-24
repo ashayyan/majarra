@@ -1,6 +1,7 @@
-import { startTransition, useEffect, useLayoutEffect, useMemo, useReducer, useRef } from 'react';
+import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef } from 'react';
 import type { MajarraBridge, ThreadSummary } from '../bridge';
 import { listPendingApprovals, readRunEvent } from '../chat/api';
+import { endedAtLimit } from '../chat/chatState';
 import { botStates, COMET_MS, EMPTY_SKY, skyReducer, type Handoff } from './live';
 import type { BotState } from './model';
 import { NO_RUNS, runsReducer, type LiveRun } from '../shell/liveRuns';
@@ -14,6 +15,8 @@ export interface SkyLiveView {
   handoffs: readonly Handoff[];
   /** Every run in progress, plain chats too, oldest first. */
   runs: readonly LiveRun[];
+  /** Main refused a bot's message at its daily cap, so no run says it. */
+  atLimit: (botId: string) => void;
 }
 
 /**
@@ -40,7 +43,7 @@ export function useSkyLive(bridge: MajarraBridge | null, threads: readonly Threa
       // It renders the whole shell, so it waits behind the reply's own words (e2e/tests/speed.spec.ts).
       startTransition(() => {
         note({ type: 'event', threadId, botId, at, event });
-        dispatch({ type: 'event', threadId, botId, runId: event.runId, kind: event.type, at });
+        dispatch({ type: 'event', threadId, botId, runId: event.runId, kind: event.type, at, limit: endedAtLimit(event) });
       });
     });
   }, [bridge]);
@@ -76,5 +79,6 @@ export function useSkyLive(bridge: MajarraBridge | null, threads: readonly Threa
 
   const states = useMemo(() => botStates(live), [live]);
   const runs = useMemo(() => [...now.runs.values()], [now]);
-  return { states, handoffs, runs };
+  const atLimit = useCallback((botId: string) => dispatch({ type: 'limit', botId }), []);
+  return { states, handoffs, runs, atLimit };
 }

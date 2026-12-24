@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { JobView, ThreadSummary } from '../bridge';
-import { focusComposer } from '../keymap/useKeymap';
+import { focusComposer, focusQuestion } from '../keymap/useKeymap';
 import { changeView } from './viewChange';
 
 /** The screens that cover the chat. The chat stays under them, so a reply keeps streaming. */
@@ -46,12 +46,17 @@ export function useNavigation() {
   const [view, setView] = useState<MainView>('chat');
   // Back from a screen: the cursor goes to the message box once the chat shows again.
   const [closed, setClosed] = useState(0);
+  // A question of the open chat was asked for: the cursor goes to it once the chat shows.
+  const [answering, setAnswering] = useState(0);
   // UX-10: the brief is Home's first card; asked for, it opens unfolded.
   const [briefReveal, setBriefReveal] = useState(false);
 
   useEffect(() => {
     if (closed > 0) focusComposer();
   }, [closed]);
+  useEffect(() => {
+    if (answering > 0) focusQuestion();
+  }, [answering]);
   // A thread opened or a chat started from the keyboard puts the cursor in the new composer,
   // once the chat view for it is on screen.
   useEffect(() => {
@@ -61,14 +66,29 @@ export function useNavigation() {
     if (chat.focusGalaxy) document.querySelector<HTMLElement>('.galaxy-list [tabindex="0"]')?.focus();
   }, [chat.view, chat.focusGalaxy]);
 
-  const open = useCallback(
-    (target: ChatTarget) =>
+  const here = useRef({ threadId: chat.threadId, view });
+  useLayoutEffect(() => {
+    here.current = { threadId: chat.threadId, view };
+  });
+  const open = useCallback((target: ChatTarget) => {
+    // The chat that is open already: only what covers it goes, so a message being written stays.
+    if (target.threadId !== null && target.threadId === here.current.threadId) {
+      const write = target.focusComposer === true;
+      if (here.current.view === 'chat') {
+        if (write) focusComposer();
+        return;
+      }
       changeView(() => {
         setView('chat');
-        setChat((c) => ({ ...target, view: c.view + 1 }));
-      }),
-    [],
-  );
+        if (write) setClosed((n) => n + 1);
+      });
+      return;
+    }
+    changeView(() => {
+      setView('chat');
+      setChat((c) => ({ ...target, view: c.view + 1 }));
+    });
+  }, []);
   const show = useCallback((next: MainView) => changeView(() => setView(next)), []);
   const back = useCallback(
     () =>
@@ -124,6 +144,8 @@ export function useNavigation() {
       /** A bot or room was deleted: a new chat with it, not sent yet, can no longer be created. Start a plain one. */
       botGone: (id: string) => setChat((c) => (c.bot?.id === id && !c.threadId ? { view: c.view + 1, threadId: null } : c)),
       roomGone: (id: string) => setChat((c) => (c.roomId === id && !c.threadId ? { view: c.view + 1, threadId: null } : c)),
+      /** Puts the cursor on what the open chat asks, once it is on screen. */
+      toQuestion: () => setAnswering((n) => n + 1),
       briefShown: () => setBriefReveal(false),
     }),
     [open, show, back, showBrief, openThread],
@@ -136,13 +158,8 @@ export type Navigation = ReturnType<typeof useNavigation>;
 
 /** P11-B2: Open on a job's notice shows the thread the job works on. */
 export function openJobThread(nav: Navigation, threads: readonly ThreadSummary[], job: JobView, refreshList: () => void): void {
-  // Its thread is the chat under a screen: uncover it, keeping its draft.
-  if (job.threadId === nav.chat.threadId) {
-    if (nav.view !== 'chat') nav.back();
-    return;
-  }
   const thread = threads.find((t) => t.id === job.threadId);
   if (thread) return nav.openThread(thread);
   nav.open({ threadId: job.threadId, focusComposer: true });
-  refreshList();
+  if (job.threadId !== nav.chat.threadId) refreshList();
 }

@@ -1,5 +1,5 @@
 import type { RunEvent } from '../chat/chatState';
-import { toolTarget } from '../chat/tools';
+import { toolAct, toolTarget, type ToolAct } from '../chat/tools';
 
 /**
  * Every run in progress, whatever chat it belongs to, from the same run.event stream the galaxy
@@ -11,10 +11,14 @@ export interface LiveRun {
   threadId: string;
   botId: string | null;
   doing: 'thinking' | 'writing' | 'tool' | 'waiting';
+  /** With `tool`: the kind of work, for the verb in front of the line. */
+  act?: ToolAct;
   /** What a tool works on, or what is asked of the person. Bot text: shown as is. */
   line: string | null;
   /** When it was first seen, as Date.now(). */
   since: number;
+  /** While it waits: when it asked. */
+  asked?: number;
 }
 
 export interface LiveRuns {
@@ -32,12 +36,14 @@ export type RunsAction =
   | { type: 'pending'; items: readonly { runId: string; threadId: string; botId: string | null; line: string; at: number }[] };
 
 /** What an event says the run does now; null when it says nothing about that. */
-function doingOf(event: RunEvent): Pick<LiveRun, 'doing' | 'line'> | null {
+function doingOf(event: RunEvent): Pick<LiveRun, 'doing' | 'act' | 'line'> | null {
   switch (event.type) {
     case 'text_delta':
       return { doing: 'writing', line: null };
-    case 'tool_call':
-      return { doing: 'tool', line: toolTarget(event.input)?.replace(/^https?:\/\/(www\.)?/, '') ?? event.name };
+    case 'tool_call': {
+      const target = toolTarget(event.input)?.replace(/^https?:\/\/(www\.)?/, '');
+      return { doing: 'tool', act: target === undefined ? 'using' : toolAct(event.name), line: target ?? event.name };
+    }
     case 'approval_request':
       return { doing: 'waiting', line: event.summary };
     default:
@@ -50,7 +56,7 @@ export function runsReducer(state: LiveRuns, action: RunsAction): LiveRuns {
     const fresh = action.items.filter((i) => !state.runs.has(i.runId) && !state.ended.includes(i.runId));
     if (fresh.length === 0) return state;
     const runs = new Map(state.runs);
-    for (const { at, ...item } of fresh) runs.set(item.runId, { ...item, doing: 'waiting', since: at });
+    for (const { at, ...item } of fresh) runs.set(item.runId, { ...item, doing: 'waiting', since: at, asked: at });
     return { ...state, runs };
   }
   const { event, threadId, botId, at } = action;
@@ -61,8 +67,16 @@ export function runsReducer(state: LiveRuns, action: RunsAction): LiveRuns {
     return { runs, ended: [...state.ended, event.runId].slice(-ENDED_KEEP) };
   }
   const known = state.runs.get(event.runId);
-  const next = doingOf(event) ?? (known ? { doing: known.doing, line: known.line } : { doing: 'thinking' as const, line: null });
-  if (known && known.doing === next.doing && known.line === next.line) return state;
-  const run: LiveRun = { runId: event.runId, threadId, botId: known?.botId ?? botId, since: known?.since ?? at, ...next };
+  const next = doingOf(event);
+  // A usage line and the like say nothing new about a run already here.
+  if (known && (next === null || (known.doing === next.doing && known.act === next.act && known.line === next.line))) return state;
+  const run: LiveRun = {
+    runId: event.runId,
+    threadId,
+    botId: known?.botId ?? botId,
+    since: known?.since ?? at,
+    ...(next ?? { doing: 'thinking', line: null }),
+    ...(next?.doing === 'waiting' && { asked: at }),
+  };
   return { ...state, runs: new Map(state.runs).set(event.runId, run) };
 }

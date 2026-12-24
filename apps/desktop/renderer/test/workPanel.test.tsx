@@ -204,6 +204,7 @@ describe('work panel: width', () => {
   });
 
   it('is resized from the keyboard and by dragging, and the terminal stays mounted', () => {
+    win = fakeWindow(1920);
     const onMount = vi.fn();
     const store = createWorkPanelStore();
     render(<Stage store={store} tabs={['terminal']} onMount={onMount} />);
@@ -222,6 +223,46 @@ describe('work panel: width', () => {
     fireEvent.pointerUp(handle, { clientX: 900, pointerId: 1 });
     expect(store.get().width).toBe(540);
     expect(onMount).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('work panel: a window with less room than the width asked for', () => {
+  const edge = () => screen.getByRole('separator', { name: en.workPanelResize });
+
+  it('says and moves the width on screen, and keeps the one the person chose', () => {
+    // 1200 less the sidebar (268) and the least a chat needs (400).
+    win = fakeWindow(1200);
+    const store = createWorkPanelStore();
+    render(<Stage store={store} tabs={['plan']} />);
+    act(() => store.show('t1', 'plan'));
+    act(() => store.setWidth(700));
+    expect(edge()).toHaveAttribute('aria-valuemax', '532');
+    expect(edge()).toHaveAttribute('aria-valuenow', '532');
+    // As wide as it goes: nothing happens, and the wider choice is not lost.
+    fireEvent.keyDown(edge(), { key: 'ArrowLeft' });
+    expect(store.get().width).toBe(700);
+    win.resize(1920);
+    expect(edge()).toHaveAttribute('aria-valuemax', '720');
+    expect(edge()).toHaveAttribute('aria-valuenow', '700');
+    // One step from what is on screen, never from a width nobody sees.
+    win.resize(1200);
+    fireEvent.keyDown(edge(), { key: 'ArrowRight' });
+    expect(edge()).toHaveAttribute('aria-valuenow', '508');
+    fireEvent.pointerDown(edge(), { button: 0, clientX: 700, pointerId: 1 });
+    fireEvent.pointerMove(edge(), { clientX: 100, pointerId: 1 });
+    fireEvent.pointerUp(edge(), { clientX: 100, pointerId: 1 });
+    expect(store.get().width).toBe(532);
+  });
+
+  it('has the sidebar\'s room too under 1100', () => {
+    win = fakeWindow(900);
+    const store = createWorkPanelStore();
+    render(<Stage store={store} tabs={['plan']} />);
+    act(() => store.show('t1', 'plan'));
+    expect(edge()).toHaveAttribute('aria-valuemax', '540');
+    win.resize(760);
+    expect(edge()).toHaveAttribute('aria-valuemax', '400');
+    expect(edge()).toHaveAttribute('aria-valuenow', '400');
   });
 });
 

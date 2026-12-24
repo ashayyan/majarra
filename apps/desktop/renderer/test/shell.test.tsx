@@ -92,12 +92,17 @@ describe('sidebar lists', () => {
         { id: 'b', name: 'B', color: 'oasis', state: 'thinking' },
         { id: 'c', name: 'C', color: 'rose', state: 'waiting' },
         { id: 'd', name: 'D', color: 'gold', state: 'error' },
+        { id: 'e', name: 'E', color: 'ember', state: 'limit' },
+        { id: 'f', name: 'F', color: 'violet', state: 'paused' },
       ],
     };
     renderShell({ galaxy });
-    for (const [name, words] of [['A', en.botStateIdle], ['B', en.botStateThinking], ['C', en.botStateWaiting], ['D', en.botStateError]]) {
+    for (const [name, words] of [['A', en.botStateIdle], ['B', en.botStateThinking], ['C', en.botStateWaiting], ['D', en.botStateError], ['E', en.botStateLimit], ['F', en.botStatePaused]]) {
       expect(within(rail()).getByText(name as string, { selector: '.bot-name' }).closest('li')).toHaveTextContent(words as string);
     }
+    // One word each: none can be taken for another.
+    const words = [en.botStateIdle, en.botStateThinking, en.botStateWaiting, en.botStateError, en.botStateLimit, en.botStatePaused];
+    expect(new Set(words).size).toBe(words.length);
   });
 
   it('shows rooms with their own mark and their members named', () => {

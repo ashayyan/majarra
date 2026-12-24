@@ -1,5 +1,6 @@
 import { createContext, useContext, useMemo, useSyncExternalStore } from 'react';
 import type { MessageKey } from '../i18n';
+import type { ShellLayout } from './useShellLayout';
 
 /**
  * The work panel beside the chat: what is open in it, on which tab and how wide.
@@ -23,6 +24,16 @@ export type WorkTab = (typeof WORK_TABS)[number]['id'];
 export const WORK_PANEL_MIN = 360;
 export const WORK_PANEL_MAX = 720;
 export const WORK_PANEL_DEFAULT = 440;
+/** The sidebar's column (shell.css, --side-w), and the least width a chat can be read at beside the panel. */
+const SIDE_W = 268;
+const CHAT_MIN = { wide: 400, compact: 360 } as const;
+
+/** The widest the panel can be in this window. Under 1100 px it has the sidebar's place as well. */
+export function panelRoom(layout: ShellLayout, windowWidth: number): number {
+  if (layout === 'narrow') return WORK_PANEL_MAX;
+  const free = layout === 'wide' ? windowWidth - SIDE_W - CHAT_MIN.wide : windowWidth - CHAT_MIN.compact;
+  return Math.min(WORK_PANEL_MAX, Math.max(WORK_PANEL_MIN, free));
+}
 
 const WIDTH_KEY = 'majarra.work-panel.width';
 const OPENED_KEY = 'majarra.work-panel.opened';

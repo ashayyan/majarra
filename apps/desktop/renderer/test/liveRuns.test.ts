@@ -24,8 +24,29 @@ describe('what is running now', () => {
   it('says what the bot does, from the tool it uses', () => {
     expect(only(play(event({ type: 'tool_call', toolCallId: 'c', name: 'Read', input: { file_path: 'prices.csv' } })))).toMatchObject({
       doing: 'tool',
+      act: 'reading',
       line: 'prices.csv',
     });
+  });
+
+  it('knows what kind of work each tool is, so the row can say it with a verb', () => {
+    const act = (name: string, input: object = {}) => only(play(event({ type: 'tool_call', toolCallId: 'c', name, input })));
+    expect(act('WebFetch', { url: 'https://www.example.com/prices' })).toMatchObject({ act: 'reading', line: 'example.com/prices' });
+    expect(act('Bash', { command: 'pnpm build' })).toMatchObject({ act: 'running', line: 'pnpm build' });
+    expect(act('WebSearch', { query: 'studio prices' })).toMatchObject({ act: 'searching', line: 'studio prices' });
+    expect(act('Grep', { pattern: 'TODO' })).toMatchObject({ act: 'searching', line: 'TODO' });
+    expect(act('Edit', { file_path: 'a.html' })).toMatchObject({ act: 'editing', line: 'a.html' });
+    // Nothing to point at: the tool's own name.
+    expect(act('calendar_sync')).toMatchObject({ act: 'using', line: 'calendar_sync' });
+    expect(act('Bash')).toMatchObject({ act: 'using', line: 'Bash' });
+  });
+
+  it('counts how long it waits from the question, not from the start of the run', () => {
+    const asks = { type: 'approval_request', approvalId: 'a', toolCallId: 'c', tool: 'Bash', summary: 'Buy it?', risk: 'high' };
+    const asked = play(event({ type: 'text_delta', text: 'Hi' }), event(asks, { at: 9000 }));
+    expect(only(asked)).toMatchObject({ since: 1000, asked: 9000 });
+    // A usage line while it waits does not start the count again.
+    expect(only(runsReducer(asked, event({ type: 'usage', inputTokens: 1, outputTokens: 1 }, { at: 12_000 })))).toMatchObject({ asked: 9000 });
   });
 
   it('waits for the person until the next step, and says what for', () => {

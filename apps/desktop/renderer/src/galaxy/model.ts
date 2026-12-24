@@ -7,9 +7,20 @@
  * from mockBridge. When the backend lands, a bridge reader fills the same shape.
  */
 import { BOT_AVATARS } from '../bridge';
+import type { MessageKey } from '../i18n';
 import type { PlanetColor } from '../planets/looks';
 
-export type BotState = 'idle' | 'thinking' | 'waiting' | 'error';
+export type BotState = 'idle' | 'thinking' | 'waiting' | 'limit' | 'paused' | 'error';
+
+/** The one word for each state, wherever a bot or its chat shows how it stands. */
+export const STATE_WORD: Readonly<Record<BotState, MessageKey>> = {
+  idle: 'botStateIdle',
+  thinking: 'botStateThinking',
+  waiting: 'botStateWaiting',
+  limit: 'botStateLimit',
+  paused: 'botStatePaused',
+  error: 'botStateError',
+};
 
 export interface BotView {
   id: string;

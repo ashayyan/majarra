@@ -8,8 +8,8 @@
 
 .shell {
   --side-w: 268px;
-  /* What the panel gets: the person's width, less where the chat would have no room to read. */
-  --panel-w: min(var(--work-w, 440px), calc(100vw - var(--side-w) - 400px));
+  /* What the panel gets: WorkPanel.tsx sets the person's width, less where the chat would have no room to read. */
+  --panel-w: var(--work-w, 440px);
   position: relative;
   isolation: isolate;
   display: grid;
@@ -20,10 +20,6 @@
   overflow: hidden;
   background: var(--side);
   transition: grid-template-columns var(--dur-panel) var(--ease-out);
-}
-
-.shell--compact {
-  --panel-w: min(var(--work-w, 440px), calc(100vw - 360px));
 }
 
 .shell[data-panel='open'] {
@@ -269,18 +265,61 @@
   margin: -8px;
 }
 
-.side-bot .row-end {
-  align-self: flex-start;
-  margin-block-start: 1px;
-  line-height: 17px;
+/* The name, the sign that the row opens, and the time, on one baseline. */
+.side-name.side-name {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-1);
+}
+
+.side-name > .side-cut {
+  flex: 0 1 auto;
+}
+
+.side-name > .row-end {
+  padding-inline-start: var(--s-1);
+  font-weight: 400;
+}
+
+/* That a row opens shows when you are about to use it, or once it is open. */
+.side-open-mark {
+  flex: none;
+  align-self: center;
+  color: var(--mute);
+  opacity: 0;
+  transition:
+    opacity var(--dur-hover),
+    transform var(--dur-hover);
+}
+
+:is(.row:hover, .row:focus-visible, .row[aria-expanded='true']) .side-open-mark {
+  opacity: 1;
+}
+
+.row[aria-expanded='true'] .side-open-mark {
+  transform: rotate(90deg);
+}
+
+[data-state='thinking'] .side-line.side-line {
+  color: var(--ink-2);
 }
 
 [data-state='waiting'] .side-line.side-line {
   color: var(--sun);
 }
 
-[data-state='error'] .side-line.side-line {
+:is([data-state='limit'], [data-state='error']) .side-line.side-line {
   color: var(--bad);
+}
+
+/* Why no bot can be added: for a screen reader always, on screen once the person is at the button. */
+.side-section:not(:has([data-bot-add]:focus)) > .side-full {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* A row's own buttons lie over its end: shown under the pointer and with the keyboard's focus. */
@@ -311,8 +350,15 @@
   background: var(--raise);
 }
 
-.side-row:is(:hover, :focus-within) > .row > .row-end {
-  visibility: hidden;
+/* The buttons take the end of the row and the time's place; what the bot does ends before them. */
+@media (hover: hover) {
+  .side-row:is(:hover, :focus-within):has(> .side-acts) > .row > :is(.row-text, .side-cut) {
+    padding-inline-end: 70px;
+  }
+
+  .side-row:is(:hover, :focus-within):has(> .side-acts) .row-end {
+    display: none;
+  }
 }
 
 /* Touch has no hover: they keep a place of their own. */
@@ -615,9 +661,23 @@
   min-inline-size: 0;
 }
 
+.title-bar-actions {
+  flex: none;
+}
+
+/* Out of sight but in its place, so the end of the bar stays at the end. */
 .title-bar-chat[hidden] {
   display: block;
   visibility: hidden;
+}
+
+/* The title, whose chat it is and how it stands, on one baseline. */
+.chat-head-words {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: baseline;
+  gap: 10px;
+  min-inline-size: 0;
 }
 
 .title-bar .chat-head {
@@ -659,8 +719,9 @@ span.chat-head-mark {
   white-space: nowrap;
 }
 
+/* The bot's name gives way before the title does. */
 .title-bar .chat-head-who {
-  flex: 0 1 auto;
+  flex: 0 1000 auto;
   min-inline-size: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -668,16 +729,18 @@ span.chat-head-mark {
 
 .chat-head-state {
   display: inline-flex;
+  align-items: baseline;
   gap: 5px;
 }
 
 .chat-head-state .run-meter-value {
+  block-size: auto;
   color: inherit;
   font: inherit;
   font-variant-numeric: tabular-nums;
 }
 
-.chat-head-state[data-standing='working'] {
+.chat-head-state[data-standing='thinking'] {
   color: var(--ink-2);
 }
 
@@ -685,7 +748,7 @@ span.chat-head-mark {
   color: var(--sun);
 }
 
-.chat-head-state:is([data-standing='limit'], [data-standing='failed']) {
+.chat-head-state:is([data-standing='limit'], [data-standing='error']) {
   color: var(--bad);
 }
 
@@ -734,25 +797,68 @@ span.chat-head-mark {
   box-shadow: 0 0 0 2px var(--bg);
 }
 
-/* As the bar gets short: the bot's name goes, then the mode (it is in the + menu too). */
-@container title-bar (max-width: 620px) {
-  .chat-head-who,
+/* As the bar gets short the mode goes first (it is in the + menu too), then the bot's name, which
+   its planet stands for. */
+@container title-bar (max-width: 760px) {
   .chat-head-picks {
     display: none;
   }
 }
 
-/* A phone-wide bar: the title keeps the room. The state is on the planet and the stop is its glyph;
-   both keep their words for a screen reader. What needs the person stays in words. */
+@container title-bar (max-width: 620px) {
+  .chat-head-who {
+    display: none;
+  }
+}
+
+/* A phone-wide bar: the state goes under the title, and beside a title the stop is a filled sign. Its
+   word stays for a screen reader. */
 @container title-bar (max-width: 440px) {
-  .chat-head-state:is([data-standing='idle'], [data-standing='working']),
-  .btn-stop-words {
+  .title-bar .chat-head-words {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+
+  .title-bar .chat-title {
+    line-height: 19px;
+  }
+
+  .chat-head-state {
+    line-height: 17px;
+  }
+
+  .title-bar-chat:not([hidden]):has(.chat-head) ~ .btn-stop .btn-stop-words {
     position: absolute;
     inline-size: 1px;
     block-size: 1px;
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+
+  .title-bar-chat:not([hidden]):has(.chat-head) ~ .btn-stop {
+    justify-content: center;
+    inline-size: 36px;
+    padding: 0;
+  }
+
+  .title-bar-chat:not([hidden]):has(.chat-head) ~ .btn-stop .stop-glyph {
+    display: grid;
+    place-items: center;
+    inline-size: 18px;
+    block-size: 18px;
+    background: currentColor;
+    border: 0;
+    border-radius: 50%;
+  }
+
+  .title-bar-chat:not([hidden]):has(.chat-head) ~ .btn-stop .stop-glyph::after {
+    content: '';
+    inline-size: 7px;
+    block-size: 7px;
+    background: var(--bg);
+    border-radius: 2px;
   }
 }
 
@@ -880,9 +986,10 @@ span.chat-head-mark {
 .work-panel-edge {
   position: absolute;
   inset-block: 8px;
+  /* Wide enough to catch: most of it over the panel's own margin, where there is nothing else to press. */
   inset-inline-start: -4px;
   z-index: 3;
-  inline-size: 9px;
+  inline-size: 18px;
   cursor: col-resize;
   touch-action: none;
 }
@@ -901,6 +1008,11 @@ span.chat-head-mark {
 .work-panel-edge:is(:hover, :focus-visible)::before,
 .shell[data-resizing] .work-panel-edge::before {
   opacity: 1;
+}
+
+/* The ring stays off the panel's words, which begin where the catching area ends. */
+.work-panel-edge:focus-visible {
+  outline-offset: -3px;
 }
 
 /* ---------- Windows high contrast: surfaces lose their shades, so edges draw them ---------- */

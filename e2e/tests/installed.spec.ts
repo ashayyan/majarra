@@ -110,8 +110,8 @@ test.describe('installed app (NSIS, per-user)', () => {
     await expect(page).toHaveTitle(APP_TITLE);
     expect(page.url()).toBe('app://majarra/index.html');
     await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
-    await expect(page.locator('.brand-name .wordmark')).toBeVisible();
-    await expect(page.locator('.brand-name .wordmark')).toHaveText('Majarra');
+    await expect(page.locator('.side-brand .wordmark')).toBeVisible();
+    await expect(page.locator('.side-brand .wordmark')).toHaveText('Majarra');
   });
 
   test('the preload bridge exposes exactly the expected keys and channels, and no Node', async () => {
