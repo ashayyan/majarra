@@ -511,3 +511,8 @@
     margin-inline-start: 28px;
   }
 }
+
+/* A switch whose label takes two lines keeps clear of the words under it. */
+.settings-screen :is(.phone-check, .memory-check):has(> input[role='switch']) {
+  padding-block: var(--s-1);
+}

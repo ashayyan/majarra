@@ -386,6 +386,20 @@
   }
 }
 
+/* A short window, such as 200 percent zoom: the whole sky, smaller, and no names in it. */
+@media (max-width: 979.98px) and (max-height: 700px) {
+  .onb-system {
+    inset-block-start: 26px;
+    block-size: 240px;
+    scale: 0.66;
+    transform-origin: 50% 0;
+  }
+
+  .onb-name {
+    display: none;
+  }
+}
+
 /* ---------- Motion: the orbits turn, and each bot arrives at its place ---------- */
 
 @media (prefers-reduced-motion: no-preference) {

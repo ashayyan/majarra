@@ -109,7 +109,8 @@ export function OnboardingSky({ step, bots, still }: { step: OnboardingStep; /**
           return (
             <div key={bot.id} className="onb-at onb-planet" style={at(p.x, p.y)}>
               <span className="onb-planet-in" style={{ '--i': i } as CSSProperties}>
-                <Planet color={bot.avatar} id={bot.id} size={g.planet} sun={sunFrom(g, p)} reducedMotion={still} />
+                {/* A turn of its own: the sky under the welcome may show the same bot waiting. */}
+                <Planet color={bot.avatar} id={`welcome:${bot.id}`} size={g.planet} sun={sunFrom(g, p)} reducedMotion={still} />
                 <span className="onb-name">{bot.name}</span>
               </span>
             </div>

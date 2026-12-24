@@ -289,7 +289,7 @@ function TeamStep({ bridge, bots, onRename, onOpenMemory }: Pick<OnboardingProps
               const line = bot.description.trim() || roleLine(bot.rolePrompt);
               return (
                 <li key={bot.id} className="onb-bot">
-                  <Planet color={bot.avatar} id={bot.id} size={36} />
+                  <Planet color={bot.avatar} id={`welcome:${bot.id}`} size={36} />
                   <span className="onb-bot-text">
                     <bdi className="onb-bot-name" dir="auto">
                       {bot.name}
