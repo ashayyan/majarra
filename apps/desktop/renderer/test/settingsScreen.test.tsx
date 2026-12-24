@@ -22,12 +22,19 @@ function setup(notifications?: NotificationSettingsView) {
 const lastSaved = (invoke: ReturnType<typeof vi.fn>) =>
   invoke.mock.calls.filter(([channel]) => channel === 'settings.setNotifications').at(-1)?.[1] as NotificationSettingsView | undefined;
 
+const openGroup = (name: string) => fireEvent.click(screen.getByRole('tab', { name }));
+/** The notifications part, in its own group. */
+async function openNotify() {
+  openGroup(en.settingsGroupNotify);
+  return screen.findByRole('region', { name: en.notifyTitle });
+}
+
 describe('P12-F3 settings screen', () => {
   it('gathers notifications and the other settings', async () => {
     setup();
     expect(screen.getByRole('heading', { level: 2, name: en.settingsTitle })).toHaveFocus();
     expect(screen.getByRole('region', { name: en.settingsLook })).toBeInTheDocument();
-    const notify = await screen.findByRole('region', { name: en.notifyTitle });
+    const notify = await openNotify();
     for (const key of ['notifyJobs', 'notifyFollowUps', 'notifyOffers', 'notifyBrief'] as const) {
       expect(within(notify).getByRole('switch', { name: en[key] })).toBeChecked();
     }
@@ -50,27 +57,68 @@ describe('P12-F3 settings screen', () => {
     window.localStorage.clear();
   });
 
-  it('shows one group at a time in a tab list that arrows walk in the reading direction', async () => {
+  it('shows one group at a time beside a list of names that the arrows walk both ways', async () => {
     const { user } = setup();
     const tabs = screen.getAllByRole('tab');
     expect(screen.getByRole('tablist', { name: en.settingsGroups })).toBeInTheDocument();
-    expect(tabs.map((tab) => tab.textContent)).toEqual([en.settingsGroupGeneral, en.settingsGroupBots, en.settingsGroupAccounts, en.settingsGroupReach, en.settingsGroupAdvanced]);
+    expect(tabs.map((tab) => tab.textContent)).toEqual([
+      en.settingsGroupGeneral,
+      en.settingsGroupNotify,
+      en.settingsGroupAsk,
+      en.settingsGroupBots,
+      en.settingsGroupLearn,
+      en.settingsGroupAccounts,
+      en.settingsGroupReach,
+      en.settingsGroupMachines,
+    ]);
     expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tabpanel', { name: en.settingsGroupGeneral })).toBeInTheDocument();
     tabs[0]?.focus();
     await user.keyboard('{ArrowRight}');
-    expect(screen.getByRole('tab', { name: en.settingsGroupBots })).toHaveFocus();
-    expect(screen.getByRole('tab', { name: en.settingsGroupBots })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.queryByRole('region', { name: en.notifyTitle })).toBeNull();
+    expect(screen.getByRole('tab', { name: en.settingsGroupNotify })).toHaveFocus();
+    expect(screen.getByRole('tab', { name: en.settingsGroupNotify })).toHaveAttribute('aria-selected', 'true');
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByRole('tab', { name: en.settingsGroupAsk })).toHaveFocus();
+    await user.keyboard('{ArrowUp}');
+    expect(screen.getByRole('tab', { name: en.settingsGroupNotify })).toHaveFocus();
+    expect(screen.getByRole('tablist')).toHaveAttribute('aria-orientation', 'vertical');
+    expect(screen.queryByRole('region', { name: en.settingsLook })).toBeNull();
     await user.keyboard('{End}');
-    expect(screen.getByRole('tab', { name: en.settingsGroupAdvanced })).toHaveFocus();
+    expect(screen.getByRole('tab', { name: en.settingsGroupMachines })).toHaveFocus();
     await user.keyboard('{ArrowRight}');
     expect(screen.getByRole('tab', { name: en.settingsGroupGeneral })).toHaveFocus();
     await user.keyboard('{ArrowLeft}');
-    expect(screen.getByRole('tab', { name: en.settingsGroupAdvanced })).toHaveFocus();
+    expect(screen.getByRole('tab', { name: en.settingsGroupMachines })).toHaveFocus();
     await user.keyboard('{Home}');
     expect(screen.getByRole('tab', { name: en.settingsGroupGeneral })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getAllByRole('tab').filter((tab) => tab.tabIndex === 0)).toHaveLength(1);
+  });
+
+  it('puts each part in the group its name promises', async () => {
+    setup();
+    const where: [string, string[]][] = [
+      [en.settingsGroupGeneral, [en.settingsLook, en.backgroundTitle, en.updatesTitle]],
+      [en.settingsGroupNotify, [en.notifyTitle, en.briefTitle]],
+      [en.settingsGroupAsk, [en.askBarSettingsTitle, en.voiceTitle]],
+      [en.settingsGroupBots, [en.yesRulesTitle, en.botToBotTitle, en.botSessTitle]],
+      [en.settingsGroupLearn, [en.learnTitle]],
+      [en.settingsGroupReach, [en.phoneTitle, en.slackTitle, en.telegramTitle]],
+      [en.settingsGroupMachines, [en.machineTitle, en.ownServerTitle]],
+    ];
+    for (const [group, parts] of where) {
+      openGroup(group);
+      const panel = screen.getByRole('tabpanel', { name: group });
+      for (const name of parts) expect(await within(panel).findByRole('region', { name }), `${group}: ${name}`).toBeInTheDocument();
+    }
+  });
+
+  it('leaves out a group whose every part this version of main does not have', () => {
+    const mock = createMockBridge();
+    const bridge: MajarraBridge = { channels: mock.channels.filter((c) => c !== 'learn.list' && c !== 'voice.status'), invoke: mock.invoke };
+    render(<SettingsScreen bridge={bridge} onClose={() => {}} />);
+    expect(screen.queryByRole('tab', { name: en.settingsGroupLearn })).toBeNull();
+    // The ask bar alone still fills its group.
+    expect(screen.getByRole('tab', { name: en.settingsGroupAsk })).toBeInTheDocument();
   });
 
   it('puts the phone and chat apps together, with their steps folded once set up', async () => {
@@ -86,24 +134,24 @@ describe('P12-F3 settings screen', () => {
 
   it('keeps a half-typed draft when the person visits another group and comes back', async () => {
     const { user } = setup();
-    await user.click(screen.getByRole('tab', { name: en.settingsGroupAdvanced }));
-    const panel = screen.getByRole('tabpanel', { name: en.settingsGroupAdvanced });
+    await user.click(screen.getByRole('tab', { name: en.settingsGroupAccounts }));
+    const panel = screen.getByRole('tabpanel', { name: en.settingsGroupAccounts });
     const modelBox = async () => {
       const box = (await within(panel).findAllByLabelText(en.modelApiModelLabel))[0];
-      if (!box) throw new Error('no model box in Advanced');
+      if (!box) throw new Error('no model box in Accounts');
       return box;
     };
     await user.clear(await modelBox());
     await user.type(await modelBox(), 'my-draft-model');
     await user.click(screen.getByRole('tab', { name: en.settingsGroupGeneral }));
     expect(panel).not.toBeVisible();
-    await user.click(screen.getByRole('tab', { name: en.settingsGroupAdvanced }));
+    await user.click(screen.getByRole('tab', { name: en.settingsGroupAccounts }));
     expect(await modelBox()).toHaveValue('my-draft-model');
   });
 
   it('turns one kind off and saves at once', async () => {
     const { invoke, user } = setup();
-    const notify = await screen.findByRole('region', { name: en.notifyTitle });
+    const notify = await openNotify();
     await user.click(within(notify).getByRole('switch', { name: en.notifyOffers }));
     await waitFor(() => expect(lastSaved(invoke)).toEqual({ jobs: true, followUps: true, offers: false, brief: true, quiet: null }));
     expect(within(notify).getByRole('switch', { name: en.notifyOffers })).not.toBeChecked();
@@ -111,7 +159,7 @@ describe('P12-F3 settings screen', () => {
 
   it('sets quiet hours from 22:00 to 07:00 and changes them', async () => {
     const { invoke, user } = setup();
-    const notify = await screen.findByRole('region', { name: en.notifyTitle });
+    const notify = await openNotify();
     await user.click(within(notify).getByRole('switch', { name: en.notifyQuiet }));
     await waitFor(() => expect(lastSaved(invoke)?.quiet).toEqual({ from: '22:00', to: '07:00' }));
     fireEvent.change(await within(notify).findByLabelText(en.notifyQuietFrom), { target: { value: '23:30' } });
@@ -120,7 +168,7 @@ describe('P12-F3 settings screen', () => {
 
   it('refuses quiet hours that start and end at the same time, without saving', async () => {
     const { invoke } = setup({ jobs: true, followUps: true, offers: true, brief: true, quiet: { from: '22:00', to: '07:00' } });
-    const notify = await screen.findByRole('region', { name: en.notifyTitle });
+    const notify = await openNotify();
     const before = invoke.mock.calls.length;
     fireEvent.change(within(notify).getByLabelText(en.notifyQuietTo), { target: { value: '22:00' } });
     expect(await within(notify).findByRole('alert')).toHaveTextContent(en.notifyQuietInvalid);

@@ -53,9 +53,9 @@ test('Settings: switch rows on every tab, and switches save', async () => {
     };
     await flip(say('settingsGroupGeneral'), say('usageHijri'));
     await flip(say('settingsGroupGeneral'), say('backgroundKeepWorking'));
-    await flip(say('settingsGroupGeneral'), say('briefOn'));
+    await flip(say('settingsGroupNotify'), say('briefOn'));
     await flip(say('settingsGroupBots'), say('botToBotLabel'));
-    await flip(say('settingsGroupBots'), say('learnReview'));
+    await flip(say('settingsGroupLearn'), say('learnReview'));
   } finally {
     await launched.close();
   }

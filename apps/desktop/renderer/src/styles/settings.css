@@ -1,119 +1,322 @@
-/* Settings: the parts that are not shared controls (ui.css). */
+/* Settings: a list of groups, and the open one beside it. The shared controls are in ui.css. */
 
-.phone-steps {
-  margin: 0;
-  padding-inline-start: var(--s-5);
-  max-inline-size: 60ch;
+.settings-screen {
+  container: settings / inline-size;
+  inline-size: min(884px, 100%);
 }
 
-/* P12-L1: which actions need a yes. One small group of three choices per kind of action. */
-.yes-rule {
-  border: 0;
-  margin: 0 0 var(--s-3);
-  padding: 0;
+.group-side {
+  display: grid;
+  grid-template-columns: 196px minmax(0, 640px);
+  gap: var(--s-7);
+  align-items: start;
+}
+
+/* The names stay while a long group scrolls. */
+.group-list {
+  position: sticky;
+  inset-block-start: var(--s-3);
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-1) var(--s-4);
+  flex-direction: column;
+  gap: 2px;
+  /* The words line up with the title above; the row's ground hangs outside them. */
+  margin-inline-start: -10px;
+}
+
+.group-list > [role='tab'] {
+  flex: none;
+  min-block-size: 34px;
+  padding: 7px 10px;
+  color: var(--ink-2);
+  font: 480 var(--t-ui)/20px var(--font);
+  text-align: start;
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-row);
+  cursor: pointer;
+  transition:
+    background var(--dur-hover),
+    color var(--dur-hover);
+}
+
+.group-list > [role='tab']:hover {
+  color: var(--ink);
+  background: var(--raise);
+}
+
+.group-list > [role='tab'][aria-selected='true'] {
+  color: var(--ink);
+  font-weight: 560;
+  background: var(--hover);
+}
+
+.group-main {
+  min-inline-size: 0;
+}
+
+.settings-screen .group-panel,
+.settings-screen .phone + .phone {
+  --part-gap: 36px;
+}
+
+.settings-screen .group-panel:not([hidden]) {
+  gap: var(--part-gap);
+}
+
+.settings-screen .phone + .phone {
+  padding-block-start: var(--part-gap);
+}
+
+/* A part's own buttons keep their width. */
+.settings-screen .phone > .btn {
+  align-self: flex-start;
+}
+
+.settings-screen .catalogue-head {
+  gap: var(--s-1);
+}
+
+.settings-screen .catalogue-head p {
+  margin: 0;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+/* A second title inside a part. */
+.settings-part,
+.settings-screen .allow-rules h4 {
+  margin: var(--s-3) 0 0;
+  color: var(--ink);
+  font: 560 var(--t-ui)/20px var(--font);
+}
+
+/* ---------- Lists: rows between fine lines, never boxes ---------- */
+
+.settings-screen :is(.learned-list, .bot-sessions-list, .voice-models, .machine-list, .model-api-list, .allow-rules-list) {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-block: 1px solid var(--line);
+}
+
+.settings-screen :is(.learned-list, .bot-sessions-list, .voice-models, .machine-list, .model-api-list, .allow-rules-list) > li + li {
+  border-block-start: 1px solid var(--line);
+}
+
+/* ---------- Which actions need a yes: one row for each kind, its three choices in columns ---------- */
+
+.yes-rule {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 104px 172px 92px;
+  align-items: center;
+  gap: 0 var(--s-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 .yes-rule legend {
-  font-weight: 560;
-  margin-block-end: var(--s-1);
+  float: inline-start;
   padding: 0;
+  color: var(--ink);
+}
+
+.yes-rule .phone-check {
+  gap: var(--s-2);
+  color: var(--ink-2);
+}
+
+.yes-rule .phone-check:has(:checked) {
+  color: var(--ink);
 }
 
 .yes-rules-locked {
-  margin: var(--s-2) 0 0;
+  margin: 0;
   padding-inline-start: 1.2em;
+  color: var(--ink-2);
 }
 
-/* P12-F3: quiet hours, two times side by side. */
+.auto-review,
+.allow-rules {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-inline-size: 0;
+}
+
+.settings-screen .auto-review .phone-check + .field-hint {
+  margin-block-start: calc(-1 * var(--s-2));
+}
+
+.allow-rule {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-3);
+  padding-block: var(--s-2);
+}
+
+.allow-rule-scope {
+  flex: 1 1 14rem;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.allow-rule-bot {
+  color: var(--mute);
+  font-size: var(--t-small);
+}
+
+.ask-rule-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: var(--s-3);
+  margin-block-start: var(--s-2);
+}
+
+.ask-rule-form-part {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-inline-size: 0;
+}
+
+.ask-rule-form > .btn {
+  align-self: end;
+  justify-self: start;
+}
+
+.ask-rule-form > .connections-error {
+  grid-column: 1 / -1;
+}
+
+/* ---------- Notifications: quiet hours, two times side by side ---------- */
+
 .notify-quiet {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--s-2) var(--s-3);
 }
 
-/* P8-F1: the learning review's suggestions, one card each. */
-.learned-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: var(--s-3);
+.brief-time-input {
+  inline-size: 8.5rem;
 }
+
+/* ---------- Voice: a model on each row, what you can do with it at the end ---------- */
+
+.voice-model {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 var(--s-4);
+  padding-block: 10px;
+}
+
+.voice-model > .phone-check {
+  grid-column: 1;
+  min-block-size: 24px;
+}
+
+/* Under the name, past the radio. */
+.voice-model-hint {
+  grid-column: 1;
+  padding-inline-start: 28px;
+}
+
+.voice-model > :is(.btn, .voice-model-actions, .voice-model-none) {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+.voice-model-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s-2);
+}
+
+/* A question or a failure takes the whole row under the model. */
+.voice-model > :is([role='group'], .connections-error) {
+  grid-column: 1 / -1;
+  grid-row: auto;
+  justify-content: flex-start;
+  padding-block-start: var(--s-2);
+  padding-inline-start: 28px;
+}
+
+.voice-model-actions p {
+  flex: 1 1 16rem;
+  margin: 0;
+}
+
+/* ---------- Learning: what waits for a yes or a no ---------- */
 
 .learned-card {
   display: flex;
   flex-direction: column;
-  gap: var(--s-2);
-  padding: var(--s-3);
-  border: 1px solid var(--control);
-  border-radius: var(--r-row);
+  gap: 6px;
+  padding-block: var(--s-4);
 }
 
-.learned-kind {
+.learned-kind,
+.learned-change,
+.learned-outside,
+.learned-checked {
   margin: 0;
-  font: 560 var(--t-ui)/20px var(--font);
-  color: var(--ink-2);
-}
-
-/* P8-B1: what a memory suggestion changes, and outside content. */
-.learned-change {
-  margin: 0;
-  font-size: var(--t-small);
   color: var(--mute);
+  font: 400 var(--t-small)/18px var(--font);
 }
 
 .learned-outside {
-  margin: 0;
-  font-size: var(--t-small);
-  color: var(--bad);
+  color: var(--ink-2);
 }
 
-.learned-checked {
-  margin: 0;
-  font-size: var(--t-small);
-  color: var(--mute);
+.learned-card .fact-text {
+  font-size: var(--t-read);
+  line-height: 24px;
 }
 
 .learned-checked-mark {
+  margin-inline-end: 6px;
   color: var(--ink-2);
-  font-weight: 600;
+  vertical-align: -2px;
+}
+
+.learned-steps summary {
+  inline-size: max-content;
+  color: var(--ink-2);
+  font: 520 var(--t-small)/20px var(--font);
+  cursor: pointer;
 }
 
 .learned-steps pre {
   margin: var(--s-2) 0 0;
+  color: var(--ink);
+  font: 400 var(--t-ui)/22px var(--font);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font: 400 var(--t-ui)/22px var(--font);
-  color: var(--ink);
 }
 
-/* P5-B3: the update check's buttons, side by side. */
-.update-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
+.learned-card .fact-actions {
+  margin-block-start: var(--s-1);
 }
 
-.bot-sessions-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: var(--s-2);
-}
+/* ---------- Sites the bots are signed in to ---------- */
 
 .bot-sessions-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--s-3);
+  padding-block: 6px;
 }
 
 .bot-sessions-site {
+  min-inline-size: 0;
   overflow-wrap: anywhere;
 }
 
@@ -123,56 +326,188 @@
   gap: var(--s-2);
 }
 
-/* Your own server (P10-B5): the install command and the key and routine lists. */
+/* ---------- Machines and model providers ---------- */
+
+.machine-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-1) var(--s-3);
+  padding-block: 10px;
+}
+
+.machine-row > p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.machine-row-words {
+  display: flex;
+  flex: 1 1 14rem;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+  min-inline-size: 0;
+}
+
+.machine-name,
+.model-api-name {
+  color: var(--ink);
+  font: 560 var(--t-ui)/20px var(--font);
+  overflow-wrap: anywhere;
+}
+
+.machine-where {
+  flex-basis: 100%;
+  color: var(--mute);
+  font: 400 var(--t-small)/18px var(--mono);
+  overflow-wrap: anywhere;
+}
+
+.machine-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  max-inline-size: 480px;
+}
+
+.machine-form .chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s-5);
+}
+
+.machine-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-inline-size: 0;
+}
+
+.machine-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7rem;
+  gap: var(--s-3);
+}
+
+.model-api-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding-block: var(--s-3);
+}
+
+/* Who, whether a key is here, and the key's own buttons at the end. */
+.model-api-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) 10px;
+}
+
+.model-api-key {
+  display: flex;
+  gap: var(--s-2);
+  margin-inline-start: auto;
+}
+
+.model-api-label {
+  color: var(--ink-2);
+}
+
+.model-api-row > p {
+  margin: 0;
+}
+
+/* ---------- Keys paid by use: one folded line after the plans ---------- */
+
+.api-keys-advanced {
+  padding-block-start: var(--s-5);
+  border-block-start: 1px solid var(--line);
+}
+
+.api-keys-advanced > .field-hint {
+  margin-block: 2px var(--s-5);
+  padding-inline-start: 24px;
+}
+
+.phone-steps {
+  margin: 0;
+  padding-inline-start: var(--s-5);
+  max-inline-size: 60ch;
+}
+
+/* ---------- Updates ---------- */
+
+.update-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+/* ---------- Your own server (P10-B5): the install command and the key and routine lists ---------- */
+
 .own-server-command {
   display: block;
-  margin-block-start: 0.25rem;
-  padding: 0.35rem 0.5rem;
-  border-radius: var(--r-small);
+  margin-block-start: var(--s-1);
+  padding: 6px 10px;
+  color: var(--ink);
+  font: 400 var(--t-small)/18px var(--mono);
   background: var(--raise);
-  font-size: var(--t-small);
+  border-radius: var(--r-small);
   overflow-wrap: anywhere;
   user-select: all;
 }
 
-.own-server-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 0.35rem;
+/* ---------- A narrow window: the names become one row that scrolls, above the group ---------- */
+
+@container settings (inline-size < 720px) {
+  .group-side {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-5);
+  }
+
+  .group-list {
+    position: static;
+    flex-direction: row;
+    margin: -4px -10px;
+    padding: 4px 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .group-list > [role='tab'] {
+    white-space: nowrap;
+  }
 }
 
-.setup-steps > summary {
-  inline-size: max-content;
-  min-block-size: 32px;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-2);
-  font-size: var(--t-ui);
-  font-weight: 560;
-  color: var(--ink-2);
-  cursor: pointer;
-  list-style: none;
-}
+@container settings (inline-size < 520px) {
+  .yes-rule {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--s-2);
+  }
 
-.setup-steps > summary::-webkit-details-marker {
-  display: none;
-}
+  /* All three choices on one line of a phone-wide window. */
+  .yes-rule .phone-check {
+    gap: 6px;
+  }
 
-.setup-steps > summary::before {
-  content: '';
-  inline-size: 8px;
-  block-size: 8px;
-  background: var(--ink-2);
-  border-radius: 50%;
-}
+  .yes-rule legend {
+    flex-basis: 100%;
+    font-weight: 560;
+  }
 
-.setup-steps > summary:focus-visible {
-  outline: var(--focus-width) solid var(--ink);
-  outline-offset: 2px;
-}
+  .voice-model {
+    grid-template-columns: minmax(0, 1fr);
+  }
 
-.setup-steps[open] > .phone-steps {
-  margin-block-start: var(--s-2);
+  .voice-model > :is(.btn, .voice-model-actions, .voice-model-none) {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: start;
+    margin-block-start: var(--s-2);
+    margin-inline-start: 28px;
+  }
 }
