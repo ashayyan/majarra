@@ -43,6 +43,7 @@ describe('attach more than files (composer audit)', () => {
     expect(within(attach).getAllByRole('menuitem').map((m) => m.querySelector('.plus-item-label')?.textContent)).toEqual([
       en.chatAttachFiles,
       en.composerImages,
+      en.composerShot,
       en.chatAttachFolder,
       en.chatAttachLink,
     ]);
@@ -55,6 +56,19 @@ describe('attach more than files (composer audit)', () => {
     // Every entry has its own icon, hidden from assistive tech.
     for (const item of screen.getAllByRole('menuitem')) expect(item.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
     expect(screen.queryByRole('button', { name: en.chatSkills })).toBeNull();
+  });
+
+  it('a screenshot: says the keys that take it and stands ready in the box, and the picture pasted there joins the message', async () => {
+    const { user } = setup({ attachDrop: () => ({ files: [{ id: FOLDER_ID, name: 'image.png', kind: 'image' }], refused: [] }) });
+    await choose(user, en.composerShot);
+    const box = screen.getByRole('textbox', { name: en.chatPromptLabel });
+    await waitFor(() => expect(box).toHaveFocus());
+    expect(screen.getByText(en.composerShotHow)).toBeInTheDocument();
+    const shot = new File([new Uint8Array([1, 2, 3])], 'image.png', { type: 'image/png' });
+    fireEvent.paste(box, { clipboardData: { files: [shot], items: [], getData: () => '' } });
+    const list = await screen.findByRole('list', { name: en.chatAttachedLabel });
+    expect(within(list).getByRole('listitem')).toHaveTextContent('image.png');
+    expect(screen.queryByText(en.composerShotHow)).toBeNull();
   });
 
   it('a folder comes from main’s dialog and says it is a folder', async () => {

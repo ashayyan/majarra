@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { MajarraBridge } from '../bridge';
 import { APP_LANG, useT, type MessageKey } from '../i18n';
 import { ApprovalRecord, approvalScope, type ApprovalCardDecision } from '../approval/ApprovalCard';
@@ -48,7 +48,8 @@ import type { ChatMenuItem } from './ChatMenu';
 import { ChatHead, chatStanding } from './ChatHead';
 import { WorkPanelSlot } from '../shell/WorkPanel';
 import type { LiveRun } from '../shell/liveRuns';
-import { useThisWorkPanel, type WorkTab } from '../shell/workPanel';
+import { focusQuestion } from '../keymap/useKeymap';
+import { useThisWorkPanel, WorkPanelContext, type WorkTab } from '../shell/workPanel';
 import { FileViewer, keptFile } from '../fileview/FileViewer';
 import type { FileViewRequest } from '../fileview/api';
 import { Message } from '../messages/Message';
@@ -240,6 +241,18 @@ export function ChatView({
     if (planKey) openPlan(planKey);
     if (askKey) openPlan(askKey);
   }, [planKey, askKey]);
+
+  // In a narrow window the panel covers the chat: a question that came meanwhile could not take the
+  // focus, so it gets it when the panel goes, after the panel gave it to its switch.
+  const questionWaits = yesNo !== null || state.approvals.some((a) => a.status === 'pending');
+  const panelCovers = useContext(WorkPanelContext)?.onlyAsked === true && panel?.open === true;
+  const uncovered = useEffectEvent(() => {
+    if (questionWaits) focusQuestion();
+  });
+  useEffect(() => {
+    if (!panelCovers) return undefined;
+    return () => void requestAnimationFrame(uncovered);
+  }, [panelCovers]);
 
   // App stops passing `bot` once a chat is saved; from then on main says whose it is.
   const botChat = bot !== undefined || info?.botId !== undefined;

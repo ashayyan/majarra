@@ -59,6 +59,7 @@ export function usePlusSections({ bridge, threadId, room, canAttach, attach, cod
         ? [
             { id: 'files', icon: 'file', label: t('chatAttachFiles'), run: () => void attach.pick() },
             { id: 'images', icon: 'image', label: t('composerImages'), hint: t('composerImagesHint'), run: () => attach.pickImages() },
+            { id: 'shot', icon: 'shot', label: t('composerShot'), hint: t('composerShotHint'), run: attach.awaitShot },
             { id: 'folder', icon: 'folder', label: t('chatAttachFolder'), run: () => void attach.pick('folder') },
             { id: 'link', icon: 'link', label: t('chatAttachLink'), run: attach.openLink },
           ]

@@ -28,6 +28,8 @@ export interface Attachments {
   /** Files, folders or a picture the person dropped or pasted; only what they gave is read. */
   addData: (data: Pick<DataTransfer, 'files'> & { items?: DataTransfer['items'] }) => Promise<void>;
   pickImages: () => void;
+  /** Says how to take a screenshot and waits for it in the box: Windows takes it, a paste brings it here. */
+  awaitShot: () => void;
   openLink: () => void;
   link: {
     open: boolean;
@@ -123,6 +125,12 @@ export function useAttachments(bridge: MajarraBridge | null, boxRef: RefObject<H
     pick: attachFiles,
     addData: attachData,
     pickImages: () => document.getElementById(pickerId)?.click(),
+    awaitShot: () => {
+      if (!roomToAttach()) return;
+      setAttachNote(t('composerShotHow'));
+      // Once the menu has given the focus back to its button.
+      requestAnimationFrame(() => boxRef.current?.focus());
+    },
     openLink: () => setLinkOpen(true),
     link: {
       open: linkOpen,

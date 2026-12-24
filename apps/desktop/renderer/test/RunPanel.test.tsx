@@ -310,4 +310,18 @@ describe('run steps in the work panel', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: en.workPanel })).toHaveFocus());
     expect(calls('run.cancel')).toEqual([]);
   });
+
+  it('a question that came while the panel covered the chat has the focus once the panel is closed', async () => {
+    const { bridge } = spied();
+    const user = await renderApp(bridge);
+    win = fakeWindow(390);
+    win.resize(390);
+    await send(user);
+    await waitFor(() => expect(bridge.sent).toHaveLength(1));
+    await openPanel(user);
+    emit(bridge, { seq: 0, type: 'approval_request', approvalId: 'a1', toolCallId: 'c1', tool: 'Bash', summary: 'dir', risk: 'high' });
+    await screen.findByRole('button', { name: en.approvalDeny, hidden: true });
+    await user.click(screen.getByRole('button', { name: en.workPanelClose }));
+    await waitFor(() => expect(screen.getByRole('button', { name: en.approvalDeny })).toHaveFocus());
+  });
 });
