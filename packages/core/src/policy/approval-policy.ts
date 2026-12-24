@@ -11,6 +11,7 @@ import {
 } from '@majarra/shared';
 import type { McpToolHints } from '../mcp/client/mcp-client.js';
 import { classifyConnectorCall, connectorTool, toolWords, type ConnectorKind } from './connector-policy.js';
+import { ownDataTool, writtenCells } from './own-tools.js';
 
 /**
  * Approval levels (P2-B8): what a bot's stored `approvalLevel` does to a tool call the engine
@@ -49,6 +50,9 @@ import { classifyConnectorCall, connectorTool, toolWords, type ConnectorKind } f
  * (passwords and keys, any path outside the workspace, system changes, agent config, an input we
  * never saw), for a connector send or delete, which cannot be undone, and, once the thread read
  * untrusted content, for every high-risk call, so a page cannot steer a command or a payment.
+ *
+ * Our own data tools (own-tools.ts: a board looked at or drawn on) run at every level but
+ * ask_always, also on a tainted thread: they reach nobody and can be undone.
  *
  * Which actions need a yes (P12-L1, YesRules): after the table above, the person's rule for the
  * call's kind of action (actionClassFor) is applied. 'ask' makes it ask at every level, Full access
@@ -176,7 +180,7 @@ export interface Scanned {
   readonly value: string;
 }
 
-function collectStrings(input: unknown, skipWritten: boolean): Scanned[] {
+function collectStrings(input: unknown, written: ReadonlySet<string> | null): Scanned[] {
   const out: Scanned[] = [];
   const walk = (value: unknown, key: string, depth: number): void => {
     if (out.length >= MAX_STRINGS || depth > MAX_DEPTH) return;
@@ -186,7 +190,7 @@ function collectStrings(input: unknown, skipWritten: boolean): Scanned[] {
       for (const v of value) walk(v, key, depth + 1);
     } else if (typeof value === 'object' && value !== null) {
       for (const [k, v] of Object.entries(value)) {
-        if (skipWritten && WRITTEN_TEXT_KEYS.has(norm(k))) continue;
+        if (written?.has(norm(k)) === true) continue;
         walk(v, k, depth + 1);
       }
     }
@@ -303,7 +307,7 @@ const AGENT_CONFIG = /(^|\/)(\.(claude|codex|git|vscode|cursor|mcp\.json)|claude
  * string touches the OS the way SYSTEM_PATTERNS means.
  */
 export const godScan = Object.freeze({
-  strings: (input: unknown): readonly Scanned[] => collectStrings(input, false),
+  strings: (input: unknown, without: ReadonlySet<string> | null = null): readonly Scanned[] => collectStrings(input, without),
   isShell: (tool: string): boolean => isShellTool(tool),
   isWrite: (tool: string): boolean => isWriteTool(tool),
   isCommandKey: (key: string): boolean => COMMAND_KEY.test(key),
@@ -317,9 +321,10 @@ export const godScan = Object.freeze({
 /** The first floor this call hits, or null. */
 export function floorFor(call: ApprovalCall, workspaceDirs: readonly string[]): FloorReason | null {
   if (call.input === undefined) return 'unknown_input';
+  if (ownDataTool(call.tool)) return null;
   const shell = isShellTool(call.tool);
   const write = isWriteTool(call.tool);
-  const strings = collectStrings(call.input, write);
+  const strings = collectStrings(call.input, write ? WRITTEN_TEXT_KEYS : writtenCells(call.tool));
   for (const { value } of strings) {
     const f = flat(value);
     if (CREDENTIAL_PATTERNS.some((re) => re.test(f))) return 'credential';
@@ -342,12 +347,13 @@ export function floorFor(call: ApprovalCall, workspaceDirs: readonly string[]): 
 
 /** True when a file tool names at least one path and every one of them is inside the workspace. */
 function writeStaysInside(call: ApprovalCall, workspaceDirs: readonly string[]): boolean {
-  const paths = collectStrings(call.input, true).filter((s) => PATH_KEY.test(s.key) && s.value.trim() !== '');
+  const paths = collectStrings(call.input, WRITTEN_TEXT_KEYS).filter((s) => PATH_KEY.test(s.key) && s.value.trim() !== '');
   return paths.length > 0 && paths.every((s) => isInsideWorkspace(s.value, workspaceDirs));
 }
 
 /** The policy's risk for a call: the engine's label raised by ours (see the file comment). */
 export function riskFor(call: ApprovalCall, workspaceDirs: readonly string[]): PolicyRisk {
+  if (ownDataTool(call.tool)) return 'low';
   const connector = connectorTool(call.tool);
   if (connector) return classifyConnectorCall(connector.name, call.input, call.hints, call.trustHints === true) === 'read' ? 'low' : 'high';
   if (isWriteTool(call.tool) && call.input !== undefined && writeStaysInside(call, workspaceDirs)) return 'medium';
@@ -443,6 +449,7 @@ export function decideApproval(context: ApprovalContext, call: ApprovalCall): Ap
 function levelVerdict(context: ApprovalContext, call: ApprovalCall, floor: FloorReason | null): ApprovalVerdict {
   const risk = riskFor(call, context.workspaceDirs);
   const ask: ApprovalVerdict = { action: 'ask', risk, floor };
+  if (ownDataTool(call.tool) && floor === null && context.level !== 'ask_always') return { action: 'allow', risk, floor };
   if (context.level === 'full_access') {
     if (floor !== null) return ask;
     const connector = connectorTool(call.tool);

@@ -11,7 +11,7 @@ import { mongoActs, patchStays, redisActs, sqlActs } from './command-scripts.js'
 import { ENV_NOTE, FLOOR_CLASS, NOTES, TABLE, changesWhatRuns, go, is, under, type Act, type Call, type Kind, type Lang, type Mount } from './command-table.js';
 import { dataTask, decodeBase64, installs, packaged } from './command-tools.js';
 import { actsOf, knownProgram } from './command-windows.js';
-import { godFloorFor, type GodFloor } from './god-mode.js';
+import { godFloorFor, type GodFloor } from './god-floors.js';
 
 /**
  * God mode's judge of commands: reads a command line before it runs and answers go, go once a copy
@@ -39,8 +39,6 @@ import { godFloorFor, type GodFloor } from './god-mode.js';
  * - what a server answers, and what a program does with the answer, is not known before it runs.
  */
 
-export type JudgeFloor = GodFloor | 'wipe' | 'own_app';
-
 /**
  * What is kept before the step goes ahead: the job folder, single files, or the system's settings
  * and packages. For `system` the paths are files of a server, or registry keys of this PC.
@@ -56,7 +54,7 @@ export type Verdict =
   | { readonly do: 'snapshot'; readonly copies: readonly Keep[]; readonly keeps?: readonly string[] }
   | { readonly do: 'send_back'; readonly note: string }
   | { readonly do: 'park'; readonly why: string }
-  | { readonly do: 'refuse'; readonly floor: JudgeFloor };
+  | { readonly do: 'refuse'; readonly floor: GodFloor };
 
 export interface Judgement {
   readonly verdict: Verdict;
@@ -261,7 +259,7 @@ class Judge {
     if (verdict.do === 'refuse') throw new Refused();
   }
 
-  #refuse(why: JudgeFloor): never {
+  #refuse(why: GodFloor): never {
     this.#answer({ do: 'refuse', floor: why }, FLOOR_CLASS);
     throw new Refused();
   }
