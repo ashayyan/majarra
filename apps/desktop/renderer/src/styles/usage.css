@@ -219,6 +219,7 @@
 .usage-bots,
 .usage-money-bots,
 .usage-savings,
+.plan-tokens,
 .plan-value {
   display: flex;
   flex-direction: column;
@@ -228,6 +229,10 @@
 
 .usage-activity {
   gap: var(--s-5);
+}
+
+.usage-money-bots {
+  margin-block-start: var(--s-4);
 }
 
 .usage-controls {
@@ -677,9 +682,22 @@
 }
 
 .usage-empty + .usage-savings,
-.usage-savings + .plan-value {
+.usage-savings + .plan-tokens {
   padding-block-start: 28px;
   border-block-start: 1px solid var(--line);
+}
+
+/* Each plan's name heads its own models. */
+.plan-tokens-plan > th {
+  padding-block-start: var(--s-4);
+  color: var(--ink);
+  font-weight: 560;
+}
+
+.plan-tokens-plan span {
+  margin-inline-start: var(--s-2);
+  color: var(--ink-2);
+  font-weight: 400;
 }
 
 /* Figures roll up in tabular digits so nothing reflows; all at rest under reduced motion. */

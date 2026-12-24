@@ -8,6 +8,7 @@ import { TodayKpi } from '../src/shell/TodayKpi';
 import { readUsageDay, readUsageRun, type UsageRun } from '../src/usage/api';
 import { planUnitsText } from '../src/usage/format';
 import { sampleUsage } from '../src/usage/sampleUsage';
+import en from '../src/i18n/en.json';
 import { UsageScreen } from '../src/usage/UsageScreen';
 
 // P3-B11: a cost shows how far it can be trusted. An estimate carries a mark, a run with no cost
@@ -149,7 +150,7 @@ describe('cost status on screen', () => {
     expect(plan?.textContent).toBe('PlanPremium requests 2');
   });
 
-  it('shows what uncosted runs would cost at list price, apart from the total (P5-B5)', async () => {
+  it('shows what an uncosted run on a key would cost at list price, and prices no plan (P5-B5)', async () => {
     const thread = IDS[0] ?? '';
     const at = new Date(NOW.getTime() - 60_000).toISOString();
     const runs: UsageRun[] = [
@@ -163,9 +164,12 @@ describe('cost status on screen', () => {
           <UsageScreen bridge={bridge} today={today} onClose={() => {}} />
         </main>,
     );
-    const note = "At list prices, 1 of today's runs would cost about $2.25. That is not a bill: plans charge per month.";
-    expect((await within(container).findByText(note)).hasAttribute('data-list-price')).toBe(true);
     const listCell = await within(container).findByText('about $2.25 at list price');
     expect(listCell.closest('[data-cost-status]')?.getAttribute('data-cost-status')).toBe('unknown');
+    // The plans' own part gives runs and tokens; a plan charges per month, so nothing in it is priced.
+    const plans = await within(container).findByRole('region', { name: en.planTokensRegion, hidden: true });
+    expect(plans).toHaveTextContent('Claude Code 214 runs');
+    expect(plans).toHaveTextContent('1,010,000,000');
+    expect(plans.closest('.plan-tokens')?.textContent).not.toContain('$');
   });
 });

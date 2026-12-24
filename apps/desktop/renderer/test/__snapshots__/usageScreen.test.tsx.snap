@@ -1656,7 +1656,7 @@ exports[`UsageScreen > matches the snapshot 1`] = `
           tabindex="-1"
           type="button"
         >
-          Saving and value
+          Saving tokens
         </button>
       </div>
       <div
@@ -4754,501 +4754,219 @@ exports[`UsageScreen > matches the snapshot 1`] = `
         </section>
         <section
           aria-labelledby="x"
-          class="plan-value"
-          data-motion="live"
+          class="plan-tokens"
         >
           <h3
             class="usage-h3"
             id="x"
           >
-            Your plans at API prices
+            What your plans did this month
           </h3>
           <p
             class="usage-part-line"
           >
-            What this month's use would cost at each company's published API price per token, next to what your plan costs.
-          </p>
-          <p
-            class="usage-part-line plan-value-honest"
-          >
             Majarra counts only the runs it made. What you use in Claude Code or Codex outside Majarra isn't seen here.
           </p>
-          <p
-            class="usage-part-line plan-value-source"
-            data-source="pinned"
-          >
-            Estimate. Prices: litellm 1.113.3 list built into Majarra, from Sat 12 Dec.
-          </p>
           <div
-            class="plan-value-refresh"
+            aria-label="Tokens by plan and model, this month"
+            class="usage-table-wrap"
+            role="region"
+            tabindex="0"
           >
-            <button
-              class="btn btn-small"
-              type="button"
+            <table
+              class="usage-table"
             >
-              Refresh prices
-            </button>
-            <p
-              class="field-hint"
-            >
-              Fetches the latest list from models.dev only when you press it.
-            </p>
+              <thead>
+                <tr>
+                  <th
+                    scope="col"
+                  >
+                    Model
+                  </th>
+                  <th
+                    class="num"
+                    scope="col"
+                  >
+                    Input
+                  </th>
+                  <th
+                    class="num"
+                    scope="col"
+                  >
+                    Output
+                  </th>
+                  <th
+                    class="num"
+                    scope="col"
+                  >
+                    Cache read
+                  </th>
+                  <th
+                    class="num"
+                    scope="col"
+                  >
+                    Cache write
+                  </th>
+                </tr>
+              </thead>
+              <tbody
+                data-engine="claude"
+              >
+                <tr
+                  class="plan-tokens-plan"
+                >
+                  <th
+                    colspan="5"
+                    scope="rowgroup"
+                  >
+                    <bdi>
+                      Claude Code
+                    </bdi>
+                     
+                    <span>
+                      214 runs
+                    </span>
+                  </th>
+                </tr>
+                <tr>
+                  <th
+                    scope="row"
+                  >
+                    <bdi>
+                      claude-opus-5-5
+                    </bdi>
+                  </th>
+                  <td
+                    class="num"
+                  >
+                    18,400,000
+                  </td>
+                  <td
+                    class="num"
+                  >
+                    6,200,000
+                  </td>
+                  <td
+                    class="num"
+                  >
+                    1,010,000,000
+                  </td>
+                  <td
+                    class="num"
+                  >
+                    34,000,000
+                  </td>
+                </tr>
+                <tr>
+                  <th
+                    scope="row"
+                  >
+                    <bdi>
+                      claude-haiku-5-5
+                    </bdi>
+                  </th>
+                  <td
+                    class="num"
+                  >
+                    40,000,000
+                  </td>
+                  <td
+                    class="num"
+                  >
+                    8,000,000
+                  </td>
+                  <td
+                    class="num"
+                  >
+                    300,000,000
+                  </td>
+                  <td
+                    class="num"
+                  >
+                    8,000,000
+                  </td>
+                </tr>
+              </tbody>
+              <tbody
+                data-engine="codex"
+              >
+                <tr
+                  class="plan-tokens-plan"
+                >
+                  <th
+                    colspan="5"
+                    scope="rowgroup"
+                  >
+                    <bdi>
+                      Codex
+                    </bdi>
+                     
+                    <span>
+                      31 runs
+                    </span>
+                  </th>
+                </tr>
+                <tr>
+                  <th
+                    scope="row"
+                  >
+                    <bdi>
+                      gpt-5.1-codex
+                    </bdi>
+                  </th>
+                  <td
+                    class="num"
+                  >
+                    9,000,000
+                  </td>
+                  <td
+                    class="num"
+                  >
+                    1,500,000
+                  </td>
+                  <td
+                    class="num"
+                  >
+                    50,000,000
+                  </td>
+                  <td
+                    class="num"
+                  >
+                    0
+                  </td>
+                </tr>
+                <tr>
+                  <th
+                    scope="row"
+                  >
+                    <bdi>
+                      codex-mini-preview
+                    </bdi>
+                  </th>
+                  <td
+                    class="num"
+                  >
+                    100,000
+                  </td>
+                  <td
+                    class="num"
+                  >
+                    20,000
+                  </td>
+                  <td
+                    class="num"
+                  >
+                    0
+                  </td>
+                  <td
+                    class="num"
+                  >
+                    0
+                  </td>
+                </tr>
+              </tbody>
+            </table>
           </div>
-          <article
-            class="plan-value-account"
-            data-engine="claude"
-          >
-            <h4
-              class="plan-value-engine"
-            >
-              <bdi>
-                Claude Code
-              </bdi>
-            </h4>
-            <p
-              class="plan-value-line"
-            >
-              <span
-                class="plan-value-api"
-              >
-                At API prices this month's usage would cost ≈$581.60.
-              </span>
-            </p>
-            <div
-              aria-label="Claude Code: tokens by model at API prices"
-              class="usage-table-wrap"
-              role="region"
-              tabindex="0"
-            >
-              <table
-                class="usage-table plan-value-table"
-              >
-                <thead>
-                  <tr>
-                    <th
-                      scope="col"
-                    >
-                      Model
-                    </th>
-                    <th
-                      class="num"
-                      scope="col"
-                    >
-                      Input
-                    </th>
-                    <th
-                      class="num"
-                      scope="col"
-                    >
-                      Output
-                    </th>
-                    <th
-                      class="num"
-                      scope="col"
-                    >
-                      Cache read
-                    </th>
-                    <th
-                      class="num"
-                      scope="col"
-                    >
-                      Cache write
-                    </th>
-                    <th
-                      class="num"
-                      scope="col"
-                    >
-                      At API prices
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr
-                    data-priced="true"
-                  >
-                    <th
-                      scope="row"
-                    >
-                      <bdi
-                        class="plan-value-model"
-                      >
-                        claude-opus-5-5
-                      </bdi>
-                    </th>
-                    <td
-                      class="num"
-                    >
-                      <span
-                        class="plan-value-usd"
-                      >
-                        $73.60
-                      </span>
-                      <span
-                        class="usage-part-line plan-value-tokens"
-                      >
-                        18,400,000 tokens
-                      </span>
-                    </td>
-                    <td
-                      class="num"
-                    >
-                      <span
-                        class="plan-value-usd"
-                      >
-                        $124.00
-                      </span>
-                      <span
-                        class="usage-part-line plan-value-tokens"
-                      >
-                        6,200,000 tokens
-                      </span>
-                    </td>
-                    <td
-                      class="num"
-                    >
-                      <span
-                        class="plan-value-usd"
-                      >
-                        $202.00
-                      </span>
-                      <span
-                        class="usage-part-line plan-value-tokens"
-                      >
-                        1,010,000,000 tokens
-                      </span>
-                    </td>
-                    <td
-                      class="num"
-                    >
-                      <span
-                        class="plan-value-usd"
-                      >
-                        $170.00
-                      </span>
-                      <span
-                        class="usage-part-line plan-value-tokens"
-                      >
-                        34,000,000 tokens
-                      </span>
-                    </td>
-                    <td
-                      class="num"
-                    >
-                      <span
-                        class="plan-value-usd"
-                      >
-                        ≈$569.60
-                      </span>
-                    </td>
-                  </tr>
-                  <tr
-                    data-priced="true"
-                  >
-                    <th
-                      scope="row"
-                    >
-                      <bdi
-                        class="plan-value-model"
-                      >
-                        claude-haiku-5-5
-                      </bdi>
-                    </th>
-                    <td
-                      class="num"
-                    >
-                      <span
-                        class="plan-value-usd"
-                      >
-                        $4.00
-                      </span>
-                      <span
-                        class="usage-part-line plan-value-tokens"
-                      >
-                        40,000,000 tokens
-                      </span>
-                    </td>
-                    <td
-                      class="num"
-                    >
-                      <span
-                        class="plan-value-usd"
-                      >
-                        $4.00
-                      </span>
-                      <span
-                        class="usage-part-line plan-value-tokens"
-                      >
-                        8,000,000 tokens
-                      </span>
-                    </td>
-                    <td
-                      class="num"
-                    >
-                      <span
-                        class="plan-value-usd"
-                      >
-                        $3.00
-                      </span>
-                      <span
-                        class="usage-part-line plan-value-tokens"
-                      >
-                        300,000,000 tokens
-                      </span>
-                    </td>
-                    <td
-                      class="num"
-                    >
-                      <span
-                        class="plan-value-usd"
-                      >
-                        $1.00
-                      </span>
-                      <span
-                        class="usage-part-line plan-value-tokens"
-                      >
-                        8,000,000 tokens
-                      </span>
-                    </td>
-                    <td
-                      class="num"
-                    >
-                      <span
-                        class="plan-value-usd"
-                      >
-                        ≈$12.00
-                      </span>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <button
-              class="btn btn-small"
-              type="button"
-            >
-              Add plan price
-            </button>
-          </article>
-          <article
-            class="plan-value-account"
-            data-engine="codex"
-          >
-            <h4
-              class="plan-value-engine"
-            >
-              <bdi>
-                Codex
-              </bdi>
-            </h4>
-            <p
-              class="plan-value-line"
-            >
-              <span
-                class="plan-value-api"
-              >
-                At API prices this month's usage would cost ≈$32.50.
-              </span>
-            </p>
-            <p
-              class="usage-part-line"
-            >
-              120,000 tokens from models no price list names are left out.
-            </p>
-            <div
-              aria-label="Codex: tokens by model at API prices"
-              class="usage-table-wrap"
-              role="region"
-              tabindex="0"
-            >
-              <table
-                class="usage-table plan-value-table"
-              >
-                <thead>
-                  <tr>
-                    <th
-                      scope="col"
-                    >
-                      Model
-                    </th>
-                    <th
-                      class="num"
-                      scope="col"
-                    >
-                      Input
-                    </th>
-                    <th
-                      class="num"
-                      scope="col"
-                    >
-                      Output
-                    </th>
-                    <th
-                      class="num"
-                      scope="col"
-                    >
-                      Cache read
-                    </th>
-                    <th
-                      class="num"
-                      scope="col"
-                    >
-                      Cache write
-                    </th>
-                    <th
-                      class="num"
-                      scope="col"
-                    >
-                      At API prices
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr
-                    data-priced="true"
-                  >
-                    <th
-                      scope="row"
-                    >
-                      <bdi
-                        class="plan-value-model"
-                      >
-                        gpt-5.1-codex
-                      </bdi>
-                    </th>
-                    <td
-                      class="num"
-                    >
-                      <span
-                        class="plan-value-usd"
-                      >
-                        $11.25
-                      </span>
-                      <span
-                        class="usage-part-line plan-value-tokens"
-                      >
-                        9,000,000 tokens
-                      </span>
-                    </td>
-                    <td
-                      class="num"
-                    >
-                      <span
-                        class="plan-value-usd"
-                      >
-                        $15.00
-                      </span>
-                      <span
-                        class="usage-part-line plan-value-tokens"
-                      >
-                        1,500,000 tokens
-                      </span>
-                    </td>
-                    <td
-                      class="num"
-                    >
-                      <span
-                        class="plan-value-usd"
-                      >
-                        $6.25
-                      </span>
-                      <span
-                        class="usage-part-line plan-value-tokens"
-                      >
-                        50,000,000 tokens
-                      </span>
-                    </td>
-                    <td
-                      class="num"
-                    >
-                      <span
-                        class="plan-value-usd"
-                      >
-                        $0.00
-                      </span>
-                      <span
-                        class="usage-part-line plan-value-tokens"
-                      >
-                        0 tokens
-                      </span>
-                    </td>
-                    <td
-                      class="num"
-                    >
-                      <span
-                        class="plan-value-usd"
-                      >
-                        ≈$32.50
-                      </span>
-                    </td>
-                  </tr>
-                  <tr
-                    data-priced="false"
-                  >
-                    <th
-                      scope="row"
-                    >
-                      <bdi
-                        class="plan-value-model"
-                      >
-                        codex-mini-preview
-                      </bdi>
-                    </th>
-                    <td
-                      class="num"
-                    >
-                      <span
-                        class="usage-part-line plan-value-tokens"
-                      >
-                        100,000 tokens
-                      </span>
-                    </td>
-                    <td
-                      class="num"
-                    >
-                      <span
-                        class="usage-part-line plan-value-tokens"
-                      >
-                        20,000 tokens
-                      </span>
-                    </td>
-                    <td
-                      class="num"
-                    >
-                      <span
-                        class="usage-part-line plan-value-tokens"
-                      >
-                        0 tokens
-                      </span>
-                    </td>
-                    <td
-                      class="num"
-                    >
-                      <span
-                        class="usage-part-line plan-value-tokens"
-                      >
-                        0 tokens
-                      </span>
-                    </td>
-                    <td
-                      class="num"
-                    >
-                      <span
-                        class="plan-value-usd"
-                      >
-                        No list price
-                      </span>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <button
-              class="btn btn-small"
-              type="button"
-            >
-              Add plan price
-            </button>
-          </article>
         </section>
       </div>
     </div>

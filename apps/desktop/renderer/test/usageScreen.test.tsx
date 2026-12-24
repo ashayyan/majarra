@@ -233,9 +233,7 @@ describe('UsageScreen', () => {
     await screen.findByRole('heading', { name: 'Tokens by bot, last 30 days', hidden: true });
     await waitFor(() => expect(container.querySelector('.usage-table--bots')).not.toBeNull());
     await screen.findByRole('figure', { name: 'API key spending, last 14 days' });
-    // Plan value: wait for its figures to finish rolling up.
-    await screen.findByText("At API prices this month's usage would cost ≈$581.60.", undefined, { timeout: 3000 });
-    await screen.findByText('At API prices this month\'s usage would cost ≈$32.50.', undefined, { timeout: 3000 });
+    await screen.findByRole('region', { name: en.planTokensRegion, hidden: true });
     for (const el of container.querySelectorAll('[datetime]')) el.removeAttribute('datetime');
     for (const attr of ['id', 'aria-labelledby', 'aria-describedby', 'aria-controls']) {
       for (const el of container.querySelectorAll(`[${attr}]`)) el.setAttribute(attr, 'x');

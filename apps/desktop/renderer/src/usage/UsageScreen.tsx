@@ -13,7 +13,7 @@ import { todayKey } from './format';
 import { limitLead } from './limits';
 import { MoneyBlock } from './MoneyBlock';
 import { PlanLimits, readLimits } from './PlanLimits';
-import { PlanValueBlock } from './PlanValueBlock';
+import { PlanTokensBlock } from './PlanTokensBlock';
 import { TokenSavingsBlock } from './TokenSavingsBlock';
 import { useLedger } from './useLedger';
 
@@ -73,7 +73,7 @@ export function UsageScreen({ bridge, today, onClose }: UsageScreenProps) {
     savings: (
       <>
         <TokenSavingsBlock bridge={bridge} />
-        <PlanValueBlock bridge={bridge} today={today} />
+        <PlanTokensBlock bridge={bridge} />
       </>
     ),
   };
