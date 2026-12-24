@@ -1,417 +1,425 @@
-/* The sun climbs one waypoint per step, so the sky is the progress bar; the words sit beside it. Logical sides only. */
-
-/* ---------- Layer: under the bot editor and memory sheets (z-index 20), over the shell ---------- */
+/* The welcome: the words on the start side of a night sky that fills the window. Nothing here is a
+   card; the sky is the picture and the progress. Placed under the bot editor and the memory
+   panel, which open over it. */
 
 .onb-layer {
   position: fixed;
   inset: 0;
   z-index: 15;
+  color: var(--ink);
+  background: var(--side);
 }
 
 .onb {
+  position: relative;
   display: flex;
   flex-direction: column;
   block-size: 100%;
-  background: var(--side);
-  color: var(--ink);
-  overflow: hidden;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
 }
 
-/* ---------- Top bar: who is speaking, the language, and the way out ---------- */
+/* ---------- The bar: what this is, and the way out ---------- */
 
 .onb-bar {
+  position: relative;
+  z-index: 2;
   display: flex;
-  flex-wrap: wrap;
+  flex: none;
   align-items: center;
-  gap: var(--s-3);
-  padding-block: var(--s-3);
-  padding-inline: var(--s-5);
-  border-block-end: 1px solid var(--line);
+  justify-content: space-between;
+  gap: var(--s-4);
+  padding-block: var(--s-4) var(--s-2);
+  padding-inline: var(--onb-edge) var(--s-5);
+}
+
+.onb,
+.onb-step {
+  --onb-edge: clamp(20px, 6vw, 88px);
 }
 
 .onb-hello {
   margin: 0;
-  margin-inline-end: auto;
-  font: 560 var(--t-ui)/20px var(--font);
   color: var(--ink-2);
+  font: 500 var(--t-ui)/20px var(--font);
 }
 
+/* The question hangs from the button that asks it. */
 .onb-ask {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-3) var(--s-5);
-  padding-block: var(--s-3);
-  padding-inline: var(--s-5);
-  background: var(--hover);
-  border-block-end: 1px solid var(--ink);
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline-end: var(--s-5);
+  display: grid;
+  gap: var(--s-3);
+  inline-size: min(340px, calc(100% - 2 * var(--s-5)));
+  padding: var(--s-4);
+  background: var(--pop);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-pop);
 }
 
 .onb-ask p {
   margin: 0;
-  max-inline-size: 60ch;
+  text-wrap: pretty;
 }
 
-/* ---------- Body: sky on the inline-end side, words on the inline-start side ---------- */
-
-.onb-body {
-  flex: 1;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(280px, 36%);
-  grid-template-rows: minmax(0, 1fr);
-  grid-template-areas: 'step sky';
-  min-block-size: 0;
-}
+/* ---------- The words ---------- */
 
 .onb-step {
-  grid-area: step;
+  position: relative;
+  z-index: 1;
   display: flex;
+  flex: 1 0 auto;
   flex-direction: column;
-  gap: var(--s-4);
-  min-block-size: 0;
-  overflow-y: auto;
-  /* No bottom padding: the sticky nav below brings its own, so it sits on the window's edge. */
-  padding-block: var(--s-6) 0;
-  padding-inline: var(--s-7) var(--s-6);
-}
-
-/* The words keep a readable measure and sit in the middle of the column's height when they
-   fit; auto margins (not centring) keep the top reachable when a step is taller than the window. */
-.onb-step > * {
-  max-inline-size: 64ch;
-}
-
-.onb-step > :first-child {
-  margin-block-start: auto;
-}
-
-.onb-step > :last-child {
-  margin-block-end: auto;
+  inline-size: min(100%, 460px + var(--onb-edge));
+  /* One height for the title on every step, so the eye stays where it is. */
+  padding-block: clamp(var(--s-5), 17vh, 168px) 0;
+  padding-inline-start: var(--onb-edge);
 }
 
 .onb-progress {
-  margin: 0;
-  font: 560 var(--t-ui)/20px var(--font);
-  color: var(--ink);
+  margin: 0 0 var(--s-3);
+  color: var(--mute);
+  font-size: var(--t-small);
+  line-height: 18px;
 }
 
 .onb-title {
   margin: 0;
   font: 620 var(--t-view)/38px var(--font);
   font-stretch: var(--wide);
-}
-
-/* The heading takes focus only so a screen reader starts there; it is not a control, so no ring. */
-.onb-title:focus {
-  outline: none;
+  text-wrap: balance;
 }
 
 .onb-lead {
-  margin: 0;
+  margin: var(--s-4) 0 0;
+  color: var(--ink-2);
   font-size: var(--t-lead);
-  line-height: 1.75;
+  line-height: 27px;
+  text-wrap: pretty;
+}
+
+.onb-aside {
+  margin: var(--s-4) 0 0;
+  color: var(--mute);
+  line-height: 21px;
+  text-wrap: pretty;
 }
 
 .onb-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s-3);
+  align-items: center;
+  gap: var(--s-2);
 }
 
-/* The way forward comes first in reading order; Back sits after it. In the wide layout the
-   buttons stay in view at the foot of the column while a long step scrolls under them. */
+/* The way on stays in reach when a step is taller than the window. */
 .onb-nav {
   position: sticky;
   inset-block-end: 0;
-  margin-block-start: var(--s-3);
-  padding-block: var(--s-3) var(--s-5);
+  z-index: 1;
+  margin-block-start: var(--s-4);
+  /* Wide enough to hide a planet's edge that scrolls under it. */
+  margin-inline: -16px;
+  padding-block: var(--s-4) var(--s-5);
+  padding-inline: 16px;
   background: var(--side);
 }
 
-.onb-skip:focus-visible,
-.onb-rename:focus-visible,
-.onb-memory:focus-visible {
-  outline: var(--focus-width) solid var(--ink);
-  outline-offset: 2px;
+.onb-nav .btn {
+  min-inline-size: 88px;
 }
 
-/* ---------- The sky: waypoints and the sun ---------- */
+/* ---------- Signing in ---------- */
 
-.onb-sky {
-  grid-area: sky;
-  position: relative;
-  overflow: hidden;
-  container-type: size;
-  min-block-size: 360px;
-  background: var(--bg);
-  border-inline-start: 1px solid var(--line);
-  /* One waypoint every 18% of the sky's height, the first near its foot. */
-  --gap: 18cqh;
-  --base: 60px;
+.onb-engine {
+  margin-block-start: var(--s-5);
 }
-
-.onb-path {
-  position: absolute;
-  inset: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.onb-mark {
-  position: absolute;
-  inset-inline: 0;
-  margin-inline: auto;
-  inline-size: 10px;
-  block-size: 10px;
-  border: 2px solid var(--control);
-  background: transparent;
-  border-radius: 50%;
-}
-
-/* Each waypoint's centre is 42px over --base: the centre of the sun's 84px box. */
-.onb-mark:nth-child(1) {
-  inset-block-end: calc(var(--base) + 36px);
-}
-
-.onb-mark:nth-child(2) {
-  inset-block-end: calc(var(--base) + 36px + var(--gap));
-}
-
-.onb-mark:nth-child(3) {
-  inset-block-end: calc(var(--base) + 36px + 2 * var(--gap));
-}
-
-.onb-mark:nth-child(4) {
-  inset-block-end: calc(var(--base) + 36px + 3 * var(--gap));
-}
-
-.onb-mark[data-state='past'] {
-  border-color: var(--ink-2);
-  background: var(--ink-2);
-}
-
-.onb-mark[data-state='here'] {
-  visibility: hidden;
-}
-
-/* The sun sits on the current waypoint. */
-.onb-star {
-  position: absolute;
-  inset-inline: 0;
-  inset-block-end: var(--base);
-  display: flex;
-  justify-content: center;
-  transform: translateY(calc(var(--at) * -1 * var(--gap)));
-  transition: transform 480ms var(--ease-out);
-}
-
-.onb-star--rise .onb-riser {
-  animation: onb-rise 960ms var(--ease-out) both;
-}
-
-.onb-riser {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  inline-size: 84px;
-  block-size: 84px;
-}
-
-@keyframes onb-rise {
-  from {
-    transform: translateY(96px);
-  }
-  to {
-    transform: translateY(0);
-  }
-}
-
-.onb[data-motion='still'] .onb-star,
-.onb[data-motion='still'] .onb-star--rise .onb-riser {
-  animation: none;
-  transition: none;
-}
-
-/* ---------- Step 2: the connect card ---------- */
 
 .onb-engine .engine-connect {
-  margin: 0;
+  padding: 0;
+  background: none;
 }
 
-.onb-ok {
-  margin: 0;
+.onb-engine .engine-steps {
   color: var(--ink-2);
-  font-weight: 560;
 }
 
-/* ---------- Step 3: planets in a row, the room's constellation, the privacy line ---------- */
+/* ---------- The team ---------- */
 
 .onb-team {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-  margin: 0;
+  margin: var(--s-4) 0 0;
   padding: 0;
   list-style: none;
 }
 
 .onb-bot {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  display: flex;
   align-items: center;
   gap: var(--s-3);
-  padding: var(--s-2) var(--s-3);
-  background: var(--raise);
-  border-radius: var(--r-card);
+  min-block-size: 56px;
+  padding-block: 7px;
+  /* The planet's body is two thirds of its box: this lines the body up with the words above. */
+  margin-inline-start: -6px;
 }
 
 .onb-bot-text {
-  display: flex;
-  flex-direction: column;
+  flex: 1 1 auto;
   min-inline-size: 0;
 }
 
-.onb-bot-name {
-  font: 560 var(--t-ui)/20px var(--font);
+.onb-bot-text > * {
+  display: block;
+}
+
+.onb-bot-name,
+.onb-room-name {
+  overflow: hidden;
+  font-weight: 560;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .onb-bot-role {
-  overflow-wrap: anywhere;
+  color: var(--mute);
+  font-size: var(--t-small);
+  line-height: 18px;
+  text-wrap: pretty;
 }
 
-.onb-room {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-}
-
-.onb-room-name {
-  color: var(--ink);
-  font-weight: 560;
+.onb-room-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 36px;
+  block-size: 36px;
+  color: var(--ink-2);
 }
 
 .onb-privacy {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-  padding-block: var(--s-3);
-  padding-inline: var(--s-4);
-  border-inline-start: 1px solid var(--ink);
-  background: var(--bg);
+  margin-block-start: var(--s-4);
+  padding-block-start: var(--s-4);
+  color: var(--mute);
+  font-size: var(--t-small);
+  line-height: 19px;
+  border-block-start: 1px solid var(--line);
 }
 
-.onb-privacy-title {
+.onb-privacy h3 {
   margin: 0;
-  font: 560 var(--t-ui)/20px var(--font);
+  color: var(--ink-2);
+  font: 560 var(--t-small)/19px var(--font);
 }
 
-.onb-memory {
-  align-self: flex-start;
+.onb-privacy p {
+  margin: var(--s-1) 0 0;
+  text-wrap: pretty;
 }
 
-/* ---------- Step 4: the suggestion, set like a message waiting to be sent ---------- */
+.onb-privacy .btn {
+  margin-block-start: var(--s-3);
+}
+
+/* ---------- The first message ---------- */
+
+.onb-starters {
+  margin-block-start: var(--s-4);
+  margin-inline: -10px;
+}
 
 .onb-starter {
-  margin: 0;
-  padding: var(--s-4);
-  font-size: var(--t-lead);
-  background: var(--bg);
-  border: 1px solid var(--control);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+  padding: 11px 10px;
+  color: var(--ink-2);
+  font-size: var(--t-read);
+  line-height: 22px;
   border-radius: var(--r-row);
+  cursor: pointer;
 }
 
-/* ---------- Narrow windows: the sky becomes a strip above the words, the sun walks along it ---------- */
+.onb-starter input {
+  margin-block-start: 2px;
+}
 
-@media (max-width: 720px) {
-  .onb {
-    overflow-y: auto;
-    /* Reserving the scrollbar's room on both edges keeps the content's two inline margins equal. */
-    scrollbar-gutter: stable both-edges;
-  }
+.onb-starter:hover {
+  background: var(--raise);
+}
 
-  .onb-body {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto 1fr;
-    grid-template-areas: 'sky'
-      'step';
+.onb-starter:has(input:checked) {
+  color: var(--ink);
+  background: var(--hover);
+}
+
+/* ---------- The sky ---------- */
+
+.onb-sky {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.onb-stars,
+.onb-orbits {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+}
+
+.onb-system {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: 3vw;
+  inline-size: min(100% - 540px - 7vw, 900px);
+  aspect-ratio: 1 / 0.66;
+  max-block-size: 78vh;
+  translate: 0 -50%;
+}
+
+.onb-at {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  display: grid;
+  justify-items: center;
+  transform: translate(calc(var(--x) - 50%), calc(var(--y) - 50%));
+}
+
+/* Alone in the sky the sun is close; it draws back as the bots arrive. */
+.onb-sun {
+  display: grid;
+}
+
+.onb-sky[data-step='meet'] .onb-sun {
+  transform: scale(1.6);
+}
+
+.onb-name {
+  position: absolute;
+  inset-block-start: 88%;
+  inset-inline-start: 50%;
+  translate: -50% 0;
+  max-inline-size: 11em;
+  overflow: hidden;
+  color: var(--ink);
+  font: 560 var(--t-ui)/20px var(--font);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-shadow: 0 1px 6px var(--side);
+}
+
+.onb-you {
+  inset-block-start: calc(100% + var(--s-3));
+}
+
+.onb-sky[data-step='meet'] .onb-you {
+  inset-block-start: calc(100% + var(--s-6));
+}
+
+.onb-planet-in {
+  display: grid;
+}
+
+/* A small sky has no room for names; the list beside it has them. */
+.onb-system[data-small] .onb-planet .onb-name {
+  display: none;
+}
+
+/* ---------- Narrow, and zoomed in: the sky first, the words under it ---------- */
+
+@media (max-width: 979.98px) {
+  .onb-bar {
+    padding-inline: 26px 12px;
   }
 
   .onb-sky {
-    min-block-size: 0;
-    block-size: 136px;
-    border-inline-start: 0;
-    border-block-end: 1px solid var(--line);
-    --base: 28px;
-    --gap: 20cqw;
+    position: relative;
+    inset: auto;
+    flex: none;
+    order: 1;
+    inline-size: 100%;
+    block-size: clamp(170px, 32vh, 300px);
+    /* The stars go on behind the bar. */
+    margin-block-start: -56px;
   }
 
-  .onb-mark,
-  .onb-mark:nth-child(n) {
-    inset-inline-end: auto;
-    margin-inline: 0;
-    inset-block-end: calc(var(--base) + 36px);
+  .onb-bar {
+    order: 0;
   }
 
-  .onb-mark:nth-child(1) {
-    inset-inline-start: calc(12% + 36px);
-  }
-
-  .onb-mark:nth-child(2) {
-    inset-inline-start: calc(12% + 36px + var(--gap));
-  }
-
-  .onb-mark:nth-child(3) {
-    inset-inline-start: calc(12% + 36px + 2 * var(--gap));
-  }
-
-  .onb-mark:nth-child(4) {
-    inset-inline-start: calc(12% + 36px + 3 * var(--gap));
-  }
-
-  .onb-star {
-    justify-content: flex-start;
-    padding-inline-start: 12%;
-    /* The one physical move: toward the inline end. */
-    transform: translateX(calc(var(--at) * var(--gap)));
+  .onb-system {
+    inset-block-start: 40px;
+    inset-inline: 0;
+    inline-size: auto;
+    max-inline-size: 620px;
+    block-size: calc(100% - 40px);
+    max-block-size: none;
+    margin-inline: auto;
+    aspect-ratio: auto;
+    translate: none;
   }
 
   .onb-step {
-    overflow-y: visible;
-    padding-block: var(--s-5) var(--s-6);
-    padding-inline: var(--s-4);
-  }
-
-  .onb-step > :first-child {
-    margin-block-start: 0;
-  }
-
-  .onb-step > :last-child {
-    margin-block-end: 0;
+    order: 2;
+    inline-size: 100%;
+    max-inline-size: 620px;
+    margin-inline: auto;
+    padding-block-start: var(--s-4);
+    padding-inline: 26px;
   }
 
   .onb-title {
     font-size: var(--t-head);
+    line-height: 28px;
   }
 
-  .onb-bar {
-    padding-inline: var(--s-4);
+  .onb-lead {
+    margin-block-start: var(--s-3);
+    font-size: var(--t-read);
+    line-height: 24px;
   }
 
   .onb-nav {
-    position: static;
-    padding-block: 0;
-  }
-
-  .onb-nav .btn {
-    flex: 1 1 auto;
+    margin-block-start: auto;
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .onb-star,
-  .onb-star--rise .onb-riser {
-    animation: none;
-    transition: none;
+/* ---------- Motion: the orbits turn, and each bot arrives at its place ---------- */
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion='still']) .onb-planet {
+    transition: transform 900ms linear;
+  }
+
+  :root:not([data-motion='still']) .onb-sun {
+    transition: transform var(--dur-panel) var(--ease-out);
+  }
+
+  :root:not([data-motion='still']) .onb-planet-in {
+    animation: onb-arrive 700ms var(--ease-out) calc(var(--i) * 140ms + 120ms) both;
+  }
+
+  :root:not([data-motion='still']) .onb-step > * {
+    animation: onb-words var(--dur-enter) var(--ease-out) both;
+  }
+
+  :root:not([data-motion='still']) .onb-step > :nth-child(n + 4) {
+    animation-delay: var(--stagger);
+  }
+}
+
+@keyframes onb-arrive {
+  from {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+}
+
+@keyframes onb-words {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
   }
 }
