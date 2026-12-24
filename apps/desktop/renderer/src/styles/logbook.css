@@ -1,7 +1,7 @@
 /* Logbook (P4-F1): one line an entry, by day. Logical properties only. */
 
 .shell[data-view='logbook'] .run-slot,
-.content[data-view='logbook'] > :not(.logbook) {
+.content[data-view='logbook'] > :not(.logbook, .trophy-unlock) {
   display: none;
 }
 

@@ -1,7 +1,7 @@
 /* Usage: how much room is left, then money for API keys, then what the bots did. Logical properties only. */
 
 .shell[data-view='usage'] .run-slot,
-.content[data-view='usage'] > :not(.usage) {
+.content[data-view='usage'] > :not(.usage, .trophy-unlock) {
   display: none;
 }
 

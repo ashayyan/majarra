@@ -1,60 +1,33 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import { rewardKind, TROPHY_SETS, type SeasonRewardId, type TrophyStateView, type TrophyView } from '../bridge';
+import { TROPHY_SETS, type TrophySet, type TrophyStateView, type TrophyView } from '../bridge';
 import { fillTemplate, type BotView } from '../galaxy/model';
 import { useT } from '../i18n';
-import { useCountUp } from '../motion/useCountUp';
-import { GroupTabs } from '../states/GroupTabs';
 import { LineIcon } from '../icons/LineIcon';
-import { PlanetDot } from '../planets/PlanetDot';
+import { GroupTabs } from '../states/GroupTabs';
 import { formatCount } from '../usage/format';
-import { ConstellationArt } from './ConstellationArt';
-import { RewardArt, TrophyStar } from './RewardArt';
-import {
-  CHALLENGE_NAME,
-  REWARD_KIND_NAME,
-  REWARD_NAME,
-  SET_LINE,
-  SET_NAME,
-  seasonName,
-  TIER_NAME,
-  TROPHY_HOW,
-  TROPHY_NAME,
-  unseenLit,
-} from './model';
+import { formatDay, moonsOf, planetOf, SET_LINE, SET_NAME, TIER_NAME, TROPHY_HOW, TROPHY_NAME, unseenLit } from './model';
+import { Moon, PlanetMoons } from './PlanetMoons';
+import { SeasonPanel } from './SeasonPanel';
+import { TrophyProgress } from './TrophyProgress';
 import type { Trophies } from './useTrophies';
 
 type TrophyTab = 'trophies' | 'season';
 const TABS: readonly TrophyTab[] = ['trophies', 'season'];
 const TAB_NAME = { trophies: 'trophiesTab', season: 'seasonTab' } as const;
 
-/** How long a fresh star's burst plays before it counts as seen. */
-const BURST_SEEN_MS = 1_200;
-
-const DAY = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
-/** A day as "14 December". */
-export function formatDay(day: string): string {
-  const at = Date.parse(day.length === 10 ? `${day}T00:00:00Z` : day);
-  return Number.isFinite(at) ? DAY.format(at) : day;
-}
+/** How long a new moon shows as new before it counts as seen. */
+const NEW_SEEN_MS = 1_200;
 
 /**
- * Trophies and the season pass (2026-12-17). Two tabs: the four constellations, each star a
- * trophy earned by a real result, and the season's free track of challenges with its cosmetic
- * rewards to wear. No streaks, no countdown, nothing to buy, nothing random.
+ * Trophies and the season (2026-12-17, planets and moons since 2026-12-24). Four planets, a moon for
+ * every trophy a real result earned, and the season's free rewards to wear. No streaks, no countdown,
+ * nothing to buy, nothing random.
  */
-export function TrophiesScreen({
-  trophies,
-  bots,
-  onClose,
-}: {
-  trophies: Trophies;
-  bots: readonly BotView[];
-  onClose: () => void;
-}) {
+export function TrophiesScreen({ trophies, bots, onClose }: { trophies: Trophies; bots: readonly BotView[]; onClose: () => void }) {
   const t = useT();
   const titleId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
-  const { state, refresh } = trophies;
+  const { state, failed, refresh } = trophies;
 
   useEffect(() => {
     heading.current?.focus();
@@ -68,21 +41,28 @@ export function TrophiesScreen({
   };
 
   return (
-    <section className="connections trophies-screen" aria-labelledby={titleId} onKeyDown={onKeyDown}>
-      <header className="connections-head">
-        <div className="connections-head-words">
-          <h2 id={titleId} className="connections-title" ref={heading} tabIndex={-1}>
+    <section className="view trophies-screen" aria-labelledby={titleId} onKeyDown={onKeyDown}>
+      <header className="view-head">
+        <div>
+          <h2 id={titleId} ref={heading} tabIndex={-1}>
             {t('trophiesTitle')}
           </h2>
-          <p className="sand small">{t('trophiesIntro')}</p>
+          <p>{t('trophiesIntro')}</p>
         </div>
-        <button type="button" className="btn connections-back" onClick={onClose} aria-keyshortcuts="Escape">
-          <LineIcon name="chevron" className="connections-back-mark" />
+        <button type="button" className="btn btn-quiet trophies-back" onClick={onClose} aria-keyshortcuts="Escape">
+          <LineIcon name="chevron" className="trophies-back-mark" />
           {t('connBack')}
         </button>
       </header>
-      {state === null ? (
-        <p className="sand small" role="status">
+      {state === null && failed ? (
+        <div className="trophies-failed" role="alert">
+          <p>{t('trophiesLoadFailed')}</p>
+          <button type="button" className="btn" onClick={refresh}>
+            {t('trophiesTryAgain')}
+          </button>
+        </div>
+      ) : state === null ? (
+        <p className="trophies-loading" role="status">
           {t('trophiesLoading')}
         </p>
       ) : (
@@ -91,7 +71,7 @@ export function TrophiesScreen({
           names={TAB_NAME}
           label={t('trophiesTabs')}
           panels={{
-            trophies: <TrophiesPanel state={state} markSeen={trophies.markSeen} />,
+            trophies: <MoonsPanel state={state} markSeen={trophies.markSeen} />,
             season: <SeasonPanel state={state} bots={bots} equip={trophies.equip} />,
           }}
         />
@@ -100,247 +80,83 @@ export function TrophiesScreen({
   );
 }
 
-function Progress({ done, goal, label }: { done: number; goal: number; label: string }) {
-  const t = useT();
-  return (
-    <span className="trophy-progress">
-      <span className="trophy-progress-words">
-        {fillTemplate(t('trophyProgress'), { done: formatCount(done), goal: formatCount(goal) })}
-      </span>
-      <span className="trophy-progress-bar" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={goal} aria-valuenow={done}>
-        <span className="trophy-progress-fill" style={{ ['--fill' as string]: String(goal > 0 ? done / goal : 0) }} />
-      </span>
-    </span>
-  );
-}
+const earnedIn = (trophies: readonly TrophyView[]) => trophies.filter((x) => x.earnedAt !== null).length;
 
-function TrophiesPanel({ state, markSeen }: { state: TrophyStateView; markSeen: (ids: TrophyView['id'][]) => void }) {
+function MoonsPanel({ state, markSeen }: { state: TrophyStateView; markSeen: (ids: TrophyView['id'][]) => void }) {
   const t = useT();
-  // Stars earned since last look burst once here, then count as seen.
-  const [fresh] = useState(() => new Set(unseenLit(state).map((x) => x.id)));
+  const listId = useId();
+  // Moons earned since the last look show as new once here, then count as seen.
+  const [fresh] = useState(() => new Set<string>(unseenLit(state).map((x) => x.id)));
+  const [set, setSet] = useState<TrophySet>(() => unseenLit(state)[0]?.set ?? TROPHY_SETS[0]);
   useEffect(() => {
     if (fresh.size === 0) return undefined;
-    const timer = setTimeout(() => markSeen([...fresh] as TrophyView['id'][]), BURST_SEEN_MS);
+    const timer = setTimeout(() => markSeen([...fresh] as TrophyView['id'][]), NEW_SEEN_MS);
     return () => clearTimeout(timer);
   }, [fresh, markSeen]);
-  const lit = state.trophies.filter((x) => x.earnedAt !== null).length;
-  const shown = Math.round(useCountUp(lit));
+
+  const moons = state.trophies.filter((x) => x.tier !== 'platinum');
+  const planets = state.trophies.filter((x) => x.tier === 'platinum');
+  const planet = planetOf(state.trophies, set);
 
   return (
     <div className="trophies-panel">
-      <p className="trophies-summary">
-        {fillTemplate(t('trophiesLit'), { lit: formatCount(shown), total: formatCount(state.trophies.length) })}
+      <p className="trophies-lead">
+        {fillTemplate(t('trophiesLit'), {
+          moons: formatCount(earnedIn(moons)),
+          allMoons: formatCount(moons.length),
+          planets: formatCount(earnedIn(planets)),
+          allPlanets: formatCount(planets.length),
+        })}
       </p>
-      <div className="trophy-sets">
-        {TROPHY_SETS.map((set) => {
-          const inSet = state.trophies.filter((x) => x.set === set);
-          const platinum = inSet.some((x) => x.tier === 'platinum' && x.earnedAt !== null);
-          const nameId = `trophy-set-${set}`;
+      <div className="trophy-planets" role="group" aria-label={t('trophyPlanets')}>
+        {TROPHY_SETS.map((one) => {
+          const own = moonsOf(state.trophies, one);
           return (
-            <article key={set} className="trophy-set" data-set={set} data-lit={platinum || undefined} aria-labelledby={nameId}>
-              <h3 id={nameId} className="trophy-set-name">
-                {t(SET_NAME[set])}
-              </h3>
-              <p className="sand small">{t(SET_LINE[set])}</p>
-              <div className="trophy-set-sky">
-                <ConstellationArt set={set} trophies={inSet} fresh={fresh} />
-              </div>
-              <ul className="trophy-list">
-                {inSet.map((x) => {
-                  const earned = x.earnedAt !== null;
-                  return (
-                    <li key={x.id} className="trophy-row" data-earned={earned || undefined} data-fresh={fresh.has(x.id) || undefined}>
-                      <TrophyStar tier={x.tier} lit={earned} burst={fresh.has(x.id)} className="trophy-row-star" />
-                      <span className="trophy-row-words">
-                        <span className="trophy-row-name">
-                          {t(TROPHY_NAME[x.id])}
-                          <span className="trophy-row-tier">, {t(TIER_NAME[x.tier])}</span>
-                        </span>
-                        <span className="sand small">
-                          {earned
-                            ? fillTemplate(t('trophyEarnedOn'), { day: formatDay(x.earnedAt ?? '') })
-                            : t(TROPHY_HOW[x.id])}
-                        </span>
-                        {!earned && x.progress && <Progress done={x.progress.done} goal={x.progress.goal} label={t(TROPHY_NAME[x.id])} />}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            </article>
+            <button key={one} type="button" className="trophy-planet" aria-pressed={one === set} aria-controls={listId} onClick={() => setSet(one)}>
+              <PlanetMoons set={one} trophies={state.trophies} fresh={fresh} />
+              <span className="trophy-planet-name">{t(SET_NAME[one])}</span>{' '}
+              <span className="trophy-planet-count">
+                {fillTemplate(t('trophyMoonCount'), { done: formatCount(earnedIn(own)), total: formatCount(own.length) })}
+              </span>
+            </button>
           );
         })}
       </div>
-      <p className="sand small trophies-private">{t('trophiesPrivate')}</p>
-    </div>
-  );
-}
-
-function SeasonPanel({
-  state,
-  bots,
-  equip,
-}: {
-  state: TrophyStateView;
-  bots: readonly BotView[];
-  equip: Trophies['equip'];
-}) {
-  const t = useT();
-  const { season } = state;
-  const points = Math.round(useCountUp(season.points));
-  const last = season.track.at(-1)?.points ?? 1;
-  const next = season.track.find((s) => !state.owned.includes(s.reward) && s.points > season.points);
-  const [note, setNote] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const open = season.challenges.filter((c) => c.doneAt === null);
-  const done = season.challenges.filter((c) => c.doneAt !== null);
-
-  const wear = async (request: Parameters<Trophies['equip']>[0]) => {
-    setBusy(true);
-    setNote(null);
-    const ok = await equip(request);
-    setBusy(false);
-    setNote(ok ? t('rewardWorn') : t('rewardWearFailed'));
-  };
-
-  return (
-    <div className="season-panel">
-      <header className="season-head">
-        <h3 className="season-name">
-          {fillTemplate(t('seasonHeading'), { n: formatCount(season.number), name: t(seasonName(season.number)) })}
-        </h3>
-        <p className="sand small">
-          {fillTemplate(t('seasonDates'), { from: formatDay(season.startsOn), to: formatDay(season.endsOn) })}
-        </p>
-        <p className="sand small">{t('seasonPromise')}</p>
-        <p className="season-points" aria-label={fillTemplate(t('seasonPointsLabel'), { n: formatCount(season.points) })}>
-          <span className="season-points-number">{formatCount(points)}</span>
-          <span className="season-points-word">{t('seasonPoints')}</span>
-        </p>
-      </header>
-
-      <section className="season-track-wrap" aria-label={t('seasonTrack')}>
-        <div className="season-track-line" aria-hidden="true">
-          <span className="season-track-fill" style={{ ['--fill' as string]: String(Math.min(1, season.points / last)) }} />
+      <section id={listId} className="view-part trophy-set" data-set={set} aria-labelledby={`${listId}-name`}>
+        <div className="trophy-set-head">
+          <h3 id={`${listId}-name`}>{t(SET_NAME[set])}</h3>
+          <p>{t(SET_LINE[set])}</p>
         </div>
-        <ol className="season-track">
-          {season.track.map((step) => {
-            const owned = state.owned.includes(step.reward);
-            return (
-              <li key={step.reward} className="season-step" data-owned={owned || undefined} data-next={next?.reward === step.reward || undefined}>
-                <span className="season-step-art">
-                  <RewardArt id={step.reward} />
-                </span>
-                <span className="season-step-name">{t(REWARD_NAME[step.reward])}</span>
-                <span className="sand small">
-                  {owned ? t('seasonStepOwned') : fillTemplate(t('seasonStepAt'), { n: formatCount(step.points) })}
-                </span>
-              </li>
-            );
-          })}
-        </ol>
-      </section>
-
-      <section className="season-wardrobe" aria-labelledby="season-wardrobe-title">
-        <h3 id="season-wardrobe-title" className="field-label">
-          {t('seasonWardrobe')}
-        </h3>
-        {state.owned.length === 0 ? (
-          <p className="sand small">{t('seasonWardrobeEmpty')}</p>
-        ) : (
-          <ul className="season-owned">
-            {state.owned.map((id) => (
-              <OwnedReward key={id} id={id} state={state} bots={bots} busy={busy} onWear={wear} />
-            ))}
-          </ul>
-        )}
-        <p role="status" className="documents-note">
-          {note}
-        </p>
-      </section>
-
-      <section aria-labelledby="season-challenges-title">
-        <h3 id="season-challenges-title" className="field-label">
-          {fillTemplate(t('seasonChallenges'), { done: formatCount(done.length), total: formatCount(season.challenges.length) })}
-        </h3>
-        <ul className="season-challenges">
-          {[...open, ...done].map((c) => (
-            <li key={c.id} className="season-challenge" data-done={c.doneAt !== null || undefined}>
-              <span className="season-challenge-points">{fillTemplate(t('seasonChallengePoints'), { n: formatCount(c.points) })}</span>
-              <span className="season-challenge-words">
-                <span className="season-challenge-name">{t(CHALLENGE_NAME[c.id])}</span>
-                {c.doneAt !== null ? (
-                  <span className="sand small">{fillTemplate(t('seasonChallengeDone'), { day: formatDay(c.doneAt) })}</span>
-                ) : (
-                  c.progress.goal > 1 && <Progress done={c.progress.done} goal={c.progress.goal} label={t(CHALLENGE_NAME[c.id])} />
-                )}
-              </span>
-            </li>
+        <ul className="trophy-list">
+          {[...moonsOf(state.trophies, set), ...(planet ? [planet] : [])].map((x) => (
+            <TrophyRow key={x.id} trophy={x} fresh={fresh.has(x.id)} />
           ))}
         </ul>
       </section>
+      <p className="trophies-private">{t('trophiesPrivate')}</p>
     </div>
   );
 }
 
-function OwnedReward({
-  id,
-  state,
-  bots,
-  busy,
-  onWear,
-}: {
-  id: SeasonRewardId;
-  state: TrophyStateView;
-  bots: readonly BotView[];
-  busy: boolean;
-  onWear: (request: Parameters<Trophies['equip']>[0]) => Promise<void>;
-}) {
+function TrophyRow({ trophy: x, fresh }: { trophy: TrophyView; fresh: boolean }) {
   const t = useT();
-  const kind = rewardKind(id);
-  const name = t(REWARD_NAME[id]);
+  const earned = x.earnedAt !== null;
   return (
-    <li className="season-owned-item" data-kind={kind}>
-      <span className="season-step-art">
-        <RewardArt id={id} />
-      </span>
-      <span className="season-owned-words">
-        <span className="season-step-name">{name}</span>
-        <span className="sand small">{t(REWARD_KIND_NAME[kind])}</span>
-      </span>
-      {kind === 'theme' ? (
-        <button
-          type="button"
-          className="btn btn-small"
-          aria-pressed={state.equipped.theme === id}
-          disabled={busy}
-          onClick={() => void onWear({ kind: 'theme', item: state.equipped.theme === id ? null : id })}
-        >
-          {state.equipped.theme === id ? t('rewardThemeInUse') : t('rewardUseTheme')}
-        </button>
-      ) : bots.length === 0 ? (
-        <span className="sand small">{t('rewardNoBots')}</span>
-      ) : (
-        <span className="season-wear-on" role="group" aria-label={fillTemplate(t('rewardWearOn'), { name })}>
-          {bots.map((bot) => {
-            const slot = kind === 'skin' ? state.equipped.skins : state.equipped.badges;
-            const on = slot[bot.id] === id;
-            return (
-              <button
-                key={bot.id}
-                type="button"
-                className="gallery-chip season-bot-chip"
-                aria-pressed={on}
-                disabled={busy}
-                onClick={() => void onWear({ kind, botId: bot.id, item: on ? null : id })}
-              >
-                <PlanetDot color={bot.color} />
-                <bdi>{bot.name}</bdi>
-              </button>
-            );
-          })}
+    <li className="trophy-row" data-earned={earned || undefined}>
+      {x.tier === 'platinum' ? <span className="trophy-planet-mark" data-lit={earned || undefined} aria-hidden="true" /> : <Moon tier={x.tier} lit={earned} />}
+      <span className="trophy-row-words">
+        <span className="trophy-row-name">
+          {t(TROPHY_NAME[x.id])}
+          <span className="trophy-row-tier">, {t(TIER_NAME[x.tier])}</span>
+          {fresh && <span className="tag trophy-row-new">{t('trophyNew')}</span>}
         </span>
-      )}
+        <span className="trophy-row-how">{t(TROPHY_HOW[x.id])}</span>
+      </span>
+      <span className="trophy-row-end">
+        {earned
+          ? fillTemplate(t('trophyEarnedOn'), { day: formatDay(x.earnedAt ?? '') })
+          : x.progress && <TrophyProgress done={x.progress.done} goal={x.progress.goal} label={t(TROPHY_NAME[x.id])} />}
+      </span>
     </li>
   );
 }
