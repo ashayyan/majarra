@@ -266,17 +266,42 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                 aria-label="Daily cap"
                 aria-valuemax="100"
                 aria-valuemin="0"
-                aria-valuenow="5"
-                aria-valuetext="5% of the $2.00 cap"
+                aria-valuenow="2"
+                aria-valuetext="2% of the $2.00 cap"
                 class="bar"
                 role="meter"
-                style="--used: 0.05;"
+                style="--used: 0.02;"
               />
               <span
                 aria-hidden="true"
                 class="limit-text"
               >
-                5% of the $2.00 cap
+                2% of the $2.00 cap
+              </span>
+            </div>
+            <div
+              class="limit-row"
+            >
+              <span
+                aria-hidden="true"
+              >
+                7 days
+              </span>
+              <span
+                aria-label="Daily cap, 7 days"
+                aria-valuemax="100"
+                aria-valuemin="0"
+                aria-valuenow="1"
+                aria-valuetext="$0.20 of $14.00"
+                class="bar"
+                role="meter"
+                style="--used: 0.01;"
+              />
+              <span
+                aria-hidden="true"
+                class="limit-text"
+              >
+                $0.20 of $14.00
               </span>
             </div>
           </div>
@@ -350,23 +375,23 @@ exports[`UsageScreen > matches the snapshot 1`] = `
           </div>
           <div
             aria-label="API key spending, last 14 days"
+            aria-valuemax="14"
+            aria-valuemin="1"
+            aria-valuenow="14"
+            aria-valuetext="Today, Fri 11 Dec: Gemini API $0.03, Total $0.03"
             class="day-chart-days"
-            role="group"
+            role="slider"
             style="--days: 14;"
+            tabindex="0"
           >
             <span
-              aria-label="Sat 28 Nov: Total $0.00"
               class="day-chart-day"
               data-day="2026-11-28"
-              role="img"
-              tabindex="-1"
             >
               <span
-                aria-hidden="true"
                 class="day-chart-slot"
               />
               <span
-                aria-hidden="true"
                 class="day-chart-tip"
                 data-side="start"
               >
@@ -388,18 +413,13 @@ exports[`UsageScreen > matches the snapshot 1`] = `
               </span>
             </span>
             <span
-              aria-label="Sun 29 Nov: Total $0.00"
               class="day-chart-day"
               data-day="2026-11-29"
-              role="img"
-              tabindex="-1"
             >
               <span
-                aria-hidden="true"
                 class="day-chart-slot"
               />
               <span
-                aria-hidden="true"
                 class="day-chart-tip"
                 data-side="start"
               >
@@ -420,21 +440,16 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                 </span>
               </span>
               <span
-                aria-hidden="true"
                 class="day-chart-label"
               >
                 29 Nov
               </span>
             </span>
             <span
-              aria-label="Mon 30 Nov: Gemini API $0.01, Total $0.01"
               class="day-chart-day"
               data-day="2026-11-30"
-              role="img"
-              tabindex="-1"
             >
               <span
-                aria-hidden="true"
                 class="day-chart-slot"
               >
                 <span
@@ -448,7 +463,6 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                 </span>
               </span>
               <span
-                aria-hidden="true"
                 class="day-chart-tip"
                 data-side="start"
               >
@@ -484,14 +498,10 @@ exports[`UsageScreen > matches the snapshot 1`] = `
               </span>
             </span>
             <span
-              aria-label="Tue 1 Dec: OpenAI API $0.05, Total $0.05"
               class="day-chart-day"
               data-day="2026-12-01"
-              role="img"
-              tabindex="-1"
             >
               <span
-                aria-hidden="true"
                 class="day-chart-slot"
               >
                 <span
@@ -505,7 +515,6 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                 </span>
               </span>
               <span
-                aria-hidden="true"
                 class="day-chart-tip"
                 data-side="start"
               >
@@ -541,18 +550,13 @@ exports[`UsageScreen > matches the snapshot 1`] = `
               </span>
             </span>
             <span
-              aria-label="Wed 2 Dec: Total $0.00"
               class="day-chart-day"
               data-day="2026-12-02"
-              role="img"
-              tabindex="-1"
             >
               <span
-                aria-hidden="true"
                 class="day-chart-slot"
               />
               <span
-                aria-hidden="true"
                 class="day-chart-tip"
                 data-side="start"
               >
@@ -573,25 +577,19 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                 </span>
               </span>
               <span
-                aria-hidden="true"
                 class="day-chart-label"
               >
                 2 Dec
               </span>
             </span>
             <span
-              aria-label="Thu 3 Dec: Total $0.00"
               class="day-chart-day"
               data-day="2026-12-03"
-              role="img"
-              tabindex="-1"
             >
               <span
-                aria-hidden="true"
                 class="day-chart-slot"
               />
               <span
-                aria-hidden="true"
                 class="day-chart-tip"
                 data-side="start"
               >
@@ -613,18 +611,13 @@ exports[`UsageScreen > matches the snapshot 1`] = `
               </span>
             </span>
             <span
-              aria-label="Fri 4 Dec: Total $0.00"
               class="day-chart-day"
               data-day="2026-12-04"
-              role="img"
-              tabindex="-1"
             >
               <span
-                aria-hidden="true"
                 class="day-chart-slot"
               />
               <span
-                aria-hidden="true"
                 class="day-chart-tip"
                 data-side="start"
               >
@@ -646,14 +639,10 @@ exports[`UsageScreen > matches the snapshot 1`] = `
               </span>
             </span>
             <span
-              aria-label="Sat 5 Dec: OpenAI API $0.02, Total $0.02"
               class="day-chart-day"
               data-day="2026-12-05"
-              role="img"
-              tabindex="-1"
             >
               <span
-                aria-hidden="true"
                 class="day-chart-slot"
               >
                 <span
@@ -667,7 +656,6 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                 </span>
               </span>
               <span
-                aria-hidden="true"
                 class="day-chart-tip"
                 data-side="end"
               >
@@ -702,21 +690,16 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                 </span>
               </span>
               <span
-                aria-hidden="true"
                 class="day-chart-label"
               >
                 5 Dec
               </span>
             </span>
             <span
-              aria-label="Sun 6 Dec: Gemini API $0.04, Total $0.04"
               class="day-chart-day"
               data-day="2026-12-06"
-              role="img"
-              tabindex="-1"
             >
               <span
-                aria-hidden="true"
                 class="day-chart-slot"
               >
                 <span
@@ -730,7 +713,6 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                 </span>
               </span>
               <span
-                aria-hidden="true"
                 class="day-chart-tip"
                 data-side="end"
               >
@@ -766,18 +748,13 @@ exports[`UsageScreen > matches the snapshot 1`] = `
               </span>
             </span>
             <span
-              aria-label="Mon 7 Dec: Total $0.00"
               class="day-chart-day"
               data-day="2026-12-07"
-              role="img"
-              tabindex="-1"
             >
               <span
-                aria-hidden="true"
                 class="day-chart-slot"
               />
               <span
-                aria-hidden="true"
                 class="day-chart-tip"
                 data-side="end"
               >
@@ -799,14 +776,10 @@ exports[`UsageScreen > matches the snapshot 1`] = `
               </span>
             </span>
             <span
-              aria-label="Tue 8 Dec: Gemini API $0.04, Total $0.04"
               class="day-chart-day"
               data-day="2026-12-08"
-              role="img"
-              tabindex="-1"
             >
               <span
-                aria-hidden="true"
                 class="day-chart-slot"
               >
                 <span
@@ -820,7 +793,6 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                 </span>
               </span>
               <span
-                aria-hidden="true"
                 class="day-chart-tip"
                 data-side="end"
               >
@@ -855,21 +827,16 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                 </span>
               </span>
               <span
-                aria-hidden="true"
                 class="day-chart-label"
               >
                 8 Dec
               </span>
             </span>
             <span
-              aria-label="Wed 9 Dec: OpenAI API $0.03, Total $0.03"
               class="day-chart-day"
               data-day="2026-12-09"
-              role="img"
-              tabindex="-1"
             >
               <span
-                aria-hidden="true"
                 class="day-chart-slot"
               >
                 <span
@@ -883,7 +850,6 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                 </span>
               </span>
               <span
-                aria-hidden="true"
                 class="day-chart-tip"
                 data-side="end"
               >
@@ -919,14 +885,10 @@ exports[`UsageScreen > matches the snapshot 1`] = `
               </span>
             </span>
             <span
-              aria-label="Thu 10 Dec: OpenAI API $0.04, Total $0.04"
               class="day-chart-day"
               data-day="2026-12-10"
-              role="img"
-              tabindex="-1"
             >
               <span
-                aria-hidden="true"
                 class="day-chart-slot"
               >
                 <span
@@ -940,7 +902,6 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                 </span>
               </span>
               <span
-                aria-hidden="true"
                 class="day-chart-tip"
                 data-side="end"
               >
@@ -976,14 +937,11 @@ exports[`UsageScreen > matches the snapshot 1`] = `
               </span>
             </span>
             <span
-              aria-label="Today, Fri 11 Dec: Gemini API $0.03, Total $0.03"
               class="day-chart-day"
+              data-at="true"
               data-day="2026-12-11"
-              role="img"
-              tabindex="0"
             >
               <span
-                aria-hidden="true"
                 class="day-chart-slot"
               >
                 <span
@@ -997,7 +955,6 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                 </span>
               </span>
               <span
-                aria-hidden="true"
                 class="day-chart-tip"
                 data-side="end"
               >
@@ -1032,7 +989,6 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                 </span>
               </span>
               <span
-                aria-hidden="true"
                 class="day-chart-label"
               >
                 Today
@@ -1549,6 +1505,117 @@ exports[`UsageScreen > matches the snapshot 1`] = `
           </div>
         </details>
       </figure>
+      <section
+        aria-labelledby="x"
+        class="usage-money-bots"
+      >
+        <div
+          class="usage-controls"
+        >
+          <h4
+            class="usage-h4"
+            id="x"
+          >
+            Cost by bot
+          </h4>
+          <div
+            aria-label="Period for the cost by bot"
+            class="chip-row"
+            role="group"
+          >
+            <button
+              aria-pressed="true"
+              class="chip"
+              type="button"
+            >
+              30 days
+            </button>
+            <button
+              aria-pressed="false"
+              class="chip"
+              type="button"
+            >
+              90 days
+            </button>
+          </div>
+        </div>
+        <div
+          aria-label="Cost by bot table"
+          class="usage-table-wrap"
+          role="region"
+          tabindex="0"
+        >
+          <table
+            class="usage-table usage-table--bots"
+          >
+            <thead>
+              <tr>
+                <th
+                  scope="col"
+                >
+                  Bot
+                </th>
+                <th
+                  scope="col"
+                >
+                  Share
+                </th>
+                <th
+                  class="num"
+                  scope="col"
+                >
+                  Runs
+                </th>
+                <th
+                  class="num"
+                  scope="col"
+                >
+                  Cost
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                data-bot="none"
+              >
+                <th
+                  scope="row"
+                >
+                  <bdi
+                    title="Chats without a bot"
+                  >
+                    Chats without a bot
+                  </bdi>
+                </th>
+                <td
+                  class="usage-share"
+                >
+                  <span
+                    class="usage-share-line"
+                  >
+                    <span
+                      aria-hidden="true"
+                      class="usage-share-bar"
+                      style="--used: 1;"
+                    />
+                    100%
+                  </span>
+                </td>
+                <td
+                  class="num"
+                >
+                  8
+                </td>
+                <td
+                  class="num"
+                >
+                  $0.26
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
     </section>
     <div
       class="usage-groups"
@@ -1682,24 +1749,23 @@ exports[`UsageScreen > matches the snapshot 1`] = `
               </div>
               <div
                 aria-label="Tokens per day, last 30 days"
+                aria-valuemax="30"
+                aria-valuemin="1"
+                aria-valuenow="30"
+                aria-valuetext="Today, Fri 11 Dec: Tokens 82,778, Runs 3, From cache 87%"
                 class="day-chart-days"
-                role="group"
+                role="slider"
                 style="--days: 30;"
+                tabindex="0"
               >
-                <button
-                  aria-label="Thu 12 Nov: Tokens 0, Runs 0"
-                  aria-pressed="false"
+                <span
                   class="day-chart-day"
                   data-day="2026-11-12"
-                  tabindex="-1"
-                  type="button"
                 >
                   <span
-                    aria-hidden="true"
                     class="day-chart-slot"
                   />
                   <span
-                    aria-hidden="true"
                     class="day-chart-tip"
                     data-side="start"
                   >
@@ -1729,21 +1795,15 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                       </span>
                     </span>
                   </span>
-                </button>
-                <button
-                  aria-label="Fri 13 Nov: Tokens 0, Runs 0"
-                  aria-pressed="false"
+                </span>
+                <span
                   class="day-chart-day"
                   data-day="2026-11-13"
-                  tabindex="-1"
-                  type="button"
                 >
                   <span
-                    aria-hidden="true"
                     class="day-chart-slot"
                   />
                   <span
-                    aria-hidden="true"
                     class="day-chart-tip"
                     data-side="start"
                   >
@@ -1774,26 +1834,19 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                     </span>
                   </span>
                   <span
-                    aria-hidden="true"
                     class="day-chart-label"
                   >
                     13 Nov
                   </span>
-                </button>
-                <button
-                  aria-label="Sat 14 Nov: Tokens 0, Runs 0"
-                  aria-pressed="false"
+                </span>
+                <span
                   class="day-chart-day"
                   data-day="2026-11-14"
-                  tabindex="-1"
-                  type="button"
                 >
                   <span
-                    aria-hidden="true"
                     class="day-chart-slot"
                   />
                   <span
-                    aria-hidden="true"
                     class="day-chart-tip"
                     data-side="start"
                   >
@@ -1823,21 +1876,15 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                       </span>
                     </span>
                   </span>
-                </button>
-                <button
-                  aria-label="Sun 15 Nov: Tokens 0, Runs 0"
-                  aria-pressed="false"
+                </span>
+                <span
                   class="day-chart-day"
                   data-day="2026-11-15"
-                  tabindex="-1"
-                  type="button"
                 >
                   <span
-                    aria-hidden="true"
                     class="day-chart-slot"
                   />
                   <span
-                    aria-hidden="true"
                     class="day-chart-tip"
                     data-side="start"
                   >
@@ -1867,21 +1914,15 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                       </span>
                     </span>
                   </span>
-                </button>
-                <button
-                  aria-label="Mon 16 Nov: Tokens 0, Runs 0"
-                  aria-pressed="false"
+                </span>
+                <span
                   class="day-chart-day"
                   data-day="2026-11-16"
-                  tabindex="-1"
-                  type="button"
                 >
                   <span
-                    aria-hidden="true"
                     class="day-chart-slot"
                   />
                   <span
-                    aria-hidden="true"
                     class="day-chart-tip"
                     data-side="start"
                   >
@@ -1911,21 +1952,15 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                       </span>
                     </span>
                   </span>
-                </button>
-                <button
-                  aria-label="Tue 17 Nov: Tokens 0, Runs 0"
-                  aria-pressed="false"
+                </span>
+                <span
                   class="day-chart-day"
                   data-day="2026-11-17"
-                  tabindex="-1"
-                  type="button"
                 >
                   <span
-                    aria-hidden="true"
                     class="day-chart-slot"
                   />
                   <span
-                    aria-hidden="true"
                     class="day-chart-tip"
                     data-side="start"
                   >
@@ -1955,21 +1990,15 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                       </span>
                     </span>
                   </span>
-                </button>
-                <button
-                  aria-label="Wed 18 Nov: Tokens 0, Runs 0"
-                  aria-pressed="false"
+                </span>
+                <span
                   class="day-chart-day"
                   data-day="2026-11-18"
-                  tabindex="-1"
-                  type="button"
                 >
                   <span
-                    aria-hidden="true"
                     class="day-chart-slot"
                   />
                   <span
-                    aria-hidden="true"
                     class="day-chart-tip"
                     data-side="start"
                   >
@@ -1999,21 +2028,15 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                       </span>
                     </span>
                   </span>
-                </button>
-                <button
-                  aria-label="Thu 19 Nov: Tokens 0, Runs 0"
-                  aria-pressed="false"
+                </span>
+                <span
                   class="day-chart-day"
                   data-day="2026-11-19"
-                  tabindex="-1"
-                  type="button"
                 >
                   <span
-                    aria-hidden="true"
                     class="day-chart-slot"
                   />
                   <span
-                    aria-hidden="true"
                     class="day-chart-tip"
                     data-side="start"
                   >
@@ -2043,21 +2066,15 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                       </span>
                     </span>
                   </span>
-                </button>
-                <button
-                  aria-label="Fri 20 Nov: Tokens 0, Runs 0"
-                  aria-pressed="false"
+                </span>
+                <span
                   class="day-chart-day"
                   data-day="2026-11-20"
-                  tabindex="-1"
-                  type="button"
                 >
                   <span
-                    aria-hidden="true"
                     class="day-chart-slot"
                   />
                   <span
-                    aria-hidden="true"
                     class="day-chart-tip"
                     data-side="start"
                   >
@@ -2088,26 +2105,19 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                     </span>
                   </span>
                   <span
-                    aria-hidden="true"
                     class="day-chart-label"
                   >
                     20 Nov
                   </span>
-                </button>
-                <button
-                  aria-label="Sat 21 Nov: Tokens 0, Runs 0, Failed 1"
-                  aria-pressed="false"
+                </span>
+                <span
                   class="day-chart-day"
                   data-day="2026-11-21"
-                  tabindex="-1"
-                  type="button"
                 >
                   <span
-                    aria-hidden="true"
                     class="day-chart-slot"
                   />
                   <span
-                    aria-hidden="true"
                     class="day-chart-tip"
                     data-side="start"
                   >
@@ -2147,21 +2157,15 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                       </span>
                     </span>
                   </span>
-                </button>
-                <button
-                  aria-label="Sun 22 Nov: Tokens 0, Runs 0"
-                  aria-pressed="false"
+                </span>
+                <span
                   class="day-chart-day"
                   data-day="2026-11-22"
-                  tabindex="-1"
-                  type="button"
                 >
                   <span
-                    aria-hidden="true"
                     class="day-chart-slot"
                   />
                   <span
-                    aria-hidden="true"
                     class="day-chart-tip"
                     data-side="start"
                   >
@@ -2191,21 +2195,15 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                       </span>
                     </span>
                   </span>
-                </button>
-                <button
-                  aria-label="Mon 23 Nov: Tokens 0, Runs 0"
-                  aria-pressed="false"
+                </span>
+                <span
                   class="day-chart-day"
                   data-day="2026-11-23"
-                  tabindex="-1"
-                  type="button"
                 >
                   <span
-                    aria-hidden="true"
                     class="day-chart-slot"
                   />
                   <span
-                    aria-hidden="true"
                     class="day-chart-tip"
                     data-side="start"
                   >
@@ -2235,21 +2233,15 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                       </span>
                     </span>
                   </span>
-                </button>
-                <button
-                  aria-label="Tue 24 Nov: Tokens 0, Runs 0"
-                  aria-pressed="false"
+                </span>
+                <span
                   class="day-chart-day"
                   data-day="2026-11-24"
-                  tabindex="-1"
-                  type="button"
                 >
                   <span
-                    aria-hidden="true"
                     class="day-chart-slot"
                   />
                   <span
-                    aria-hidden="true"
                     class="day-chart-tip"
                     data-side="start"
                   >
@@ -2279,21 +2271,15 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                       </span>
                     </span>
                   </span>
-                </button>
-                <button
-                  aria-label="Wed 25 Nov: Tokens 0, Runs 0"
-                  aria-pressed="false"
+                </span>
+                <span
                   class="day-chart-day"
                   data-day="2026-11-25"
-                  tabindex="-1"
-                  type="button"
                 >
                   <span
-                    aria-hidden="true"
                     class="day-chart-slot"
                   />
                   <span
-                    aria-hidden="true"
                     class="day-chart-tip"
                     data-side="start"
                   >
@@ -2323,21 +2309,15 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                       </span>
                     </span>
                   </span>
-                </button>
-                <button
-                  aria-label="Thu 26 Nov: Tokens 0, Runs 0, Failed 3"
-                  aria-pressed="false"
+                </span>
+                <span
                   class="day-chart-day"
                   data-day="2026-11-26"
-                  tabindex="-1"
-                  type="button"
                 >
                   <span
-                    aria-hidden="true"
                     class="day-chart-slot"
                   />
                   <span
-                    aria-hidden="true"
                     class="day-chart-tip"
                     data-side="start"
                   >
@@ -2377,21 +2357,15 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                       </span>
                     </span>
                   </span>
-                </button>
-                <button
-                  aria-label="Fri 27 Nov: Tokens 0, Runs 0"
-                  aria-pressed="false"
+                </span>
+                <span
                   class="day-chart-day"
                   data-day="2026-11-27"
-                  tabindex="-1"
-                  type="button"
                 >
                   <span
-                    aria-hidden="true"
                     class="day-chart-slot"
                   />
                   <span
-                    aria-hidden="true"
                     class="day-chart-tip"
                     data-side="end"
                   >
@@ -2422,22 +2396,16 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                     </span>
                   </span>
                   <span
-                    aria-hidden="true"
                     class="day-chart-label"
                   >
                     27 Nov
                   </span>
-                </button>
-                <button
-                  aria-label="Sat 28 Nov: Tokens 92,055, Runs 2, From cache 92%"
-                  aria-pressed="false"
+                </span>
+                <span
                   class="day-chart-day"
                   data-day="2026-11-28"
-                  tabindex="-1"
-                  type="button"
                 >
                   <span
-                    aria-hidden="true"
                     class="day-chart-slot"
                   >
                     <span
@@ -2451,7 +2419,6 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                     </span>
                   </span>
                   <span
-                    aria-hidden="true"
                     class="day-chart-tip"
                     data-side="end"
                   >
@@ -2491,21 +2458,15 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                       </span>
                     </span>
                   </span>
-                </button>
-                <button
-                  aria-label="Sun 29 Nov: Tokens 0, Runs 0"
-                  aria-pressed="false"
+                </span>
+                <span
                   class="day-chart-day"
                   data-day="2026-11-29"
-                  tabindex="-1"
-                  type="button"
                 >
                   <span
-                    aria-hidden="true"
                     class="day-chart-slot"
                   />
                   <span
-                    aria-hidden="true"
                     class="day-chart-tip"
                     data-side="end"
                   >
@@ -2535,17 +2496,12 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                       </span>
                     </span>
                   </span>
-                </button>
-                <button
-                  aria-label="Mon 30 Nov: Tokens 57,461, Runs 3, From cache 83%"
-                  aria-pressed="false"
+                </span>
+                <span
                   class="day-chart-day"
                   data-day="2026-11-30"
-                  tabindex="-1"
-                  type="button"
                 >
                   <span
-                    aria-hidden="true"
                     class="day-chart-slot"
                   >
                     <span
@@ -2559,7 +2515,6 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                     </span>
                   </span>
                   <span
-                    aria-hidden="true"
                     class="day-chart-tip"
                     data-side="end"
                   >
@@ -2599,17 +2554,12 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                       </span>
                     </span>
                   </span>
-                </button>
-                <button
-                  aria-label="Tue 1 Dec: Tokens 41,833, Runs 1, From cache 86%"
-                  aria-pressed="false"
+                </span>
+                <span
                   class="day-chart-day"
                   data-day="2026-12-01"
-                  tabindex="-1"
-                  type="button"
                 >
                   <span
-                    aria-hidden="true"
                     class="day-chart-slot"
                   >
                     <span
@@ -2623,7 +2573,6 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                     </span>
                   </span>
                   <span
-                    aria-hidden="true"
                     class="day-chart-tip"
                     data-side="end"
                   >
@@ -2663,17 +2612,12 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                       </span>
                     </span>
                   </span>
-                </button>
-                <button
-                  aria-label="Wed 2 Dec: Tokens 91,410, Runs 4, From cache 91%"
-                  aria-pressed="false"
+                </span>
+                <span
                   class="day-chart-day"
                   data-day="2026-12-02"
-                  tabindex="-1"
-                  type="button"
                 >
                   <span
-                    aria-hidden="true"
                     class="day-chart-slot"
                   >
                     <span
@@ -2687,7 +2631,6 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                     </span>
                   </span>
                   <span
-                    aria-hidden="true"
                     class="day-chart-tip"
                     data-side="end"
                   >
@@ -2727,21 +2670,15 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                       </span>
                     </span>
                   </span>
-                </button>
-                <button
-                  aria-label="Thu 3 Dec: Tokens 0, Runs 0, Failed 1"
-                  aria-pressed="false"
+                </span>
+                <span
                   class="day-chart-day"
                   data-day="2026-12-03"
-                  tabindex="-1"
-                  type="button"
                 >
                   <span
-                    aria-hidden="true"
                     class="day-chart-slot"
                   />
                   <span
-                    aria-hidden="true"
                     class="day-chart-tip"
                     data-side="end"
                   >
@@ -2781,21 +2718,15 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                       </span>
                     </span>
                   </span>
-                </button>
-                <button
-                  aria-label="Fri 4 Dec: Tokens 0, Runs 0"
-                  aria-pressed="false"
+                </span>
+                <span
                   class="day-chart-day"
                   data-day="2026-12-04"
-                  tabindex="-1"
-                  type="button"
                 >
                   <span
-                    aria-hidden="true"
                     class="day-chart-slot"
                   />
                   <span
-                    aria-hidden="true"
                     class="day-chart-tip"
                     data-side="end"
                   >
@@ -2826,22 +2757,16 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                     </span>
                   </span>
                   <span
-                    aria-hidden="true"
                     class="day-chart-label"
                   >
                     4 Dec
                   </span>
-                </button>
-                <button
-                  aria-label="Sat 5 Dec: Tokens 41,366, Runs 2, From cache 91%"
-                  aria-pressed="false"
+                </span>
+                <span
                   class="day-chart-day"
                   data-day="2026-12-05"
-                  tabindex="-1"
-                  type="button"
                 >
                   <span
-                    aria-hidden="true"
                     class="day-chart-slot"
                   >
                     <span
@@ -2855,7 +2780,6 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                     </span>
                   </span>
                   <span
-                    aria-hidden="true"
                     class="day-chart-tip"
                     data-side="end"
                   >
@@ -2895,17 +2819,12 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                       </span>
                     </span>
                   </span>
-                </button>
-                <button
-                  aria-label="Sun 6 Dec: Tokens 96,696, Runs 5, From cache 77%"
-                  aria-pressed="false"
+                </span>
+                <span
                   class="day-chart-day"
                   data-day="2026-12-06"
-                  tabindex="-1"
-                  type="button"
                 >
                   <span
-                    aria-hidden="true"
                     class="day-chart-slot"
                   >
                     <span
@@ -2919,7 +2838,6 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                     </span>
                   </span>
                   <span
-                    aria-hidden="true"
                     class="day-chart-tip"
                     data-side="end"
                   >
@@ -2959,17 +2877,12 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                       </span>
                     </span>
                   </span>
-                </button>
-                <button
-                  aria-label="Mon 7 Dec: Tokens 90,864, Runs 3, Failed 2, From cache 92%"
-                  aria-pressed="false"
+                </span>
+                <span
                   class="day-chart-day"
                   data-day="2026-12-07"
-                  tabindex="-1"
-                  type="button"
                 >
                   <span
-                    aria-hidden="true"
                     class="day-chart-slot"
                   >
                     <span
@@ -2983,7 +2896,6 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                     </span>
                   </span>
                   <span
-                    aria-hidden="true"
                     class="day-chart-tip"
                     data-side="end"
                   >
@@ -3033,17 +2945,12 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                       </span>
                     </span>
                   </span>
-                </button>
-                <button
-                  aria-label="Tue 8 Dec: Tokens 29,412, Runs 1, From cache 82%"
-                  aria-pressed="false"
+                </span>
+                <span
                   class="day-chart-day"
                   data-day="2026-12-08"
-                  tabindex="-1"
-                  type="button"
                 >
                   <span
-                    aria-hidden="true"
                     class="day-chart-slot"
                   >
                     <span
@@ -3057,7 +2964,6 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                     </span>
                   </span>
                   <span
-                    aria-hidden="true"
                     class="day-chart-tip"
                     data-side="end"
                   >
@@ -3097,17 +3003,12 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                       </span>
                     </span>
                   </span>
-                </button>
-                <button
-                  aria-label="Wed 9 Dec: Tokens 152,835, Runs 6, From cache 86%"
-                  aria-pressed="false"
+                </span>
+                <span
                   class="day-chart-day"
                   data-day="2026-12-09"
-                  tabindex="-1"
-                  type="button"
                 >
                   <span
-                    aria-hidden="true"
                     class="day-chart-slot"
                   >
                     <span
@@ -3121,7 +3022,6 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                     </span>
                   </span>
                   <span
-                    aria-hidden="true"
                     class="day-chart-tip"
                     data-side="end"
                   >
@@ -3161,17 +3061,12 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                       </span>
                     </span>
                   </span>
-                </button>
-                <button
-                  aria-label="Thu 10 Dec: Tokens 87,939, Runs 4, Failed 1, From cache 76%"
-                  aria-pressed="false"
+                </span>
+                <span
                   class="day-chart-day"
                   data-day="2026-12-10"
-                  tabindex="-1"
-                  type="button"
                 >
                   <span
-                    aria-hidden="true"
                     class="day-chart-slot"
                   >
                     <span
@@ -3185,7 +3080,6 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                     </span>
                   </span>
                   <span
-                    aria-hidden="true"
                     class="day-chart-tip"
                     data-side="end"
                   >
@@ -3235,17 +3129,14 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                       </span>
                     </span>
                   </span>
-                </button>
-                <button
-                  aria-label="Today, Fri 11 Dec: Tokens 82,778, Runs 3, From cache 87%"
-                  aria-pressed="true"
+                </span>
+                <span
                   class="day-chart-day"
+                  data-at="true"
                   data-day="2026-12-11"
-                  tabindex="0"
-                  type="button"
+                  data-picked="true"
                 >
                   <span
-                    aria-hidden="true"
                     class="day-chart-slot"
                   >
                     <span
@@ -3259,7 +3150,6 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                     </span>
                   </span>
                   <span
-                    aria-hidden="true"
                     class="day-chart-tip"
                     data-side="end"
                   >
@@ -3300,12 +3190,11 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                     </span>
                   </span>
                   <span
-                    aria-hidden="true"
                     class="day-chart-label"
                   >
                     Today
                   </span>
-                </button>
+                </span>
               </div>
             </div>
             <figcaption
@@ -4311,6 +4200,11 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                 </button>
               </span>
             </div>
+            <p
+              class="usage-part-line"
+            >
+              82,778 tokens in 3 runs, 87% read from the cache.
+            </p>
             <div
               aria-label="Runs table"
               class="usage-table-wrap"
@@ -4335,7 +4229,7 @@ exports[`UsageScreen > matches the snapshot 1`] = `
                     <th
                       scope="col"
                     >
-                      Conversation
+                      Chat
                     </th>
                     <th
                       scope="col"
@@ -4783,7 +4677,7 @@ exports[`UsageScreen > matches the snapshot 1`] = `
             class="usage-more usage-threads"
           >
             <summary>
-              Cache share by conversation
+              Cache share by chat
             </summary>
           </details>
         </section>
@@ -4819,7 +4713,7 @@ exports[`UsageScreen > matches the snapshot 1`] = `
               class="setting"
             >
               <span>
-                Keep long tool output out of the conversation
+                Keep long tool output out of the chat
               </span>
               <input
                 aria-describedby="x"
@@ -4831,7 +4725,7 @@ exports[`UsageScreen > matches the snapshot 1`] = `
               class="field-hint"
               id="x"
             >
-              When a tool returns more than 8 KB of text, Majarra keeps it on this PC for that conversation and gives the model a short summary and a way to search it, instead of the whole text. Not measured yet. Applies from the next tool call.
+              When a tool returns more than 8 KB of text, Majarra keeps it on this PC for that chat and gives the model a short summary and a way to search it, instead of the whole text. Not measured yet. Applies from the next tool call.
             </p>
           </div>
           <div

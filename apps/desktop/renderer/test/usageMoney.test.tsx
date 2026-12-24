@@ -2,12 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { MajarraBridge } from '../src/bridge';
-import { createMockBridge, SAMPLE_ACCOUNTS, SAMPLE_THREADS } from '../src/mockBridge';
-import type { UsageEngineView } from '../src/usage/api';
+import { createMockBridge, SAMPLE_ACCOUNTS, SAMPLE_BOTS, SAMPLE_THREADS } from '../src/mockBridge';
+import { readRuns } from '../src/usage/ActivityBlock';
+import type { UsageEngineView, UsageRun } from '../src/usage/api';
 import { payerOf } from '../src/usage/engineKinds';
 import { MoneyBlock } from '../src/usage/MoneyBlock';
 import { fetchMoney, MONEY_DAYS, moneyView } from '../src/usage/money';
 import { sampleUsage } from '../src/usage/sampleUsage';
+import { useLedger } from '../src/usage/useLedger';
 import en from '../src/i18n/en.json';
 
 /** Money on the usage screen: API keys only, in a section of its own. */
@@ -27,11 +29,11 @@ const TODAY = { tokens: 0, costUsd: 0, capUsd: null };
 
 describe('who pays for a run', () => {
   it('is the key, the plan, or nobody for a model on this PC', () => {
-    expect(['openai', 'anthropic', 'openrouter'].map((e) => payerOf(e, false))).toEqual(['key', 'key', 'key']);
-    // Claude Code reports a cost on a plan too; it is still the plan that pays.
-    expect(['claude', 'codex', 'copilot'].map((e) => payerOf(e, true))).toEqual(['plan', 'plan', 'plan']);
-    expect(payerOf('ollama', true)).toBe('local');
-    expect([payerOf('opencode', true), payerOf('opencode', false)]).toEqual(['key', 'plan']);
+    expect(['openai', 'anthropic', 'openrouter'].map(payerOf)).toEqual(['key', 'key', 'key']);
+    // As in main: whatever a tool reports, an engine that is no key's and not this PC's runs on a plan.
+    const plans = ['claude', 'codex', 'copilot', 'opencode', 'devin', 'antigravity', 'grok', 'cursor'];
+    expect(plans.map(payerOf)).toEqual(plans.map(() => 'plan'));
+    expect(payerOf('ollama')).toBe('local');
   });
 });
 
@@ -48,12 +50,12 @@ describe('moneyView', () => {
       ['openai', [0.15, 0, 0.1]],
       ['gemini', [0.05, 0, 0]],
     ]);
-    expect(money).toMatchObject({ today: 0.1, month: 0.3, only: false });
+    expect(money).toMatchObject({ today: 0.1, month: 0.3 });
     expect(money?.days).toEqual([0.2, 0, 0.1]);
   });
 
   it('is nothing at all for someone on plans alone', () => {
-    expect(moneyView([], [row('claude', 3), row('ollama', 0)])).toBeNull();
+    expect(moneyView([], [row('claude', 3), row('opencode', 2), row('devin', 1), row('ollama', 0)])).toBeNull();
   });
 
   it('counts the runs that reported no cost, and marks an estimate', () => {
@@ -78,8 +80,11 @@ describe('fetchMoney', () => {
 });
 
 describe('MoneyBlock', () => {
-  const show = (bridge: MajarraBridge, extra: Partial<Parameters<typeof MoneyBlock>[0]> = {}) =>
-    render(<MoneyBlock bridge={bridge} keys={[]} today={TODAY} todayDay="2026-12-11" {...extra} />);
+  function Money({ bridge, ...extra }: Partial<Parameters<typeof MoneyBlock>[0]> & { bridge: MajarraBridge }) {
+    const runs = useLedger(bridge, readRuns);
+    return <MoneyBlock bridge={bridge} keys={[]} today={TODAY} todayDay="2026-12-11" runs={runs} {...extra} />;
+  }
+  const show = (bridge: MajarraBridge, extra: Partial<Parameters<typeof MoneyBlock>[0]> = {}) => render(<Money bridge={bridge} {...extra} />);
   const sample = () => createMockBridge({ threads: SAMPLE_THREADS, usage: sampleUsage(IDS, NOW) });
 
   it('is not there at all for someone on plans alone', async () => {
@@ -108,16 +113,17 @@ describe('MoneyBlock', () => {
     const user = userEvent.setup();
     show(sample());
     const chart = await screen.findByRole('figure', { name: 'API key spending, last 14 days' });
-    const days = within(chart).getAllByRole('img');
-    expect(days).toHaveLength(14);
-    expect(days.at(-1)).toHaveAccessibleName(/^Today, Fri 11 Dec: .*Total \$/);
-    // One tab stop for the whole chart; the arrows walk it.
-    expect(days.filter((d) => d.tabIndex === 0)).toHaveLength(1);
-    (days.at(-1) as HTMLElement).focus();
+    expect(chart.querySelectorAll('.day-chart-day')).toHaveLength(14);
+    // One control for the whole chart; the arrows walk it, and nothing is picked by reading.
+    const days = within(chart).getByRole('slider', { name: 'API key spending, last 14 days' });
+    expect(days).toHaveAttribute('aria-valuetext', expect.stringMatching(/^Today, Fri 11 Dec: .*Total \$/));
+    days.focus();
     await user.keyboard('{ArrowLeft}');
-    expect(days.at(-2)).toHaveFocus();
+    expect(days).toHaveAttribute('aria-valuetext', expect.stringMatching(/^Thu 10 Dec: /));
     await user.keyboard('{Home}');
-    expect(days[0]).toHaveFocus();
+    expect(days).toHaveAttribute('aria-valuenow', '1');
+    expect(days).toHaveFocus();
+    expect(chart.querySelector('[data-picked]')).toBeNull();
     const keys = [...chart.querySelectorAll('tr[data-engine] .chart-key')].map((k) => k.getAttribute('data-c'));
     expect(keys).toEqual(['1', '2']);
     await user.click(within(chart).getByText(en.usageShowEachDay));
@@ -125,16 +131,62 @@ describe('MoneyBlock', () => {
     expect(within(table).getAllByRole('row')).toHaveLength(15);
   });
 
+  const spending = (engines: (days: number) => UsageEngineView[]) => createMockBridge({ usage: { runs: {}, daily: () => [], engines } });
+
   it("shows each key's own cap, and the daily cap when one is set", async () => {
-    show(createMockBridge({}), { keys: KEYS, today: { ...TODAY, costUsd: 1.9, capUsd: 2 } });
+    show(spending(() => [row('openai', 1.9)]), { keys: KEYS, today: { ...TODAY, costUsd: 1.9, capUsd: 2 } });
     const key = await screen.findByRole('region', { name: 'OpenAI key' });
     expect(within(key).getByRole('meter')).toHaveAttribute('aria-valuetext', '$20.00 of $50.00');
-    const cap = screen.getByRole('meter', { name: en.budgetLabel });
+    const cap = await screen.findByRole('meter', { name: en.budgetLabel });
     expect(cap).toHaveAttribute('aria-valuenow', '95');
     expect(cap).toHaveAttribute('aria-valuetext', '95% of the $2.00 cap');
     expect(cap).toHaveAttribute('data-near', 'true');
-    expect(await screen.findByText(en.usageMoneyNone)).toBeInTheDocument();
+    // The week stands beside it, against seven daily caps.
+    expect(screen.getByRole('meter', { name: 'Daily cap, 7 days' })).toHaveAttribute('aria-valuetext', '$1.90 of $14.00');
     expect(screen.queryByText(en.usageCapNone)).toBeNull();
+  });
+
+  it('fills the daily cap with the keys alone on a day that plans ran too', async () => {
+    // The ledger's own total for the day is $1.90, but $1.40 of it is what plan tools reported.
+    show(spending(() => [row('openai', 0.5), row('claude', 1.2), row('opencode', 0.2)]), { today: { ...TODAY, costUsd: 1.9, capUsd: 2 } });
+    expect(await screen.findByRole('meter', { name: en.budgetLabel })).toHaveAttribute('aria-valuetext', '25% of the $2.00 cap');
+  });
+
+  it('says nothing was spent when only a cap or a key is set', async () => {
+    show(createMockBridge({}), { keys: KEYS, today: { ...TODAY, costUsd: 1.9, capUsd: 2 } });
+    expect(await screen.findByText(en.usageMoneyNone)).toBeInTheDocument();
+    expect(screen.getByRole('meter', { name: en.budgetLabel })).toHaveAttribute('aria-valuenow', '0');
+  });
+
+  it("splits the keys' cost by bot over 30 or 90 days, with what background jobs spent", async () => {
+    const user = userEvent.setup();
+    const [first, second] = SAMPLE_BOTS;
+    const thread = SAMPLE_THREADS[0];
+    if (!first || !second || !thread) throw new Error('no sample');
+    const run = Object.values(sampleUsage(IDS, NOW).runs).flat()[0] as UsageRun;
+    const on = (runId: string, more: Partial<UsageRun>): UsageRun => ({ ...run, engine: 'openai', runId, startedAt: NOW.toISOString(), costStatus: 'reported', costSource: 'result', ...more });
+    const runs = [
+      on('a', { botId: first.id, costUsd: 0.6 }),
+      on('b', { botId: second.id, costUsd: 0.2, purpose: 'background' }),
+      // A plan's run, whatever it says it cost, is not in here.
+      on('c', { botId: first.id, costUsd: 5, engine: 'opencode' }),
+      on('d', { botId: first.id, costUsd: 0.4, startedAt: new Date(2026, 9, 20, 9).toISOString() }),
+    ];
+    const engines = (days: number) => [row('openai', days > 30 ? 1.7 : 1, { runs: days > 30 ? 6 : 4 }), row('opencode', 5)];
+    show(createMockBridge({ threads: SAMPLE_THREADS, usage: { runs: { [thread.id]: runs }, daily: () => [], engines } }));
+    const part = await screen.findByRole('region', { name: en.usageBotCostTitle });
+    const rows = async () => {
+      const table = await within(part).findByRole('table');
+      return within(table).getAllByRole('row').slice(1).map((r) => [...r.children].map((c) => c.textContent));
+    };
+    expect(await rows()).toEqual([
+      [first.name, '60%', '1', '$0.60'],
+      [second.name, '20%', '1', '$0.20'],
+      [en.usageBotCostOlder, '20%', '2', '$0.20'],
+    ]);
+    expect(within(part).getByText('$0.20 of it went to background jobs in the last 30 days.')).toBeInTheDocument();
+    await user.click(within(part).getByRole('button', { name: '90 days' }));
+    await vi.waitFor(async () => expect((await rows())[0]).toEqual([first.name, '59%', '2', '$1.00']));
   });
 
   it('says in words when there is no daily cap, and when a key was refused', async () => {

@@ -204,6 +204,44 @@ describe('plan limits on the usage screen', () => {
     expect(screen.queryByRole('heading', { name: en.usageMoneyTitle })).toBeNull();
   });
 
+  it('keeps what it read when only one of the two answers fails, says what is missing, and tries again', async () => {
+    const user = userEvent.setup();
+    const inner = createMockBridge({ accounts: [used(claudeAccount, 62), codexAccount, keyAccount] });
+    let failing: string | null = 'usage.plans';
+    const bridge = {
+      ...inner,
+      invoke: async (channel: string, payload: unknown) =>
+        channel === failing ? { ok: false, error: { code: 'INTERNAL', message: 'x' } } : inner.invoke(channel as never, payload as never),
+    } as unknown as MajarraBridge;
+    show({}, bridge);
+    expect(await screen.findByText(en.usagePlansUnread)).toBeInTheDocument();
+    expect(screen.getByRole('meter', { name: /^Claude Max/ })).toHaveAttribute('aria-valuenow', '62');
+    // Not "no limit reported yet": nobody knows.
+    expect(within(screen.getByRole('region', { name: 'Codex Pro' })).queryByText(en.usageLimitUnknown)).toBeNull();
+    expect(await screen.findByRole('region', { name: 'OpenAI key' })).toBeInTheDocument();
+    failing = null;
+    await user.click(screen.getByRole('button', { name: en.usageRetry }));
+    await waitFor(() => expect(screen.queryByText(en.usagePlansUnread)).toBeNull());
+    expect(await screen.findByRole('meter', { name: /^Claude Max/ })).toBeInTheDocument();
+  });
+
+  it('never says "no plans yet" over accounts it could not read', async () => {
+    const inner = createMockBridge({});
+    const bridge = {
+      ...inner,
+      invoke: async (channel: string, payload: unknown) =>
+        channel === 'accounts.list'
+          ? { ok: false, error: { code: 'INTERNAL', message: 'x' } }
+          : channel === 'usage.plans'
+            ? { ok: true, data: { plans: [] } }
+            : inner.invoke(channel as never, payload as never),
+    } as unknown as MajarraBridge;
+    show({}, bridge);
+    expect(await screen.findByText(en.usagePlansError)).toBeInTheDocument();
+    expect(screen.queryByText(en.usageLeadNone)).toBeNull();
+    expect(screen.getByRole('button', { name: en.usageRetry })).toBeInTheDocument();
+  });
+
   it('tries again when the plans cannot be read, and reads them again after a run', async () => {
     const user = userEvent.setup();
     const inner = createMockBridge({});

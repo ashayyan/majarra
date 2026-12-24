@@ -5,7 +5,7 @@
  */
 import type { MajarraBridge } from '../bridge';
 import { fetchEngineUsage, USAGE_DAYS, type UsageEngineView } from './api';
-import { KEYED_ENGINES, MIXED_ENGINES, payerOf } from './engineKinds';
+import { KEYED_ENGINES, payerOf } from './engineKinds';
 
 export const MONEY_DAYS = USAGE_DAYS;
 export const MONEY_MONTH = 30;
@@ -32,14 +32,11 @@ export interface MoneyView {
   days: readonly number[];
   estimated: boolean;
   uncosted: number;
-  /** Nothing but API keys cost money in these 30 days, so the ledger's own totals are theirs alone. */
-  only: boolean;
 }
 
 /** Whole nano-dollars, as the ledger adds up, so differences stay exact. */
 const nano = (usd: number) => Math.round(usd * 1e9);
 const usd = (n: number) => Math.max(0, n) / 1e9;
-const ORDER = [...KEYED_ENGINES, ...MIXED_ENGINES];
 
 function spent(rows: readonly UsageEngineView[], engine: string): number {
   return rows.filter((r) => r.engine === engine).reduce((s, r) => s + nano(r.costUsd), 0);
@@ -50,8 +47,8 @@ function spent(rows: readonly UsageEngineView[], engine: string): number {
  * API key paid for anything in the month.
  */
 export function moneyView(running: readonly (readonly UsageEngineView[])[], month: readonly UsageEngineView[]): MoneyView | null {
-  const engines = [...new Set(month.filter((r) => payerOf(r.engine, r.costedRuns > 0) === 'key').map((r) => r.engine))].sort(
-    (a, b) => ORDER.indexOf(a) - ORDER.indexOf(b),
+  const engines = [...new Set(month.filter((r) => payerOf(r.engine) === 'key').map((r) => r.engine))].sort(
+    (a, b) => KEYED_ENGINES.indexOf(a) - KEYED_ENGINES.indexOf(b),
   );
   if (engines.length === 0) return null;
   const n = running.length;
@@ -82,7 +79,6 @@ export function moneyView(running: readonly (readonly UsageEngineView[])[], mont
     days,
     estimated: rows.some((r) => r.estimated),
     uncosted: rows.reduce((s, r) => s + r.uncosted, 0),
-    only: month.every((r) => r.costUsd === 0 || payerOf(r.engine, r.costedRuns > 0) === 'key'),
   };
 }
 

@@ -4,11 +4,12 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import type { MajarraBridge } from '../src/bridge';
 import { createMockBridge, SAMPLE_BOTS, SAMPLE_THREADS } from '../src/mockBridge';
-import { ActivityBlock } from '../src/usage/ActivityBlock';
+import { ActivityBlock, readRuns } from '../src/usage/ActivityBlock';
 import { readUsageSeriesDay, USAGE_RANGE_DEFAULT, type UsageRange, type UsageSeriesDayView } from '../src/usage/api';
 import { CALENDAR_KEY, readInitialCalendar } from '../src/usage/calendar';
 import { formatDayLong, formatDayShort, periodWord, trendTakeaway } from '../src/usage/format';
 import { sampleUsage } from '../src/usage/sampleUsage';
+import { useLedger } from '../src/usage/useLedger';
 import { UsageScreen } from '../src/usage/UsageScreen';
 import en from '../src/i18n/en.json';
 
@@ -35,7 +36,8 @@ function spied(fail?: (channel: string) => boolean) {
 
 function Activity({ bridge }: { bridge: MajarraBridge }) {
   const [range, setRange] = useState<UsageRange>(USAGE_RANGE_DEFAULT);
-  return <ActivityBlock bridge={bridge} range={range} onRange={setRange} />;
+  const runs = useLedger(bridge, readRuns);
+  return <ActivityBlock bridge={bridge} range={range} onRange={setRange} runs={runs} />;
 }
 
 const renderActivity = (bridge: MajarraBridge) =>
@@ -46,7 +48,8 @@ const renderActivity = (bridge: MajarraBridge) =>
   );
 
 const TOKENS_30 = 'Tokens per day, last 30 days';
-const daysOf = (figure: HTMLElement) => [...figure.querySelectorAll<HTMLButtonElement>('button.day-chart-day')];
+const daysOf = (figure: HTMLElement) => [...figure.querySelectorAll<HTMLElement>('.day-chart-day')];
+const picked = (figure: HTMLElement) => [...figure.querySelectorAll<HTMLElement>('[data-picked]')].map((d) => d.dataset['day']);
 const barsOf = (figure: HTMLElement) => [...figure.querySelectorAll<HTMLElement>('.day-chart-bar')];
 
 afterEach(() => {
@@ -116,33 +119,40 @@ describe('ActivityBlock', () => {
     const days = series(30);
     expect(daysOf(figure).map((d) => d.dataset['day'])).toEqual(days.map((d) => d.day));
     expect(barsOf(figure)).toHaveLength(days.filter((d) => d.tokens > 0).length);
-    const today = daysOf(figure).at(-1);
-    expect(today).toHaveAttribute('aria-pressed', 'true');
-    expect(daysOf(figure).filter((d) => d.getAttribute('aria-pressed') === 'true')).toHaveLength(1);
+    expect(picked(figure)).toEqual(['2026-12-11']);
     const last = days.at(-1) as UsageSeriesDayView;
-    expect(today).toHaveAccessibleName(new RegExp(`^Today, Fri 11 Dec: .*${last.tokens.toLocaleString('en-US')}`));
+    const slider = within(figure).getByRole('slider', { name: TOKENS_30 });
+    expect(slider).toHaveAttribute('aria-valuetext', expect.stringMatching(new RegExp(`^Today, Fri 11 Dec: .*${last.tokens.toLocaleString('en-US')}`)));
+    // The day's own totals stand over its runs, so today reads without the chart.
+    expect(screen.getByText(new RegExp(`^${last.tokens.toLocaleString('en-US')} tokens in ${last.runs} runs, \\d+% read from the cache`))).toBeInTheDocument();
     // The tallest day fills the plot no further than its scale.
     const heights = barsOf(figure).map((b) => Number(b.style.getPropertyValue('--h')));
     expect(Math.max(...heights)).toBeLessThanOrEqual(1);
     expect(Math.min(...heights)).toBeGreaterThan(0);
   });
 
-  it('is one tab stop: the arrows, Home and End walk the days, and Enter picks one', async () => {
+  it('is one control: the arrows, Page up and down, Home and End pick the day, and so does a click', async () => {
     const user = userEvent.setup();
     renderActivity(bridgeOf());
     const figure = await screen.findByRole('figure', { name: TOKENS_30 });
-    const days = daysOf(figure);
-    expect(days.filter((d) => d.tabIndex === 0)).toEqual([days.at(-1)]);
-    days.at(-1)?.focus();
+    // No day is a target of its own: at 390 px a column is 11 px wide.
+    expect(figure.querySelectorAll('.day-chart-plot :is(button, [tabindex])')).toHaveLength(1);
+    const slider = within(figure).getByRole('slider');
+    expect(slider).toHaveAttribute('aria-valuemax', '30');
+    slider.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(slider).toHaveAttribute('aria-valuenow', '30');
     await user.keyboard('{ArrowLeft}{ArrowLeft}');
-    expect(days.at(-3)).toHaveFocus();
-    await user.keyboard('{Enter}');
-    expect(days.at(-3)).toHaveAttribute('aria-pressed', 'true');
+    expect(picked(figure)).toEqual(['2026-12-09']);
     expect(screen.getByRole('heading', { name: 'Runs on Wed 9 Dec' })).toBeInTheDocument();
+    await user.keyboard('{PageDown}');
+    expect(picked(figure)).toEqual(['2026-12-02']);
     await user.keyboard('{Home}');
-    expect(days[0]).toHaveFocus();
+    expect(slider).toHaveAttribute('aria-valuenow', '1');
     await user.keyboard('{End}');
-    expect(days.at(-1)).toHaveFocus();
+    expect(slider).toHaveAttribute('aria-valuenow', '30');
+    await user.click(daysOf(figure).at(-2) as HTMLElement);
+    expect(picked(figure)).toEqual(['2026-12-10']);
   });
 
   it('shows the numbers of the day under the pointer', async () => {
@@ -216,7 +226,7 @@ describe('ActivityBlock', () => {
     expect(await screen.findByText(/^No runs on .+\.$/)).toBeInTheDocument();
     unmount();
     renderActivity(createMockBridge({ threads: SAMPLE_THREADS, usage: { ...sample(), runs: {} } }));
-    expect(await screen.findByText(/older conversations, which this list leaves out/)).toBeInTheDocument();
+    expect(await screen.findByText(/older chats, which this list leaves out/)).toBeInTheDocument();
   });
 
   it('says when the days cannot be read, and tries again', async () => {

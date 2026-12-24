@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import { useId, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { motionStyle, useReducedMotion } from '../motion/reducedMotion';
 import { formatDayShort } from './format';
 import { useDayCalendar } from './calendar';
@@ -44,31 +44,54 @@ function labelStep(count: number): number {
   return count <= 31 ? 7 : 21;
 }
 
+/** What Page up and Page down move by. */
+const WEEK = 7;
+
 /**
- * Days as columns, oldest first, today last. The whole chart is one tab stop: the arrows, Home and
- * End walk the days, and the day under the pointer or the focus shows its numbers. Where a day can
- * be picked, Enter or a click picks it.
+ * Days as columns, oldest first, today last. The plot is one control, a slider over the days, so a
+ * thin column is never a target of its own: the arrows walk the days, Page up and Page down a week,
+ * Home and End go to the ends, and a click lands on the day under it. The day under the pointer or
+ * the focus shows its numbers. Where a day can be picked, walking to it picks it.
  */
 export function DayChart({ title, days, max, axis, takeaway, selected, onSelect, children }: DayChartProps) {
   const t = useT();
   const calendar = useDayCalendar();
   const takeawayId = useId();
   const still = useReducedMotion();
-  const cells = useRef<(HTMLElement | null)[]>([]);
   const last = days.length - 1;
   const [walked, setWalked] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const indexOf = (day: string | null | undefined) => (day == null ? -1 : days.findIndex((d) => d.day === day));
-  const stop = [indexOf(walked), indexOf(selected), last].find((i) => i >= 0) ?? 0;
+  const at = [indexOf(onSelect ? selected : walked), last].find((i) => i >= 0) ?? 0;
   const step = labelStep(days.length);
+  const words = (i: number) => {
+    const d = days[i];
+    return d ? `${i === last ? `${t('kpiToday')}, ` : ''}${d.name}: ${d.facts.map((f) => `${f.label} ${f.value}`).join(', ')}` : '';
+  };
+
+  const go = (i: number) => {
+    const day = days[i]?.day;
+    if (day === undefined) return;
+    if (onSelect) onSelect(day);
+    else setWalked(day);
+  };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    const at = cells.current.findIndex((el) => el === document.activeElement);
-    const to: Record<string, number> = { ArrowRight: Math.min(last, at + 1), ArrowLeft: Math.max(0, at - 1), Home: 0, End: last };
+    const to: Readonly<Record<string, number>> = {
+      ArrowRight: at + 1,
+      ArrowUp: at + 1,
+      ArrowLeft: at - 1,
+      ArrowDown: at - 1,
+      PageUp: at + WEEK,
+      PageDown: at - WEEK,
+      Home: 0,
+      End: last,
+    };
     const next = to[e.key];
-    if (at < 0 || next === undefined) return;
+    if (next === undefined) return;
     e.preventDefault();
-    cells.current[next]?.focus();
+    setOver(null);
+    go(Math.min(last, Math.max(0, next)));
   };
 
   return (
@@ -79,31 +102,32 @@ export function DayChart({ title, days, max, axis, takeaway, selected, onSelect,
           <span>{axis(0)}</span>
         </div>
         <div
-          role="group"
+          role="slider"
+          tabIndex={0}
           aria-label={title}
+          aria-valuemin={1}
+          aria-valuemax={days.length}
+          aria-valuenow={at + 1}
+          aria-valuetext={words(at)}
           className="day-chart-days"
           style={{ '--days': days.length } as CSSProperties}
           onKeyDown={onKeyDown}
           onPointerLeave={() => setOver(null)}
         >
           {days.map((d, i) => {
-            const said = `${i === last ? `${t('kpiToday')}, ` : ''}${d.name}: ${d.facts.map((f) => `${f.label} ${f.value}`).join(', ')}`;
             const sum = d.parts.reduce((s, p) => s + p.value, 0);
-            const shared = {
-              ref: (el: HTMLElement | null) => {
-                cells.current[i] = el;
-              },
-              className: 'day-chart-day',
-              'aria-label': said,
-              'data-day': d.day,
-              'data-shown': over === d.day ? 'true' : undefined,
-              tabIndex: i === stop ? 0 : -1,
-              onFocus: () => setWalked(d.day),
-              onPointerEnter: () => setOver(d.day),
-            };
-            const inside = (
-              <>
-                <span className="day-chart-slot" aria-hidden="true">
+            return (
+              <span
+                key={d.day}
+                className="day-chart-day"
+                data-day={d.day}
+                data-at={i === at || undefined}
+                data-picked={(onSelect !== undefined && i === at) || undefined}
+                data-shown={over === d.day || undefined}
+                onPointerEnter={() => setOver(d.day)}
+                onClick={() => go(i)}
+              >
+                <span className="day-chart-slot">
                   {sum > 0 && max > 0 && (
                     <span className="day-chart-bar" style={{ '--h': Math.min(1, sum / max), ...motionStyle(still) } as CSSProperties}>
                       {d.parts
@@ -114,7 +138,7 @@ export function DayChart({ title, days, max, axis, takeaway, selected, onSelect,
                     </span>
                   )}
                 </span>
-                <span className="day-chart-tip" aria-hidden="true" data-side={i < days.length / 2 ? 'start' : 'end'}>
+                <span className="day-chart-tip" data-side={i < days.length / 2 ? 'start' : 'end'}>
                   <span className="day-chart-tip-day">{d.name}</span>
                   {d.facts.map((f) => (
                     <span key={f.key} className="day-chart-tip-row">
@@ -127,19 +151,8 @@ export function DayChart({ title, days, max, axis, takeaway, selected, onSelect,
                   ))}
                 </span>
                 {(last - i) % step === 0 && (
-                  <span className="day-chart-label" aria-hidden="true">
-                    {i === last ? t('kpiToday') : formatDayShort(d.day, calendar)}
-                  </span>
+                  <span className="day-chart-label">{i === last ? t('kpiToday') : formatDayShort(d.day, calendar)}</span>
                 )}
-              </>
-            );
-            return onSelect ? (
-              <button key={d.day} type="button" {...shared} aria-pressed={d.day === selected} onClick={() => onSelect(d.day)}>
-                {inside}
-              </button>
-            ) : (
-              <span key={d.day} role="img" {...shared}>
-                {inside}
               </span>
             );
           })}

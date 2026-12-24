@@ -3,7 +3,7 @@
  * header KPI (formatTokens, formatUsd) and the reply chips (formatCost).
  */
 import { formatCost } from '../chat/replyMeta';
-import { fillTemplate, formatTokens } from '../galaxy/model';
+import { fillTemplate, formatTokens, formatUsd } from '../galaxy/model';
 import { formatKpi } from '../KpiNumber';
 import { translate } from '../i18n';
 import { pluralKey } from '../i18n/plural';
@@ -47,6 +47,12 @@ export function planUnitsText(units: readonly PlanUnitsView[]): string {
 
 /** A day's cost in a tooltip or table: a fraction of a cent stays visible. */
 export const formatDayCost = (usd: number): string => formatCost(usd);
+
+/** To the cent, so a column lines up; less than a cent says so instead of showing $0.00. */
+export const cents = (usd: number): string => (usd > 0 && usd < 0.01 ? translate('costUnderCent') : formatUsd(usd));
+
+/** The same, marked when part of it is an estimate. "Under a cent" needs no mark. */
+export const estimatedCents = (usd: number, estimated: boolean): string => (usd > 0 && usd < 0.01 ? cents(usd) : markEstimate(cents(usd), estimated));
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -247,4 +253,13 @@ export function trendTakeaway(
   const total = days.reduce((s, d) => s + d.tokens, 0);
   if (!(total > 0)) return fillTemplate(translate('usageTrendNone'), n);
   return fillTemplate(translate('usageTrendTokens'), { ...n, total: formatCount(total) }) + most;
+}
+
+/** The last `count` local days, oldest first, ending on `today`. */
+export function lastDays(today: string, count: number): string[] {
+  const [y, m, d] = today.split('-').map(Number);
+  return Array.from({ length: count }, (_, i) => {
+    const at = new Date(y ?? 1970, (m ?? 1) - 1, (d ?? 1) - (count - 1 - i), 12);
+    return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
+  });
 }
