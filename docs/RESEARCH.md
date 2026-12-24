@@ -221,6 +221,27 @@ machine could not open.
 - **[VERIFY]** before release: Brave's terms and price page, for the words beside the key field. Other
   sites name 5 dollars for 1,000 requests and disagree on the free part.
 
+### 1.7 Installing the vendors' tools (decision, 2026-12-24)
+
+- Decision: Majarra may start **the vendor's own installer** after the person has read the exact line
+  and pressed Install. It runs in a terminal window they can see.
+- Unchanged: Majarra never downloads a CLI itself, never signs in for the person, and never reads
+  their tokens. Installing a tool changes no terms row and turns no engine on.
+- Lines are fixed in `packages/core/src/engines/install-commands.ts`. A window sends the tool and the
+  line it showed; main starts it only when both match the table.
+
+| Tool | Line | Read on 2026-12-24 at |
+|---|---|---|
+| Claude Code | `irm https://claude.ai/install.ps1 \| iex` | <https://code.claude.com/docs/en/setup> |
+| Codex | `npm install -g @openai/codex` | README of <https://github.com/openai/codex> |
+| Copilot | `winget install GitHub.Copilot` | README of <https://github.com/github/copilot-cli> |
+| Antigravity | `irm https://antigravity.google/cli/install.ps1 \| iex` | README of <https://github.com/google-antigravity/antigravity-cli> |
+| Grok Build | `irm https://x.ai/cli/install.ps1 \| iex` | README of <https://github.com/xai-org/grok-build> |
+| Cursor | page link only | cursor.com could not be opened from the build machine **[VERIFY]** |
+| OpenCode, Devin | page link only | not offered |
+
+None of these lines was run on Windows yet.
+
 ---
 
 ## 2. Usage & cost data for the stats dashboard

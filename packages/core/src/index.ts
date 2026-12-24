@@ -100,6 +100,7 @@ export {
   type ClaudeCommand,
   type ResolveClaudeDeps,
 } from './engines/claude/resolve-claude.js';
+export { INSTALL_COMMANDS, installLines, installShell, sameInstallLine, type InstallCommand } from './engines/install-commands.js';
 export {
   ClaudeStreamMapper,
   classifyClaudeTool,
