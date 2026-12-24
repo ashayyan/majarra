@@ -6,6 +6,7 @@ import {
   AccountStoreError,
   MemoryCodexState,
   createAcpBotEngine,
+  engineEnv,
   findAcpAgent,
   profileEnv,
   resolveAcpLaunch,
@@ -106,14 +107,14 @@ export interface SignInProbeDeps {
 
 /**
  * Whether a subscription engine is signed in, asked of the CLI itself: its status command, else
- * its ACP agent. Never reads a credential file. Short timeouts; never throws.
+ * its ACP agent, with the environment a turn has. Never reads a credential file. Short timeouts; never throws.
  */
 export async function probeSignIn(engine: string, dir: string | null, deps: SignInProbeDeps): Promise<AccountSignInState> {
   try {
     const status = STATUS_COMMANDS[engine];
     if (status !== undefined) {
       const env = dir === null ? null : profileEnv(engine, dir);
-      const code = await deps.run(status[0], status[1], { ...process.env, ...(env ?? {}) }, SIGN_IN_CHECK_MS);
+      const code = await deps.run(status[0], status[1], { ...engineEnv(engine), ...(env ?? {}) }, SIGN_IN_CHECK_MS);
       if (code === 'missing') return 'not_installed';
       if (code === 'timeout') return 'unknown';
       // cmd.exe says 9009 for a program it cannot find.

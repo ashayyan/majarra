@@ -24,6 +24,7 @@ import type { TelemetryLease, TelemetrySink } from '../../telemetry/otlp-receive
 import { buildClaudeArgs } from './claude-args.js';
 import { claudeTelemetryEnv } from './claude-telemetry.js';
 import { detectClaudeCli } from './detect-claude.js';
+import { engineEnv } from '../engine-env.js';
 import { ClaudeStreamMapper, NEVER_ASK_TOOLS, type ClaudePlanReading, type PendingApproval } from './stream-mapper.js';
 import type { EngineLauncher } from '../../machines/machine-engines.js';
 
@@ -61,7 +62,7 @@ export interface ClaudeAdapterOptions {
    * undefined from it means the process's own. A thread whose folder changed gets a new process.
    */
   readonly cwd?: string | ((threadId: string) => string | undefined);
-  /** Extra environment for the child, on top of process.env. */
+  /** Extra environment for the child, on top of engineEnv. */
   readonly env?: Readonly<Record<string, string>>;
   /** Default: the system clock. */
   readonly clock?: SessionClock;
@@ -382,7 +383,7 @@ export class ClaudeAdapter implements EngineAdapter {
   }
 
   #env(): NodeJS.ProcessEnv {
-    return { ...process.env, ...this.#options.env };
+    return { ...engineEnv('claude'), ...this.#options.env };
   }
 
   /** A turn's own model (a bot's, P2-B1) wins over the adapter default. */

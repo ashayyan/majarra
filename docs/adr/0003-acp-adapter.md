@@ -77,7 +77,7 @@ Code: `packages/core/src/engines/acp/` — `acp-engine.ts` (`AcpEngine`), `json-
 ## AC5: sign-in stays inside the agent
 
 Majarra never reads, stores, logs or passes vendor tokens, keys or passwords for an ACP agent. It never reads an
-agent's config or credential files and puts no credentials in the agent's environment. The only auth action is
+agent's config or credential files and puts no credentials in the agent's environment, which is a short list (`engines/engine-env.ts`). The only auth action is
 `AcpEngine.authenticate(methodId)`, allowed only for a method the agent advertised itself at `initialize` (agent-type
 methods; we do not advertise terminal auth): the agent then runs the vendor's own sign-in (browser OAuth). A session
 that needs sign-in fails with `AUTH_REQUIRED`. stderr is drained and discarded. The P1-Q3 token audit passes.

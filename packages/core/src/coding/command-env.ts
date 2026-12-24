@@ -38,10 +38,13 @@ const POSIX_NAMES: ReadonlySet<string> = new Set(POSIX_ENV_NAMES);
 /** A proxy's address can hold a name and a password. */
 const proxyWithPassword = (name: string, value: string): boolean => /_proxy$/i.test(name) && value.includes('@');
 
+/** Whether a name is one a program needs to work at all, as this system writes it. */
+export const isWorkingName = (name: string, platform: NodeJS.Platform): boolean =>
+  platform === 'win32' ? WINDOWS_ENV_NAMES.has(name.toUpperCase()) : POSIX_NAMES.has(name);
+
 export function commandEnv(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): Record<string, string> {
-  const passes = (name: string): boolean => (platform === 'win32' ? WINDOWS_ENV_NAMES.has(name.toUpperCase()) : POSIX_NAMES.has(name));
   const out: Record<string, string> = {};
-  for (const [name, value] of Object.entries(env)) if (value !== undefined && passes(name) && !proxyWithPassword(name, value)) out[name] = value;
+  for (const [name, value] of Object.entries(env)) if (value !== undefined && isWorkingName(name, platform) && !proxyWithPassword(name, value)) out[name] = value;
   out['TERM'] = 'xterm-256color';
   out['COLORTERM'] = 'truecolor';
   return out;

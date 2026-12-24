@@ -8,6 +8,7 @@ import {
   type EngineEventBody,
   type EngineInput,
 } from '@majarra/shared';
+import { engineEnv } from '../engine-env.js';
 import { killTree, waitForExit } from '../process-tree.js';
 import { LiveThreads, threadsOf } from '../live-threads.js';
 import { pictureBase64, withoutPictures } from '../pictures.js';
@@ -71,7 +72,7 @@ export interface AcpEngineOptions {
   /** The agent executable (or a Windows .cmd shim, see spawnSpecFor). */
   readonly command: string;
   readonly args?: readonly string[];
-  /** Extra environment for the agent, on top of process.env. Never vendor credentials (AC5). */
+  /** Extra environment for the agent, on top of engineEnv. Never vendor credentials (AC5). */
   readonly env?: Readonly<Record<string, string>>;
   /** Working folder of the agent process and of every session (absolute). Default process.cwd(). */
   readonly cwd?: string;
@@ -496,7 +497,7 @@ export class AcpEngine implements EngineAdapter {
       windowsVerbatimArguments: spec.windowsVerbatimArguments,
       // Own process group on POSIX so a cancel can kill the whole tree; Windows uses taskkill /T.
       detached: process.platform !== 'win32',
-      env: { ...process.env, ...env },
+      env: { ...engineEnv(this.id), ...env },
       // On another machine the folder is named in the launch; this one may not exist here.
       ...(there === undefined && { cwd: this.#cwd }),
     });

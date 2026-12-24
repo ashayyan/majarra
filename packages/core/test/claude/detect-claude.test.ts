@@ -48,7 +48,7 @@ describe('detectInstalledClaude (fake PATH)', () => {
 
   it('ready with the version when the CLI reports loggedIn', async () => {
     installFake();
-    await expect(detectInstalledClaude({ env: env({ FAKE_CLAUDE_AUTH: 'in' }), homedir: home })).resolves.toEqual({
+    await expect(detectInstalledClaude({ env: env({ CLAUDE_FAKE_AUTH: 'in' }), homedir: home })).resolves.toEqual({
       state: 'ready',
       version: '2.1.337',
     });
@@ -56,7 +56,7 @@ describe('detectInstalledClaude (fake PATH)', () => {
 
   it('signed_out when the CLI reports loggedIn false', async () => {
     installFake();
-    await expect(detectInstalledClaude({ env: env({ FAKE_CLAUDE_AUTH: 'out' }), homedir: home })).resolves.toEqual({
+    await expect(detectInstalledClaude({ env: env({ CLAUDE_FAKE_AUTH: 'out' }), homedir: home })).resolves.toEqual({
       state: 'signed_out',
       version: '2.1.337',
     });
@@ -64,7 +64,7 @@ describe('detectInstalledClaude (fake PATH)', () => {
 
   it('unsupported_version when the CLI has no auth status command', async () => {
     installFake();
-    await expect(detectInstalledClaude({ env: env({ FAKE_CLAUDE_AUTH: 'unknown' }), homedir: home })).resolves.toEqual({
+    await expect(detectInstalledClaude({ env: env({ CLAUDE_FAKE_AUTH: 'unknown' }), homedir: home })).resolves.toEqual({
       state: 'unsupported_version',
       version: '2.1.337',
     });
@@ -72,7 +72,7 @@ describe('detectInstalledClaude (fake PATH)', () => {
 
   it('returns only state and version, never account details from the CLI', async () => {
     installFake();
-    const result = await detectInstalledClaude({ env: env({ FAKE_CLAUDE_AUTH: 'in' }), homedir: home });
+    const result = await detectInstalledClaude({ env: env({ CLAUDE_FAKE_AUTH: 'in' }), homedir: home });
     expect(engineDetectSchema.safeParse(result).success).toBe(true);
     expect(JSON.stringify(result)).not.toMatch(/example\.com|\.claude|claude\.ai/);
   });

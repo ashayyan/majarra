@@ -11,6 +11,7 @@ import {
 } from '@majarra/shared';
 import { splitText } from '../acp/acp-mapper.js';
 import { JsonRpcClosedError, JsonRpcError } from '../acp/json-rpc.js';
+import { engineEnv } from '../engine-env.js';
 import { killTree, waitForExit } from '../process-tree.js';
 import { LiveThreads, threadsOf } from '../live-threads.js';
 import { pictureUrl } from '../pictures.js';
@@ -65,7 +66,7 @@ export interface CodexEngineOptions {
   readonly commandPrefixArgs?: readonly string[];
   /** The app-server subcommand. Default `['app-server']` (stdio is its default transport). */
   readonly args?: readonly string[];
-  /** Extra environment for the app-server, on top of process.env. Never credentials (AC5). */
+  /** Extra environment for the app-server, on top of engineEnv. Never credentials (AC5). */
   readonly env?: Readonly<Record<string, string>>;
   /** Working folder of every Codex thread (`thread/start` cwd). Default process.cwd(). */
   readonly cwd?: string;
@@ -435,7 +436,7 @@ export class CodexEngine implements EngineAdapter {
       windowsHide: true,
       // Own process group on POSIX so a cancel can kill the whole tree; Windows uses taskkill /T.
       detached: process.platform !== 'win32',
-      env: { ...process.env, ...env },
+      env: { ...engineEnv('codex'), ...env },
     });
     let resolveReady: (r: ReadyResult) => void = () => undefined;
     const ready = new Promise<ReadyResult>((resolve) => (resolveReady = resolve));

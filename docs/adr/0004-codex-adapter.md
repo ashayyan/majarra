@@ -64,7 +64,8 @@ Code: `packages/core/src/engines/codex/` — `codex-engine.ts` (`CodexEngine`), 
 ## AC5: sign-in stays inside the CLI
 
 Majarra never reads, stores, logs or passes Codex tokens or credential files, and puts no credentials in the
-app-server's environment (it inherits the user's own environment, as for Claude). Sign-in state comes only from
+app-server's environment. The app-server gets a short list of the user's own environment (`engines/engine-env.ts`):
+what any program needs to work and the names the vendor documents for its own tool, as for Claude and the ACP agents. Sign-in state comes only from
 `account/read`; of its answer we keep the account type and plan type, never the e-mail, user id or workspace name.
 A signed-out CLI (no account and `requiresOpenaiAuth`) fails the turn with `AUTH_REQUIRED` and `CODEX_NOT_SIGNED_IN`
 (the user runs `codex login`); a turn on a signed-out process re-reads the account once first, and `detect()` re-reads

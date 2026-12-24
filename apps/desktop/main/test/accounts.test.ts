@@ -249,6 +249,15 @@ describe('probeSignIn and agentSignIn', () => {
     expect(await probeSignIn('claude', null, deps(run))).toBe('unknown');
   });
 
+  it('asks with the environment a turn has, so a key a turn would not get is no sign-in', async () => {
+    vi.stubEnv('AWS_SECRET_ACCESS_KEY', 'k');
+    vi.stubEnv('CLAUDE_CONFIG_DIR', '/c');
+    const run = vi.fn<SignInProbeDeps['run']>(async () => 0);
+    await probeSignIn('claude', null, deps(run)).finally(() => vi.unstubAllEnvs());
+    expect(run.mock.calls[0]?.[2]).toMatchObject({ CLAUDE_CONFIG_DIR: '/c' });
+    expect(run.mock.calls[0]?.[2]).not.toHaveProperty('AWS_SECRET_ACCESS_KEY');
+  });
+
   it('asks the ACP agent when there is no status command, and stops it after', async () => {
     const run = vi.fn<SignInProbeDeps['run']>(async () => 0);
     const a = agent();

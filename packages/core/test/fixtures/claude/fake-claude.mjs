@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Stand-in for the `claude` CLI in detect tests. Behaviour comes from env:
- * FAKE_CLAUDE_AUTH = in | out | unknown (default in). `unknown` acts like a CLI
+ * CLAUDE_FAKE_AUTH = in | out | unknown (default in). `unknown` acts like a CLI
  * without the `auth status` command. Output shapes copied from Claude Code 2.1.337.
  */
 import process from 'node:process';
@@ -12,7 +12,7 @@ if (args[0] === '--version') {
   process.exit(0);
 }
 if (args[0] === 'auth' && args[1] === 'status') {
-  const mode = process.env.FAKE_CLAUDE_AUTH ?? 'in';
+  const mode = process.env.CLAUDE_FAKE_AUTH ?? 'in';
   if (mode === 'unknown') {
     process.stderr.write("error: unknown command 'auth'\n");
     process.exit(1);
