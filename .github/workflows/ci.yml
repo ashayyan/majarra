@@ -300,51 +300,6 @@ jobs:
         if: failure()
         run: sudo journalctl -u majarra-server --no-pager | tail -100
 
-  # Temporary: measures how often Electron crashes when it is closed right after it started.
-  electron-close:
-    name: Electron closing early (measurement ${{ matrix.how }})
-    runs-on: windows-latest
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        how: [check, no-output, reporter, no-sync, print-only, debugger]
-    defaults:
-      run:
-        shell: pwsh
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 24
-          cache: pnpm
-      - name: Install (frozen lockfile)
-        run: pnpm install --frozen-lockfile
-      - name: Folder for dumps
-        run: New-Item C:\dumps -ItemType Directory -Force | Out-Null
-      - name: Measure
-        working-directory: apps/desktop/main
-        env:
-          HOW: ${{ matrix.how }}
-        run: node ../../../.github/scripts/electron-close-measure.cjs
-      - name: Where it crashed
-        if: always()
-        run: |
-          $dumps = Get-ChildItem "$env:APPDATA", C:\dumps -Recurse -Filter *.dmp -ErrorAction SilentlyContinue
-          "DUMPS $($dumps.Count)"
-          $cdb = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe'
-          "CDB $(Test-Path $cdb)"
-          if ($dumps.Count -gt 0 -and (Test-Path $cdb)) {
-            $v = (Get-Content apps/desktop/main/package.json | ConvertFrom-Json).devDependencies.electron
-            curl.exe -sSL -o pdb.zip "https://github.com/electron/electron/releases/download/v$v/electron-v$v-win32-x64-pdb.zip"
-            Expand-Archive pdb.zip C:\pdb
-            foreach ($d in ($dumps | Select-Object -First 3)) {
-              & $cdb -z $d.FullName -y 'C:\pdb' -c '.ecxr;kn 45;q' | Select-Object -Last 70 | ForEach-Object { "STACK $_" }
-            }
-          }
-          exit 0
-
   package:
     name: windows-latest package (NSIS)
     runs-on: windows-latest
