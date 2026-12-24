@@ -53,6 +53,8 @@ export interface LaunchOptions {
    * then filled with history. The caller owns it: close() leaves it in place.
    */
   readonly profileDir?: string;
+  /** A CommonJS file that runs in main before the app, e.g. to answer the system's own dialogs, which no test can click. */
+  readonly before?: string;
 }
 
 /** Remove a profile a spec made or kept (Windows may hold the WAL files for a moment). */
@@ -97,7 +99,7 @@ export async function launchApp(options: LaunchOptions = {}): Promise<LaunchedAp
     const profileArg = `--user-data-dir=${profileDir}`;
     app = await electron.launch({
       executablePath: options.executablePath ?? electronPath,
-      args: options.executablePath === undefined ? [mainDir, profileArg] : [profileArg],
+      args: [...(options.before === undefined ? [] : ['-r', options.before]), ...(options.executablePath === undefined ? [mainDir] : []), profileArg],
       env,
       timeout: 30_000,
     });

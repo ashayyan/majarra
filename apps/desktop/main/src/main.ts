@@ -262,7 +262,9 @@ import { createStartupMarks } from './startup-marks.js';
 import { createSafeStorageCipher } from './safe-storage-cipher.js';
 import { createChatTools, FileViewService, FrameStore } from './composer.js';
 import { createStartupLogger, type Logger } from './log.js';
-import { openAppStore, seedStarterTeam, type AppStore } from './store.js';
+import { seedStarterTeam } from './store.js';
+import { startStore } from './store-start.js';
+import { COPY_WINDOW_HTML, COPY_WINDOW_OPTIONS, createStartQuestions, type CopyWindow } from './start-questions.js';
 import {
   APP_ORIGIN,
   APP_SCHEME,
@@ -349,6 +351,8 @@ function isTrustedSender(event: IpcMainInvokeEvent): boolean {
 
 /** Majarra's own window. The ask bar (P12-B1) is a second window, so code that means this one asks for it by name. */
 let mainWindow: BrowserWindow | null = null;
+/** True from the first moment that window was there: before it, no window means "still starting". */
+let mainWindowMade = false;
 /** The ask bar's window, once made: with the main window, the only ones voice input may use. */
 const askBarWindows = new WeakSet<BrowserWindow>();
 
@@ -408,6 +412,25 @@ function trayImage(mark: Mark): NativeImage {
   return image;
 }
 
+/** The small window while a large database is copied, before Majarra's own window is there. */
+let copyWindow: BrowserWindow | null = null;
+function openCopyWindow(): CopyWindow {
+  const win = new BrowserWindow({ ...COPY_WINDOW_OPTIONS, ...windowIcon() });
+  copyWindow = win;
+  const loaded = win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(COPY_WINDOW_HTML)}`).catch(() => undefined);
+  return {
+    setPart: (part) => {
+      if (win.isDestroyed()) return;
+      win.setProgressBar(part);
+      void loaded.then(() => win.webContents.executeJavaScript(`document.querySelector('progress').value = ${part}`)).catch(() => undefined);
+    },
+    close: () => {
+      copyWindow = null;
+      if (!win.isDestroyed()) win.destroy();
+    },
+  };
+}
+
 async function createMainWindow(
   root: string,
   log: Logger,
@@ -418,6 +441,7 @@ async function createMainWindow(
     ...windowIcon(),
   });
   mainWindow = win;
+  mainWindowMade = true;
   startupMarks.mark('window');
   win.webContents.once('did-finish-load', () => {
     startupMarks.mark('loaded');
@@ -492,7 +516,7 @@ if (!app.requestSingleInstanceLock()) {
       // P5-B6: it may be hidden in the tray.
       win.show();
       win.focus();
-    }
+    } else if (copyWindow?.isDestroyed() === false) copyWindow.focus();
     // Clicking a link while Majarra runs starts a second copy with the link; it lands here.
     const link = findDeepLink(argv);
     if (link) deepLinks.receive(link);
@@ -547,12 +571,18 @@ if (!app.requestSingleInstanceLock()) {
       isOwnPage: isAllowedNavigation,
     });
     serveRenderer(root, log);
-    let store: AppStore;
-    try {
-      store = openAppStore(app.getPath('userData'), { redactor });
-    } catch {
-      // Never start on an empty or half-migrated database: stop and say so.
-      dialog.showErrorBox(STARTUP_STRINGS.title, STARTUP_STRINGS.databaseFailed);
+    // A copy of the data before an update, and the way back from a newer version. Never starts on an
+    // empty or half-migrated database: it asks or says so, and stops.
+    const store = await startStore(app.getPath('userData'), {
+      redactor,
+      log,
+      ask: createStartQuestions({
+        folder: app.getPath('userData'),
+        showMessageBox: (options) => dialog.showMessageBox(options),
+        openWindow: openCopyWindow,
+      }),
+    });
+    if (store === null) {
       app.exit(1);
       return;
     }
@@ -2112,5 +2142,8 @@ if (!app.requestSingleInstanceLock()) {
     await createMainWindow(root, log, { show: !startHidden, background: backgroundMode });
   });
 
-  app.on('window-all-closed', () => app.quit());
+  app.on('window-all-closed', () => {
+    // The window of the copy closes before Majarra's own is made; that is no reason to quit.
+    if (mainWindowMade) app.quit();
+  });
 }
