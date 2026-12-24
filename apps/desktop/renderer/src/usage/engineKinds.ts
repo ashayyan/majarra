@@ -30,3 +30,11 @@ export function payerOf(engine: string, costed: boolean): Payer {
   if (KEYED_ENGINES.includes(engine)) return 'key';
   return costed && MIXED_ENGINES.includes(engine) ? 'key' : 'plan';
 }
+
+/**
+ * Whether what a chat's runs cost is shown: only when every engine that answers in it runs on a
+ * key, so a room with one member on a plan never puts a price on that plan. Undefined: none is known.
+ */
+export function showsMoney(engines: readonly string[], costed: boolean): boolean | undefined {
+  return engines.length === 0 ? undefined : engines.every((engine) => payerOf(engine, costed) === 'key');
+}

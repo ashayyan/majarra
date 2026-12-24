@@ -110,6 +110,7 @@ import { GodModeScreen } from '../godmode/GodModeScreen';
 // Speed pass: the terminal loads apart from the start (screens.ts).
 import { TerminalPanel } from '../screens';
 import { AttachedFiles } from './AttachedFiles';
+import { showsMoney } from '../usage/engineKinds';
 import { useEngineUsage } from '../usage/RunCostLine';
 import { MicButton } from '../voice/MicButton';
 import { withTranscript } from '../voice/api';
@@ -248,6 +249,7 @@ function ReplyExtras({ tools, meta, approvals, label, details, clarify, onAnswer
 }
 
 const NO_ITEMS: readonly ChatMenuItem[] = [];
+const NO_ENGINES: readonly string[] = [];
 
 interface ChatViewProps {
   bridge: MajarraBridge | null;
@@ -277,6 +279,8 @@ interface ChatViewProps {
   room?: RoomChat | undefined;
   /** Every bot the app knows, to name who wrote a reply (a member may have left the room since). */
   speakers?: readonly Speaker[] | undefined;
+  /** The engines that answer here, to tell whether a plan pays (then no money is shown). Left out: not known. */
+  engines?: readonly string[] | undefined;
   /** P5-F2: what the composer starts with (the welcome's starter suggestion). Nothing is sent. */
   initialDraft?: string | undefined;
   /**
@@ -323,6 +327,7 @@ export function ChatView({
   room,
   avatar = null,
   speakers,
+  engines = NO_ENGINES,
   initialDraft,
   home,
   codeRequest = 0,
@@ -556,9 +561,18 @@ export function ChatView({
     () => (room ? [...room.members, ...(speakers ?? []).filter((b) => !room.members.some((m) => m.id === b.id))] : undefined),
     [room, speakers],
   );
+  // A plan's runs show its limits, never a price; undefined where the chat does not know who pays.
+  const money = showsMoney(engines, (panelView?.usage?.costUsd ?? null) !== null);
+  const planPays = money === undefined ? undefined : !money;
   useLayoutEffect(() => {
-    onRunSnapshot?.({ threadId: panelThread, view: panelView, hasHistory, ...(panelSpeakers && { speakers: panelSpeakers }) });
-  }, [onRunSnapshot, panelThread, panelView, hasHistory, panelSpeakers]);
+    onRunSnapshot?.({
+      threadId: panelThread,
+      view: panelView,
+      hasHistory,
+      ...(panelSpeakers && { speakers: panelSpeakers }),
+      ...(planPays !== undefined && { plan: planPays }),
+    });
+  }, [onRunSnapshot, panelThread, panelView, hasHistory, panelSpeakers, planPays]);
 
   const notify = useEffectEvent(() => onActivity?.());
   const finished =
@@ -1661,7 +1675,7 @@ export function ChatView({
       )}
       {(plan || jobForm || (activity && (state.threadId || panelView))) && (
         <WorkPanelSlot tab="plan" needsYou={askKey !== null}>
-          <JobPanel state={job} formOpen={jobForm} onFormClose={closeJobForm} draft={draft} onOpenThread={onOpenThread} />
+          <JobPanel state={job} formOpen={jobForm} onFormClose={closeJobForm} draft={draft} onOpenThread={onOpenThread} plan={planPays === true} />
           {activity}
         </WorkPanelSlot>
       )}

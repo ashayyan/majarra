@@ -137,6 +137,13 @@ export function App({
   const chatBotId = threads.find((x) => x.id === chat.threadId)?.botId ?? chat.bot?.id;
   const chatAvatar = openRoom ? null : (speakers.find((s) => s.id === chatBotId)?.avatar ?? null);
   const chatHue = useHue(chatAvatar);
+  /** What answers in the open chat: the chat's own engine, its bot's, each member's, or Claude Code where there is no bot. */
+  const chatEngines = useMemo((): readonly string[] => {
+    const engineOf = (id: string) => liveBots?.find((b) => b.id === id)?.engine;
+    if (openRoom) return openRoom.members.flatMap((m) => engineOf(m.id) ?? []);
+    const own = threads.find((x) => x.id === chat.threadId)?.engine;
+    return [own ?? (chatBotId ? engineOf(chatBotId) : 'claude') ?? []].flat();
+  }, [liveBots, openRoom, threads, chat.threadId, chatBotId]);
 
   // P1-B5: today's ledger totals from main, live; the galaxy's numbers until main answers.
   const today = useTodayUsage(bridge, galaxy.today);
@@ -376,6 +383,7 @@ export function App({
                     avatar={chatAvatar}
                     room={openRoom}
                     speakers={speakers}
+                    engines={chatEngines}
                     initialDraft={chat.draft}
                     codeRequest={codeRequest}
                     changesRequest={changesRequest}
@@ -547,7 +555,6 @@ function NoApp() {
       <p id="add-bot-app" className="muted small">
         {t('botsNeedApp')}
       </p>
-      <p className="muted small">{t('suhailGreeting')}</p>
     </section>
   );
 }

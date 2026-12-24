@@ -96,7 +96,8 @@ describe('UX-4 run panel: timeline from the run events', () => {
     expect(usage).toHaveTextContent(/In.*1,840/);
     expect(usage).toHaveTextContent(/Out.*412/);
     expect(usage).toHaveTextContent(/Cache.*1,200/);
-    expect(usage).toHaveTextContent('$0.019');
+    // This chat runs on a plan, so there is no price (planPays.test.tsx has a bot on a key).
+    expect(usage).not.toHaveTextContent('$');
   });
 
   it('announces step changes politely, not each delta', async () => {
