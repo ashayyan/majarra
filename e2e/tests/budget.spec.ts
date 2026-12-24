@@ -31,8 +31,7 @@ async function setDailyBudget(page: Page, name: string): Promise<void> {
   const editor = page.getByRole('dialog', { name: say('botEditorEdit', { name }) });
   // A money cap only governs API-key runs; a subscription CLI is judged by its plan limits instead.
   await editor.getByRole('radio', { name: 'Anthropic API', exact: true }).check();
-  // UX-13: the budget waits under the editor's one "More options" fold.
-  await editor.getByText(say('botMoreOptions')).click();
+  // The cap stands with the engine it is for, and only for one that runs on a key.
   const budget = editor.getByRole('group', { name: say('botBudgetLabel') });
   await expect(budget.getByRole('radio', { name: say('botBudgetNoCap') })).toBeChecked();
   await budget.getByRole('radio', { name: say('botBudgetCap') }).check();

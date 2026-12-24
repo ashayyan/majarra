@@ -2776,7 +2776,6 @@
   "teamIntro": "Give each role its own engine, model and effort. The roles work in order, and each hands its work to the next.",
   "teamSaved": "Your teams",
   "teamNew": "New team",
-  "teamNone": "No saved teams yet.",
   "teamName": "Name",
   "teamBot": "Works as",
   "teamBotHint": "Every role works as this bot, with its tools and approval level. A role never gets more.",

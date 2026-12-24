@@ -143,7 +143,9 @@ export function TeamScreen({
   const [tried, setTried] = useState(false);
   /** Run was pressed: only then is a missing goal something to put right. */
   const [ran, setRan] = useState(false);
-  const [busy, setBusy] = useState(false);
+  /** What is under way, so only its own button says so. */
+  const [doing, setBusy] = useState<false | 'save' | 'run' | 'other'>(false);
+  const busy = doing !== false;
   const [note, setNote] = useState<MessageKey | null>(null);
   const [estimate, setEstimate] = useState<TeamEstimateView | null>(null);
   const [runsOf, setRunsOf] = useState<{ teamId: string; runs: TeamRunView[] } | null>(null);
@@ -274,7 +276,7 @@ export function TeamScreen({
 
   const save = async () => {
     if (busy) return;
-    setBusy(true);
+    setBusy('save');
     const team = await persist();
     if (!alive.current) return;
     setBusy(false);
@@ -290,7 +292,7 @@ export function TeamScreen({
       else focusOn('goal');
       return;
     }
-    setBusy(true);
+    setBusy('run');
     const team = dirty || draft.id === null ? await persist() : (teams.find((x) => x.id === draft.id) ?? null);
     if (!alive.current) return;
     if (!team) {
@@ -310,7 +312,7 @@ export function TeamScreen({
   const remove = async () => {
     if (busy || draft.id === null) return;
     const id = draft.id;
-    setBusy(true);
+    setBusy('other');
     const result = await deleteTeam(bridge, id);
     if (!alive.current) return;
     setBusy(false);
@@ -340,7 +342,7 @@ export function TeamScreen({
   };
   const importPack = async () => {
     if (pack === null || busy) return;
-    setBusy(true);
+    setBusy('other');
     const result = await importTeamPack(bridge, pack.text, draft.botId || (firstBot?.id ?? ''));
     if (!alive.current) return;
     setBusy(false);
@@ -602,10 +604,10 @@ export function TeamScreen({
           <TeamTotal t={t} estimate={roles === null ? null : estimate} broken={roles === null} />
           <div className="editor-actions">
             <button type="submit" className="btn btn-primary" disabled={busy}>
-              {busy ? t('teamRunning') : t(draft.id !== null && !dirty ? 'teamRunSaved' : 'teamRun')}
+              {doing === 'run' ? t('teamRunning') : t(draft.id !== null && !dirty ? 'teamRunSaved' : 'teamRun')}
             </button>
             <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => void save()}>
-              {t('teamSave')}
+              {doing === 'save' ? t('teamSaving') : t('teamSave')}
             </button>
           </div>
           <p role="status" className="team-says">
