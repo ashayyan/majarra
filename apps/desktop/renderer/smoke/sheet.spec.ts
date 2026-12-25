@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from '@playwright/test';
 import en from '../src/i18n/en.json' with { type: 'json' };
 import { SAMPLE_BOTS } from '../src/mockBridge';
 import { SAMPLE_BOOK } from '../src/mock/sheets';
@@ -243,6 +243,16 @@ for (const width of [1280, 360]) {
   });
 }
 
+/**
+ * How long the window worked at each step, in ms of processor time: by the clock a step also takes
+ * longer while the machine gives its time to something else, and that says nothing about the sheet.
+ */
+async function windowTasks(browser: Browser): Promise<number[]> {
+  const { traceEvents: events } = JSON.parse((await browser.stopTracing()).toString()) as { traceEvents: { name: string; pid: number; tid: number; tdur?: number; args?: { name?: string } }[] };
+  const windows = new Set(events.filter((e) => e.name === 'thread_name' && e.args?.name === 'CrRendererMain').map((e) => `${String(e.pid)}:${String(e.tid)}`));
+  return events.flatMap((e) => (e.name.endsWith('RunTask') && e.tdur !== undefined && windows.has(`${String(e.pid)}:${String(e.tid)}`) ? [e.tdur / 1000] : []));
+}
+
 test.describe('50,000 rows', () => {
   const ROWS = 50_000;
   test.beforeEach(async ({ page }) => {
@@ -282,13 +292,11 @@ test.describe('50,000 rows', () => {
     await expect(cell(page, 2, 2)).toHaveAttribute('data-active', 'true');
   });
 
-  test('it scrolls without a gap or a stutter, with few rows in the page', async ({ page }) => {
+  test('it scrolls without a gap or a stutter, with few rows in the page', async ({ page, browser }) => {
+    await browser.startTracing(page, { categories: ['toplevel'] });
     const seen = await page.evaluate(async () => {
       const grid = document.querySelector('.sg');
       if (!grid) throw new Error('There is no sheet');
-      const long: number[] = [];
-      const watch = new PerformanceObserver((list) => long.push(...list.getEntries().map((e) => e.duration)));
-      watch.observe({ entryTypes: ['longtask'] });
       const frames: number[] = [];
       let [most, gap, since] = [0, 0, 0];
       const start = performance.now();
@@ -309,14 +317,15 @@ test.describe('50,000 rows', () => {
         };
         requestAnimationFrame(step);
       });
-      watch.disconnect();
       const steady = frames.slice(1).sort((a, b) => a - b);
-      return { most, gap, long, slow: steady[Math.floor(steady.length * 0.95)] ?? 0, went: grid.scrollTop };
+      return { most, gap, slow: steady[Math.floor(steady.length * 0.95)] ?? 0, went: grid.scrollTop };
     });
+    const tasks = await windowTasks(browser);
     expect(seen.went).toBeGreaterThan(5000);
     expect(seen.most, 'rows in the page').toBeLessThanOrEqual(80);
     expect(seen.gap, 'longest time with a row missing').toBeLessThanOrEqual(100);
     expect(seen.slow, '95 of 100 frames').toBeLessThan(34);
-    expect(seen.long.filter((ms) => ms > 50), 'long tasks').toEqual([]);
+    expect(tasks.length, 'steps of the window').toBeGreaterThan(100);
+    expect(tasks.filter((ms) => ms > 50), 'long tasks').toEqual([]);
   });
 });
