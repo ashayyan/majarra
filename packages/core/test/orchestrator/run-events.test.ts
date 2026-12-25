@@ -66,7 +66,12 @@ describe('run event log: replay equals live state', () => {
     await expect(orch.send({ threadId, text: 'tool_call' }).done).resolves.toBe('done');
     const started = orch.send({ threadId, text: 'approval' });
     await waitFor(() => pushed.some((p) => p.event.type === 'approval_request'));
-    expectReplayEqualsLive(threadId);
+    // While it waits, the log holds what a restart would read. Which run is on the step now is not stored: it is all the live chat adds.
+    const { messages } = log.replay(threadId);
+    expect(messages).toEqual(new ThreadStore(db).get(threadId)?.messages);
+    const live = { runId: started.runId, toolCallId: 'tc-shell' };
+    expect(threads.get(threadId)?.messages).toEqual(messages.map((m) => (m.tools?.some((t) => t.name === 'shell') ? { ...m, tools: m.tools.map((t) => (t.name === 'shell' ? { ...t, live } : t)) } : m)));
+    expect(log.replay(threadId).runs).toEqual(runRows(threadId));
     await orch.decide(approvalOf(started.runId), 'approve');
     await expect(started.done).resolves.toBe('done');
     expectReplayEqualsLive(threadId);
