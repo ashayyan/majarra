@@ -1545,7 +1545,11 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     const message = { id: crypto.randomUUID(), threadId, role, text, createdAt: now(), ...(botId ? { botId } : {}) };
     stored.set(threadId, [...(stored.get(threadId) ?? []), message]);
     const thread = threads.find((t) => t.id === threadId);
-    if (thread) Object.assign(thread, { updatedAt: message.createdAt });
+    if (thread) {
+      thread.updatedAt = message.createdAt;
+      // As main does: a message brings an archived chat back.
+      delete thread.archivedAt;
+    }
     return message;
   }
 

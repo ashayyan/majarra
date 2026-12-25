@@ -144,6 +144,15 @@ export function App({
 
   // P2-F1: who is working or waiting, live from run.event; the galaxy prop still lends the dev page's demo states.
   const sky = useSkyLive(bridge, threads);
+  // A run in a chat the list does not have: its message brought it back from the archive, or it was
+  // made elsewhere. The list is read again now, once per run, and not only when the run ends.
+  const lookedFor = useRef(new Set<string>());
+  useEffect(() => {
+    const strangers = sky.runs.filter((r) => !lookedFor.current.has(r.runId) && !threads.some((x) => x.id === r.threadId));
+    if (strangers.length === 0) return;
+    strangers.forEach((r) => lookedFor.current.add(r.runId));
+    refreshList();
+  }, [sky.runs, threads]);
   const { needs, planRunning, helpers } = useNeedsYou(bridge, threads, sky.runs);
   const bots: readonly BotView[] = useMemo(
     () =>
