@@ -156,7 +156,7 @@ function KeepForm({ bridge, threadId, tiles, onKept }: KeepButtonProps & { onKep
     onKept(one ? fillTemplate(t('boardKept'), { tile: over?.name ?? name.trim(), board: answer.board.name }) : fillTemplate(t('boardKeptMany'), { n: String(tiles.length), board: answer.board.name }));
   };
 
-  if (!boards) return <p className="field-hint">{t('boardReading')}</p>;
+  if (!boards) return <p className="field-hint">{t('boardsReading')}</p>;
   return (
     <form className="keep-form" onSubmit={(e) => void onSubmit(e)}>
       {boards.length > 0 && (

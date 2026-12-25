@@ -13,3 +13,9 @@ it('keeps no words in en.json that nothing reads', () => {
   const isRead = (key: string) => quoted.has(key) || isAct(key) || (/(One|Other)$/.test(key) && quoted.has(key.replace(/(One|Other)$/, '')));
   expect(Object.keys(en).filter((key) => !isRead(key))).toEqual([]);
 });
+
+it('has every key in en.json once, because the last of two silently wins', () => {
+  const keys = [...read('src/i18n/en.json').matchAll(/^ {2}"([^"]+)":/gm)].map((m) => m[1]);
+  expect(new Set(keys)).toEqual(new Set(Object.keys(en)));
+  expect(keys.filter((key, i) => keys.indexOf(key) !== i)).toEqual([]);
+});
