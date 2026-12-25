@@ -113,7 +113,7 @@ describe('logbook words', () => {
       ['Build the site: blocked (stuck)', 'Build the site: needs you for a step that keeps failing'],
       ['Build the site: blocked (run_check)', 'Build the site: needs you for permission to run a workspace script'],
       ['Build the site: answered', 'Build the site: your answer came in, so it went on'],
-      ['Build the site: done', 'Build the site: done, every step proven'],
+      ['Build the site: done', 'Build the site: done'],
       ['Build the site: failed', 'Build the site: ended without finishing'],
       ['Fix: it: cancelled', 'Fix: it: stopped'],
     ];

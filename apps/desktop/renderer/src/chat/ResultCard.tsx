@@ -4,6 +4,8 @@ import { openFileView } from '../fileview/api';
 import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
+import { isSkipped } from '../jobs/steps';
+import { jobStepsText } from '../jobs/JobPanel';
 import { useMessageTools } from '../messages/messageTools';
 
 export type GoalResult = { kind: 'site'; url: string } | { kind: 'file'; path: string };
@@ -43,6 +45,7 @@ export function ResultCard({ bridge, job, onSteps }: { bridge: MajarraBridge | n
   }, [bridge, job.threadId, path]);
   const lines = seen && seen.path === path ? seen.lines : '';
   const total = job.items.length;
+  const proven = job.items.some(isSkipped) ? jobStepsText(job, t) : fillTemplate(t(total === 1 ? 'goalResultProvenOne' : 'goalResultProven'), { n: String(total) });
   return (
     <section className="result-card" aria-labelledby={`${id}-h`}>
       <span className="result-mark" aria-hidden="true">
@@ -54,7 +57,7 @@ export function ResultCard({ bridge, job, onSteps }: { bridge: MajarraBridge | n
         </h3>
         <p className="result-line">
           {result && <bdi className="result-where">{result.kind === 'site' ? host(result.url) : result.path}</bdi>}{' '}
-          <span>{fillTemplate(t(total === 1 ? 'goalResultProvenOne' : 'goalResultProven'), { n: String(total) })}</span>
+          <span>{proven}</span>
         </p>
       </div>
       <div className="result-actions">

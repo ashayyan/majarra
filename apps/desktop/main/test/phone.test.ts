@@ -27,6 +27,7 @@ function job(over: Partial<JobView> = {}): JobView {
     goal: 'Build the bakery site and buy its domain',
     status: 'blocked',
     block: { kind: 'payment', question: 'Pay $12 for bakery.com?', prepared: 'Cart at the registrar', position: 2 },
+    items: [],
     ...over,
   } as JobView;
 }

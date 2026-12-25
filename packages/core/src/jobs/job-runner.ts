@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { BLOCK_PREPARED_MAX, BLOCK_QUESTION_MAX, CONNECT_APPS_MAX, JOB_GOAL_MAX, JOB_TRIES_MAX, WAIT_HOURS_DEFAULT, appKey, replyWords, type BotBlock, type Evidence, type GodModeSessionView, type JobBlock, type JobTries } from '@majarra/shared';
+import { BLOCK_PREPARED_MAX, BLOCK_QUESTION_MAX, CONNECT_APPS_MAX, JOB_GOAL_MAX, JOB_TRIES_MAX, WAIT_HOURS_DEFAULT, appKey, isSkipped, replyWords, type BotBlock, type Evidence, type GodModeSessionView, type JobBlock, type JobTries } from '@majarra/shared';
 import type { GodJudgement } from '../policy/god-mode.js';
 import type { AuditRecord } from '../audit/audit-log.js';
 import { BotBudgetReachedError } from '../ledger/bot-budget.js';
@@ -9,7 +9,7 @@ import type { GodAnswer } from '../policy/god-store.js';
 import type { ApprovedPurchase } from '../policy/pay-pass.js';
 import { mailWhat, type EvidenceChecker, type EvidenceResult } from './evidence.js';
 import { JobGod, purchaseWaits, type GodPurchase, type JobGodMode, type JobGodReport } from './god-job.js';
-import { isParked, isSkipped, nextItem, parkedBlock } from './job-order.js';
+import { isParked, nextItem, parkedBlock } from './job-order.js';
 import { PAY_NOT_SHOWN, askedAgain, askedAlone, blockAnswer, clarifyAnswer, goalGodNote, itemPrompt, nobodyThere, planPrompt, readSignal, repeatedQuestion, sameBlock } from './job-protocol.js';
 import { JobStore, type Job, type JobItem, type ParkedStep } from './job-store.js';
 

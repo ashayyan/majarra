@@ -17,6 +17,7 @@ import { SECRET_NAME } from '../godmode/api';
 import { purchaseAmount } from './purchase';
 import { StepMark, type StepMarkState } from './StepMark';
 import { TRIES_DEFAULT, TriesField } from './TriesField';
+import { isSkipped, stepCount } from './steps';
 import { currentPosition, helpersOf, jobTree, waitsFor, type JobNode } from './tree';
 
 /** A translated line with one bot- or person-written value in it, isolated in its own direction. */
@@ -63,19 +64,23 @@ const currentIndex = (job: JobView) => {
   return at >= 0 ? job.items.findIndex((i) => i.position === at) : job.items.findIndex((i) => i.status !== 'done');
 };
 
+/** How many steps are proven, and how many the person left out. */
+export function jobStepsText(job: JobView, t: (key: MessageKey) => string): string {
+  const { done, skipped, total } = stepCount(job.items);
+  return fillTemplate(t(skipped > 0 ? 'jobStepsSkipped' : 'jobStatusRunning'), { done: String(done), total: String(total), skipped: String(skipped) });
+}
+
 /** The job's state in words, as its status line says it. */
 export function jobStatusText(job: JobView, t: (key: MessageKey) => string): string {
   switch (job.status) {
     case 'planning':
       return t('jobStatusPlanning');
-    case 'running': {
-      if (job.items.length === 0) return t('jobStatusWorking');
-      return fillTemplate(t('jobStatusRunning'), { done: String(job.items.filter((i) => i.status === 'done').length), total: String(job.items.length) });
-    }
+    case 'running':
+      return job.items.length === 0 ? t('jobStatusWorking') : jobStepsText(job, t);
     case 'blocked':
       return t('jobStatusBlocked');
     case 'done':
-      return t('jobStatusDone');
+      return job.items.some(isSkipped) ? fillTemplate(t('jobStatusDoneSkipped'), { steps: jobStepsText(job, t) }) : t('jobStatusDone');
     case 'failed':
       return t('jobStatusFailed');
     case 'cancelled':
@@ -83,13 +88,10 @@ export function jobStatusText(job: JobView, t: (key: MessageKey) => string): str
   }
 }
 
-/** Main's own words on a step the person left out. */
-const SKIPPED = 'You skipped this step';
-
 /** One item's state in words (never only a mark). */
 export function itemStateKey(job: JobView, item: JobItemView, index: number): MessageKey {
   if (item.status === 'done') return 'jobItemDone';
-  if (item.status === 'failed') return item.lastFailure === SKIPPED ? 'godItemSkipped' : 'jobItemFailed';
+  if (item.status === 'failed') return isSkipped(item) ? 'godItemSkipped' : 'jobItemFailed';
   if (item.parked && isJobActive(job)) return 'jobItemNeedsYou';
   if (job.status === 'blocked' && (job.block?.position === item.position || (job.block?.position === undefined && index === currentIndex(job)))) {
     return 'jobItemNeedsYou';

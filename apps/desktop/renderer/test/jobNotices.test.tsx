@@ -114,6 +114,9 @@ describe('JobNotices (P11-B2)', () => {
     expect(region()).toBeNull();
     act(() => bridge.emitJobUpdated(view({ status: 'done' })));
     expect(region()?.textContent).toContain(en.jobNoticeDone.replace('{name}', 'Build the shop site'));
+    const skipped: JobView['items'][number] = { position: 0, title: 'Buy it', evidence: null, status: 'failed', attempts: 0, lastFailure: 'You skipped this step', proof: null, needs: [], pays: false };
+    act(() => bridge.emitJobUpdated(view({ id: 'job-3', goal: 'Fix the roof', status: 'done', items: [skipped] })));
+    expect(region()?.textContent).toContain('Fix the roof is done, except for what you skipped.');
     act(() => bridge.emitJobUpdated(view({ id: 'job-2', goal: 'Ship the app', status: 'failed' })));
     expect(within(region() as HTMLElement).getByRole('alert').textContent).toContain(en.jobNoticeFailed.replace('{name}', 'Ship the app'));
   });

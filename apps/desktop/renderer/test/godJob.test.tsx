@@ -4,6 +4,8 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { BridgeChannel, JobBlock, JobItemView, JobView, MajarraBridge, ThreadSummary } from '../src/bridge';
 import { ChatView } from '../src/chat/ChatView';
+import { jobStatusText } from '../src/jobs/JobPanel';
+import { ResultCard } from '../src/chat/ResultCard';
 import en from '../src/i18n/en.json';
 import { readJobView } from '../src/jobs/api';
 import { currentPosition } from '../src/jobs/tree';
@@ -49,6 +51,20 @@ function open(jobs: JobView[]) {
 }
 const blocked = (block: JobBlock) => view({ status: 'blocked', block, items: [item(0)] });
 const question = async () => within(await screen.findByRole('region', { name: en.jobHeading }));
+
+describe('a goal with a step the person skipped', () => {
+  const items = [item(0, { status: 'done', proof: 'there' }), item(1, { status: 'failed', lastFailure: 'You skipped this step' }), item(2, { status: 'done', proof: 'there' })];
+  const counted = '2 of 3 steps proven, 1 skipped';
+
+  it('never says that every step is proven', () => {
+    const say = (job: JobView) => jobStatusText(job, (key) => en[key]);
+    expect(say(view({ status: 'done', items }))).toBe(`Done: ${counted}`);
+    expect(say(view({ items }))).toBe(counted);
+    expect(say(view({ status: 'done', items: items.filter((i) => i.status === 'done') }))).toBe(en.jobStatusDone);
+    render(<ResultCard bridge={null} job={view({ status: 'done', items })} />);
+    expect(screen.getByText(counted)).toBeInTheDocument();
+  });
+});
 
 describe('the steps', () => {
   const STEPS = [

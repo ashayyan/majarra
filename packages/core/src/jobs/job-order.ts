@@ -1,14 +1,11 @@
-import { BLOCK_PREPARED_MAX, BLOCK_QUESTION_MAX, type JobBlock } from '@majarra/shared';
+import { BLOCK_PREPARED_MAX, BLOCK_QUESTION_MAX, isSkipped, stepCount, type JobBlock } from '@majarra/shared';
 import type { JobItem } from './job-store.js';
 
-/** What a step says when the person left it out: it is closed, and never counted as done. */
-export const STEP_SKIPPED = 'You skipped this step';
 /** Failed tries on one step after which, in God mode, the other steps get their turn first. */
 const ROUND_TRIES = 10;
 /** Steps that wait come after every step that can work; what is added is the time of their last look. */
 const WAITS = Number.MAX_SAFE_INTEGER / 2;
 
-export const isSkipped = (item: JobItem): boolean => item.status === 'failed' && item.lastFailure === STEP_SKIPPED;
 export const isParked = (item: JobItem): boolean => item.status === 'open' && item.parked !== undefined;
 /** Nothing has to wait for it any more. */
 const settled = (item: JobItem): boolean => item.status === 'done' || isSkipped(item);
@@ -57,8 +54,7 @@ const named = (item: JobItem): string => `Step ${item.position + 1} ("${item.tit
 export function parkedBlock(items: readonly JobItem[]): JobBlock {
   const parked = items.filter(isParked);
   const yours = parked.filter((i) => i.parked?.with === undefined);
-  const done = items.filter((i) => i.status === 'done').length;
-  const skipped = items.filter(isSkipped).length;
+  const { done, skipped } = stepCount(items);
   const waiting = items.filter((i) => i.status === 'open' && !yours.includes(i));
   const lines = [
     ...yours.map((i) => `${named(i)}: ${i.parked?.text ?? ''}`),

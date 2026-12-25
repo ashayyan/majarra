@@ -52,6 +52,8 @@ describe('job alerts (P11-B2)', () => {
       expect(jobAlert(blocked(kind))?.body).toMatch(/^Waiting on you: .+\.$/);
     }
     expect(jobAlert(view({ status: 'done' }))?.body).toBe('Done. Every step passed its check.');
+    const skipped: JobView['items'][number] = { position: 0, title: 'Buy it', evidence: null, status: 'failed', attempts: 0, lastFailure: 'You skipped this step', proof: null, needs: [], pays: false };
+    expect(jobAlert(view({ status: 'done', items: [skipped] }))?.body).toBe('Done, except for what you skipped.');
     expect(jobAlert(view({ status: 'failed' }))?.body).toBe('Stopped. It could not finish a step.');
     expect(jobAlert(view({ status: 'running' }))).toBeNull();
     expect(jobAlert(view({ status: 'cancelled' }))).toBeNull();

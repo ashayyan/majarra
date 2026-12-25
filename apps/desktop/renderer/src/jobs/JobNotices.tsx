@@ -6,6 +6,7 @@ import { SuhailNote } from '../states/SuhailNote';
 import { BotTitle } from '../bots/BotTitle';
 import { fillTemplate } from '../galaxy/model';
 import { onJobUpdated } from './api';
+import { isSkipped } from './steps';
 
 /** At most this many job notices at once; the oldest goes first. */
 export const MAX_JOB_NOTICES = 3;
@@ -50,7 +51,7 @@ export function jobNoticeText(job: JobView): { key: MessageKey; reason: MessageK
     case 'blocked':
       return job.block ? { key: 'jobNoticeBlocked', reason: REASON[job.block.kind], tone: 'notice' } : null;
     case 'done':
-      return { key: 'jobNoticeDone', reason: null, tone: 'notice' };
+      return { key: job.items.some(isSkipped) ? 'jobNoticeDoneSkipped' : 'jobNoticeDone', reason: null, tone: 'notice' };
     case 'failed':
       return { key: 'jobNoticeFailed', reason: null, tone: 'error' };
     default:

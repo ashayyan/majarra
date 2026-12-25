@@ -1,4 +1,4 @@
-import type { JobView } from '@majarra/shared';
+import { isSkipped, type JobView } from '@majarra/shared';
 
 /**
  * P11-B2: when a goal-mode job stops for the person (a block), finishes or fails while Majarra's
@@ -78,7 +78,7 @@ export function jobAlert(job: JobView): JobAlert | null {
     case 'blocked':
       return job.block ? { title, body: `Waiting on you: ${REASONS[job.block.kind]}.` } : null;
     case 'done':
-      return { title, body: 'Done. Every step passed its check.' };
+      return { title, body: job.items.some(isSkipped) ? 'Done, except for what you skipped.' : 'Done. Every step passed its check.' };
     case 'failed':
       return { title, body: 'Stopped. It could not finish a step.' };
     default:

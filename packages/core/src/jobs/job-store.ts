@@ -6,8 +6,7 @@ import { ChatFamily } from '../team/family.js';
 import type { ApprovedPurchase } from '../policy/pay-pass.js';
 import { readObjection, type ReviewNotes } from '../team/role-brief.js';
 import type { TeamRunRow } from '../team/team-rows.js';
-import { APP_KEY, JOB_ITEMS_MAX, JOB_HELPERS_MAX, PARKED_KINDS, STEP_APPS_MAX, type JobHelperStatus, evidenceSchema, jobBlockSchema, type Evidence, type JobBlock, type JobPlan, type ParkedKind } from '@majarra/shared';
-import { STEP_SKIPPED } from './job-order.js';
+import { APP_KEY, JOB_ITEMS_MAX, JOB_HELPERS_MAX, PARKED_KINDS, STEP_APPS_MAX, STEP_SKIPPED, type JobHelperStatus, evidenceSchema, jobBlockSchema, type Evidence, type JobBlock, type JobPlan, type ParkedKind } from '@majarra/shared';
 
 export type JobStatus = 'planning' | 'running' | 'blocked' | 'done' | 'failed' | 'cancelled';
 export type JobItemStatus = 'open' | 'done' | 'failed';
