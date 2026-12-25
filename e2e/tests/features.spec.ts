@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { isE2eBuild, launchApp, removeProfileDir, type LaunchedApp } from '../launch-app.js';
+import { crashApp, isE2eBuild, launchApp, removeProfileDir, type LaunchedApp } from '../launch-app.js';
 import { ask, call } from '../call.js';
 import { STARTER } from '../team.js';
 
@@ -182,9 +182,7 @@ test('God mode goes on after a crash and ends when the person closes the app', a
   test.skip(!keyring, 'no keyring here');
   const id = await turnOnGodMode(launched.page, await chatWith(launched.page, 'Long work'));
 
-  const gone = new Promise((resolve) => launched?.app.process().once('exit', resolve));
-  launched.app.process().kill('SIGKILL');
-  await gone;
+  await crashApp(launched.app);
   launched = await launchApp({ fakeScript: 'plain', profileDir: keptProfile });
   expect((await call<{ sessions: { id: string; status: string }[] }>(launched.page, 'godMode.get', {})).sessions).toEqual([expect.objectContaining({ id, status: 'on' })]);
 

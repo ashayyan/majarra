@@ -62,6 +62,18 @@ export function removeProfileDir(dir: string): void {
   removeProfile(dir);
 }
 
+/**
+ * Ends the app as a crash does: at once, with nothing said. On Windows Playwright starts Electron
+ * under a shell, so the process it knows is that shell: ending it leaves the app running.
+ */
+export async function crashApp(app: ElectronApplication): Promise<void> {
+  const started = app.process();
+  const gone = new Promise((resolve) => started.once('exit', resolve));
+  const pid = await app.evaluate(() => process.pid);
+  process.kill(pid, 'SIGKILL');
+  await gone;
+}
+
 export function assertBuilt(): void {
   if (!existsSync(mainBundle)) {
     throw new Error('apps/desktop/main/dist/main.cjs missing: run `pnpm -r --if-present build` first');
