@@ -59,6 +59,8 @@ describe('a question on the side', () => {
   it('puts an answer in the message box and sends nothing', async () => {
     const { user, box, asked } = await open();
     await user.type(box, '/side Why?{Enter}');
+    const side = await question();
+    await waitFor(() => expect(side).toHaveFocus());
     await user.type(box, 'Fix it');
     await user.click(await screen.findByRole('button', { name: en.chatSideAdd }));
     expect(box).toHaveValue(`Fix it\n\n${ANSWER}`);
@@ -98,6 +100,6 @@ describe('a question on the side', () => {
     await user.click(screen.getByRole('button', { name: en.chatSideClose }));
     expect(screen.queryByText(ANSWER)).not.toBeInTheDocument();
     expect(asked('side.close')).toHaveLength(1);
-    expect(box).toHaveFocus();
+    await waitFor(() => expect(box).toHaveFocus());
   });
 });

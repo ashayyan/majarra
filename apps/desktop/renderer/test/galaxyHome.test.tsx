@@ -331,7 +331,7 @@ describe('P2-F1 galaxy home in the shell', () => {
     render(
       <App bridge={bridge} />,
     );
-    await user.click(await screen.findByRole('button', { name: /Fix CI on Windows runner/ }));
+    await user.click(await screen.findByRole('button', { name: /^Fix CI on Windows runner/ }));
     await waitFor(() => expect(screen.queryByRole('list', { name: translate('galaxySkyLabel') })).toBeNull());
     fireEvent.keyDown(document.body, { key: 'k', code: 'KeyK', ctrlKey: true });
     await user.type(screen.getByRole('combobox', { name: 'Commands' }), 'galaxy');

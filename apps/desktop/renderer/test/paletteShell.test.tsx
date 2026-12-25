@@ -28,7 +28,7 @@ async function renderShell(props: Parameters<typeof Shell>[0] = {}) {
   const user = userEvent.setup();
   render(<Shell {...props} />);
   if (props.bridge !== false) {
-    await screen.findByRole('button', { name: new RegExp(RAIL[0]) });
+    await screen.findByRole('button', { name: new RegExp(`^${RAIL[0]}`) });
     // P2-F2: the rail's bots come from bot.list; the palette offers them once they are there.
     await within(screen.getByRole('navigation')).findByRole('button', { name: /^General, .*: edit$/ });
   }
@@ -70,7 +70,8 @@ describe('UX-5 keymap wired into the shell', () => {
     await renderShell();
     fireEvent.keyDown(document.body, { key: '2', code: 'Digit2', ctrlKey: true });
     await waitFor(() => expect(chatTitle()).toHaveTextContent(RAIL[1]));
-    expect(screen.getByRole('button', { name: new RegExp(RAIL[1]) })).toHaveAttribute('aria-current', 'true');
+    // Its plan waits, so it is marked where it needs the person.
+    expect(within(screen.getByRole('list', { name: en.sideNeedsYou })).getByRole('button', { name: new RegExp(`^${RAIL[1]}`) })).toHaveAttribute('aria-current', 'true');
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Your message' })).toHaveFocus());
   });
 
@@ -83,7 +84,7 @@ describe('UX-5 keymap wired into the shell', () => {
 
   it('Ctrl+N starts a new chat', async () => {
     const user = await renderShell();
-    await user.click(screen.getByRole('button', { name: new RegExp(RAIL[2]) }));
+    await user.click(screen.getByRole('button', { name: new RegExp(`^${RAIL[2]}`) }));
     await waitFor(() => expect(chatTitle()).toHaveTextContent(RAIL[2]));
     fireEvent.keyDown(document.body, { key: 'n', code: 'KeyN', ctrlKey: true });
     await waitFor(() => expect(chatTitle()).toHaveTextContent(en.galaxyHomeTitle));
@@ -102,7 +103,7 @@ describe('UX-5 keymap wired into the shell', () => {
   it('Esc in the composer cancels the running turn of the open thread', async () => {
     const onCancelRun = vi.fn();
     const user = await renderShell({ onCancelRun });
-    await user.click(screen.getByRole('button', { name: new RegExp(RAIL[0]) }));
+    await user.click(screen.getByRole('button', { name: new RegExp(`^${RAIL[0]}`) }));
     await waitFor(() => expect(chatTitle()).toHaveTextContent(RAIL[0]));
     const box = screen.getByRole('textbox', { name: 'Your message' });
     box.focus();

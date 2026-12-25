@@ -88,13 +88,14 @@ describe('sidebar: order and names', () => {
     setup();
     const list = await ready();
     const [thread] = SAMPLE_THREADS;
-    expect(within(list).getByRole('button', { name: new RegExp(thread?.title ?? '') })).toHaveAttribute('title', thread?.title);
+    expect(within(list).getByRole('button', { name: new RegExp(`^${thread?.title ?? ''}`) })).toHaveAttribute('title', thread?.title);
   });
 });
 
 describe('sidebar: needs you', () => {
   it('is not there while nothing waits, and opens the chat that waits', async () => {
-    const { bridge, user } = setup();
+    // Without the sample chat whose plan waits.
+    const { bridge, user } = setup({ threads: SAMPLE_THREADS.slice(1) });
     await ready();
     expect(within(side()).queryByRole('heading', { name: en.sideNeedsYou })).toBeNull();
     const thread = SAMPLE_THREADS[1];
@@ -138,7 +139,7 @@ describe('sidebar: needs you', () => {
     const [thread] = SAMPLE_THREADS;
     if (!bot || !thread) throw new Error('no sample bot or chat');
     const { bridge, user } = setup({ threads: [{ ...thread, id: 'bot-chat', title: 'Prices', botId: bot.id }] as never });
-    await user.click(within(await ready()).getByRole('button', { name: /Prices/ }));
+    await user.click(within(await ready()).getByRole('button', { name: /^Prices/ }));
     await waitFor(() => expect(screen.getByRole('main').querySelector('.chat')).toHaveAttribute('aria-busy', 'false'));
     act(() => bridge.emit(runEvent('bot-chat', ask)));
     expect(within(side()).getByRole('list', { name: en.sideNeedsYou })).toBeInTheDocument();
@@ -167,7 +168,7 @@ describe('sidebar: needs you', () => {
     const [thread] = SAMPLE_THREADS;
     if (!thread) throw new Error('no sample chat');
     const { bridge, user } = setup();
-    await user.click(within(await ready()).getByRole('button', { name: new RegExp(thread.title) }));
+    await user.click(within(await ready()).getByRole('button', { name: new RegExp(`^${thread.title}`) }));
     await screen.findByRole('heading', { level: 2, name: thread.title });
     const box = () => screen.getByRole('textbox', { name: en.chatPromptLabel });
     await waitFor(() => expect(screen.getByRole('main').querySelector('.chat')).toHaveAttribute('aria-busy', 'false'));
@@ -187,7 +188,7 @@ describe('sidebar: needs you', () => {
     expect(box()).toHaveValue('Half a thought');
     await waitFor(() => expect(screen.getByRole('button', { name: en.approvalDeny })).toHaveFocus());
     // And from its own row in Recent.
-    await user.click(within(await ready()).getByRole('button', { name: new RegExp(thread.title) }));
+    await user.click(within(await ready()).getByRole('button', { name: new RegExp(`^${thread.title}`) }));
     expect(box()).toHaveValue('Half a thought');
   });
 });
@@ -215,7 +216,7 @@ describe('sidebar: a bot', () => {
     await user.click(row);
     expect(row).toHaveAttribute('aria-expanded', 'true');
     const chats = within(side()).getByRole('list', { name: en.sideChatsOf.replace('{name}', bot.name) });
-    await user.click(within(chats).getByRole('button', { name: /Prices for the studio/ }));
+    await user.click(within(chats).getByRole('button', { name: /^Prices for the studio/ }));
     expect(await screen.findByRole('heading', { level: 2, name: 'Prices for the studio' })).toBeInTheDocument();
   });
 

@@ -20,7 +20,7 @@ async function renderShell(withBridge = true) {
   render(
     <App bridge={withBridge ? createMockBridge({ threads: SAMPLE_THREADS }) : null} />,
   );
-  if (withBridge) await screen.findByRole('button', { name: /Review the Suhail design/ });
+  if (withBridge) await screen.findByRole('button', { name: /^Review the Suhail design/ });
   return user;
 }
 

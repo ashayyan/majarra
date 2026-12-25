@@ -8,8 +8,8 @@ import en from '../src/i18n/en.json';
 
 const lastArticle = () => screen.getAllByRole('article').at(-1) as HTMLElement;
 
-const THREAD = SAMPLE_THREADS[0] as ThreadSummary;
-const OTHER = SAMPLE_THREADS[1] as ThreadSummary;
+const THREAD = SAMPLE_THREADS[1] as ThreadSummary;
+const OTHER = SAMPLE_THREADS[2] as ThreadSummary;
 const PROMPT = 'Hello, how are you?';
 
 function bridgeWithHistory(): MockBridge {
@@ -127,7 +127,7 @@ describe('ChatView', () => {
     expect(bridge.sent).toHaveLength(1);
     const queue = await screen.findByTestId('chat-queue');
     expect(within(queue).getByText('second')).toBeInTheDocument();
-    await user.click(within(queue).getByRole('button', { name: /second/ }));
+    await user.click(within(queue).getByRole('button', { name: en.chatQueueRemoveOne.replace('{text}', 'second') }));
     await waitFor(() => expect(screen.queryByTestId('chat-queue')).not.toBeInTheDocument());
     await user.click(screen.getByRole('textbox', { name: en.chatPromptLabel }));
     await user.keyboard('third');

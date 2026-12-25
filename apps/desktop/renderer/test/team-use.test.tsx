@@ -11,7 +11,7 @@ import en from '../src/i18n/en.json';
 
 // A team at use: turned on in a chat or a goal, and checked before God mode starts.
 
-const THREAD = SAMPLE_THREADS[0]?.id ?? '';
+const THREAD = SAMPLE_THREADS[1]?.id ?? '';
 const fill = (key: keyof typeof en, values: Record<string, string>) => Object.entries(values).reduce((s, [k, v]) => s.replace(`{${k}}`, v), en[key]);
 
 type Bend = Partial<Record<BridgeChannel, (payload: never) => unknown>>;

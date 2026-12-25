@@ -7,7 +7,7 @@ import { createMockBridge, SAMPLE_THREADS } from '../src/mockBridge';
 import { ATTACH_FILES_MAX, addAttached, pickAttachments } from '../src/chat/attachments';
 import en from '../src/i18n/en.json';
 
-const THREAD = SAMPLE_THREADS[0] as ThreadSummary;
+const THREAD = SAMPLE_THREADS[1] as ThreadSummary;
 const PLAN = '11111111-1111-4111-8111-111111111111';
 const LONG = '22222222-2222-4222-8222-222222222222';
 

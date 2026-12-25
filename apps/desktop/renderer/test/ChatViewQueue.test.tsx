@@ -61,7 +61,7 @@ describe('ChatView queue (P7-B1)', () => {
     await startRun();
     await write('do not send this');
     const queue = await screen.findByTestId('chat-queue');
-    await userEvent.setup().click(within(queue).getByRole('button', { name: /do not send this/ }));
+    await userEvent.setup().click(within(queue).getByRole('button', { name: en.chatQueueRemoveOne.replace('{text}', 'do not send this') }));
     await waitFor(() => expect(screen.queryByTestId('chat-queue')).not.toBeInTheDocument());
   });
 

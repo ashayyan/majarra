@@ -150,7 +150,7 @@ test('the palette goes home; a planet opens its bot’s chat; Escape closes its 
   await stubPreload(page);
   await page.goto('/');
   await sky(page).waitFor();
-  await page.getByRole('navigation').getByRole('list', { name: 'Recent' }).getByRole('button', { name: /Clean the build folder/ }).click();
+  await page.getByRole('navigation').getByRole('list', { name: 'Recent' }).getByRole('button', { name: /^Clean the build folder/ }).click();
   await expect(sky(page)).toHaveCount(0);
   await page.keyboard.press('Control+KeyK');
   await page.locator('.palette-input').fill('galaxy');

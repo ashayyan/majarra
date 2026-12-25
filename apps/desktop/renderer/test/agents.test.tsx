@@ -19,7 +19,7 @@ import type { JobState } from '../src/jobs/useJob';
 import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
 import { pickChatMenu } from './chatMenuPick';
 import en from '../src/i18n/en.json';
-const THREAD = SAMPLE_THREADS[0] as ThreadSummary;
+const THREAD = SAMPLE_THREADS[1] as ThreadSummary;
 const AT = '2026-12-19T08:00:00.000Z';
 
 const item = (position: number, over: Partial<JobItemView> = {}): JobItemView => ({

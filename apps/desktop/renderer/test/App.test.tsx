@@ -30,7 +30,7 @@ describe('App shell', () => {
     const bots = SAMPLE_BOTS.slice(0, 1).map((bot) => ({ ...bot, name: 'الباحث' }));
     render(<App bridge={createMockBridge({ threads, bots })} />);
     const nav = screen.getByRole('navigation', { name: en.sideNav });
-    expect(await within(nav).findByRole('button', { name: /أوقف الحملة/ })).toBeInTheDocument();
+    expect(await within(nav).findByRole('button', { name: /^أوقف الحملة/ })).toBeInTheDocument();
     expect((await within(nav).findAllByRole('button', { name: /الباحث/ })).length).toBeGreaterThan(0);
     await user.keyboard('{Control>}k{/Control}');
     await user.type(screen.getByRole('combobox'), 'اوقف الحمله');
@@ -81,7 +81,7 @@ describe('App chat (P1-F1b)', () => {
   it('opens a thread picked in the sidebar and goes back to a new chat', async () => {
     const user = userEvent.setup();
     render(<App bridge={createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' })} />);
-    const pick = await screen.findByRole('button', { name: /Fix CI on Windows runner/ });
+    const pick = await screen.findByRole('button', { name: /^Fix CI on Windows runner/ });
     await user.click(pick);
     expect(pick).toHaveAttribute('aria-current', 'true');
     const main = screen.getByRole('main');
@@ -89,7 +89,7 @@ describe('App chat (P1-F1b)', () => {
     await user.click(within(main).getByRole('button', { name: en.chatMore }));
     await user.click(within(main).getByText(en.chatNew));
     expect(within(main).getByRole('heading', { level: 2, name: en.galaxyHomeTitle })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Fix CI on Windows runner/ })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('button', { name: /^Fix CI on Windows runner/ })).not.toHaveAttribute('aria-current');
   });
 
   it('adds the thread its first prompt creates to the sidebar, marked as open', async () => {
@@ -97,7 +97,7 @@ describe('App chat (P1-F1b)', () => {
     render(<App bridge={createMockBridge({ reply: 'manual' })} />);
     await user.click(screen.getByRole('textbox', { name: en.chatPromptLabel }));
     await user.keyboard('Weekly plan{Enter}');
-    const row = await screen.findByRole('button', { name: /Weekly plan/ });
+    const row = await screen.findByRole('button', { name: /^Weekly plan/ });
     expect(row).toHaveAttribute('aria-current', 'true');
   });
 });

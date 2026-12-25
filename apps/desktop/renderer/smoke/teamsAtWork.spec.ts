@@ -46,7 +46,7 @@ for (const size of [[1280, 800], [360, 800]] as const) {
 
   test(`the roles at work can be watched, steered and stopped, ${String(size[0])} px`, async ({ page }) => {
     const live = { ...SAMPLE_TEAM_LIVE, status: 'running' as const, roles: SAMPLE_TEAM_LIVE.roles.map((r, i) => ({ ...r, state: (['done', 'working', 'needs_you', 'waiting'] as const)[i], ...(i === 3 && { threadId: null, seconds: 0 }) })) };
-    const { push, sent } = await teamsApp(page, { threads: threads(SAMPLE_TEAM.id) }, { 'team.live': () => ok({ live }), 'thread.queue.steer': () => ok({ outcome: 'steered', note: { id: 'n', text: 'Use blue' }, runId: null, reason: null, queued: [] }) });
+    const { push, sent } = await teamsApp(page, { threads: threads(SAMPLE_TEAM.id) }, { 'team.live': () => ok({ live }), 'plan.get': () => ok({ on: false, plan: null }), 'thread.queue.steer': () => ok({ outcome: 'steered', note: { id: 'n', text: 'Use blue' }, runId: null, reason: null, queued: [] }) });
     await openChat(page, size);
     // A wide window shows the team by itself; a narrow one leaves the chat in sight.
     if (size[0] < 760) {

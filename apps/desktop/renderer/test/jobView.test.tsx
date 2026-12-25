@@ -21,8 +21,8 @@ import en from '../src/i18n/en.json';
 
 /** The job's bot works on the person's own API key, so what it spends is money. */
 const KEYED = { ...(SAMPLE_BOTS[0] as BotSummary), engine: 'anthropic' as const };
-const THREAD = { ...SAMPLE_THREADS[0], botId: KEYED.id } as ThreadSummary;
-const OTHER = SAMPLE_THREADS[1] as ThreadSummary;
+const THREAD = { ...SAMPLE_THREADS[1], botId: KEYED.id } as ThreadSummary;
+const OTHER = SAMPLE_THREADS[2] as ThreadSummary;
 const AT = '2026-12-11T08:00:00.000Z';
 /** A mock whose invoke calls are watched (the mock itself is frozen). */
 function watched(bridge: MockBridge, impl?: MajarraBridge['invoke']) {

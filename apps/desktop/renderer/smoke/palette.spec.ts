@@ -53,7 +53,7 @@ test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
   // The rail lists the threads once thread.list answers.
-  await expect(page.getByRole('button', { name: /Review the Suhail design/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Review the Suhail design/ })).toBeVisible();
 });
 
 test('Ctrl+K, type, Enter jumps to the thread and gives the composer focus', async ({ page }) => {

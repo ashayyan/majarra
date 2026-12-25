@@ -25,7 +25,7 @@ async function renderApp(bridge: MajarraBridge) {
   render(
     <App bridge={bridge} />,
   );
-  await screen.findByRole('button', { name: new RegExp(NEWEST.title) });
+  await screen.findByRole('button', { name: new RegExp(`^${NEWEST.title}`) });
   return user;
 }
 
@@ -63,7 +63,7 @@ describe('Stop all (P1-B7)', () => {
   it('ends a streaming reply as stopped in the thread', async () => {
     const { bridge } = spied({ stepMs: 300, reply: ['a', 'b', 'c', 'd', 'e', 'f'] });
     const user = await renderApp(bridge);
-    await user.click(screen.getByRole('button', { name: new RegExp(NEWEST.title) }));
+    await user.click(screen.getByRole('button', { name: new RegExp(`^${NEWEST.title}`) }));
     await user.click(screen.getByRole('textbox', { name: 'Your message' }));
     await user.keyboard('question{Enter}');
     await waitFor(() => expect(bridge.sent).toHaveLength(1));
@@ -85,7 +85,7 @@ describe('Esc cancels the open thread (P1-B7)', () => {
   it('calls run.cancel with the open thread id', async () => {
     const { bridge, calls } = spied();
     const user = await renderApp(bridge);
-    await user.click(screen.getByRole('button', { name: new RegExp(NEWEST.title) }));
+    await user.click(screen.getByRole('button', { name: new RegExp(`^${NEWEST.title}`) }));
     const box = await screen.findByRole('textbox', { name: 'Your message' });
     box.focus();
     await user.keyboard('{Escape}');

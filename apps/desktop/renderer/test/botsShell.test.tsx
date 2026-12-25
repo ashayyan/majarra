@@ -104,7 +104,7 @@ describe('P2-F2 create, edit and delete from the rail', () => {
     expect(within(botsRegion(rail)).getByRole('status')).toHaveTextContent(
       en.botDeleted.replace('{name}', 'Researcher'),
     );
-    expect(within(rail).getByRole('button', { name: /Research notes/ })).toBeInTheDocument();
+    expect(within(rail).getByRole('button', { name: /^Research notes/ })).toBeInTheDocument();
     expect(within(rail).getByRole('button', { name: 'New bot' })).toHaveFocus();
   });
 

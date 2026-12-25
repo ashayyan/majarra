@@ -17,7 +17,7 @@ import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBr
 import { fakeWindow, yesTo } from './helpers';
 import en from '../src/i18n/en.json';
 
-const THREAD = SAMPLE_THREADS[0] as ThreadSummary;
+const THREAD = SAMPLE_THREADS[1] as ThreadSummary;
 
 function spied() {
   const mock = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' });
@@ -37,7 +37,7 @@ async function renderApp(bridge: MajarraBridge) {
   render(
     <App bridge={bridge} />,
   );
-  await user.click(await screen.findByRole('button', { name: new RegExp(THREAD.title) }));
+  await user.click(await screen.findByRole('button', { name: new RegExp(`^${THREAD.title}`) }));
   await screen.findByRole('heading', { name: THREAD.title });
   return user;
 }

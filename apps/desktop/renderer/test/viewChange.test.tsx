@@ -32,7 +32,7 @@ describe('a view that changes under the pointer', () => {
     const bridge = { ...mock, invoke } as typeof mock;
     render(<App bridge={bridge} />);
     const recent = await screen.findByRole('list', { name: en.threadsNav });
-    fireEvent.click(await within(recent).findByRole('button', { name: new RegExp(SAMPLE_THREADS[0]?.title ?? '') }));
+    fireEvent.click(await within(recent).findByRole('button', { name: new RegExp(`^${SAMPLE_THREADS[0]?.title ?? ''}`) }));
     const old = await box();
     old.focus();
     const add = screen.getByRole('button', { name: new RegExp(`^${en.chatNew}( Ctrl N)?$`) });
@@ -57,7 +57,7 @@ describe('a view that changes under the pointer', () => {
   ])('is there once %s', async (_, reach) => {
     render(<App bridge={createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' })} />);
     const recent = await screen.findByRole('list', { name: en.threadsNav });
-    fireEvent.click(await within(recent).findByRole('button', { name: new RegExp(SAMPLE_THREADS[0]?.title ?? '') }));
+    fireEvent.click(await within(recent).findByRole('button', { name: new RegExp(`^${SAMPLE_THREADS[0]?.title ?? ''}`) }));
     const old = await box();
     old.blur();
     const add = screen.getByRole('button', { name: new RegExp(`^${en.chatNew}( Ctrl N)?$`) });

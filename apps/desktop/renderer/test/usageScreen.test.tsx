@@ -283,7 +283,7 @@ describe('opening the usage screen', () => {
     render(<App bridge={bridge} />);
     const thread = SAMPLE_THREADS[0];
     if (!thread) throw new Error('no sample thread');
-    await user.click(await screen.findByRole('button', { name: new RegExp(thread.title) }));
+    await user.click(await screen.findByRole('button', { name: new RegExp(`^${thread.title}`) }));
     const box = within(screen.getByRole('main')).getByRole('textbox', { name: 'Your message' });
     await user.type(box, 'keep this draft');
     await user.click(await planLine());

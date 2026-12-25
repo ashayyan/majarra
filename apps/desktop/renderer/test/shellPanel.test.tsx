@@ -15,7 +15,9 @@ afterEach(() => {
   win = null;
 });
 
-const thread = SAMPLE_THREADS[0] as (typeof SAMPLE_THREADS)[number];
+const thread = SAMPLE_THREADS[1] as (typeof SAMPLE_THREADS)[number];
+/** The sample chat with a plan that waits and a board. */
+const planned = SAMPLE_THREADS[0] as (typeof SAMPLE_THREADS)[number];
 const job = (over: Partial<JobView> = {}): JobView => ({
   id: 'job-1',
   threadId: thread.id,
@@ -36,28 +38,42 @@ const job = (over: Partial<JobView> = {}): JobView => ({
   ...over,
 });
 
-async function openChat(opts: Parameters<typeof createMockBridge>[0] = {}) {
+async function openChat(opts: Parameters<typeof createMockBridge>[0] = {}, chat = thread) {
   const mock = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual', ...opts });
   const invoke = vi.fn(mock.invoke);
   const bridge = { ...mock, invoke };
   const user = userEvent.setup();
   render(<App bridge={bridge} />);
   const list = await screen.findByRole('list', { name: en.threadsNav });
-  await user.click(within(list).getByRole('button', { name: new RegExp(thread.title) }));
-  await screen.findByRole('heading', { level: 2, name: thread.title });
+  await user.click(within(list).getByRole('button', { name: new RegExp(`^${chat.title}`) }));
+  await screen.findByRole('heading', { level: 2, name: chat.title });
   return { bridge, user, invoke };
 }
 const panel = () => screen.getByRole('complementary', { name: en.workPanel, hidden: true });
 const isOpen = () => panel().getAttribute('data-open') === 'true';
 
 describe('work panel in a chat', () => {
+  it('opens by itself for a plan that waits, with the board the chat filled beside it', async () => {
+    await openChat({}, planned);
+    await waitFor(() => expect(isOpen()).toBe(true));
+    expect(within(panel()).getByRole('heading', { name: en.chatPlanTitle })).toBeInTheDocument();
+    await waitFor(() => expect(within(panel()).getAllByRole('tab').map((tab) => tab.textContent)).toEqual([en.workTabPlan, en.boardTab]));
+  });
+
+  it('stays on what the person looks at when a plan comes', async () => {
+    const { bridge, user } = await openChat({}, planned);
+    await user.click(await within(panel()).findByRole('tab', { name: new RegExp(en.boardTab) }));
+    await act(async () => void (await bridge.invoke('thread.send', { threadId: planned.id, text: 'Plan it again.' })));
+    await waitFor(() => expect(within(panel()).getByText('Do the work in small steps')).toBeInTheDocument());
+    expect(within(panel()).getByRole('tab', { name: new RegExp(en.boardTab) })).toHaveAttribute('aria-selected', 'true');
+  });
+
   it('has no switch at Home; a saved chat has one, closed, with its plan and the way to the logbook', async () => {
     const { user } = await openChat();
     expect(isOpen()).toBe(false);
     await user.click(screen.getByRole('button', { name: en.workPanel }));
     expect(isOpen()).toBe(true);
-    // The sample chat filled the sample board, so that is beside it too.
-    await waitFor(() => expect(within(panel()).getAllByRole('tab').map((tab) => tab.textContent)).toEqual([en.workTabPlan, en.boardTab]));
+    expect(within(panel()).getAllByRole('tab').map((tab) => tab.textContent)).toEqual([en.workTabPlan]);
     expect(within(panel()).getByRole('button', { name: en.runPanelLogbook })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: new RegExp(`^${en.chatNew}(?! with| in)`) }));
     expect(screen.queryByRole('button', { name: en.workPanel })).toBeNull();
@@ -98,7 +114,7 @@ describe('work panel in a chat', () => {
     render(<App bridge={bridge} />);
     await user.click(screen.getByRole('button', { name: en.railMenu }));
     const list = await screen.findByRole('list', { name: en.threadsNav });
-    await user.click(within(list).getByRole('button', { name: new RegExp(thread.title) }));
+    await user.click(within(list).getByRole('button', { name: new RegExp(`^${thread.title}`) }));
     act(() => bridge.emitJobUpdated(job()));
     const toggle = await screen.findByRole('button', { name: en.workPanel });
     expect(isOpen()).toBe(false);
@@ -160,7 +176,7 @@ describe('the title bar', () => {
     const list = await screen.findByRole('list', { name: en.threadsNav });
     const say = (event: object) => act(() => bridge.emit({ threadId: thread.id, event: { runId: 'r', ts: '2026-12-24T10:00:00.000Z', ...event } }));
     say({ type: 'text_delta', text: 'Hi', seq: 4 });
-    await userEvent.setup().click(within(list).getByRole('button', { name: new RegExp(thread.title) }));
+    await userEvent.setup().click(within(list).getByRole('button', { name: new RegExp(`^${thread.title}`) }));
     const bar = screen.getByRole('main').querySelector<HTMLElement>('.title-bar') as HTMLElement;
     expect(await within(bar).findByText(en.botStateThinking)).toBeInTheDocument();
     say({ type: 'result', seq: 5, status: 'completed' });
@@ -247,7 +263,7 @@ describe('the bars for the PC, God mode and recording, and Stop all', () => {
     const menu = () => user.click(screen.getByRole('button', { name: en.railMenu }));
     const reach = () => screen.getAllByRole('button', { name: en.stopAll }).filter((b) => !b.closest('[inert]'));
     await menu();
-    await user.click(within(await screen.findByRole('list', { name: en.threadsNav })).getByRole('button', { name: new RegExp(thread.title) }));
+    await user.click(within(await screen.findByRole('list', { name: en.threadsNav })).getByRole('button', { name: new RegExp(`^${thread.title}`) }));
     act(() => bridge.emit({ threadId: thread.id, event: { runId: 'r', seq: 0, ts: '2026-12-24T10:00:00.000Z', type: 'text_delta', text: 'Hi' } }));
     const strip = container.querySelector('.status-strip');
 

@@ -25,7 +25,7 @@ function Shell() {
 async function renderShell() {
   const user = userEvent.setup();
   render(<Shell />);
-  await screen.findByRole('button', { name: new RegExp(RAIL[0]) });
+  await screen.findByRole('button', { name: new RegExp(`^${RAIL[0]}`) });
   await within(screen.getByRole('navigation')).findByRole('button', { name: /^General, .*: edit$/ });
   return user;
 }
@@ -37,7 +37,7 @@ const press = (code: string, init: { key?: string; shiftKey?: boolean } = {}, ta
 describe('P7-F3 shortcuts sheet', () => {
   it('Ctrl+/ opens it, lists every shortcut with its keys, and Esc gives focus back', async () => {
     await renderShell();
-    const rail = screen.getByRole('button', { name: new RegExp(RAIL[1]) });
+    const rail = screen.getByRole('button', { name: new RegExp(`^${RAIL[2]}`) });
     rail.focus();
     press('Slash', { key: '/' });
     const sheet = screen.getByRole('dialog', { name: en.shortcutsTitle });
@@ -107,7 +107,7 @@ describe('P7-F3 shortcuts sheet', () => {
 describe('P7-F3 new shortcuts in the shell', () => {
   it('Ctrl+L puts the cursor in the message box from the rail', async () => {
     await renderShell();
-    screen.getByRole('button', { name: new RegExp(RAIL[0]) }).focus();
+    screen.getByRole('button', { name: new RegExp(`^${RAIL[0]}`) }).focus();
     press('KeyL', { key: 'l' });
     expect(screen.getByRole('textbox', { name: en.chatPromptLabel })).toHaveFocus();
   });
@@ -128,7 +128,7 @@ describe('P7-F3 new shortcuts in the shell', () => {
 
   it('Ctrl+Shift+G on a chat with no git copy opens nothing', async () => {
     const user = await renderShell();
-    await user.click(screen.getByRole('button', { name: new RegExp(RAIL[0]) }));
+    await user.click(screen.getByRole('button', { name: new RegExp(`^${RAIL[0]}`) }));
     await waitFor(() => expect(chatTitle()).toHaveTextContent(RAIL[0]));
     press('KeyG', { key: 'G', shiftKey: true }, document.body);
     expect(screen.queryByRole('heading', { name: en.codeHeading })).toBeNull();
@@ -137,7 +137,7 @@ describe('P7-F3 new shortcuts in the shell', () => {
   // Enter in the box is the person's own send (the composer's key, not an app shortcut).
   it('none of the shortcuts sends what is in the box', async () => {
     const user = await renderShell();
-    await user.click(screen.getByRole('button', { name: new RegExp(RAIL[0]) }));
+    await user.click(screen.getByRole('button', { name: new RegExp(`^${RAIL[0]}`) }));
     await waitFor(() => expect(chatTitle()).toHaveTextContent(RAIL[0]));
     const box = screen.getByRole('textbox', { name: en.chatPromptLabel });
     await user.type(box, 'draft');

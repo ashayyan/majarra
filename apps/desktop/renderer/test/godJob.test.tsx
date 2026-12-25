@@ -10,7 +10,7 @@ import { currentPosition } from '../src/jobs/tree';
 import { createMockBridge, SAMPLE_THREADS } from '../src/mockBridge';
 import { pickChatMenu } from './chatMenuPick';
 
-const THREAD = SAMPLE_THREADS[0] as ThreadSummary;
+const THREAD = SAMPLE_THREADS[1] as ThreadSummary;
 const AT = '2026-12-24T08:00:00.000Z';
 const KEY = `ghp_${'a1B2'.repeat(9)}`;
 const item = (position: number, over: Partial<JobItemView> = {}): JobItemView => ({

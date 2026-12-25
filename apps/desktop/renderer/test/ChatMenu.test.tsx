@@ -5,7 +5,9 @@ import { ChatView } from '../src/chat/ChatView';
 import { createMockBridge, SAMPLE_THREADS } from '../src/mockBridge';
 import en from '../src/i18n/en.json';
 
-const THREAD = (SAMPLE_THREADS[0] as { id: string }).id;
+/** How full the sample chat is. */
+const ROOM_LEFT = en.chatRoomIn.replace('{percent}', '32%');
+const THREAD = (SAMPLE_THREADS[1] as { id: string }).id;
 
 function open(onNewChat = vi.fn()) {
   const bridge = createMockBridge({ threads: SAMPLE_THREADS });
@@ -29,7 +31,7 @@ describe('chat header menu', () => {
     await user.click(more);
     const menu = screen.getByRole('menu', { name: en.chatMore });
     expect(more).toHaveAttribute('aria-expanded', 'true');
-    expect([...menu.querySelectorAll('[role^="menuitem"]')].map((el) => el.textContent)).toEqual([en.jobStartOpen, en.cmdCode, en.godOpen, en.agentsHelpersOpen, en.chatNew]);
+    expect([...menu.querySelectorAll('[role^="menuitem"]')].map((el) => el.textContent)).toEqual([en.jobStartOpen, en.cmdCode, en.godOpen, en.agentsHelpersOpen, ROOM_LEFT, en.chatNew]);
     expect(screen.getByText(en.jobStartOpen)).toHaveFocus();
 
     await user.keyboard('{End}');

@@ -101,7 +101,8 @@ describe('pixel caret', () => {
     expect(at('One\nTwo words')).toEqual(['msg-line', 'Two words', null]);
     expect(at('- a\n- b')).toEqual(['msg-line', 'b', null]);
     expect(at('Said:\n> quoted')).toEqual(['msg-line', 'quoted', null]);
-    expect(at('```ts\nconst a = 1;')).toEqual(['', 'const a = 1;', null]);
+    // Code is in colours, each word on its own.
+    expect(at('```ts\nconst a = 1;')).toEqual(['', ';', null]);
   });
 
   it('is gone once the reply is finished', () => {
