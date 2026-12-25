@@ -29,6 +29,25 @@ describe('replyText', () => {
     expect(replyText(`Hm.\n${block('ask', 'Which colour is the page?')}`)).toBe('Hm.\nWhich colour is the page?');
   });
 
+  it('says that a review sent the work back in plain words, also while it is written', () => {
+    expect(replyText('SEND BACK:\nThe page has no title.')).toBe('Sent back:\nThe page has no title.');
+    expect(replyText('SEND BACK\r\nThe page has no title.')).toBe('Sent back:\r\nThe page has no title.');
+    expect(replyText('**SEND BACK:** The page has no title.')).toBe('Sent back: The page has no title.');
+    expect(replyText('**SEND BACK TO Writer**:\n\n1. A title.')).toBe('Sent back to Writer:\n\n1. A title.');
+    expect(replyText('\nSEND BACK TO "The first writer": a title.')).toBe('Sent back to The first writer: a title.');
+    expect(replyText(`SEND BACK:\nNo title.\n${block('done', '{}')}`)).toBe('Sent back:\nNo title.');
+    expect(replyText('SEND BACK TO Writer the title is missing.')).toBe('Sent back to Writer the title is missing.');
+    expect(replyText('SEND BACK:')).toBe('Sent back');
+    const whole = 'SEND BACK TO Writer:\nNo title.';
+    for (let n = 'SEND '.length; n <= whole.length; n += 1) expect(replyText(whole.slice(0, n)), whole.slice(0, n)).not.toMatch(/SEND|BACK/);
+  });
+
+  it('leaves the same words anywhere else, and in a sentence', () => {
+    for (const text of ['Send back the shoes: they are too small.', 'SEND', 'SENDING NOW', 'SEND BACKUPS TO the server: now', '> SEND BACK: the page', 'I say:\nSEND BACK:\nthe page', 'SEND BACK THE SHOES: now']) {
+      expect(replyText(text)).toBe(text);
+    }
+  });
+
   it('leaves every other text as it is', () => {
     for (const text of ['', 'Hello', '  indented', '```js\nmajarra-done\n```', `See:\n${CHART}`, '```majarra-planner\nx\n```']) expect(replyText(text)).toBe(text);
   });
@@ -37,6 +56,8 @@ describe('replyText', () => {
     const start = performance.now();
     replyText(`${'\n'.repeat(40_000)}${'```majarra-x '.repeat(5_000)}${' '.repeat(40_000)}\`\`\`maj`);
     replyText('```majarra-done '.repeat(10_000));
+    replyText(`${' '.repeat(80_000)}SEND BACK ${'* '.repeat(40_000)}x`);
+    replyText(`SEND BACK TO ${'* '.repeat(80_000)}x`);
     expect(performance.now() - start).toBeLessThan(1_000);
   });
 });

@@ -61,10 +61,34 @@ function visualWords(body: string): string {
 }
 
 /**
- * A bot's reply without its notes to Majarra, also while it is still being written. A choice it made
- * and a question it asked its team stay, as plain words. The same string when there is nothing to cut.
+ * The first line of a review that sends the work back, as a team asks its reviewer to write it
+ * (role-brief.ts). In capitals only: "Send back the shoes" is a sentence.
  */
-export function replyText(text: string): string {
+const SEND_BACK = /^[\s*_]*SEND BACK(?=[*_ \t]*(?::|\r?\n|$)| TO\b| T$)(.*)/;
+const SEND_BACK_BEGUN = /^[\s*_]*SEND (?:B(?:AC?)?)?$/;
+/** Bold signs and quotes around a word. */
+const AROUND = /(^|\s)[*_"]+|[*_"]+(?=\s|$)/g;
+
+/** "Sent back to Writer: the title is missing", in place of that line's marker; also while it is written. */
+function sentBack(text: string): string {
+  if (SEND_BACK_BEGUN.test(text)) return '';
+  const found = SEND_BACK.exec(text);
+  if (found === null) return text;
+  const [line, after = ''] = found;
+  const under = text.slice(line.length);
+  const colon = after.indexOf(':');
+  const to = (colon === -1 ? after : after.slice(0, colon)).replace(AROUND, '$1').trim().replace(/^TO?\b\s*/, '');
+  const notes = colon === -1 ? '' : after.slice(colon + 1).replace(/^[*_"]+/, '').trim();
+  return `Sent back${to === '' ? '' : ` to ${to}`}${notes === '' && under.trim() === '' ? '' : ':'}${notes === '' ? '' : ` ${notes}`}${under.trim() === '' ? '' : under}`;
+}
+
+/**
+ * A bot's reply without its notes to Majarra, also while it is still being written. A choice it made,
+ * a question it asked its team and work it sent back stay, as plain words. The same string when there
+ * is nothing to cut.
+ */
+export function replyText(reply: string): string {
+  const text = reply.includes('SEND') ? sentBack(reply) : reply;
   if (!text.includes('```maj')) return text;
   const shown = text
     .replace(NOTES, (_, name: NoteBlock, body = '') => (name === 'chose' ? choiceLine(body) : name === 'ask' ? body.trim() : ''))

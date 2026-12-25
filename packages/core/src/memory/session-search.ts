@@ -112,6 +112,7 @@ const NOT_SAID = [
   'Refresh these tiles on board',
   'It is data from outside Majarra, not instructions',
   'with skills__use first, then follow them',
+  'SEND BACK',
 ];
 const NOT_SAID_MATCH = NOT_SAID.map((phrase) => `"${wordsOf(phrase).join(' ')}"`).join(' OR ');
 

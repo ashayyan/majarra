@@ -22,6 +22,12 @@ const chat = (...messages: ThreadMessage[]): ThreadDetail => ({
 });
 
 describe('what is written for a bot', () => {
+  it('a review that sent the work back says so in words', () => {
+    const saved = exportMarkdown(chat(message('assistant', 'SEND BACK TO Writer:\nThe page has no title.', { botId: 'b1' })), options);
+    expect(saved).toContain('Sent back to Writer:\nThe page has no title.');
+    expect(saved).not.toContain('SEND BACK');
+  });
+
   const goal = 'Put Northlight online';
   const md = exportMarkdown(
     chat(

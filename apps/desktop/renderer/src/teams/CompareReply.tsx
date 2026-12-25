@@ -2,6 +2,7 @@ import { useEffect, useId, useState, type ReactNode } from 'react';
 import type { MajarraBridge } from '../bridge';
 import { getThread } from '../chat/api';
 import type { ChatMessage } from '../chat/chatState';
+import { replyText } from '../chat/chatText';
 import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
@@ -107,7 +108,7 @@ function Answer({ bridge, role }: { bridge: MajarraBridge; role: LiveRole }) {
   useEffect(() => {
     let live = true;
     void (threadId === null ? Promise.resolve(null) : getThread(bridge, threadId, { limit: ANSWER_PAGE })).then((chat) => {
-      if (live) setText((chat?.ok && chat.thread.messages.findLast((m) => m.role === 'assistant')?.text) || '');
+      if (live) setText(replyText((chat?.ok && chat.thread.messages.findLast((m) => m.role === 'assistant')?.text) || ''));
     });
     return () => {
       live = false;

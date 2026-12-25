@@ -172,6 +172,19 @@ describe('what Majarra writes for a bot', () => {
     expect(db.prepare('SELECT COUNT(*) AS n FROM message_fts').get()).toEqual({ n: 3 });
   });
 
+  it("a review that sent the work back is found by what the chat shows, not by the marker its team reads", () => {
+    const id = chat('Reviewer', 'hello');
+    reply(id, 'SEND BACK:\nThe page has no title.');
+    // As an earlier version indexed it.
+    db.exec("INSERT INTO message_fts (rowid, search_text, message_id) SELECT rowid, lower(text), id FROM message");
+    db.exec('UPDATE message_fts_state SET last_rowid = (SELECT MAX(rowid) FROM message)');
+    search = new SessionSearch(db);
+    expect(find('sent back').map((h) => h.snippet)).toEqual(['Sent back: The page has no title.']);
+    expect(find('send back')).toEqual([]);
+    reply(id, 'SEND BACK TO Writer: no date.');
+    expect(find('writer').map((h) => h.snippet)).toEqual(['Sent back to Writer: no date.']);
+  });
+
   it("the chats of a team and of helpers count as part of the chat they work for", () => {
     const top = chat('Shop', 'hello');
     const other = chat('Garden', 'a compass here');

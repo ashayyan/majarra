@@ -63,6 +63,24 @@ describe("a goal's turns", () => {
   });
 });
 
+describe('a review that sends the work back', () => {
+  it('says so in words, stored and while it is written, never with the marker its team reads', async () => {
+    const bridge = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual', messages: { [THREAD.id]: [{ role: 'user', text: 'Check it' }, { role: 'assistant', text: 'SEND BACK:\nThe page has no title.' }] } });
+    render(<ChatView bridge={bridge} threadId={THREAD.id} />);
+    const log = await screen.findByRole('list', { name: en.chatMessages });
+    await waitFor(() => expect(log).toHaveTextContent(/Sent back:\s?The page has no title\./));
+    expect(log).not.toHaveTextContent('SEND BACK');
+    const runId = 'run-back';
+    const say = (seq: number, event: object) => act(() => bridge.emit({ threadId: THREAD.id, event: { runId, seq, ...event } } as never));
+    let seq = -1;
+    for (const text of ['SEND ', 'BACK', ' TO Wri', 'ter:\n', 'No date.']) {
+      say((seq += 1), { type: 'text_delta', text });
+      expect(log).not.toHaveTextContent(/SEND|BACK/);
+    }
+    await waitFor(() => expect(log).toHaveTextContent(/Sent back to Writer:\s?No date\./));
+  });
+});
+
 describe('what was written for a bot, or sent with a message', () => {
   const open = async (messages: { role: 'user' | 'assistant'; text: string; fromBot?: true }[]) => {
     const mock = createMockBridge({ threads: SAMPLE_THREADS, messages: { [THREAD.id]: messages } });
