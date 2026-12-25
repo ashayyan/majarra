@@ -69,7 +69,7 @@ const teamPanel = (page: Page) => page.getByRole('region', { name: TEAM, exact: 
 /** Picks the team in the chat's plus menu and gives it the work, as a person does. */
 async function giveWork(page: Page, title: string, team: string, words: string): Promise<void> {
   await chatRow(page, title).click();
-  await chatReady(page);
+  await chatReady(page, title);
   await page.getByRole('button', { name: say('chatPlusMenu') }).click();
   await page.getByRole('menuitem', { name: say('teamUse') }).click();
   await page.getByRole('dialog', { name: say('teamUse') }).getByRole('button', { name: team }).click();

@@ -45,7 +45,7 @@ async function startChat(page: Page, words: string, answer: string): Promise<str
   await page.reload();
   await shellReady(page);
   await row(page, words).click();
-  await chatReady(page);
+  await chatReady(page, words);
   await box(page).fill(words);
   await box(page).press('Enter');
   await expect(log(page).locator('.msg--assistant').last()).toContainText(answer);
