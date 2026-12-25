@@ -144,6 +144,8 @@ export interface OrchestratorOptions {
   yesRules?: PolicyEngineOptions['yesRules'];
   /** The auto review's model while the setting is on (P12-L3). */
   autoReview?: PolicyEngineOptions['autoReview'];
+  /** Whether that review may allow a low-risk step itself. Read at every review. */
+  autoReviewAllowsLow?: PolicyEngineOptions['autoReviewAllowsLow'];
   /** Always allow rules (P12-L2), passed to the PolicyEngine. */
   allowRules?: PolicyEngineOptions['allowRules'];
   /**
@@ -620,6 +622,7 @@ export class Orchestrator {
       ...(options.connectorHints !== undefined && { connectorHints: options.connectorHints }),
       ...(options.yesRules !== undefined && { yesRules: options.yesRules }),
       ...(options.autoReview !== undefined && { autoReview: options.autoReview }),
+      ...(options.autoReviewAllowsLow !== undefined && { autoReviewAllowsLow: options.autoReviewAllowsLow }),
       ...(options.allowRules !== undefined && { allowRules: options.allowRules }),
       ...(options.godMode !== undefined && { godMode: options.godMode }),
     });

@@ -161,7 +161,7 @@ describe('switching a thread to another engine mid-thread (P3-Q1)', () => {
       threadChoiceFor: (id) => threads.choice(id),
     });
     await orch.send({ threadId, text: 'first' }).done;
-    threads.setModel(threadId, 'sonnet');
+    threads.setChoice(threadId, { model: 'sonnet' });
     orch.forgetThread(threadId); // as thread.setModel does in main
     await orch.send({ threadId, text: 'second' }).done;
 

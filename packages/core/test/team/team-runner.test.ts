@@ -797,6 +797,7 @@ describe('after a team run', () => {
   it("gives the words a run was asked, never a goal's", async () => {
     const { id, runId } = await compared();
     expect(runner.askedIn(id)).toEqual({ threadId: chat, text: 'Ship the page' });
+    expect([runner.chatOf(id), runner.chatOf(crypto.randomUUID())]).toEqual([chat, null]);
     expect(runner.askedIn(crypto.randomUUID())).toBeNull();
     const job = new JobStore(db).create({ threadId: chat, goal: 'Ship', budgetUsd: null });
     db.prepare('INSERT INTO goal_run (run_id, job_id, position) VALUES (?, ?, 0)').run(runId, job.id);

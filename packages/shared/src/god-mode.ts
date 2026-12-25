@@ -164,7 +164,12 @@ export const godModeResponseSchemas = {
   'godMode.history': godHistorySchema,
   'godMode.answer': z.strictObject({ answered: z.boolean() }),
   'godMode.openPage': z.strictObject({ opened: z.boolean() }),
-  'godMode.restore': z.strictObject({ putBack: z.number().int().min(0), keptNewer: z.array(z.string().max(1024)).max(200) }),
+  'godMode.restore': z.strictObject({
+    putBack: z.number().int().min(0),
+    keptNewer: z.array(z.string().max(1024)).max(200),
+    /** Files that are still not as they were. */
+    notPutBack: z.array(z.string().max(1024)).max(200),
+  }),
 } as const;
 
 export type GodModeChannel = keyof typeof godModeRequestSchemas;

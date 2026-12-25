@@ -310,19 +310,6 @@ export class ThreadStore {
   }
 
   /**
-   * P8-F2 `/model`: a plain chat's model for its later messages; null goes back to the default.
-   * A bot's chat keeps the model its bot editor sets and a room's members keep their own, so both
-   * throw RoomStoreError ROOM_INVALID and nothing is written. An unknown thread is null.
-   */
-  setModel(id: string, model: string | null): ThreadSummary | null {
-    const found = this.db.prepare('SELECT bot_id, room_id FROM thread WHERE id = ? AND deleted_at IS NULL').get(id) as Pick<ThreadRow, 'bot_id' | 'room_id'> | undefined;
-    if (!found) return null;
-    if (found.bot_id !== null || found.room_id !== null) throw new RoomStoreError('ROOM_INVALID');
-    this.db.prepare('UPDATE thread SET model = ? WHERE id = ?').run(model, id);
-    return this.summary(id);
-  }
-
-  /**
    * A chat's mode for its later runs, changed after it started. Null: a bot's chat goes back to its
    * bot's level, a plain chat to Ask for risky steps. A room's members keep their own levels, so a
    * room's chat throws RoomStoreError ROOM_INVALID and nothing is written. An unknown thread is null.

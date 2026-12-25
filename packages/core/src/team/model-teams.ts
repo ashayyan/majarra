@@ -69,7 +69,8 @@ export const TEAM_RUNS_LISTED = 10;
 export interface ModelTeamsOptions {
   readonly db: DatabaseSync;
   readonly bots: Pick<BotStore, 'get'>;
-  readonly pipeline: Pick<Pipeline, 'start'>;
+  /** What `run` works with; without it there is nothing to run a team on its own, only in a chat. */
+  readonly pipeline?: Pick<Pipeline, 'start'>;
   readonly book: Pick<PriceBook, 'lookup'>;
   readonly now?: () => Date;
   readonly newId?: () => string;
@@ -77,7 +78,7 @@ export interface ModelTeamsOptions {
 
 export class ModelTeams {
   readonly #bots: ModelTeamsOptions['bots'];
-  readonly #pipeline: ModelTeamsOptions['pipeline'];
+  readonly #pipeline: Pick<Pipeline, 'start'> | null;
   readonly #newId: () => string;
   readonly #rows: TeamRows;
   readonly #figures: TeamFigures;
@@ -85,7 +86,7 @@ export class ModelTeams {
   constructor(options: ModelTeamsOptions) {
     const now = options.now ?? (() => new Date());
     this.#bots = options.bots;
-    this.#pipeline = options.pipeline;
+    this.#pipeline = options.pipeline ?? null;
     this.#newId = options.newId ?? randomUUID;
     this.#rows = new TeamRows(options.db, now);
     this.#figures = new TeamFigures({ db: options.db, book: options.book, now });
@@ -136,7 +137,7 @@ export class ModelTeams {
     const team = row === null ? null : toTeam(row);
     if (row === null || team === null) throw new ModelTeamError('NOT_FOUND');
     this.#check(team);
-    if (!isLine(team)) throw new PipelineError('BAD_STEPS');
+    if (this.#pipeline === null || !isLine(team)) throw new PipelineError('BAD_STEPS');
     const line = [...team.roles].sort((a, b) => (a.stage ?? 0) - (b.stage ?? 0));
     const estimates = line.map((r) => this.#figures.estimateRole(r));
     const roles: PipelineRole[] = line.map((r) => ({
@@ -150,7 +151,7 @@ export class ModelTeams {
     const runId = this.#newId();
     // The first run starts before its role has a row: it waits here until the roles are written.
     let early: { step: number; run: string }[] | null = [];
-    let started: ReturnType<ModelTeamsOptions['pipeline']['start']>;
+    let started: ReturnType<Pipeline['start']>;
     // No transaction around this: the pipeline sends its first message (which writes) at once.
     this.#rows.startRun({ id: runId, team: row, prompt: goal });
     try {

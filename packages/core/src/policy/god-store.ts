@@ -293,13 +293,18 @@ export class GodStore {
         entry.fingerprint === undefined ? null : this.#mac([id, entry.sessionId, entry.fingerprint]),
         snapshot === undefined ? null : JSON.stringify(snapshot),
       );
-    return toEntry(this.#db.prepare('SELECT * FROM god_entry WHERE id = ?').get(id) as unknown as EntryRow);
+    return this.entry(id) as StoredGodEntry;
   }
 
   /** The latest `limit` entries of a session, in the order they happened. */
   entries(sessionId: string, limit: number): StoredGodEntry[] {
     const rows = this.#db.prepare('SELECT * FROM god_entry WHERE session_id = ? ORDER BY at DESC, rowid DESC LIMIT ?').all(sessionId, limit) as unknown as EntryRow[];
     return rows.reverse().map(toEntry);
+  }
+
+  entry(id: string): StoredGodEntry | undefined {
+    const row = this.#db.prepare('SELECT * FROM god_entry WHERE id = ?').get(id) as EntryRow | undefined;
+    return row === undefined ? undefined : toEntry(row);
   }
 
   /** The parked steps that still wait for the person. */

@@ -383,6 +383,11 @@ export class TeamRunner {
     };
   }
 
+  /** The chat a team run worked for; null when it is unknown or worked for none. */
+  chatOf(teamRunId: string): string | null {
+    return this.#rows.run(teamRunId)?.threadId ?? null;
+  }
+
   /** The chat of a team run and what it was asked there; null when it is unknown, or was a goal's. */
   askedIn(teamRunId: string): { threadId: string; text: string } | null {
     const run = this.#rows.run(teamRunId);

@@ -3,7 +3,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
-import { BotStore, RoomStoreError, ThreadStore, openDatabase, runMigrations } from '../../src/store/index.js';
+import { RoomStoreError, ThreadStore, openDatabase, runMigrations } from '../../src/store/index.js';
 import { MIGRATIONS, migrateDown } from '../../src/store/migrations.js';
 
 let db: DatabaseSync;
@@ -47,20 +47,12 @@ describe('a chat picks its own mode and model', () => {
 
   it('a plain chat changes its model for later messages (P8-F2 /model), and clears it back to the default', () => {
     const t = store.create({ title: 'plain', mode: 'ask_always' });
-    expect(store.setModel(t.id, 'sonnet')).toMatchObject({ id: t.id, model: 'sonnet', mode: 'ask_always' });
+    expect(store.setChoice(t.id, { model: 'sonnet' })).toMatchObject({ id: t.id, model: 'sonnet', mode: 'ask_always' });
     expect(store.choice(t.id)).toEqual({ mode: 'ask_always', model: 'sonnet' });
-    const cleared = store.setModel(t.id, null);
+    const cleared = store.setChoice(t.id, { model: null });
     expect(cleared).not.toBeNull();
     expect(cleared).not.toHaveProperty('model');
     expect(store.choice(t.id)).toEqual({ mode: 'ask_always' });
-  });
-
-  it('only a plain chat takes /model: an unknown thread is null, a bot\'s or room\'s chat is refused', () => {
-    expect(store.setModel('00000000-0000-4000-8000-000000000000', 'opus')).toBeNull();
-    const bot = new BotStore(db).create({ name: 'Mine', avatar: 'gold' });
-    const botChat = store.create({ title: 'b', botId: bot.id });
-    expect(() => store.setModel(botChat.id, 'opus')).toThrow(RoomStoreError);
-    expect(store.choice(botChat.id)).toEqual({});
   });
 
   it('migration 23 rolls back cleanly', () => {
