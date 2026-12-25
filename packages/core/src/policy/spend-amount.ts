@@ -1,5 +1,5 @@
 import { toolWords } from './connector-policy.js';
-import { plainSum, pricesIn, readNumber, smallDigits } from './said-sum.js';
+import { currenciesIn, plainSum, pricesIn, readNumber, smallDigits } from './said-sum.js';
 
 /**
  * What a call that pays would cost, read from its input. It is never less than what may be paid:
@@ -37,7 +37,7 @@ const NO_PRICE = /(discount|saved|savings|refund|cashback|(^|_)(id|ref|reference
 /** Numbers that say nothing about how much is bought or paid. */
 const NO_MATTER = /(^|_)(ids?|uuid|refs?|references?|numbers?|no|nr|codes?|zip|zipcode|postal|postcode|phone|mobile|tel|telephone|fax|dates?|time|datetime|timestamp|at|on|created|updated|expires|expiry|page|pages|limit|offset|cursor|points|weight|width|height|length|depth|size|sizes|lat|lng|lon|latitude|longitude|street|building|floor|apartment|flat|age|rating|score|version|ttl|timeout|retry|retries|priority|position|index|month|year|day|hour|minute|last4|last_4|digits|sku|barcode|ean|upc|gtin|isbn|token|key|nonce|account|iban|model|color|colour|image|images|photos?|pictures?|tags?|notes?|attempts?)$|^(shipping|delivery|return|returns|warranty|handling|lead|processing)_(days|weeks|hours|months|years|minutes|zone)$/;
 /** Lists that are not of things to buy. */
-const OTHER_LISTS = /(^|_)(tags|images|photos|pictures|urls|links|notes|comments|categories|features|labels|emails|phones|address|addresses|lines|methods|scopes|fields|expand|include|headers|keywords|attachments|codes|coupons|discounts)$/;
+const OTHER_LISTS = /(^|_)(tags|images|photos|pictures|urls|links|notes|comments|categories|features|labels|address|lines|methods|scopes|fields|expand|include|headers|keywords|attachments|codes|coupons|discounts)$/;
 /** Records about somebody or some place: only a price or a count in them says something. */
 const ABOUT = /(^|_)(address|customer|buyer|contact|user|profile|person|recipient|payee|merchant|seller|vendor|billing|card|device|location|metadata|meta|options|settings|schedule|headers)$/;
 /** A price of one night, one kilo or one month, and the name of what must be counted then. */
@@ -76,6 +76,29 @@ const ALL = /(amount|total|sum|charge|due|payable|bid|budget|payment|value|spend
 /** A name that can only hold money, so words with a number in it are a price that was not read. */
 const ONLY_MONEY = /((?<!cof|tof)fees?|tax(es)?|vat|tips?|gratuity|surcharges?|amount|total|price|cost|sum|payable|charges)$/;
 
+/** How something is paid, and not how much. */
+const NOT_AN_AMOUNT = /(^|_)(payment|pay|charge|billing|checkout)_(method|token|intent|type|source|provider|gateway|status|session|link|channel|option|mode|profile|nonce|terms|details|data)(_(id|ids|token|type|types|data|nonce|secret))?$/;
+/** Payments of one purchase that follow each other: what is paid first, and what is paid after it. */
+const FIRST = /^((pay|payment|amount|charge|due)(due)?(now|today|upfront)|(first|initial|down|advance|upfront)(payment|instal?lment|amount)|due(now|today))$/;
+const LATER = /^((pay|payment|amount|charge|due|balance)(due)?(later|on(arrival|delivery|completion))|(second|third|fourth|next|final|last|remaining|later)(payment|instal?lment|amount|balance|due)|(balance|remaining|remainder|rest)(due|payable|amount)?)$/;
+/** Words of time beside a sum that is no price for one of them: it is paid each time. */
+const EVERY_TIME = /(^|_)(monthly|weekly|daily|yearly|annual|annually|quarterly|biweekly|fortnightly|recurring|recurrence|subscriptions?|subscribe|rrule|cadence|autopay|renew)(_|$)/;
+const SAYS_AGAIN = /\b(month|week|dai|year|quarter|annual|fortnight)ly\b|\bannual\b|\brecurr\w*|\bsubscri(be|ption)\b|\bauto[\s_-]?(renew\w*|pay)\b|\brenew(s|al|ed)?\b|\b(per|each|every)\s(\d+\s)?(day|week|month|quarter|year)s?\b|\/\s?(mo|month|week|yr|year)\b|\bfreq=|شهري|سنوي|اسبوعي|اشتراك|كل (شهر|سنه|اسبوع)/;
+/** The same in words that people wrote, where `Weekly planner` is a thing to buy. */
+const SURELY_AGAIN = /\brecurr\w*|\bsubscription\b|\bauto[\s_-]?(renew\w*|pay)\b|\brenews?\b|\b(per|each|every)\s(\d+\s)?(week|month|quarter|year)s?\b|\bfreq=|اشتراك|كل (شهر|سنه|اسبوع)/;
+const DENIED = /\b(no|not|non|never|without|cancel\w*)\b/;
+/** `12 months` in one of these says for how long it is paid. */
+const TERM = /(^|_)(duration|term|period|length|commitment|contract|stay)(_|$)/;
+/** Sums in hundreds or thousands. */
+const IN_THOUSANDS = /(^|_)(hundreds?|thousands?|millions?)(_|$)/;
+const A_THOUSAND = /^(in )?(hundreds?|thousands?|millions?|k|lakhs?|crores?|مئه|مئات|الف|الاف|مليون)$/;
+const MONEY_NAME = /(^|_)(unit|units|money|denomination|coin|in)$/;
+/** Two dates between which a price of one night is paid several times. */
+const BEGINS = /(^|_)(check_?in|start|starts|from|arrival|arrive|pickup|pick_up|begin|begins)(_|$)/;
+const ENDS = /(^|_)(check_?out|end|ends|to|until|till|departure|depart|dropoff|drop_off|return)(_|$)/;
+/** Names of places, where three letters are an airport and no currency. */
+const PLACE = /(^|_)(from|to|origin|destination|airport|city|country|region|state|language|lang|locale)(_|$)/;
+
 const AGAIN = /(interval|frequency|recurring|recurrence|recurs|billing(cycle|period)|autorenew(al)?|renewal|renews|repeats?|subscription|subscribe)$/;
 const NOT_AGAIN = /^(|no|none|never|false|off|0|once|one[\s_-]?(time|off)|single)$/i;
 const PER_TIME = /^(per|period|cycle|term|every)$/;
@@ -85,6 +108,7 @@ const NOT_PLAIN = 'Majarra cannot read the price as a plain number.';
 const PAID_AGAIN = 'This is paid again and again, so Majarra cannot tell the whole sum.';
 const FEES_UNKNOWN = 'Something is added to this price, and Majarra cannot tell how much.';
 const NO_SUM = 'The amounts of this purchase do not add up.';
+const MORE_LATER = 'This is a first payment, and Majarra cannot tell how much follows.';
 const ONE_OR_ALL = 'Majarra cannot tell whether the amount is for one or for all of them.';
 const FOR_ONE = 'This is the price of one night, kilo or month, and Majarra cannot tell how many are paid.';
 const WHAT_NUMBER = 'This has a number that Majarra does not know, so it cannot tell the whole sum.';
@@ -94,7 +118,7 @@ type Kind = 'whole' | 'part' | 'without' | 'fee' | 'each' | 'said' | 'fee_rate' 
 
 /** What a field says about the price, by its name without the words for small money and the currency. */
 function kindOf(words: readonly string[], key: string): Kind {
-  if (NO_PRICE.test(words.join('_'))) return 'skip';
+  if (NO_PRICE.test(words.join('_')) || NOT_AN_AMOUNT.test(words.join('_'))) return 'skip';
   if (FEE_RATE.test(key)) return 'fee_rate';
   if (WITHOUT_FEES.test(key)) return 'without';
   if (WITH_FEES.test(key)) return 'whole';
@@ -154,10 +178,19 @@ function holdsThings(name: string, raw: unknown): boolean {
 function countIn(words: string, things: boolean): number {
   const said = plainSum(words.slice(0, 2_000)).trim();
   const times = TIMES.exec(said);
-  const found = times?.slice(1).find((n) => n !== undefined) ?? (things ? (A_NUMBER_OF.exec(said)?.[1] ?? /^(\d{1,4})\s\p{L}/u.exec(said)?.[1]) : undefined);
+  const found = times?.slice(1).find((n) => n !== undefined) ?? (things ? (A_NUMBER_OF.exec(said)?.[1] ?? /^(\d{1,4})\s\p{L}/u.exec(said)?.[1] ?? /\S\s?\((\d{1,3})\)$/.exec(said)?.[1]) : undefined);
   if (found !== undefined) return Number(found);
   const word = things ? (countOf(/^(?:a )?\p{L}+(?=\s)/u.exec(said)?.[0] ?? '') ?? 1) : 1;
   return Math.max(1, word);
+}
+
+/** The number of a day; null when it is none. */
+function dayOf(raw: string): number | null {
+  const said = /^\s*(\d{4})[-/](\d{1,2})[-/](\d{1,2})/.exec(raw) ?? null;
+  const other = said === null ? /^\s*(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/.exec(raw) : null;
+  const [year, month, day] = said ? [said[1], said[2], said[3]] : [other?.[3], other?.[2], other?.[1]];
+  const at = Date.UTC(Number(year), Number(month) - 1, Number(day)) / 86_400_000;
+  return Number.isFinite(at) ? at : null;
 }
 
 /** JSON that stands in a string is read as what it holds. */
@@ -244,6 +277,16 @@ export function spendAmount(asked: unknown): Spend | null {
     };
   };
 
+  /** What a short text says about how often it is paid, or in which money. */
+  const saidIn = (name: string, raw: string): void => {
+    if (raw.length > 200 || (NO_MATTER.test(name) && !FREE_WORDS.test(name))) return;
+    const words = plainSum(raw).trim();
+    if (!DENIED.test(words) && (FREE_WORDS.test(name) ? SURELY_AGAIN : SAYS_AGAIN).test(words)) unsure = PAID_AGAIN;
+    if (FREE_WORDS.test(name) || PLACE.test(name)) return;
+    if (A_THOUSAND.test(words)) unsure = NOT_PLAIN;
+    if (raw.length <= 12 && !/\p{N}/u.test(raw)) for (const [code] of currenciesIn(raw.trim().length === 3 && MONEY_NAME.test(name) ? raw.toUpperCase() : raw)) if (code !== undefined) currencies.add(code);
+  };
+
   const read = (value: unknown, depth: number, listed = false): Cost => {
     if (typeof value !== 'object' || value === null) return NOTHING;
     if (depth > DEPTH_MAX) {
@@ -255,6 +298,11 @@ export function spendAmount(asked: unknown): Spend | null {
     const part: number[] = [];
     const said: number[] = [];
     const each: number[] = [];
+    const first: number[] = [];
+    const later: { readonly n: number; readonly whole: boolean }[] = [];
+    let partly = false;
+    let begins: number | null = null;
+    let ends: number | null = null;
     /** Of the things in this record, by a count of its own; then of the ones with no price inside it. */
     let many = 1;
     let loose = 1;
@@ -290,9 +338,13 @@ export function spendAmount(asked: unknown): Spend | null {
       }
       const again = raw !== null && raw !== undefined && !(typeof raw === 'object' && Object.keys(raw).length === 0) && !NOT_AGAIN.test(typeof raw === 'object' ? 'x' : String(raw).trim());
       if (again && (AGAIN.test(full) || (PER_TIME.test(full) && A_TIME.test(String(raw))))) unsure = PAID_AGAIN;
+      if (again && EVERY_TIME.test(spelled) && !NO_MATTER.test(spelled) && !OTHER_LISTS.test(spelled) && !(PER_ONE.test(spelled) && EACH.test(full))) unsure = PAID_AGAIN;
+      if (again && IN_THOUSANDS.test(spelled)) unsure = NOT_PLAIN;
+      if (typeof raw === 'string') saidIn(spelled, raw);
       const key = nameOf(words);
       const numeric = typeof raw === 'number' || (typeof raw === 'string' && /^\s*\p{N}+([.,]\p{N}+)?\s*$/u.test(raw));
-      if ((HOW_MANY.test(spelled) || HOW_LONG.test(spelled) || WHO.test(spelled)) && !holdsThings(spelled, raw)) {
+      const oneOfThem = numeric && (FIRST.test(key) || LATER.test(key));
+      if (!oneOfThem && (HOW_MANY.test(spelled) || HOW_LONG.test(spelled) || WHO.test(spelled)) && !holdsThings(spelled, raw)) {
         const n = countOf(raw);
         counted = true;
         counts.push(spelled);
@@ -306,7 +358,11 @@ export function spendAmount(asked: unknown): Spend | null {
       }
       const kind = kindOf(words, key);
       const add = (n: number): void => {
-        if (kind === 'whole') whole.push({ n, end: IN_THE_END.test(key) || WITH_FEES.test(key) });
+        if (FIRST.test(key)) {
+          first.push(n);
+          partly ||= !/(now|today)$/.test(key);
+        } else if (LATER.test(key)) later.push({ n, whole: kind === 'whole' });
+        else if (kind === 'whole') whole.push({ n, end: IN_THE_END.test(key) || WITH_FEES.test(key) });
         else if (kind === 'part' || kind === 'without') part.push(n);
         else if (kind === 'fee') {
           if (OF_ONE.test(spelled)) feesEach += n;
@@ -319,6 +375,10 @@ export function spendAmount(asked: unknown): Spend | null {
           if (OF_ONE.test(spelled)) ofOne = true;
         } else said.push(n);
       };
+      if (typeof raw === 'string' && /^\s*\d/.test(raw)) {
+        if (BEGINS.test(spelled)) begins ??= dayOf(raw);
+        else if (ENDS.test(spelled)) ends ??= dayOf(raw);
+      }
       if (typeof raw === 'object' && raw !== null) {
         if (FEES.test(key)) {
           fees += feesOf(raw, depth + 1);
@@ -359,9 +419,15 @@ export function spendAmount(asked: unknown): Spend | null {
       }
       if (/^(number|num)$/.test(spelled) && numeric && Number(plainSum(String(raw))) > 1) doubt ??= WHAT_NUMBER;
       if (OFF.test(spelled) && numeric) off += Math.abs(Number(raw)) || 0;
+      if (typeof raw === 'string' && TERM.test(spelled) && !NO_MATTER.test(spelled) && /(?<!\d)([2-9]|\d{2,})\s?(days?|nights?|weeks?|months?|years?)\b/i.test(raw)) doubt ??= FOR_ONE;
+      if (/(^|_)(ids?|skus?|codes?|products?|items?)$/.test(spelled) && typeof raw === 'string' && /^\s*[\w-]+(\s*[,;|]\s*[\w-]+)+\s*$/.test(raw)) doubt ??= ONE_OR_ALL;
       if (kind === 'skip') continue;
       if (words.length === 0) {
         if (numberOf(raw, false) !== null) unsure = 'A part of this purchase has a name that Majarra cannot read.';
+        continue;
+      }
+      if (kind === null && oneOfThem) {
+        add(amountOf(raw, full, true) ?? 0);
         continue;
       }
       if (kind === null) {
@@ -382,11 +448,23 @@ export function spendAmount(asked: unknown): Spend | null {
       add(n);
     }
 
+    // What is due after a first payment comes on top of it; alone it is what is due.
+    const due = together(later.map(({ n }) => n));
+    const besides = together([...said, ...each]);
+    if (first.length === 0 && due > 0 && besides > 0 && !near(besides, due) && !whole.some(({ n }) => n + 0.005 >= besides + due)) unsure ??= WHAT_NUMBER;
+    if (first.length > 0) said.push(together(first) + due);
+    else {
+      whole.push(...later.filter((one) => one.whole).map(({ n }) => ({ n, end: true })));
+      said.push(...later.filter((one) => !one.whole).map(({ n }) => n));
+    }
+    if (partly && later.length === 0) doubt ??= MORE_LATER;
     const things = many * loose;
     fees += feesEach * things;
     // A price of a night needs the number of nights, and not of something else.
     const forOne = perOne.some((one) => !counts.some((name) => (COUNTED_BY[one] ?? new RegExp(`(^|_)${one}`)).test(name)));
     if (forOne) doubt = FOR_ONE;
+    // A price beside the days of a stay may be for each night of it.
+    if (begins !== null && ends !== null && ends - begins > 1 && !counts.some((name) => HOW_LONG.test(name) || /nights$/.test(name))) doubt ??= FOR_ONE;
     if (whole.length + part.length + said.length + each.length === 0 && lines === null) return { ...NOTHING, fees, tips, loose: things, ...(doubt !== undefined && { doubt }) };
     if (whole.length === 0 && feesToCome && fees === 0) unsure ??= FEES_UNKNOWN;
     // Several prices, and none of them is the whole: all of them may be paid.
