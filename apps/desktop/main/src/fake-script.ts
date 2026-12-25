@@ -1,5 +1,5 @@
-import { EngineRouter, FAKE_SCRIPTS, FakeEngine } from '@majarra/core';
-import { API_ENGINES, BOT_ENGINES } from '@majarra/shared';
+import { EngineRouter, FAKE_SCRIPTS, FakeEngine, type EngineRunRequest, type FakeScript } from '@majarra/core';
+import { API_ENGINES, BOT_ENGINES, type EngineEvent } from '@majarra/shared';
 import type { Logger } from './log.js';
 
 /**
@@ -9,7 +9,67 @@ import type { Logger } from './log.js';
  */
 export const FAKE_SCRIPT_ENV = 'MAJARRA_FAKE_SCRIPT';
 
+const said = (text: string): FakeScript => [
+  { kind: 'delay', ms: 5 },
+  { kind: 'emit', event: { type: 'text_delta', text } },
+  { kind: 'emit', event: { type: 'usage', inputTokens: 20, outputTokens: 10 } },
+  { kind: 'emit', event: { type: 'result', status: 'completed' } },
+];
+const block = (name: string, body: unknown): string => `\`\`\`majarra-${name}\n${typeof body === 'string' ? body : JSON.stringify(body)}\n\`\`\``;
+
+/** A role on this model finds its engine at its limit, so its backup goes on. */
+export const LIMITED_MODEL = 'limited';
+
+/**
+ * A whole team, each role by the part its brief gives it: the planner plans, the builder asks the
+ * sidekick once, the reviewer sends the work back once. Every answer ends with the engine and
+ * model that gave it.
+ */
+function teamPlay(): Play {
+  const sentBack = new Set<string>();
+  return ({ prompt, model, threadId }, engine) => {
+    if (model === LIMITED_MODEL) return [{ kind: 'emit', event: { type: 'error', code: 'RATE_LIMITED', message: 'Fake rate limit', retryable: true } }];
+    const by = (text: string): FakeScript => said(`${text}\n\n(${engine}, ${model ?? 'its own model'})`);
+    if (prompt.includes('Turn the goal into')) return by('The plan: write the page, then check it.');
+    if (prompt.includes('Answer the short question')) return by('The colour is blue.');
+    if (prompt.includes('Check the work against') && !sentBack.has(threadId)) {
+      sentBack.add(threadId);
+      return by('SEND BACK:\nThe page has no title.');
+    }
+    if (prompt.includes('Check the work against')) return by('The page is ready.');
+    if (prompt.includes('sent your work back')) return by('The page, with a title.');
+    return prompt.includes('majarra-ask') ? said(`I have one question.\n\n${block('ask', 'Which colour is the page?')}`) : by('The page.');
+  };
+}
+
+/** A goal of three steps: a file, a sign-in only the person can do, and a file that needs neither. */
+const goalPlay = (): Play => ({ prompt }) => {
+  const file = (title: string, path: string) => ({ title, evidence: { kind: 'file', path } });
+  if (prompt.includes('Reply with the plan only')) return said(block('plan', [file('Write the notes', 'notes.md'), file('Sign in to the shop', 'orders.csv'), file('Write the summary', 'summary.md')]));
+  if (prompt.includes('Step 2 of')) return said(block('blocked', { kind: 'login', question: 'Sign in to the shop', prepared: 'The page is open' }));
+  const chose = prompt.includes('Step 1 of') ? `${block('chose', { question: 'Which format', choice: 'Markdown', why: 'It opens anywhere', instead: ['PDF'] })}\n` : '';
+  return said(`I wrote it.\n${chose}${block('done', '{}')}`);
+};
+
+/** What a turn plays, picked by its words. */
+type Play = (request: EngineRunRequest, engine: string) => FakeScript;
+const PLAYS = { team: teamPlay, goal: goalPlay };
+
+class PlayingEngine extends FakeEngine {
+  readonly #play: Play;
+  readonly #name: string;
+  constructor(name: string, play: Play) {
+    super();
+    this.#name = name;
+    this.#play = play;
+  }
+  override start(request: EngineRunRequest, signal: AbortSignal): AsyncIterable<EngineEvent> {
+    return new FakeEngine({ scripts: { plain: this.#play(request, this.#name) } }).start(request, signal);
+  }
+}
+
 export type FakeScriptName = keyof typeof FAKE_SCRIPTS;
+const isPlayName = (name: string): name is keyof typeof PLAYS => Object.hasOwn(PLAYS, name);
 
 export function isFakeScriptName(name: string): name is FakeScriptName {
   return Object.hasOwn(FAKE_SCRIPTS, name);
@@ -28,16 +88,20 @@ export const E2E_DEFAULT_ENGINE = 'fake';
  */
 export function createE2eEngine(env: Readonly<Record<string, string | undefined>>, log?: Logger): EngineRouter {
   const name = env[FAKE_SCRIPT_ENV];
+  const ids = [E2E_DEFAULT_ENGINE, ...BOT_ENGINES, ...API_ENGINES];
+  if (name !== undefined && isPlayName(name)) {
+    const play = PLAYS[name]();
+    return new EngineRouter({ defaultEngine: E2E_DEFAULT_ENGINE, engines: Object.fromEntries(ids.map((id) => [id, () => new PlayingEngine(id, play)])) });
+  }
   let scripts: ConstructorParameters<typeof FakeEngine>[0];
   if (name === undefined || name === '') scripts = {};
   else if (!isFakeScriptName(name)) {
-    log?.({ event: 'fake-script-unknown', known: Object.keys(FAKE_SCRIPTS) });
+    log?.({ event: 'fake-script-unknown', known: [...Object.keys(FAKE_SCRIPTS), ...Object.keys(PLAYS)] });
     scripts = {};
   } else {
     // FakeEngine plays `plain` for any prompt it has no script for; make that the chosen one.
     scripts = { scripts: { plain: FAKE_SCRIPTS[name] } };
   }
-  const ids = [E2E_DEFAULT_ENGINE, ...BOT_ENGINES, ...API_ENGINES];
   return new EngineRouter({
     defaultEngine: E2E_DEFAULT_ENGINE,
     // P7-B1: a plain chat's engine takes notes mid-run, like Codex; the others stand in for engines
