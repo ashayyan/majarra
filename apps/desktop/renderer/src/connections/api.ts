@@ -119,6 +119,7 @@ const ERROR_WORDS: Readonly<Record<string, MessageKey>> = {
   SECRET_STORE_UNAVAILABLE: 'connErrNoVault',
   INVALID_PAYLOAD: 'connErrAddress',
   NOT_FOUND: 'connErrGone',
+  SECRET_IN_TEXT: 'keyOutToSave',
 };
 /** The words for a refused connection.connect, by main's code. */
 export const connectErrorKey = (code: string): MessageKey => ERROR_WORDS[code] ?? 'connErrOther';

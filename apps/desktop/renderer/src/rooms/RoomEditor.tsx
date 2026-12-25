@@ -6,6 +6,7 @@ import { botSpendsMoney, parseBudget, usesOpenCode } from '../bots/draft';
 import { CapField, capWords, describe, EditorConfirm, KeptCap, NameField } from '../bots/editorFields';
 import { EditorPart, EditorSheet, useSheetFocus } from '../bots/EditorSheet';
 import { fillTemplate } from '../galaxy/model';
+import { HELD } from '../godmode/HeldKey';
 import { useT, type MessageKey } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
 import { Planet } from '../planets/Planet';
@@ -156,7 +157,7 @@ export function RoomEditor({ bridge, room, bots, onDone, onClose, onAddBot, onNe
   };
   const failed = (code: string) => {
     if (code === 'NOT_FOUND') return finish({ kind: 'gone' });
-    setNote(code === 'ROOM_LEAD_NOT_MEMBER' ? 'roomLeadNotMember' : 'roomSaveError');
+    setNote(code === 'ROOM_LEAD_NOT_MEMBER' ? 'roomLeadNotMember' : code === HELD ? 'keyOutToSave' : 'roomSaveError');
   };
 
   const save = async () => {

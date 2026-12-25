@@ -5,6 +5,7 @@ import { BotTitle } from '../bots/BotTitle';
 import { Choice, EditorPart } from '../bots/EditorSheet';
 import { PickMenu } from '../chat/PickMenu';
 import { fillTemplate } from '../galaxy/model';
+import { HELD } from '../godmode/HeldKey';
 import { useT, type MessageKey } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
 import { CloseButton } from '../states/CloseButton';
@@ -225,6 +226,9 @@ export function TeamEditor({ bridge, bots, history, step, dirty, saved, onBack, 
   };
   const fail = (code: string, fallback: MessageKey) => setSay({ words: t(ERROR_TEXT[code] ?? fallback), bad: true });
 
+  /** The team holds a key: the person takes it out, or says to save it as it is. */
+  const holdsKey = (asIs: () => void) => setSay({ words: t('teamSecret'), bad: true, action: { label: t('keySaveAsIs'), run: asIs } });
+
   /** Which role main refuses, and why. */
   const refusal = async (): Promise<string> => {
     if (roles === null) return t('teamErrorEngine');
@@ -236,17 +240,18 @@ export function TeamEditor({ bridge, bots, history, step, dirty, saved, onBack, 
     return t('teamErrorEngine');
   };
 
-  const persist = async (): Promise<ModelTeamView | null> => {
+  const persist = async (asIs: () => void, secretOk?: true): Promise<ModelTeamView | null> => {
     setTried(true);
     if (problems.length > 0 || roles === null) {
       toProblem();
       return null;
     }
     if (!dirty && saved) return saved;
-    const answer = await saveTeam(bridge, draft, roles);
+    const answer = await saveTeam(bridge, draft, roles, secretOk);
     if (!alive.current) return null;
     if (!answer.ok) {
-      if (answer.code !== 'ENGINE_NOT_ALLOWED') fail(answer.code, 'teamErrorSave');
+      if (answer.code === HELD) holdsKey(asIs);
+      else if (answer.code !== 'ENGINE_NOT_ALLOWED') fail(answer.code, 'teamErrorSave');
       else {
         const words = await refusal();
         if (alive.current) setSay({ words, bad: true });
@@ -258,17 +263,17 @@ export function TeamEditor({ bridge, bots, history, step, dirty, saved, onBack, 
     return answer.value;
   };
 
-  const save = async () => {
+  const save = async (secretOk?: true) => {
     if (doing) return;
     setDoing('save');
-    const team = await persist();
+    const team = await persist(() => void save(true), secretOk);
     if (!alive.current) return;
     setDoing(false);
     if (team) setSay({ words: t('teamSavedNote') });
   };
 
   /** Saves what changed, then uses the team: a chat to write in, a message for it now, or a goal it works on until it is reached. */
-  const start = async (how: 'chat' | 'message' | 'goal', secretOk?: true) => {
+  const start = async (how: 'chat' | 'message' | 'goal', secretOk?: true, teamOk?: true) => {
     if (doing) return;
     if (how !== 'chat' && goal.trim() === '') {
       setGoalMissing(true);
@@ -276,14 +281,14 @@ export function TeamEditor({ bridge, bots, history, step, dirty, saved, onBack, 
     }
     setDoing(how);
     setSay(null);
-    const team = await persist();
+    const team = await persist(() => void start(how, secretOk, true), teamOk);
     if (!alive.current) return;
     if (!team) return setDoing(false);
     const started = await (how === 'message' ? runTeam(bridge, team.id, goal, secretOk) : how === 'goal' ? startTeamGoal(bridge, team, goal, secretOk) : openTeamChat(bridge, team));
     if (!alive.current) return;
     setDoing(false);
     if (started.ok) return onStarted(typeof started.value === 'string' ? [started.value] : started.value.threadIds);
-    if (started.code === 'SECRET_IN_TEXT') setSay({ words: t('teamGoalSecret'), bad: true, action: { label: t('teamGoalSecretOk'), run: () => void start(how, true) } });
+    if (started.code === HELD) setSay({ words: t('teamGoalSecret'), bad: true, action: { label: t('teamGoalSecretOk'), run: () => void start(how, true) } });
     else fail(started.code, 'teamErrorRun');
   };
 
@@ -317,13 +322,14 @@ export function TeamEditor({ bridge, bots, history, step, dirty, saved, onBack, 
     }
   };
   /** "Raise the cap": doubles the stopped role's cap (at most $100) and saves the team. */
-  const raiseCap = async (roleId: string, cap: number) => {
+  const raiseCap = async (roleId: string, cap: number, secretOk?: true) => {
     const next = { ...draft, roles: draft.roles.map((r) => (r.id === roleId ? { ...r, cap: String(Math.min(TEAM_CAP_MAX_USD, Math.round(cap * 200) / 100)) } : r)) };
     change(next);
     const nextRoles = rolesOf(next);
     if (nextRoles === null) return;
-    const answer = await saveTeam(bridge, next, nextRoles);
+    const answer = await saveTeam(bridge, next, nextRoles, secretOk);
     if (!alive.current) return;
+    if (!answer.ok && answer.code === HELD) return holdsKey(() => void raiseCap(roleId, cap, true));
     if (!answer.ok) return fail(answer.code, 'teamErrorSave');
     step({ do: 'saved', from: next, to: draftOf(answer.value) });
     onSaved(answer.value);

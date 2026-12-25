@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FactItem } from '../src/memory/FactItem';
-import { SAMPLE_MEMORY } from '../src/mockBridge';
+import { createMockBridge, SAMPLE_MEMORY } from '../src/mockBridge';
 import { allSheets, rulesOf, sheet } from './styleSheet';
 
 // UX-11: the button kinds, icon buttons, and list rows whose actions show on hover or keyboard focus.
@@ -59,6 +59,8 @@ describe('UX-11 rows of a list', () => {
     render(
       <ul>
           <FactItem
+            bridge={createMockBridge()}
+            held={false}
             entry={{ fact: { ...fact, pinned }, earlier: [] }}
             mode="view"
             showEarlier={false}

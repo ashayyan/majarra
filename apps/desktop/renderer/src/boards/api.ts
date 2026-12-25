@@ -1,10 +1,11 @@
 /** Boards over the bridge. Every answer is read before it is used, and nothing here throws. */
 import type { BridgeChannel, BridgeRequests, MajarraBridge } from '../bridge';
+import { HELD } from '../godmode/HeldKey';
 import type { BoardChange, BoardContent, BoardPlace, BoardView } from '../featureRequests';
 
 export const BOARD_PROBLEMS = ['gone', 'name_taken', 'full', 'too_large', 'changed', 'nothing', 'no_tools', 'no_chat'] as const;
-/** Why main did not do it; `failed` when it did not answer. */
-export type BoardProblem = (typeof BOARD_PROBLEMS)[number] | 'failed';
+/** Why main did not do it: `secret` when the words hold a key, `failed` when it did not answer. */
+export type BoardProblem = (typeof BOARD_PROBLEMS)[number] | 'secret' | 'failed';
 
 export interface BoardTile {
   id: string;
@@ -95,18 +96,21 @@ function readBoard(v: unknown): Board | null {
   return { id: v.id, name: v.name, rev: v.rev, tiles: tiles as BoardTile[], undo: orNull(v.undo), redo: orNull(v.redo) };
 }
 
+const HOLDS_KEY = { ok: false, problem: 'secret' };
 /** What main answered, or undefined when it did not or could not. */
 async function ask<C extends BridgeChannel>(bridge: MajarraBridge, channel: C, payload: BridgeRequests[C]): Promise<unknown> {
   if (!bridge.channels.includes(channel)) return undefined;
   try {
     const reply: unknown = await bridge.invoke(channel, payload);
-    return isFields(reply) && reply.ok === true ? reply.data : undefined;
+    if (!isFields(reply)) return undefined;
+    if (reply.ok !== true) return isFields(reply.error) && reply.error.code === HELD ? HOLDS_KEY : undefined;
+    return reply.data;
   } catch {
     return undefined;
   }
 }
 
-const problemOf = (v: unknown): BoardProblem => BOARD_PROBLEMS.find((p) => isFields(v) && v.problem === p) ?? 'failed';
+const problemOf = (v: unknown): BoardProblem => (v === HOLDS_KEY ? 'secret' : (BOARD_PROBLEMS.find((p) => isFields(v) && v.problem === p) ?? 'failed'));
 
 type Changing = 'board.create' | 'board.rename' | 'board.keep' | 'board.change' | 'board.undo' | 'board.redo';
 /** Any step on a board: the board after it, or why not. */

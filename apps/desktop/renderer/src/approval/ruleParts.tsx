@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
+import { HELD } from '../godmode/HeldKey';
 import { toolThing } from '../chat/toolWords';
 import { useT, type MessageKey } from '../i18n';
 import { addAskRule, addNeverRule, ALLOW_ANY, askScopeOf, type AllowRuleView, type AllowScopeKind, type AllowScopeView } from './alwaysAllow';
@@ -155,7 +156,7 @@ export function RuleForm({
     const result = await copy.add(bridge, bot === NO_BOT ? null : bot, scope);
     if (!alive.current) return;
     setBusy(false);
-    if (!result.ok) setProblem('yesRulesSaveFailed');
+    if (!result.ok) setProblem(result.code === HELD ? 'keyOutToSave' : 'yesRulesSaveFailed');
     else if (result.value === null) setProblem(copy.full);
     else {
       setProblem(null);

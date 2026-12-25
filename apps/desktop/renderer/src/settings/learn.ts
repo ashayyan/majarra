@@ -101,8 +101,8 @@ export function setLearnReview(bridge: MajarraBridge, review: boolean): Promise<
 }
 
 /** Keep a proposal; `text` is the person's own wording, sent only when they changed it. */
-export async function keepProposal(bridge: MajarraBridge, id: string, text?: string): Promise<LearnKeepResult> {
-  const reply = await call(() => bridge.invoke('learn.keep', text === undefined ? { id } : { id, text }));
+export async function keepProposal(bridge: MajarraBridge, id: string, text?: string, secretOk?: true): Promise<LearnKeepResult> {
+  const reply = await call(() => bridge.invoke('learn.keep', { id, ...(text !== undefined && { text }), ...(secretOk && { secretOk }) }));
   if (!reply.ok) return reply;
   const d = reply.data;
   if (!isRecord(d) || typeof d.kept !== 'boolean') return { ok: false, code: 'BAD_RESPONSE' };

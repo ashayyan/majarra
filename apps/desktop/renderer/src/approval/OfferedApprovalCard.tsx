@@ -3,6 +3,7 @@ import type { MajarraBridge } from '../bridge';
 import { ApprovalCard } from './ApprovalCard';
 import { addNeverRule, ALLOW_ANY, getAlwaysOffer, type AllowScopeView } from './alwaysAllow';
 import { setLastNever } from './lastNever';
+import { HELD } from '../godmode/HeldKey';
 import { GOD_READY } from '../godmode/ready';
 import { getPrivateCheck, type PrivateDataKind } from './privateCheck';
 
@@ -24,8 +25,8 @@ export function OfferedApprovalCard({
   approvalId: string;
 }) {
   const [offer, setOffer] = useState<{ approvalId: string; scope: AllowScopeView | null } | null>(null);
-  /** How often Never could not be saved: each gives the person a fresh card. */
-  const [unsaved, setUnsaved] = useState(0);
+  /** How often Never could not be saved, each giving the person a fresh card, and whether a key was why. */
+  const [unsaved, setUnsaved] = useState({ times: 0, key: false });
   const [found, setFound] = useState<{ approvalId: string; kinds: PrivateDataKind[] } | null>(null);
   const waiting = (card.decision ?? null) === null;
 
@@ -48,17 +49,17 @@ export function OfferedApprovalCard({
   const scope = offer !== null && offer.approvalId === approvalId ? offer.scope : null;
   const never = async (rule: AllowScopeView) => {
     const saved = bridge && (await addNeverRule(bridge, ALLOW_ANY, rule));
-    if (!bridge || !saved?.ok || !saved.value) return setUnsaved((n) => n + 1);
+    if (!bridge || !saved?.ok || !saved.value) return setUnsaved((n) => ({ times: n.times + 1, key: saved?.ok === false && saved.code === HELD }));
     setLastNever({ bridge, rule: saved.value });
     card.onDeny();
   };
   return (
     <ApprovalCard
-      key={unsaved}
+      key={unsaved.times}
       {...card}
       alwaysScope={scope}
       onNever={GOD_READY && scope ? () => void never(scope) : undefined}
-      neverFailed={unsaved > 0}
+      neverFailed={unsaved.times > 0 && (unsaved.key ? 'key' : 'other')}
       privateData={found !== null && found.approvalId === approvalId ? found.kinds : []}
     />
   );

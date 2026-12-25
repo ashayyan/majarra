@@ -1,6 +1,7 @@
 import { useId, useState, type KeyboardEvent } from 'react';
-import { MEMORY_TEXT_MAX, type MemoryFact } from '../bridge';
+import { MEMORY_TEXT_MAX, type MajarraBridge, type MemoryFact } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
+import { PastedKeyNotice } from '../godmode/PastedKeyNotice';
 import { useT } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
 import { RowMenu } from '../states/RowMenu';
@@ -21,6 +22,9 @@ function FactDate({ at }: { at: string }) {
 }
 
 interface FactItemProps {
+  bridge: MajarraBridge;
+  /** Main held the change back: it found a key in it. */
+  held: boolean;
   entry: FactEntry;
   mode: FactMode;
   /** Earlier versions are on screen (the list asked for them). */
@@ -32,7 +36,7 @@ interface FactItemProps {
   onBack: () => void;
   /** Keep it (or Escape) on the forget question: nothing changes, and the focus goes back to the row's menu. */
   onKeep: () => void;
-  onSave: (text: string) => void;
+  onSave: (text: string, secretOk?: true) => void;
   onForget: () => void;
   /** P8-B1: turn Always read on or off. */
   onPin: () => void;
@@ -48,7 +52,7 @@ const short = (text: string) => (text.length > SHORT ? `${text.slice(0, SHORT).t
  * direction (dir=auto). Edit and the forget question open in place; Escape inside either backs out
  * of that step only.
  */
-export function FactItem({ entry, mode, showEarlier, busy, onEdit, onAskForget, onBack, onKeep, onSave, onForget, onPin }: FactItemProps) {
+export function FactItem({ bridge, held, entry, mode, showEarlier, busy, onEdit, onAskForget, onBack, onKeep, onSave, onForget, onPin }: FactItemProps) {
   const t = useT();
   const { fact, earlier } = entry;
   const textId = useId();
@@ -68,7 +72,7 @@ export function FactItem({ entry, mode, showEarlier, busy, onEdit, onAskForget, 
   if (mode === 'edit') {
     return (
       <li className="fact" data-mode={mode} data-source={fact.source}>
-        <FactEditor fact={fact} busy={busy} onSave={onSave} onCancel={onBack} onKeyDown={backOnEscape} />
+        <FactEditor bridge={bridge} held={held} fact={fact} busy={busy} onSave={onSave} onCancel={onBack} onKeyDown={backOnEscape} />
       </li>
     );
   }
@@ -120,15 +124,19 @@ function FactMeta({ fact }: { fact: MemoryFact }) {
 }
 
 function FactEditor({
+  bridge,
+  held,
   fact,
   busy,
   onSave,
   onCancel,
   onKeyDown,
 }: {
+  bridge: MajarraBridge;
+  held: boolean;
   fact: MemoryFact;
   busy: boolean;
-  onSave: (text: string) => void;
+  onSave: (text: string, secretOk?: true) => void;
   onCancel: () => void;
   onKeyDown: (e: KeyboardEvent<HTMLElement>) => void;
 }) {
@@ -171,6 +179,7 @@ function FactEditor({
       <p id={hintId} className="field-hint">
         {t('memoryEditHint')}
       </p>
+      <PastedKeyNotice bridge={bridge} saves draft={draft} setDraft={setDraft} refused={held} onSendAsIs={() => !busy && onSave(draft, true)} />
       <div className="fact-actions">
         <button type="submit" className="btn btn-primary btn-small" aria-disabled={busy || undefined}>
           {t('memorySave')}

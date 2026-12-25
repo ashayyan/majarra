@@ -78,7 +78,7 @@ interface ApprovalCardProps {
   /** Denies this step and never lets a bot take one like it again. With alwaysScope, a quiet button shows. */
   onNever?: (() => void) | undefined;
   /** The Never rule could not be saved, so nothing was decided. */
-  neverFailed?: boolean | undefined;
+  neverFailed?: 'key' | 'other' | false | undefined;
   /** P12-L9: kinds of private data main found in this public post. */
   privateData?: readonly PrivateDataKind[] | undefined;
   /** A question in place of "Operator wants to run this command". */
@@ -399,7 +399,7 @@ export function ApprovalCard({
         )}
         {neverFailed && (
           <p className="approval-line" role="alert">
-            {t('godNeverNotSaved')}
+            {t(neverFailed === 'key' ? 'godNeverKey' : 'godNeverNotSaved')}
           </p>
         )}
         {offered && (

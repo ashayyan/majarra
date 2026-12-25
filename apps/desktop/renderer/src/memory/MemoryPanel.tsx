@@ -2,6 +2,8 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { createPortal } from 'react-dom';
 import { listBots, MEMORY_TEXT_MAX, type BotSummary, type MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
+import { HELD } from '../godmode/HeldKey';
+import { PastedKeyNotice } from '../godmode/PastedKeyNotice';
 import { useT, type MessageKey } from '../i18n';
 import { Planet } from '../planets/Planet';
 import { Sun } from '../planets/Sun';
@@ -160,8 +162,11 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine, onOpe
     onClose();
   };
 
+  /** Where main held the words back for a key: the new fact, or a changed one by its id. */
+  const [held, setHeld] = useState<string | null>(null);
   const freshStep = () => {
     setNote(null);
+    setHeld(null);
     setStatus('');
   };
 
@@ -190,7 +195,7 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine, onOpe
     focusNext.current = `add`;
   };
 
-  const add = async () => {
+  const add = async (secretOk?: true) => {
     if (busy) return;
     const text = draft.trim();
     freshStep();
@@ -200,7 +205,7 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine, onOpe
     }
     setBlank(false);
     setBusy(true);
-    const result = await addMemory(bridge, toScope(scope), text);
+    const result = await addMemory(bridge, toScope(scope), text, secretOk);
     setBusy(false);
     if (result.ok) {
       setDraft('');
@@ -209,12 +214,14 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine, onOpe
     } else if (result.code === 'NOT_FOUND' && scope !== 'user') {
       setNote('memoryBotGone');
       setBotsReload((n) => n + 1);
+    } else if (result.code === HELD) {
+      setHeld('add');
     } else {
       setNote('memoryAddError');
     }
   };
 
-  const save = async (entry: FactEntry, text: string) => {
+  const save = async (entry: FactEntry, text: string, secretOk?: true) => {
     const next = text.trim();
     freshStep();
     if (next === '' || next === entry.fact.text) {
@@ -224,7 +231,7 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine, onOpe
       return;
     }
     setBusy(true);
-    const result = await updateMemory(bridge, entry.fact.id, next);
+    const result = await updateMemory(bridge, entry.fact.id, next, secretOk);
     setBusy(false);
     if (result.ok) {
       const old = { ...entry.fact, supersededBy: result.value.id };
@@ -236,6 +243,8 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine, onOpe
       focusNext.current = `edit:${result.value.id}`;
     } else if (result.code === 'NOT_FOUND') {
       goneElsewhere();
+    } else if (result.code === HELD) {
+      setHeld(entry.fact.id);
     } else {
       setNote('memoryEditError');
     }
@@ -471,6 +480,7 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine, onOpe
                   {t('memoryBlank')}
                 </p>
               )}
+              <PastedKeyNotice bridge={bridge} saves draft={draft} setDraft={setDraft} refused={held === 'add'} onSendAsIs={() => void add(true)} />
             </form>
 
             {note && (
@@ -516,6 +526,8 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine, onOpe
                   return (
                     <FactItem
                       key={id}
+                      bridge={bridge}
+                      held={held === id}
                       entry={entry}
                       mode={factMode}
                       showEarlier={showEarlier}
@@ -538,7 +550,7 @@ export function MemoryPanel({ bridge, onClose, onRecord, onTry, onRoutine, onOpe
                         focusNext.current = `menu:${id}`;
                         setMode(null);
                       }}
-                      onSave={(text) => void save(entry, text)}
+                      onSave={(text, secretOk) => void save(entry, text, secretOk)}
                       onForget={() => void forget(entry)}
                       onPin={() => void pin(entry)}
                     />

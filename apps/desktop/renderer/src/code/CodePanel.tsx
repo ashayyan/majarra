@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import type { MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
+import { HELD } from '../godmode/HeldKey';
 import { ApprovalCard } from '../approval/ApprovalCard';
 import { LineIcon } from '../icons/LineIcon';
 import { useT, type MessageKey } from '../i18n';
@@ -106,6 +107,8 @@ const DECIDE_WORDS: Readonly<Record<DecideProblem, MessageKey>> = {
   offline: 'codeErrGithubOffline',
   failed: 'codeErrFailed',
 };
+/** A commit message or a pull request that main sent back. */
+const refusedWords = (code: string): MessageKey => (code === HELD ? 'codeErrSecret' : 'codeErrFailed');
 /** Problems a new GitHub sign-in can fix: the note offers Connected apps. */
 const NEEDS_CONNECT: ReadonlySet<AskProblem | DecideProblem> = new Set(['no_connection', 'auth']);
 /** The command the card shows for a push: the program git runs. */
@@ -279,7 +282,7 @@ function WorktreeBody({ bridge, threadId, worktree, busy, confirming, setConfirm
     if (text === '') return;
     void act(async () => {
       const r = await commitWorktree(bridge, threadId, text);
-      if (!r.ok) return tell('codeErrFailed', 'problem');
+      if (!r.ok) return tell(refusedWords(r.code), 'problem');
       if (r.data.worktree) onWorktree(r.data.worktree);
       if (r.data.problem !== null) return tell(COMMIT_WORDS[r.data.problem], 'problem');
       setMessage('');
@@ -453,7 +456,7 @@ function ShareSection({ bridge, threadId, busy, act, tell, onWorktree, onNeedsCo
     act(async () => {
       setPending(null);
       const r = await askShare(bridge, threadId, request);
-      if (!r.ok) return tell('codeErrFailed', 'problem');
+      if (!r.ok) return tell(refusedWords(r.code), 'problem');
       if (r.data.problem !== null) return refused(r.data.problem, ASK_WORDS[r.data.problem]);
       setPending(r.data.ask);
     });

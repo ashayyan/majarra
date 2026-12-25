@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent } from 'react';
 import { ACCOUNTS_MAX, listBots, type AccountSettingsView, type AccountView, type BotSummary, type MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
+import { HELD } from '../godmode/HeldKey';
 import { useT } from '../i18n';
 import { EmptyNote, LoadError } from '../states/Blocks';
 import { useMotionStill } from '../motion/motionSetting';
@@ -288,7 +289,7 @@ export function AccountsSection({ bridge }: { bridge: MajarraBridge }) {
             say(account.ownProfile ? 'accAddedSignIn' : 'accAdded', { name: account.label });
             reload();
           }}
-          onFailed={() => say('accSaveFailed', {}, true)}
+          onFailed={(code) => say(code === HELD ? 'keyOutToSave' : 'accSaveFailed', {}, true)}
         />
 
         <NoticeLine notice={notice} />

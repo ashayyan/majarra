@@ -46,6 +46,7 @@ const ADD_ERRORS: Record<string, MessageKey> = {
   MACHINE_LIMIT: 'machineErrLimit',
   MACHINE_KEY_FILE: 'machineErrKeyFile',
   INVALID_PAYLOAD: 'machineErrInvalid',
+  SECRET_IN_TEXT: 'keyOutToSave',
 };
 
 /** What sits under a machine's name: where it is, never a secret (there are none to show). */

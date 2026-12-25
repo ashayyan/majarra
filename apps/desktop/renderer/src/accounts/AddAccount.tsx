@@ -25,7 +25,8 @@ export function AddAccount({
   bridge: MajarraBridge;
   full: boolean;
   onAdded: (a: AccountView) => void;
-  onFailed: () => void;
+  /** By main's code. */
+  onFailed: (code: string) => void;
 }) {
   const t = useT();
   const kindId = useId();
@@ -55,7 +56,7 @@ export function AddAccount({
       ...(canProfile && ownProfile && { ownProfile: true }),
     });
     setBusy(false);
-    if (!r.ok) return onFailed();
+    if (!r.ok) return onFailed(r.code);
     setLabel('');
     setPlanName('');
     setOwnProfile(false);

@@ -1308,11 +1308,11 @@ function messageView(m: StoredMessage) {
 }
 
 /** What the person can send words on, and the shape of a key the mock holds them back for. */
-const KEY_CHANNELS: ReadonlySet<string> = new Set(['thread.send', 'thread.fork', 'thread.queue.add', 'thread.queue.steer', 'thread.queue.edit', 'job.start', 'job.answer', 'godMode.answer', 'attach.text', 'askBar.ask', 'thread.create', 'thread.rename', 'routine.create', 'routine.update', 'bot.create', 'bot.update', 'bot.draft', 'skills.draft']);
+const KEY_CHANNELS: ReadonlySet<string> = new Set(['thread.send', 'thread.fork', 'thread.queue.add', 'thread.queue.steer', 'thread.queue.edit', 'job.start', 'job.answer', 'godMode.answer', 'attach.text', 'askBar.ask', 'thread.create', 'thread.rename', 'routine.create', 'routine.update', 'bot.create', 'bot.update', 'bot.draft', 'skills.draft', 'plan.save', 'prompt.save', 'memory.add', 'memory.update', 'learn.keep', 'team.save', 'room.create', 'room.update', 'board.create', 'board.rename', 'board.keep', 'board.change', 'accounts.add', 'accounts.update', 'usage.setPlanPrice', 'machine.add', 'connection.connect', 'localMcp.preview', 'settings.addAskRule', 'settings.addNeverRule', 'worktree.commit', 'worktree.ask']);
 const fieldsOf = (request: unknown): Record<string, unknown> => (request ?? {}) as Record<string, unknown>;
-const holdsKey = (request: unknown): boolean => {
-  const { text, goal, prompt, title, words, name, rolePrompt, description, instructions } = fieldsOf(request);
-  return [text, goal, prompt, title, words, name, rolePrompt, description, instructions].some((said) => typeof said === 'string' && /\bghp_[A-Za-z0-9]{36}\b/.test(said));
+const holdsKey = (said: unknown): boolean => {
+  if (typeof said === 'string') return /\bghp_[A-Za-z0-9]{36}\b/.test(said);
+  return typeof said === 'object' && said !== null && Object.values(said).some(holdsKey);
 };
 const hasSecretOk = (request: unknown): request is { secretOk: true } => typeof request === 'object' && request !== null && (request as { secretOk?: unknown }).secretOk === true;
 

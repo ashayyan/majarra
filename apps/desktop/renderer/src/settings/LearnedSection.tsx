@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { LEARN_TEXT_MAX, type LearnProposalView, type MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
+import { HELD } from '../godmode/HeldKey';
+import { PastedKeyNotice } from '../godmode/PastedKeyNotice';
 import { useT, type MessageKey } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
 import { Skeleton } from '../states/Skeleton';
@@ -28,6 +30,8 @@ export function LearnedSection({ bridge, onOpenSkills }: { bridge: MajarraBridge
   const t = useT();
   const titleId = useId();
   const [load, setLoad] = useState<Load>({ status: 'loading' });
+  /** The suggestion whose changed words main held back for a key. */
+  const [held, setHeld] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [note, setNote] = useState<{ words: MessageKey; alert: boolean } | null>(null);
@@ -91,13 +95,16 @@ export function LearnedSection({ bridge, onOpenSkills }: { bridge: MajarraBridge
     }
   };
 
-  const keep = async (proposal: LearnProposalView, text?: string) => {
+  const keep = async (proposal: LearnProposalView, text?: string, secretOk?: true) => {
     setBusy(proposal.id);
-    const result = await keepProposal(bridge, proposal.id, text);
+    setHeld(null);
+    const result = await keepProposal(bridge, proposal.id, text, secretOk);
     if (!alive.current) return;
     setBusy(null);
     if (!result.ok) {
-      setNote({ words: 'learnSaveFailed', alert: true });
+      const holds = result.code === HELD;
+      setHeld(holds ? proposal.id : null);
+      setNote(holds ? null : { words: 'learnSaveFailed', alert: true });
       return;
     }
     if (result.kept) {
@@ -166,12 +173,17 @@ export function LearnedSection({ bridge, onOpenSkills }: { bridge: MajarraBridge
           {shownProposals.map((p) => (
             <LearnedCard
               key={p.id}
+              bridge={bridge}
+              held={held === p.id}
               proposal={p}
               busy={busy !== null}
               editing={editing === p.id}
               onEdit={() => setEditing(p.id)}
-              onCancel={() => setEditing(null)}
-              onKeep={(text) => void keep(p, text)}
+              onCancel={() => {
+                setEditing(null);
+                setHeld(null);
+              }}
+              onKeep={(text, secretOk) => void keep(p, text, secretOk)}
               onDiscard={() => void discard(p)}
             />
           ))}
@@ -198,6 +210,8 @@ function cardLabel(t: ReturnType<typeof useT>, p: LearnProposalView): string {
 }
 
 function LearnedCard({
+  bridge,
+  held,
   proposal,
   busy,
   editing,
@@ -206,12 +220,15 @@ function LearnedCard({
   onKeep,
   onDiscard,
 }: {
+  bridge: MajarraBridge;
+  /** Main held the person's words back: it found a key in them. */
+  held: boolean;
   proposal: LearnProposalView;
   busy: boolean;
   editing: boolean;
   onEdit: () => void;
   onCancel: () => void;
-  onKeep: (text?: string) => void;
+  onKeep: (text?: string, secretOk?: true) => void;
   onDiscard: () => void;
 }) {
   const t = useT();
@@ -229,7 +246,7 @@ function LearnedCard({
         <bdi>{cardLabel(t, proposal)}</bdi>
       </p>
       {editing ? (
-        <LearnedEditor text={proposal.text} busy={busy} onSave={(text) => onKeep(text === proposal.text ? undefined : text)} onCancel={onCancel} />
+        <LearnedEditor bridge={bridge} held={held} text={proposal.text} busy={busy} onSave={(text, secretOk) => onKeep(text === proposal.text ? undefined : text, secretOk)} onCancel={onCancel} />
       ) : (
         <>
           {proposal.action === 'archive' && <p className="learned-change">{t('learnArchive')}</p>}
@@ -275,14 +292,18 @@ function LearnedCard({
 }
 
 function LearnedEditor({
+  bridge,
+  held,
   text,
   busy,
   onSave,
   onCancel,
 }: {
+  bridge: MajarraBridge;
+  held: boolean;
   text: string;
   busy: boolean;
-  onSave: (text: string) => void;
+  onSave: (text: string, secretOk?: true) => void;
   onCancel: () => void;
 }) {
   const t = useT();
@@ -295,14 +316,14 @@ function LearnedEditor({
   useEffect(() => {
     box.current?.focus();
   }, []);
-  const save = () => {
+  const save = (secretOk?: true) => {
     if (busy) return;
     const words = draft.trim();
     if (words === '') {
       setBlank(true);
       return;
     }
-    onSave(words);
+    onSave(words, secretOk);
   };
   const backOnEscape = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key !== 'Escape' || e.nativeEvent.isComposing) return;
@@ -340,6 +361,7 @@ function LearnedEditor({
       <p id={hintId} className="field-hint" role={blank ? 'alert' : undefined}>
         {t(blank ? 'learnTextProblem' : 'learnEditHint')}
       </p>
+      <PastedKeyNotice bridge={bridge} saves draft={draft} setDraft={setDraft} refused={held} onSendAsIs={() => save(true)} />
       <div className="fact-actions">
         <button type="submit" className="btn btn-small" disabled={busy}>
           {t('learnKeepEdited')}

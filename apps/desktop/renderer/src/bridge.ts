@@ -738,9 +738,9 @@ export interface BridgeRequests extends MachineBridgeRequests, FeatureBridgeRequ
    */
   'memory.list': { scope: 'user'; includeSuperseded?: boolean } | { scope: 'bot'; botId: string; includeSuperseded?: boolean };
   /** Add a fact the person typed (1..500 chars, trimmed). Resolves { fact }; unknown bot is NOT_FOUND. */
-  'memory.add': { scope: 'user'; text: string } | { scope: 'bot'; botId: string; text: string };
+  'memory.add': { scope: 'user'; text: string; secretOk?: true } | { scope: 'bot'; botId: string; text: string; secretOk?: true };
   /** Edit = supersede: resolves { fact } (the new one); the old one is kept, hidden. Unknown id is NOT_FOUND. */
-  'memory.update': { id: string; text: string };
+  'memory.update': { id: string; text: string; secretOk?: true };
   /** P8-B1: always read or archived. Resolves { fact, full }; full (fact null) when it would pass the cap. */
   'memory.pin': { id: string; pinned: boolean };
   /** Privacy: delete the fact and its earlier versions. Resolves { forgotten }. */
@@ -773,7 +773,7 @@ export interface BridgeRequests extends MachineBridgeRequests, FeatureBridgeRequ
   /** P8-B2: the review switch and the proposals waiting. Resolves LearnStateView. */
   'learn.list': Record<string, never>;
   /** Keep a proposal, optionally in the person's own words. Resolves { kept, problem }. */
-  'learn.keep': { id: string; text?: string };
+  'learn.keep': { id: string; text?: string; secretOk?: true };
   /** Drop a proposal. Resolves { discarded }. */
   'learn.discard': { id: string };
   /** Turn the review after each run on or off. Resolves LearnStateView. */
@@ -871,7 +871,7 @@ export interface BridgeRequests extends MachineBridgeRequests, FeatureBridgeRequ
   /** Model teams: saved teams, newest change first. Resolves { teams }, checked with teams/model.ts readTeam. */
   'team.list': Record<string, never>;
   /** Make a team, or change one by id. Resolves the team; NOT_FOUND when the bot is gone. */
-  'team.save': TeamDraft;
+  'team.save': TeamDraft & { secretOk?: true };
   'team.delete': { id: string };
   /** Per role and total, from the person's own runs in 30 days. Resolves a TeamEstimateView. */
   'team.estimate': { roles: TeamDraftRole[] };

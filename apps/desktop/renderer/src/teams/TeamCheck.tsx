@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useId, useState } from 'react';
 import { BOT_ENGINE_CHOICES, GOD_MODE_ATTENDED_MINUTES, type BotEngineChoice, type MajarraBridge } from '../bridge';
 import { engineName } from '../bots/engineNames';
 import { fillTemplate } from '../galaxy/model';
+import { HELD, HeldKey } from '../godmode/HeldKey';
 import { useT } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
 import { checkTeam, getChatTeam, saveTeam, type RoleRefusal } from './api';
@@ -34,7 +35,8 @@ export function TeamCheck({ bridge, threadId, minutes, onCheck }: TeamCheckProps
   const [asked, setAsked] = useState(0);
   const [found, setFound] = useState<{ team: ModelTeamView; problems: RoleRefusal[]; backup: BotEngineChoice | null } | null>(null);
   const [adding, setAdding] = useState(false);
-  const [failed, setFailed] = useState(false);
+  /** Why the backup was not added, by main's code. */
+  const [failed, setFailed] = useState<string | null>(null);
   const tell = useEffectEvent(onCheck);
   useEffect(() => {
     let live = true;
@@ -58,13 +60,13 @@ export function TeamCheck({ bridge, threadId, minutes, onCheck }: TeamCheckProps
   if (found === null || found.problems.length === 0) return null;
   const { team, problems, backup } = found;
   const stuck = problems.filter((p) => p.backup === null);
-  const add = async (engine: BotEngineChoice) => {
+  const add = async (engine: BotEngineChoice, secretOk?: true) => {
     if (adding) return;
     setAdding(true);
     const roles = team.roles.map((r) => (stuck.some((p) => p.roleId === r.id) ? { ...r, backups: [{ engine, model: null }, ...r.backups].slice(0, TEAM_BACKUPS_MAX) } : r));
-    const saved = await saveTeam(bridge, draftOf(team), roles);
+    const saved = await saveTeam(bridge, draftOf(team), roles, secretOk);
     setAdding(false);
-    setFailed(!saved.ok);
+    setFailed(saved.ok ? null : saved.code);
     if (saved.ok) setAsked((n) => n + 1);
   };
   return (
@@ -92,7 +94,8 @@ export function TeamCheck({ bridge, threadId, minutes, onCheck }: TeamCheckProps
             {fillTemplate(t('teamAwayAdd'), { engine: engineName(backup) })}
           </button>
         ))}
-      {failed && (
+      {failed === HELD && backup !== null && <HeldKey saves busy={adding} onSendAsIs={() => void add(backup, true)} />}
+      {failed !== null && failed !== HELD && (
         <p role="alert" className="field-error">
           {t('teamErrorSave')}
         </p>

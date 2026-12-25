@@ -11,5 +11,6 @@ export const PROBLEM_KEYS: Readonly<Record<BoardProblem, MessageKey>> = {
   nothing: 'boardProblemNothing',
   no_tools: 'boardProblemNoTools',
   no_chat: 'boardProblemNoChat',
+  secret: 'keyOutToSave',
   failed: 'boardProblemFailed',
 };

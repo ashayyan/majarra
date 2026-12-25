@@ -112,6 +112,7 @@ const ERROR_WORDS: Record<string, MessageKey> = {
   LOCAL_MCP_CWD: 'localErrCwd',
   LOCAL_MCP_ENV_NAME: 'localErrEnvName',
   LOCAL_MCP_SECRET_IN_ARGS: 'localErrSecret',
+  SECRET_IN_TEXT: 'keyOutToSave',
   LOCAL_MCP_CONFIRM_EXPIRED: 'localErrExpired',
   LOCAL_MCP_TOO_MANY: 'localErrTooMany',
   LOCAL_MCP_CLIPBOARD_EMPTY: 'localErrClipboard',

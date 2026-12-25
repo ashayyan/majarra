@@ -42,7 +42,8 @@ const payloadOf = ({ id, name, botId, style, quick, asks }: TeamDraft, roles: Te
   roles,
 });
 
-export const saveTeam = (bridge: MajarraBridge, draft: TeamDraft, roles: TeamRoleView[]): Promise<TeamResult<ModelTeamView>> => call(bridge, 'team.save', payloadOf(draft, roles), readTeam);
+export const saveTeam = (bridge: MajarraBridge, draft: TeamDraft, roles: TeamRoleView[], secretOk?: true): Promise<TeamResult<ModelTeamView>> =>
+  call(bridge, 'team.save', { ...payloadOf(draft, roles), ...(secretOk && { secretOk }) }, readTeam);
 
 export const ROLE_PROBLEM_CODES = ['ENGINE_MODEL_NOT_ALLOWED', 'ENGINE_NOT_UNATTENDED', 'ENGINE_TERMS_NOT_CHECKED', 'ENGINE_MODEL_NOT_SELECTABLE'] as const;
 export type RoleProblemCode = (typeof ROLE_PROBLEM_CODES)[number];
