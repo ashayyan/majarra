@@ -140,7 +140,7 @@ export const createGodMock: MockPackage = (world) => {
       case 'godMode.openPage':
         return answer({ opened: parked(p.entryId)?.entry.hasPage === true });
       case 'godMode.restore':
-        return reports.get(String(p.sessionId))?.entries.some((e) => e.snapshotId === p.snapshotId) ? answer({ putBack: 3, keptNewer: ['site/notes.md'] }) : refuse('NOT_FOUND');
+        return reports.get(String(p.sessionId))?.entries.some((e) => e.snapshotId === p.snapshotId) ? answer({ putBack: 3, keptNewer: ['site/notes.md'], notPutBack: [] }) : refuse('NOT_FOUND');
       default:
         return undefined;
     }

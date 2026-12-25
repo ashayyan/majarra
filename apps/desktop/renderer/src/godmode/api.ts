@@ -172,7 +172,7 @@ const readPaths = (raw: unknown): string[] | null => readAll(raw, 200, (p) => (i
 function readRestored(raw: unknown): GodRestored | null {
   if (!isRecord(raw) || !isCount(raw.putBack)) return null;
   const keptNewer = readPaths(raw.keptNewer);
-  const notPutBack = raw.notPutBack === undefined ? [] : readPaths(raw.notPutBack);
+  const notPutBack = readPaths(raw.notPutBack);
   return keptNewer && notPutBack ? { putBack: raw.putBack, keptNewer, notPutBack } : null;
 }
 
