@@ -8,7 +8,7 @@ jobs:
   disk:
     name: temporary disk measurement (${{ matrix.temp }} ${{ matrix.n }})
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -29,45 +29,7 @@ jobs:
           ELECTRON_SKIP_BINARY_DOWNLOAD: 1
       - name: Measure
         run: |
-          $ErrorActionPreference = 'Continue'
-          $PSNativeCommandUseErrorActionPreference = $false
-          $cTemp = $env:TEMP
-          $dTemp = "$env:RUNNER_TEMP\tests"
-          New-Item -ItemType Directory -Force $dTemp | Out-Null
           Get-Volume | Format-Table DriveLetter, FileSystem, SizeRemaining, Size | Out-String
-          Get-PhysicalDisk | Format-Table DeviceId, FriendlyName, MediaType, Size | Out-String
-          Get-MpComputerStatus | Format-List RealTimeProtectionEnabled, AntivirusEnabled | Out-String
-          if ('${{ matrix.temp }}' -eq 'D') { $env:TEMP = $dTemp; $env:TMP = $dTemp }
-          "tests write in $env:TEMP"
-          $w = "$env:RUNNER_TEMP\measure"; New-Item -ItemType Directory -Force $w | Out-Null
-          function Mark($name) { "$([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()) $name" | Add-Content "$w\marks.txt" }
-          Mark 'quiet before'
-          $probe = Start-Process node -ArgumentList '.github/scripts/measure-disk.cjs', "$w\flush.txt", "$w\stop", $cTemp, $dTemp -PassThru -NoNewWindow
-          $perf = Start-Process typeperf -ArgumentList '"\PhysicalDisk(*)\Disk Write Bytes/sec" "\PhysicalDisk(*)\Avg. Disk Queue Length" "\Process(MsMpEng)\% Processor Time"', '-si', '5', '-f', 'CSV', '-o', "$w\perf.csv", '-y' -PassThru -WindowStyle Hidden
-          Start-Sleep 15
-          function Tests($name, $dir, $file) {
-            Mark $name
-            Push-Location $dir
-            npx vitest run $file --reporter=verbose 2>&1 | Out-File "$w\$($name -replace ' ','-').txt" -Encoding utf8
-            Pop-Location
-          }
-          Tests 'start alone 1' apps/desktop/main test/store-start.test.ts
-          Tests 'start alone 2' apps/desktop/main test/store-start.test.ts
-          Tests 'main before core' apps/desktop/main
-          Tests 'core' packages/core
-          Tests 'server after core' apps/server
-          Tests 'main after core' apps/desktop/main
-          Mark 'quiet after'
-          Start-Sleep 20
-          Tests 'start alone 3' apps/desktop/main test/store-start.test.ts
-          New-Item "$w\stop" | Out-Null
-          Stop-Process -Id $perf.Id -ErrorAction SilentlyContinue
-          Start-Sleep 1
-          node .github/scripts/measure-disk-report.cjs "$w\flush.txt" "$w\marks.txt"
-          foreach ($f in Get-ChildItem "$w\*.txt" -Exclude flush.txt, marks.txt | Sort-Object LastWriteTime) {
-            "=== $($f.BaseName)"
-            Get-Content $f | Select-String 'store-start|safety-copy|Tests |Duration|FAIL' | Where-Object { $_ -match 'Tests |Duration|FAIL|store-start.*ms$|server keeps.*ms$' } | ForEach-Object { "$_" } | Select-Object -Unique
-          }
-          "=== marks"; Get-Content "$w\marks.txt"
-          "=== perf"; Get-Content "$w\perf.csv"
-          exit 0
+          $tests = if ('${{ matrix.temp }}' -eq 'D') { "$env:RUNNER_TEMP\tests" } else { $env:TEMP }
+          "tests write in $tests"
+          node .github/scripts/measure-disk-run.cjs "$env:RUNNER_TEMP\measure" $tests full $env:TEMP "$env:RUNNER_TEMP\probe"
