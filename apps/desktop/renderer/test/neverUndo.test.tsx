@@ -100,7 +100,10 @@ describe('Never on the card', () => {
   });
 
   it('is no question: the chat does not say it needs you while the note is there', async () => {
-    const { user, button } = await never();
+    const { bridge, user, button } = await never();
+    // The sample chat has a plan to read, which is a question of its own.
+    const { data } = (await bridge.invoke('plan.get', { threadId: FIRST.id })) as { data: { plan: { id: string } } };
+    await act(async () => void (await bridge.invoke('plan.dismiss', { threadId: FIRST.id, planId: data.plan.id })));
     expect(standing()).toHaveTextContent(en.botStateWaiting);
     await user.click(button);
     await screen.findByText(MADE);
