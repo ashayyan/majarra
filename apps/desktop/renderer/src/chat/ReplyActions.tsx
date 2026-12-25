@@ -3,11 +3,11 @@ import type { MajarraBridge } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
 import { forkThread, getThread } from './api';
-import { ChatDialog } from './ChatDialog';
 import type { ChatMessage } from './chatState';
 import { botTurn, replyText } from './chatText';
 import { forkAt } from './essentialsApi';
-import { SecretHeld } from './SecretHeld';
+import { HeldKey } from '../godmode/HeldKey';
+import { Sheet } from '../states/Sheet';
 import { toolAct } from './tools';
 
 export interface ReplyActionsProps {
@@ -93,7 +93,8 @@ export function ReplyActions({ bridge, threadId, message, onOpenThread }: ReplyA
         </span>
       )}
       {asking && (
-        <ChatDialog
+        <Sheet
+          small
           title={t('chatRetry')}
           onClose={() => setAsking(null)}
           foot={
@@ -120,14 +121,14 @@ export function ReplyActions({ bridge, threadId, message, onOpenThread }: ReplyA
           {asking === 'changed' ? (
             <p>{t('chatRetryChanged')}</p>
           ) : (
-            <SecretHeld
-              onAsIs={() => {
+            <HeldKey
+              onSendAsIs={() => {
                 setAsking(null);
                 void retry(true);
               }}
             />
           )}
-        </ChatDialog>
+        </Sheet>
       )}
     </>
   );

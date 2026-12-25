@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { APP_LANG, useT, type MessageKey } from '../i18n';
-import { ChatDialog } from './ChatDialog';
+import { Sheet } from '../states/Sheet';
 import { compactChat, onChatChange, readContext, type ChatContext, type CompactStatus } from './essentialsApi';
 
 /** From this much on, the composer says it too. */
@@ -79,7 +79,8 @@ export function RoomDialog({ room, onClose }: { room: RoomLeft; onClose: () => v
       ? t('chatRoomNone')
       : fillTemplate(t(context.windowTokens === null ? 'chatRoomUnknown' : 'chatRoomUsed'), { used: COUNT.format(used), total: COUNT.format(context.windowTokens ?? 0) });
   return (
-    <ChatDialog
+    <Sheet
+      small
       title={t('chatRoom')}
       onClose={onClose}
       foot={
@@ -99,6 +100,6 @@ export function RoomDialog({ room, onClose }: { room: RoomLeft; onClose: () => v
       <p role="status" className="chat-room-said">
         {said && t(said)}
       </p>
-    </ChatDialog>
+    </Sheet>
   );
 }

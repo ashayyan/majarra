@@ -16,8 +16,8 @@ export interface MessageTools {
   blocks?: Readonly<Record<string, (code: string) => ReactNode>>;
   /** The control that keeps a visual on a board. */
   keep?: (tiles: KeepTiles) => ReactNode;
-  /** The page a reply names with `[n]`, in place of those characters. */
-  cite?: (n: number) => ReactNode;
+  /** The pages a reply names with `[n]` or `[n, m]`, in place of what it wrote. */
+  cite?: (numbers: readonly number[], written: string) => ReactNode;
   /** What else can be done with a reply, after Copy. */
   actions?: (message: ChatMessage) => ReactNode;
   /** What a reply came with, under its words. */

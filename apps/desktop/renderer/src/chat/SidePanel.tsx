@@ -6,7 +6,7 @@ import { Message } from '../messages/Message';
 import { WorkPanelSlot } from '../shell/WorkPanel';
 import { useThisWorkPanel } from '../shell/workPanelStore';
 import { WorkMark } from '../states/WorkMark';
-import { SecretHeld } from './SecretHeld';
+import { HeldKey } from '../godmode/HeldKey';
 import { askOnSide, endSideChat, isWriting, stopOnSide, useSideChat, writeSideDraft, type SideChat } from './sideChats';
 
 export interface SidePanelProps {
@@ -99,7 +99,7 @@ function SideTalk({ bridge, threadId, onAddToChat, onEnd, chat }: SidePanelProps
       </div>
       <div className="chat-side-foot">
         {chat.problem === 'SECRET' ? (
-          <SecretHeld onAsIs={() => void askOnSide(bridge, threadId, chat.draft.trim(), true)} />
+          <HeldKey onSendAsIs={() => void askOnSide(bridge, threadId, chat.draft.trim(), true)} />
         ) : (
           chat.problem && (
             <p role="alert" className="chat-side-problem">

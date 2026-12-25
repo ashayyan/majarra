@@ -59,7 +59,7 @@ vi.mock('../src/engines/ToolInstall', () => ({ ToolInstall: ({ engine, action }:
 vi.mock('../src/voice/ReadAloudButton', () => ({ ReadAloudButton: ({ text }: { text: string }) => <span data-testid="read-aloud">{text}</span> }));
 vi.mock('../src/chat/ReplyActions', () => ({ ReplyActions: ({ message }: { message: { id: string } }) => <span data-testid="reply-actions">{message.id}</span> }));
 vi.mock('../src/research/SourceList', () => ({ SourceList: () => <p data-testid="sources" /> }));
-vi.mock('../src/research/SourceMark', () => ({ SourceMark: ({ n }: { n: number }) => <sup data-testid="cite">{n}</sup> }));
+vi.mock('../src/research/SourceMark', () => ({ SourceMark: ({ numbers }: { numbers: readonly number[] }) => <sup data-testid="cite">{numbers.join()}</sup> }));
 vi.mock('../src/research/PictureResult', () => ({ PictureResult: () => <p data-testid="picture" /> }));
 vi.mock('../src/teams/CompareReply', () => ({ CompareReply: () => <p data-testid="compare" /> }));
 vi.mock('../src/boards/DiagramBlock', () => ({ DiagramBlock: ({ code }: { code: string }) => <p data-testid="diagram">{code}</p> }));

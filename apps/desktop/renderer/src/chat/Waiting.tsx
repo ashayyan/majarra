@@ -4,7 +4,7 @@ import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
 import { SENT_ID } from './chatState';
 import { CHAT_READY } from './ready';
-import { SecretHeld } from './SecretHeld';
+import { HeldKey } from '../godmode/HeldKey';
 import { editWaiting, queueMessage, removeWaiting, sendNextWaiting, steerMessage, type WaitingMessage } from './queue';
 import type { ChatRun } from './useChatRun';
 
@@ -244,7 +244,7 @@ function EditWaiting({ item, queue, onDone }: { item: WaitingMessage; queue: Wai
           }
         }}
       />
-      {secret && <SecretHeld onAsIs={() => void save(true)} />}
+      {secret && <HeldKey onSendAsIs={() => void save(true)} />}
       <div className="chat-waiting-acts">
         <button type="button" className="btn btn-small" onClick={onDone}>
           {t('chatQueueEditCancel')}

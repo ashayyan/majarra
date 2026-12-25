@@ -54,7 +54,7 @@ const tool = (name: string, input: unknown = {}, over: Partial<ToolEntry> = {}):
 
 function Reply({ bridge, message }: { bridge: MajarraBridge; message: ChatMessage }) {
   return (
-    <MessageToolsContext value={{ cite: (n) => <SourceMark bridge={bridge} threadId={THREAD} n={n} /> }}>
+    <MessageToolsContext value={{ cite: (numbers, written) => <SourceMark bridge={bridge} threadId={THREAD} numbers={numbers} written={written} /> }}>
       <Message role="assistant" text={message.text} />
       <SourceList bridge={bridge} threadId={THREAD} message={message} />
     </MessageToolsContext>
@@ -77,6 +77,17 @@ describe('the pages a reply names', () => {
     expect(mark).toHaveAttribute('href', 'https://site2.example/a');
     expect(mark).toHaveAttribute('target', '_blank');
     expect(mark.getAttribute('rel')).toContain('noopener');
+  });
+
+  it('several in one bracket are a link each, and only a bracket in a chat that read no page', async () => {
+    const { bridge } = withSources(() => [page(1), page(4)]);
+    const { unmount } = render(<Reply bridge={bridge} message={reply('Up again [1, 4].')} />);
+    const text = within(screen.getByRole('article'));
+    expect(await text.findByRole('link', { name: 'Source 1: Page 1' })).toBeInTheDocument();
+    expect(text.getByRole('link', { name: 'Source 4: Page 4' })).toBeInTheDocument();
+    unmount();
+    render(<Reply bridge={withSources(() => []).bridge} message={reply('The cell [1, 4].')} />);
+    expect(screen.getByRole('article')).toHaveTextContent('The cell [1, 4].');
   });
 
   it('says what a page is when the mark has the focus, and Escape puts that away and does nothing else', async () => {

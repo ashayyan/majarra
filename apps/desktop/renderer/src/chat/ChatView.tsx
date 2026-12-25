@@ -877,7 +877,7 @@ export function ChatView({
         keep: (tiles) => <KeepButton bridge={bridge} threadId={id} tiles={tiles} />,
       }),
       ...(id !== null && {
-        ...(RESEARCH_READY && { cite: (n: number) => <SourceMark bridge={bridge} threadId={id} n={n} /> }),
+        ...(RESEARCH_READY && { cite: (numbers: readonly number[], written: string) => <SourceMark bridge={bridge} threadId={id} numbers={numbers} written={written} /> }),
         actions: (message) => (
           <>
             {RESEARCH_READY && <ReadAloudButton text={message.text} />}

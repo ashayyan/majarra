@@ -4,7 +4,7 @@ import { BotTitle } from '../bots/BotTitle';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
 import { pluralKey } from '../i18n/plural';
-import { ChatDialog } from './ChatDialog';
+import { Sheet } from '../states/Sheet';
 import { deleteChat, deleteInfo, type DeleteInfo } from './essentialsApi';
 
 /** What goes with the chat, the losses first. */
@@ -56,7 +56,8 @@ export function DeleteChat({ bridge, thread, onClose, onDeleted }: DeleteChatPro
   const lines = known ? goesWithIt(known, t) : [];
 
   return (
-    <ChatDialog
+    <Sheet
+      small
       title={<BotTitle template={t('chatDeleteTitle')} name={thread.title} />}
       onClose={onClose}
       foot={
@@ -96,6 +97,6 @@ export function DeleteChat({ bridge, thread, onClose, onDeleted }: DeleteChatPro
           {t('chatDeleteFailed')}
         </p>
       )}
-    </ChatDialog>
+    </Sheet>
   );
 }

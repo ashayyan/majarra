@@ -5,7 +5,7 @@ import { useT, type MessageKey } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
 import { foldText } from '../palette/foldText';
 import { EmptyNote, LoadError } from '../states/Blocks';
-import { ChatDialog } from './ChatDialog';
+import { Sheet } from '../states/Sheet';
 import { listPrompts, PROMPT_NAME_MAX, removePrompt, SAVED_PROMPTS_MAX, savePrompt, type SavedPrompt } from './essentialsApi';
 
 /** From this many on there is a box to find one. */
@@ -91,7 +91,8 @@ export function SavedPrompts({ bridge, draft, onUse, onClose }: SavedPromptsProp
   };
 
   return (
-    <ChatDialog
+    <Sheet
+      small
       title={t('chatPrompts')}
       onClose={onClose}
       foot={
@@ -202,6 +203,6 @@ export function SavedPrompts({ bridge, draft, onUse, onClose }: SavedPromptsProp
           </p>
         )}
       </div>
-    </ChatDialog>
+    </Sheet>
   );
 }

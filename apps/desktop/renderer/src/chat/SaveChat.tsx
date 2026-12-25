@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import type { MajarraBridge, ThreadSummary } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
-import { ChatDialog } from './ChatDialog';
+import { Sheet } from '../states/Sheet';
 import { exportChat } from './essentialsApi';
 
 const KINDS: readonly { id: 'pdf' | 'md'; name: MessageKey; hint: MessageKey }[] = [
@@ -27,7 +27,8 @@ export function SaveChat({ bridge, thread, onClose, onSaved }: { bridge: Majarra
     if (r.data.saved) onSaved();
   };
   return (
-    <ChatDialog
+    <Sheet
+      small
       title={t('chatSaveTitle')}
       onClose={onClose}
       foot={
@@ -59,6 +60,6 @@ export function SaveChat({ bridge, thread, onClose, onSaved }: { bridge: Majarra
           {t('chatSaveFailed')}
         </p>
       )}
-    </ChatDialog>
+    </Sheet>
   );
 }

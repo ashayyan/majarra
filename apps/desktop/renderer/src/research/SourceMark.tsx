@@ -11,27 +11,34 @@ import './models.css';
 export interface SourceMarkProps {
   bridge: MajarraBridge;
   threadId: string;
-  /** The number a reply names a page by: its `[n]`. */
-  n: number;
+  /** The numbers a reply names pages by, and how it wrote them: `[1]` or `[1, 4]`. */
+  numbers: readonly number[];
+  written: string;
 }
 
 /**
- * A page a reply names, in its text: a link to it. A number that no page has is said in words, so that
+ * The pages a reply names, in its text: a link to each. A number that no page has is said in words, so that
  * nobody takes it for a source. In a chat that read no page, brackets are only brackets.
  */
-export function SourceMark({ bridge, threadId, n }: SourceMarkProps) {
+export function SourceMark({ bridge, threadId, numbers, written }: SourceMarkProps) {
   const t = useT();
-  const found = useSources(bridge, threadId, [n]);
-  const source = found?.get(n);
-  const plain = `[${String(n)}]`;
-  if (source) return <Mark source={source} plain={plain} />;
-  return found && found.size > 0 && n > 0 ? <span className="source-none">{fillTemplate(t('modelSourceMissing'), { n: plain })}</span> : plain;
+  const found = useSources(bridge, threadId, numbers);
+  if (!found || found.size === 0) return written;
+  return numbers.map((n, i) => {
+    const source = found.get(n);
+    if (source) return <Mark key={i} source={source} />;
+    return (
+      <span key={i} className="source-none">
+        {fillTemplate(t('modelSourceMissing'), { n: `[${String(n)}]` })}
+      </span>
+    );
+  });
 }
 
 /** Long enough for the pointer to reach the words that opened. */
 const LEAVE_MS = 150;
 
-function Mark({ source, plain }: { source: Source; plain: string }) {
+function Mark({ source }: { source: Source }) {
   const t = useT();
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -44,7 +51,7 @@ function Mark({ source, plain }: { source: Source; plain: string }) {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [open]);
   const href = safeHref(source.url);
-  if (!href) return plain;
+  if (!href) return `[${String(source.n)}]`;
   const enter = () => {
     clearTimeout(leaving.current);
     setOpen(true);

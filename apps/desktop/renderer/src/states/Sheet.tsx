@@ -9,13 +9,16 @@ interface SheetProps {
   children: ReactNode;
   /** The buttons at its foot, where it has any. */
   foot?: ReactNode;
+  /** One short question or a few fields: narrower, with a smaller title. */
+  small?: boolean;
 }
 
 /**
  * One thing to do, in the middle over a veiled page. Its [data-first] takes the focus, else its title;
  * Tab stays in it, Escape closes it, and what had the focus gets it back unless something else took it.
+ * Presses in it never close the sidebar's drawer.
  */
-export function Sheet({ title, onClose, children, foot }: SheetProps) {
+export function Sheet({ title, onClose, children, foot, small = false }: SheetProps) {
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -28,7 +31,7 @@ export function Sheet({ title, onClose, children, foot }: SheetProps) {
     };
   }, []);
   return createPortal(
-    <div className="sheet-layer">
+    <div className="sheet-layer" data-keeps-drawer="">
       <div className="sheet-veil" onClick={onClose} />
       <div
         ref={root}
@@ -36,6 +39,7 @@ export function Sheet({ title, onClose, children, foot }: SheetProps) {
         aria-modal="true"
         aria-labelledby={id}
         className="sheet"
+        data-small={small || undefined}
         onKeyDown={(e) => {
           // No key pressed here is one for the page behind.
           e.stopPropagation();

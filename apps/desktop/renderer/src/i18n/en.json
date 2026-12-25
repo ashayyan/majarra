@@ -3001,8 +3001,6 @@
   "chatQueueEditSave": "Save",
   "chatQueueEditCancel": "Cancel",
   "chatQueueEditGone": "That message went out before your change. Your words are in the message box.",
-  "chatSecretHeld": "This looks like it holds a password or a key, so it was held back.",
-  "chatSecretAsIs": "Send it as it is",
   "chatPrompts": "Saved prompts",
   "chatPromptsHint": "Words you use often, ready to put in a message",
   "chatPromptsEmpty": "Save the words you type again and again. One press puts them in the message box, for you to change or send.",

@@ -238,7 +238,7 @@ describe('a message that waits', () => {
     });
     await user.click(screen.getByRole('button', { name: fill(en.chatQueueEditOne, { text: 'then this' }) }));
     await user.type(screen.getByRole('textbox', { name: en.chatQueueEditLabel }), ' key{Enter}');
-    await user.click(await screen.findByRole('button', { name: en.chatSecretAsIs }));
+    await user.click(await screen.findByRole('button', { name: en.godSendAsIs }));
     await waitFor(() => expect(waitingRow('then this key')).toBeInTheDocument());
     expect(asked('thread.queue.edit').map((p) => p.secretOk)).toEqual([undefined, true]);
   });

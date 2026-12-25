@@ -2345,12 +2345,6 @@ export interface MajarraBridge {
   onSideEvent?(listener: (payload: unknown) => void): () => void;
   onToolOutput?(listener: (payload: unknown) => void): () => void;
   /**
-   * Optional preload hook to open an https vendor page in the default browser, resolving to the
-   * usual { ok } envelope. Today's preload (P1-B6) has none: main's window-open handler sends
-   * allowlisted target=_blank links to shell.openExternal instead, so the link works either way.
-   */
-  openExternal?(url: string): Promise<unknown>;
-  /**
    * Preload hook that writes text to the system clipboard through main (PR #34). Resolves true
    * once written; false for empty text, text over a million characters, or any failure. Never throws.
    * navigator.clipboard is no substitute: the Electron session denies every permission.

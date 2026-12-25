@@ -172,7 +172,7 @@ describe('the plan', () => {
     });
     await card();
     await user.click(press(en.chatPlanApprove));
-    await user.click(await screen.findByRole('button', { name: en.chatSecretAsIs }));
+    await user.click(await screen.findByRole('button', { name: en.godSendAsIs }));
     await waitFor(() => expect(asked('plan.approve')).toHaveLength(2));
     expect(asked('plan.approve')[0]).not.toHaveProperty('secretOk');
     expect(asked('plan.approve')[1]).toMatchObject({ secretOk: true });

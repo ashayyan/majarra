@@ -6,7 +6,7 @@ import { MessageToolsContext, type MessageTools } from '../src/messages/messageT
 
 // What the parts of the app may draw in a reply.
 const show = (tools: MessageTools, node: ReactNode) => render(<MessageToolsContext value={tools}>{node}</MessageToolsContext>);
-const cite = (n: number) => <sup data-testid="cite">{n}</sup>;
+const cite = (numbers: readonly number[]) => <sup data-testid="cite">{numbers.join()}</sup>;
 
 describe('a reply with parts of the app in it', () => {
   it('names a page where the reply has its number, but not in code', () => {

@@ -3,7 +3,7 @@ import type { MajarraBridge } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
 import { Message } from '../messages/Message';
 import { approvePlan, dismissPlan, savePlan } from './essentialsApi';
-import { SecretHeld } from './SecretHeld';
+import { HeldKey } from '../godmode/HeldKey';
 import type { PlanMode } from './usePlanMode';
 
 export interface PlanCardProps {
@@ -210,7 +210,7 @@ export function PlanCard({ bridge, threadId, mode, onAskChanges, onEdit, onDropp
           )}
         </div>
       )}
-      {held && <SecretHeld onAsIs={() => void approve(true)} />}
+      {held && <HeldKey onSendAsIs={() => void approve(true)} />}
       {problem && (
         <p role="alert" className="chat-dialog-failed">
           {t(problem)}

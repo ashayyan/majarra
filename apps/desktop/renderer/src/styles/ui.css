@@ -639,6 +639,38 @@ input[role='switch']:disabled {
   border-block-start: 1px solid var(--line);
 }
 
+.sheet[data-small] {
+  inline-size: min(460px, 100vw - 24px);
+}
+
+.sheet[data-small] .sheet-title {
+  font-size: var(--t-lead);
+  line-height: 24px;
+  overflow-wrap: anywhere;
+}
+
+.sheet[data-small] .sheet-title:focus {
+  outline: none;
+}
+
+.sheet[data-small] .sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding-block-start: 0;
+}
+
+.sheet[data-small] p {
+  margin: 0;
+}
+
+.sheet[data-small] .sheet-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s-2);
+}
+
 :is(.sheet, .sheet-veil)[data-motion='still'] {
   animation: none;
 }

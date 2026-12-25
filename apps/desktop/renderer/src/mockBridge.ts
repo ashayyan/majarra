@@ -1176,9 +1176,6 @@ export interface MockBridge extends MajarraBridge {
   /** How many accepted run.stopAll calls the mock got (P1-B7). */
   stopAllCalls(): number;
   listenerCount(): number;
-  openExternal(url: string): Promise<unknown>;
-  /** Every url handed to openExternal, in order. */
-  readonly opened: readonly string[];
   /** The onboarding state the mock holds now, as main would have saved it (P5-F2). */
   onboarding(): OnboardingState;
   /** Whether bots may bring each other in, as main would have saved it (P12-H5). */
@@ -1360,7 +1357,6 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
   const botFileRefusal = (name: string): BotFileRefusal | null => (/\.(png|jpe?g|exe|zip)$/i.test(name) ? 'not_text' : null);
   // P12-O3b: files the bar's dialog gave out and askBar.ask has not used yet.
   let askBarPicked: { id: string; name: string }[] = [];
-  const opened: string[] = [];
   const decisions: MockDecision[] = [];
   const prewarmed: string[] = [];
   const toolGets: string[] = [];
@@ -5301,13 +5297,6 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     modelSets,
     stopAllCalls: () => stops,
     listenerCount: () => listeners.size,
-    // Like main's https-only allowlist: anything but https is refused.
-    async openExternal(url: string) {
-      if (!/^https:\/\//.test(url)) return { ok: false, error: { code: 'FORBIDDEN_URL', message: 'Only https' } };
-      opened.push(url);
-      return { ok: true, data: null };
-    },
-    opened,
     onboarding: () => ({ ...onboarding }),
     botToBot: () => botToBot,
     tokenSavings: () => ({ ...tokenSavings }),

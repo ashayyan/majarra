@@ -9,6 +9,7 @@ import { useMessageTools } from './messageTools';
 import { isVizLang, VizBlock } from '../viz/VizBlock';
 import { DataTable } from '../viz/DataTable';
 import { CopyButton } from './CopyButton';
+import { splitCited } from '../research/cited';
 
 export type MessageRole = 'user' | 'assistant';
 
@@ -56,12 +57,11 @@ function Pieces({ text }: { text: string }) {
   return parseInline(text).map((piece, i) => <Piece key={i} piece={piece} />);
 }
 
-/** Plain words, with each page they name in place of its `[n]`. */
+/** Plain words, with the pages they name in place of their numbers. */
 function Plain({ text }: { text: string }) {
   const { cite } = useMessageTools();
   if (!use(CitesContext) || !cite) return text;
-  // Every second part is the number between the brackets.
-  return text.split(/\[(\d{1,3})\]/).map((part, i) => <Fragment key={i}>{i % 2 === 1 ? cite(Number(part)) : part}</Fragment>);
+  return splitCited(text).map((part, i) => <Fragment key={i}>{typeof part === 'string' ? part : cite(part.numbers, part.written)}</Fragment>);
 }
 
 /** A file a reply named: opens in the file viewer where the chat offers one, else plain text. */
