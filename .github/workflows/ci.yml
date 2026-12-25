@@ -92,12 +92,13 @@ jobs:
       # The tests' temporary files go to the job's own drive (D:). Measured on 2026-12-25 on four of
       # these machines: one small flush on C:, where Windows keeps TEMP, took up to 6 seconds, so
       # tests that open a database failed by chance. The slowest on D: was 0.4 seconds.
-      # --no-bail: a package that fails does not keep the others from being tested; the step still fails.
+      # --no-bail and --no-sort: a package that fails does not keep the others, or those that build on
+      # it, from being tested. The step still fails.
       - name: Unit tests
         run: |
           $env:TEMP = $env:TMP = "$env:RUNNER_TEMP\tests"
           New-Item -ItemType Directory -Force $env:TEMP | Out-Null
-          pnpm -r --workspace-concurrency=1 --no-bail test
+          pnpm -r --workspace-concurrency=1 --no-bail --no-sort test
 
       # Secrets are kept with the async safeStorage calls; values saved by the old sync calls
       # must still read. Checked here with real Windows encryption (DPAPI).
