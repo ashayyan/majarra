@@ -58,14 +58,19 @@ describe('moveInto', () => {
       await writeFile(to, 'old');
       const holder = spawn(
         'powershell.exe',
-        ['-NoProfile', '-Command', "$f=[IO.File]::Open($env:HOLD,'Open','Read','None'); [Console]::Out.WriteLine('held'); Start-Sleep -Milliseconds 400; $f.Close()"],
-        { env: { ...process.env, HOLD: to }, stdio: ['ignore', 'pipe', 'inherit'] },
+        ['-NoProfile', '-Command', "$f=[IO.File]::Open($env:HOLD,'Open','Read','None'); [Console]::Out.WriteLine('held'); [void][Console]::In.ReadLine(); $f.Close()"],
+        { env: { ...process.env, HOLD: to }, stdio: ['pipe', 'pipe', 'inherit'] },
       );
       const ended = new Promise((done) => holder.once('close', done));
       await new Promise((held) => holder.stdout.once('data', held));
-      expect(await moveInto(from, to)).toBe(true);
+      // It lets go once the first try was refused, however slow this machine is.
+      const wait = vi.fn(async () => {
+        holder.stdin.end('\n');
+        await ended;
+      });
+      expect(await moveInto(from, to, { wait })).toBe(true);
+      expect(wait).toHaveBeenCalled();
       expect(await readFile(to, 'utf8')).toBe('new');
-      await ended;
     },
     30_000,
   );
