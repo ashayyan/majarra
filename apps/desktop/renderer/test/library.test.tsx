@@ -44,6 +44,16 @@ describe('the library', () => {
     expect(screen.getByRole('heading', { name: en.libraryTitle })).toHaveFocus();
   });
 
+  it('says You for a board the person made, in a tab that is named after both', async () => {
+    const mock = createMockBridge();
+    const own = { ...SAMPLE_LIBRARY.find((i) => i.source === 'board'), title: 'My own board', botId: null, threadId: null };
+    const invoke = ((channel: BridgeChannel, payload: never) =>
+      channel === 'library.list' ? Promise.resolve({ ok: true, data: { items: [own], more: false } }) : mock.invoke(channel, payload)) as MajarraBridge['invoke'];
+    render(<LibraryScreen bridge={{ ...mock, invoke }} bots={SAMPLE_BOTS} onClose={vi.fn()} onOpenThread={vi.fn()} onOpenBoard={vi.fn()} />);
+    expect(await row('My own board')).toHaveTextContent(`${en.libraryBoard} ${en.boardYou}`);
+    expect(screen.getByRole('tab', { name: 'Made in Majarra' })).toBeInTheDocument();
+  });
+
   it('shows a new sheet from a bot without a reload', async () => {
     const { mock } = setup();
     await row('Budget.xlsx');

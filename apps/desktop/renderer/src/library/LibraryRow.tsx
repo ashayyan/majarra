@@ -23,7 +23,7 @@ interface LibraryRowProps {
 /** What it is called in the list: a file by its name, anything else by its title. */
 export const nameOf = (item: LibraryItem): string => (item.source === 'file' ? item.name : item.title);
 
-/** One thing a bot made: what it is, who made it and in which chat. Pressing it opens it; the rest is in its menu. */
+/** One thing made here: what it is, who made it and in which chat. A board that came from no chat is the person's own. Pressing it opens it; the rest is in its menu. */
 export function LibraryRow({ item, bot, chat, onOpen, onAct, onOpenThread }: LibraryRowProps) {
   const t = useT();
   const id = useId();
@@ -58,11 +58,13 @@ export function LibraryRow({ item, bot, chat, onOpen, onAct, onOpenThread }: Lib
             <bdi>{name}</bdi>{' '}
             <small>
               <span>{t(kind.one)}</span>{' '}
-              {item.botId !== null && (
+              {item.botId !== null ? (
                 <span className="library-by">
                   <PlanetDot color={bot?.avatar} />
                   <bdi>{bot?.name ?? t('libraryBotGone')}</bdi>
                 </span>
+              ) : (
+                item.source === 'board' && item.threadId === null && <span>{t('boardYou')}</span>
               )}{' '}
               {item.missing ? <span className="library-missing">{t('libraryMissing')}</span> : item.words && !item.kept ? <span>{t('libraryNew')}</span> : chat !== undefined && <bdi className="library-chat">{chat}</bdi>}
             </small>
