@@ -1,10 +1,11 @@
 /** God mode sessions, their report and their parked steps (tables god_session and god_entry, v59). */
 import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { godEntrySchema } from '@majarra/shared';
 import { GOD_SEAL_LABEL, GodStore, godSealKey, type GodSession, type NewGodEntry } from '../../src/policy/god-store.js';
 import { createRedactor } from '../../src/secrets/redact.js';
+import { SecretStoreError } from '../../src/secrets/secret-store.js';
 import { up, fullV58 } from '../store/full-v58.js';
 
 const S1 = '11111111-1111-4111-8111-111111111111';
@@ -159,6 +160,34 @@ describe('the seal key', () => {
     values.set(GOD_SEAL_LABEL, 'not a key');
     expect(await godSealKey(vault)).toHaveLength(32);
     expect(values.get(GOD_SEAL_LABEL)).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  // Windows writes the key of its vault up to 10 s after the very first start: a crash before that
+  // leaves a seal nobody can read, and without a new one no session would outlive the app again.
+  it('is made anew, and kept, when the saved one cannot be read any more', async () => {
+    let saved: string | undefined;
+    const vault = {
+      get: () => {
+        if (saved === undefined) throw new SecretStoreError('DECRYPT_FAILED');
+        return saved;
+      },
+      put: (_label: string, value: string) => Promise.resolve(void (saved = value)),
+    };
+    const key = await godSealKey(vault);
+    expect(key).toHaveLength(32);
+    expect(await godSealKey(vault)).toEqual(key);
+  });
+
+  it('is not made while there is no vault', async () => {
+    const put = vi.fn(() => Promise.resolve());
+    const vault = {
+      get: () => {
+        throw new SecretStoreError('SECRET_STORE_UNAVAILABLE');
+      },
+      put,
+    };
+    await expect(godSealKey(vault)).rejects.toMatchObject({ code: 'SECRET_STORE_UNAVAILABLE' });
+    expect(put).not.toHaveBeenCalled();
   });
 });
 

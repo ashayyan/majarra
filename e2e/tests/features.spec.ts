@@ -63,6 +63,10 @@ async function turnOnGodMode(page: Page, threadId: string): Promise<string | und
   return sessions[0]?.id;
 }
 
+/** A session outlives the app only with a key in the vault, and a Linux runner has no keyring for one. */
+const hasKeyring = ({ app }: LaunchedApp): Promise<boolean> =>
+  app.evaluate(({ safeStorage }) => process.platform !== 'linux' || !['basic_text', 'unknown'].includes(safeStorage.getSelectedStorageBackend()));
+
 /** What the closed app's database still holds of a chat. */
 function rowsOf(profileDir: string, threadId: string): { chat: number; messages: number; runs: number } {
   const db = new DatabaseSync(path.join(profileDir, 'majarra.db'), { readOnly: true });
@@ -177,8 +181,7 @@ test('a God mode goal does what it can alone, parks the sign-in and says so in i
 test('God mode goes on after a crash and ends when the person closes the app', async () => {
   keptProfile = mkdtempSync(path.join(os.tmpdir(), 'majarra-e2e-'));
   launched = await launchApp({ fakeScript: 'plain', profileDir: keptProfile });
-  // A session outlives the app only with a key in the vault, and a Linux runner has no keyring for one.
-  const keyring = await launched.app.evaluate(({ safeStorage }) => process.platform !== 'linux' || !['basic_text', 'unknown'].includes(safeStorage.getSelectedStorageBackend()));
+  const keyring = await hasKeyring(launched);
   test.skip(!keyring, 'no keyring here');
   const id = await turnOnGodMode(launched.page, await chatWith(launched.page, 'Long work'));
 
@@ -190,6 +193,29 @@ test('God mode goes on after a crash and ends when the person closes the app', a
   launched = await launchApp({ fakeScript: 'plain', profileDir: keptProfile });
   expect((await call<{ sessions: unknown[] }>(launched.page, 'godMode.get', {})).sessions).toEqual([]);
   expect((await call<{ ended: string | null }>(launched.page, 'godMode.report', { id })).ended).toBe('app_closed');
+});
+
+test('when the key that seals God mode cannot be read any more, the next session outlives a crash all the same', async () => {
+  test.setTimeout(120_000);
+  keptProfile = mkdtempSync(path.join(os.tmpdir(), 'majarra-e2e-'));
+  launched = await launchApp({ fakeScript: 'plain', profileDir: keptProfile });
+  const keyring = await hasKeyring(launched);
+  test.skip(!keyring, 'no keyring here');
+  await launched.close();
+
+  const db = new DatabaseSync(path.join(keptProfile, 'majarra.db'));
+  try {
+    const { changes } = db.prepare("UPDATE vault SET ciphertext = x'00' WHERE id = (SELECT id FROM vault_index WHERE label = 'god-mode-seal')").run();
+    expect(Number(changes)).toBe(1);
+  } finally {
+    db.close();
+  }
+
+  launched = await launchApp({ fakeScript: 'plain', profileDir: keptProfile });
+  const id = await turnOnGodMode(launched.page, await chatWith(launched.page, 'Long work'));
+  await crashApp(launched.app);
+  launched = await launchApp({ fakeScript: 'plain', profileDir: keptProfile });
+  expect((await call<{ sessions: { id: string; status: string }[] }>(launched.page, 'godMode.get', {})).sessions).toEqual([expect.objectContaining({ id, status: 'on' })]);
 });
 
 test('a chat is deleted, brought back, deleted again and erased; one deleted just before the app closes is erased at the next start', async () => {
