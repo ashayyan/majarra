@@ -110,7 +110,7 @@ describe('an old channel', () => {
     expect(send).not.toHaveBeenCalled();
     const dispatch = createIpcDispatcher(createDefaultHandlers({ appVersion: '0.0.0', ...app, researchNote: 'Read three pages.' }));
     await expect(dispatch('thread.send', ask)).resolves.toMatchObject({ ok: true, data: { text: 'What do boxes cost?' } });
-    expect(send).toHaveBeenCalledWith({ threadId, text: 'What do boxes cost?', note: 'Read three pages.' });
+    expect(send).toHaveBeenCalledWith({ threadId, text: 'What do boxes cost?', note: 'Read three pages.', presence: 'here' });
   });
 
   it('gives an attached picture to the model, and forgets it once the message is sent', async () => {
