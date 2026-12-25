@@ -280,6 +280,43 @@ export function shiftFormula(formula: string, home: string, change: Shift, names
   return next.join('');
 }
 
+/** The rows `from` to `last` of a sheet in another order. */
+export interface RowOrder {
+  readonly sheet: string;
+  readonly from: number;
+  readonly last: number;
+  /** Where a row went; a row outside the sorted ones stays. */
+  readonly to: (n: number) => number;
+  /** Whether `Jan:Mar!A1` runs over the sheet. */
+  readonly within: (first: string | null, second: string) => boolean;
+}
+
+/**
+ * The formula with every reference still on the cells it had before the rows were sorted, or the
+ * first one that no reference can say any more: some of the sorted rows, which no longer stand together.
+ */
+export function reorderFormula(formula: string, home: string, order: RowOrder, names?: ReadonlySet<string>): { readonly text: string } | { readonly lost: string } {
+  const tokens = readFormula(formula, names);
+  const out: string[] = [];
+  for (const [i, t] of tokens.entries()) {
+    out.push(t.text);
+    if (t.t !== 'ref' || t.external || !t.rows || !(t.toSheet === null ? sameName(t.sheet ?? home, order.sheet) : order.within(t.sheet, t.toSheet))) continue;
+    const { r1, r2 } = boxOf(t);
+    if (r2 < order.from || r1 > order.last || (r1 <= order.from && r2 >= order.last)) continue;
+    const by = order.to(r1) - r1;
+    let together = true;
+    for (let n = r1; n <= r2 && together; n++) together = order.to(n) - n === by;
+    if (together && by === 0) continue;
+    // `A2:INDEX(..)` and `OFFSET(A2, ..)` read cells around the one they name.
+    const [before = '', after = ''] = [tokens[i - 1], tokens[i + 1]].map((n) => (n?.t === 'text' ? n.text.trim() : ''));
+    const around = before.endsWith(':') || after.startsWith(':') || (before.endsWith('(') && /^OFFSET$/i.test(tokens[i - 2]?.text ?? ''));
+    if (!together || t.toSheet !== null || around) return { lost: t.text };
+    const [a, b] = t.rows;
+    out[i] = written(t, [{ ...a, n: a.n + by }, { ...b, n: b.n + by }], t.cols);
+  }
+  return { text: out.join('') };
+}
+
 /** The formula as it reads when copied `rowDelta` down and `colDelta` right. */
 export function translateFormula(formula: string, rowDelta: number, colDelta: number, names?: ReadonlySet<string>): string {
   return translateTokens(readFormula(formula, names), rowDelta, colDelta);

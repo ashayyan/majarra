@@ -1,15 +1,16 @@
 import { SHEET_COL_MAX, SHEET_ROW_MAX, type SheetOp } from '@majarra/shared';
 import { type Area, sameName } from './address.js';
-import { badOp, type Changed, changed, locked, type Refused, type SheetLock, sheetNameProblem, type ValueOf } from './change.js';
+import { badOp, type Changed, changed, locked, mapFormulas, type Refused, type SheetLock, sheetNameProblem, type ValueOf } from './change.js';
 import { XmlCells } from './cell-xml.js';
 import { type Cell, type CellCodec, type Row, RowTable } from './grid.js';
 import type { Parts } from './parts.js';
-import { type LineShift, type Shift, shiftLine, translateFormula } from './refs.js';
+import { type LineShift, type Shift, shiftLine } from './refs.js';
 import type { Sheet } from './sheet.js';
-import { FormulaShift, Impossible, keepsColumns, namesSheet, renameSource, shiftChart, shiftDrawing, shiftFrame, shiftTable, strangers, Unknown } from './shift-xml.js';
+import { FormulaShift, Impossible, keepsColumns, namesSheet, renameSource, shiftChart, shiftDrawing, shiftFrame, shiftTable, strangers, Unknown, writeNames } from './shift-xml.js';
+import { sortRows } from './sort.js';
 import { tablesOf } from './tables.js';
 import type { Workbook } from './workbook.js';
-import { attr, child, childrenOf, escapeText, isTrue, withAttr, XmlEdits } from './xml.js';
+import { attr, child, childrenOf, isTrue, withAttr, XmlEdits } from './xml.js';
 
 /** Inserts, deletes, moves and sorts lines, and renames and removes sheets, with every reference kept right. */
 
@@ -23,7 +24,7 @@ export function applyStructure(book: Workbook, sheet: Sheet, op: StructureOp, va
   try {
     switch (op.op) {
       case 'sort':
-        return sort(book, sheet, op, values);
+        return sorted(book, sheet, op, values);
       case 'renameSheet':
         return rename(book, sheet, op.name);
       case 'deleteSheet':
@@ -117,17 +118,7 @@ function follow(book: Workbook, sheet: Sheet, fx: FormulaShift): Workbook {
     edit(name, kind === 'chart' ? shiftChart(text, root, fx) : kind === 'drawing' ? shiftDrawing(text, root, fx, drawn.has(name)) : renameSource(text, root, change));
   }
   for (const s of book.sheets) for (const table of tablesOf(parts, s.part)) edit(table.part, shiftTable(parts.text(table.part) ?? '', table.root, s.name, fx));
-  const names = child(book.workbookRoot, 'definedNames');
-  if (names) {
-    const edits = new XmlEdits(parts.text(workbookPart) ?? '');
-    const nodes = childrenOf(names, 'definedName');
-    for (const [i, name] of book.names.entries()) {
-      const next = fx.ofName(name.formula, name.sheet);
-      const node = nodes[i];
-      if (node && next !== name.formula) edits.inner(node, escapeText(next));
-    }
-    edit(workbookPart, edits.toString());
-  }
+  if (book.workbookRoot) edit(workbookPart, writeNames(parts.text(workbookPart) ?? '', book.workbookRoot, book.names.map((name) => fx.ofName(name.formula, name.sheet))));
   parts = parts.with(texts);
   for (const s of book.sheets) parts = parts.relink(s.part, (place) => fx.of(place, s.name));
   const sheets = book.sheets.map((s) => {
@@ -135,27 +126,6 @@ function follow(book: Workbook, sheet: Sheet, fx: FormulaShift): Workbook {
     return frame === s.frame ? s : s.with({ frame });
   });
   return book.with({ parts, sheets });
-}
-
-/** The sheet's rows with their formulas after a change elsewhere, or on it. */
-function shiftCells(sheet: Sheet, fx: FormulaShift, loosen: boolean): RowTable {
-  const { codec } = sheet;
-  if (!(codec instanceof XmlCells)) return sheet.rows;
-  const changes = new Map<number, Row>();
-  sheet.rows.each((row, n) => {
-    if (!row.formulas) return;
-    let differs = false;
-    const cells = row.cells.map((cell) => {
-      if (cell.f === null) return cell;
-      const f = fx.of(cell.f, sheet.name);
-      // A shared formula counts from its first cell, which may have moved.
-      if (f === cell.f && !(loosen && cell.group)) return cell;
-      differs = true;
-      return codec.withFormula(cell, f);
-    });
-    if (differs) changes.set(n, row.with(cells));
-  });
-  return changes.size > 0 ? sheet.rows.with(changes) : sheet.rows;
 }
 
 const order = (book: Workbook): string[] => book.sheetNodes.map((n) => attr(n.open, 'name') ?? '');
@@ -180,7 +150,7 @@ function moveLines(book: Workbook, sheet: Sheet, change: LineShift): Changed | R
   const followed = follow(book, sheet, fx);
   const sheets = followed.sheets.map((s) => {
     const own = s.id === sheet.id;
-    const shifted = shiftCells(s, fx, own);
+    const shifted = mapFormulas(s, (f) => fx.of(f, s.name), own);
     if (!own) return shifted === s.rows ? s : s.with({ rows: shifted });
     const loose = s.with({ rows: shifted });
     return loose.with({ rows: change.axis === 'row' ? moveRows(loose, change) : moveColumns(loose, change), layout: {} });
@@ -235,64 +205,12 @@ function moveColumns(sheet: Sheet, change: LineShift): RowTable {
   return RowTable.of(rows);
 }
 
-const RANKS = { n: 0, s: 1, b: 2, e: 3, z: 4 } as const;
-const words = new Intl.Collator('en', { sensitivity: 'accent' });
-
-/** Numbers, then text, then true and false, then errors; empty cells last in both directions. */
-function compare(a: Pick<Cell, 'k' | 'v'>, b: Pick<Cell, 'k' | 'v'>, sign: number): number {
-  if (a.k !== b.k) return a.k === 'z' ? 1 : b.k === 'z' ? -1 : sign * (RANKS[a.k] - RANKS[b.k]);
-  if (typeof a.v === 'string' && typeof b.v === 'string') return sign * words.compare(a.v, b.v);
-  return sign * (Number(a.v) - Number(b.v));
-}
-
-function sort(book: Workbook, sheet: Sheet, op: Extract<SheetOp, { op: 'sort' }>, values?: ValueOf): Changed | Refused {
+function sorted(book: Workbook, sheet: Sheet, op: Extract<SheetOp, { op: 'sort' }>, values?: ValueOf): Changed | Refused {
   const lock = lockOf(book, sheet);
   if (lock) return locked(lock);
-  const { rows, cols } = sheet.size;
-  const frozen = book.tabOf(sheet).frozenRows;
-  const from = Math.max(frozen, op.header ? 1 : 0) + 1;
-  const sorted: Area = { sheet: sheet.name, r1: from, c1: 1, r2: rows, c2: cols };
-  if (from >= rows) return changed(book, []);
-  if (sheet.merges.some((box) => box.r2 >= from && box.r1 <= rows)) return badOp('Rows with merged cells cannot be sorted.');
-  for (const { box, header, totals } of tablesOf(book.parts, sheet.part)) {
-    if (box.r1 + (header ? 1 : 0) !== from || box.r2 !== rows || totals) return badOp('A table covers only some of these rows, so they cannot be sorted together.');
-  }
-  const names = book.nameSet;
-  const lines = Array.from({ length: rows - from + 1 }, (_, i) => {
-    const n = from + i;
-    const cell = sheet.cell(n, op.col);
-    return { n, row: sheet.row(n), key: (cell && cell.f !== null && values?.(sheet.name, n, op.col)) || cell || { k: 'z' as const, v: null } };
-  });
-  const sign = op.dir === 'asc' ? 1 : -1;
-  lines.sort((a, b) => compare(a.key, b.key, sign));
-  const changes = new Map<number, Row | undefined>();
-  const moved = new Map<number, number>();
-  for (const [i, { n, row }] of lines.entries()) {
-    const to = from + i;
-    if (to === n) continue;
-    moved.set(n, to);
-    changes.set(to, row?.formulas ? resorted(sheet, row, to - n, names) : row);
-  }
-  if (moved.size === 0) return changed(book, []);
-  const next = sheet.with({ rows: sheet.rows.with(changes), frame: sortedLinks(sheet, moved), layout: {} });
-  return changed(book.withSheet(next, { reformed: book.reformed || hasFormulas(book) }), [sorted]);
-}
-
-/** A row whose formulas read as if they were copied `by` rows down. */
-function resorted(sheet: Sheet, row: Row, by: number, names: ReadonlySet<string>): Row {
-  const codec = sheet.codec as XmlCells;
-  return row.with(row.cells.map((cell) => (cell.f === null ? cell : codec.withFormula(cell, translateFormula(cell.f, by, 0, names)))));
-}
-
-/** Links on one cell go where its row went. */
-function sortedLinks(sheet: Sheet, moved: ReadonlyMap<number, number>): string {
-  const edits = new XmlEdits(sheet.frame);
-  for (const link of childrenOf(child(sheet.root, 'hyperlinks'), 'hyperlink')) {
-    const m = /^([A-Z]+)(\d+)$/.exec(attr(link.open, 'ref') ?? '');
-    const to = moved.get(Number(m?.[2]));
-    if (m && to !== undefined) edits.open(link, withAttr(link.open, 'ref', `${m[1] ?? ''}${String(to)}`));
-  }
-  return edits.toString();
+  const next = sortRows(book, sheet, op, values);
+  if (!next) return changed(book, []);
+  return changed(next.book.with({ reformed: book.reformed || hasFormulas(book) }), [next.area]);
 }
 
 function rename(book: Workbook, sheet: Sheet, name: string): Changed | Refused {
@@ -317,7 +235,7 @@ function refer(book: Workbook, sheet: Sheet, fx: FormulaShift): Workbook {
   const followed = follow(book, sheet, fx);
   let formulas = false;
   const sheets = followed.sheets.map((s) => {
-    const rows = shiftCells(s, fx, false);
+    const rows = mapFormulas(s, (f) => fx.of(f, s.name));
     if (rows === s.rows) return s;
     formulas = true;
     return s.with({ rows });

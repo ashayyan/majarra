@@ -1,8 +1,8 @@
 /** Sheets Task 4: rows, columns and sheets move, and everything that points at them follows. */
 import { describe, expect, it } from 'vitest';
 import type { SheetOp } from '@majarra/shared';
-import { applyOp, cellName, lockOf, type Workbook, writeZip } from '../../src/index.js';
-import { apply, cell, fixture, fixtureNames, hand, libreOffice, NS, open, partsOf, partText, rows, seeded, set, shown, SOFFICE } from './helpers.js';
+import { applyOp, cellName, lockOf, parseCell, type Workbook, writeZip } from '../../src/index.js';
+import { apply, calculator, cell, fixture, fixtureNames, hand, libreOffice, NS, open, partsOf, partText, rows, seeded, set, shown, SOFFICE } from './helpers.js';
 
 const MADE = ['openpyxl.xlsx', 'libreoffice.xlsx'];
 const COSTS = 'Costs 2026';
@@ -212,12 +212,117 @@ describe('every fixture', () => {
 
 describe('sort', () => {
   it('moves whole rows, with their formulas as if copied, and leaves the headings', () => {
-    const book = apply(fixture('openpyxl.xlsx'), lines('delete', 'row', 7, 6));
-    const sorted = open(apply(book, { op: 'sort', sheet: COSTS, col: 2, dir: 'desc', header: true }).toBytes());
+    const sorted = open(apply(fixture('openpyxl.xlsx'), { op: 'sort', sheet: COSTS, col: 2, dir: 'desc', header: true }).toBytes());
     expect([1, 2, 3, 4, 5, 6].map((n) => shown(sorted, COSTS, `A${String(n)}`))).toEqual(['Item', 'Ash', 'Oak', 'Elm', 'Birch', 'Pine']);
     expect(formulas(sorted, COSTS, ['D2', 'D3', 'D6'])).toEqual(['B2*C2', 'B3*C3', 'B6*C6']);
     expect(partText(sorted, 'xl/worksheets/sheet1.xml')).toMatch(/<row r="5"[^>]* ht="30"/);
-    expect(refused(fixture('openpyxl.xlsx'), { op: 'sort', sheet: COSTS, col: 2, dir: 'asc', header: true })).toBe('Rows with merged cells cannot be sorted.');
+    // The totals, the merged note and the links under the list stay, and the other sheet still reads the oak.
+    expect(formulas(sorted, COSTS, ['D8', 'D9'])).toEqual(['SUM(D2:D6)', 'D8*TAX2025']);
+    expect(['A8', 'A9', 'A11', 'A12'].map((at) => shown(sorted, COSTS, at))).toEqual(['Sum', 'Tax', 'A note over two columns', 'Our site']);
+    expect(formulas(sorted, 'Plan', ['B2', 'B3'])).toEqual(["'Costs 2026'!D3+10", "VLOOKUP(A3,'Costs 2026'!A2:D6,4,FALSE)"]);
+    expect(nameOf(sorted, '_xlnm._FilterDatabase')).toBe("'Costs 2026'!$A$1:$E$6");
+  });
+
+  /** One sheet, written as lines of cells: a text that starts with = is a formula. */
+  const made = (table: readonly (readonly (string | number | null)[])[], more: Parameters<typeof hand>[1] = {}, after = ''): Workbook =>
+    open(
+      hand(
+        rows(
+          table
+            .map((line, r) => {
+              const cells = line.map((v, c) => {
+                const at = cellName(r + 1, c + 1);
+                if (v === null) return '';
+                if (typeof v === 'number') return `<c r="${at}"><v>${String(v)}</v></c>`;
+                return v.startsWith('=') ? `<c r="${at}"><f>${v.slice(1).replaceAll('<', '&lt;')}</f></c>` : `<c r="${at}" t="inlineStr"><is><t>${v}</t></is></c>`;
+              });
+              return `<row r="${String(r + 1)}">${cells.join('')}</row>`;
+            })
+            .join(''),
+          after,
+        ),
+        more,
+      ),
+    );
+  const LIST = [['Item', 'Price'], ['Oak', 30], ['Ash', 10], ['Elm', 20]] as const;
+  const byPrice: SheetOp = { op: 'sort', sheet: 'One', col: 2, dir: 'asc', header: true };
+  const column = (book: Workbook, letter: string, to: number) => Array.from({ length: to }, (_, i) => cell(book, 'One', `${letter}${String(i + 1)}`)).map((c) => (c?.f != null ? `=${c.f}` : (c?.v ?? null)));
+  const results = (book: Workbook) => {
+    const calc = calculator();
+    calc.use(book);
+    return (at: string) => {
+      const { r, c } = parseCell(at) ?? { r: 0, c: 0 };
+      return calc.value('One', r, c)?.v;
+    };
+  };
+
+  it.each([
+    ['a total', [['Total', '=SUM(B2:B4)']]],
+    ['a total after an empty row, with a tax and a note', [[null], ['Total', '=SUM(B2:B4)'], ['Tax', 0.2, '=B6*B7'], ['With tax', '=B6+C7'], ['Prices of May']]],
+    ['an average, and a total of each price on its own', [['Average', '=AVERAGE(B2:B4)'], ['Total', '=B2+B3+B4']]],
+    ['a total of the whole column', [['Total', null, '=SUM(B:B)']]],
+  ] as const)('%s under the list stays where it is', (_, under) => {
+    const book = made([...LIST, ...under]);
+    const sorted = open(apply(book, byPrice).toBytes());
+    expect(column(sorted, 'A', 4)).toEqual(['Item', 'Ash', 'Elm', 'Oak']);
+    const [was, is] = [results(book), results(sorted)];
+    for (const [i, line] of under.entries()) {
+      expect(shown(sorted, 'One', `A${String(i + 5)}`)).toBe(line[0] ?? '');
+      for (const letter of ['B', 'C']) expect(is(`${letter}${String(i + 5)}`)).toEqual(was(`${letter}${String(i + 5)}`));
+    }
+    expect(JSON.stringify(column(sorted, 'B', 10))).not.toContain('#REF!');
+  });
+
+  it('formulas go on reading the rows they read, wherever these went', () => {
+    const book = made([
+      ['Item', 'Price', 'Balance', 'Share', 1.2, 'Rate'],
+      ['Oak', 30, '=B2', '=B2/SUM(B$2:B$4)', '=B2*E1'],
+      ['Ash', 10, '=C2+B3', '=B3/SUM(B$2:B$4)', '=B3*E1'],
+      ['Elm', 20, '=C3+B4', '=B4/SUM(B$2:B$4)', '=B4*$E$1'],
+    ], { workbook: `<workbook ${NS} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="One" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="Elm">One!$B$4</definedName></definedNames></workbook>` });
+    const sorted = open(apply(book, byPrice).toBytes());
+    expect(column(sorted, 'C', 4)).toEqual(['Balance', '=C4+B2', '=C2+B3', '=B4']);
+    expect(column(sorted, 'E', 4)).toEqual([1.2, '=B2*E1', '=B3*$E$1', '=B4*E1']);
+    expect(nameOf(sorted, 'Elm')).toBe('One!$B$3');
+    const [was, is] = [results(book), results(sorted)];
+    for (const [old, now] of [[2, 4], [3, 2], [4, 3]]) for (const letter of ['B', 'C', 'D', 'E']) expect(is(`${letter}${String(now)}`)).toEqual(was(`${letter}${String(old)}`));
+  });
+
+  it('a formula that several rows share is written out in each of them', () => {
+    const shared = '<row r="1"><c r="A1"><v>3</v></c><c r="B1"><f t="shared" ref="B1:B3" si="0">A1*2</f></c></row><row r="2"><c r="A2"><v>2</v></c><c r="B2"><f t="shared" si="0"/></c></row><row r="3"><c r="A3"><v>1</v></c><c r="B3"><f t="shared" si="0"/></c></row>';
+    const sorted = open(apply(open(hand(rows(shared))), { op: 'sort', sheet: 'One', col: 1, dir: 'asc', header: false }).toBytes());
+    expect(column(sorted, 'B', 3)).toEqual(['=A1*2', '=A2*2', '=A3*2']);
+  });
+
+  it.each([
+    ['a total of some rows', [...LIST, ['First two', '=SUM(B2:B3)']], 'B5 uses B2:B3'],
+    ['a running total', [['Item', 'Price', 'So far'], ['Oak', 30, '=SUM(B$2:B2)'], ['Ash', 10, '=SUM(B$2:B3)'], ['Elm', 20, '=SUM(B$2:B4)']], 'C3 uses B$2:B3'],
+    ['totals between the rows', [...LIST, ['Trees', '=SUM(B2:B4)'], ['Rose', 5], ['Lily', 4], ['Flowers', '=SUM(B6:B7)']], 'B5 uses B2:B4'],
+    ['a total beside the list', [['Item', 'Price', 'Oak and ash'], ['Oak', 30, '=SUM(B2:B3)'], ['Ash', 10], ['Elm', 20]], 'C2 uses B2:B3'],
+    ['a range that starts at a row', [...LIST, [null, null, '=SUM(B3:INDEX(B:B,4))']], 'C5 uses B3'],
+  ] as const)('is refused, with the reason, for %s', (_, table, why) => {
+    expect(refused(made(table), byPrice)).toBe(`${why}, which is only part of the rows to sort. Its result would change, so nothing was sorted.`);
+  });
+
+  it('is refused for a name or another sheet that reads some of the rows, and for merged cells among them', () => {
+    const plan = apply(fixture('openpyxl.xlsx'), set('Plan', { B4: { f: "SUM('Costs 2026'!B2:B4)" } }));
+    expect(refused(plan, { op: 'sort', sheet: COSTS, col: 2, dir: 'asc', header: true })).toMatch(/^Plan!B4 uses 'Costs 2026'!B2:B4, /);
+    const named = made(LIST, { workbook: `<workbook ${NS} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="One" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="Best">One!$B$2:$B$3</definedName></definedNames></workbook>` });
+    expect(refused(named, byPrice)).toMatch(/^The name Best uses One!\$B\$2:\$B\$3, /);
+    expect(refused(made(LIST, {}, '<mergeCells count="1"><mergeCell ref="A3:A4"/></mergeCells>'), byPrice)).toBe('Rows with merged cells cannot be sorted.');
+  });
+
+  it('a table keeps its total row, and is refused when the rows go on after it', () => {
+    const table = (ref: string, totals: string) => ({
+      parts: {
+        'xl/tables/table1.xml': `<table ${NS} id="1" name="Prices" displayName="Prices" ref="${ref}"${totals}><tableColumns count="2"><tableColumn id="1" name="Item"/><tableColumn id="2" name="Price"/></tableColumns></table>`,
+        'xl/worksheets/_rels/sheet1.xml.rels': '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/table" Target="../tables/table1.xml"/></Relationships>',
+      },
+    });
+    const sorted = apply(made([...LIST, ['Total', '=SUBTOTAL(109,Prices[Price])'], [null, '=MAX(Prices[Price])']], table('A1:B5', ' totalsRowCount="1"')), byPrice);
+    expect(column(sorted, 'A', 5)).toEqual(['Item', 'Ash', 'Elm', 'Oak', 'Total']);
+    expect(column(sorted, 'B', 6).slice(4)).toEqual(['=SUBTOTAL(109,Prices[Price])', '=MAX(Prices[Price])']);
+    expect(refused(made(LIST, table('A1:B3', '')), byPrice)).toBe('A table covers only some of these rows, so they cannot be sorted together.');
   });
 
   it('puts numbers before text and empty cells last, both ways, and keeps equal rows in order', () => {
@@ -231,6 +336,27 @@ describe('sort', () => {
     const book = open(hand(rows('<row r="1"><c r="A1"><f>B1</f><v>1</v></c><c r="B1"><v>1</v></c></row><row r="2"><c r="A2"><f>B2</f><v>2</v></c><c r="B2"><v>2</v></c></row>')));
     const next = apply(book, { op: 'sort', sheet: 'One', col: 1, dir: 'asc', header: false }, (_s, r) => ({ k: 'n', v: -r }));
     expect([shown(next, 'One', 'B1'), shown(next, 'One', 'B2'), ...formulas(next, 'One', ['A1', 'A2'])]).toEqual(['2', '1', 'B1', 'B2']);
+  });
+});
+
+describe('sort, for every fixture', () => {
+  it.each(fixtureNames)('%s: each formula still comes to the same, or nothing is sorted', (name) => {
+    const book = fixture(name);
+    const all = (of: Workbook): string[] => {
+      const calc = calculator();
+      calc.use(of);
+      const out: string[] = [];
+      for (const s of of.sheets) s.rows.each((row, n) => row.cells.forEach((c) => c.f !== null && !/\b(?:ROW|CELL|OFFSET|INDIRECT|RAND|RANDBETWEEN|NOW)\(/i.test(c.f) && out.push(`${s.name} ${JSON.stringify(calc.value(s.name, n, c.c)?.v ?? null)}`)));
+      return out.sort();
+    };
+    const before = all(book);
+    for (const { name: sheet } of book.sheets.filter((s) => !lockOf(book, s))) {
+      for (const [col, dir] of [[1, 'desc'], [2, 'asc']] as const) {
+        const applied = applyOp(book, { op: 'sort', sheet, col, dir, header: true });
+        if (applied.ok) expect(all(applied.book), `${sheet} ${String(col)}`).toEqual(before);
+        else expect(applied.detail).toMatch(/table|merged|only part of the rows/);
+      }
+    }
   });
 });
 

@@ -70,6 +70,16 @@ export class FormulaShift {
   }
 }
 
+/** The workbook's own text with its defined names, in their order, saying something else. */
+export function writeNames(text: string, root: XmlNode, formulas: readonly string[]): string {
+  const edits = new XmlEdits(text);
+  for (const [i, node] of childrenOf(child(root, 'definedNames'), 'definedName').entries()) {
+    const next = formulas[i];
+    if (next !== undefined && next !== unescapeXml(text.slice(node.innerStart, node.innerEnd))) edits.inner(node, escapeText(next));
+  }
+  return edits.toString();
+}
+
 /** Where a box went, or null when nothing of it is left. */
 export function shiftBox(box: Box, change: LineShift): Box | null {
   const span = change.axis === 'row' ? shiftSpan(box.r1, box.r2, change) : shiftSpan(box.c1, box.c2, change);

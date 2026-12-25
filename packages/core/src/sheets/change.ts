@@ -1,6 +1,7 @@
 import { type SHEET_LOCKS, SHEET_CELLS_MAX } from '@majarra/shared';
 import { type Area, inBox } from './address.js';
-import type { Cell, Row } from './grid.js';
+import { XmlCells } from './cell-xml.js';
+import type { Cell, Row, RowTable } from './grid.js';
 import type { Sheet } from './sheet.js';
 import type { CellResult, SheetProblem, Workbook } from './workbook.js';
 
@@ -58,6 +59,26 @@ export function put(sheet: Sheet, puts: Iterable<Put>): Sheet {
     changes.set(n, row.with(next.sort((a, b) => a.c - b.c)));
   }
   return sheet.with({ rows: sheet.rows.with(changes) });
+}
+
+/** The sheet's rows with every formula written another way. `loosen`: a shared formula counts from its first cell, which may have moved. */
+export function mapFormulas(sheet: Sheet, of: (formula: string, r: number, c: number) => string, loosen = false): RowTable {
+  const { codec } = sheet;
+  if (!(codec instanceof XmlCells)) return sheet.rows;
+  const changes = new Map<number, Row>();
+  sheet.rows.each((row, n) => {
+    if (!row.formulas) return;
+    let differs = false;
+    const cells = row.cells.map((cell) => {
+      if (cell.f === null) return cell;
+      const f = of(cell.f, n, cell.c);
+      if (f === cell.f && !(loosen && cell.group)) return cell;
+      differs = true;
+      return codec.withFormula(cell, f);
+    });
+    if (differs) changes.set(n, row.with(cells));
+  });
+  return changes.size > 0 ? sheet.rows.with(changes) : sheet.rows;
 }
 
 /** Whether a cell is filled by an array formula or a data table that covers others too. */
