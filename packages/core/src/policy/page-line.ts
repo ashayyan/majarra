@@ -209,6 +209,8 @@ const UNITS: readonly (readonly [string, string])[] = [
 ];
 const UNIT_NAMES = UNITS.map(([, names]) => names).join('|');
 const unitOf = (name: string): string => UNITS.find(([, names]) => new RegExp(`^(?:${arabicPlain(names)})$`, 'u').test(name))?.[0] ?? name;
+/** Names of what can be counted and paid for one by one. */
+export const COUNTABLE: ReadonlySet<string> = new Set(UNITS.map(([name]) => name).filter((name) => name !== 'size'));
 const COUNTED = new RegExp(`${L}# (?:x )?(?:\\p{L}+ )??(${arabicPlain(UNIT_NAMES)})${R}|${L}(${arabicPlain(UNIT_NAMES)}) (?:x )?#(?!%)`, 'gu');
 const PER = new RegExp(`§ (?:(?:for )?(?:per|each|a|an|/|لكل)|/) ?(${arabicPlain(UNIT_NAMES)}|\\p{L}+)?|§ (${arabicPlain('للشخص|لليلة|للقطعة|للتذكرة|للوحدة|باليوم|بالساعة|للغرفة|each|pp|nightly|ea')})${R}`, 'u');
 const TIMES = new RegExp(`^(?:(.*?) )?(?:§ x # ?(${arabicPlain(UNIT_NAMES)})?|# (?:(${arabicPlain(UNIT_NAMES)}) )?x §)( §)?$`, 'u');

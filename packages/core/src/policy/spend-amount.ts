@@ -1,5 +1,6 @@
 import { toolWords } from './connector-policy.js';
 import { currenciesIn, plainSum, pricesIn, readNumber, smallDigits } from './said-sum.js';
+import { fieldSays, isDay, numberedTwin, unknownField } from './spend-fields.js';
 
 /**
  * What a call that pays would cost, read from its input. It is never less than what may be paid:
@@ -163,6 +164,8 @@ function countOf(raw: unknown): number | null {
   const word = COUNT_WORDS.indexOf(said);
   if (word >= 0) return word;
   if (Object.hasOwn(MORE_WORDS, said)) return MORE_WORDS[said] ?? null;
+  // `5 dozen` is a number of something else than one.
+  if (/\d.*(?:dozen|hundred|thousand|million|gross|score|\bk\b|دزين|مئ|مائ|الف|مليون)/u.test(said)) return null;
   const number = /^(?:[x\u00d7*]\s?)?(\d[\d.,]*)(?:\s?[x\u00d7]|\s?\p{L}+)?$/u.exec(said)?.[1];
   return number === undefined ? null : readNumber(number);
 }
@@ -186,6 +189,9 @@ function countIn(words: string, things: boolean): number {
 
 /** The number of a day; null when it is none. */
 function dayOf(raw: string): number | null {
+  const named = /(\d{1,2})(?:st|nd|rd|th)? ([a-z]{3})[a-z]*,? (\d{4})/i.exec(raw);
+  const monthNamed = 'janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(named?.[2]?.toLowerCase() ?? '?') / 3;
+  if (named !== null && Number.isInteger(monthNamed) && monthNamed >= 0) return Date.UTC(Number(named[3]), monthNamed, Number(named[1])) / 86_400_000;
   const said = /^\s*(\d{4})[-/](\d{1,2})[-/](\d{1,2})/.exec(raw) ?? null;
   const other = said === null ? /^\s*(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/.exec(raw) : null;
   const [year, month, day] = said ? [said[1], said[2], said[3]] : [other?.[3], other?.[2], other?.[1]];
@@ -228,9 +234,25 @@ const near = (a: number, b: number): boolean => Math.abs(a - b) < 0.005;
 const most = (all: readonly number[]): number => Math.max(0, ...all);
 const together = (all: readonly number[]): number => all.reduce((a, b) => a + b, 0);
 
+/** Every sum that a call names, and whether one of them is what is paid in all. */
+function sumsIn(value: unknown, depth = 0): { readonly sums: readonly number[]; readonly inAll: boolean } {
+  if (typeof value !== 'object' || value === null || depth > DEPTH_MAX) return { sums: [], inAll: false };
+  const found = Object.entries(value).map(([name, raw]) => {
+    if (typeof raw === 'object') return sumsIn(raw, depth + 1);
+    const key = nameOf(toolWords(name));
+    const kind = Array.isArray(value) ? null : kindOf(toolWords(name), key);
+    const n = kind === null || kind === 'skip' || kind === 'fee_rate' ? null : (numberOf(raw, ONLY_MONEY.test(key))?.n ?? null);
+    return { sums: n === null ? [] : [n, n / 100], inAll: n !== null && (kind === 'whole' || kind === 'said' || kind === 'part') };
+  });
+  return { sums: found.flatMap(({ sums }) => sums), inAll: found.some(({ inAll }) => inAll) };
+}
+
 export function spendAmount(asked: unknown): Spend | null {
   const input = unpacked(asked);
   if (typeof input !== 'object' || input === null) return null;
+  const { sums: named, inAll: paidInAll } = sumsIn(input);
+  /** Money that is named in words, and may be the one of the call. */
+  const inWords: (readonly string[])[] = [];
   const currencies = new Set<string>();
   let unsure: string | undefined;
   let small = false;
@@ -324,6 +346,12 @@ export function spendAmount(asked: unknown): Spend | null {
     /** What a price is for one of, and the names of the counts. */
     const perOne: string[] = [];
     const counts: string[] = [];
+    const beside = Object.keys(value).map((name) => toolWords(name).join('_'));
+    const twin = numberedTwin(Object.entries(value).flatMap(([name, raw]) => (numberOf(raw, true) !== null && !['skip', null].includes(kindOf(toolWords(name), nameOf(toolWords(name)))) ? [name] : [])));
+    if (twin !== undefined) unsure = unknownField(twin);
+    let days = 0;
+    // The price at which something is bought, and not how much of it.
+    const atPrice = beside.some((name) => /(?:^|_)(?:limit|stop|strike|ask|spot|entry|trigger)_price$/.test(name));
 
     for (const [name, raw] of Object.entries(value)) {
       const words = toolWords(name);
@@ -357,6 +385,14 @@ export function spendAmount(asked: unknown): Spend | null {
         continue;
       }
       const kind = kindOf(words, key);
+      const sum = kind !== null && kind !== 'skip' && (typeof raw === 'object' ? raw !== null : numberOf(raw, ONLY_MONEY.test(key)) !== null && (kind !== 'fee' || !/\p{L}{4}.*\s/u.test(String(raw)) || pricesIn(String(raw)).length > 0));
+      if (!sum && !oneOfThem && !(OFF.test(spelled) && numeric) && !(typeof raw === 'object' && FEES.test(key))) {
+        const says = fieldSays(raw, { spelled, fee: kind === 'fee', paidInAll, sums: named, beside });
+        if (says === 'unknown') unsure ??= unknownField(name);
+        else if (says === 'count') doubt ??= ONE_OR_ALL;
+        if (typeof raw === 'string' && FREE_WORDS.test(spelled)) inWords.push(...pricesIn(raw).flatMap(({ marks }) => marks));
+      }
+      if (sum && typeof raw !== 'object' && !oneOfThem && /(?:^|_)(?:every|repeat\w*|recur\w*|auto\w*|cron|until|standing|refill)(?:_|$)/.test(spelled)) unsure ??= unknownField(name);
       const add = (n: number): void => {
         if (FIRST.test(key)) {
           first.push(n);
@@ -375,9 +411,10 @@ export function spendAmount(asked: unknown): Spend | null {
           if (OF_ONE.test(spelled)) ofOne = true;
         } else said.push(n);
       };
-      if (typeof raw === 'string' && /^\s*\d/.test(raw)) {
+      if (typeof raw === 'string' && /\d/.test(raw) && (dayOf(raw) !== null || isDay(raw))) {
         if (BEGINS.test(spelled)) begins ??= dayOf(raw);
         else if (ENDS.test(spelled)) ends ??= dayOf(raw);
+        if (BEGINS.test(spelled) || ENDS.test(spelled)) days += dayOf(raw) === null ? 1 : 0;
       }
       if (typeof raw === 'object' && raw !== null) {
         if (FEES.test(key)) {
@@ -464,7 +501,8 @@ export function spendAmount(asked: unknown): Spend | null {
     const forOne = perOne.some((one) => !counts.some((name) => (COUNTED_BY[one] ?? new RegExp(`(^|_)${one}`)).test(name)));
     if (forOne) doubt = FOR_ONE;
     // A price beside the days of a stay may be for each night of it.
-    if (begins !== null && ends !== null && ends - begins > 1 && !counts.some((name) => HOW_LONG.test(name) || /nights$/.test(name))) doubt ??= FOR_ONE;
+    if (atPrice && counts.length === 0) doubt ??= ONE_OR_ALL;
+    if ((days > 1 || (begins !== null && ends !== null && ends - begins > 1)) && !counts.some((name) => HOW_LONG.test(name) || /nights$/.test(name))) doubt ??= FOR_ONE;
     if (whole.length + part.length + said.length + each.length === 0 && lines === null) return { ...NOTHING, fees, tips, loose: things, ...(doubt !== undefined && { doubt }) };
     if (whole.length === 0 && feesToCome && fees === 0) unsure ??= FEES_UNKNOWN;
     // Several prices, and none of them is the whole: all of them may be paid.
@@ -528,6 +566,7 @@ export function spendAmount(asked: unknown): Spend | null {
   // Sums of small money are whole.
   const amount = Math.round(((cost.sum ?? 0) + (cost.sum === null ? cost.fees : 0)) * 1000) / 1000;
   unsure ??= cost.doubt ?? (cost.sum === null && cost.loose > 1 ? ONE_OR_ALL : undefined);
+  if (inWords.length > 0 && !inWords.every((means) => means.some((code) => currencies.has(code)))) for (const [code] of inWords) if (code !== undefined) currencies.add(code);
   const [currency = null] = currencies;
   if (currencies.size > 1) unsure = 'This names more than one currency.';
   if (small && currency !== null && smallDigits(currency) !== 2) unsure = NOT_PLAIN;
