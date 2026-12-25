@@ -165,7 +165,8 @@ export function onSideEvent(bridge: MajarraBridge, listener: (event: SideEvent) 
 
 // --- What goes with a message -------------------------------------------------------------------
 
-export const attachText = (bridge: MajarraBridge, name: string, text: string) => readPicked(() => bridge.invoke('attach.text', { name, text }));
+export const attachText = (bridge: MajarraBridge, name: string, text: string, secretOk = false) =>
+  readPicked(() => bridge.invoke('attach.text', { name, text, ...(secretOk && { secretOk: true as const }) }));
 export const attachChat = (bridge: MajarraBridge, threadId: string) => readPicked(() => bridge.invoke('attach.chat', { threadId }));
 export const attachFile = (bridge: MajarraBridge, threadId: string, ref: string) => readPicked(() => bridge.invoke('attach.file', { threadId, ref }));
 export interface FoundFile {

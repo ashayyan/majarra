@@ -54,7 +54,7 @@ export const chatEssentialsRequestSchemas = {
   'side.stop': z.strictObject({ sideId: id }),
   'side.close': z.strictObject({ sideId: id }),
   'thread.queue.edit': z.strictObject({ threadId, id: z.string().min(1).max(100), text: said(QUEUE_TEXT_MAX), secretOk }),
-  'attach.text': z.strictObject({ name: z.string().trim().min(1).max(255), text: z.string().min(1).max(PASTE_TEXT_MAX) }),
+  'attach.text': z.strictObject({ name: z.string().trim().min(1).max(255), text: z.string().min(1).max(PASTE_TEXT_MAX), secretOk }),
   'attach.chat': z.strictObject({ threadId }),
   'attach.find': z.strictObject({ threadId, query: z.string().max(200) }),
   'attach.file': z.strictObject({ threadId, ref: id }),

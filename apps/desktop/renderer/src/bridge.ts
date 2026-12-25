@@ -872,7 +872,7 @@ export interface BridgeRequests extends MachineBridgeRequests, FeatureBridgeRequ
    * P12-H4: bots in order, each step in a chat of its own. Resolves { threadIds: string[] }, the
    * steps' chats in order; NOT_FOUND when a bot is gone.
    */
-  'pipeline.start': { title: string; goal: string; botIds: string[] };
+  'pipeline.start': { title: string; goal: string; botIds: string[]; secretOk?: true };
   /** Model teams: saved teams, newest change first. Resolves { teams }, checked with teams/model.ts readTeam. */
   'team.list': Record<string, never>;
   /** Make a team, or change one by id. Resolves the team; NOT_FOUND when the bot is gone. */
@@ -1219,7 +1219,7 @@ export interface BridgeRequests extends MachineBridgeRequests, FeatureBridgeRequ
   /** From the bar: hand the text to Majarra's window as a new chat's draft. Resolves { sent: true }. */
   'askBar.submit': { text: string; withItem?: boolean };
   /** P12-B4, from the bar: start a chat with the text and answer it in the bar. Resolves { threadId, runId }. */
-  'askBar.ask': { text: string; withItem?: boolean; botId?: string; job?: boolean; factCheck?: boolean; attachments?: string[] };
+  'askBar.ask': { text: string; withItem?: boolean; botId?: string; job?: boolean; factCheck?: boolean; attachments?: string[]; secretOk?: true };
   /** P12-O3b, from the bar: main's own dialog for files to send with the question. Resolves { files, refused }. */
   'askBar.attach': Record<string, never>;
   /** P12-B4, from the bar: show that chat in Majarra's window. Resolves { opened: true }. */

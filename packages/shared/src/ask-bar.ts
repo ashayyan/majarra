@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { PC_APPS_MAX, PC_APP_INPUT_MAX, pcAppExe } from './pc.js';
 import { attachedFileSchema, attachmentIdsSchema, attachRefusalSchema, ATTACH_FILES_MAX } from './attachments.js';
+import { secretOk } from './paste.js';
 
 /**
  * The ask bar (P12-B1, ROADMAP R10 "Point at it"): a global hotkey opens a small bar over the app
@@ -175,6 +176,7 @@ export const askBarRequestSchemas = {
     factCheck: z.boolean().optional(),
     /** P12-O3b: files picked with askBar.attach, by id. Their text goes as outside text too. */
     attachments: attachmentIdsSchema.optional(),
+    secretOk,
   }),
   /**
    * P12-O3b, from the bar: main's own open dialog, over the bar, for files to send with the

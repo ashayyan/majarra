@@ -223,7 +223,7 @@ export interface FeatureBridgeRequests {
   /** Resolves { queued }. */
   'thread.queue.edit': { threadId: string; id: string; text: string } & SecretOk;
   /** These three answer as attach.pick does. */
-  'attach.text': { name: string; text: string };
+  'attach.text': { name: string; text: string } & SecretOk;
   'attach.chat': { threadId: string };
   'attach.file': { threadId: string; ref: string };
   /** Files under the chat's folder. Resolves { files }. */

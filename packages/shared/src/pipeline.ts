@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { secretOk } from './paste.js';
 
 /**
  * P12-H4: a pipeline of bots in order (pull, draft, review). The person names it, writes the goal
@@ -17,6 +18,7 @@ export const pipelineRequestSchemas = {
     title: z.string().trim().min(1).max(PIPELINE_TITLE_MAX).regex(/^\P{Cc}*$/u),
     goal: z.string().trim().min(1).max(PIPELINE_GOAL_MAX),
     botIds: z.array(z.uuid()).min(PIPELINE_STEPS_MIN).max(PIPELINE_STEPS_MAX),
+    secretOk,
   }),
 } as const;
 
