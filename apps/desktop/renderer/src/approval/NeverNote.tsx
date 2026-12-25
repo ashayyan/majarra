@@ -5,7 +5,7 @@ import { useT, type MessageKey } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
 import { CloseButton } from '../states/CloseButton';
 import { removeAllowRule, type AllowScopeView } from './alwaysAllow';
-import { setLastNever, type LastNever } from './lastNever';
+import { setLastNever, useLastNever, type LastNever } from './lastNever';
 
 /** As long as a deleted chat can be brought back. Settings has the rule after that. */
 const SHOWN_MS = 30_000;
@@ -16,8 +16,18 @@ const MADE_COPY: Record<AllowScopeView['kind'], MessageKey> = {
   tool: 'godNeverMadeTool',
 };
 
-/** Over the message box right after Never: what no bot will do from now on, and Undo. */
-export function NeverNote({ made: { bridge, rule }, onDone }: { made: LastNever; onDone: () => void }) {
+/**
+ * Over the message box right after Never: what no bot will do from now on, and Undo. Nothing once the
+ * rule is taken away elsewhere, or in another chat than the one it was made in. It asks nothing, and
+ * a question has its place.
+ */
+export function NeverNote({ threadId, covered, onDone }: { threadId: string | null; covered: boolean; onDone: () => void }) {
+  const made = useLastNever();
+  useEffect(() => () => setLastNever(null), [threadId]);
+  return made && !covered && <Note key={made.rule.id} made={made} onDone={onDone} />;
+}
+
+function Note({ made: { bridge, rule }, onDone }: { made: LastNever; onDone: () => void }) {
   const t = useT();
   const root = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<'made' | 'busy' | 'failed' | 'undone'>('made');
@@ -33,8 +43,10 @@ export function NeverNote({ made: { bridge, rule }, onDone }: { made: LastNever;
   const undo = async () => {
     if (state === 'busy') return;
     setState('busy');
+    setLastNever({ bridge, rule, undoing: true });
     const r = await removeAllowRule(bridge, rule.id);
     setState(r.ok ? 'undone' : 'failed');
+    if (!r.ok) setLastNever({ bridge, rule });
     if (r.ok) onDone();
   };
   const { kind, tool, value } = rule.scope;

@@ -7,6 +7,7 @@ import { KeepButton } from '../boards/KeepButton';
 import { BOARDS_READY } from '../boards/ready';
 import { APP_LANG, useT, type MessageKey } from '../i18n';
 import { ApprovalRecord, approvalScope, type ApprovalCardDecision } from '../approval/ApprovalCard';
+import { NeverNote } from '../approval/NeverNote';
 import { OfferedApprovalCard } from '../approval/OfferedApprovalCard';
 import { riskClassFor } from '../approval/riskClass';
 import { createThread, decideApproval, forkThread, sendPrompt, setThreadModel, type ApprovalDecision } from './api';
@@ -1265,6 +1266,7 @@ export function ChatView({
       )}
       {panel && draftId !== null && <PlanLine open={planOpen} onToggle={() => (planOpen ? panel.close() : panel.show('plan'))} />}
       {question}
+      <NeverNote threadId={state.threadId} covered={Boolean(question)} onDone={() => boxRef.current?.focus()} />
       <Composer
         value={draft}
         onChange={(text, caret) => {

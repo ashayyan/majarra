@@ -3,10 +3,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ThreadSummary } from '../src/bridge';
+import { removeAllowRule } from '../src/approval/alwaysAllow';
 import { ChatView } from '../src/chat/ChatView';
 import en from '../src/i18n/en.json';
 import { createMockBridge, SAMPLE_THREADS, type MockBridge, type MockBridgeOptions } from '../src/mockBridge';
-import { askOf } from './helpers';
+import { askOf, one } from './helpers';
 
 vi.mock('../src/godmode/ready', () => ({ GOD_READY: true }));
 
@@ -32,6 +33,8 @@ async function never(options: MockBridgeOptions = {}) {
   return { bridge, user, box, button, open: (threadId: string) => rerender(chat(threadId)) };
 }
 const rules = async (bridge: MockBridge) => ((await bridge.invoke('settings.listAllowRules', {})) as { data: { rules: unknown[] } }).data.rules;
+
+const standing = () => one<HTMLElement>(document, '.chat-head-state');
 
 describe('Never on the card', () => {
   it('says what it stops, and that it is for every bot', async () => {
@@ -94,5 +97,29 @@ describe('Never on the card', () => {
     await user.click(within(note).getByRole('button', { name: en.memoryClose }));
     expect(screen.queryByText(MADE)).toBeNull();
     expect(box).toHaveFocus();
+  });
+
+  it('is no question: the chat does not say it needs you while the note is there', async () => {
+    const { user, button } = await never();
+    expect(standing()).toHaveTextContent(en.botStateWaiting);
+    await user.click(button);
+    await screen.findByText(MADE);
+    await waitFor(() => expect(standing()).toHaveTextContent(en.botStateThinking));
+    expect(screen.getByText(MADE)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: en.godUndo }));
+    await screen.findByText(en.godNeverUndone);
+    expect(standing()).toHaveTextContent(en.botStateThinking);
+  });
+
+  it('goes when the rule is taken away in Settings, and stays when another one is', async () => {
+    const { bridge, user, button } = await never();
+    await user.click(button);
+    await screen.findByText(MADE);
+    const [rule] = (await rules(bridge)) as [{ id: string }];
+    await act(async () => void (await removeAllowRule(bridge, 'another')));
+    expect(screen.getByText(MADE)).toBeVisible();
+    await act(async () => void (await removeAllowRule(bridge, rule.id)));
+    expect(screen.queryByText(MADE)).toBeNull();
+    expect(screen.queryByText(en.godNeverUndone)).toBeNull();
   });
 });

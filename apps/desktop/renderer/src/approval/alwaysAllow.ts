@@ -108,16 +108,16 @@ export function listAllowRules(bridge: MajarraBridge): Promise<Answer<AllowRuleV
   );
 }
 
-const watching = new Set<() => void>();
+const watching = new Set<(removed?: string) => void>();
 
-/** Tells `listener` when this window made a rule that holds bots back, or took any rule away. */
-export function onRulesChanged(listener: () => void): () => void {
+/** Tells `listener` when this window made a rule that holds bots back, or took any rule away: `removed`, by its id. */
+export function onRulesChanged(listener: (removed?: string) => void): () => void {
   watching.add(listener);
   return () => watching.delete(listener);
 }
 
-const rulesChanged = () => {
-  for (const listener of watching) listener();
+const rulesChanged = (removed?: string) => {
+  for (const listener of watching) listener(removed);
 };
 
 export async function removeAllowRule(bridge: MajarraBridge, id: string): Promise<Answer<boolean>> {
@@ -126,7 +126,7 @@ export async function removeAllowRule(bridge: MajarraBridge, id: string): Promis
     () => bridge.invoke('settings.removeAllowRule', { id }),
     (data) => (isRecord(data) && hasOnly(data, ['removed']) && typeof data.removed === 'boolean' ? data.removed : null),
   );
-  if (r.ok) rulesChanged();
+  if (r.ok) rulesChanged(id);
   return r;
 }
 

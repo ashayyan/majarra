@@ -1,6 +1,4 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { setLastNever, useLastNever } from '../approval/lastNever';
-import { NeverNote } from '../approval/NeverNote';
 import { OfferedApprovalCard } from '../approval/OfferedApprovalCard';
 import { riskClassFor } from '../approval/riskClass';
 import type { MajarraBridge } from '../bridge';
@@ -17,10 +15,7 @@ interface FamilyApprovalInput {
   onAnswered: () => void;
 }
 
-/**
- * What a role or a helper of this chat asks, as the card docked to its composer. While none asks, the
- * note about the Never rule the person just made in this chat; null without either.
- */
+/** What a role or a helper of this chat asks, as the card docked to its composer; null while none asks. */
 export function useFamilyApproval({ bridge, threadId, onAnswered }: FamilyApprovalInput): ReactNode {
   const t = useT();
   const [asked, setAsked] = useState<{ of: string; list: readonly FamilyApproval[] } | null>(null);
@@ -51,11 +46,8 @@ export function useFamilyApproval({ bridge, threadId, onAnswered }: FamilyApprov
     };
   }, [bridge, threadId, read]);
 
-  const lastNever = useLastNever();
-  useEffect(() => () => setLastNever(null), [threadId]);
-
   const ask = asked !== null && asked.of === threadId ? asked.list[0] : undefined;
-  if (!bridge || !ask) return lastNever && <NeverNote key={lastNever.rule.id} made={lastNever} onDone={onAnswered} />;
+  if (!bridge || !ask) return null;
   const { approvalId, tool, summary, roleLabel } = ask;
   const decide = async (decision: ApprovalDecision, always?: true) => {
     if (sending !== null) return;
