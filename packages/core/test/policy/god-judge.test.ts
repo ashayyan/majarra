@@ -203,13 +203,15 @@ run('the browser and this PC', [
   [`mcp__majarra__${BROWSER_TOOL_PREFIX}type`, { target: '#n', text: '4111111111111111' }, 'refuse:card_number', 'refuse:card_number'],
   [`${PCT}look`, {}, 'go', 'park:step'],
   [`${PCT}see`, {}, 'go', 'park:step'],
-  [`${PCT}click`, { x: 1, y: 2 }, 'go', 'park:step'],
+  [`${PCT}click`, { x: 1, y: 2 }, 'park:step', 'park:step'],
   [`${PCT}open`, { app: 'spotify.exe' }, 'go', 'park:step'],
   [`${PCT}open`, { app: 'cmd.exe' }, 'send_back', 'park:step'],
   [`${PCT}open`, { app: 'bitwarden.exe' }, 'refuse:locked_app', 'refuse:locked_app'],
   [`${PCT}type`, { text: 'Dear all' }, 'go', 'park:step'],
   [`${PCT}type`, { text: 'format C: /q /y' }, 'refuse:wipe', 'park:step'],
-  [`${PCT}key`, { key: 'Enter' }, 'go', 'park:step'],
+  [`${PCT}key`, { key: 'Enter' }, 'park:step', 'park:step'],
+  [`${PCT}key`, { key: 'Tab' }, 'go', 'park:step'],
+  [`${PCT}key`, { key: 'ctrl+s' }, 'go', 'park:step'],
   [`${PCT}key`, { key: 'win+r' }, 'send_back', 'park:step'],
 ]);
 

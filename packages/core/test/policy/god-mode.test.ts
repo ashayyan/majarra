@@ -551,6 +551,28 @@ describe('what a step gets', () => {
       expect(await kit.says(chat, order)).toBe('park');
     });
 
+    it('an Allow once of a click at a point holds only while the same button stands there', async () => {
+      const spot = (label: string) => ({ exe: 'shop', at: { kind: 'button' as const, label }, buttons: [label], text: `Total\nSAR 30.00\n${label}`, cut: false });
+      let shown = spot('Pay SAR 30.00');
+      const asked: string[] = [];
+      kit.start({
+        spotAt: (thread, _call, at) => {
+          asked.push(`${thread === chat ? 'chat' : thread} ${at}`);
+          return Promise.resolve(shown);
+        },
+        places: { of: () => Promise.resolve({ place: { ...server, kind: 'pc' }, reader: readerOf({}) }), copy: () => Promise.resolve(null) },
+      });
+      const id = kit.on(chat, { cap: 100 });
+      const click = call('mcp__majarra__pc_control__click', { x: 640, y: 512 });
+      expect(await kit.says(chat, click)).toBe('park');
+      kit.store.answer(kit.store.pending(id)[0]?.id ?? '', 'allow');
+      shown = spot('Pay SAR 90.00');
+      expect(await kit.says(chat, click)).toBe('park');
+      shown = spot('Pay SAR 30.00');
+      expect(await kit.says(chat, click)).toBe('allow');
+      expect(new Set(asked)).toEqual(new Set(['chat point']));
+    });
+
     it('one with no result is not known, and the person looks', async () => {
       const id = kit.on(chat, { cap: 100 });
       kit.god.approved(chat, domain);

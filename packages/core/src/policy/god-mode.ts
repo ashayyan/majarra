@@ -13,6 +13,7 @@ import {
   type ParkedKind,
 } from '@majarra/shared';
 import type { ButtonInfo } from '../browser/field-guard.js';
+import type { ScreenSpot } from '../pc/screen-spot.js';
 import { enginePolicy } from '../engines/engine-policy.js';
 import { godScan, type ApprovalCall } from './approval-policy.js';
 import { connectorTool, toolWords } from './connector-policy.js';
@@ -170,6 +171,8 @@ export interface GodModeOptions {
   readonly places?: GodPlaces;
   /** What stands at a target of the page the chat's bot has open (BrowserTools.button). Absent: every click waits. */
   readonly buttonAt?: (threadId: string, target: string) => Promise<ButtonInfo | null>;
+  /** What a click or a key of the chat's bot meets in the app in front (PcTools.spot). Absent: every click there waits. */
+  readonly spotAt?: (threadId: string, call: ApprovalCall, at: 'point' | 'focus') => Promise<ScreenSpot | null>;
   /** Keeps the sessions and their reports. Absent: they are gone with the app. */
   readonly store?: GodStore;
   /** Of the computer, as it runs now (it changes when the computer restarts). */
@@ -636,12 +639,13 @@ export class GodMode {
   // -------------------------------------------------------------- what it needs to know
 
   async #stepContext(session: Session, at: GodPlace | null, threadId: string): Promise<StepContext> {
-    const { buttonAt, places } = this.#o;
+    const { buttonAt, spotAt, places } = this.#o;
     const appsAt = session.data.target.kind === 'pc' ? null : ((await places?.of(threadId, THIS_PC).catch(() => null)) ?? null);
     const approved = this.#approvedFor(session, threadId)?.[1];
     return {
       appsAt,
       ...(buttonAt && { button: (target: string) => buttonAt(threadId, target) }),
+      ...(spotAt && { spot: (call: ApprovalCall, spot: 'point' | 'focus') => spotAt(threadId, call, spot) }),
       place: at?.place ?? null,
       reader: at?.reader ?? { read: () => Promise.resolve({ problem: 'missing' }), real: () => Promise.resolve(null) },
       left: this.#leftCents(session) / 100,

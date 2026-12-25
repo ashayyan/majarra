@@ -64,6 +64,12 @@ const LOOK = 'If it is right, allow this purchase, or press the button yourself.
 const NOT_COUNTED = 'This button pays, and no purchase within the cap was counted for it.';
 const NO_BUTTON = `This button pays, and Majarra cannot see how much. Look at it first. ${LOOK}`;
 
+/** The same in an app of this PC, which has no address: nobody can tell who is paid, so no purchase opens a button there. */
+function inWindow(found: Pressing, { amount, currency }: Sum): string {
+  const more = found.says === 'higher' ? ` It names ${String(found.total)} ${currency}, more than the ${String(amount)} ${currency} of this purchase.` : '';
+  return `This button in an app pays, and Majarra cannot tell who is paid there.${more} Look at the app. If it is right, allow this purchase, or press the button yourself.`;
+}
+
 /** Why the page or the button keeps a purchase waiting, and what the person can do. */
 function whyNot(found: Exclude<Pressing, { readonly says: 'fits' }>, { amount, currency }: Sum): string {
   switch (found.says) {
@@ -103,7 +109,7 @@ function otherSeller({ seller }: OpenPurchase): string {
  * on a page of its seller. One that waits names the purchase it is most likely for, so an Allow once
  * makes that one and leaves none open to be paid again. With no button read, nothing that pays goes.
  */
-function paying(button: ButtonInfo | undefined, ctx: StepContext): StepJudgement {
+function paying(button: ButtonInfo | undefined, ctx: StepContext, inApp = false): StepJudgement {
   const { approved, passes = [] } = ctx;
   const waits = (purchase: Sum, costs: number, why: string): StepJudgement => says({ do: 'park', kind: 'payment', why, buys: { purchase, costs } });
   if (button === undefined) {
@@ -118,7 +124,7 @@ function paying(button: ButtonInfo | undefined, ctx: StepContext): StepJudgement
   const last = held.findLast(({ here }) => here) ?? held.findLast(({ found }) => found.says === 'fits') ?? held.at(-1);
   if (last === undefined) return park('payment', NOT_COUNTED);
   const { purchase, here, found } = last;
-  const why = [...(here ? [] : [otherSeller(purchase)]), ...(found.says === 'fits' ? [] : [whyNot(found, purchase)])].join(' ');
+  const why = inApp ? inWindow(found, purchase) : [...(here ? [] : [otherSeller(purchase)]), ...(found.says === 'fits' ? [] : [whyNot(found, purchase)])].join(' ');
   const cost = costs(button, purchase, found);
   // Nothing more is counted than what the person was shown.
   const shown = cost === purchase.amount || why.includes(` ${String(cost)} ${purchase.currency}`) ? '' : ` Allowing it counts ${String(cost)} ${purchase.currency}.`;
@@ -177,10 +183,30 @@ export function leadsTo({ label, type, href, page }: ButtonInfo): string | null 
 }
 
 /** The answer for what these words say, or null when they say nothing that matters. */
-function meaning(words: readonly string[], ctx: StepContext, button?: ButtonInfo): StepJudgement | null {
-  if (words.some((w) => PAY_WORDS.test(spelled(w))) || (button === undefined ? words.some(named) : lastButton(button))) return paying(button, ctx);
+function meaning(words: readonly string[], ctx: StepContext, button?: ButtonInfo, inApp = false): StepJudgement | null {
+  if (words.some((w) => PAY_WORDS.test(spelled(w))) || (button === undefined ? words.some(named) : lastButton(button))) return paying(button, ctx, inApp);
   if (words.some((w) => GONE_WORDS.test(w))) return park('step', 'This button deletes something for good.');
   return words.some((w) => POST_WORDS.test(w)) ? says({ do: 'go', sent: true }) : null;
+}
+
+/** These words are of a button that pays. */
+export const saysPay = (words: string): boolean => PAY_WORDS.test(spelled(words));
+
+/** A control in an app of this PC that was read. */
+export function pressedInApp(call: ApprovalCall, button: ButtonInfo, ctx: StepContext): StepJudgement {
+  if (button.label.trim() === '') return park('step', NOT_READ);
+  const judged = meaning([...godScan.strings(call.input).map(({ value }) => value), button.label], ctx, button, true) ?? GO;
+  return { ...judged, hashes: asSeen(button, judged) };
+}
+
+/** A key that may press the button that pays in this window, which says so nowhere. */
+export function mayPayInApp(button: ButtonInfo, ctx: StepContext, why: string): StepJudgement {
+  const judged = paying(button, ctx, true);
+  const { verdict } = judged;
+  if (verdict.do !== 'park') return judged;
+  const counts = verdict.buys === undefined ? '' : ` Allowing it counts ${String(verdict.buys.costs)} ${verdict.buys.purchase.currency}.`;
+  const waits: StepJudgement = { ...judged, verdict: { ...verdict, why: `${why}${counts}` } };
+  return { ...waits, hashes: asSeen(button, waits) };
 }
 
 /** What the call itself says about what is pressed. */

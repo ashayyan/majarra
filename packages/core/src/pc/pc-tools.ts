@@ -3,6 +3,7 @@ import type { BridgeCallContext } from '../mcp/mcp-bridge.js';
 import type { ServedTools } from '../browser/browser-tools.js';
 import { randomBytes } from 'node:crypto';
 import { PC_COORD_MAX, PC_EXE, PC_KEY_MAX, PC_TYPE_MAX, PcDriverError, PcRefusedError, type PcAction, type PcControl, type PcDriver } from './pc-control.js';
+import type { ScreenSpot } from './screen-spot.js';
 import { splitLook, treeIsThin } from './screen-picture.js';
 
 /**
@@ -81,7 +82,7 @@ const TOOLS: Readonly<Record<string, ToolSpec>> = {
   },
   click: {
     description:
-      "The person's PC: click at a point in the app in front, in pixels from its window's top left corner, as look gives them; with in set to picture, a point in the last picture see gave. A click that would pay, send or delete needs the person's yes first.",
+      "The person's PC: click at a point in the app in front, in pixels from its window's top left corner, as look gives them; with in set to picture, a point in the last picture see gave. Majarra may hold a click that would pay or delete something until the person says yes.",
     inputSchema: {
       type: 'object',
       properties: { x: COORD, y: COORD, in: { type: 'string', enum: ['window', 'picture'] } },
@@ -233,6 +234,17 @@ export class PcTools {
       if (error instanceof PcRefusedError || error instanceof PcUnavailableError || error instanceof PcDriverError) return failed(error.message);
       return failed('The PC could not do that step.');
     }
+  }
+
+  /** What a call of these tools would press: the control at its point, or the one with the focus. Null when that cannot be read. */
+  async spot(threadId: string, call: { readonly tool: string; readonly input?: unknown }, at: 'point' | 'focus'): Promise<ScreenSpot | null> {
+    const botId = this.#bot({ threadId });
+    if (botId === undefined) return null;
+    if (at === 'focus') return this.#control.spot(botId, 'focus');
+    const input = call.input;
+    if (typeof input !== 'object' || input === null || Array.isArray(input)) return null;
+    const action = this.#action(botId, 'click', input as Readonly<Record<string, unknown>>);
+    return action?.kind === 'click' ? this.#control.spot(botId, { x: action.x, y: action.y }) : null;
   }
 
   /** The call as an action; a click in a picture becomes a click in the window. */

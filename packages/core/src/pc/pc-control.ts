@@ -21,6 +21,7 @@ export interface PcApp {
   readonly id?: string;
 }
 
+import { spotIn, type ScreenSpot, type SpotOf } from './screen-spot.js';
 import { sensitiveScreen, treeIsThin, type PcPicture, type PcShot, type SensitiveScreen } from './screen-picture.js';
 
 export type PcAction =
@@ -89,6 +90,7 @@ export type PcRefusal =
   | { readonly reason: 'no-open' }
   | { readonly reason: 'not-opened'; readonly exe: string }
   | { readonly reason: 'sensitive-screen'; readonly exe: string; readonly why: SensitiveScreen | 'unchecked' }
+  | { readonly reason: 'own-window' }
   | { readonly reason: 'bad-action' };
 
 export type PcLogEntry =
@@ -132,6 +134,8 @@ function refusalWords(r: PcRefusal): string {
       return r.why === 'unchecked'
         ? 'Majarra could not check the window for a password field or a bank page, so no picture was kept. Stop here and tell the person: they do this step.'
         : `The window shows ${r.why === 'password' ? 'a password field or a sign-in' : 'a bank or card page'}, so no picture was kept. Stop here and tell the person: they do this step.`;
+    case 'own-window':
+      return "Majarra's own window stays closed to bots. The person does this step.";
     case 'bad-action':
       return 'That action is not one the PC control takes.';
   }
@@ -181,6 +185,9 @@ const SECURITY_TITLE = /\b(windows security|virus (?:&|and) threat protection|fi
 /** Banks and money apps by their window's words, in English and Arabic. */
 const BANKING_TITLE = /\b(bank|banking|online banking|wallet|paypal|stc pay|urpay|alinma|al rajhi|alrajhi|riyad bank|snb|sabb)\b|بنك|مصرف|مصرفي|الراجحي|الإنماء|محفظة/i;
 const BANKING_EXE = /bank|wallet|paypal|stcpay|urpay|alinma|alrajhi|rajhi/i;
+
+/** Majarra's own program: what the person answers there is for the person alone. */
+const OWN_EXE = 'majarra';
 
 const base = (exe: string): string =>
   exe
@@ -295,6 +302,19 @@ export class PcControl {
   }
 
   /**
+   * What stands at a point of the app in front, or has its focus, read now (God mode, before a
+   * step is judged). It does nothing in the app; null when the bot may not look there.
+   */
+  async spot(botId: string, at: SpotOf): Promise<ScreenSpot | null> {
+    const run = this.#running.get(botId);
+    if (!run) return null;
+    const app = await this.#driver.foreground();
+    if (app === null || base(app.exe) === OWN_EXE || closedApp(app) !== null || !this.#mayUse(botId, base(app.exe))) return null;
+    const text = await this.#driver.look(app, run.signal);
+    return run.signal.aborted ? null : spotIn(text, base(app.exe), at);
+  }
+
+  /**
    * P4-B4: a picture of the app in front, the fallback when UI Automation cannot read it. The
    * gate's rules hold, and more: only right after a look at that same window found little; not
    * when the window's title, any field in it, or the words read from the picture show a password
@@ -339,6 +359,7 @@ export class PcControl {
     const run = this.#running.get(botId);
     if (!run) this.#refuse(botId, action, { reason: 'off' });
     const name = base(exe);
+    if (name === OWN_EXE) this.#refuse(botId, action, { reason: 'own-window' });
     const why = closedApp({ exe, title: '' });
     if (why !== null) this.#refuse(botId, action, { reason: 'closed', exe: name, why });
     if (!this.#mayUse(botId, name)) this.#refuse(botId, action, { reason: 'not-allowed', exe: name });
@@ -366,6 +387,7 @@ export class PcControl {
     this.#stillOn(botId, run, action);
     if (app === null) this.#refuse(botId, action, { reason: 'no-app' });
     const exe = base(app.exe);
+    if (exe === OWN_EXE) this.#refuse(botId, action, { reason: 'own-window' });
     const why = closedApp(app);
     if (why !== null) this.#refuse(botId, action, { reason: 'closed', exe, why });
     if (!this.#mayUse(botId, exe)) this.#refuse(botId, action, { reason: 'not-allowed', exe });

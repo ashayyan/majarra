@@ -862,6 +862,7 @@ if (!app.requestSingleInstanceLock()) {
       botOf: (threadId) => store.pcApps.botOfThread(threadId),
       enginesOf: godEngines({ threads: store.threads, bots: store.bots, teamFor, fallback: 'claude' }),
       buttonAt: (threadId, target) => browserTools.button(threadId, target),
+      spotAt: (threadId, call, at) => pcTools.spot(threadId, call, at),
       onChange: () => syncGodPc(),
     });
     // A goal in God mode asks nobody: what only the person can do waits in the report.

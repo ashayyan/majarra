@@ -520,6 +520,15 @@ describe('PcControl in God mode (2026-12-17)', () => {
     await expect(pc.open('bot', 'spotify.exe')).resolves.toMatchObject({ exe: 'spotify.exe' });
   });
 
+  it('keeps its own window closed, where the person answers what a bot asks', async () => {
+    const { pc, setFront } = godSetup();
+    pc.start('bot');
+    setFront({ exe: 'Majarra.exe', title: 'Majarra' });
+    await expect(pc.act('bot', { kind: 'click', x: 1, y: 1 })).rejects.toMatchObject({ refusal: { reason: 'own-window' } });
+    await expect(pc.open('bot', 'majarra.exe')).rejects.toMatchObject({ refusal: { reason: 'own-window' } });
+    expect(await pc.spot('bot', { x: 1, y: 1 })).toBeNull();
+  });
+
   it('still keeps password managers, banking apps and security settings closed', async () => {
     const { pc, setFront } = godSetup();
     pc.start('bot');

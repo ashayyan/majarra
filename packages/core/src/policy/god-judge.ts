@@ -5,7 +5,8 @@ import { withoutExamples, type JudgePlace } from './command-paths.js';
 import { connectorTool } from './connector-policy.js';
 import { callFingerprint } from './earlier-yes.js';
 import { app } from './god-apps.js';
-import { browser, saidPress } from './god-browser.js';
+import { browser } from './god-browser.js';
+import { inApp } from './god-pc.js';
 import { godFloorFor, holdsCardNumber } from './god-floors.js';
 import { back, files, GO, NO_PLACE, park, pathsOf, says, strictest, type StepContext, type StepJudgement } from './god-verdict.js';
 import { ownDataTool, writtenCells } from './own-tools.js';
@@ -107,7 +108,7 @@ async function thisPc(call: ApprovalCall, ctx: StepContext): Promise<StepJudgeme
       if (verdict.do === 'refuse') return says(verdict);
     }
   }
-  return does === 'click' ? saidPress(call, ctx) : GO;
+  return inApp(call, does, ctx);
 }
 
 // ---------------------------------------------------------------- Majarra's own tools and the rest

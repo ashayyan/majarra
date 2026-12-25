@@ -1,5 +1,7 @@
 import type { GodModeCurrency, ParkedKind } from '@majarra/shared';
 import type { ButtonInfo } from '../browser/field-guard.js';
+import type { ScreenSpot } from '../pc/screen-spot.js';
+import type { ApprovalCall } from './approval-policy.js';
 import { judgeFileChange, type FileChange, type Judgement, type Keep } from './command-judge.js';
 import type { JudgePlace, ScriptReader } from './command-paths.js';
 import type { GodFloor } from './god-floors.js';
@@ -37,6 +39,8 @@ export interface StepContext {
   readonly appsAt?: { readonly place: JudgePlace; readonly reader: ScriptReader } | null;
   /** What the element at a target of Majarra's browser says and does; null when it cannot be read. */
   readonly button?: (target: string) => Promise<ButtonInfo | null>;
+  /** What stands at the point an app of this PC is clicked at, or has its focus now; null when it cannot be read. */
+  readonly spot?: (call: ApprovalCall, at: 'point' | 'focus') => Promise<ScreenSpot | null>;
   /** What is left of the cap. */
   readonly left: number;
   readonly currency: GodModeCurrency;

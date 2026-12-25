@@ -14,7 +14,7 @@ const ITEM = "SELECT g.job_id, g.position FROM run r JOIN goal_run g ON g.run_id
 const OPEN_GOAL = "SELECT id AS job_id, NULL AS position FROM goal_job WHERE thread_id = ? AND status IN ('planning', 'running', 'blocked')";
 
 export interface GodModeDeps
-  extends Omit<GodPlacesDeps, 'machines'>, Pick<GodModeOptions, 'now' | 'audit' | 'paymentReady' | 'botOf' | 'onChange' | 'enginesOf' | 'onParked' | 'buttonAt'> {
+  extends Omit<GodPlacesDeps, 'machines'>, Pick<GodModeOptions, 'now' | 'audit' | 'paymentReady' | 'botOf' | 'onChange' | 'enginesOf' | 'onParked' | 'buttonAt' | 'spotAt'> {
   readonly db: DatabaseSync;
   /** From godSealKey. */
   readonly sealKey: Uint8Array;
@@ -78,6 +78,7 @@ export function createGodMode(deps: GodModeDeps): { readonly godMode: GodMode; r
     ...(deps.enginesOf && { enginesOf: deps.enginesOf }),
     ...(deps.onParked && { onParked: deps.onParked }),
     ...(deps.buttonAt && { buttonAt: deps.buttonAt }),
+    ...(deps.spotAt && { spotAt: deps.spotAt }),
   });
   return { godMode, store };
 }
