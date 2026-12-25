@@ -1,4 +1,4 @@
-import { EngineRouter, FAKE_SCRIPTS, FakeEngine, type EngineRunRequest, type FakeScript } from '@majarra/core';
+import { EngineRouter, FAKE_SCRIPTS, FakeEngine, type EngineRunRequest, type FakeScript, type ServedTools } from '@majarra/core';
 import { API_ENGINES, BOT_ENGINES, type EngineEvent } from '@majarra/shared';
 import type { Logger } from './log.js';
 
@@ -51,9 +51,27 @@ const goalPlay = (): Play => ({ prompt }) => {
   return said(`I wrote it.\n${chose}${block('done', '{}')}`);
 };
 
+/** A chart, then a flowchart. */
+const visualsPlay = (): Play => () =>
+  said(
+    `Sales went up.\n\n${block('chart', { type: 'bar', title: 'Sales', labels: ['Jan', 'Feb', 'Mar'], series: [{ name: 'Sales', data: [3, 5, 8] }] })}\n\n` +
+      'This is how an order goes.\n\n```mermaid\nflowchart TD\n  A[Order] --> B[Pack]\n  B --> C[Send]\n```',
+  );
+
+/** Calls the real tools of Majarra: each line after "Use your tools:" is a tool's name and what it gets. */
+const toolsPlay = (tools: ServedTools | undefined): Play => async ({ prompt, threadId }, _engine, signal) => {
+  const calls = [...prompt.slice(prompt.lastIndexOf('Use your tools:')).matchAll(/^(\w+) (\{.*\})$/gm)];
+  const results: string[] = [];
+  for (const [, name = '', args = ''] of calls) {
+    const result = await tools?.call(name, JSON.parse(args) as Record<string, unknown>, signal, { threadId });
+    results.push(`${name}: ${result?.text ?? 'no tools'}`);
+  }
+  return said(results.join('\n\n') || 'Nothing to do.');
+};
+
 /** What a turn plays, picked by its words. */
-type Play = (request: EngineRunRequest, engine: string) => FakeScript;
-const PLAYS = { team: teamPlay, goal: goalPlay };
+type Play = (request: EngineRunRequest, engine: string, signal: AbortSignal) => FakeScript | Promise<FakeScript>;
+const PLAYS = { team: teamPlay, goal: goalPlay, visuals: visualsPlay, tools: toolsPlay };
 
 class PlayingEngine extends FakeEngine {
   readonly #play: Play;
@@ -63,8 +81,8 @@ class PlayingEngine extends FakeEngine {
     this.#name = name;
     this.#play = play;
   }
-  override start(request: EngineRunRequest, signal: AbortSignal): AsyncIterable<EngineEvent> {
-    return new FakeEngine({ scripts: { plain: this.#play(request, this.#name) } }).start(request, signal);
+  override async *start(request: EngineRunRequest, signal: AbortSignal): AsyncIterable<EngineEvent> {
+    yield* new FakeEngine({ scripts: { plain: await this.#play(request, this.#name, signal) } }).start(request, signal);
   }
 }
 
@@ -86,11 +104,11 @@ export const E2E_DEFAULT_ENGINE = 'fake';
  * bot on the FakeEngine of its own engine id (Claude Code, Codex, a model API…), each keeping its
  * own sessions, so a provider switch mid-thread runs on another engine as it would for real.
  */
-export function createE2eEngine(env: Readonly<Record<string, string | undefined>>, log?: Logger): EngineRouter {
+export function createE2eEngine(env: Readonly<Record<string, string | undefined>>, log?: Logger, tools?: ServedTools): EngineRouter {
   const name = env[FAKE_SCRIPT_ENV];
   const ids = [E2E_DEFAULT_ENGINE, ...BOT_ENGINES, ...API_ENGINES];
   if (name !== undefined && isPlayName(name)) {
-    const play = PLAYS[name]();
+    const play = PLAYS[name](tools);
     return new EngineRouter({ defaultEngine: E2E_DEFAULT_ENGINE, engines: Object.fromEntries(ids.map((id) => [id, () => new PlayingEngine(id, play)])) });
   }
   let scripts: ConstructorParameters<typeof FakeEngine>[0];

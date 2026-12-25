@@ -2,7 +2,7 @@ import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { EngineEvent } from '@majarra/shared';
-import { FAKE_SCRIPTS, fakeRecallText, type EngineAdapter } from '@majarra/core';
+import { FAKE_SCRIPTS, fakeRecallText, type EngineAdapter, type ServedTools } from '@majarra/core';
 import {
   FAKE_SCRIPT_ENV,
   LIMITED_MODEL,
@@ -95,6 +95,27 @@ describe('createE2eEngine (P1-Q2)', () => {
   });
 });
 
+describe('the tools script', () => {
+  it("calls Majarra's own tools as the last message says, for its chat, and answers with what they said", async () => {
+    const calls: unknown[] = [];
+    const tools: ServedTools = {
+      list: () => Promise.resolve([]),
+      call: (name, args, _signal, context) => {
+        calls.push([name, args, context?.threadId]);
+        return Promise.resolve({ text: 'done', isError: false });
+      },
+    };
+    const engine = createE2eEngine({ [FAKE_SCRIPT_ENV]: 'tools' }, undefined, tools);
+    let answer = '';
+    const prompt = 'Use your tools:\nboards__look {}\n\nUse your tools:\nboards__draw {"board":"Shop"}\nand no more';
+    for await (const event of engine.start({ threadId: 't', runId: 'r', prompt }, new AbortController().signal)) {
+      if (event.type === 'text_delta') answer += event.text;
+    }
+    expect(calls).toEqual([['boards__draw', { board: 'Shop' }, 't']]);
+    expect(answer).toBe('boards__draw: done');
+  });
+});
+
 describe('seeded slow paint path (P1.5-Q1)', () => {
   it('names the variable the speed spec documents', () => {
     expect(SLOW_PAINT_ENV).toBe('MAJARRA_E2E_SLOW_PAINT_MS');
@@ -137,8 +158,8 @@ describe('the shipped build', () => {
     return out.outputFiles[0]?.text ?? '';
   };
 
-  it('has no trace of the team script or the goal script', async () => {
-    const words = ['teamPlay', 'goalPlay', 'Which colour is the page?', FAKE_SCRIPT_ENV];
+  it('has no trace of any script', async () => {
+    const words = ['teamPlay', 'goalPlay', 'visualsPlay', 'toolsPlay', 'Which colour is the page?', FAKE_SCRIPT_ENV];
     const [shipped, e2e] = await Promise.all([bundle(false), bundle(true)]);
     expect(words.filter((w) => shipped.includes(w))).toEqual([]);
     expect(words.filter((w) => e2e.includes(w))).toEqual(words);
