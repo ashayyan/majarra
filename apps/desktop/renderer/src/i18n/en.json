@@ -3812,6 +3812,8 @@
   "teamLineAnd": "and",
   "teamLineThen": ", then ",
   "teamWithSidekick": "{steps}. {sidekick} helps them.",
+  "teamDrop": "Throw away {name}",
+  "teamDropped": "Thrown away: {name}",
   "teamUseChat": "Use in a chat",
   "teamUseNamed": "Use in a chat: {name}",
   "teamOpening": "Opening…",

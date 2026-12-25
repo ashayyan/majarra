@@ -7,19 +7,15 @@ import { EmptyNote } from '../states/Blocks';
 import { ViewHead } from '../states/ViewHead';
 import { listTeams } from './api';
 import { readyEngines, useEngineFacts } from './engineFacts';
+import { keepDesks, keptDesks, type Desk } from './keptDrafts';
 import { TEAM_NAME_MAX, draftOf, type ModelTeamView, type TeamDraft } from './model';
 import { blankTeam, startHistory, stepHistory, teamFrom, type HistoryStep, type TeamHistory } from './teamDraft';
 import { TeamEditor } from './TeamEditor';
 import { TeamList } from './TeamList';
 import './teams.css';
 
-/** A team under the person's hands: its changes are kept until they are saved, also when they look at something else meanwhile. */
-interface Desk {
-  key: string;
-  history: TeamHistory;
-}
+/** With every step back, while the app runs; what is not saved is there after a restart too (keptDrafts). */
 const DESKS = new WeakMap<MajarraBridge, readonly Desk[]>();
-let made = 0;
 
 interface TeamScreenProps {
   bridge: MajarraBridge;
@@ -38,7 +34,9 @@ export function TeamScreen({ bridge, bots, onClose, onStarted, onAddBot }: TeamS
   const [teams, setTeams] = useState<readonly ModelTeamView[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [asked, setAsked] = useState(0);
-  const [desks, setDesksNow] = useState<readonly Desk[]>(() => DESKS.get(bridge) ?? []);
+  const [desks, setDesksNow] = useState<readonly Desk[]>(() => DESKS.get(bridge) ?? keptDesks());
+  /** The one just thrown away, for Undo. */
+  const [dropped, setDropped] = useState<Desk | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [from, setFrom] = useState<string | null>(null);
   const first = bots[0];
@@ -67,13 +65,18 @@ export function TeamScreen({ bridge, bots, onClose, onStarted, onAddBot }: TeamS
     const saved = savedOf(now);
     return !saved || JSON.stringify(draftOf(saved)) !== JSON.stringify(now);
   };
+  const unsaved = desks.filter((d) => d.history.past.length > 0 && isDirty(d.history));
+  useEffect(() => keepDesks(unsaved));
+
   const show = (key: string, draft: TeamDraft) => {
+    setDropped(null);
     setDesks((now) => (now.some((d) => d.key === key) ? now : [...now, { key, history: startHistory(draft) }]));
     setOpen(key);
   };
   const begin = (draft: TeamDraft) => {
-    made += 1;
-    show(`new-${String(made)}`, draft);
+    let n = 1;
+    while (desks.some((d) => d.key === `new-${String(n)}`)) n += 1;
+    show(`new-${String(n)}`, draft);
   };
   /** Back to the list. Nothing is kept of a team that was only looked at. */
   const leave = (desk: Desk) => {
@@ -133,11 +136,23 @@ export function TeamScreen({ bridge, bots, onClose, onStarted, onAddBot }: TeamS
       teams={teams}
       failed={failed}
       onRetry={() => setAsked((n) => n + 1)}
-      parked={desks.filter((d) => d.history.past.length > 0 && isDirty(d.history)).map((d) => ({ key: d.key, draft: d.history.now }))}
+      parked={unsaved.map((d) => ({ key: d.key, draft: d.history.now }))}
+      dropped={dropped && dropped.history.now}
+      onDrop={(key) => {
+        setDropped(desks.find((d) => d.key === key) ?? null);
+        setDesks((now) => now.filter((d) => d.key !== key));
+      }}
+      onBringBack={() => {
+        if (dropped) setDesks((now) => [...now, dropped]);
+        setDropped(null);
+      }}
       preset={(p) => teamFrom(p, first.id, first.engine, ready)}
       from={from}
       onOpen={(team) => show(desks.find((d) => d.history.now.id === team.id)?.key ?? team.id, draftOf(team))}
-      onGoOn={setOpen}
+      onGoOn={(key) => {
+        setDropped(null);
+        setOpen(key);
+      }}
       onStart={(draft) => begin(draft ?? blankTeam(first.id, ready.includes(first.engine) ? first.engine : (ready[0] ?? first.engine)))}
       onImported={(team) => {
         setTeams((now) => [team, ...(now ?? [])]);

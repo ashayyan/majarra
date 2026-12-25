@@ -308,6 +308,17 @@ export function readTeam(v: unknown): ModelTeamView | null {
   return { id, name, botId, style, quick: v.quick, asks, roles: roles as TeamRoleView[], updatedAt };
 }
 
+/** A draft as this computer kept it: a team, with each cap as it was typed. */
+export function readDraft(v: unknown): TeamDraft | null {
+  if (!isRecord(v) || !Array.isArray(v.roles)) return null;
+  const typed: readonly unknown[] = v.roles;
+  const caps = typed.map((r) => (isRecord(r) ? str(r.cap) : null));
+  const team = readTeam({ ...v, id: v.id ?? '', updatedAt: '', roles: typed.map((r) => (isRecord(r) ? { ...r, capUsd: null } : r)) });
+  if (team === null || caps.includes(null)) return null;
+  const draft = draftOf(team);
+  return { ...draft, id: team.id === '' ? null : team.id, roles: draft.roles.map((r, i) => ({ ...r, cap: caps[i] ?? '' })) };
+}
+
 export function readRoleEstimate(v: unknown): RoleEstimateView | null {
   if (!isRecord(v) || typeof v.plan !== 'boolean') return null;
   const runs = num(v.runs);

@@ -23,6 +23,10 @@ interface TeamListProps {
   onRetry: () => void;
   /** What was changed and not saved, by its key. */
   parked: readonly { key: string; draft: TeamDraft }[];
+  onDrop: (key: string) => void;
+  /** The one just thrown away, and the way to have it back. */
+  dropped: TeamDraft | null;
+  onBringBack: () => void;
   preset: (preset: TeamPreset) => TeamDraft;
   /** The key of what the person comes back from: its row takes the focus. */
   from: string | null;
@@ -35,7 +39,7 @@ interface TeamListProps {
 }
 
 /** The person's teams, each one press from a chat, then the ready-made ones to start from. */
-export function TeamList({ bridge, bots, teams, failed, onRetry, parked, preset, from, onOpen, onGoOn, onStart, onImported, onStarted, onClose }: TeamListProps) {
+export function TeamList({ bridge, bots, teams, failed, onRetry, parked, onDrop, dropped, onBringBack, preset, from, onOpen, onGoOn, onStart, onImported, onStarted, onClose }: TeamListProps) {
   const t = useT();
   const id = useId();
   const page = useRef<HTMLElement>(null);
@@ -52,6 +56,12 @@ export function TeamList({ bridge, bots, teams, failed, onRetry, parked, preset,
       alive.current = false;
     };
   }, [start]);
+
+  // The button pressed is gone with its row: the keyboard goes on from Undo, and from the row that came back.
+  useEffect(() => {
+    if (document.activeElement !== document.body) return;
+    page.current?.querySelector<HTMLElement>(dropped ? '[data-focus="undo"]' : '.team-parked > li:last-child > .row')?.focus();
+  }, [dropped]);
 
   const openChat = async (team: ModelTeamView) => {
     if (busy !== null) return;
@@ -88,6 +98,7 @@ export function TeamList({ bridge, bots, teams, failed, onRetry, parked, preset,
       .map((step) => step.map((r) => roleName(t, r)).join(` ${t('teamLineAnd')} `))
       .join(t('teamLineThen'));
   const line = (draft: Pick<ModelTeamView, 'roles' | 'botId'> | TeamDraft): ReactNode => <TeamLine roles={draft.roles} botId={draft.botId} bots={bots} />;
+  const nameOf = (draft: TeamDraft): string => draft.name.trim() || t('teamNew');
   const about = (draft: Pick<ModelTeamView, 'roles'> | TeamDraft): string => {
     const helper = sidekickOf(draft.roles as TeamDraft['roles']);
     return helper ? fillTemplate(t('teamWithSidekick'), { steps: inWords(draft), sidekick: roleName(t, helper) }) : inWords(draft);
@@ -142,16 +153,35 @@ export function TeamList({ bridge, bots, teams, failed, onRetry, parked, preset,
       {parked.length > 0 && (
         <ul className="rows team-parked" aria-label={t('teamUnsaved')}>
           {parked.map(({ key, draft }) => (
-            <li key={key}>
+            <li key={key} className="team-parked-row">
               <button type="button" className="row" data-focus={key} onClick={() => onGoOn(key)}>
                 <LineIcon name="edit" size={16} />
-                <span className="row-text">{fillTemplate(t('teamGoOn'), { name: draft.name.trim() || t('teamNew') })}</span>
+                <span className="row-text">{fillTemplate(t('teamGoOn'), { name: nameOf(draft) })}</span>
                 <span className="row-end">{t('teamUnsaved')}</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-icon"
+                aria-label={fillTemplate(t('teamDrop'), { name: nameOf(draft) })}
+                title={fillTemplate(t('teamDrop'), { name: nameOf(draft) })}
+                onClick={() => onDrop(key)}
+              >
+                <LineIcon name="trash" size={16} />
               </button>
             </li>
           ))}
         </ul>
       )}
+      <div className="team-say" role="status">
+        {dropped && (
+          <div className="team-say-bar">
+            <p dir="auto">{fillTemplate(t('teamDropped'), { name: nameOf(dropped) })}</p>
+            <button type="button" className="btn btn-small" data-focus="undo" onClick={onBringBack}>
+              {t('teamUndo')}
+            </button>
+          </div>
+        )}
+      </div>
       {failed && <LoadError onRetry={onRetry}>{t('teamErrorList')}</LoadError>}
       {teams !== null && teams.length > 0 && (
         <section className="team-own" aria-labelledby={`${id}-own`}>
