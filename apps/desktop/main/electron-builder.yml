@@ -4,6 +4,8 @@
 # Inputs, both built first by `pnpm -r --if-present build` (the shipped build, never MAJARRA_E2E_BUILD):
 #   dist/main.cjs + dist/preload.cjs  bundled main and preload; every workspace package is inlined,
 #                                     so the asar needs no node_modules
+#   dist/sheet-worker.cjs             the spreadsheets and their calculator, its wasm inside the file
+#   dist/search-worker.cjs            the file search of a bot on an API key; both run from the asar
 #   ../renderer/dist                  copied to resources/renderer, where main.ts looks when packaged
 #
 # Run: `pnpm package` at the repo root, or `pnpm --filter @majarra/desktop-main package`.
@@ -27,6 +29,8 @@ directories:
 files:
   - dist/main.cjs
   - dist/preload.cjs
+  - dist/sheet-worker.cjs
+  - dist/search-worker.cjs
   - package.json
 
 extraResources:
