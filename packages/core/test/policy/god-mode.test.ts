@@ -97,6 +97,22 @@ describe('turned on again in the same chat', () => {
     expect(kit.entries(third).filter((e) => e.kind === 'parked')).toHaveLength(4);
   });
 
+  it('for a bot, the steps that wait in any of its chats move too, and those of another bot stay', async () => {
+    const [bot, other] = [kit.bot('Coder'), kit.bot('Writer')];
+    const forBot = (botId: string) => kit.on('', { scope: { kind: 'bot', botId } });
+    const [first, theirs] = [forBot(bot.id), forBot(other.id)];
+    await kit.judge(bot.threadId, push, { botId: bot.id });
+    await kit.judge(other.threadId, push, { botId: other.id });
+    const [step] = kit.store.pending(first);
+    kit.god.stop(first, 'person');
+    const second = forBot(bot.id);
+    expect(kit.store.pending(second).map((e) => e.id)).toEqual([step?.id]);
+    expect(waiting(theirs)).toHaveLength(1);
+    expect(kit.store.answer(step?.id ?? '', 'allow')).toBe(true);
+    expect(await kit.says(bot.threadId, push, { botId: bot.id })).toBe('allow');
+    expect(await kit.says(other.threadId, push, { botId: other.id })).toBe('park');
+  });
+
   it('takes nothing from another chat, and nothing that was answered', async () => {
     const other = kit.chat('other');
     const [first, theirs] = [kit.on(chat), kit.on(other)];

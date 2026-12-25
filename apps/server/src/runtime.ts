@@ -240,9 +240,7 @@ export async function openServerRuntime(options: ServerRuntimeOptions): Promise<
     startChat: (botId, text) => {
       const bot = bots.get(botId);
       if (bot === null) return null;
-      const thread = threads.create({ title: text.trim().slice(0, 60), botId: bot.id });
-      const run = orchestrator.send({ threadId: thread.id, text });
-      return { chatId: thread.id, runId: run.runId };
+      return threads.createFor({ title: text.trim().slice(0, 60), botId: bot.id }, (chatId) => ({ chatId, runId: orchestrator.send({ threadId: chatId, text }).runId }));
     },
     sendChat: (chatId, text) => {
       const thread = threads.get(chatId, { limit: 1 });

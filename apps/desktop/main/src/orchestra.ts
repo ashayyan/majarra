@@ -10,7 +10,7 @@ export const TEAM_PUSH_MS = 250;
 export interface OrchestraDeps {
   readonly teams: Pick<ModelTeams, 'get'>;
   readonly runner: Pick<TeamRunner, 'live' | 'chatOf' | 'askedIn' | 'keep'>;
-  readonly threads: Pick<ThreadStore, 'create' | 'setTeam' | 'dropUnused'>;
+  readonly threads: Pick<ThreadStore, 'createFor' | 'setTeam'>;
   readonly orchestrator: Pick<Orchestrator, 'send' | 'forgetThread'>;
   /** A reply is being made in the chat, or a goal is open there. */
   readonly busy: (threadId: string) => boolean;
@@ -67,15 +67,10 @@ export function createOrchestra(deps: OrchestraDeps): OrchestraForIpc {
     },
     run(teamId, goal) {
       const team = found(teams.get(teamId));
-      const chat = threads.create({ title: askBarTitle(goal), botId: team.botId });
-      try {
-        threads.setTeam(chat.id, team.id);
-        const { runId } = orchestrator.send({ threadId: chat.id, text: goal, presence: 'here' });
-        return { runId, threadIds: [chat.id] };
-      } catch (error) {
-        threads.dropUnused(chat.id);
-        throw error;
-      }
+      return threads.createFor({ title: askBarTitle(goal), botId: team.botId }, (threadId) => {
+        threads.setTeam(threadId, team.id);
+        return { runId: orchestrator.send({ threadId, text: goal, presence: 'here' }).runId, threadIds: [threadId] };
+      });
     },
   };
 }

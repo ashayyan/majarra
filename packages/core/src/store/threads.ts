@@ -747,6 +747,17 @@ export class ThreadStore {
     return Number(r.changes) > 0;
   }
 
+  /** A new thread for a first message: when `use` throws (a cap, a busy engine), no empty one is left. */
+  createFor<T>(input: Parameters<ThreadStore['create']>[0], use: (threadId: string) => T): T {
+    const { id } = this.create(input);
+    try {
+      return use(id);
+    } catch (error) {
+      this.dropUnused(id);
+      throw error;
+    }
+  }
+
   /**
    * P12-B5: mark a thread untrusted without a message, for a job whose goal carries outside text:
    * every run on it then starts tainted. Idempotent; an unknown thread throws ThreadNotFoundError.

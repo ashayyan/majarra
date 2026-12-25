@@ -177,6 +177,27 @@ describe('message queue (P7-B1)', () => {
     expect(sent).toEqual([]);
   });
 
+  it('a message that a spending limit holds back says so, and goes once there is room', async () => {
+    let capped = false;
+    const orch = make({ caps: { capsFor: () => (capped ? [{ scope: 'room', scopeId: 'r', capUsd: 1, spentUsd: 1 }] : []), runCostUsd: () => 0 } });
+    const threadId = threads.create({ title: 'q' }).id;
+    const first = orch.send({ threadId, text: 'one' });
+    await tick(() => engine.waiting === 1);
+    orch.queueMessage(threadId, 'two');
+    capped = true;
+    engine.end();
+    await first.done;
+    await tick(() => orch.queuedMessages(threadId)[0]?.refused !== undefined);
+    expect(orch.queuedMessages(threadId)).toMatchObject([{ text: 'two', refused: 'cap' }]);
+    expect(engine.prompts).toEqual(['one']);
+    capped = false;
+    expect(orch.sendQueued(threadId)).not.toBeNull();
+    await tick(() => engine.waiting === 1);
+    expect(engine.prompts).toEqual(['one', 'two']);
+    expect(orch.queuedMessages(threadId)).toEqual([]);
+    engine.end();
+  });
+
   it('removes a waiting message without sending it', async () => {
     const orch = make();
     const threadId = threads.create({ title: 'q' }).id;

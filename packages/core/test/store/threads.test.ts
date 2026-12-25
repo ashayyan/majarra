@@ -33,6 +33,20 @@ describe('ThreadStore', () => {
     });
   });
 
+  it('a chat made for a first message is there only when that message could go', () => {
+    const { runId } = store.createFor({ title: 'Which lamps sell?' }, (threadId) => {
+      db.prepare("INSERT INTO run (id, thread_id, engine, status, started_at) VALUES ('r', ?, 'fake', 'done', '2026-12-11T00:00:00.000Z')").run(threadId);
+      return { runId: 'r' };
+    });
+    expect(runId).toBe('r');
+    expect(() =>
+      store.createFor({ title: 'refused' }, () => {
+        throw new RangeError('a cap');
+      }),
+    ).toThrow(RangeError);
+    expect(store.list().map((t) => t.title)).toEqual(['Which lamps sell?']);
+  });
+
   it("changes a chat's mode after it started; null drops it, an unknown thread is null", () => {
     const thread = store.create({ title: 't', mode: 'ask_risky' });
     expect(store.setMode(thread.id, 'full_access')).toMatchObject({ mode: 'full_access' });

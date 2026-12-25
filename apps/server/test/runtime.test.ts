@@ -80,6 +80,19 @@ describe('server runtime', () => {
     expect(runtime.db.prepare('SELECT budget_daily FROM bot WHERE archived_at IS NULL').all()).toEqual([{ budget_daily: 2.5 }]);
   });
 
+  it("a first message from the phone that the bot's cap refuses leaves no empty chat", async () => {
+    const runtime = await open();
+    runtime.pushRoutine({ bot: { name: 'Spent', engine: 'ollama', model: 'llama3.2', budgetDaily: 1 }, routine: { name: 'S', prompt: 'x', schedule: later } });
+    runtime.db.exec('UPDATE bot SET budget_daily = 0');
+    const { id } = runtime.db.prepare('SELECT id FROM bot').get() as { id: string };
+    expect(() => runtime.startChat(id, 'Hello there')).toThrow();
+    expect(runtime.chats()).toEqual([]);
+    runtime.db.exec('UPDATE bot SET budget_daily = NULL');
+    expect(runtime.startChat(id, 'Hello there')).not.toBeNull();
+    expect(runtime.chats().map((c) => c.title)).toEqual(['Hello there']);
+    await runtime.idle();
+  });
+
   it('rolls a paid run into the daily totals the routine cap reads', async () => {
     const runtime = await open();
     await runtime.putKey('openai', `sk-${'a1B2'.repeat(10)}`);

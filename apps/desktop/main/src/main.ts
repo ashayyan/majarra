@@ -1967,15 +1967,15 @@ if (!app.requestSingleInstanceLock()) {
         // P12-B5: fit the job's goal first, so a question that cannot be a job leaves no empty chat.
         const goal = job && context ? fitUntrustedContext(text, context, JOB_GOAL_MAX) : text;
         if (goal === null) throw new TypeError('Too long to work on as a job');
-        const thread = store.threads.create({ title: askBarTitle(text), ...(botId !== null && { botId }) });
-        personWords.note(thread.id, text);
-        if (job) {
-          // The outside text is in the goal, so every run of the job starts untrusted.
-          if (context) store.threads.markUntrusted(thread.id);
-          return { threadId: thread.id, jobId: jobs.start({ threadId: thread.id, goal }).id };
-        }
-        const started = orchestrator.send({ threadId: thread.id, text, presence: 'here', ...(context && { context }) });
-        return { threadId: thread.id, runId: started.runId };
+        return store.threads.createFor({ title: askBarTitle(text), ...(botId !== null && { botId }) }, (threadId) => {
+          personWords.note(threadId, text);
+          if (job) {
+            // The outside text is in the goal, so every run of the job starts untrusted.
+            if (context) store.threads.markUntrusted(threadId);
+            return { threadId, jobId: jobs.start({ threadId, goal }).id };
+          }
+          return { threadId, runId: orchestrator.send({ threadId, text, presence: 'here', ...(context && { context }) }).runId };
+        });
       },
       openThread: (threadId) => {
         const win = getMainWindow();
@@ -2015,10 +2015,11 @@ if (!app.requestSingleInstanceLock()) {
           }),
           ownerId,
           chat: {
-            start: (text) => {
-              const thread = store.threads.create({ title: askBarTitle(text), ...(botId !== null && { botId }) });
-              return { threadId: thread.id, runId: orchestrator.send({ threadId: thread.id, text, unattended: true, presence: 'here' }).runId };
-            },
+            start: (text) =>
+              store.threads.createFor({ title: askBarTitle(text), ...(botId !== null && { botId }) }, (threadId) => ({
+                threadId,
+                runId: orchestrator.send({ threadId, text, unattended: true, presence: 'here' }).runId,
+              })),
             continue: (threadId, text) => ({ runId: orchestrator.send({ threadId, text, unattended: true, presence: 'here' }).runId }),
             replyFor: (runId) => store.threads.lastReply(runId),
           },
