@@ -174,6 +174,8 @@ export interface ChatMessage {
   botId?: string;
   /** P7-B1: the person's note handed to a run while it worked (read at its next step). */
   steering?: true;
+  /** A task another bot gave this one, kept as the person's message. */
+  fromBot?: true;
   why?: ReplyWhy;
   /** A goal's turn, written by main around the person's words: not theirs to edit. Set only for the log. */
   byMain?: true;

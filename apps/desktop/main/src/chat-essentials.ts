@@ -1,6 +1,7 @@
 import type { ChatEssentialsChannel, IpcRequest, IpcResponseData, ThreadChangedPayload } from '@majarra/shared';
 import {
   exportHtml,
+  chatSaid,
   exportMarkdown,
   ThreadNotFoundError,
   type AttachmentStore,
@@ -70,10 +71,9 @@ export function createChatEssentials(deps: ChatEssentialsDeps): ChatEssentials {
   const wordsOf = (chat: NonNullable<ReturnType<ThreadStore['get']>>): string => {
     const lines: string[] = [];
     let room = ATTACH_CHAT_MAX;
-    for (const m of [...chat.messages].reverse()) {
-      if ((m.role !== 'user' && m.role !== 'assistant') || m.text.trim() === '') continue;
-      const who = m.role === 'user' ? 'Person' : ((m.botId === undefined ? null : deps.nameOf(m.botId)) ?? 'Majarra');
-      const line = `${who}: ${redactor.text(m.text)}`;
+    for (const { who, text } of chatSaid(chat, deps.nameOf).reverse()) {
+      if (text.trim() === '') continue;
+      const line = `${who === 'You' ? 'Person' : who}: ${redactor.text(text)}`;
       if (line.length > room) {
         if (lines.length === 0) lines.push(line.slice(-room));
         break;

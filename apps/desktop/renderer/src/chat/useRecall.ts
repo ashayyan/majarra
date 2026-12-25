@@ -1,6 +1,6 @@
 import { useRef, type KeyboardEvent } from 'react';
 import type { ChatMessage } from './chatState';
-import { goalTurn } from './goalTurns';
+import { botTurn, ownWords } from './chatText';
 
 /**
  * Up in an empty box brings back this chat's last messages one by one, and Down goes back. In a box
@@ -15,7 +15,7 @@ export function useRecall({ messages, draft, setDraft }: { messages: readonly Ch
     const now = draft !== '' && shown.current?.text === draft ? shown.current : null;
     // Inside a longer message of several lines the keys still walk its lines.
     if (draft !== '' && (now === null || box.selectionStart !== draft.length || box.selectionEnd !== draft.length)) return false;
-    const said = messages.filter((m) => m.role === 'user' && !m.steering && goalTurn(m.text) === null).map((m) => m.text);
+    const said = messages.filter((m) => m.role === 'user' && !m.steering && !m.fromBot && botTurn(m.text) === null).map((m) => ownWords(m.text).words);
     const past = said.filter((text, i) => text !== said[i + 1]).reverse();
     const back = (now?.back ?? -1) + (e.key === 'ArrowUp' ? 1 : -1);
     if (back >= past.length || (now === null && back < 0)) return now !== null;

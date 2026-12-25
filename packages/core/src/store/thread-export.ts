@@ -32,7 +32,8 @@ function workLine(turn: Exclude<BotTurn, { kind: 'plan' }>): string {
     case 'step':
       return `Step ${turn.n} of ${turn.total}: ${turn.title}`;
     case 'job':
-      return turn.team === null ? 'This bot was given a job.' : `The team ${turn.team} gave ${turn.role ?? 'this bot'} this job.`;
+      if (turn.team === null) return 'This bot was given a job.';
+      return turn.role === null ? `This bot's part in ${turn.team}.` : `The team ${turn.team} gave ${turn.role} this job.`;
     case 'go_on':
       return 'The work goes on.';
     case 'refresh':
@@ -40,7 +41,7 @@ function workLine(turn: Exclude<BotTurn, { kind: 'plan' }>): string {
   }
 }
 
-/** Who said a message and what it says to the person: what Majarra, a team or a bot wrote for a bot is never theirs. */
+/** Who said a message and what it says to the person. */
 function saidBy(m: ThreadMessage, nameOf: ExportOptions['nameOf']): { readonly who: string; readonly text: string } {
   if (m.role === 'assistant') return { who: (m.botId === undefined ? null : nameOf(m.botId)) ?? 'Majarra', text: replyText(m.text) };
   if (m.fromBot) return { who: 'Another bot', text: m.text };
@@ -50,26 +51,32 @@ function saidBy(m: ThreadMessage, nameOf: ExportOptions['nameOf']): { readonly w
   return { who: 'You', text: sent === null ? words : `${words}\n\nSent with it, from ${sent.from}:\n${sent.text.replace(/^/gm, '> ')}` };
 }
 
+/**
+ * The messages of a chat as the person reads them, each with who said it: what Majarra, a team or a
+ * bot wrote for a bot is never theirs ("You"), and a goal planned again is said once.
+ */
+export function chatSaid(detail: Pick<ThreadDetail, 'messages'>, nameOf: ExportOptions['nameOf']): { readonly message: ThreadMessage; readonly who: string; readonly text: string }[] {
+  const goals = new Set<string>();
+  return detail.messages.flatMap((message) => {
+    if (message.role !== 'user' && message.role !== 'assistant') return [];
+    const turn = message.role === 'user' ? botTurn(message.text) : null;
+    if (turn?.kind === 'plan') {
+      if (goals.has(turn.goal)) return [];
+      goals.add(turn.goal);
+    }
+    return [{ message, ...saidBy(message, nameOf) }];
+  });
+}
+
 function readOut(detail: ThreadDetail, { steps, redactor, nameOf }: ExportOptions): { readonly title: string; readonly said: Said[] } {
   const step = (tool: ToolSummary): Said['steps'][number] => ({
     name: redactor.text(tool.name),
     target: tool.target === null ? null : redactor.text(tool.target),
     failed: tool.status === 'error',
   });
-  const one = (m: ThreadMessage): Said => {
-    const { who, text } = saidBy(m, nameOf);
-    return { who, at: when(new Date(m.createdAt)), text: redactor.text(text).trim(), steps: steps ? (m.tools ?? []).map(step) : [] };
-  };
-  // A goal planned again is the same goal: said once.
-  const goals = new Set<string>();
-  const again = (m: ThreadMessage): boolean => {
-    const turn = m.role === 'user' ? botTurn(m.text) : null;
-    if (turn?.kind !== 'plan') return false;
-    const known = goals.has(turn.goal);
-    goals.add(turn.goal);
-    return known;
-  };
-  const said = detail.messages.filter((m) => (m.role === 'user' || m.role === 'assistant') && !again(m)).map(one);
+  const said = chatSaid(detail, nameOf).map(
+    ({ message: m, who, text }): Said => ({ who, at: when(new Date(m.createdAt)), text: redactor.text(text).trim(), steps: steps ? (m.tools ?? []).map(step) : [] }),
+  );
   return { title: redactor.text(detail.title), said: said.filter((m) => m.text !== '' || m.steps.length > 0) };
 }
 

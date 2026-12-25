@@ -17,7 +17,8 @@ import { Steps } from './Steps';
 import { stepsShown } from './stepsShown';
 import { isTodoTool, readTodos } from './todos';
 import type { ToolDetails } from './toolDetails';
-import { goalTurn, withoutGoalBlocks } from './goalTurns';
+import { BotBrief, SentAlong } from './BotBrief';
+import { botTurn, ownWords, replyText, type BotTurn } from './chatText';
 import type { GoalEnd } from './useGoalEnd';
 import { useLocalStore } from '../shell/localStore';
 import { LoadError } from '../states/Blocks';
@@ -40,6 +41,8 @@ export type LogRow =
   | { key: string; kind: 'approval'; approval: ApprovalEntry }
   /** A turn on one step of the goal. */
   | { key: string; kind: 'step'; n: string; total: string; title: string }
+  /** What Majarra, a team or another bot wrote for the bot: one line, with all of it folded away. */
+  | { key: string; kind: 'brief'; turn: BotTurn | null; text: string }
   /** The end of the chat's goal, with what it made. */
   | { key: string; kind: 'goal' }
   | { key: 'streaming'; kind: 'streaming' };
@@ -142,15 +145,17 @@ export function logRows(state: ChatState, notes: readonly ChatNote[], goalEnd: G
   };
   let lastGoal: string | null = null;
   for (const m of state.messages) {
-    const turn = m.role === 'user' ? goalTurn(m.text) : null;
+    const turn = m.role === 'user' ? botTurn(m.text) : null;
     if (turn?.kind === 'step') {
       rows.push({ key: m.id, kind: 'step', n: turn.n, total: turn.total, title: turn.title });
-    } else if (turn) {
+    } else if (turn?.kind === 'plan') {
       // A plan asked for again is the same goal: said once.
       if (turn.goal !== lastGoal) rows.push({ key: m.id, kind: 'message', message: { ...m, text: turn.goal, byMain: true } });
       lastGoal = turn.goal;
+    } else if (turn || m.fromBot) {
+      rows.push({ key: m.id, kind: 'brief', turn, text: m.text });
     } else {
-      const text = m.role === 'assistant' ? withoutGoalBlocks(m.text) : m.text;
+      const text = m.role === 'assistant' ? replyText(m.text) : m.text;
       // A reply that was only its note to Majarra has nothing to say here; its steps still show.
       if (text !== '' || text === m.text || (m.tools?.length ?? 0) > 0) rows.push({ key: m.id, kind: 'message', message: text === m.text ? m : { ...m, text } });
     }
@@ -258,6 +263,8 @@ export function ChatLog({ ref, state, rows, room, speakerOf, details, editableId
     let body: ReactNode;
     if (row.kind === 'note') {
       body = <p className="chat-note-line">{row.text}</p>;
+    } else if (row.kind === 'brief') {
+      body = <BotBrief turn={row.turn} text={row.text} />;
     } else if (row.kind === 'step') {
       body = (
         <p className="chat-step-line" dir="auto">
@@ -270,19 +277,21 @@ export function ChatLog({ ref, state, rows, room, speakerOf, details, editableId
       const editId = m.byMain ? undefined : editableId(m);
       const steps = plainSteps(m.tools ?? []);
       const meta = numbersOf(m);
+      const { words, sent } = m.role === 'user' ? ownWords(m.text) : { words: m.text, sent: null };
       body = (
         <>
           {room && m.role === 'assistant' && <SpeakerTag speaker={speakerOf(m.botId)} />}
           {m.steering && <p className="muted small chat-steer-label">{t('chatSteerNote')}</p>}
           {steps.length > 0 && <Steps tools={steps} approvals={state.approvals} details={details} ms={meta?.ms} />}
-          {(m.text || m.role === 'user') && <Message role={m.role} text={m.text} />}
+          {(m.text || m.role === 'user') && <Message role={m.role} text={words} />}
+          {sent && <SentAlong from={sent.from} text={sent.text} />}
           {m.role === 'assistant' && (
             <ReplyCards tools={m.tools} approvals={state.approvals} details={details} clarify={clarifyStateOf(m.id)} onAnswer={onAnswer} />
           )}
           {m.role === 'assistant' && tools.below?.(m)}
           {meta && <FallbackNote meta={meta} />}
           {CHAT_READY && m.why && !meta?.answeredBy && <WhyMark why={m.why} />}
-          <MessageActions text={m.text} meta={meta} money={money(m)} onEdit={editId === undefined ? undefined : () => onEdit(m, editId)}>
+          <MessageActions text={words} meta={meta} money={money(m)} onEdit={editId === undefined ? undefined : () => onEdit(m, editId)}>
             {m.role === 'assistant' && tools.actions?.(m)}
           </MessageActions>
         </>
@@ -294,7 +303,7 @@ export function ChatLog({ ref, state, rows, room, speakerOf, details, editableId
     } else {
       const run = state.run;
       const steps = plainSteps(run?.tools ?? []);
-      const said = withoutGoalBlocks(run?.text ?? '');
+      const said = replyText(run?.text ?? '');
       body = run && (
         <>
           {room && <SpeakerTag speaker={speakerOf(run.botId)} live />}

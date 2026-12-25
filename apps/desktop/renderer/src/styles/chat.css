@@ -681,6 +681,55 @@
   color: var(--hue);
 }
 
+/* What was written for the bot, or sent along with a message: a line that opens. */
+.chat-brief > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  min-block-size: 24px;
+  color: var(--ink-2);
+  font: 560 var(--t-ui)/20px var(--font);
+  overflow-wrap: anywhere;
+  list-style: none;
+  cursor: pointer;
+}
+
+.chat-brief > summary::-webkit-details-marker {
+  display: none;
+}
+
+.chat-brief > summary > svg {
+  flex: none;
+}
+
+.chat-brief > summary:hover {
+  color: var(--ink);
+}
+
+.chat-brief > summary:focus-visible,
+.chat-brief > pre:focus-visible {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: 2px;
+}
+
+.chat-brief[data-quiet] > summary {
+  color: var(--mute);
+  font: 500 var(--t-small)/18px var(--font);
+}
+
+.chat-brief > pre {
+  max-block-size: 240px;
+  margin: var(--s-2) 0 0;
+  padding-inline-start: var(--s-5);
+  overflow-y: auto;
+  color: var(--ink-2);
+  font: 400 var(--t-ui)/22px var(--font);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .chat-note-line {
   margin: 0;
   padding-block: var(--s-1);

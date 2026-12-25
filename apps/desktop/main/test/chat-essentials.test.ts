@@ -191,6 +191,13 @@ describe('attachments', () => {
     await expect(ipc['attach.chat']({ threadId: GONE })).rejects.toThrow(NotFoundError);
   });
 
+  it("names a goal's turns as Majarra's, not as the person's words", async () => {
+    say('Goal: Put it online\n\nWork this goal to the end. First, break it into steps.');
+    say('Goal: Put it online\nStep 1 of 2: Build the pages\nIt counts as done when a.html is there; I check that myself.');
+    const { files } = await ipc['attach.chat']({ threadId: id });
+    expect(attachments.read(files.map((f) => f.id)).text).toMatch(/Person: Put it online\n\nMajarra: Step 1 of 2: Build the pages$/);
+  });
+
   it('keeps the end of one message that is too long by itself, and refuses an empty chat', async () => {
     const none = await ipc['attach.chat']({ threadId: id });
     expect(none).toEqual({ files: [], refused: [{ name: 'Lighthouse', reason: 'empty' }] });

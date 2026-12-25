@@ -222,6 +222,7 @@ export async function getThread(
     if (why) message.why = why;
     // P7-B1: a note the person handed a run while it worked.
     if (m.role === 'user' && m.steering === true) message.steering = true;
+    if (m.role === 'user' && m.fromBot === true) message.fromBot = true;
     if (m.role === 'assistant' && m.tools !== undefined) {
       if (!Array.isArray(m.tools)) return { ok: false, code: 'BAD_RESPONSE' };
       const tools = (m.tools as unknown[]).map(readStoredTool);

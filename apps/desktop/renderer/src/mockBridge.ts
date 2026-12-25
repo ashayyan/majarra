@@ -1288,6 +1288,8 @@ interface StoredMessage {
   botId?: string;
   /** P7-B1: a note handed to a run while it worked. */
   steering?: true;
+  /** A task another bot gave the bot of this chat. */
+  fromBot?: true;
   /** Why a reply came from another model or bot than the chat's own. */
   why?: { code: string; detail: string };
 }

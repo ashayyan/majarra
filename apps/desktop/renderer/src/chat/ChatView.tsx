@@ -22,7 +22,7 @@ import { WorkMark } from '../states/WorkMark';
 import { Skeleton } from '../states/Skeleton';
 import { LoadError } from '../states/Blocks';
 import { ChatEmpty } from './ChatEmpty';
-import { goalTurn } from './goalTurns';
+import { botTurn } from './chatText';
 import { ChatNotes } from './ChatNotes';
 import { RoomChip, RoomDialog, useRoomLeft } from './ContextMeter';
 import { ChatLog, logRows, type ChatLogHandle } from './ChatLog';
@@ -769,7 +769,7 @@ export function ChatView({
   // The message a failed run was about. A goal's own turns go again from the goal.
   const failedAt = state.runError ? state.messages.findLast((m) => m.role === 'user' && !m.steering) : undefined;
   const sendAgain =
-    failedAt && canSendNow && editing === null && goalTurn(failedAt.text) === null
+    failedAt && canSendNow && editing === null && !failedAt.fromBot && botTurn(failedAt.text) === null
       ? () => {
           if (!withFiles.has(failedAt.id)) return void submit(failedAt.text);
           // Main lets go of a message's files once it is sent, so they have to be added again.

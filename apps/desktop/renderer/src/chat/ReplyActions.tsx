@@ -5,8 +5,8 @@ import { LineIcon } from '../icons/LineIcon';
 import { forkThread, getThread } from './api';
 import { ChatDialog } from './ChatDialog';
 import type { ChatMessage } from './chatState';
+import { botTurn, replyText } from './chatText';
 import { forkAt } from './essentialsApi';
-import { goalTurn } from './goalTurns';
 import { SecretHeld } from './SecretHeld';
 import { toolAct } from './tools';
 
@@ -32,7 +32,7 @@ async function find(bridge: MajarraBridge, threadId: string, message: ChatMessag
     if (!r.ok) return null;
     messages = [...r.thread.messages, ...messages];
     const known = messages.findIndex((m) => m.id === message.id);
-    const reply = known >= 0 ? known : messages.findLastIndex((m) => m.role === 'assistant' && m.text.trim() === message.text.trim());
+    const reply = known >= 0 ? known : messages.findLastIndex((m) => m.role === 'assistant' && replyText(m.text).trim() === replyText(message.text).trim());
     const question = reply < 0 ? undefined : messages.slice(0, reply).findLast((m) => m.role === 'user' && !m.steering);
     if (reply >= 0 && (question || !r.thread.hasMore)) return { reply: messages[reply] as ChatMessage, question: question ?? null };
     if (!r.thread.hasMore || r.thread.messages.length === 0) return null;
@@ -68,7 +68,7 @@ export function ReplyActions({ bridge, threadId, message, onOpenThread }: ReplyA
     run(async () => {
       const at = await find(bridge, threadId, message);
       if (!at) return 'chatForkFailed';
-      if (!at.question || goalTurn(at.question.text) !== null) return 'chatRetryNone';
+      if (!at.question || at.question.fromBot || botTurn(at.question.text) !== null) return 'chatRetryNone';
       const r = await forkThread(bridge, threadId, at.question.id, at.question.text, secretOk);
       return r.ok ? { threadId: r.threadId } : r.code === 'SECRET_IN_TEXT' ? 'held' : 'chatForkFailed';
     });
