@@ -73,8 +73,13 @@ export async function openPlace(page: Page, name: string): Promise<void> {
 }
 
 export const chat = (page: Page): Locator => page.getByRole('main');
-/** The chat just opened has its messages, and nothing runs in it: until then Enter leaves the words in the box. */
-export async function chatReady(page: Page): Promise<void> {
+/**
+ * The chat just picked in the sidebar is the one on screen, has its messages, and nothing runs in it:
+ * until then Enter leaves the words in the box. The view before it stays for its picture (viewChange.ts), so
+ * its own readiness says nothing.
+ */
+export async function chatReady(page: Page, title: string): Promise<void> {
+  await expect(page.locator('.thread-pick[aria-current="true"]').filter({ hasText: title }).first()).toBeAttached();
   await expect(chat(page).locator('section.chat')).toHaveAttribute('aria-busy', 'false');
 }
 export const runLine = (page: Page): Locator => chat(page).locator('.run-line-text');
