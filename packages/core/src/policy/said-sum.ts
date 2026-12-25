@@ -88,27 +88,53 @@ const MARKS: ReadonlyArray<readonly [RegExp, readonly string[]]> = [
   [/^mx\$$/, ['MXN']],
   [/^r\$$/, ['BRL']],
   [/^(€|euros?|يورو)$/, ['EUR']],
-  [/^(£|pounds?)$/, ['GBP']],
+  [/^£$/, ['GBP']],
+  [/^pounds?$/, ['GBP', 'EGP']],
   [/^¥$/, ['JPY', 'CNY']],
   [/^₹$/, ['INR']],
   [/^₺$/, ['TRY']],
-  [/^(aed|dhs?|dirhams?|د\.ا\.?|درهم)$/, ['AED']],
+  [/^(aed|dhs?|د\.ا\.?)$/, ['AED']],
+  [/^(dirhams?|درهم)$/, ['AED', 'MAD']],
   [/^(ر\.ق\.?)$/, ['QAR']],
   [/^(د\.ك\.?)$/, ['KWD']],
   [/^(د\.ب\.?)$/, ['BHD']],
   [/^(ر\.ع\.?)$/, ['OMR']],
-  [/^(ج\.م\.?|جنيه)$/, ['EGP']],
+  [/^ج\.م\.?$/, ['EGP']],
+  [/^جنيه$/, ['EGP', 'GBP', 'SDG']],
 ];
-/** A riyal or a dollar with its country, as one mark. */
-const COUNTRIES: ReadonlyArray<readonly [string, string, string]> = [
-  ['sar', 'saudi', 'سعودي'],
-  ['qar', 'qatari', 'قطري'],
-  ['omr', 'omani', 'عماني'],
-  ['yer', 'yemeni', 'يمني'],
-  ['irr', 'iranian', 'ايراني'],
+/** Money that several countries call the same, with the country it is of: `Omani rials`, `الدولار الأمريكي`. */
+const RIYAL = ['riyals?|rials?', 'ريال(?:ات|ا)?'] as const;
+const DOLLAR = ['dollars?', 'دولار(?:ات|ا)?'] as const;
+const POUND = ['pounds?', 'جنيه(?:ات|ا)?'] as const;
+const DINAR = ['dinars?', 'دينار(?:ات|ا)?'] as const;
+const DIRHAM = ['dirhams?', 'درهم|دراهم'] as const;
+const COUNTRIES: ReadonlyArray<readonly [string, readonly [string, string], string, string]> = [
+  ['sar', RIYAL, 'saudi', 'سعودي'],
+  ['qar', RIYAL, 'qatari?', 'قطري'],
+  ['omr', RIYAL, 'omani?', 'عماني'],
+  ['yer', RIYAL, 'yemeni?', 'يمني'],
+  ['irr', RIYAL, 'iranian', 'ايراني'],
+  ['usd', DOLLAR, 'us|u\\.s\\.|american', 'امريكي|امريكيه'],
+  ['cad', DOLLAR, 'canadian', 'كندي'],
+  ['aud', DOLLAR, 'australian', 'استرالي'],
+  ['nzd', DOLLAR, 'new zealand', 'نيوزيلندي'],
+  ['sgd', DOLLAR, 'singapore', 'سنغافوري'],
+  ['hkd', DOLLAR, 'hong kong', 'هونغ كونغ'],
+  ['egp', POUND, 'egyptian', 'مصري'],
+  ['gbp', POUND, 'british', 'استرليني'],
+  ['sdg', POUND, 'sudanese', 'سوداني'],
+  ['kwd', DINAR, 'kuwaiti?', 'كويتي'],
+  ['bhd', DINAR, 'bahraini?', 'بحريني'],
+  ['jod', DINAR, 'jordanian', 'اردني'],
+  ['iqd', DINAR, 'iraqi', 'عراقي'],
+  ['aed', DIRHAM, 'uae|emirati', 'اماراتي'],
+  ['mad', DIRHAM, 'moroccan', 'مغربي'],
 ];
-const WITH_COUNTRY: ReadonlyArray<readonly [string, RegExp]> = COUNTRIES.map(([code, english, arabic]) => [code, new RegExp(String.raw`\b${english}\s+(?:riyals?|rials?)\b|(?<!\p{L})(?:[بول]?ال|لل)?ريال(?:ات|ا)?\s+(?:ال)?${arabic}(?:ه)?(?!\p{L})`, 'gu')]);
-const withCountry = (plain: string): string => WITH_COUNTRY.reduce((text, [code, said]) => text.replace(said, ` ${code} `), plain).replace(/\bus dollars?\b|(?<!\p{L})دولار (?:ال)?امريكي(?!\p{L})/gu, ' usd ');
+const WITH_COUNTRY: ReadonlyArray<readonly [string, RegExp]> = COUNTRIES.map(([code, [english, arabic], land, landArabic]) => [
+  code,
+  new RegExp(String.raw`(?<!\p{L})(?:${land})\s+(?:${english})(?!\p{L})|(?<!\p{L})(?:[بول]?ال|لل)?(?:${arabic})\s+(?:ال)?(?:${landArabic})(?:ه)?(?!\p{L})`, 'gu'),
+]);
+const withCountry = (plain: string): string => WITH_COUNTRY.reduce((text, [code, said]) => text.replace(said, ` ${code} `), plain);
 const marked = (word: string): readonly string[] | null => MARKS.find(([mark]) => mark.test(word))?.[1] ?? (ISO.has(word.toUpperCase()) ? [word.toUpperCase()] : null);
 
 

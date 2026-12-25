@@ -398,6 +398,30 @@ const SPEND_WORDS = new Set([
   'wire',
   'withdraw',
 ]);
+const NO_COST = /^(meetings?|calls?|calendar|slots?|appointments?|interviews?|demos?|desks?|webhooks?|events?|topics?|channels?|notifications?|newsletters?|pubsub|feeds?|threads?|push|mailing|lists?|emails?|issues?|repos?|repository)$/;
+/**
+ * Tools that pay and do not say so in one word: `send_money`, `book_flight`, `accept_quote`,
+ * `resume_campaign`. Booking a meeting and subscribing to a webhook pay nothing.
+ */
+function paysByName(words: readonly string[]): boolean {
+  const has = (...any: readonly string[]): boolean => any.some((word) => words.includes(word));
+  if (has('send', 'remit', 'move') && has('money', 'funds', 'cash', 'remittance', 'crypto', 'coins', 'transaction', 'tokens')) return true;
+  if (has('remit', 'remittance', 'stake', 'swap', 'invest', 'reorder', 'preorder', 'hire', 'topup', 'recharge', 'pledge')) return true;
+  if (has('top', 'topped') && has('up')) return true;
+  if (has('credits') && has('add', 'buy', 'purchase', 'load')) return true;
+  if (has('trial')) return true;
+  if (has('gift') && has('card', 'cards', 'voucher')) return true;
+  if (has('bid', 'bet') && !has('get', 'list')) return true;
+  if (has('accept', 'approve', 'sign', 'confirm') && has('quote', 'quotes', 'offer', 'estimate', 'bid', 'order', 'cart', 'trip', 'ride', 'fare')) return true;
+  if (has('complete', 'finish', 'finalize', 'submit', 'confirm') && has('cart', 'basket', 'sale', 'trade')) return true;
+  if (has('upgrade', 'renew', 'extend') && has('plan', 'subscription', 'domain', 'membership', 'account', 'licence', 'license', 'lease', 'tier')) return true;
+  if (has('launch', 'resume', 'activate', 'enable', 'unpause', 'start', 'boost', 'promote') && has('campaign', 'campaigns', 'ad', 'ads', 'adset', 'post')) return true;
+  if (has('budget', 'budgets') && has('campaign', 'campaigns', 'ad', 'ads', 'adset')) return true;
+  if (words.some((word) => NO_COST.test(word))) return false;
+  if (has('subscription', 'subscriptions', 'membership', 'autopay')) return true;
+  if (has('book', 'reserve') && !has('create', 'add', 'update', 'edit', 'write')) return true;
+  return has('booking', 'bookings', 'reservation', 'reservations') || (has('request', 'order', 'hail') && has('ride', 'taxi', 'cab'));
+}
 const PUBLISH_WORDS = new Set(['publish', 'tweet', 'retweet', 'broadcast', 'announce']);
 
 const OPEN_WORDS = /^(permissions?|visibility|sharing|acl|acls|collaborators?|publicize)$/;
@@ -420,7 +444,7 @@ export function actionClassFor(call: ApprovalCall, floor: FloorReason | null): {
   const kind = classifyConnectorCall(connector.name, call.input, call.hints, call.trustHints === true);
   if (words.some((w) => PASSWORD_WORDS.has(w))) return { cls: 'password', kind };
   if (kind === 'read') return null;
-  if (words.some((w) => SPEND_WORDS.has(w))) return { cls: 'spend', kind };
+  if (words.some((w) => SPEND_WORDS.has(w)) || (kind !== 'destructive' && paysByName(words))) return { cls: 'spend', kind };
   if (opensToOthers(words, call.input) && kind !== 'destructive') return { cls: 'publish', kind };
   if (words.some((w) => PUBLISH_WORDS.has(w)) && (kind === 'send' || kind === 'write')) return { cls: 'publish', kind };
   if (kind === 'send') return { cls: 'send', kind };

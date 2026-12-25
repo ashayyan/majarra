@@ -142,8 +142,15 @@ describe('a riyal is of the country that the page names', () => {
     ['ادفع ٩٠٠ ريال', 'الأسعار بالريال العماني\nالإجمالي\t٩٠٠ ريال'],
     ['Pay now', 'All prices in Omani rials\nTotal\t900 riyals'],
     ['Pay 900 riyals', 'Prices are in Qatari riyals\nTotal\t900 riyals'],
+    ['Pay 900 riyals', 'All prices in US dollars\nTotal\t900 riyals'],
   ])('%s on %j waits', async (label, page) => {
     expect(await click(button(label, page))).toMatchObject({ do: 'park', kind: 'payment' });
+  });
+  it('and so is a dollar, a pound and a dirham', async () => {
+    for (const [currency, page] of [['AUD', 'All prices in US dollars\nTotal: $900.00'], ['GBP', 'Prices in Egyptian pounds\nTotal: 900 pounds'], ['AED', 'الأسعار بالدرهم المغربي\nالإجمالي: ٩٠٠ درهم']] as const) {
+      expect(await click(button('Pay now', page), { approved: { amount: 900, currency, seller: 'shop.example' } }), page).toMatchObject({ do: 'park', kind: 'payment' });
+      expect(await click(button('Pay now', page.split('\n')[1] ?? ''), { approved: { amount: 900, currency, seller: 'shop.example' } }), currency).toMatchObject({ do: 'go' });
+    }
   });
   it('and goes where it is the one of the purchase', async () => {
     expect(await click(button('ادفع الآن', 'العملة: الريال السعودي\nالإجمالي\t٩٠٠ ريال'))).toMatchObject({ do: 'go' });

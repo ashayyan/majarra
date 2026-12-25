@@ -15,6 +15,17 @@ import { askedOf, isRecord, isWindows, norm, shellsFor, whole, type Line } from 
 /** Paid again and again, whatever the call says about the first time. */
 const PAID_AGAIN = /^(subscribe|subscriptions?|recurring|memberships?|install?ments?|autopay|autorenew)$/;
 
+/** Things that are written down: a sum in one of them is a note about money, and none that is paid. */
+const RECORD =
+  /^(rows?|cells?|records?|sheets?|spreadsheets?|tables?|documents?|docs?|pages?|notes?|tasks?|issues?|tickets?|deals?|opportunit(y|ies)|leads?|contacts?|expenses?|invoices?|estimates?|products?|prices?|listings?|variants?|reports?|calendar|events?|fields?|propert(y|ies)|columns?|entr(y|ies)|items?|databases?|objects?|lines?|charts?|dashboards?|files?|metrics?|values?|formulas?|slides?|blocks?|cards?|projects?|goals?|inventory|catalog(ue)?|collections?|budgets?|transactions?|journals?|ledgers?|accounts?|compan(y|ies)|customers?|reminders?|receipts?|comments?|messages?|emails?|drafts?)$/;
+const NOTES = /^(create|new|add|insert|append|write|update|edit|modify|change|set|put|patch|upsert|save|import|upload|log|record|batch|bulk|draft|generate|calculate|convert|format|send|post|reply)$/;
+const JOINS = /^(to|in|on|a|an|the|of|from|for|with|by|and|notion|google|excel|airtable|hubspot|salesforce|jira|linear|trello|slack|gmail|quickbooks|xero|shopify|stripe)$/;
+/** `append_row`, `update_deal`, `create_invoice`: every word of the name says that something is written down. */
+const keepsRecords = (words: readonly string[]): boolean => {
+  const rest = words.filter((w) => !JOINS.test(w));
+  return rest.some((w) => NOTES.test(w)) && rest.some((w) => RECORD.test(w)) && rest.every((w) => NOTES.test(w) || RECORD.test(w));
+};
+
 function paying(call: ApprovalCall, { server, name }: { readonly server: string; readonly name: string }, ctx: StepContext): StepJudgement {
   if (toolWords(name).some((w) => PAID_AGAIN.test(w))) return park('payment', 'This is paid again and again, so Majarra cannot tell the whole sum.');
   if (ctx.approved && opensTool(ctx.approved, server, call.input, ctx.currency)) return says({ do: 'go', approved: true });
@@ -155,7 +166,7 @@ export async function app(call: ApprovalCall, { server, name }: { readonly serve
   const ran = await asked(name, call.input, ctx);
   if (ran !== null && ran.verdict.do !== 'go') return ran;
   const kind = classifyConnectorCall(name, call.input, call.hints, call.trustHints === true);
-  const paidFor = toolWords(name).some((w) => PAID_AGAIN.test(w)) && kind !== 'read' && kind !== 'destructive' && spendAmount(call.input) !== null;
+  const paidFor = kind !== 'read' && kind !== 'destructive' && !keepsRecords(toolWords(name)) && spendAmount(call.input) !== null;
   if (does === 'spend' || paidFor) return paying(call, { server, name }, ctx);
   if (kind !== 'read' && container(call.input)) return park('step', 'This gives a container a part of the computer it runs on.');
   const changes = await pcFiles(server, name, kind === 'read', call.input, ctx);

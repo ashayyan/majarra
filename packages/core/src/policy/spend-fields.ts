@@ -149,6 +149,7 @@ export function fieldSays(value: unknown, { spelled, fee, paidInAll, sums, besid
   if (!again && DAYS.test(value) && /\d/.test(value) && !identity && !(day && isDay(value)) && !FREE.test(spelled)) return 'count';
   if (FREE.test(spelled) && !again) return wordsSay(value, NAMES_A_THING.test(spelled), sums);
   if (day && isDay(value)) return 'nothing';
+  if (/references?$|ref$/.test(last) && wordsSay(value.replace(/\p{Nd}+/gu, ' '), true, sums) === 'unknown') return 'unknown';
   if (/^(?:from|to)$/.test(spelled) || identity) return severalIn(spelled, value) ? 'count' : nothing(!currencyWord(value) || !/^(?:account|bank|source)$/.test(last));
   if (KIND_OF_THING.test(spelled) && !again && !PLAIN_WORDS.test(words.replace(/_/g, ' '))) return wordsSay(value.replace(/_/g, ' '), true, sums);
   if (MANNER.test(spelled) && !again) return nothing(PLAIN_WORDS.test(words.replace(/_/g, ' ')) || PLAIN_WORDS.test(words) || /^[a-z]{1,8}[-_]\w*\d\w*$/i.test(value));

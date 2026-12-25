@@ -14,15 +14,28 @@ const TRIES = /^https?:\/\/[^/]*(?:sandbox|\btest\b|-test\b|staging)/i;
 const TEST_KEY = /\b[rs]k_test_\w/;
 const LIVE_KEY = /\b[rs]k_live_/;
 
+/** The last step of a purchase at any shop, by its address. What is sent to a service of this computer is a try. */
+const SHOP_PAYS = /^https?:\/\/[^/?#]+\/(?:[^?#]*\/)?(?:check-?out|pay|payments?|purchases?|buy|donate|donations?|place-?_?order|orders?\/(?:[\w-]+\/)?(?:confirm|complete|place|submit|pay)|top-?up|subscribe|subscriptions?|bookings?|reservations?)(?:[/.?#]|$)/i;
+const HERE = /^https?:\/\/(?:localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1\]|[\w.-]+\.(?:local|localhost|test|internal))(?:[:/]|$)/i;
+/** A command for a cloud that buys: a name, a plan, or capacity for a time. */
+const CLOUD_BUYS = /^(?:buy|purchase|purchase-\S+|register-domain|renew-domain|transfer-domain(?!-)|addons:(?:create|upgrade)|accept-\S*quote)$/i;
+const CLOUD_BUYS_TWO = /(?:^|\s)(?:registrations?\s+(?:register|transfer|renew)|domains?\s+(?:buy|purchase|register|renew|transfer-in)|domains?:(?:buy|purchase|register))(?=\s|$)/i;
+export const BUYS = 'This buys something, and Majarra cannot tell how much it costs.';
+
+/** `vercel domains buy`, `gcloud domains registrations register`. */
+export function cloudBuys(args: readonly Arg[]): Act[] {
+  const words = args.filter((a) => !a.text.startsWith('-')).map((a) => a.text);
+  return words.slice(0, 4).some((word) => CLOUD_BUYS.test(word)) || CLOUD_BUYS_TWO.test(words.slice(0, 5).join(' ')) ? [is('data', BUYS)] : [];
+}
+
 /** What is sent to these addresses; `all` holds every word, where a key can say that it is a try. */
 export function paysAt(urls: readonly Arg[], all: readonly Arg[]): Act[] {
   const text = all.map((a) => a.text).join('\n');
   if (TEST_KEY.test(text) && !LIVE_KEY.test(text)) return [];
-  const pays = urls.some(({ text: url }) => {
-    const address = /^\w+:\/\//.test(url) ? url : `https://${url}`;
-    return !TRIES.test(address) && (PAY_HOST.test(address) || STRIPE_PAYS.test(address));
-  });
-  return pays ? [is('data', PAYS)] : [];
+  const addresses = urls.map(({ text: url }) => (/^\w+:\/\//.test(url) ? url : `https://${url}`));
+  if (addresses.some((address) => !TRIES.test(address) && (PAY_HOST.test(address) || STRIPE_PAYS.test(address)))) return [is('data', PAYS)];
+  if (addresses.some((address) => !TRIES.test(address) && !HERE.test(address) && SHOP_PAYS.test(address))) return [is('data', 'This sends something to a page that takes payments, and Majarra cannot tell how much is paid.')];
+  return [];
 }
 
 /** `stripe charges create`, `stripe post /v1/charges`. */

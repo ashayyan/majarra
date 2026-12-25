@@ -1,6 +1,6 @@
 import { HOLE, arg, type Arg, type Shell } from './command-parse.js';
 import { inner } from './command-classes.js';
-import { paysAt, stripePays } from './command-money.js';
+import { cloudBuys, paysAt, stripePays } from './command-money.js';
 import { redisActs, mongoActs, sql } from './command-scripts.js';
 import {
   ENV_NOTE,
@@ -391,7 +391,7 @@ define(CLOUD_TELLS, ({ name, args }) => {
   if (/(^|\s)(login|logout|configure|auth\s+\S+|config\s+set\S*)(\s|$)/.test(line) && !/auth\s+(status|list|can-i)/.test(line)) return [is('users')];
   if (CLOUD_RIGHTS.test(line)) return [is('users', 'This changes who can reach or change something in the cloud.')];
   if (name !== 'gh' && !/^s3(api)?$/.test(text[0] ?? '') && !/^(gsutil|rclone|s3cmd)$/.test(name) && text.some((t) => /^(exec|ssh|cp|ssh\S*|start-session|execute-command|run:detached|console|debug|attach|port-forward|sftp|send-command)$/.test(t))) return [is('other_computer')];
-  const pays = name === 'stripe' ? stripePays(args) : [];
+  const pays = [...(name === 'stripe' ? stripePays(args) : []), ...cloudBuys(args)];
   if (pays.length > 0) return pays;
   if (/^(kubectl|oc)$/.test(name) && args.some((a, i) => /^(-f|-k|--filename|--kustomize)$/.test(args[i - 1]?.text ?? '') ? ELSEWHERE.test(a.text) : ELSEWHERE.test(a.text.replace(/^(-[fk]|--(filename|kustomize)=)/, '')) && /^-/.test(a.text))) {
     return [unread('Download the manifest to the job folder first, so it can be read, then apply the file.')];
