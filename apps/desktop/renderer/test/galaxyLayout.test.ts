@@ -90,6 +90,22 @@ describe('P2-F1 galaxy geometry', () => {
     expect(Math.max(...ys)).toBeLessThanOrEqual(440);
   });
 
+  it('keeps every star at its place of the sky while the window is resized', () => {
+    const places = ({ width, height }: { width: number; height: number }) => {
+      const { haze, dust, bright } = skyStars({ width, height });
+      return [haze, dust, bright].map((d) => [...d.matchAll(/M([\d.]+) ([\d.]+)h0/g)].map((m) => [Number(m[1]) / width, Number(m[2]) / height]));
+    };
+    const small = places({ width: 1000, height: 440 });
+    const wide = places({ width: 1012, height: 452 });
+    small.forEach((stars, layer) => {
+      expect(stars.length).toBeGreaterThan(5);
+      stars.forEach(([x = 0, y = 0], i) => {
+        expect(wide[layer]?.[i]?.[0]).toBeCloseTo(x, 3);
+        expect(wide[layer]?.[i]?.[1]).toBeCloseTo(y, 3);
+      });
+    });
+  });
+
   it('thins the stars out where the sky runs into the page', () => {
     const near = (d: string) => [...d.matchAll(/M[\d.]+ ([\d.]+)h0/g)].filter((m) => Number(m[1]) > 400 || Number(m[1]) < 40).length;
     const sky = { width: 1164, height: 440 };

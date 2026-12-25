@@ -338,29 +338,32 @@ export interface SkyStars {
   bright: string;
 }
 
+const SKY_SEED = 1405;
+
 /**
  * The night behind the orbits: a diagonal band of stars (the Milky Way, which the app is named
  * after) rising toward inline-end, and a few bright ones around it. `fade` thins the stars out over
- * that many pixels at the top and the bottom, where the sky runs into the page.
+ * that many pixels at the top and the bottom, where the sky runs into the page. It is one sky at
+ * every size: a star keeps its place in it, and a larger one only adds stars.
  */
 export function skyStars({ width: W, height: H }: { width: number; height: number }, fade = 0): SkyStars {
-  const rand = seeded(Math.round(W) * 131 + Math.round(H));
-  const dot = (x: number, y: number) => {
-    if (y < 0 || y > H) return '';
-    if (fade > 0 && rand() * fade > Math.min(y, H - y)) return '';
+  const dot = (x: number, y: number, faint: number) => {
+    if (y < 0 || y > H || faint * fade > Math.min(y, H - y)) return '';
     return `M${x.toFixed(1)} ${y.toFixed(1)}h0`;
   };
   let haze = '';
   let dust = '';
   let bright = '';
   const grains = Math.round((W * H) / 900);
+  const band = seeded(SKY_SEED);
   for (let i = 0; i < grains; i++) {
-    const u = rand();
-    const v = (rand() + rand() + rand() - 1.5) / 1.5;
-    const star = dot(u * W, H * (0.78 - 0.7 * u) + v * H * 0.34);
-    if (rand() < 0.25) dust += star;
+    const u = band();
+    const v = (band() + band() + band() - 1.5) / 1.5;
+    const star = dot(u * W, H * (0.78 - 0.7 * u) + v * H * 0.34, band());
+    if (band() < 0.25) dust += star;
     else haze += star;
   }
-  for (let i = 0; i < Math.max(8, grains / 14); i++) bright += dot(rand() * W, rand() * H);
+  const around = seeded(SKY_SEED + 1);
+  for (let i = 0; i < Math.max(8, grains / 14); i++) bright += dot(around() * W, around() * H, around());
   return { haze, dust, bright };
 }
