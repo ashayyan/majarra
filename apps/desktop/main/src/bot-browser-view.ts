@@ -241,7 +241,8 @@ function readButton(raw: unknown): ButtonInfo | null {
     totals: money?.totals ?? null,
     others: money?.others ?? [],
     unread: unread === true,
-    ...(money === null && near !== null && { digest: createHash('sha256').update(stillSays(`${near}\n${far}`)).digest('hex') }),
+    // With no total to hold a yes against, it holds for the whole text.
+    ...((money?.totals ?? []).length === 0 && near !== null && { digest: createHash('sha256').update(stillSays(`${near}\n${far}`)).digest('hex') }),
     ...(typeof href === 'string' && href !== '' && { href: href.slice(0, 2_048) }),
   };
 }

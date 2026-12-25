@@ -204,6 +204,16 @@ describe('ElectronBotDriver', () => {
     expect(three?.digest).not.toBe(one?.digest);
   });
 
+  it('so has a page on which no total can be read, where a field may hold the sum', async () => {
+    const at = (text: string) => ({ label: 'Place order', type: 'button', action: '', method: '', card: false, text, rest: '' });
+    const { contents } = fakeContents([at('Your sum\n900'), at('Your sum\n1900'), at('Total: SAR 900.00')]);
+    const driver = new ElectronBotDriver(contents);
+    const [one, two, read] = [await driver.button('#go'), await driver.button('#go'), await driver.button('#go')];
+    expect(one?.digest).toMatch(/^[\da-f]{64}$/);
+    expect(two?.digest).not.toBe(one?.digest);
+    expect(read?.digest).toBeUndefined();
+  });
+
   it('clicks only what was looked at: a page that moved is read and judged anew, and given up when it goes on', async () => {
     const at = (text: string) => ({ label: 'Pay now', type: 'button', action: '', method: '', card: false, text, rest: '', unread: false });
     const fits = (now: { readonly totals?: readonly string[] | null } | null) => now?.totals?.[0] === 'Total: SAR 900.00';
