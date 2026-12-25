@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ChatView } from '../src/chat/ChatView';
 import type { MajarraBridge, ThreadSummary } from '../src/bridge';
@@ -64,6 +64,22 @@ describe('ChatView: edit from here (P7-B1)', () => {
     await user.keyboard('{Enter}');
     await waitFor(() => expect(onThreadCreated).toHaveBeenCalledTimes(1));
     for (const name of chips) expect(screen.getByRole('button', { name })).toBeInTheDocument();
+  });
+
+  it('an edit the person left goes on as an edit, not as a new message', async () => {
+    const bridge = bridgeWithHistory();
+    const user = await open(bridge);
+    await editFirst(user);
+    cleanup();
+    await open(bridge);
+    expect(await screen.findByText(en.chatEditing)).toBeInTheDocument();
+    const box = screen.getByRole('textbox', { name: en.chatPromptLabel });
+    expect(box).toHaveValue(EDITED);
+    await user.click(box);
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(bridge.forks.map((f) => f.text)).toEqual([EDITED]));
+    expect(bridge.sent).toEqual([]);
+    expect(texts()).toEqual([EDITED]);
   });
 
   it('sends the edited prompt into a new chat holding only what came before it', async () => {

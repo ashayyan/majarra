@@ -5,6 +5,7 @@ import { useT } from '../i18n';
 import { SENT_ID } from './chatState';
 import { CHAT_READY } from './ready';
 import { HELD } from '../godmode/HeldKey';
+import type { SetWords } from './keptWords';
 import { PastedKeyNotice } from '../godmode/PastedKeyNotice';
 import { editWaiting, queueMessage, removeWaiting, sendNextWaiting, steerMessage, type WaitingMessage } from './queue';
 import type { ChatRun } from './useChatRun';
@@ -29,7 +30,7 @@ interface QueueInput {
   bridge: MajarraBridge | null;
   chat: ChatRun;
   draft: string;
-  setDraft: (change: (now: string) => string) => void;
+  setDraft: SetWords;
   canQueue: boolean;
   boxRef: RefObject<HTMLTextAreaElement | null>;
   toEnd: () => void;
@@ -44,7 +45,7 @@ export function useQueue({ bridge, chat, draft, setDraft, canQueue, boxRef, toEn
   const running = state.run !== null;
   /** The words are in the box again, with why they went nowhere. */
   const giveBack = (text: string, code: string, way: 'queue' | 'steer') => {
-    setDraft((now) => (now === '' ? text : now));
+    setDraft((now) => (now === '' ? text : now), code === HELD);
     if (code === HELD) setHeld(way);
     else setQueueNote(t('chatQueueFailed'));
   };

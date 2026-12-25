@@ -113,6 +113,7 @@ import { AttachTray, useAttachments } from './useAttachments';
 import { useChatRun } from './useChatRun';
 import { useChatSettings, useSlashCommands } from './useChatSettings';
 import { useChatActions } from './useChatActions';
+import { useBoxWords, useKeepWords } from './keptWords';
 import { useJumpTo, type Jump } from './useJumpTo';
 import { useLongPaste } from './useLongPaste';
 import { usePlanMode } from './usePlanMode';
@@ -272,7 +273,7 @@ export function ChatView({
   const headingId = useId();
   const chat = useChatRun(bridge, threadId, { room: room !== undefined, known: liveRun });
   const { state, dispatch, info } = chat;
-  const [draft, setDraft] = useState(initialDraft ?? '');
+  const { draft, setDraft, before } = useBoxWords(bridge, state.threadId, initialDraft);
   const [viewing, setViewing] = useState<FileViewRequest | null>(() => keptFile(threadId));
   const boxRef = useRef<HTMLTextAreaElement>(null);
   const logRef = useRef<ChatLogHandle>(null);
@@ -302,7 +303,7 @@ export function ChatView({
   /** P7-B1: messages kept after an edit from here: their ids are the source chat's, not this one's. */
   const [sourceIds, setSourceIds] = useState<ReadonlySet<string>>(() => new Set());
   /** P7-B1: the prompt being edited: its id on screen and its stored id. */
-  const [editing, setEditing] = useState<{ viewId: string; messageId: string } | null>(null);
+  const [editing, setEditing] = useState<{ viewId: string; messageId: string } | null>(() => (before?.editing ? { viewId: before.editing, messageId: before.editing } : null));
 
   const live = Boolean(bridge?.onRunEvent);
 
@@ -326,10 +327,13 @@ export function ChatView({
   const job = useJob(bridge, state.threadId, nameIt);
   const [jobForm, setJobForm] = useState(false);
   // Agents (2026-12-19): the composer's Goal mode, and the header's helper limits.
-  const [goalOn, setGoalOn] = useState(false);
+  const [goalOn, setGoalOn] = useState(before?.goal ?? false);
   const [goalStarting, setGoalStarting] = useState(false);
   /** Main held the goal back: a key stands in its words. */
   const [goalHeld, setGoalHeld] = useState(false);
+  /** The words that came back into the box were held for a key before the person looked at something else. */
+  const [heldBefore, setHeldBefore] = useState(before?.held ?? false);
+  if (heldBefore && draft === '') setHeldBefore(false);
   const [helpersOpen, setHelpersOpen] = useState(false);
   // Goal mode is offered where no goal is in progress (a room's chat has no single bot), and not while the bot only plans.
   const goalShown = Boolean(bridge && !room && !planMode.on && !(job.job && isJobActive(job.job)));
@@ -503,6 +507,8 @@ export function ChatView({
   const queueing = running && !room && state.threadId !== null;
   const canQueue = live && queueing && state.load === 'ready' && draft.trim() !== '' && attach.files.length === 0;
   const queue = useQueue({ bridge, chat, draft, setDraft, canQueue, boxRef, toEnd: logToEnd });
+  const heldForKey = state.sendError === HELD || goalHeld || queue.held !== null || heldBefore;
+  useKeepWords(bridge, state.threadId, { text: draft, held: heldForKey, goal: goalOn, editing: editing?.messageId ?? null });
   // The run a stop was asked for: its button says so until the run ends.
   const [stopFor, setStopFor] = useState<string | null>(null);
   const runKey = panelView?.live ? panelView.key : null;
@@ -813,7 +819,7 @@ export function ChatView({
       dispatch({ type: 'sendFailed', localId, code, ...(budget && { budget }), ...(cap && { cap }) });
       const limited = budget && (budget.botId ?? chatBotId);
       if (limited) onBotLimit?.(limited);
-      setDraft((now) => (now === '' ? text : now));
+      setDraft((now) => (now === '' ? text : now), code === HELD);
       if (withResearch) setResearch(true);
       // P12-O3: the files stay with the message, unless main no longer keeps them.
       if (files.length === 0) return;
@@ -1427,7 +1433,7 @@ export function ChatView({
             bridge={bridge}
             draft={draft}
             setDraft={setDraft}
-            refused={state.sendError === HELD || goalHeld || queue.held !== null}
+            refused={heldForKey}
             onSendAsIs={() => void (queue.held === 'steer' && canQueue ? queue.steer(true) : submit(undefined, true))}
           />
         )}
