@@ -92,17 +92,56 @@ jobs:
       # The tests' temporary files go to the job's own drive (D:). Measured on 2026-12-25 on four of
       # these machines: one small flush on C:, where Windows keeps TEMP, took up to 6 seconds, so
       # tests that open a database failed by chance. The slowest on D: was 0.4 seconds.
+      # --no-bail: a package that fails does not keep the others from being tested; the step still fails.
       - name: Unit tests
         run: |
           $env:TEMP = $env:TMP = "$env:RUNNER_TEMP\tests"
           New-Item -ItemType Directory -Force $env:TEMP | Out-Null
-          pnpm -r --workspace-concurrency=1 test
+          pnpm -r --workspace-concurrency=1 --no-bail test
 
       # Secrets are kept with the async safeStorage calls; values saved by the old sync calls
       # must still read. Checked here with real Windows encryption (DPAPI).
       - name: safeStorage async calls read old values (real Electron)
         working-directory: apps/desktop/main
         run: node ../../../.github/scripts/run-safe-storage-check.cjs
+
+  # Beside the unit tests, as on Ubuntu: neither hides what the other finds.
+  windows-e2e:
+    name: windows-latest e2e
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0, version comes from packageManager in package.json
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Runner info
+        run: |
+          (Get-CimInstance Win32_OperatingSystem).Caption
+          "node $(node -v)  pnpm $(pnpm -v)"
+
+      # T4 lesson: the first Electron launch downloaded the binary and blew the startup budget.
+      # Prefetch it during install and cache the download between runs.
+      - name: Cache Electron download
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~\AppData\Local\electron\Cache
+          key: electron-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Electron binary present
+        working-directory: apps/desktop/main
+        run: node ../../../.github/scripts/check-electron.cjs
 
       - name: Build
         run: pnpm -r --if-present build
