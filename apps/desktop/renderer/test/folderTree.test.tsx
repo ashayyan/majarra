@@ -17,7 +17,7 @@ function setup(answer?: (channel: string, payload: Record<string, unknown>) => u
     invoke: ((channel: never, payload: never) => {
       calls.push({ channel, payload });
       const made = answer?.(channel, payload);
-      return made === undefined ? mock.invoke(channel, payload) : Promise.resolve({ ok: true, data: made });
+      return made === undefined ? mock.invoke(channel, payload) : Promise.resolve(made).then((data) => ({ ok: true, data }));
     }) as MajarraBridge['invoke'],
   } as MajarraBridge;
   const onOpen = vi.fn();
@@ -120,5 +120,64 @@ describe('the folder tree', () => {
   it('says what is wrong with a folder in its place', async () => {
     setup((channel) => (channel === 'folder.list' ? { ok: false, problem: 'gone' } : undefined));
     expect(await screen.findByRole('alert')).toHaveTextContent(fillTemplate(en.folderGone, { name: 'Workspace' }));
+  });
+
+  describe('a file that comes in from outside the app', () => {
+    const file = (name: string) => ({ name, folder: false, bytes: 9 as number | null, at: '2026-12-24T10:00:00.000Z', opens: true });
+    const folder = (name: string) => ({ ...file(name), folder: true, bytes: null });
+    /** Main's answers, as the folders on the disk are at that moment. */
+    const onDisk = (disk: Record<string, ReturnType<typeof file>[]>) =>
+      setup((channel, { path }) => (channel === 'folder.list' ? (disk[String(path)] ? { ok: true, entries: [...(disk[String(path)] ?? [])], more: false } : { ok: false, problem: 'gone' }) : undefined));
+
+    it('is there when the person comes back to the window, in every folder that is open', async () => {
+      const disk: Record<string, ReturnType<typeof file>[]> = { '': [folder('site'), folder('shut')], site: [], shut: [] };
+      const { user, sent } = onDisk(disk);
+      await user.click(await screen.findByRole('treeitem', { name: /^site/ }));
+      expect(await screen.findByText(en.folderEmpty)).toBeInTheDocument();
+      disk.site = [file('bakery.xlsx')];
+      disk[''] = [...(disk[''] ?? []), file('new.csv')];
+      act(() => void window.dispatchEvent(new Event('focus')));
+      expect(await screen.findByRole('treeitem', { name: /^bakery\.xlsx/ })).toBeInTheDocument();
+      expect(screen.getByRole('treeitem', { name: /^new\.csv/ })).toBeInTheDocument();
+      expect(screen.queryByText(en.folderEmpty)).toBeNull();
+      expect(node('site')).toHaveFocus();
+      expect(sent('folder.list').some((p) => p.path === 'shut')).toBe(false);
+    });
+
+    it('is there after a moment while the window stays in front, and a hidden window asks nothing', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        const disk: Record<string, ReturnType<typeof file>[]> = { '': [] };
+        const { sent } = onDisk(disk);
+        expect(await screen.findByText(en.folderEmpty)).toBeInTheDocument();
+        disk[''] = [file('bakery.xlsx')];
+        await act(async () => void (await vi.advanceTimersByTimeAsync(5_000)));
+        expect(node('bakery.xlsx')).toBeInTheDocument();
+        const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+        const asked = sent('folder.list').length;
+        await act(async () => void (await vi.advanceTimersByTimeAsync(20_000)));
+        expect(sent('folder.list')).toHaveLength(asked);
+        hidden.mockRestore();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('is not taken away again by an older answer that comes late', async () => {
+      const late: ((data: unknown) => void)[] = [];
+      let slow = false;
+      let entries = [file('old.csv')];
+      setup((channel) => (channel !== 'folder.list' ? undefined : slow ? new Promise((done) => late.push(done)) : { ok: true, entries, more: false }));
+      await screen.findByRole('treeitem', { name: /^old\.csv/ });
+      slow = true;
+      act(() => void window.dispatchEvent(new Event('focus')));
+      await waitFor(() => expect(late).toHaveLength(1));
+      slow = false;
+      entries = [file('new.csv')];
+      act(() => void window.dispatchEvent(new Event('focus')));
+      expect(await screen.findByRole('treeitem', { name: /^new\.csv/ })).toBeInTheDocument();
+      await act(async () => late[0]?.({ ok: true, entries: [file('old.csv')], more: false }));
+      expect(names()).toEqual(['Workspace', 'new.csv']);
+    });
   });
 });

@@ -21,6 +21,8 @@ const PROBLEM_KEYS: Readonly<Record<FolderProblem, MessageKey>> = {
 };
 /** How long letters that are typed count as one word to look for. */
 const WORD_MS = 700;
+/** How often open folders are read again while the window shows, for what other programs put in them. */
+const AGAIN_MS = 4000;
 
 interface Node {
   /** `root` and the path in it, as one key. */
@@ -65,9 +67,15 @@ export function FolderTree({ bridge, threadId, canAdd = false, onOpen }: FolderT
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
   const word = useRef({ text: '', at: 0 });
 
+  const asked = useRef(new Map<string, number>());
   const read = async (root: string, path: string) => {
+    const key = keyOf(root, path);
+    const turn = (asked.current.get(key) ?? 0) + 1;
+    asked.current.set(key, turn);
     const answer = await folderEntries(bridge, root, path);
-    setInside((was) => new Map(was).set(keyOf(root, path), answer));
+    // Asked again since: only the last answer counts.
+    if (asked.current.get(key) !== turn) return;
+    setInside((was) => (JSON.stringify(was.get(key)) === JSON.stringify(answer) ? was : new Map(was).set(key, answer)));
   };
   const unfold = (root: string, path: string) => {
     setOpened((was) => new Set(was).add(keyOf(root, path)));
@@ -93,13 +101,31 @@ export function FolderTree({ bridge, threadId, canAdd = false, onOpen }: FolderT
   }, [bridge, threadId, tries]);
 
   // What a bot writes comes in on its own, in every folder that is open.
-  const again = useEffectEvent(() => {
-    for (const key of opened) {
-      const cut = key.indexOf('|');
-      void read(key.slice(0, cut), key.slice(cut + 1));
-    }
-  });
+  const again = useEffectEvent(() =>
+    Promise.all(
+      [...opened].map((key) => {
+        const cut = key.indexOf('|');
+        return read(key.slice(0, cut), key.slice(cut + 1));
+      }),
+    ),
+  );
   useEffect(() => bridge.onFilesChanged?.((payload) => void (readFilesChanged(payload)?.kind === 'library' && again())), [bridge]);
+  // Nobody tells of what other programs do: the folders are read when the person comes back, and now and then while the window shows.
+  useEffect(() => {
+    let busy = false;
+    const look = () => void again();
+    const timer = setInterval(() => {
+      // A slow disk is not asked twice at once.
+      if (busy || document.hidden) return;
+      busy = true;
+      void again().finally(() => (busy = false));
+    }, AGAIN_MS);
+    window.addEventListener('focus', look);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', look);
+    };
+  }, [bridge]);
 
   const all: Node[] = [];
   const under = (root: string, path: string, level: number) => {
