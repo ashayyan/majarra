@@ -39,10 +39,12 @@ interface SettingsInput {
   setDraft: (change: (now: string) => string) => void;
   boxRef: RefObject<HTMLTextAreaElement | null>;
   toEnd: () => void;
+  /** Another model was picked, and main took it. */
+  onModel: () => void;
 }
 
 /** The chat's mode and model: picked before the first message, changed on main after it. */
-export function useChatSettings({ bridge, chat, botChat, setDraft, boxRef, toEnd }: SettingsInput): ChatSettings {
+export function useChatSettings({ bridge, chat, botChat, setDraft, boxRef, toEnd, onModel }: SettingsInput): ChatSettings {
   const t = useT();
   const { state, info, setInfo, isOpen } = chat;
   const [picks, setPicks] = useState(() => initialPicks(botChat));
@@ -77,6 +79,7 @@ export function useChatSettings({ bridge, chat, botChat, setDraft, boxRef, toEnd
     }
     setInfo((now) => ({ ...(now ?? blank), engine: r.choice.engine ?? undefined, model: r.choice.model, effort: r.choice.effort ?? undefined }));
     write(fillTemplate(t('chatModelChanged'), { model: choiceWords(r.choice, botChat) }));
+    onModel();
     return true;
   };
 
@@ -119,6 +122,8 @@ export function useChatSettings({ bridge, chat, botChat, setDraft, boxRef, toEnd
 interface SlashInput {
   settings: ChatSettings;
   room: boolean;
+  /** A team works in the chat, and each of its roles has its own model. */
+  team: boolean;
   botChat: boolean;
   saved: boolean;
   /** The commands this chat offers: one whose screen is not here is left out. */
@@ -133,7 +138,7 @@ interface SlashInput {
  * P8-F2, composer audit: a slash command in the box is handled here and never sent. The function
  * says true when the words were one.
  */
-export function useSlashCommands({ settings, room, botChat, saved, commands, skillNames, setDraft, run }: SlashInput): (text: string) => boolean {
+export function useSlashCommands({ settings, room, team, botChat, saved, commands, skillNames, setDraft, run }: SlashInput): (text: string) => boolean {
   const t = useT();
   const { setNote, choice } = settings;
   const isolated = (words: string) => `\u2068${words}\u2069`;
@@ -154,6 +159,7 @@ export function useSlashCommands({ settings, room, botChat, saved, commands, ski
   /** /model. Alone, the picker is open under the box and Enter does nothing more. */
   const runModel = (arg: string, text: string) => {
     if (room) return setNote(t('slashModelRoom'));
+    if (team) return setNote(t('chatModelTeam'));
     if (arg === '') return setNote(t('slashModelChoose'));
     const next = typedChoice(arg, choice, botChat);
     if (next !== null) return void settings.typedModel(atLevel(next, choice.effort, botChat), text);
@@ -164,6 +170,7 @@ export function useSlashCommands({ settings, room, botChat, saved, commands, ski
   /** /effort: how long it thinks, where its engine can be told. */
   const runEffort = (arg: string, text: string) => {
     if (room) return setNote(t('slashEffortRoom'));
+    if (team) return setNote(t('chatModelTeam'));
     const levels = levelsOf(choice, botChat);
     if (levels.length === 0) return setNote(t(engineOf(choice, botChat) === null ? 'slashEffortBot' : 'teamEffortNone'));
     const all = [null, ...levels];

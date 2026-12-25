@@ -39,12 +39,21 @@ describe('the goal over the message box', () => {
     expect(screen.getByRole('button')).toHaveTextContent(/Part 2\s+Step 2 of 3/);
   });
 
-  it('says it needs you when its question is answered in the plan, not when it is asked right below', () => {
+  it('says its question when that is answered in the plan, not when it is asked right below', () => {
     const blocked = goal({ status: 'blocked', block: { kind: 'decision', question: 'Which photo?' } });
     const { rerender } = render(<GoalBar job={blocked} asked={false} open={false} onToggle={() => {}} />);
-    expect(screen.getByRole('button')).toHaveTextContent(en.jobStatusBlocked);
+    expect(screen.getByRole('button')).toHaveTextContent(new RegExp(`Which photo\\?\\s+${en.jobStatusBlocked}\\s+Step 2 of 3`));
     rerender(<GoalBar job={blocked} asked open={false} onToggle={() => {}} />);
+    expect(screen.getByRole('button')).toHaveTextContent(/Part 2\s+Step 2 of 3/);
     expect(screen.getByRole('button')).not.toHaveTextContent(en.jobStatusBlocked);
+  });
+
+  it('never says it is planning while a question waits, also before there are steps', () => {
+    const blocked = goal({ status: 'blocked', items: [], block: { kind: 'decision', question: 'Which notes?' } });
+    const { rerender } = render(<GoalBar job={blocked} asked={false} open={false} onToggle={() => {}} />);
+    expect(screen.getByRole('button')).toHaveTextContent(new RegExp(`Which notes\\?\\s+${en.jobStatusBlocked}$`));
+    rerender(<GoalBar job={blocked} asked open={false} onToggle={() => {}} />);
+    expect(screen.getByRole('button')).toHaveTextContent(blocked.goal);
   });
 
   it('stands on the step its question is about', () => {

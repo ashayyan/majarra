@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { MajarraBridge, ThreadSummary } from '../bridge';
 import { BoardTab } from '../boards/BoardTab';
 import type { BoardTarget } from '../boards/BoardsScreen';
@@ -30,7 +30,7 @@ import { BotTitle } from '../bots/BotTitle';
 import { LineIcon } from '../icons/LineIcon';
 import { AskPick, needsSetting, picksPayload } from './ChatPicks';
 import { AS_SET, type ModelChoice } from './modelChoice';
-import { ModelPick } from './ModelPick';
+import { ModelPick, TeamModel } from './ModelPick';
 import type { ClarifyState } from './ChatCards';
 import { SLASH_COMMANDS, typingModel, unescapeSlash, withSkillRef, type SlashCommand } from './slash';
 import { useSlashMenu } from './SlashMenu';
@@ -68,6 +68,7 @@ import { GodReport } from '../godmode/GodReport';
 import { PastedKeyNotice } from '../godmode/PastedKeyNotice';
 import { GOD_READY } from '../godmode/ready';
 import { useGodReport } from '../godmode/useGodReport';
+import { useParked } from '../godmode/useParked';
 import { LIBRARY_READY } from '../library/ready';
 import { PictureResult } from '../research/PictureResult';
 import { researchPlus } from '../research/plus';
@@ -92,6 +93,7 @@ import { useChatPlan } from '../usage/useChatPlan';
 import { withTranscript } from '../voice/api';
 import { PlanButton } from './PlanButton';
 import { PlanCard } from './PlanCard';
+import type { PickHandle } from './PickMenu';
 import { PlanLine, PlanRefused } from './PlanNotes';
 import { promptPlus } from './plus';
 import type { PlusContext } from './PlusMenu';
@@ -301,6 +303,9 @@ export function ChatView({
   const planMode = usePlanMode(CHAT_READY && !room ? bridge : null, state.threadId);
   const godReport = useGodReport(GOD_READY ? bridge : null, state.threadId);
   const chatTeam = useChatTeam(TEAMS_READY && !room ? bridge : null, state.threadId);
+  const inTeam = chatTeam.on !== null;
+  // The same steps that put this chat under Needs you in the sidebar.
+  const parked = useParked(GOD_READY ? bridge : null, useMemo(() => (thread ? [thread] : []), [thread]));
   const familyAsk = useFamilyApproval({ bridge: TEAMS_READY && !room ? bridge : null, threadId: state.threadId, onAnswered: () => boxRef.current?.focus() });
   // Web research for the next message only.
   const [research, setResearch] = useState(false);
@@ -322,6 +327,8 @@ export function ChatView({
   const openDraft = useEffectEvent((key: string) => panel?.open === false && openPlan(key));
   const plan = job.job;
   const draftId = planMode.plan?.status === 'draft' ? planMode.plan.id : null;
+  /** The plan the person is writing changes for: the message box says what its words do. */
+  const [changing, setChanging] = useState<string | null>(null);
   useEffect(() => {
     if (draftId !== null) openDraft(`draft:${draftId}`);
   }, [draftId]);
@@ -348,7 +355,18 @@ export function ChatView({
 
   // App stops passing `bot` once a chat is saved; from then on main says whose it is.
   const botChat = bot !== undefined || info?.botId !== undefined;
-  const settings = useChatSettings({ bridge, chat, botChat, setDraft, boxRef, toEnd: logToEnd });
+  const settings = useChatSettings({
+    bridge,
+    chat,
+    botChat,
+    setDraft,
+    boxRef,
+    toEnd: logToEnd,
+    // The engine was why the chat could not be held to a plan: with another one that is asked for again.
+    onModel: () => {
+      if (planMode.refused === 'ENGINE') planMode.setOn(true);
+    },
+  });
   const { setNote: setSlashNote } = settings;
   useJumpTo({ jump: jumpTo, state, loadOlder: chat.loadOlder, toRow: (id) => logRef.current?.toRow(id), onGone: () => setSlashNote(t('chatJumpGone')) });
   const [renaming, setRenaming] = useState(false);
@@ -360,7 +378,8 @@ export function ChatView({
     onDeleted: (ids) => onDeleted?.(ids),
   });
   // P8-F2: `/model` in the box opens the picker over it, with the same costs.
-  const slashOpen = !room && typingModel(draft);
+  const slashOpen = !room && !inTeam && typingModel(draft);
+  const modelRef = useRef<PickHandle>(null);
   const engineUsage = useEngineUsage(!room && !botChat && bridge ? bridge : null);
 
   // UX-4: hand the run panel this thread's steps. activityView gives the same object back until a
@@ -560,6 +579,7 @@ export function ChatView({
   const runSlash = useSlashCommands({
     settings,
     room: room !== undefined,
+    team: inTeam,
     botChat,
     saved: state.threadId !== null,
     commands: slashCommands,
@@ -598,7 +618,7 @@ export function ChatView({
     boxRef,
     attach: canAttach ? attach : null,
     choice: settings.choice,
-    onModel: settings.pickModel,
+    onModel: inTeam ? null : settings.pickModel,
   });
   const paste = useLongPaste({ bridge: extras, attach, draft, boxRef });
   const recall = useRecall({ messages: state.messages, draft, setDraft });
@@ -722,10 +742,12 @@ export function ChatView({
     const localId = `local-${crypto.randomUUID()}`;
     if (files.length > 0) setWithFiles((now) => new Set(now).add(localId));
     setSlashNote(null);
+    planMode.goOn();
     if (own) {
       setDraft('');
       setResearch(false);
       attach.clear();
+      paste.drop();
     }
     // P2-F2: in a room, who answers and in what order, by main's own rules (mentions, else the lead).
     const route = room
@@ -941,9 +963,20 @@ export function ChatView({
   };
   const askChanges = () => {
     if (!planMode.on) planMode.setOn(true);
-    setSlashNote(t('chatPlanAskNote'));
+    setSlashNote(null);
+    setChanging(draftId);
     backToBox();
   };
+  const asksChanges = changing !== null && changing === draftId;
+  /** Escape in the box takes "Ask for changes" back, and nothing else. */
+  const unasked = (e: KeyboardEvent) => {
+    if (!asksChanges || e.key !== 'Escape' || e.nativeEvent.isComposing) return false;
+    e.preventDefault();
+    e.stopPropagation();
+    setChanging(null);
+    return true;
+  };
+  const note = asksChanges ? t('chatPlanAskNote') : settings.note;
   const closeJobForm = () => {
     setJobForm(false);
     if (!plan && !panelView) panel?.leave('plan');
@@ -1042,7 +1075,7 @@ export function ChatView({
           }
           bot={!room && avatar && chatBotId ? { id: chatBotId, name: speakerOf(chatBotId)?.name ?? bot?.name ?? '', avatar } : null}
           roomName={room ? room.name : null}
-          standing={chatStanding(state, job.job, liveRun)}
+          standing={chatStanding(state, job.job, liveRun, Boolean(question) || draftId !== null || parked.length > 0)}
           run={panelView}
           helpers={job.job?.helpers.filter((h) => h.status === 'running').length ?? 0}
           menu={state.threadId || threadId ? menuItems : NO_ITEMS}
@@ -1083,7 +1116,7 @@ export function ChatView({
       )}
       {(plan || jobForm || planMode.plan || godReport || (activity && (state.threadId || panelView))) && (
         <WorkPanelSlot tab="plan" needsYou={askKey !== null || planMode.plan?.status === 'draft'}>
-          {planMode.plan && state.threadId && <PlanCard bridge={bridge} threadId={state.threadId} mode={planMode} onAskChanges={askChanges} />}
+          {planMode.plan && state.threadId && <PlanCard bridge={bridge} threadId={state.threadId} mode={planMode} onAskChanges={askChanges} onEdit={() => setChanging(null)} onDropped={backToBox} />}
           <JobPanel
             state={job}
             formOpen={jobForm}
@@ -1219,6 +1252,7 @@ export function ChatView({
         onChange={(text, caret) => {
           setDraft(text);
           setSlashNote(null);
+          setChanging(null);
           mentions.sync(text, caret);
           at.sync(text, caret);
           warmOnTyping();
@@ -1235,6 +1269,7 @@ export function ChatView({
           mentions.onKeyDown(e) ||
           at.onKeyDown(e) ||
           paste.onKeyDown(e) ||
+          unasked(e) ||
           (CHAT_READY && editing === null && recall(e))
         }
         onCaret={(text, caret) => {
@@ -1253,9 +1288,12 @@ export function ChatView({
           </>
         }
         model={
-          !room && (
-            <ModelPick bridge={bridge} botId={botChat ? (chatBotId ?? '') : null} choice={settings.choice} team={chatTeam.on !== null} costs={engineUsage} onPick={settings.pickModel} />
-          )
+          !room &&
+          (inTeam ? (
+            <TeamModel onOpen={() => chatTeam.setPicking(true)} />
+          ) : (
+            <ModelPick ref={modelRef} bridge={bridge} botId={botChat ? (chatBotId ?? '') : null} choice={settings.choice} costs={engineUsage} onPick={settings.pickModel} />
+          ))
         }
         mic={{
           bridge,
@@ -1351,10 +1389,10 @@ export function ChatView({
         {slashOpen && (
           <ModelSlash bridge={bridge} botId={botChat ? (chatBotId ?? '') : null} choice={settings.choice} costs={engineUsage} onPick={(next) => void settings.typedModel(next, draft)} />
         )}
-        <PlanRefused mode={planMode} />
-        {settings.note && (
+        <PlanRefused mode={planMode} bot={botChat} onPickModel={inTeam ? undefined : () => modelRef.current?.open()} />
+        {note && (
           <p className="muted small chat-slash-note" role="status">
-            {settings.note}
+            {note}
           </p>
         )}
         {goalShown && goalOn && editing === null && (

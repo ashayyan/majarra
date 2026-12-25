@@ -18,6 +18,8 @@ export interface PlanMode {
   setOn: (on: boolean) => void;
   /** Why the last press changed nothing. */
   refused: PlanRefusal | 'FAILED' | null;
+  /** The person goes on without it: the reason is said no more. */
+  goOn: () => void;
   /** Before a new chat's first message: sets on main what was picked here. False: the chat is not held to a plan, and nothing may go. */
   settle: (threadId: string) => Promise<boolean>;
   /** Reads both again. */
@@ -71,6 +73,7 @@ export function usePlanMode(bridge: MajarraBridge | null, threadId: string | nul
     on: threadId === null ? picked : (here?.on ?? false),
     plan: here?.plan && here.plan.status !== 'dismissed' ? here.plan : null,
     refused,
+    goOn: () => setRefused(null),
     reload,
     setOn: (on) => {
       setRefused(null);

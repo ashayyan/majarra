@@ -17,12 +17,13 @@ import { runPhase, type ChatState } from './chatState';
 /**
  * How the chat stands: the same states, words and planets as its bot has in the sidebar.
  * `unseen` is a run in this chat that began before it was opened, so the chat itself never saw it start.
+ * `asks`: something else here waits for the person, a plan to read or a step only they can do.
  */
-export function chatStanding(state: ChatState, job: JobView | null, unseen: LiveRun | null): BotState {
+export function chatStanding(state: ChatState, job: JobView | null, unseen: LiveRun | null, asks: boolean): BotState {
   const phase = runPhase(state);
   // The chat's own run says more, and sooner, than what the sidebar knows of it.
   const live = state.run ? null : unseen;
-  if (phase?.kind === 'waiting' || job?.status === 'blocked' || live?.doing === 'waiting') return 'waiting';
+  if (phase?.kind === 'waiting' || job?.status === 'blocked' || live?.doing === 'waiting' || asks) return 'waiting';
   if (phase || state.run || live || (job && isJobActive(job))) return 'thinking';
   if (state.budget || state.runError === 'RATE_LIMITED') return 'limit';
   return state.runError ? 'error' : 'idle';

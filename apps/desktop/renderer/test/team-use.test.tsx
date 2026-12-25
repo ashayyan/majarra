@@ -63,6 +63,25 @@ describe('a team in a chat', () => {
     expect(box()).toHaveFocus();
   });
 
+  it('has the model set in the team: the chip opens the team, and no engine is offered', async () => {
+    const threads = SAMPLE_THREADS.map((x) => (x.id === THREAD ? { ...x, teamId: SAMPLE_TEAM.id } : x));
+    const { user, calls } = await openChat({ threads });
+    await chip();
+    const model = screen.getByRole('button', { name: `${en.chatModelLabel}: ${en.chatModelInTeam}` });
+    expect(screen.queryAllByRole('button', { name: new RegExp(`^${en.chatModelLabel}: `) })).toEqual([model]);
+    await user.click(model);
+    expect(await screen.findByRole('dialog', { name: en.teamUse })).toBeInTheDocument();
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    // Nor from the keyboard: /model says why, and changes nothing.
+    await user.type(box(), '/model opus{Enter}');
+    expect(screen.getByText(en.chatModelTeam)).toBeInTheDocument();
+    expect(screen.queryByTestId('model-slash')).not.toBeInTheDocument();
+    expect(calls('thread.setModel')).toEqual([]);
+    await user.click(screen.getByRole('button', { name: en.teamOff }));
+    expect(await screen.findByRole('button', { name: `${en.chatModelLabel}: ${en.chatModelDefault}` })).toBeInTheDocument();
+  });
+
   it('a working chat says why it cannot switch', async () => {
     const busy = { 'thread.setTeam': () => ({ ok: false, error: { code: 'BUSY', message: 'x' } }) };
     const { user } = await openChat({}, busy);

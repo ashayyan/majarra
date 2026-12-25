@@ -11,7 +11,11 @@ export interface PlanCardProps {
   threadId: string;
   mode: PlanMode;
   /** "Ask for changes": the message box takes the words. */
-  onAskChanges?: (() => void) | undefined;
+  onAskChanges: () => void;
+  /** The person changes the plan themselves. */
+  onEdit: () => void;
+  /** The plan is gone, and the button with it. */
+  onDropped: () => void;
 }
 
 /** As main takes it (PLAN_TEXT_MAX). */
@@ -26,7 +30,7 @@ interface Edit {
 const unsaved = new Map<string, Edit>();
 
 /** The plan draft, at the top of the Plan tab. */
-export function PlanCard({ bridge, threadId, mode, onAskChanges }: PlanCardProps) {
+export function PlanCard({ bridge, threadId, mode, onAskChanges, onEdit, onDropped }: PlanCardProps) {
   const t = useT();
   const id = useId();
   const [edit, setEditNow] = useState<Edit | null>(() => unsaved.get(threadId) ?? null);
@@ -63,9 +67,12 @@ export function PlanCard({ bridge, threadId, mode, onAskChanges }: PlanCardProps
   if (plan.status !== 'draft') {
     return (
       <section className="chat-plan" aria-labelledby={id}>
-        <h3 id={id} className="chat-plan-title">
-          {t('chatPlanTitle')}
-        </h3>
+        {/* As in the draft, so the same heading stays and keeps the focus Approve gave it. */}
+        <div className="chat-plan-head">
+          <h3 id={id} ref={title} tabIndex={-1} className="chat-plan-title">
+            {t('chatPlanTitle')}
+          </h3>
+        </div>
         <p className="chat-plan-said">{t('chatPlanApproved')}</p>
         <Message role="assistant" text={plan.text} />
       </section>
@@ -112,6 +119,7 @@ export function PlanCard({ bridge, threadId, mode, onAskChanges }: PlanCardProps
       setEdit(null);
       setDropping(false);
       mode.reload();
+      onDropped();
     });
 
   return (
@@ -186,16 +194,15 @@ export function PlanCard({ bridge, threadId, mode, onAskChanges }: PlanCardProps
                 className="btn"
                 onClick={() => {
                   opened.current = true;
+                  onEdit();
                   setEdit({ planId: plan.id, text: plan.text });
                 }}
               >
                 {t('chatPlanEdit')}
               </button>
-              {onAskChanges && (
-                <button type="button" className="btn" onClick={onAskChanges}>
-                  {t('chatPlanAsk')}
-                </button>
-              )}
+              <button type="button" className="btn" onClick={onAskChanges}>
+                {t('chatPlanAsk')}
+              </button>
               <button type="button" className="btn btn-bad" onClick={() => setDropping(true)}>
                 {t('chatPlanDrop')}
               </button>

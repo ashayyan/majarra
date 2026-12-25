@@ -120,6 +120,31 @@ describe('a long paste', () => {
     expect(box).toHaveValue('sum this up');
   });
 
+  it('is held back when it holds a key, and goes along once the person says so', async () => {
+    const KEYED = `ghp_${'a'.repeat(36)}\n${LONG}`;
+    const { box, user, asked } = await open();
+    await user.type(box, 'sum this up');
+    paste(box, KEYED);
+    expect(await screen.findByText(en.godHeldTitle)).toBeInTheDocument();
+    expect(box).toHaveValue('sum this up');
+    expect(screen.queryByRole('list', { name: en.chatAttachedLabel })).toBeNull();
+    await user.click(screen.getByRole('button', { name: en.godSendAsIs }));
+    expect(await screen.findByRole('list', { name: en.chatAttachedLabel })).toHaveTextContent(en.chatPasteName);
+    expect(asked('attach.text')).toEqual([{ name: en.chatPasteName, text: KEYED }, { name: en.chatPasteName, text: KEYED, secretOk: true }]);
+    expect(screen.queryByText(en.godHeldTitle)).toBeNull();
+    expect(box).toHaveFocus();
+  });
+
+  it('that was held back is left behind when the message goes without it', async () => {
+    const { box, user, asked } = await open();
+    await user.type(box, 'sum this up');
+    paste(box, `ghp_${'a'.repeat(36)}\n${LONG}`);
+    await screen.findByText(en.godHeldTitle);
+    await user.type(box, '{Enter}');
+    await waitFor(() => expect(asked('thread.send')).toHaveLength(1));
+    expect(screen.queryByText(en.godHeldTitle)).toBeNull();
+  });
+
   it('goes in the message instead when the person says so', async () => {
     const { box, user } = await open();
     await user.type(box, 'sum up: ');

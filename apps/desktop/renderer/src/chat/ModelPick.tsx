@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type Ref } from 'react';
 import type { BotEngineChoice, MajarraBridge } from '../bridge';
 import { ENGINE_OWN_MODEL } from '../bots/draft';
 import { engineName } from '../bots/engineNames';
@@ -10,23 +10,22 @@ import { isModelName } from '../teams/model';
 import type { UsageEngineView } from '../usage/api';
 import { RunCostLine } from '../usage/RunCostLine';
 import { atLevel, choiceWords, effortWords, engineOf, keepModel, keptModels, levelsOf, modelWords, sameModel, type ModelChoice } from './modelChoice';
-import { PickMenu } from './PickMenu';
+import { PickMenu, type PickHandle } from './PickMenu';
 import { useModelOptions } from './useModelOptions';
 
 interface ModelPickProps {
+  ref?: Ref<PickHandle> | undefined;
   bridge: MajarraBridge;
   /** The chat's bot: its own model is one of the choices. */
   botId: string | null;
   choice: ModelChoice;
-  /** A team works in this chat, and each of its roles has its own model. */
-  team: boolean;
   /** P3-F1: runs and cost per engine and model lately. */
   costs?: readonly UsageEngineView[] | null | undefined;
   onPick: (next: ModelChoice) => void;
 }
 
 /** What the chat runs on, in the composer's row: the engine, its model and how long it thinks, in one menu. */
-export function ModelPick({ bridge, botId, choice, team, costs, onPick }: ModelPickProps) {
+export function ModelPick({ ref, bridge, botId, choice, costs, onPick }: ModelPickProps) {
   const t = useT();
   const id = useId();
   const forBot = botId !== null;
@@ -40,6 +39,7 @@ export function ModelPick({ bridge, botId, choice, team, costs, onPick }: ModelP
 
   return (
     <PickMenu
+      ref={ref}
       name={t('chatModelLabel')}
       align="end"
       current={choiceWords(choice, forBot)}
@@ -52,7 +52,6 @@ export function ModelPick({ bridge, botId, choice, team, costs, onPick }: ModelP
       onOpen={look}
       note={
         <>
-          {team && <p>{t('chatModelTeam')}</p>}
           {engine === 'claude' && <RunCostLine rows={costs} engine="claude" model={choice.model === '' ? null : choice.model} />}
           {ready.every((e) => e === 'claude') && <p>{t('chatModelConnect')}</p>}
         </>
@@ -113,6 +112,16 @@ export function ModelPick({ bridge, botId, choice, team, costs, onPick }: ModelP
           : undefined
       }
     />
+  );
+}
+
+/** In place of the menu while a team works in the chat, whose roles each have a model of their own: the way to that team. */
+export function TeamModel({ onOpen }: { onOpen: () => void }) {
+  const t = useT();
+  return (
+    <button type="button" className="chip pick-button" aria-haspopup="dialog" aria-label={`${t('chatModelLabel')}: ${t('chatModelInTeam')}`} title={t('chatModelTeam')} onClick={onOpen}>
+      <span className="pick-words">{t('chatModelInTeam')}</span>
+    </button>
   );
 }
 

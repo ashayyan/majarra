@@ -35,7 +35,8 @@ interface AtMenuInput {
   /** Null where nothing can go with the message. */
   attach: Attachments | null;
   choice: ModelChoice;
-  onModel: (next: ModelChoice) => void;
+  /** Null where a pick would change nothing: a team's roles have their own models. */
+  onModel: ((next: ModelChoice) => void) | null;
 }
 
 export interface AtMenu {
@@ -112,8 +113,8 @@ export function useAtMenu({ bridge, on, threadId, botId, draft, setDraft, boxRef
       for (const c of chats.filter((x) => x.id !== threadId && fits(x.title)).slice(0, SHOWN))
         items.push({ id: `chat:${c.id}`, group: t('chatAtChats'), icon: 'chat', label: c.title, run: () => void attach.take(() => attachChat(bridge, c.id)) });
     }
-    for (const o of options.filter((x) => !sameModel(x.choice, choice, botId !== null) && fits(x.label)).slice(0, SHOWN))
-      items.push({ id: `model:${o.choice.engine ?? ''}:${o.choice.model}`, group: t('chatAtModels'), icon: 'planet', label: o.label, run: () => onModel(atLevel(o.choice, choice.effort, botId !== null)) });
+    for (const o of (onModel ? options : []).filter((x) => !sameModel(x.choice, choice, botId !== null) && fits(x.label)).slice(0, SHOWN))
+      items.push({ id: `model:${o.choice.engine ?? ''}:${o.choice.model}`, group: t('chatAtModels'), icon: 'planet', label: o.label, run: () => onModel?.(atLevel(o.choice, choice.effort, botId !== null)) });
   }
   const open = items.length > 0;
   const current = Math.min(active, items.length - 1);

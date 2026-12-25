@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useEffectEvent, useId, useImperativeHandle, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type Ref } from 'react';
 import { LineIcon, type LineIconName } from '../icons/LineIcon';
 
 export interface PickOption<V> {
@@ -8,7 +8,13 @@ export interface PickOption<V> {
   group?: string;
 }
 
+/** What else on screen can do with the menu. */
+export interface PickHandle {
+  open: () => void;
+}
+
 interface PickMenuProps<V> {
+  ref?: Ref<PickHandle> | undefined;
   /** What is picked here ("When to ask"): the menu's heading, and the start of the button's name. */
   name: string;
   /** What is in force: the button's words. */
@@ -41,7 +47,7 @@ interface PickMenuProps<V> {
  * Menu button pattern with radio items: arrows, Home and End move, Enter or Space picks, Escape and
  * Tab close. The focus goes back to the chip.
  */
-export function PickMenu<V extends string | null>({ name, current, words, value, options, onPick, icon, align = 'start', note, more, panel, onOpen, ask }: PickMenuProps<V>) {
+export function PickMenu<V extends string | null>({ ref, name, current, words, value, options, onPick, icon, align = 'start', note, more, panel, onOpen, ask }: PickMenuProps<V>) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -60,6 +66,7 @@ export function PickMenu<V extends string | null>({ name, current, words, value,
     onOpen?.();
     setOpen(true);
   };
+  useImperativeHandle(ref, () => ({ open: show }));
 
   const items = () => [...(popRef.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])];
 

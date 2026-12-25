@@ -4,17 +4,22 @@ import userEvent from '@testing-library/user-event';
 import type { MajarraBridge, ThreadSummary } from '../src/bridge';
 import { ChatView } from '../src/chat/ChatView';
 import { usePlanDrafts } from '../src/chat/usePlanDrafts';
-import { createMockBridge, SAMPLE_THREADS } from '../src/mockBridge';
+import { createMockBridge, SAMPLE_BOTS, SAMPLE_THREADS } from '../src/mockBridge';
+import { readEngineFacts, type EngineFacts } from '../src/teams/engineFacts';
+import { BOT_ENGINE_CHOICES } from '../src/bridge';
+import { engineName } from '../src/bots/engineNames';
 import { SAMPLE_PLAN } from '../src/mock/chat';
 import en from '../src/i18n/en.json';
 
 vi.mock('../src/chat/ready', () => ({ CHAT_READY: true }));
+vi.mock('../src/teams/engineFacts', async (load) => ({ ...(await load<object>()), readEngineFacts: vi.fn() }));
 
 const THREAD = SAMPLE_THREADS[0] as ThreadSummary;
 const PLAIN = SAMPLE_THREADS[1] as ThreadSummary;
+const BOTS = { ...(SAMPLE_THREADS[2] as ThreadSummary), botId: SAMPLE_BOTS[0]?.id ?? '' };
 
 function setup(answers: Record<string, (payload: unknown) => unknown> = {}) {
-  const mock = createMockBridge({ threads: SAMPLE_THREADS.map((t) => ({ ...t })), reply: 'manual' });
+  const mock = createMockBridge({ threads: [...SAMPLE_THREADS.slice(0, 2), BOTS], reply: 'manual' });
   const calls: { channel: string; payload: unknown }[] = [];
   const invoke = ((channel: string, payload: unknown) => {
     calls.push({ channel, payload });
@@ -36,7 +41,10 @@ async function open(threadId: string | null, answers?: Parameters<typeof setup>[
 const card = () => screen.findByRole('region', { name: en.chatPlanTitle });
 const press = (name: string) => screen.getByRole('button', { name });
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  localStorage.clear();
+  vi.mocked(readEngineFacts).mockResolvedValue(Object.fromEntries(BOT_ENGINE_CHOICES.map((e) => [e, { state: 'ready', allowed: true, alone: true }])) as unknown as EngineFacts);
+});
 afterEach(() => vi.useRealTimers());
 
 describe('plan mode', () => {
@@ -55,6 +63,31 @@ describe('plan mode', () => {
     expect(await screen.findByText(en.chatPlanEngine)).toBeInTheDocument();
     expect(en.chatPlanEngine).toContain('Claude Code');
     expect(press(en.chatPlanMode)).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('leads from the refusal to the models, and is on once one that can plan is picked', async () => {
+    let engine: unknown = 'cursor';
+    const { user, asked } = await open(PLAIN.id, {
+      'thread.setModel': (p) => void ({ engine } = p as { engine: unknown }),
+      'plan.setMode': () => (engine === 'codex' ? undefined : { ok: true, data: { on: false, refused: 'ENGINE' } }),
+    });
+    await user.click(press(en.chatPlanMode));
+    await user.click(await screen.findByRole('button', { name: en.chatPlanPick }));
+    await user.click(await screen.findByRole('menuitemradio', { name: engineName('codex') }));
+    await waitFor(() => expect(press(en.chatPlanMode)).toHaveAttribute('aria-pressed', 'true'));
+    expect(asked('plan.setMode')).toHaveLength(2);
+    expect(screen.queryByText(en.chatPlanEngine)).not.toBeInTheDocument();
+  });
+
+  it("says whose engine it is, a bot's or the chat's, until a message goes without a plan", async () => {
+    const refused = { 'plan.setMode': () => ({ ok: true, data: { on: false, refused: 'ENGINE' } }) };
+    const { user, box, asked } = await open(BOTS.id, refused);
+    await user.click(press(en.chatPlanMode));
+    expect(await screen.findByText(en.chatPlanEngineBot)).toBeInTheDocument();
+    expect(screen.queryByText(en.chatPlanEngine)).not.toBeInTheDocument();
+    await user.type(box, 'Go on then{Enter}');
+    await waitFor(() => expect(asked('thread.send')).toHaveLength(1));
+    expect(screen.queryByText(en.chatPlanEngineBot)).not.toBeInTheDocument();
   });
 
   it('is set on a new chat before its first message goes', async () => {
@@ -95,6 +128,8 @@ describe('the plan', () => {
     await waitFor(() => expect(asked('plan.approve')).toHaveLength(1));
     expect(asked('plan.approve')[0]).toMatchObject({ threadId: THREAD.id, planId: SAMPLE_PLAN.id, text: expect.stringContaining('4. Tell me') as string });
     expect(await screen.findByText(en.chatPlanApproved)).toBeInTheDocument();
+    // The buttons are gone: the plan's own heading has the focus.
+    expect(screen.getByRole('heading', { name: en.chatPlanTitle })).toHaveFocus();
   });
 
   it('keeps an edit when a newer draft arrives, and the person picks which one stays', async () => {
@@ -152,7 +187,7 @@ describe('the plan', () => {
   });
 
   it('is dropped only after a second press', async () => {
-    const { user, asked } = await open(THREAD.id);
+    const { user, box, asked } = await open(THREAD.id);
     await card();
     await user.click(press(en.chatPlanDrop));
     expect(asked('plan.dismiss')).toEqual([]);
@@ -160,6 +195,39 @@ describe('the plan', () => {
     await user.click(press(en.chatPlanDrop));
     await waitFor(() => expect(screen.queryByRole('region', { name: en.chatPlanTitle })).not.toBeInTheDocument());
     expect(press(en.chatPlanMode)).toHaveAttribute('aria-pressed', 'false');
+    await waitFor(() => expect(box).toHaveFocus());
+  });
+
+  it('is what the chat waits for: its state in the title bar says so, as the sidebar does', async () => {
+    const { user } = await open(THREAD.id);
+    await card();
+    const standing = () => document.querySelector('.chat-head-state');
+    expect(standing()).toHaveTextContent(en.botStateWaiting);
+    await user.click(press(en.chatPlanDrop));
+    await user.click(press(en.chatPlanDrop));
+    await waitFor(() => expect(standing()).not.toHaveTextContent(en.botStateWaiting));
+  });
+
+  it('says what words for a change do only until the person does something else', async () => {
+    const { user, box } = await open(THREAD.id);
+    await card();
+    const note = () => screen.queryByText(en.chatPlanAskNote);
+    const ask = async () => {
+      await user.click(press(en.chatPlanAsk));
+      expect(note()).toBeInTheDocument();
+    };
+    await ask();
+    await waitFor(() => expect(box).toHaveFocus());
+    await user.keyboard('{Escape}');
+    expect(note()).not.toBeInTheDocument();
+    await ask();
+    await user.click(within(await card()).getByRole('button', { name: en.chatPlanEdit }));
+    expect(note()).not.toBeInTheDocument();
+    await user.click(press(en.chatPlanCancel));
+    await ask();
+    await user.click(press(en.chatPlanApprove));
+    await screen.findByText(en.chatPlanApproved);
+    expect(note()).not.toBeInTheDocument();
   });
 
   it('takes the person to the message box to ask for changes, still in plan mode', async () => {

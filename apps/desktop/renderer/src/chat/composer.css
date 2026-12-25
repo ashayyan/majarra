@@ -20,6 +20,11 @@
   box-shadow: 0 0 0 4px color-mix(in oklab, var(--hue) 12%, transparent);
 }
 
+/* As light as the box it is in. */
+.chat-composer .suhail-note {
+  background: var(--hover);
+}
+
 .chat-box {
   field-sizing: content;
   inline-size: 100%;
