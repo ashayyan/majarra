@@ -275,7 +275,7 @@ export function ChatLog({ ref, state, rows, room, speakerOf, details, editableId
           )}
           {m.role === 'assistant' && tools.below?.(m)}
           {m.meta && <FallbackNote meta={m.meta} />}
-          {CHAT_READY && m.why && <WhyMark why={m.why} />}
+          {CHAT_READY && m.why && !m.meta?.answeredBy && <WhyMark why={m.why} />}
           <MessageActions text={m.text} meta={m.meta} money={money(m)} onEdit={editId === undefined ? undefined : () => onEdit(m, editId)}>
             {m.role === 'assistant' && tools.actions?.(m)}
           </MessageActions>

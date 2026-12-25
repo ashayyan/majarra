@@ -36,7 +36,7 @@ export function ChatNotes({
   // A secret in the words is said by the notice in the message box.
   const held = GOD_READY && state.sendError === 'SECRET_IN_TEXT';
   const unsent = !held && !undecided && state.sendError !== null && state.sendError !== 'BUSY' && !state.budget && state.sendError !== 'ROOM_EMPTY';
-  const alert = undecided ? t('approvalSendFailed') : state.sendError === 'BUSY' ? t('chatBusy') : unsent ? t('chatSendFailed') : null;
+  const alert = undecided ? t('approvalSendFailed') : state.sendError === 'BUSY' ? t('chatBusy') : state.sendError === 'PLAN_MODE' ? t('chatPlanUnsent') : unsent ? t('chatSendFailed') : null;
   const signIn = state.runError === 'AUTH_REQUIRED' ? onSignIn : undefined;
   return (
     <>
@@ -115,7 +115,8 @@ export function ChatNotes({
       {alert && (
         <div role="alert" className="chat-alert">
           <p>{alert}</p>
-          {unsent && onRetry && (
+          {/* Without plan mode it would start on the work: the person sends it themselves. */}
+          {unsent && state.sendError !== 'PLAN_MODE' && onRetry && (
             <button type="button" className="btn btn-small" onClick={onRetry}>
               {t('chatSendAgain')}
             </button>

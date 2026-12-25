@@ -139,6 +139,7 @@ describe('sun yellow means "this needs you"', () => {
   const NEEDS_YOU: Readonly<Record<string, RegExp>> = {
     'browser/botBrowser.css': /^(?:\.browser-panel\[data-control='person'\] \.browser-window|\.bb-badge\[data-control='person'\])$/, // you hold the browser; the bot waits for it back
     'chat/dock.css': /^\.goal-bar-state\[data-needs-you\]$/, // the goal waits for an answer in its plan
+    'chat/essentials.css': /^\.chat-plan-waits$/, // a plan the bot wrote, waiting for your yes
     'styles/approval.css': /^\.approval-card$/, // the bot asks; settled cards go grey
     'styles/askbar.css': /^\.ask-bar-state-(?:approval|blocked)$/,
     'styles/chat.css': /^\.tool-status\[data-status='waiting'\]$/, // the step whose question is open

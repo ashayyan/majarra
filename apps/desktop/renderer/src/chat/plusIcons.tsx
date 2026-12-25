@@ -1,7 +1,7 @@
 import { LineIcon, type LineIconName } from '../icons/LineIcon';
 
 /** What a "+" menu entry or an attached item is, said in the app's own icons beside its words. */
-export type PlusIconName = 'file' | 'image' | 'shot' | 'folder' | 'link' | 'repo' | 'skill' | 'app' | 'picks' | 'code' | 'open' | 'search' | 'sheet' | 'team' | 'prompt' | 'research';
+export type PlusIconName = 'file' | 'image' | 'shot' | 'folder' | 'link' | 'repo' | 'skill' | 'app' | 'picks' | 'code' | 'open' | 'search' | 'sheet' | 'team' | 'prompt' | 'side' | 'research';
 
 const ICONS: Readonly<Record<PlusIconName, LineIconName>> = {
   file: 'file',
@@ -19,6 +19,7 @@ const ICONS: Readonly<Record<PlusIconName, LineIconName>> = {
   sheet: 'table',
   team: 'orbit',
   prompt: 'copy',
+  side: 'chat',
   research: 'globe',
 };
 

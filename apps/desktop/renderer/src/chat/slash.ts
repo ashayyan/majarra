@@ -10,7 +10,7 @@ import { MODE_KEYS } from './ChatPicks';
 import { CHAT_MODES, type ChatMode } from '../bridge';
 import { matchOne } from './modelChoice';
 
-export const SLASH_NAMES = ['model', 'effort', 'mode', 'new', 'attach', 'skills', 'help'] as const;
+export const SLASH_NAMES = ['model', 'effort', 'mode', 'plan', 'side', 'compact', 'new', 'attach', 'skills', 'help'] as const;
 export type SlashName = (typeof SLASH_NAMES)[number];
 
 export interface SlashCommand {
@@ -27,6 +27,9 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = Object.freeze([
   { name: 'model', aliases: [], label: 'slashCmdModel', arg: 'slashArgModel' },
   { name: 'effort', aliases: ['think'], label: 'slashCmdEffort', arg: 'slashArgEffort' },
   { name: 'mode', aliases: ['permissions'], label: 'slashCmdMode', arg: 'slashArgMode' },
+  { name: 'plan', aliases: [], label: 'slashCmdPlan', arg: 'slashArgText' },
+  { name: 'side', aliases: ['btw'], label: 'slashCmdSide', arg: 'slashArgText' },
+  { name: 'compact', aliases: ['summarize'], label: 'slashCmdCompact' },
   { name: 'new', aliases: ['clear'], label: 'slashCmdNew' },
   { name: 'attach', aliases: ['file'], label: 'slashCmdAttach' },
   { name: 'skills', aliases: ['skill'], label: 'slashCmdSkills' },

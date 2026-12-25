@@ -17,6 +17,7 @@ import { onChatChange } from './chat/essentialsApi';
 import { PutAwayNotices } from './chat/PutAwayNotices';
 import { CHAT_READY } from './chat/ready';
 import { ChatView, type RoomChat } from './chat/ChatView';
+import { versionsOf } from './chat/Versions';
 import { EngineGate } from './engines/EngineGate';
 import type { FileViewRequest } from './fileview/api';
 import { JobNotices } from './jobs/JobNotices';
@@ -466,6 +467,7 @@ export function App({
                     onOpenThread={openThreadId}
                     jumpTo={jump}
                     thread={threads.find((x) => x.id === chat.threadId)}
+                    versions={CHAT_READY ? versionsOf(threads, chat.threadId) : undefined}
                     onChanged={refreshList}
                     onDeleted={chatsGone}
                     onOpenBoard={BOARDS_READY ? openBoards : undefined}

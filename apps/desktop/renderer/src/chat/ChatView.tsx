@@ -24,6 +24,7 @@ import { LoadError } from '../states/Blocks';
 import { ChatEmpty } from './ChatEmpty';
 import { goalTurn } from './goalTurns';
 import { ChatNotes } from './ChatNotes';
+import { RoomChip, RoomDialog, useRoomLeft } from './ContextMeter';
 import { ChatLog, logRows, type ChatLogHandle } from './ChatLog';
 import { BotTitle } from '../bots/BotTitle';
 import { LineIcon } from '../icons/LineIcon';
@@ -91,12 +92,14 @@ import { useChatPlan } from '../usage/useChatPlan';
 import { withTranscript } from '../voice/api';
 import { PlanButton } from './PlanButton';
 import { PlanCard } from './PlanCard';
+import { PlanLine, PlanRefused } from './PlanNotes';
 import { promptPlus } from './plus';
 import type { PlusContext } from './PlusMenu';
 import { CHAT_READY } from './ready';
 import { RenameField } from './RenameField';
 import { ReplyActions } from './ReplyActions';
 import { SavedPrompts } from './SavedPrompts';
+import { askOnSide, openSideChat } from './sideChats';
 import { SidePanel } from './SidePanel';
 import { typeIn } from './typeIn';
 import { useAtMenu } from './useAtMenu';
@@ -111,6 +114,7 @@ import { usePlusSections } from './usePlusSections';
 import { useRecall } from './useRecall';
 import { useQueue, WaitingList } from './Waiting';
 import { useWarmEngine } from './useWarmEngine';
+import { Versions } from './Versions';
 
 /** A room thread (P2-F2): its live members, in room order, and the lead. */
 export interface RoomChat {
@@ -204,6 +208,8 @@ interface ChatViewProps {
   jumpTo?: Jump | undefined;
   /** The chat as the list has it: its name now, and whether it is pinned. */
   thread?: ThreadSummary | undefined;
+  /** The chats this one is a version of, itself among them, oldest first (versionsOf). */
+  versions?: readonly string[] | undefined;
   /** Its name, pin or place changed here. */
   onChanged?: (() => void) | undefined;
   /** These chats are gone: this one, with its helpers. */
@@ -247,6 +253,7 @@ export function ChatView({
   onStop,
   jumpTo,
   thread,
+  versions,
   onChanged,
   onDeleted,
   onOpenBoard,
@@ -311,6 +318,10 @@ export function ChatView({
   // A plan opens the panel by itself, once per chat; so does each question it cannot go on without.
   const openPlan = useEffectEvent((key: string) => panel?.once(key, 'plan'));
   const plan = job.job;
+  const draftId = planMode.plan?.status === 'draft' ? planMode.plan.id : null;
+  useEffect(() => {
+    if (draftId !== null) openPlan(`draft:${draftId}`);
+  }, [draftId]);
   const planKey = plan && isJobActive(plan) ? `plan:${plan.threadId}` : null;
   // A yes or no is asked right over the message box; anything else is answered in the plan.
   const yesNo = yesNoBlock(plan);
@@ -391,6 +402,8 @@ export function ChatView({
   }, [finished]);
 
   const running = state.run !== null;
+  const roomLeft = useRoomLeft(CHAT_READY && !room ? bridge : null, state.threadId, running);
+  const [roomLeftOpen, setRoomLeftOpen] = useState(false);
   // P7-F1: the chat's own git copy, read again when a reply ends; its panel opens from the header
   // button (only once the chat has a copy) or from the palette.
   const code = useWorktree(bridge, room ? null : state.threadId, running);
@@ -519,9 +532,22 @@ export function ChatView({
     boxRef.current?.focus();
   };
 
+  const showPanelTab = panel?.show;
+  /** Opens the side chat, and asks these words in it. */
+  const openSide = (words: string) => {
+    const id = state.threadId;
+    if (!bridge || id === null) return;
+    openSideChat(bridge, id);
+    showPanelTab?.('side');
+    if (words !== '') void askOnSide(bridge, id, words);
+  };
+  const saved = CHAT_READY && state.threadId !== null && !room;
+
   /** The slash commands this chat offers: one whose screen is not here is left out. */
   const slashCommands: readonly SlashCommand[] = SLASH_COMMANDS.filter(
     (c) =>
+      (c.name !== 'plan' || (CHAT_READY && !room)) &&
+      ((c.name !== 'side' && c.name !== 'compact') || saved) &&
       (c.name !== 'new' || onNewChat !== undefined) &&
       (c.name !== 'attach' || bridge !== null) &&
       (c.name !== 'skills' || bridge !== null) &&
@@ -535,7 +561,16 @@ export function ChatView({
     commands: slashCommands,
     skillNames,
     setDraft,
-    run: { new: () => onNewChat?.(), attach: () => void attach.pick(), skills: () => setSkillsOwn(true), help: () => onOpenHelp?.() },
+    run: {
+      // The words after it are the message to plan for: they stay, and the person sends them.
+      plan: (words) => {
+        planMode.setOn(true);
+        setDraft(words);
+      },
+      side: openSide,
+      compact: () => void roomLeft.compact().then((said) => setSlashNote(t(said))),
+      new: () => onNewChat?.(), attach: () => void attach.pick(), skills: () => setSkillsOwn(true), help: () => onOpenHelp?.(),
+    },
   });
   const slashMenu = useSlashMenu({
     draft,
@@ -564,7 +599,6 @@ export function ChatView({
   const paste = useLongPaste({ bridge: extras, attach, draft, boxRef });
   const recall = useRecall({ messages: state.messages, draft, setDraft });
   const [promptsOpen, setPromptsOpen] = useState(false);
-  const showPanelTab = panel?.show;
   const view = useCallback(
     (request: FileViewRequest) => {
       setViewing(request);
@@ -584,6 +618,7 @@ export function ChatView({
     setResearch,
     pickTeam: () => chatTeam.setPicking(true),
     openPrompts: () => setPromptsOpen(true),
+    openSide: () => openSide(''),
   };
   const showCodeRow = bridge && state.threadId && !room;
   const plus = usePlusSections({
@@ -617,13 +652,19 @@ export function ChatView({
       ? await createThread(bridge, text, { roomId: room.id })
       : await createThread(bridge, text, bot?.id, picksPayload(settings.picks, bot !== undefined));
     if (!created.ok) return created;
-    if (room) return { ...created, runsOn: AS_SET, refused: null };
+    if (room) return { ...created, runsOn: AS_SET, refused: null, held: true };
     // Composer: the apps the person turned off before the first message, set before it runs.
     await Promise.all([plus.settle(created.threadId), chatTeam.settle(created.threadId)]);
     const { choice } = settings.picks;
-    if (!needsSetting(choice, bot !== undefined)) return { ...created, runsOn: choice, refused: null };
-    const set = await setThreadModel(bridge, created.threadId, choice, AS_SET);
-    return { ...created, runsOn: set.ok ? set.choice : AS_SET, refused: set.ok ? null : set.code };
+    let runsOn = choice;
+    let refused: string | null = null;
+    if (needsSetting(choice, bot !== undefined)) {
+      const set = await setThreadModel(bridge, created.threadId, choice, AS_SET);
+      runsOn = set.ok ? set.choice : AS_SET;
+      refused = set.ok ? null : set.code;
+    }
+    // Whether an engine can be held to a plan depends on which one it is, so this comes after it.
+    return { ...created, runsOn, refused, held: await planMode.settle(created.threadId) };
   };
   const openChat = (id: string, runsOn: ModelChoice) => {
     chat.moveTo(id, { model: runsOn.model, engine: runsOn.engine ?? undefined, effort: runsOn.effort ?? undefined, mode: room ? null : settings.picks.mode, botId: bot?.id });
@@ -708,6 +749,8 @@ export function ChatView({
         // Its words are back in the box, and nothing ran on a model the person did not pick.
         return settings.refused(created.refused);
       }
+      // The person asked for a plan first: nothing goes to a bot that would start on the work.
+      if (!created.held) return giveBack('PLAN_MODE');
     }
     const sent = await sendPrompt(bridge, id, text, files.map((f) => f.id), { research: withResearch, secretOk });
     if (!sent.ok) return giveBack(sent.code, sent.budget, sent.cap);
@@ -883,6 +926,16 @@ export function ChatView({
     return canSendNow && state.waiting.length === 0 && editing === null ? 'open' : 'waiting';
   };
   const answer = (text: string) => void submit(text);
+  /** To the message box from the panel, which goes where it covers the chat. */
+  const backToBox = () => {
+    if (panelCovers) panel?.close();
+    requestAnimationFrame(() => boxRef.current?.focus());
+  };
+  const askChanges = () => {
+    if (!planMode.on) planMode.setOn(true);
+    setSlashNote(t('chatPlanAskNote'));
+    backToBox();
+  };
   const closeJobForm = () => {
     setJobForm(false);
     if (!plan && !panelView) panel?.leave('plan');
@@ -938,6 +991,10 @@ export function ChatView({
     menuItems.push({ id: 'helpers', label: t('agentsHelpersOpen'), open: helpersOpen, run: () => setHelpersOpen((o) => !o) });
   }
   if (threadId && onNewChat) menuItems.push({ id: 'new', label: t('chatNew'), run: onNewChat });
+  if (saved) {
+    const { percent } = roomLeft;
+    menuItems.push({ id: 'room', label: percent === null ? t('chatRoom') : fillTemplate(t('chatRoomIn'), { percent: `${String(percent)}%` }), run: () => setRoomLeftOpen(true) });
+  }
   menuItems.push(...actions.items.map(({ id, label, bad, run }, i) => ({ id, label, bad, run, apart: i === 0 })));
 
   return (
@@ -983,7 +1040,9 @@ export function ChatView({
           menu={state.threadId || threadId ? menuItems : NO_ITEMS}
         />
       )}
+      {versions && versions.length > 1 && state.threadId && onOpenThread && <Versions ids={versions} threadId={state.threadId} onOpen={onOpenThread} />}
       {actions.dialog}
+      {roomLeftOpen && <RoomDialog room={roomLeft} onClose={() => setRoomLeftOpen(false)} />}
       {promptsOpen && (
         <SavedPrompts
           bridge={bridge}
@@ -1016,7 +1075,7 @@ export function ChatView({
       )}
       {(plan || jobForm || planMode.plan || godReport || (activity && (state.threadId || panelView))) && (
         <WorkPanelSlot tab="plan" needsYou={askKey !== null || planMode.plan?.status === 'draft'}>
-          {planMode.plan && state.threadId && <PlanCard bridge={bridge} threadId={state.threadId} mode={planMode} />}
+          {planMode.plan && state.threadId && <PlanCard bridge={bridge} threadId={state.threadId} mode={planMode} onAskChanges={askChanges} />}
           <JobPanel
             state={job}
             formOpen={jobForm}
@@ -1081,8 +1140,9 @@ export function ChatView({
           threadId={state.threadId}
           onAddToChat={(text) => {
             setDraft((now) => (now.trim() === '' ? text : `${now.trimEnd()}\n\n${text}`));
-            boxRef.current?.focus();
+            backToBox();
           }}
+          onEnd={backToBox}
         />
       )}
 
@@ -1143,6 +1203,7 @@ export function ChatView({
       {panel && plan && isJobActive(plan) && (
         <GoalBar job={plan} asked={yesNo !== null} open={planOpen} onToggle={() => (planOpen ? panel.close() : panel.show('plan'))} />
       )}
+      {panel && draftId !== null && <PlanLine open={planOpen} onToggle={() => (planOpen ? panel.close() : panel.show('plan'))} />}
       {question}
       <Composer
         value={draft}
@@ -1179,6 +1240,7 @@ export function ChatView({
             {TEAMS_READY && !room && <TeamChip bridge={bridge} threadId={state.threadId} botId={chatBotId} team={chatTeam} />}
             {CHAT_READY && !room && <PlanButton mode={planMode} />}
             {RESEARCH_READY && <ResearchChip on={research} onChange={setResearch} />}
+            <RoomChip room={roomLeft} onOpen={() => setRoomLeftOpen(true)} />
           </>
         }
         model={
@@ -1280,6 +1342,7 @@ export function ChatView({
         {slashOpen && (
           <ModelSlash bridge={bridge} botId={botChat ? (chatBotId ?? '') : null} choice={settings.choice} costs={engineUsage} onPick={(next) => void settings.typedModel(next, draft)} />
         )}
+        <PlanRefused mode={planMode} />
         {settings.note && (
           <p className="muted small chat-slash-note" role="status">
             {settings.note}

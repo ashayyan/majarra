@@ -300,3 +300,177 @@
   justify-content: space-between;
   gap: var(--s-3);
 }
+
+/* ---------- The plan that waits ---------- */
+
+.chat-plan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding-block-end: var(--s-4);
+}
+
+.chat-plan + * {
+  border-block-start: 1px solid var(--line);
+}
+
+.chat-plan-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+}
+
+.chat-plan-title {
+  margin: 0;
+  color: var(--ink);
+  font: 600 var(--t-lead)/24px var(--font);
+}
+
+.chat-plan-title:focus {
+  outline: none;
+}
+
+.chat-plan-waits {
+  color: var(--sun);
+  font: 400 var(--t-small)/18px var(--font);
+}
+
+.chat-plan-said {
+  margin: 0;
+  color: var(--ink-2);
+  font: 400 var(--t-ui)/20px var(--font);
+}
+
+.chat-plan-words {
+  min-block-size: 220px;
+  field-sizing: content;
+  max-block-size: 60vh;
+  line-height: 24px;
+  resize: vertical;
+}
+
+.chat-plan-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.chat-plan-newer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-3);
+  background: var(--raise);
+  border-radius: var(--r-card);
+}
+
+.chat-plan-newer p {
+  margin: 0;
+}
+
+.chat-plan-newer summary {
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+/* ---------- A question on the side ---------- */
+
+.chat-side {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.chat-side-turns {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--s-5);
+}
+
+.chat-side-turn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-3);
+}
+
+.chat-side-turn > .chat-row--user {
+  align-self: flex-end;
+  max-inline-size: 85%;
+}
+
+.chat-side-intro {
+  margin: 0;
+  color: var(--ink-2);
+  font: 400 var(--t-ui)/20px var(--font);
+}
+
+.chat-side-foot {
+  position: sticky;
+  inset-block-end: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding-block: var(--s-2);
+  background: var(--side);
+}
+
+.chat-side-problem {
+  margin: 0;
+  color: var(--ink);
+  font: 400 var(--t-ui)/20px var(--font);
+}
+
+.chat-side-box {
+  max-block-size: 10rem;
+  field-sizing: content;
+  resize: none;
+}
+
+.chat-side-acts {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+
+/* ---------- The versions of a chat ---------- */
+
+.chat-versions {
+  display: flex;
+  align-items: center;
+  align-self: center;
+  gap: var(--s-1);
+  color: var(--mute);
+  font: 400 var(--t-small)/18px var(--font);
+}
+
+.chat-versions [data-side='back'] svg {
+  rotate: 180deg;
+}
+
+.chat-fork-failed {
+  color: var(--bad);
+  font: 400 var(--t-small)/18px var(--font);
+}
+
+/* ---------- How much of the chat fits ---------- */
+
+.chat-room-meter {
+  block-size: 6px;
+  overflow: hidden;
+  background: var(--hover);
+  border-radius: 999px;
+}
+
+.chat-room-meter > span {
+  display: block;
+  block-size: 100%;
+  background: var(--ink-2);
+  border-radius: inherit;
+}
+
+.chat-room-said:empty {
+  display: none;
+}

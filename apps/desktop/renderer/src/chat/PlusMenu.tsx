@@ -41,6 +41,8 @@ export interface PlusContext {
   pickTeam: () => void;
   /** Opens the saved prompts. */
   openPrompts: () => void;
+  /** Opens the side chat. */
+  openSide: () => void;
 }
 
 export interface PlusSection {

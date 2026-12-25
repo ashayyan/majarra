@@ -125,8 +125,8 @@ interface SlashInput {
   commands: readonly SlashCommand[];
   skillNames: ReadonlySet<string>;
   setDraft: (change: (now: string) => string) => void;
-  /** What a command that opens something else does. */
-  run: Record<'new' | 'attach' | 'skills' | 'help', () => void>;
+  /** What a command that opens something else does, with the words after it. */
+  run: Record<'plan' | 'side' | 'compact' | 'new' | 'attach' | 'skills' | 'help', (words: string) => void>;
 }
 
 /**
@@ -189,7 +189,7 @@ export function useSlashCommands({ settings, room, botChat, saved, commands, ski
     else {
       setDraft(() => '');
       setNote(null);
-      run[slash.command]();
+      run[slash.command](slash.arg);
     }
     return true;
   };
