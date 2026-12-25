@@ -9,10 +9,12 @@ import { YesRulesSection } from '../src/approval/YesRulesSection';
 import { BoardsScreen } from '../src/boards/BoardsScreen';
 import type { BridgeChannel, MajarraBridge } from '../src/bridge';
 import { CodePanel, useWorktree } from '../src/code/CodePanel';
+import { SavedPrompts } from '../src/chat/SavedPrompts';
 import { connectErrorKey } from '../src/connections/api';
 import { localErrorKey } from '../src/connections/localMcpApi';
 import { fillTemplate } from '../src/galaxy/model';
 import { HELD } from '../src/godmode/HeldKey';
+import { NeverRulesSection } from '../src/godmode/NeverRulesSection';
 import en from '../src/i18n/en.json';
 import { MemoryPanel } from '../src/memory/MemoryPanel';
 import { SAMPLE_TEAM } from '../src/mock/orchestra';
@@ -183,6 +185,39 @@ describe('a name or a note: the reason, and nothing is saved', () => {
     await user.click(await screen.findByRole('button', { name: en.godNever }));
     expect(await screen.findByRole('alert')).toHaveTextContent(en.godNeverKey);
     expect(onDeny).not.toHaveBeenCalled();
+  });
+
+  it('Undo of a saved prompt from before keys were held back: its words are there to take the key out', async () => {
+    const mock = createMockBridge({ bots: SAMPLE_BOTS, threads: SAMPLE_THREADS });
+    let removed = false;
+    const bridge = {
+      ...mock,
+      invoke: async (channel: BridgeChannel, payload: unknown) => {
+        if (channel === 'prompt.list') return { ok: true, data: { prompts: [{ id: 'p1', name: 'Deploy', text: WORDS }] } };
+        if (channel === 'prompt.remove') removed = true;
+        return channel === 'prompt.remove' ? { ok: true, data: { prompts: [] } } : mock.invoke(channel, payload as never);
+      },
+    } as MajarraBridge;
+    const user = userEvent.setup();
+    render(<SavedPrompts bridge={bridge} draft="" onUse={() => undefined} onClose={() => undefined} />);
+    await user.click(await screen.findByRole('button', { name: fillTemplate(en.chatPromptRemove, { name: 'Deploy' }) }));
+    await user.click(await screen.findByRole('button', { name: en.chatGoneUndo }));
+    expect(removed).toBe(true);
+    expect(await screen.findByRole('alert')).toHaveTextContent(en.chatPromptSecret);
+    expect(screen.getByRole('textbox', { name: en.chatPromptName })).toHaveValue('Deploy');
+    write(screen.getByRole('textbox', { name: en.chatPromptText }), 'Deploy with the key in the vault');
+    await press(user, en.chatPromptSave);
+    expect(await screen.findByRole('button', { name: /^Deploy/ })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('Undo of a Never rule from before keys were held back', async () => {
+    const rule = { id: '00000000-0000-4000-8000-0000000000aa', botId: null, scope: { kind: 'command', tool: 'Bash', value: WORDS }, effect: 'never', createdAt: '2026-12-12T00:00:00.000Z' };
+    const { bridge, user } = bridgeOf({ allowRules: [rule] });
+    render(<NeverRulesSection bridge={bridge} />);
+    await user.click(within(await screen.findByRole('listitem')).getByRole('button'));
+    await user.click(await screen.findByRole('button', { name: en.godUndo }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(en.keyOutToSave);
   });
 
   it('a commit message and a pull request', async () => {

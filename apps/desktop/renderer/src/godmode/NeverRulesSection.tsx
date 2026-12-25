@@ -3,9 +3,10 @@ import { listBots, type MajarraBridge } from '../bridge';
 import { addNeverRule, ALLOW_RULES_MAX, listAllowRules, removeAllowRule, type AllowRuleView } from '../approval/alwaysAllow';
 import { RuleForm, RuleList, useRuleWords, type NamedBot } from '../approval/ruleParts';
 import { fillTemplate } from '../galaxy/model';
-import { useT } from '../i18n';
+import { useT, type MessageKey } from '../i18n';
 import { LoadError } from '../states/Blocks';
 import { Skeleton } from '../states/Skeleton';
+import { HELD } from './HeldKey';
 
 type Load = { status: 'loading' } | { status: 'error' } | { status: 'absent' } | { status: 'ready'; rules: readonly AllowRuleView[]; bots: readonly NamedBot[] };
 
@@ -17,7 +18,7 @@ export function NeverRulesSection({ bridge }: { bridge: MajarraBridge }) {
   const titleId = useId();
   const [load, setLoad] = useState<Load>({ status: 'loading' });
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [problem, setProblem] = useState<MessageKey | null>(null);
   /** The rule just taken away, kept for Undo. */
   const [gone, setGone] = useState<AllowRuleView | null>(null);
 
@@ -48,7 +49,7 @@ export function NeverRulesSection({ bridge }: { bridge: MajarraBridge }) {
     setBusy(true);
     const r = await removeAllowRule(bridge, rule.id);
     setBusy(false);
-    setFailed(!r.ok);
+    setProblem(r.ok ? null : 'yesRulesSaveFailed');
     if (!r.ok) return;
     change((now) => now.filter((x) => x.id !== rule.id));
     setGone(rule);
@@ -57,8 +58,10 @@ export function NeverRulesSection({ bridge }: { bridge: MajarraBridge }) {
     setBusy(true);
     const r = await addNeverRule(bridge, rule.botId, rule.scope);
     setBusy(false);
-    setFailed(!r.ok || r.value === null);
-    if (r.ok && r.value) add(r.value);
+    if (r.ok && r.value) {
+      setProblem(null);
+      add(r.value);
+    } else setProblem(!r.ok && r.code === HELD ? 'keyOutToSave' : 'yesRulesSaveFailed');
   };
 
   return (
@@ -99,9 +102,9 @@ export function NeverRulesSection({ bridge }: { bridge: MajarraBridge }) {
               </>
             )}
           </div>
-          {failed && (
+          {problem && (
             <p className="connections-error" role="alert">
-              {t('yesRulesSaveFailed')}
+              {t(problem)}
             </p>
           )}
           <RuleForm effect="never" bridge={bridge} bots={ready.bots} full={ready.rules.length >= ALLOW_RULES_MAX} onAdded={add} />

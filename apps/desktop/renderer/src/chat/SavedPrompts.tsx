@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
+import { HELD } from '../godmode/HeldKey';
 import { useT, type MessageKey } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
 import { foldText } from '../palette/foldText';
@@ -67,7 +68,7 @@ export function SavedPrompts({ bridge, draft, onUse, onClose }: SavedPromptsProp
     e.preventDefault();
     if (!writing || writing.name.trim() === '' || writing.text.trim() === '') return;
     const r = await savePrompt(bridge, { ...writing, name: writing.name.trim() });
-    if (!r.ok) return setProblem(r.code === 'SECRET_IN_TEXT' ? 'chatPromptSecret' : 'chatPromptFailed');
+    if (!r.ok) return setProblem(r.code === HELD ? 'chatPromptSecret' : 'chatPromptFailed');
     setPrompts(r.data);
     setGone(null);
     back(writing.id ?? r.data.find((p) => !all.some((x) => x.id === p.id))?.id ?? 'new');
@@ -83,7 +84,12 @@ export function SavedPrompts({ bridge, draft, onUse, onClose }: SavedPromptsProp
   };
   const undo = async (prompt: SavedPrompt) => {
     const r = await savePrompt(bridge, { name: prompt.name, text: prompt.text });
-    if (!r.ok) return setProblem('chatPromptFailed');
+    if (!r.ok) {
+      setProblem(r.code === HELD ? 'chatPromptSecret' : 'chatPromptFailed');
+      // One from before keys were held back: its words are not lost, the key only has to go.
+      if (r.code === HELD) setWriting({ name: prompt.name, text: prompt.text });
+      return;
+    }
     focusNext.current = r.data.at(-1)?.id ?? 'new';
     setProblem(null);
     setGone(null);
