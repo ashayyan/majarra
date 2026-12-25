@@ -727,7 +727,7 @@ function JobGoal({ id, goal }: { id: string; goal: string }) {
   const long = goal.length > GOAL_FOLD || goal.split('\n').length > 3;
   return (
     <>
-      <h3 id={id} className="job-goal" dir="auto" data-long={long || undefined} data-folded={(long && !whole) || undefined}>
+      <h3 id={id} className="job-goal" tabIndex={-1} data-focus="title" dir="auto" data-long={long || undefined} data-folded={(long && !whole) || undefined}>
         {goal}
       </h3>
       {long && (

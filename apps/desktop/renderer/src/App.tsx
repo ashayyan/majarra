@@ -57,6 +57,7 @@ import { useTeam, withId } from './shell/useTeam';
 import { useTodayUsage } from './shell/useTodayUsage';
 import { WorkPanel } from './shell/WorkPanel';
 import { createWorkPanelStore, usePanelOpen, WorkPanelContext } from './shell/workPanelStore';
+import { useFocusKept } from './states/useFocusKept';
 import { ownChats, ThreadList } from './ThreadList';
 import { TrophyUnlock } from './trophies/TrophyUnlock';
 import { useTrophies } from './trophies/useTrophies';
@@ -298,6 +299,7 @@ export function App({
     onReport: () => panelStore.show(place.chat, 'plan'),
   });
 
+  useFocusKept();
   useKeymap((action: KeyAction) => {
     switch (action.type) {
       case 'palette':

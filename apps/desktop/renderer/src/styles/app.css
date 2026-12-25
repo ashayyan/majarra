@@ -74,7 +74,7 @@ pre {
 }
 
 /* Headings take focus by script so a screen reader starts there; they are not controls, so no ring. */
-:is(h1, h2, h3)[tabindex='-1']:is(:focus, :focus-visible) {
+:is(h1, h2, h3, h4)[tabindex='-1']:is(:focus, :focus-visible) {
   outline: none;
 }
 
