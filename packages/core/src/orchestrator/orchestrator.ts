@@ -26,6 +26,7 @@ import {
   type RunFallback,
   type RunStop,
   type QueuedMessageView,
+  type QueueRefusal,
   type QueueSteerResponse,
   type ThreadChangedPayload,
   type ThreadMessage,
@@ -581,6 +582,8 @@ export class Orchestrator {
   /** Thread id → whether anybody is there for the run in progress on it; what it asks for inherits that. */
   readonly #presence = new Map<string, Presence>();
   readonly #queue: QueuedMessages | undefined;
+  /** Thread id → the waiting message whose turn it was and that could not go, and why. */
+  readonly #refused = new Map<string, { readonly id: string; readonly why: QueueRefusal }>();
   readonly #chatPlans: PlanStore;
   readonly #onThreadChanged: OrchestratorOptions['onThreadChanged'];
   readonly #onToolOutput: OrchestratorOptions['onToolOutput'];
@@ -895,12 +898,14 @@ export class Orchestrator {
   /**
    * P7-B1: the person's message joins the thread's queue. With no run live it goes out now, as
    * send would (a refusal then removes it again and is thrown, so nothing is left waiting).
+   * The person writes it, so they are at the computer: God mode's attended time starts again.
    * Throws QueueUnavailableError, or QueueError (full, empty, unknown thread).
    */
   queueMessage(threadId: string, text: string): { queued: QueuedMessageView[]; runId: string | null } {
     const queue = this.#queue;
     if (!queue) throw new QueueUnavailableError();
     const added = queue.add(threadId, text);
+    this.#godMode?.here(threadId);
     let runId: string | null = null;
     if (!this.#chains.has(threadId)) {
       try {
@@ -910,7 +915,7 @@ export class Orchestrator {
         throw error;
       }
     }
-    return { queued: queue.list(threadId), runId };
+    return { queued: this.queuedMessages(threadId), runId };
   }
 
   /**
@@ -927,6 +932,7 @@ export class Orchestrator {
    */
   async steer(threadId: string, text: string): Promise<QueueSteerResponse> {
     const none = { note: null, runId: null, reason: null } as const;
+    this.#godMode?.here(threadId);
     let runId: string | undefined;
     for (const [id, run] of this.#live) {
       if (run.threadId === threadId && !run.controller.signal.aborted) runId = id;
@@ -968,9 +974,10 @@ export class Orchestrator {
     }
   }
 
-  /** The thread's waiting messages, oldest first; empty without a queue. */
+  /** The thread's waiting messages, oldest first, each with why it could not go; empty without a queue. */
   queuedMessages(threadId: string): QueuedMessageView[] {
-    return this.#queue?.list(threadId) ?? [];
+    const refused = this.#refused.get(threadId);
+    return (this.#queue?.list(threadId) ?? []).map((m) => (m.id === refused?.id ? { ...m, refused: refused.why } : m));
   }
 
   /** The person's new words for a waiting message, which keeps its place. False when it already went out. */
@@ -995,16 +1002,20 @@ export class Orchestrator {
     if (!next || this.#chains.has(threadId)) return null;
     const started = this.send({ threadId, text: next.text, ...(presence && { presence }) });
     this.#queue?.remove(threadId, next.id);
+    this.#refused.delete(threadId);
     return started;
   }
 
   /** Sends the oldest message that may go out by itself: one held for the person stays. */
   #drainQueue(threadId: string): void {
+    let next: QueuedMessageView | null = null;
     try {
-      const started = this.#sendWaiting(threadId, this.#queue?.nextUp(threadId) ?? null);
+      next = this.#queue?.nextUp(threadId) ?? null;
+      const started = this.#sendWaiting(threadId, next);
       if (started) this.#onQueueSent?.({ threadId, runId: started.runId, message: started.message });
-    } catch {
-      // A cap or a closed store: the message waits for the person.
+    } catch (error) {
+      // It waits for the person, who reads why.
+      if (next) this.#refused.set(threadId, { id: next.id, why: error instanceof EngineNeedsYouError ? 'needs_you' : error instanceof SpendingCapReachedError || error instanceof BotBudgetReachedError ? 'cap' : 'failed' });
     }
   }
 
@@ -1281,6 +1292,7 @@ export class Orchestrator {
 
   /** Drop one thread's kept config (every member's in a room); its next turn asks again. */
   forgetThread(threadId: string): void {
+    this.#refused.delete(threadId);
     for (const [key, config] of this.#configs) {
       if (config.threadId === threadId) this.#configs.delete(key);
     }

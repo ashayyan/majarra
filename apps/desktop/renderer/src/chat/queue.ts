@@ -11,6 +11,8 @@ export interface WaitingMessage {
   text: string;
   /** It waits for the person: main does not send it by itself. */
   held?: true;
+  /** It was its turn and main could not send it. */
+  refused?: 'needs_you' | 'cap' | 'failed';
 }
 
 type Answer<T> = { ok: true; data: T } | { ok: false; code: string };
@@ -18,12 +20,14 @@ type Answer<T> = { ok: true; data: T } | { ok: false; code: string };
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 100;
 
+const isRefusal = (v: unknown): v is NonNullable<WaitingMessage['refused']> => v === 'needs_you' || v === 'cap' || v === 'failed';
+
 function readWaiting(v: unknown): WaitingMessage[] | null {
   if (!Array.isArray(v) || v.length > QUEUE_MAX_PER_THREAD) return null;
   const out: WaitingMessage[] = [];
   for (const item of v) {
     if (!isRecord(item) || !isId(item.id) || typeof item.text !== 'string' || item.text === '') return null;
-    out.push({ id: item.id, text: item.text, ...(item.held === true && { held: true as const }) });
+    out.push({ id: item.id, text: item.text, ...(item.held === true && { held: true as const }), ...(isRefusal(item.refused) && { refused: item.refused }) });
   }
   return out;
 }

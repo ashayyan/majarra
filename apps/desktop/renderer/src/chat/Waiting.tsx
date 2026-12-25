@@ -144,11 +144,14 @@ export function useQueue({ bridge, chat, draft, setDraft, canQueue, boxRef, toEn
   return { note, queue: queueDraft, steer: steerDraft, remove: removeQueued, edit: editQueued, sendNext: sendNextQueued };
 }
 
+const REFUSED = { needs_you: 'chatQueueNeedsYou', cap: 'chatQueueCap', failed: 'chatQueueRefused' } as const;
+
 /** The messages that wait, over the words in the composer. */
 export function WaitingList({ waiting, running, held, queue }: { waiting: readonly WaitingMessage[]; running: boolean; held: boolean; queue: WaitingQueue }) {
   const t = useT();
   const id = useId();
   const [editing, setEditing] = useState<string | null>(null);
+  const refused = running ? undefined : waiting.find((w) => w.refused)?.refused;
   return (
     <>
       {waiting.length > 0 && (
@@ -157,7 +160,7 @@ export function WaitingList({ waiting, running, held, queue }: { waiting: readon
             {fillTemplate(t('chatQueueTitle'), { count: String(waiting.length) })}
           </p>
           {waiting.some((w) => w.held) && <p className="muted small">{t('chatQueueFromCopy')}</p>}
-          {waiting.some((w) => !w.held) && <p className="muted small">{t(held ? 'chatQueueHeld' : 'chatQueueHint')}</p>}
+          {waiting.some((w) => !w.held) && <p className="muted small">{t(refused ? REFUSED[refused] : held ? 'chatQueueHeld' : 'chatQueueHint')}</p>}
           <ol>
             {waiting.map((w) => (
               <li key={w.id}>

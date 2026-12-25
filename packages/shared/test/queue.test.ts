@@ -20,6 +20,8 @@ describe('thread queue IPC (P7-B1)', () => {
     expect(list.safeParse({ queued: Array.from({ length: QUEUE_MAX_PER_THREAD }, () => item) }).success).toBe(true);
     expect(list.safeParse({ queued: Array.from({ length: QUEUE_MAX_PER_THREAD + 1 }, () => item) }).success).toBe(false);
     expect(list.safeParse({ queued: [{ ...item, held: true }] }).success).toBe(true);
+    expect(list.safeParse({ queued: [{ ...item, refused: 'needs_you' }] }).success).toBe(true);
+    expect(list.safeParse({ queued: [{ ...item, refused: 'Engine refused it' }] }).success).toBe(false);
     expect(queueResponseSchemas['thread.queue.add'].safeParse({ queued: [], runId: null, problem: 'full' }).success).toBe(true);
   });
 });

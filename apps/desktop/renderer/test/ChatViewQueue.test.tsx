@@ -95,6 +95,18 @@ describe('ChatView queue (P7-B1)', () => {
     expect(within(queue).getByRole('button', { name: en.chatQueueSendNext })).toBeInTheDocument();
   });
 
+  it.each([['needs_you', en.chatQueueNeedsYou], ['cap', en.chatQueueCap], ['failed', en.chatQueueRefused]])('says why a message whose turn it was did not go: %s', async (refused, words) => {
+    const mock = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' });
+    const waits = { id: 'q1', text: 'send the invoice', createdAt: '2026-12-24T10:00:00.000Z', refused };
+    const invoke: typeof mock.invoke = (channel, payload) =>
+      channel === 'thread.queue.list' ? Promise.resolve({ ok: true, data: { queued: [waits] } }) : mock.invoke(channel, payload);
+    render(<ChatView bridge={{ ...mock, invoke }} threadId={THREAD.id} />);
+    const queue = await screen.findByTestId('chat-queue');
+    expect(within(queue).getByText(words)).toBeInTheDocument();
+    expect(within(queue).queryByText(en.chatQueueHeld)).not.toBeInTheDocument();
+    expect(within(queue).getByRole('button', { name: en.chatQueueSendNext })).toBeInTheDocument();
+  });
+
   it('puts the message back when main did not send it', async () => {
     const bridge = await startRun();
     await write('wait for me');

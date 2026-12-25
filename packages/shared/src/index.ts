@@ -1176,6 +1176,7 @@ export {
 export {
   QUEUE_CHANNELS,
   QUEUE_MAX_PER_THREAD,
+  QUEUE_REFUSALS,
   QUEUE_TEXT_MAX,
   STEER_OUTCOMES,
   queueRequestSchemas,
@@ -1185,6 +1186,7 @@ export {
   type QueueAddResponse,
   type QueueChannel,
   type QueueListResponse,
+  type QueueRefusal,
   type QueueRemoveResponse,
   type QueueSendNextResponse,
   type QueueSteerResponse,

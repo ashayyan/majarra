@@ -9,7 +9,7 @@ import { EngineRouter } from '../../src/engines/engine-router.js';
 import type { EngineAdapter, EngineRunRequest } from '../../src/engines/types.js';
 import { EngineNeedsYouError, Orchestrator, type OrchestratorOptions } from '../../src/orchestrator/orchestrator.js';
 import type { BotStore, ThreadStore } from '../../src/store/index.js';
-import { RoomStore } from '../../src/store/index.js';
+import { QueuedMessages, RoomStore } from '../../src/store/index.js';
 import { Delegator } from '../../src/team/delegate.js';
 import { Handoff } from '../../src/team/handoff.js';
 import { DONE, JobKit, fence } from '../jobs/job-god-kit.js';
@@ -341,5 +341,53 @@ describe('a goal in God mode, after the attended time', () => {
     expect(kit.runner.answerEntry(second?.id ?? '', 'done')).toBe(true);
     await kit.runner.idle();
     expect(kit.job(id).status).toBe('done');
+  });
+});
+
+describe('a message the person writes while the reply is at work, after the attended time', () => {
+  const HOURS_5 = 5 * HOUR;
+  /** Runs `meanwhile` while the first reply works, 5 hours into God mode. */
+  const during = async (engine: 'claude' | 'codex', meanwhile: (threadId: string) => unknown): Promise<string> => {
+    orchestrator = make({ queue: new QueuedMessages(db) });
+    const chat = chatOf('Coder', engine);
+    kit.on(chat, { minutes: 720 });
+    acts['boss work'] = async (threadId) => {
+      kit.now = START + HOURS_5;
+      await meanwhile(threadId);
+    };
+    await work(chat, 'here');
+    await orchestrator.idle(chat);
+    return chat;
+  };
+
+  it.each(['queueMessage', 'steer'] as const)('goes out when the reply is done: %s', async (how) => {
+    const chat = await during('codex', async (id) => {
+      const { queued } = await orchestrator[how](id, 'my own words');
+      // The fake engine takes a note itself: what it did not take is what this is about.
+      if (how === 'steer' && queued.length === 0) orchestrator.queueMessage(id, 'my own words');
+    });
+    expect(ran.map((r) => r.prompt)).toEqual(['boss work', 'my own words']);
+    expect(orchestrator.queuedMessages(chat)).toEqual([]);
+  });
+
+  it('one that is still refused says why, until it goes', async () => {
+    const chat = await during('codex', (id) => {
+      orchestrator.queueMessage(id, 'my own words');
+      orchestrator.queueMessage(id, 'and more');
+      // The person left, and the reply went on for hours.
+      kit.now += HOURS_5;
+    });
+    expect(ran).toHaveLength(1);
+    expect(orchestrator.queuedMessages(chat)).toEqual([
+      expect.objectContaining({ text: 'my own words', refused: 'needs_you' }),
+      expect.not.objectContaining({ refused: expect.anything() as unknown }),
+    ]);
+    const [first] = orchestrator.queuedMessages(chat);
+    orchestrator.editQueued(chat, first?.id ?? '', 'my better words');
+    expect(orchestrator.queuedMessages(chat)[0]).toMatchObject({ text: 'my better words', refused: 'needs_you' });
+    await orchestrator.sendQueued(chat)?.done;
+    await orchestrator.idle(chat);
+    expect(ran.map((r) => r.prompt)).toEqual(['boss work', 'my better words', 'and more']);
+    expect(orchestrator.queuedMessages(chat)).toEqual([]);
   });
 });
