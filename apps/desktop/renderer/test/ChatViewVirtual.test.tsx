@@ -48,7 +48,7 @@ describe('ChatView virtualized log (P1.5-F2)', () => {
     const spy = {
       ...bridge,
       invoke: (c: Parameters<typeof bridge.invoke>[0], p: never) => {
-        if (c === 'thread.get') calls.push(p);
+        if (c === 'thread.get' && (p as { limit?: number }).limit !== 1) calls.push(p);
         return bridge.invoke(c, p);
       },
     } as typeof bridge;

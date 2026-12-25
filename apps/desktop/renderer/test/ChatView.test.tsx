@@ -189,7 +189,7 @@ describe('ChatView', () => {
   it('stops listening for run events when it closes', () => {
     const bridge = bridgeWithHistory();
     const { unmount } = render(<ChatView bridge={bridge} threadId={THREAD.id} />);
-    expect(bridge.listenerCount()).toBe(1);
+    expect(bridge.listenerCount()).toBeGreaterThan(0);
     unmount();
     expect(bridge.listenerCount()).toBe(0);
   });

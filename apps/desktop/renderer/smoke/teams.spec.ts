@@ -38,7 +38,8 @@ async function openPreset(page: Page) {
 }
 
 test('keyboard only: a role on a key shows its cost before the run, then the team starts', async ({ page }) => {
-  const { sent } = await teamsApp(page);
+  const { mock, sent } = await teamsApp(page, { apiClipboard: 'k'.repeat(24) });
+  await mock.invoke('apiProviders.pasteKey', { id: 'openai' });
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
   await palette(page, en.cmdTeam);
