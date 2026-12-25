@@ -194,6 +194,16 @@ describe('ElectronBotDriver', () => {
     for (let i = 0; i < 3; i++) expect(await driver.button('.btn')).toBeNull();
   });
 
+  it('a page with too much text to be read has a mark of its own, which a running clock does not change', async () => {
+    const at = (text: string) => ({ label: 'Pay now', type: 'button', action: '', method: '', card: false, text: `${text}\n${'x'.repeat(400_000)}`, rest: '' });
+    const { contents } = fakeContents([at('Sum 900\nHeld for 09:59'), at('Sum 900\nHeld for 08:01'), at('Sum 1900\nHeld for 08:01')]);
+    const driver = new ElectronBotDriver(contents);
+    const [one, two, three] = [await driver.button('#go'), await driver.button('#go'), await driver.button('#go')];
+    expect(one).toMatchObject({ totals: null, digest: expect.stringMatching(/^[\da-f]{64}$/) });
+    expect(two?.digest).toBe(one?.digest);
+    expect(three?.digest).not.toBe(one?.digest);
+  });
+
   it('clicks only what was looked at: a page that moved is read and judged anew, and given up when it goes on', async () => {
     const at = (text: string) => ({ label: 'Pay now', type: 'button', action: '', method: '', card: false, text, rest: '', unread: false });
     const fits = (now: { readonly totals?: readonly string[] | null } | null) => now?.totals?.[0] === 'Total: SAR 900.00';

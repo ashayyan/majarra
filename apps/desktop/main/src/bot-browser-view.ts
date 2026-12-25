@@ -1,5 +1,6 @@
+import { createHash } from 'node:crypto';
 import type { WebPreferences } from 'electron';
-import { BLANK, BOT_PARTITION, botAddressProblem, isBotPartition, pageMoney, type BrowserDriver, type ButtonInfo, type FieldInfo } from '@majarra/core';
+import { BLANK, BOT_PARTITION, botAddressProblem, isBotPartition, pageMoney, stillSays, type BrowserDriver, type ButtonInfo, type FieldInfo } from '@majarra/core';
 import { BUTTON_SCRIPT } from './bot-page-read.js';
 
 /**
@@ -229,7 +230,8 @@ function readButton(raw: unknown): ButtonInfo | null {
   const { label, type, action, method, card, href, text, rest, unread } = raw as Record<string, unknown>;
   if (typeof label !== 'string' || typeof type !== 'string' || typeof action !== 'string' || typeof method !== 'string' || typeof card !== 'boolean') return null;
   if (label.length > LABEL_MAX) return null;
-  const money = typeof text === 'string' ? pageMoney(text, typeof rest === 'string' ? rest : '') : null;
+  const [near, far] = [typeof text === 'string' ? text : null, typeof rest === 'string' ? rest : ''];
+  const money = near === null ? null : pageMoney(near, far);
   return {
     label,
     type: type.slice(0, 20),
@@ -239,6 +241,7 @@ function readButton(raw: unknown): ButtonInfo | null {
     totals: money?.totals ?? null,
     others: money?.others ?? [],
     unread: unread === true,
+    ...(money === null && near !== null && { digest: createHash('sha256').update(stillSays(`${near}\n${far}`)).digest('hex') }),
     ...(typeof href === 'string' && href !== '' && { href: href.slice(0, 2_048) }),
   };
 }
