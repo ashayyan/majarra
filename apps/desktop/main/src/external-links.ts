@@ -1,40 +1,66 @@
+import type { MessageBoxOptions } from 'electron';
+
 /**
- * Links the renderer may open in the user's browser (Reviewer, PR #21). https only, exact
- * hosts, no credentials, default port. Everything else is dropped; no Electron window ever opens.
+ * Links in Majarra's own windows. Only main opens a page in the person's browser, and no Electron
+ * window ever opens. The install and sign-in pages Majarra itself names open at once. Any other
+ * address can come from a page, a file or a bot, so the person sees all of it and says yes first.
  */
-const ALLOWED_HOSTS: ReadonlySet<string> = new Set([
+const OWN_HOSTS: ReadonlySet<string> = new Set([
   // Claude Code install and sign-in docs.
   'docs.claude.com',
   'code.claude.com',
   // Codex CLI docs.
   'developers.openai.com',
 ]);
+/** Longer than any page a person reads, so that the question still fits on a screen. */
+const ADDRESS_MAX = 1000;
 
-export function isAllowedExternalUrl(url: string): boolean {
-  let parsed: URL;
+/** The address as it will open, and whether to ask first; null for one that never opens. */
+export function externalLink(url: string): { readonly href: string; readonly ask: boolean } | null {
+  let to: URL;
   try {
-    parsed = new URL(url);
+    to = new URL(url);
   } catch {
-    return false;
+    return null;
   }
-  return (
-    parsed.protocol === 'https:' &&
-    ALLOWED_HOSTS.has(parsed.hostname) &&
-    parsed.port === '' &&
-    parsed.username === '' &&
-    parsed.password === ''
-  );
+  if ((to.protocol !== 'https:' && to.protocol !== 'http:') || to.username !== '' || to.password !== '' || to.href.length > ADDRESS_MAX) return null;
+  return { href: to.href, ask: to.protocol !== 'https:' || to.port !== '' || !OWN_HOSTS.has(to.hostname) };
 }
 
-export type OpenExternal = (url: string) => Promise<void>;
+/** The question before such a page opens. The address is main's own reading of it, never a bot's words for it. */
+export const linkQuestion = (href: string): MessageBoxOptions => ({
+  type: 'question',
+  title: 'Majarra',
+  message: 'Open this page in your browser?',
+  detail: href,
+  buttons: ['Open', 'Cancel'],
+  defaultId: 0,
+  cancelId: 1,
+  noLink: true,
+});
 
-/** For webContents.setWindowOpenHandler: allowed links go to shell.openExternal, nothing opens in-app. */
-export function createWindowOpenHandler(openExternal: OpenExternal): (details: { url: string }) => { action: 'deny' } {
-  return ({ url }) => {
-    if (isAllowedExternalUrl(url)) {
-      // Normalised form, so what opens is exactly what was checked.
-      void openExternal(new URL(url).href).catch(() => undefined);
+export interface ExternalLinks {
+  /** The system's browser. */
+  readonly open: (href: string) => Promise<void>;
+  /** Shows the person the whole address; true when they want it opened. */
+  readonly ask: (href: string) => Promise<boolean>;
+}
+
+/** For webContents.setWindowOpenHandler. One question at a time: a second link while one waits does nothing. */
+export function createWindowOpenHandler({ open, ask }: ExternalLinks): (details: { url: string }) => { action: 'deny' } {
+  let asking = false;
+  const follow = async (url: string): Promise<void> => {
+    const link = externalLink(url);
+    if (link === null || (link.ask && asking)) return;
+    if (link.ask) {
+      asking = true;
+      const yes = await ask(link.href).finally(() => (asking = false));
+      if (!yes) return;
     }
+    await open(link.href);
+  };
+  return ({ url }) => {
+    void follow(url).catch(() => undefined);
     return { action: 'deny' };
   };
 }

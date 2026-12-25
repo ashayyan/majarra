@@ -182,7 +182,7 @@ import { BotBrowsers } from './bot-browser-host.js';
 import { botViewPreferences, guardBotContents, hardenBotSession } from './bot-browser-view.js';
 import { BACKGROUND_CLAUDE_MODEL, createBackgroundClaudeEngine, createClaudeEngine } from './claude-engine.js';
 import { registerClipboardHandler } from './clipboard.js';
-import { createWindowOpenHandler } from './external-links.js';
+import { createWindowOpenHandler, linkQuestion } from './external-links.js';
 import { createE2eEngine, createE2ePaintDelay } from './fake-script.js';
 import { createE2ePointer, createE2eShortcuts } from './e2e-hooks.js';
 import { createAbilities, workspaceNeeded, type ChatEnginesDeps } from './abilities.js';
@@ -389,8 +389,15 @@ function lockDownSessions(network: NetworkSettings, log: Logger, mic: MicRule): 
     contents.on('will-frame-navigate', (event) => {
       if (!event.isMainFrame && /^(?:https?|file|wss?|ftp):/i.test(event.url)) event.preventDefault();
     });
-    // target=_blank links: allowlisted https pages open in the system browser, nothing opens in-app.
-    contents.setWindowOpenHandler(createWindowOpenHandler((url) => shell.openExternal(url)));
+    contents.setWindowOpenHandler(
+      createWindowOpenHandler({
+        open: (href) => shell.openExternal(href),
+        ask: async (href) => {
+          const win = BrowserWindow.fromWebContents(contents);
+          return (await (win ? dialog.showMessageBox(win, linkQuestion(href)) : dialog.showMessageBox(linkQuestion(href)))).response === 0;
+        },
+      }),
+    );
   });
 }
 
