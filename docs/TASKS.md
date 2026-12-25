@@ -546,14 +546,25 @@ with Stop, the kill switch and the end of the time; ordinary checkouts go throug
 name, a server, a variable or an Always allow rule; a step that waits for its turn says "Not started"; words not sent
 yet stay in their chat while the app runs.
 
-Left open: a pay button waits when the page's total cannot be read (an estimate, a sum with no word such as Total beside
-it, a total inside a frame, a shop that is not in English or Arabic), and it was tried on hand-written pages, not on a
-live shop; a total drawn as a picture with no words, or hidden under something the mouse goes through, is not seen; a
-counted purchase that names no seller waits once; a team draft with a key in it is gone after the app closes; a sort
-says nothing when a first row holds two amounts that look like years in a row (2000, 2001); when the person allows a payment over a connected app while an approved purchase is open,
-that purchase stays open; words that were saved with a key before this fix keep it; a message sent from the phone page is
-not checked for a key; why a queued message was held back is forgotten when the app closes; ended God mode sessions and
-their reports are never deleted.
+Fixed after the fifth review (2026-12-25), each with a test: whatever a page says about paying is held against a closed
+list, so a button waits when a line is not known, and a link to the checkout is opened instead of pressed
+(`pay-closed.test.ts`); a sum counts only when a person surely sees it, tried on real pages in the app
+(`e2e/tests/pay-page.spec.ts`); a payment call waits when one of its fields is not known, and names the field
+(`spend-fields.test.ts`); tools and commands that pay under another name count as payments (`pay-names.test.ts`); a
+click, Enter or Space in an app of this PC is judged by the control it lands on, and Majarra's own window is closed to
+bots (`pay-app.test.ts`); a payment whose end nobody knows is not made again through another tool, app or page.
+
+Left open: the judge of clicks in apps of this PC was tried on written looks, not on Windows; a pay button in such an
+app always waits, because nobody can tell who is paid there; a tool with a name that says nothing and a call that names
+no sum is not known as a payment; a cloud command that makes a server or a disk is not judged by its price; a pay button
+waits when the page's total cannot be read (an estimate, a sum with no word such as Total beside it, a total inside a
+frame, a shop that is not in English or Arabic), and it was tried on hand-written pages, not on a live shop; a total
+drawn as a picture with no words, or hidden under something the mouse goes through, is not seen; a counted purchase that
+names no seller waits once; a team draft with a key in it is gone after the app closes; a sort says nothing when a first
+row holds two amounts that look like years in a row (2000, 2001); when the person allows a payment over a connected app
+while an approved purchase is open, that purchase stays open; words that were saved with a key before this fix keep it;
+a message sent from the phone page is not checked for a key; why a queued message was held back is forgotten when the
+app closes; ended God mode sessions and their reports are never deleted.
 
 ---
 
