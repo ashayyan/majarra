@@ -9,10 +9,15 @@ import { runInNewContext } from 'node:vm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { COMMAND_INPUT, COMMAND_KEEP_BYTES, CommandRunner, commandText, MachineUnsupportedError, POSIX_RUN, type CommandResult, type EngineLauncher } from '../../src/index.js';
 
-/** Memory in use once the garbage is gone: counted before that, a busy machine looks like a leak. */
+/**
+ * Memory in use once the garbage is gone: counted before that, a busy machine looks like a leak.
+ * Buffers found to be garbage are given back beside the program, and a second collection waits for that.
+ */
 function keptMemory(): number {
   setFlagsFromString('--expose-gc');
-  (runInNewContext('gc') as () => void)();
+  const gc = runInNewContext('gc') as () => void;
+  gc();
+  gc();
   const { arrayBuffers, heapUsed } = process.memoryUsage();
   return arrayBuffers + heapUsed;
 }
