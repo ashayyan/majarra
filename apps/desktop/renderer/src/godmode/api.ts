@@ -18,7 +18,7 @@ import {
   type ParkedKind,
 } from '../bridge';
 import type { GodModeTarget } from '../featureRequests';
-import { translate } from '../i18n';
+import { translate, type MessageKey } from '../i18n';
 import { readItem } from '../jobs/api';
 
 export type GodResult<T> = { ok: true; value: T } | { ok: false; code: string };
@@ -218,8 +218,21 @@ export const answerParked = (bridge: MajarraBridge, request: BridgeRequests['god
 export const openParkedPage = (bridge: MajarraBridge, entryId: string) => call(bridge, 'godMode.openPage', { entryId }, readFlag('opened'));
 export const putBack = (bridge: MajarraBridge, sessionId: string, snapshotId: string) => call(bridge, 'godMode.restore', { sessionId, snapshotId }, readRestored);
 
+/** This PC has nothing that can encrypt what is saved. */
+export const NO_STORE = 'SECRET_STORE_UNAVAILABLE';
 /** Saves a value in the vault under a name. The value goes to main and nowhere else. */
 export const saveSecret = (bridge: MajarraBridge, label: string, value: string) => call(bridge, 'secret.put', { label, value }, (data) => (isRecord(data) ? { is: true } : null));
+/** What to say when the vault did not take a secret or could not be read: trying again helps only where there is a safe store. */
+export const secretProblem = (code: string): MessageKey => (code === NO_STORE ? 'connErrNoVault' : 'godSecretFailed');
+/** Saves it, and answers true or what to say. */
+export async function keepSecret(bridge: MajarraBridge, label: string, value: string): Promise<true | MessageKey> {
+  const r = await saveSecret(bridge, label, value);
+  return r.ok || secretProblem(r.code);
+}
+/** The names in the vault. Main never sends a value. */
+export const listSecrets = (bridge: MajarraBridge) =>
+  call(bridge, 'secret.list', {}, (data) => (isRecord(data) && Array.isArray(data.labels) && data.labels.every((l) => typeof l === 'string' && SECRET_NAME.test(l)) ? (data.labels as string[]) : null));
+export const deleteSecret = (bridge: MajarraBridge, label: string) => call(bridge, 'secret.delete', { label }, readFlag('deleted'));
 export const hasSecret = (bridge: MajarraBridge, label: string) => call(bridge, 'secret.has', { label }, readFlag('exists'));
 /** Same as SECRET_LABEL_PATTERN in @majarra/shared: what the vault takes as a name. */
 export const SECRET_NAME = /^[a-z0-9][a-z0-9._-]{0,63}$/;

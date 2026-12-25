@@ -51,6 +51,27 @@ describe('a parked step', () => {
     await waitFor(() => expect(onAnswer).toHaveBeenCalledWith('done'));
   });
 
+  it('with no page it names the site and what to press, and says of no page that it is open', () => {
+    const said = (over: Partial<GodEntry>) => {
+      const { bridge } = bridgeWith();
+      const { unmount } = render(<ParkedStep bridge={bridge} entry={entry({ hasPage: false, why: 'The page is open', ...over })} onAnswer={() => undefined} />);
+      const text = screen.getByRole('group').textContent;
+      expect(screen.queryByRole('button', { name: en.godOpenPage })).toBeNull();
+      unmount();
+      return text;
+    };
+    const at = said({});
+    expect(at).toContain(en.godParkLoginAt.replace('{about}', 'hosting.example.com'));
+    // The bot's own words are said to be the bot's.
+    expect(at).toContain(en.godBotNote.replace('{note}', 'The page is open'));
+    expect(said({ about: null })).toContain(en.godParkLoginAlone);
+    expect(said({ parked: 'captcha' })).toContain(en.godParkCaptchaAlone);
+    for (const copy of [en.godParkLoginAt, en.godParkLoginAlone, en.godParkCaptchaAlone]) {
+      expect(copy).not.toMatch(/open the page/i);
+      expect(copy).toContain(en.godDidIt);
+    }
+  });
+
   it('each kind offers only what settles it', () => {
     const buttons = (over: Partial<GodEntry>) => {
       const { bridge } = bridgeWith();

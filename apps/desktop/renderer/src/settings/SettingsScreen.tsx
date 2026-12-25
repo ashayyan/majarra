@@ -23,6 +23,7 @@ import { KeysSection } from './KeysSection';
 import { PictureMakerSection } from './PictureMakerSection';
 import { ReadAloudSection } from './ReadAloudSection';
 import { ResearchKeySection } from './ResearchKeySection';
+import { SavedKeysSection } from './SavedKeysSection';
 import { StepsSection } from './StepsSection';
 import { CHAT_READY } from '../chat/ready';
 import { NeverRulesSection } from '../godmode/NeverRulesSection';
@@ -158,6 +159,7 @@ export function SettingsScreen({
       <>
         <YesRulesSection bridge={bridge} />
         {GOD_READY && <NeverRulesSection bridge={bridge} />}
+        <SavedKeysSection bridge={bridge} />
         <BotToBotSection bridge={bridge} />
         <BotSessionsSection bridge={bridge} />
         {GOD_READY && <PastSessionsSection bridge={bridge} />}

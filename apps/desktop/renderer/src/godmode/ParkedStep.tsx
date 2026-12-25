@@ -9,7 +9,7 @@ import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
 import { ConnectApps } from '../jobs/ConnectApps';
 import { connectAppsTools } from '../jobs/appSuggestions';
-import { SECRET_NAME, answerParked, openParkedPage, saveSecret, type GodAnswer, type GodEntry } from './api';
+import { SECRET_NAME, answerParked, keepSecret, openParkedPage, type GodAnswer, type GodEntry } from './api';
 import { HELD, HeldKey } from './HeldKey';
 import { SecretPaste } from './SecretPaste';
 
@@ -23,6 +23,9 @@ const LINE: Readonly<Record<ParkedKind, MessageKey>> = {
   stuck: 'godParkStuck',
   step: 'godParkStep',
 };
+
+/** What the person does where there is no page Majarra can open. */
+const noPageLine = (kind: ParkedKind, about: string | null): MessageKey => (kind === 'login' ? (about ? 'godParkLoginAt' : 'godParkLoginAlone') : kind === 'captcha' ? 'godParkCaptchaAlone' : LINE[kind]);
 
 /** The app names main put in `about`, as steps name apps. */
 const appKeys = (about: string | null): string[] => (about ?? '').split(',').map((a) => a.trim()).filter((a) => JOB_APP_KEY.test(a));
@@ -57,7 +60,8 @@ export function ParkedStep({ bridge, entry, onAnswer }: { bridge: MajarraBridge;
   };
 
   const words = kind === 'decision' || kind === 'stuck';
-  const yours = kind === 'login' || kind === 'captcha' || kind === 'connect';
+  const onPage = kind === 'login' || kind === 'captcha';
+  const yours = onPage || kind === 'connect';
   const button = (label: MessageKey, run: () => void) => (
     <button type="button" className="btn" aria-disabled={busy || undefined} aria-describedby={`${id}-what`} onClick={run}>
       {t(label)}
@@ -73,12 +77,12 @@ export function ParkedStep({ bridge, entry, onAnswer }: { bridge: MajarraBridge;
       </p>
       {entry.why && (
         <p className="job-ask-line" dir="auto">
-          {entry.why}
+          {entry.hasPage || !onPage ? entry.why : fillTemplate(t('godBotNote'), { note: entry.why })}
         </p>
       )}
-      <p className="job-ask-line">{fillTemplate(t(LINE[kind]), { about: entry.about ?? '' })}</p>
+      <p className="job-ask-line">{fillTemplate(t(entry.hasPage ? LINE[kind] : noPageLine(kind, entry.about)), { about: entry.about ?? '' })}</p>
 
-      {kind === 'secret' && <SecretPaste name={entry.about !== null && SECRET_NAME.test(entry.about) ? entry.about : null} save={async (name, value) => (await saveSecret(bridge, name, value)).ok} onSaved={() => settle('done')} />}
+      {kind === 'secret' && <SecretPaste name={entry.about !== null && SECRET_NAME.test(entry.about) ? entry.about : null} save={(name, value) => keepSecret(bridge, name, value)} onSaved={() => settle('done')} />}
       {apps.length > 0 && <ConnectApps apps={apps} tools={tools} busy={busy} onAllConnected={() => settle('done')} />}
       {words && (
         <form

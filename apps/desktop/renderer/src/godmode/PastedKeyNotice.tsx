@@ -3,7 +3,7 @@ import type { MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
-import { hasSecret, saveSecret, SECRET_NAME } from './api';
+import { hasSecret, keepSecret, SECRET_NAME, secretProblem } from './api';
 import { HeldKey } from './HeldKey';
 import { hint, keyWords } from './keyWords';
 
@@ -75,11 +75,10 @@ function MoveKey({ bridge, found, onMoved }: { bridge: MajarraBridge; found: Ret
     setBusy(true);
     // Saving under a name that is taken would replace what is there.
     const taken = await hasSecret(bridge, label);
-    const saved = taken.ok && !taken.value.is ? await saveSecret(bridge, label, word.value) : null;
+    const saved = !taken.ok ? secretProblem(taken.code) : taken.value.is ? 'godSecretTaken' : await keepSecret(bridge, label, word.value);
     setBusy(false);
-    if (taken.ok && taken.value.is) setProblem('godSecretTaken');
-    else if (!saved?.ok) setProblem('godSecretFailed');
-    else onMoved(word.value, label);
+    if (saved === true) onMoved(word.value, label);
+    else setProblem(saved);
   };
 
   // It stands in the message's own form, so Enter in the name is not Send.
@@ -105,7 +104,7 @@ function MoveKey({ bridge, found, onMoved }: { bridge: MajarraBridge; found: Ret
       )}
       <label className="field-group">
         <span className="field-label">{t('godKeyName')}</span>
-        <input className="field" type="text" autoComplete="off" spellCheck={false} maxLength={64} value={name} aria-invalid={problem !== null} aria-describedby={problem ? `${id}-p` : undefined} onChange={(e) => setTyped(e.target.value)} onKeyDown={onKeyDown} />
+        <input className="field" type="text" autoComplete="off" spellCheck={false} maxLength={64} value={name} aria-invalid={problem === 'godSecretBadName' || problem === 'godSecretTaken'} aria-describedby={problem ? `${id}-p` : undefined} onChange={(e) => setTyped(e.target.value)} onKeyDown={onKeyDown} />
       </label>
       <button type="button" className="btn" aria-disabled={busy || undefined} onClick={() => void move()}>
         {t('godKeyMove')}

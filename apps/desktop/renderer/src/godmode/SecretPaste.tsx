@@ -11,7 +11,7 @@ const NAME_EXAMPLE = 'github-token';
  * password field: the button takes the paste itself, so the value is never typed, drawn or kept in
  * the window. The bot gets the name.
  */
-export function SecretPaste({ name, save, onSaved }: { /** The name the bot asked for; null when the person picks one. */ name: string | null; save: (name: string, value: string) => Promise<boolean>; onSaved: (name: string) => void }) {
+export function SecretPaste({ name, save, onSaved }: { /** The name the bot asked for; null when the person picks one. */ name: string | null; /** True once it is saved, or what to say when it is not. */ save: (name: string, value: string) => Promise<boolean | MessageKey>; onSaved: (name: string) => void }) {
   const t = useT();
   const id = useId();
   const [typedName, setTypedName] = useState('');
@@ -32,8 +32,8 @@ export function SecretPaste({ name, save, onSaved }: { /** The name the bot aske
     const saved = await save(label, value);
     setBusy(false);
     setOpen(false);
-    if (saved) onSaved(label);
-    else setProblem('godSecretFailed');
+    if (saved === true) onSaved(label);
+    else setProblem(saved || 'godSecretFailed');
   };
 
   return (
