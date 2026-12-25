@@ -29,9 +29,12 @@ async function lastSessionOf(bridge: MajarraBridge, threadId: string): Promise<s
   return null;
 }
 
-/** The God mode session whose report belongs in this chat's Plan tab, by id; null where there is none. */
-export function useGodReport(bridge: MajarraBridge | null, threadId: string | null): string | null {
-  const view = useGodView(threadId === null ? null : bridge);
+/**
+ * The God mode session whose report belongs in this chat's Plan tab, by id; null where there is none.
+ * `newWith`: the bot of a chat that is not sent yet, which works under that bot's session already.
+ */
+export function useGodReport(bridge: MajarraBridge | null, threadId: string | null, newWith: string | null = null): string | null {
+  const view = useGodView(threadId === null && newWith === null ? null : bridge);
   const [last, setLast] = useState<{ threadId: string; id: string | null; botId: string | null } | null>(null);
 
   useEffect(() => {
@@ -46,7 +49,8 @@ export function useGodReport(bridge: MajarraBridge | null, threadId: string | nu
     };
   }, [bridge, threadId]);
 
-  if (!bridge || threadId === null) return null;
+  if (!bridge) return null;
+  if (threadId === null) return view?.sessions.find(({ scope }) => scope.kind === 'bot' && scope.botId === newWith)?.id ?? null;
   const mine = last?.threadId === threadId ? last : null;
   const covers = ({ scope }: GodSession) => (scope.kind === 'chat' ? scope.threadId === threadId : mine?.botId === scope.botId);
   const on = view?.sessions.find(covers)?.id ?? null;

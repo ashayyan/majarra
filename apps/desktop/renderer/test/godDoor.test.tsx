@@ -1,19 +1,21 @@
-import { describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../src/App';
 import type { BridgeChannel, MajarraBridge } from '../src/bridge';
 import { fillTemplate } from '../src/galaxy/model';
-import { createMockBridge, SAMPLE_THREADS } from '../src/mockBridge';
+import { SAMPLE_GOD_REPORT } from '../src/mock/god';
+import { createMockBridge, SAMPLE_BOTS, SAMPLE_THREADS, type MockBridgeOptions } from '../src/mockBridge';
 import en from '../src/i18n/en.json';
+import { fakeWindow } from './helpers';
 
 // God mode is easy to find, from the search and from "When to ask", and still asks for its phrase.
 
 const OPEN = SAMPLE_THREADS[0] as { id: string; title: string };
 const PHRASE = fillTemplate(en.godPhraseLabel, { phrase: en.godPhrase });
 
-async function shell({ fail }: { fail?: BridgeChannel } = {}) {
-  const mock = createMockBridge({ threads: SAMPLE_THREADS, attachPick: { files: [{ id: 'b0000000-0000-4000-8000-000000000001', name: 'costs.csv' }], refused: [] } });
+async function shell({ fail, ...more }: { fail?: BridgeChannel } & MockBridgeOptions = {}) {
+  const mock = createMockBridge({ threads: SAMPLE_THREADS, attachPick: { files: [{ id: 'b0000000-0000-4000-8000-000000000001', name: 'costs.csv' }], refused: [] }, ...more });
   const invoke = vi.fn((channel: BridgeChannel, payload: never) => (channel === fail ? Promise.reject(new Error('no')) : mock.invoke(channel, payload)));
   render(<App bridge={{ ...mock, invoke: invoke as MajarraBridge['invoke'] }} />);
   await waitFor(row);
@@ -127,5 +129,72 @@ describe('the way to God mode', () => {
     await user.click(screen.getByRole('menuitem', { name: en.godOpen }));
     expect(await screen.findByText(en.godFailed)).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+type Session = NonNullable<MockBridgeOptions['godSessions']>[number];
+const BOT = SAMPLE_BOTS[0] as (typeof SAMPLE_BOTS)[number];
+const session = (over: Partial<Session> = {}) => ({ ...SAMPLE_GOD_REPORT.session, endsAt: new Date(Date.now() + 3 * 3_600_000).toISOString(), ...over }) as Session;
+const report = () => screen.getByRole('region', { name: en.godReportLive });
+const reportTitle = () => screen.getByRole('heading', { name: en.godReportLive });
+
+describe('where God mode is on already', () => {
+  let screenOf: ReturnType<typeof fakeWindow> | null = null;
+  afterEach(() => {
+    screenOf?.restore();
+    screenOf = null;
+  });
+  const isOn = () => screen.findByRole('button', { name: `${en.chatModeLabel}: ${en.logKindGod}` });
+
+  it('the menu ticks God mode and no other level, and its row opens the report with what waits, not the form', async () => {
+    const { user, sent } = await shell({ godSessions: [session()] });
+    await user.click(row());
+    await user.click(await isOn());
+    expect(screen.getAllByRole('menuitemradio', { checked: true }).map((el) => el.textContent)).toEqual([en.godOpen]);
+    expect(screen.getByRole('menuitemradio', { name: en.godOpen })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(reportTitle()).toHaveFocus());
+    expect(report()).toHaveTextContent('Sign in to the hosting account');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(sent('godMode.enable')).toEqual([]);
+    // One Stop, in the bar over it.
+    expect(screen.getAllByRole('button', { name: en.godBarStop })).toHaveLength(1);
+  });
+
+  it('the search opens the report too, also while it is paused', async () => {
+    const { user } = await shell({ godSessions: [session({ status: 'paused' })] });
+    await user.click(row());
+    await isOn();
+    await user.keyboard('{Control>}k{/Control}');
+    await user.type(screen.getByRole('combobox'), 'god');
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(reportTitle()).toHaveFocus());
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('a new chat with a bot it is on for shows that report, and makes no chat', async () => {
+    const { user, sent } = await shell({ bots: SAMPLE_BOTS, godSessions: [session({ scope: { kind: 'bot', botId: BOT.id } })] });
+    await user.keyboard('{Control>}k{/Control}');
+    await user.type(screen.getByRole('combobox'), fillTemplate(en.botChatWith, { name: BOT.name }));
+    await user.keyboard('{Enter}');
+    await user.click(await isOn());
+    await user.click(screen.getByRole('menuitemradio', { name: en.godOpen }));
+    await waitFor(() => expect(reportTitle()).toHaveFocus());
+    expect(sent('thread.create')).toEqual([]);
+  });
+
+  it('on a narrow window, where the report covers the bar, Stop is in the report and the focus stays there', async () => {
+    screenOf = fakeWindow(1280);
+    const { user, sent } = await shell({ godSessions: [session()] });
+    await user.click(row());
+    await isOn();
+    screenOf.resize(360);
+    await user.click(await isOn());
+    await user.click(screen.getByRole('menuitemradio', { name: en.godOpen }));
+    await waitFor(() => expect(reportTitle()).toHaveFocus());
+    await user.click(within(report()).getByRole('button', { name: en.godBarStop }));
+    await waitFor(() => expect(sent('godMode.stop')).toEqual([{}]));
+    await waitFor(() => expect(screen.getByRole('heading', { name: en.godReportTitle })).toHaveFocus());
+    expect(screen.queryByRole('button', { name: en.godBarStop })).toBeNull();
   });
 });

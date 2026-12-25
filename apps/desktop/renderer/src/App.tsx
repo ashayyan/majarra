@@ -295,6 +295,7 @@ export function App({
       nav.open({ threadId, focusComposer: true });
       refreshList();
     },
+    onReport: () => panelStore.show(place.chat, 'plan'),
   });
 
   useKeymap((action: KeyAction) => {

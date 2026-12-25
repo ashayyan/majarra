@@ -10,11 +10,11 @@ import { useEffect, useId, useState } from 'react';
 import type { MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
-import { stopPc } from '../pc/api';
 import { clock, confirmGodMode, secondsLeft, stopGodMode, type GodResult, type GodView } from './api';
+import { stopAllGod } from './stopAllGod';
 import { useFocusAfterStop } from './useFocusAfterStop';
 import { useMachines } from './useMachines';
-import { showGodView, showPcView, useGodView, usePcView } from './watch';
+import { showGodView, useGodView, usePcView } from './watch';
 import { countWords, moneyWords, placeWords, whenWords } from './words';
 
 const DAY_SECONDS = 86_400;
@@ -47,12 +47,7 @@ export function GodModeBar({ bridge, now = Date.now }: { bridge: MajarraBridge |
   };
   const stopAll = async () => {
     moveOn();
-    const off = await stopGodMode(bridge);
-    // After God mode: while it is on, main gives the bots it covers their control back.
-    const free = await stopPc(bridge);
-    setFailed(!off.ok);
-    if (free.ok) showPcView(bridge, free.value);
-    if (off.ok) showGodView(bridge, off.value);
+    setFailed(!(await stopAllGod(bridge)));
   };
   const [first] = on;
   const left = secondsLeft({ sessions: on }, at);

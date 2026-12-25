@@ -1,6 +1,6 @@
 import { createContext } from 'react';
 
-/** Opens God mode's form for the chat on screen; null where there is none to open. It only opens the form: turning it on still takes the phrase. */
+/** Opens God mode's form for the chat on screen, or its report where it is on already; null where there is none to open. Turning it on still takes the phrase. */
 export type GodDoor = () => void;
 export const GodDoorContext = createContext<GodDoor | null>(null);
 

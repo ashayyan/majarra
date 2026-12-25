@@ -300,6 +300,10 @@
   overflow-wrap: anywhere;
 }
 
+.god-report-stop {
+  margin-block-start: var(--s-3);
+}
+
 /* The answer in one look. */
 .god-figures {
   display: grid;

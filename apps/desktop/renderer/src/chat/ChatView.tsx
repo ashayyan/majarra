@@ -306,7 +306,7 @@ export function ChatView({
 
   const planMode = usePlanMode(CHAT_READY && !room ? bridge : null, state.threadId);
   const openGod = use(GodDoorContext);
-  const godReport = useGodReport(GOD_READY ? bridge : null, state.threadId);
+  const godReport = useGodReport(GOD_READY ? bridge : null, state.threadId, bot?.id);
   const chatTeam = useChatTeam(TEAMS_READY && !room ? bridge : null, state.threadId);
   const inTeam = chatTeam.on !== null;
   // The same steps that put this chat under Needs you in the sidebar.

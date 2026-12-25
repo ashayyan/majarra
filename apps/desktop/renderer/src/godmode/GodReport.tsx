@@ -4,16 +4,19 @@
  * the bot chose, changed, sent and bought, what it was refused, and the copies that can be put back.
  * A part with nothing in it is not drawn. Bot words are shown as text.
  */
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
 import { clockOf, dayAndClock } from '../i18n/clock';
+import { WorkPanelContext } from '../shell/workPanelStore';
 import { LoadError } from '../states/Blocks';
 import { Skeleton } from '../states/Skeleton';
 import { getGodReport, type GodEntry, type GodReportView } from './api';
 import { ParkedStep } from './ParkedStep';
 import { PutBack } from './PutBack';
+import { useReportFocus } from './reportFocus';
+import { stopAllGod } from './stopAllGod';
 import { useMachines } from './useMachines';
 import { useGodView } from './watch';
 import { ENDING_WORDS, moneyWords, placeWords, refusalWords, whenWords } from './words';
@@ -99,6 +102,16 @@ function Report({ bridge, report, onChanged }: { bridge: MajarraBridge; report: 
   const refused: Line[] = of('refused').map((e) => ({ ...lineOf(e), why: e.why && refusalWords(e.why, t) }));
   const copies = of('snapshot').filter((e) => e.snapshotId !== null);
   const nothing = entries.length === 0 && done.length === 0;
+  useReportFocus(session.id, title);
+
+  // Where the panel covers the window it covers the bar with its Stop too.
+  const covered = useContext(WorkPanelContext)?.onlyAsked === true;
+  const [stopFailed, setStopFailed] = useState(false);
+  const stop = async () => {
+    title.current?.focus();
+    setStopFailed(!(await stopAllGod(bridge)));
+    onChanged();
+  };
 
   const onAnswer = (entry: GodEntry) => {
     setSettled((was) => new Set(was).add(entry.id));
@@ -115,6 +128,16 @@ function Report({ bridge, report, onChanged }: { bridge: MajarraBridge; report: 
           {t(report.ended === null ? 'godReportLive' : 'godReportTitle')}
         </h3>
         <SessionLine bridge={bridge} report={report} place={placeWords(session.target, machines, t)} />
+        {covered && report.ended === null && (
+          <button type="button" className="btn btn-bad-fill btn-small god-report-stop" onClick={() => void stop()}>
+            {t('godBarStop')}
+          </button>
+        )}
+        {stopFailed && report.ended === null && (
+          <p className="field-error" role="alert">
+            {t('godBarFailed')}
+          </p>
+        )}
       </header>
       <dl className="god-figures">
         <Figure what="godFigDone" value={String(done.length)} />

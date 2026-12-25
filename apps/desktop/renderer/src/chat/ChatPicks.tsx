@@ -2,6 +2,7 @@ import { use, useRef } from 'react';
 import { CHAT_MODES, type ChatMode } from '../bridge';
 import { GodDoorContext } from '../godmode/door';
 import { useT, type MessageKey } from '../i18n';
+import { LineIcon } from '../icons/LineIcon';
 import type { ModelChoice } from './modelChoice';
 import { PickMenu, type PickHandle } from './PickMenu';
 
@@ -70,7 +71,7 @@ export function AskPick({ mode, forBot, god, onPick }: { mode: ChatMode | null; 
       name={t('chatModeLabel')}
       icon="shield"
       current={god ? t('logKindGod') : word(mode)}
-      value={mode}
+      value={god ? undefined : mode}
       options={modes.map((m) => ({ value: m, label: word(m) }))}
       onPick={onPick}
       more={
@@ -79,7 +80,7 @@ export function AskPick({ mode, forBot, god, onPick }: { mode: ChatMode | null; 
             <div role="separator" className="plus-sep" />
             <button
               type="button"
-              role="menuitem"
+              {...(god ? { role: 'menuitemradio', 'aria-checked': true } : { role: 'menuitem' })}
               tabIndex={-1}
               className="row"
               onClick={() => {
@@ -88,6 +89,7 @@ export function AskPick({ mode, forBot, god, onPick }: { mode: ChatMode | null; 
               }}
             >
               {t('godOpen')}
+              {god && <LineIcon name="check" size={16} className="row-end pick-on" />}
             </button>
           </>
         )

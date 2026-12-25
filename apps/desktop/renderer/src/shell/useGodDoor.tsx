@@ -4,6 +4,8 @@ import { createThread } from '../chat/api';
 import { deleteChat } from '../chat/essentialsApi';
 import type { ChatMaker, GodDoor, MadeChat } from '../godmode/door';
 import { GodModeScreen } from '../godmode/GodModeScreen';
+import { askForReport } from '../godmode/reportFocus';
+import { useGodSession } from '../godmode/useGodOn';
 import { useT } from '../i18n';
 import { focusComposer } from '../keymap/useKeymap';
 import { SuhailNote } from '../states/SuhailNote';
@@ -20,14 +22,16 @@ interface GodDoorOptions {
   botId: string | null;
   /** It is on in a chat of its own, which is to open. */
   onOn: (threadId: string) => void;
+  /** It is on already for the chat on screen: brings the part of the chat with its report on screen. */
+  onReport: () => void;
 }
 
 /**
  * The way to God mode from the search and from "When to ask" (App hosts it over everything). It
  * belongs to a saved chat, so a chat that is not sent yet is made for the form, and goes again
- * unless God mode is turned on.
+ * unless God mode is turned on. Where it is on already, the way leads to its report.
  */
-export function useGodDoor({ bridge, chat, maker, botId, onOn }: GodDoorOptions): { open: GodDoor | null; form: ReactNode; notice: ReactNode } {
+export function useGodDoor({ bridge, chat, maker, botId, onOn, onReport }: GodDoorOptions): { open: GodDoor | null; form: ReactNode; notice: ReactNode } {
   const [asked, setAsked] = useState<{ threadId: string; botId: string | null; made?: MadeChat } | null>(null);
   const [failed, setFailed] = useState(false);
   /** What had the focus; the search is gone by the time the form closes. */
@@ -35,6 +39,7 @@ export function useGodDoor({ bridge, chat, maker, botId, onOn }: GodDoorOptions)
   const on = useRef(false);
   const busy = useRef(false);
   const t = useT();
+  const session = useGodSession(chat ? bridge : null, chat?.threadId ?? null, botId);
 
   /** A chat with nothing picked for it, opened once God mode is on. */
   const ownChat: ChatMaker = async (title) => {
@@ -44,6 +49,11 @@ export function useGodDoor({ bridge, chat, maker, botId, onOn }: GodDoorOptions)
   };
   const open: GodDoor = () => {
     if (!bridge || busy.current) return;
+    // Turned on again it would be a new session, with an empty report over the steps that wait.
+    if (session) {
+      onReport();
+      return askForReport(session.id);
+    }
     from.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     on.current = false;
     setFailed(false);
