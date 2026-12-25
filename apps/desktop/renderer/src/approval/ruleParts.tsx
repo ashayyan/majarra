@@ -69,7 +69,7 @@ export function RuleList({
   return (
     <ul className="allow-rules-list">
       {rules.map((rule) => (
-        <li key={rule.id} className="allow-rule">
+        <li key={rule.id} className="allow-rule" data-rule={rule.id}>
           <span className="allow-rule-scope" dir="auto">
             {scopeText(rule)}
           </span>

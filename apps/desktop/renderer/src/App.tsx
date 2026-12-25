@@ -1,15 +1,16 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from './i18n';
 import { Planet } from './planets/Planet';
 import { useHue } from './planets/useHue';
 import type { BotSummary, MajarraBridge, RoutineFired, ThreadSummary } from './bridge';
 import { EMPTY_GALAXY, type BotView, type GalaxyView, type RoomView } from './galaxy/model';
 import { GalaxyHome } from './galaxy/GalaxyHome';
-import { GodDoorContext } from './godmode/door';
+import { GodDoorContext, type ChatMaker } from './godmode/door';
 import { HomeLists } from './galaxy/HomeLists';
 import { useBotSpend } from './galaxy/useBotSpend';
 import { useSkyLive } from './galaxy/useSkyLive';
 import { approvalScope } from './approval/ApprovalCard';
+import { NeverRuleContext } from './approval/neverRules';
 import type { BoardTarget } from './boards/BoardsScreen';
 import { BOARDS_READY } from './boards/ready';
 import { BriefCard } from './brief/BriefCard';
@@ -40,6 +41,7 @@ import { NoticeTray } from './shell/NoticeTray';
 import { useNeedsYou, type NeedsYou } from './shell/needsYou';
 import { planInUse, usePlans } from './shell/planUse';
 import type { SettingsGroup } from './settings/SettingsScreen';
+import type { SettingsSpot } from './settings/shownPart';
 import { Screens, type SettingsRequest } from './shell/Screens';
 import { Sidebar } from './shell/Sidebar';
 import type { SideActions } from './shell/sidePlaces';
@@ -104,8 +106,8 @@ export function App({
   // A chat was named, pinned, put away or brought back.
   useEffect(() => (CHAT_READY && bridge ? onChatChange(bridge, (change) => change.what !== 'context' && setReloadKey((n) => n + 1)) : undefined), [bridge]);
   const [settings, setSettings] = useState<SettingsRequest>({ n: 0 });
-  const openSettings = (group?: SettingsGroup) => {
-    setSettings(({ n }) => ({ n: n + 1, ...(group && { group }) }));
+  const openSettings = (group?: SettingsGroup, at?: SettingsSpot) => {
+    setSettings(({ n }) => ({ n: n + 1, ...(group && { group }), ...(at && { at }) }));
     nav.show('settings');
   };
   const [boardTarget, setBoardTarget] = useState<BoardTarget | undefined>();
@@ -283,12 +285,14 @@ export function App({
     else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   };
 
+  const chatMaker = useRef<ChatMaker | null>(null);
   const god = useGodDoor({
     bridge,
+    maker: chatMaker,
     chat: view === 'chat' && !chat.roomId ? chat : null,
     botId: chatBotId ?? null,
-    onOn: (threadId, draft) => {
-      nav.open({ threadId, focusComposer: true, ...(draft && { draft }) });
+    onOn: (threadId) => {
+      nav.open({ threadId, focusComposer: true });
       refreshList();
     },
   });
@@ -458,6 +462,7 @@ export function App({
                 {bridge && <EngineGate bridge={bridge} />}
                 {bridge ? (
                   <GodDoorContext value={god.open}>
+                  <NeverRuleContext value={{ bridge, open: (ruleId) => openSettings('bots', { ruleId }) }}>
                   <ChatView
                     key={chat.view}
                     bridge={bridge}
@@ -494,6 +499,7 @@ export function App({
                     onOpenBoard={BOARDS_READY ? openBoards : undefined}
                     onFullView={LIBRARY_READY ? openLibrary : undefined}
                     onBotLimit={sky.atLimit}
+                    maker={chatMaker}
                     liveRun={chatRun}
                     onSignIn={() => openSettings('accounts')}
                     onStop={onCancelRun}
@@ -542,6 +548,7 @@ export function App({
                         : undefined
                     }
                   />
+                  </NeverRuleContext>
                   </GodDoorContext>
                 ) : (
                   <NoApp />

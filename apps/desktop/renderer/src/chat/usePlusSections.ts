@@ -126,9 +126,7 @@ export function usePlusSections({ bridge, threadId, room, canAttach, attach, cod
     onOpen: refreshTools,
     /** Hands a new chat the apps it was told to leave out. */
     settle: async (id: string) => {
-      if (!bridge || pendingOff.length === 0) return;
-      await setChatTools(bridge, id, pendingOff);
-      setPendingOff([]);
+      if (bridge && pendingOff.length > 0) await setChatTools(bridge, id, pendingOff);
     },
   };
 }

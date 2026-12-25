@@ -61,6 +61,11 @@ function budgetNote(
   return 'botId' in figures && figures.botId !== undefined ? { when, capUsd, spentUsd, botId: figures.botId } : { when, capUsd, spentUsd };
 }
 
+/** The Never rule that stopped a step; null when main did not keep which. */
+export interface NeverStop {
+  readonly ruleId: string | null;
+}
+
 interface Envelope {
   runId: string;
   seq: number;
@@ -72,6 +77,8 @@ export type RunEvent = Envelope &
   (
     | { type: 'text_delta'; text: string }
     | { type: 'tool_call'; toolCallId: string; name: string; input: unknown }
+    /** A step refused with no card. */
+    | { type: 'tool_refused'; toolCallId: string; never?: NeverStop }
     | {
         type: 'approval_request';
         approvalId: string;
@@ -121,8 +128,10 @@ export interface ToolEntry {
   storedId?: string;
   /** Stored rows: the short target main read from the input. */
   target?: string | null;
-  /** Stored rows: the person said no to this step. */
+  /** It was refused: by the person, or with no card. */
   denied?: boolean;
+  /** Set when a Never rule refused it. */
+  never?: NeverStop;
 }
 
 /**
@@ -563,6 +572,9 @@ function startWaiting(state: ChatState, localId: string, text: string, at: numbe
 
 /** Every tool call before the latest event is past; a gate for the running tool keeps it running. */
 function stepTools(tools: readonly ToolEntry[], e: RunEvent): readonly ToolEntry[] {
+  if (e.type === 'tool_refused') {
+    return tools.map((t) => (t.toolCallId === e.toolCallId ? { ...t, state: 'stopped' as const, denied: true, ...(e.never && { never: e.never }) } : t));
+  }
   const keep = e.type === 'approval_request' ? e.toolCallId : null;
   const past = tools.some((t) => t.state === 'running' && t.toolCallId !== keep)
     ? tools.map((t) => (t.state === 'running' && t.toolCallId !== keep ? { ...t, state: 'done' as const } : t))

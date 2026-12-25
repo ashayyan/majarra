@@ -24,6 +24,8 @@ export interface ActivityStep {
   cut: boolean;
   tool?: { toolCallId: string; name: string; input: unknown };
   approval?: { approvalId: string; toolCallId: string; summary: string };
+  /** A tool call refused with no card, by a Never rule or otherwise. */
+  refused?: 'never' | 'denied';
 }
 
 export type RunOutcome = { kind: 'completed' } | { kind: 'cancelled' } | { kind: 'error'; code: EngineErrorCode };
@@ -143,6 +145,10 @@ export function stepActivity(activity: RunActivity, e: RunEvent, at: number | un
       };
       return { ...base, steps: [...closeOpen(base.steps, at), step] };
     }
+    case 'tool_refused': {
+      const refused = e.never ? 'never' : 'denied';
+      return { ...base, steps: base.steps.map((s) => (s.id === e.toolCallId ? { ...s, open: false, endedAt: known(at), refused } : s)) };
+    }
     case 'approval_request': {
       if (base.steps.some((s) => s.id === e.approvalId)) return base;
       const step: ActivityStep = {
@@ -184,6 +190,7 @@ export type StepStatus =
   | 'waiting'
   | 'approved'
   | 'denied'
+  | 'never'
   | 'expired'
   | 'stopped'
   | 'completed'
@@ -226,6 +233,7 @@ function stepStatus(step: ActivityStep, approvals: readonly ApprovalEntry[]): St
     return gate.status as 'approved' | 'denied' | 'expired';
   }
   if (step.kind === 'tool') {
+    if (step.refused) return step.refused;
     const gate = approvals.find((a) => a.toolCallId === step.tool?.toolCallId);
     if (gate?.status === 'denied' || gate?.status === 'expired') return gate.status;
     if (step.open) return gate && OPEN_GATE.has(gate.status) ? 'waiting' : 'running';

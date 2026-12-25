@@ -304,6 +304,8 @@
   "toolWants": "Wants to {act}",
   "toolWantsRun": "Wants to run {command}",
   "toolDenied": "Denied",
+  "toolNever": "Stopped by your Never rule",
+  "toolNeverOpen": "Open the rule",
   "toolStopped": "Stopped",
   "toolLoading": "Loading the details…",
   "toolLoadFailed": "I couldn't load this step's details.",

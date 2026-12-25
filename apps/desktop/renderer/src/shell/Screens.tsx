@@ -15,14 +15,16 @@ import {
   UsageScreen,
 } from '../screens';
 import type { SettingsGroup } from '../settings/SettingsScreen';
+import type { SettingsSpot } from '../settings/shownPart';
 import type { Trophies } from '../trophies/useTrophies';
 import type { ScreenView } from './useNavigation';
 import type { Team } from './useTeam';
 
-/** The group Settings opens on, when it was opened for one thing. Each request has its own number, so asking again opens it again. */
+/** The group Settings opens on, and what in it, when it was opened for one thing. Each request has its own number, so asking again opens it again. */
 export interface SettingsRequest {
   n: number;
   group?: SettingsGroup;
+  at?: SettingsSpot;
 }
 
 interface ScreensProps {
@@ -71,7 +73,7 @@ export function Screens({ view, bridge, onClose, today, threads, team, bots, tro
         />
       );
     case 'settings':
-      return <SettingsScreen key={settings.n} {...close} onShowBrief={onShowBrief} onOpenSkills={onOpenSkills} startOn={settings.group} />;
+      return <SettingsScreen key={settings.n} {...close} onShowBrief={onShowBrief} onOpenSkills={onOpenSkills} startOn={settings.group} showAt={settings.at} />;
     case 'team':
       return <TeamScreen {...close} bots={team.bots ?? []} onStarted={onStarted} />;
     case 'boards':

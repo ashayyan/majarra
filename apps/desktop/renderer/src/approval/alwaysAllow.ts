@@ -108,12 +108,26 @@ export function listAllowRules(bridge: MajarraBridge): Promise<Answer<AllowRuleV
   );
 }
 
-export function removeAllowRule(bridge: MajarraBridge, id: string): Promise<Answer<boolean>> {
-  return call(
+const watching = new Set<() => void>();
+
+/** Tells `listener` when this window made a rule that holds bots back, or took any rule away. */
+export function onRulesChanged(listener: () => void): () => void {
+  watching.add(listener);
+  return () => watching.delete(listener);
+}
+
+const rulesChanged = () => {
+  for (const listener of watching) listener();
+};
+
+export async function removeAllowRule(bridge: MajarraBridge, id: string): Promise<Answer<boolean>> {
+  const r = await call(
     bridge,
     () => bridge.invoke('settings.removeAllowRule', { id }),
     (data) => (isRecord(data) && hasOnly(data, ['removed']) && typeof data.removed === 'boolean' ? data.removed : null),
   );
+  if (r.ok) rulesChanged();
+  return r;
 }
 
 /** Whether main can add Ask first rules (P12-L4). */
@@ -152,9 +166,10 @@ async function addRule(
       return same ? { rule } : null;
     },
   );
-  return r.ok ? { ok: true, value: r.value.rule } : r;
+  if (!r.ok) return r;
+  if (r.value.rule) rulesChanged();
+  return { ok: true, value: r.value.rule };
 }
-
 
 /** A site as typed ("https://Shop.example/cart" or "shop.example") down to its host name; null when it is not one. */
 export function siteOf(typed: string): string | null {

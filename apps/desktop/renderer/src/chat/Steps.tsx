@@ -12,7 +12,7 @@ import { ToolLine, ToolRow, type ToolStatus } from './ToolRow';
 
 /** A step in words: the answer to its question, when it asked one, says more than the run does. */
 export function toolStatus(tool: ToolEntry, approvals: readonly ApprovalEntry[]): ToolStatus {
-  if (tool.denied) return 'denied';
+  if (tool.denied) return tool.never ? 'never' : 'denied';
   const gate = approvals.find((a) => a.toolCallId === tool.toolCallId);
   if (gate?.status === 'denied' || gate?.status === 'expired') return gate.status;
   if (tool.state === 'running' && (gate?.status === 'pending' || gate?.status === 'sending')) return 'waiting';
@@ -51,6 +51,7 @@ export function Steps({ tools, approvals, details, ms }: StepsProps) {
             input={tool.input}
             status={toolStatus(tool, approvals)}
             target={tool.target}
+            never={tool.never}
             storedId={tool.storedId}
             details={details}
             detailKey={tool.toolCallId}
@@ -64,7 +65,7 @@ export function Steps({ tools, approvals, details, ms }: StepsProps) {
   const now = tools.at(-1) as ToolEntry;
   const status = toolStatus(now, approvals);
   const under = status === 'running' || status === 'waiting';
-  const unrun = tools.filter((x) => ['denied', 'expired'].includes(toolStatus(x, approvals))).length;
+  const unrun = tools.filter((x) => ['denied', 'never', 'expired'].includes(toolStatus(x, approvals))).length;
   const count = String(tools.length);
   const said = ms !== undefined ? fillTemplate(t('stepsWorked'), { time: formatLatency(ms), n: count }) : fillTemplate(t('stepsCount'), { n: count });
   const toggle = () => {

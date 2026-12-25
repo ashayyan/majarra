@@ -364,7 +364,7 @@ function SecretQuestion({ block, state }: { block: JobBlock; state: JobState }) 
       <p className="job-ask-question">
         <bdi>{block.question}</bdi>
       </p>
-      <SecretPaste name={askedName(block.question)} save={async (name, value) => (await saveSecret?.(name, value)) === true} onSaved={() => void state.answer(t('jobAnswerDefault'))} />
+      <SecretPaste name={askedName(block.question)} save={async (name, value) => (await saveSecret?.(name, value)) ?? false} onSaved={() => void state.answer(t('jobAnswerDefault'))} />
       <div className="job-actions">
         <button type="button" className="btn btn-quiet" aria-disabled={state.busy} onClick={() => !state.busy && void state.answer(t('godSecretWithout'))}>
           {t('godSecretGoOn')}
@@ -785,7 +785,7 @@ export function JobPanel({ state, formOpen, onFormClose, draft, onOpenThread, pl
           </p>
         </div>
         {active && (
-          <button type="button" className="btn btn-small job-stop" aria-disabled={state.busy} onClick={() => !state.busy && void state.cancel()}>
+          <button type="button" className="btn btn-bad btn-small job-stop" aria-disabled={state.busy} onClick={() => !state.busy && void state.cancel()}>
             {t('jobStop')}
           </button>
         )}

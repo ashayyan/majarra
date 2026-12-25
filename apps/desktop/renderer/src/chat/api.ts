@@ -1,7 +1,7 @@
 import { CHAT_MODES, type ChatMode, type MajarraBridge, type PendingApproval } from '../bridge';
 import { TEAM_EFFORTS, type TeamEffort } from '../teams/model';
 import { isEngine, type ModelChoice } from './modelChoice';
-import { REPLY_WHY_CODES, type CapFigures, type ChatMessage, type EngineErrorCode, type ReplyWhy, type RunEvent, type ToolEntry } from './chatState';
+import { REPLY_WHY_CODES, type CapFigures, type ChatMessage, type EngineErrorCode, type NeverStop, type ReplyWhy, type RunEvent, type ToolEntry } from './chatState';
 
 /** Same limit main applies to a thread title (thread.create). */
 export const TITLE_MAX = 60;
@@ -68,12 +68,19 @@ function isPlanUnits(v: unknown): boolean {
   );
 }
 
+function readNeverStop(v: unknown): NeverStop | null {
+  if (!isRecord(v) || !(v.ruleId === null || isId(v.ruleId))) return null;
+  return { ruleId: v.ruleId };
+}
+
 function hasEventFields(e: Record<string, unknown>): boolean {
   switch (e.type) {
     case 'text_delta':
       return isText(e.text);
     case 'tool_call':
       return isId(e.toolCallId) && isText(e.name);
+    case 'tool_refused':
+      return isId(e.toolCallId) && (e.never === undefined || readNeverStop(e.never) !== null);
     case 'approval_request':
       return isId(e.approvalId) && isId(e.toolCallId) && isText(e.tool) && isText(e.summary) && isText(e.risk);
     case 'usage':
@@ -178,6 +185,7 @@ const TOOL_RUN_STATUSES = ['pending', 'approved', 'denied', 'done', 'error'];
 function readStoredTool(v: unknown): ToolEntry | null {
   if (!isRecord(v) || !isId(v.id) || !isText(v.name) || !TOOL_RUN_STATUSES.includes(v.status as string)) return null;
   if (v.target !== null && !isText(v.target)) return null;
+  const never = v.status === 'denied' ? readNeverStop(v.never) : null;
   // done and approved (the engine reported no end) ran; error and pending (never decided) did not finish.
   const state = v.status === 'done' || v.status === 'approved' ? 'done' : 'stopped';
   return {
@@ -187,7 +195,8 @@ function readStoredTool(v: unknown): ToolEntry | null {
     state,
     storedId: v.id,
     target: v.target,
-    ...(v.status === 'denied' ? { denied: true } : {}),
+    ...(v.status === 'denied' && { denied: true }),
+    ...(never && { never }),
   };
 }
 

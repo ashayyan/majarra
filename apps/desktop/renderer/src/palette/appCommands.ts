@@ -4,6 +4,7 @@ import { translate, type MessageKey } from '../i18n';
 import { THREAD_KEYS, threadShortcut } from '../keymap/keymap';
 import { shortcutsNow } from '../keymap/overrides';
 import type { SettingsGroup } from '../settings/SettingsScreen';
+import type { SettingsSpot } from '../settings/shownPart';
 import type { PaletteCommand } from './CommandPalette';
 import { SETTINGS_PARTS } from './settingsParts';
 
@@ -29,7 +30,7 @@ export interface AppCommandInput {
   /** P6-F1: open connected apps. Left out without the app bridge, which it reads. */
   openConnections?: () => void;
   /** P12-F3: open settings, on one of its groups where one is named. Left out without the app bridge, which it reads. */
-  openSettings?: (group?: SettingsGroup) => void;
+  openSettings?: (group?: SettingsGroup, at?: SettingsSpot) => void;
   /** Opens God mode's form; the phrase in it still turns it on. */
   openGodMode?: () => void;
   /** Model teams: roles with their own engine, model, effort and cap. Left out without the app bridge and its bots. */
@@ -161,7 +162,7 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
     });
     for (const [group, parts] of Object.entries(SETTINGS_PARTS) as [SettingsGroup, (typeof SETTINGS_PARTS)[SettingsGroup]][]) {
       for (const { title, alt } of parts) {
-        commands.push({ id: `settings-${title}`, group: 'settings', icon: 'settings', ...named(title, alt), whenAsked: true, run: () => input.openSettings?.(group) });
+        commands.push({ id: `settings-${title}`, group: 'settings', icon: 'settings', ...named(title, alt), whenAsked: true, run: () => input.openSettings?.(group, { part: title }) });
       }
     }
   }

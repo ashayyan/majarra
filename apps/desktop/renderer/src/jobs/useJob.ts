@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { JobTries, JobView, MajarraBridge } from '../bridge';
-import { saveSecret } from '../godmode/api';
+import { keepSecret } from '../godmode/api';
+import type { MessageKey } from '../i18n';
 import { connectAppsTools, type ConnectAppsTools } from './appSuggestions';
 import { answerJob, cancelJob, getJob, getSiteWarnings, onJobUpdated, startJob, type SiteWarningView } from './api';
 
@@ -29,8 +30,8 @@ export interface JobState {
   siteWarnings?: (goal: string) => Promise<SiteWarningView[]>;
   /** P12-K4: find and connect the apps a `connect` block names, from the question itself. */
   connectApps?: ConnectAppsTools;
-  /** Saves what a `secret` block asks for in the vault. */
-  saveSecret?: (name: string, value: string) => Promise<boolean>;
+  /** Saves what a `secret` block asks for in the vault: true, or what to say when it is not saved. */
+  saveSecret?: (name: string, value: string) => Promise<true | MessageKey>;
 }
 
 /** A newer view of the same job, or another job: never step back to an older view of one job. */
@@ -152,7 +153,7 @@ export function useJob(bridge: MajarraBridge | null, threadId: string | null): J
 
   const connectApps = useMemo(() => (bridge ? connectAppsTools(bridge) : undefined), [bridge]);
 
-  const keepSecret = useMemo(() => (bridge ? async (name: string, value: string) => (await saveSecret(bridge, name, value)).ok : undefined), [bridge]);
+  const saveSecret = useMemo(() => (bridge ? (name: string, value: string) => keepSecret(bridge, name, value) : undefined), [bridge]);
 
-  return { job, busy, problem, start, answer, cancel, clearProblem, siteWarnings, ...(connectApps && { connectApps }), ...(keepSecret && { saveSecret: keepSecret }) };
+  return { job, busy, problem, start, answer, cancel, clearProblem, siteWarnings, ...(connectApps && { connectApps }), ...(saveSecret && { saveSecret }) };
 }

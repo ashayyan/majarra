@@ -1,12 +1,11 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { MajarraBridge } from '../bridge';
 import { createThread } from '../chat/api';
-import { picksPayload } from '../chat/ChatPicks';
 import { deleteChat } from '../chat/essentialsApi';
-import type { GodDoor } from '../godmode/door';
+import type { ChatMaker, GodDoor, MadeChat } from '../godmode/door';
 import { GodModeScreen } from '../godmode/GodModeScreen';
 import { useT } from '../i18n';
-import { composerWords, focusComposer } from '../keymap/useKeymap';
+import { focusComposer } from '../keymap/useKeymap';
 import { SuhailNote } from '../states/SuhailNote';
 import { useNoticesShown } from './NoticeTray';
 import type { OpenChat } from './useNavigation';
@@ -14,11 +13,13 @@ import type { OpenChat } from './useNavigation';
 interface GodDoorOptions {
   bridge: MajarraBridge | null;
   /** The chat on screen, for which it is turned on. Null: a chat of its own, as from a room or a screen. */
-  chat: Pick<OpenChat, 'threadId' | 'bot'> | null;
+  chat: Pick<OpenChat, 'threadId'> | null;
+  /** Makes the chat on screen while it is not sent yet. */
+  maker: RefObject<ChatMaker | null>;
   /** The bot of the chat on screen. */
   botId: string | null;
-  /** It is on, in this chat. `draft`: what was written before the chat was there. */
-  onOn: (threadId: string, draft?: string) => void;
+  /** It is on in a chat of its own, which is to open. */
+  onOn: (threadId: string) => void;
 }
 
 /**
@@ -26,8 +27,8 @@ interface GodDoorOptions {
  * belongs to a saved chat, so a chat that is not sent yet is made for the form, and goes again
  * unless God mode is turned on.
  */
-export function useGodDoor({ bridge, chat, botId, onOn }: GodDoorOptions): { open: GodDoor | null; form: ReactNode; notice: ReactNode } {
-  const [asked, setAsked] = useState<{ threadId: string; botId: string | null; made: boolean } | null>(null);
+export function useGodDoor({ bridge, chat, maker, botId, onOn }: GodDoorOptions): { open: GodDoor | null; form: ReactNode; notice: ReactNode } {
+  const [asked, setAsked] = useState<{ threadId: string; botId: string | null; made?: MadeChat } | null>(null);
   const [failed, setFailed] = useState(false);
   /** What had the focus; the search is gone by the time the form closes. */
   const from = useRef<HTMLElement | null>(null);
@@ -35,18 +36,24 @@ export function useGodDoor({ bridge, chat, botId, onOn }: GodDoorOptions): { ope
   const busy = useRef(false);
   const t = useT();
 
-  const open: GodDoor = (mode = null) => {
+  /** A chat with nothing picked for it, opened once God mode is on. */
+  const ownChat: ChatMaker = async (title) => {
+    if (!bridge) return null;
+    const made = await createThread(bridge, title);
+    return made.ok ? { threadId: made.threadId, keep: () => onOn(made.threadId), drop: () => undefined } : null;
+  };
+  const open: GodDoor = () => {
     if (!bridge || busy.current) return;
     from.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     on.current = false;
     setFailed(false);
-    if (chat?.threadId) return setAsked({ threadId: chat.threadId, botId, made: false });
+    if (chat?.threadId) return setAsked({ threadId: chat.threadId, botId });
     busy.current = true;
-    const bot = chat?.bot?.id ?? null;
-    void createThread(bridge, t('logKindGod'), bot ?? undefined, picksPayload({ mode, choice: { engine: null, model: '', effort: null } }, bot !== null)).then((made) => {
+    const make = (chat && maker.current) ?? ownChat;
+    void make(t('logKindGod')).then((made) => {
       busy.current = false;
-      if (made.ok) setAsked({ threadId: made.threadId, botId: bot, made: true });
-      else setFailed(true);
+      if (made === null) setFailed(true);
+      else if (made !== 'told') setAsked({ threadId: made.threadId, botId: chat ? botId : null, made });
     });
   };
 
@@ -60,8 +67,13 @@ export function useGodDoor({ bridge, chat, botId, onOn }: GodDoorOptions): { ope
       }}
       onClose={() => {
         setAsked(null);
-        if (on.current && asked.made) return onOn(asked.threadId, chat ? composerWords() : undefined);
-        if (asked.made) void deleteChat(bridge, asked.threadId, false);
+        if (asked.made) {
+          if (on.current) asked.made.keep();
+          else {
+            asked.made.drop();
+            void deleteChat(bridge, asked.threadId, false);
+          }
+        }
         if (from.current?.isConnected && from.current !== document.body) from.current.focus();
         else focusComposer();
       }}

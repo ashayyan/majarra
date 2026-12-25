@@ -24,6 +24,7 @@ import { PictureMakerSection } from './PictureMakerSection';
 import { ReadAloudSection } from './ReadAloudSection';
 import { ResearchKeySection } from './ResearchKeySection';
 import { SavedKeysSection } from './SavedKeysSection';
+import { useShownPart, type SettingsSpot } from './shownPart';
 import { StepsSection } from './StepsSection';
 import { CHAT_READY } from '../chat/ready';
 import { NeverRulesSection } from '../godmode/NeverRulesSection';
@@ -67,6 +68,7 @@ export function SettingsScreen({
   onShowBrief,
   onOpenSkills,
   startOn,
+  showAt,
 }: {
   bridge: MajarraBridge;
   onClose: () => void;
@@ -76,6 +78,8 @@ export function SettingsScreen({
   onOpenSkills?: () => void;
   /** The group to open on; the first without one. */
   startOn?: SettingsGroup | undefined;
+  /** The part or rule of that group it was opened for. */
+  showAt?: SettingsSpot | undefined;
 }) {
   const t = useT();
   const titleId = useId();
@@ -91,6 +95,7 @@ export function SettingsScreen({
   useEffect(() => {
     heading.current?.focus();
   }, []);
+  useShownPart(screen, showAt);
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key !== 'Escape' || e.defaultPrevented) return;

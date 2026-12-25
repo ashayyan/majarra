@@ -316,6 +316,7 @@
 }
 
 .chat-plan + * {
+  padding-block-start: var(--s-4);
   border-block-start: 1px solid var(--line);
 }
 

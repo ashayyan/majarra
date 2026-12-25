@@ -58,7 +58,7 @@ export function picksPayload(value: ChatPicksValue, forBot: boolean): { mode?: C
 }
 
 /** When this chat asks before it acts, in the composer's row. Full access warns first and needs a second press; God mode is a form of its own. */
-export function AskPick({ mode, forBot, onPick }: { mode: ChatMode | null; forBot: boolean; onPick: (mode: ChatMode | null) => void }) {
+export function AskPick({ mode, forBot, god, onPick }: { mode: ChatMode | null; forBot: boolean; /** God mode is on here: nothing is asked by the pick below it. */ god: boolean; onPick: (mode: ChatMode | null) => void }) {
   const t = useT();
   const openGod = use(GodDoorContext);
   const menu = useRef<PickHandle>(null);
@@ -69,7 +69,7 @@ export function AskPick({ mode, forBot, onPick }: { mode: ChatMode | null; forBo
       ref={menu}
       name={t('chatModeLabel')}
       icon="shield"
-      current={word(mode)}
+      current={god ? t('logKindGod') : word(mode)}
       value={mode}
       options={modes.map((m) => ({ value: m, label: word(m) }))}
       onPick={onPick}
@@ -84,7 +84,7 @@ export function AskPick({ mode, forBot, onPick }: { mode: ChatMode | null; forBo
               className="row"
               onClick={() => {
                 menu.current?.close();
-                openGod(mode);
+                openGod();
               }}
             >
               {t('godOpen')}

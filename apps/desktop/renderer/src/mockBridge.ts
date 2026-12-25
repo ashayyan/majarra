@@ -462,6 +462,8 @@ export interface MockStoredTool {
   name: string;
   input?: unknown;
   status?: 'pending' | 'approved' | 'denied' | 'done' | 'error';
+  /** The Never rule that stopped it. */
+  never?: { ruleId: string | null };
 }
 
 interface StoredTool extends MockStoredTool {
@@ -1300,7 +1302,7 @@ function messageView(m: StoredMessage) {
   if (!tools || tools.length === 0) return { ...rest };
   return {
     ...rest,
-    tools: tools.map((t) => ({ id: t.id, name: t.name, target: toolTarget(t.input), status: t.status ?? 'done' })),
+    tools: tools.map((t) => ({ id: t.id, name: t.name, target: toolTarget(t.input), status: t.status ?? 'done', ...(t.never && { never: t.never }) })),
   };
 }
 
@@ -1588,6 +1590,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     events.forEach((event, i) => {
       if (event.type === 'text_delta') text += event.text as string;
       if (keepTools && event.type === 'tool_call') tools.push({ id: crypto.randomUUID(), name: String(event.name), input: event.input, status: 'done' });
+      if (keepTools && event.type === 'tool_refused') Object.assign(tools.at(-1) ?? {}, { status: 'denied', never: event.never });
       const reply = text;
       const kept = [...tools];
       const timer = setTimeout(
@@ -1644,6 +1647,12 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     });
   }
 
+  /** The Never rule that covers a command, by id. */
+  const neverRuleFor = (command: string): string | undefined => {
+    const rules = allowRules as { id: string; effect: string; scope: { kind: string; value: string } }[];
+    return rules.find((r) => r.effect === 'never' && r.scope.kind === 'command' && command.startsWith(r.scope.value))?.id;
+  };
+
   function play(threadId: string, reply: 'approval' | 'demo' | 'demoFail' | 'todo' | 'clarify' | readonly string[]): string {
     runs += 1;
     const runId = `mock-run-${runs}`;
@@ -1656,7 +1665,13 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
       return runId;
     }
     if (reply === 'approval') {
-      const before = APPROVAL_SCRIPT.before;
+      const { before, denied } = APPROVAL_SCRIPT;
+      const never = neverRuleFor(before[1].input.command);
+      if (never) {
+        const refused = { type: 'tool_refused', toolCallId: before[1].toolCallId, never: { ruleId: never } };
+        schedule(threadId, runId, [before[0], before[1], refused, ...denied], 0, '', { keepTools: true });
+        return runId;
+      }
       const text = schedule(threadId, runId, before, 0, '');
       waiting.set(runId, { threadId, approvalId: 'ap-shell', nextSeq: before.length, text, shown: false });
       return runId;

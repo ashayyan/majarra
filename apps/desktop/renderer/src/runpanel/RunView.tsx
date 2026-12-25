@@ -23,6 +23,7 @@ const STATUS_COPY: Record<StepStatus, MessageKey> = {
   waiting: 'toolWaiting',
   approved: 'stepApproved',
   denied: 'toolDenied',
+  never: 'toolNever',
   expired: 'stepExpired',
   stopped: 'toolStopped',
   completed: 'runFinished',
@@ -46,7 +47,7 @@ type T = (key: MessageKey) => string;
 /** A step that has not run to its end is never said to have, nor one that waits or was refused to run. */
 function toolTitle(name: string, status: StepStatus): string {
   if (status === 'waiting') return toolWants(name);
-  if (status === 'denied' || status === 'expired') return toolUnrun(name);
+  if (status === 'denied' || status === 'never' || status === 'expired') return toolUnrun(name);
   return toolWords(name, status === 'active' || status === 'running' || status === 'stopped' ? 'doing' : 'did');
 }
 

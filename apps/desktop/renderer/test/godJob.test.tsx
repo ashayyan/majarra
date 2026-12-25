@@ -43,8 +43,8 @@ const view = (over: Partial<JobView> = {}): JobView => ({
   updatedAt: AT,
   ...over,
 });
-function open(jobs: JobView[]) {
-  const mock = createMockBridge({ threads: [THREAD], reply: 'manual', jobs });
+function open(jobs: JobView[], fail: Record<string, string> = {}) {
+  const mock = createMockBridge({ threads: [THREAD], reply: 'manual', jobs, fail });
   const invoke = vi.fn((channel: BridgeChannel, payload: unknown) => mock.invoke(channel, payload as never));
   render(<ChatView bridge={{ ...mock, invoke } as unknown as MajarraBridge} threadId={THREAD.id} />);
   return { invoke, user: userEvent.setup() };
@@ -106,6 +106,15 @@ describe('the questions', () => {
     await waitFor(() => expect(invoke).toHaveBeenCalledWith('job.answer', { jobId: 'job-1', text: en.jobAnswerDefault }));
     expect(invoke).toHaveBeenCalledWith('secret.put', { label: 'host-token', value: 's3cret-value-1' });
     expect(document.body.innerHTML).not.toContain('s3cret-value-1');
+  });
+
+  it('a PC with no safe store says so, and the question stays', async () => {
+    const { invoke, user } = open([blocked({ kind: 'secret', question: 'This step needs a key saved as "host-token".' })], { 'secret.put': 'SECRET_STORE_UNAVAILABLE' });
+    const panel = await question();
+    await user.click(panel.getByRole('button', { name: 'Paste the secret for host-token' }));
+    await user.paste('s3cret-value-1');
+    expect(await panel.findByRole('alert')).toHaveTextContent(en.connErrNoVault);
+    expect(invoke).not.toHaveBeenCalledWith('job.answer', expect.anything());
   });
 
   it('when only parked steps are left it says where to settle them, and Continue needs no words', async () => {

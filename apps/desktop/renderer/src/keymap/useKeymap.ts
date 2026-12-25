@@ -43,14 +43,10 @@ export const threadScope = { [THREAD_SCOPE_ATTR]: THREAD_SCOPE } as const;
  * the thread scope so the chat view needs no extra wiring. False when there is none.
  */
 export function focusComposer(): boolean {
-  const box = composer();
+  const box = document.querySelector<HTMLTextAreaElement>(`[${THREAD_SCOPE_ATTR}="${THREAD_SCOPE}"] textarea`);
   box?.focus();
   return box !== null;
 }
-const composer = () => document.querySelector<HTMLTextAreaElement>(`[${THREAD_SCOPE_ATTR}="${THREAD_SCOPE}"] textarea`);
-
-/** What is written in the message box and not sent. */
-export const composerWords = (): string => composer()?.value ?? '';
 
 /** Bring the chat's waiting question on screen, with the cursor on its safe answer. False when it has none. */
 export function focusQuestion(): boolean {

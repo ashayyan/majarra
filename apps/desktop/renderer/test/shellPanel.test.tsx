@@ -192,13 +192,12 @@ describe('the title bar', () => {
     expect(heads()).toHaveLength(1);
   });
 
-  it('is empty at home but for what runs', async () => {
+  it('has only the menu of the new chat at home, besides what runs', async () => {
     render(<App bridge={createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' })} />);
     const bar = screen.getByRole('main').querySelector<HTMLElement>('.title-bar');
     expect(within(bar as HTMLElement).queryByRole('heading')).toBeNull();
-    expect(within(bar as HTMLElement).queryAllByRole('button')).toEqual([]);
+    expect(within(bar as HTMLElement).getAllByRole('button')).toEqual([within(bar as HTMLElement).getByRole('button', { name: en.chatMore })]);
   });
-
 });
 
 describe('Esc and what it reaches', () => {

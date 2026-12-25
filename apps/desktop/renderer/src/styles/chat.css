@@ -404,9 +404,27 @@
   font-weight: 400;
 }
 
-.tool-status[data-status='denied'],
+.tool-status:is([data-status='denied'], [data-status='never']),
 .tool-status[data-status='stopped'] {
   color: var(--bad);
+}
+
+.tool-rule {
+  margin: 0 0 var(--s-1) var(--s-4);
+  padding: 2px 0;
+  color: var(--ink);
+  font: 400 var(--t-small)/18px var(--font);
+  text-decoration: underline;
+  text-decoration-color: var(--control);
+  text-underline-offset: 3px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.tool-rule:focus-visible {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: 2px;
 }
 
 .tool-detail {

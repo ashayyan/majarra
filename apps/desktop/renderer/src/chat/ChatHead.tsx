@@ -46,6 +46,13 @@ interface ChatHeadProps {
   menu: readonly ChatMenuItem[];
 }
 
+const menuButton = (items: readonly ChatMenuItem[], name: string) => <ChatMenu items={items} name={name} label={<LineIcon name="more" />} className="btn btn-icon" />;
+
+/** The menu of a chat that has nothing in it yet, over Home. */
+export function HomeMenu({ items }: { items: readonly ChatMenuItem[] }) {
+  return <TitleBarSlot actions={menuButton(items, useT()('chatMore'))}>{null}</TitleBarSlot>;
+}
+
 /** A chat's part of the title bar: whose it is, what it is called, how it stands, and its menu. */
 export function ChatHead({ headingId, title, name, bot, roomName, standing, run, helpers = 0, menu }: ChatHeadProps) {
   const t = useT();
@@ -55,7 +62,7 @@ export function ChatHead({ headingId, title, name, bot, roomName, standing, run,
   return (
     <TitleBarSlot
       actions={
-        menu.length > 0 && <ChatMenu items={menu} name={t('chatMore')} label={<LineIcon name="more" />} className="btn btn-icon" />
+        menu.length > 0 && menuButton(menu, t('chatMore'))
       }
     >
       {bot && (

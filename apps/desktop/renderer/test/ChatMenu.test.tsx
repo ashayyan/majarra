@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ChatView } from '../src/chat/ChatView';
+import { GodDoorContext } from '../src/godmode/door';
 import { createMockBridge, SAMPLE_THREADS } from '../src/mockBridge';
 import en from '../src/i18n/en.json';
 
@@ -9,10 +10,13 @@ import en from '../src/i18n/en.json';
 const ROOM_LEFT = en.chatRoomIn.replace('{percent}', '32%');
 const THREAD = (SAMPLE_THREADS[1] as { id: string }).id;
 
-function open(onNewChat = vi.fn()) {
+function open(door = vi.fn()) {
+  const onNewChat = vi.fn();
   const bridge = createMockBridge({ threads: SAMPLE_THREADS });
   render(
-    <ChatView bridge={bridge} threadId={THREAD} onNewChat={onNewChat} />,
+    <GodDoorContext value={door}>
+      <ChatView bridge={bridge} threadId={THREAD} onNewChat={onNewChat} />
+    </GodDoorContext>,
   );
   return { onNewChat, user: userEvent.setup() };
 }
@@ -43,15 +47,13 @@ describe('chat header menu', () => {
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
-  it('God mode… opens its full-screen warning, and Keep it off closes it (2026-12-17)', async () => {
-    const { user } = open();
+  it('God mode… opens the one form App has for it', async () => {
+    const door = vi.fn();
+    const { user } = open(door);
     await screen.findByText(en.chatEmptyTitle);
     await user.click(screen.getByRole('button', { name: en.chatMore }));
     await user.click(screen.getByText(en.godOpen));
-    expect(screen.getByRole('dialog', { name: en.godTitle })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: en.godOn })).toBeDisabled();
-    await user.click(screen.getByRole('button', { name: en.godKeepOff }));
-    expect(screen.queryByRole('dialog', { name: en.godTitle })).toBeNull();
+    expect(door).toHaveBeenCalledTimes(1);
   });
 
   it('Escape and a click outside close it; Escape gives focus back to the button', async () => {

@@ -13,7 +13,7 @@ const OPEN = SAMPLE_THREADS[0] as { id: string; title: string };
 const PHRASE = fillTemplate(en.godPhraseLabel, { phrase: en.godPhrase });
 
 async function shell({ fail }: { fail?: BridgeChannel } = {}) {
-  const mock = createMockBridge({ threads: SAMPLE_THREADS });
+  const mock = createMockBridge({ threads: SAMPLE_THREADS, attachPick: { files: [{ id: 'b0000000-0000-4000-8000-000000000001', name: 'costs.csv' }], refused: [] } });
   const invoke = vi.fn((channel: BridgeChannel, payload: never) => (channel === fail ? Promise.reject(new Error('no')) : mock.invoke(channel, payload)));
   render(<App bridge={{ ...mock, invoke: invoke as MajarraBridge['invoke'] }} />);
   await waitFor(row);
@@ -93,8 +93,33 @@ describe('the way to God mode', () => {
     expect(sent('thread.create')).toEqual([{ title: 'God mode', mode: 'ask_always' }]);
     expect(sent('godMode.enable')).toHaveLength(1);
     expect(sent('thread.delete')).toEqual([]);
-    expect(await screen.findByRole('button', { name: en.chatMore })).toBeInTheDocument();
     expect(box()).toHaveValue('Tidy the shop');
+  });
+
+  it('in a new chat keeps the model, the level and the file picked before it, also from the search', async () => {
+    const { user, sent } = await shell();
+    await user.click(askChip());
+    await user.click(screen.getByRole('menuitemradio', { name: en.chatModeAskAlways }));
+    await user.type(box(), '/model opus{Enter}');
+    await user.click(screen.getByRole('button', { name: en.chatPlusMenu }));
+    await user.click(screen.getByRole('menuitem', { name: en.chatAttachFiles }));
+    expect(await screen.findByText('costs.csv')).toBeInTheDocument();
+    await fromSearch(user);
+    await turnOn(user);
+    expect(sent('thread.create')).toEqual([{ title: 'God mode', mode: 'ask_always', model: 'opus' }]);
+    expect(screen.getByText('costs.csv')).toBeInTheDocument();
+  });
+
+  it('is in the menu of a chat with nothing in it yet, and When to ask says God mode while it is on', async () => {
+    const { user } = await shell();
+    await user.click(screen.getByRole('button', { name: en.chatMore }));
+    expect(screen.getAllByRole('menuitem').map((el) => el.textContent)).toEqual([en.godOpen]);
+    await user.click(screen.getByRole('menuitem', { name: en.godOpen }));
+    await form();
+    await turnOn(user);
+    expect(await screen.findByRole('button', { name: `${en.chatModeLabel}: ${en.logKindGod}` })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: en.godBarStop }));
+    expect(await screen.findByRole('button', { name: `${en.chatModeLabel}: ${en.chatModeAskRisky}` })).toBeInTheDocument();
   });
 
   it('says so when the new chat could not be made', async () => {

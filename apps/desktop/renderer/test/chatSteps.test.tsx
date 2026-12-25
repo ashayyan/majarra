@@ -31,6 +31,16 @@ describe('the steps of a reply', () => {
     expect(screen.getByRole('button', { name: '2 actions, 1 not run' })).toBeInTheDocument();
   });
 
+  it('a step a Never rule stopped was not run, and says why when the rule is not known any more', async () => {
+    const stopped: Partial<ToolEntry> = { state: 'stopped', denied: true, never: { ruleId: null } };
+    const { unmount } = show([tool(1, stopped), tool(2)]);
+    expect(screen.getByRole('button', { name: '2 actions, 1 not run' })).toBeInTheDocument();
+    unmount();
+    show([tool(1, stopped)]);
+    expect(screen.getByText(en.toolNever)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: en.toolNeverOpen })).toBeNull();
+  });
+
   it('open and close from the keyboard, each step in words', async () => {
     const user = userEvent.setup();
     show([tool(1), tool(2, { name: 'Bash', input: { command: 'pnpm build' } })]);

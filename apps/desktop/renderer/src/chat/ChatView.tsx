@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useEffectEvent, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, use, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import type { MajarraBridge, ThreadSummary } from '../bridge';
 import { BoardTab } from '../boards/BoardTab';
 import type { BoardTarget } from '../boards/BoardsScreen';
@@ -54,7 +54,7 @@ import { HelperLimits } from './HelperLimits';
 import { isJobActive, startJob } from '../jobs/api';
 import { CodePanel, useWorktree } from '../code/CodePanel';
 import type { ChatMenuItem } from './ChatMenu';
-import { ChatHead, chatStanding } from './ChatHead';
+import { ChatHead, chatStanding, HomeMenu } from './ChatHead';
 import { WorkPanelSlot } from '../shell/WorkPanel';
 import type { LiveRun } from '../shell/liveRuns';
 import { focusQuestion } from '../keymap/useKeymap';
@@ -63,10 +63,11 @@ import { keptFile } from '../fileview/FileViewer';
 import type { FileViewRequest } from '../fileview/api';
 import { Message } from '../messages/Message';
 import { MessageToolsContext, type MessageTools } from '../messages/messageTools';
-import { GodModeScreen } from '../godmode/GodModeScreen';
+import { GodDoorContext, type ChatMaker } from '../godmode/door';
 import { GodReport } from '../godmode/GodReport';
 import { PastedKeyNotice } from '../godmode/PastedKeyNotice';
 import { GOD_READY } from '../godmode/ready';
+import { useGodOn } from '../godmode/useGodOn';
 import { useGodReport } from '../godmode/useGodReport';
 import { useParked } from '../godmode/useParked';
 import { LIBRARY_READY } from '../library/ready';
@@ -143,7 +144,6 @@ const PHASE_COPY: Record<Exclude<RunPhase['kind'], 'tool'>, MessageKey> = {
   waiting: 'runWaiting',
 };
 
-const NO_ITEMS: readonly ChatMenuItem[] = [];
 
 interface ChatViewProps {
   bridge: MajarraBridge | null;
@@ -221,6 +221,8 @@ interface ChatViewProps {
   onOpenBoard?: ((target: BoardTarget) => void) | undefined;
   /** Gives the open file the main surface. Left out until the Library is ready. */
   onFullView?: ((request: FileViewRequest) => void) | undefined;
+  /** Makes the chat before its first message, for God mode's form. Null once it is saved, and in a room. */
+  maker?: RefObject<ChatMaker | null> | undefined;
 }
 
 /**
@@ -261,6 +263,7 @@ export function ChatView({
   onDeleted,
   onOpenBoard,
   onFullView,
+  maker,
 }: ChatViewProps) {
   const t = useT();
   const headingId = useId();
@@ -301,6 +304,7 @@ export function ChatView({
   const live = Boolean(bridge?.onRunEvent);
 
   const planMode = usePlanMode(CHAT_READY && !room ? bridge : null, state.threadId);
+  const openGod = use(GodDoorContext);
   const godReport = useGodReport(GOD_READY ? bridge : null, state.threadId);
   const chatTeam = useChatTeam(TEAMS_READY && !room ? bridge : null, state.threadId);
   const inTeam = chatTeam.on !== null;
@@ -395,6 +399,7 @@ export function ChatView({
   // Who pays for these runs: only a bot on the person's own API key shows money, here and in the job.
   const threadBotId = info?.botId ?? null;
   const chatBotId = bot?.id ?? threadBotId;
+  const godOn = useGodOn(GOD_READY && !room ? bridge : null, state.threadId, chatBotId);
   const keyed = usePayers(bridge, room !== undefined);
   const planPays = useChatPlan(bridge, {
     ready: state.threadId === null || info !== null || chat.createdId === state.threadId,
@@ -432,7 +437,6 @@ export function ChatView({
   const [codeOpen, setCodeOpen] = useState(false);
   // P7-B6: the person's own terminal in the chat's git copy; closing it ends the shell.
   const [terminalOpen, setTerminalOpen] = useState(false);
-  const [godOpen, setGodOpen] = useState(false);
   // A deleted copy closes it, so a new copy never starts a shell without a press.
   if (terminalOpen && !code.worktree) setTerminalOpen(false);
   // Skills pop-up: the composer's Skills button or `/skills`, or the palette (skillsAsked).
@@ -695,6 +699,29 @@ export function ChatView({
     dispatch({ type: 'created', threadId: id });
     onThreadCreated?.(id);
   };
+  /** The same for a chat whose bot may have said its first words already. */
+  const openHeld = (created: { threadId: string; runsOn: ModelChoice }) => {
+    const early = chat.release(created.threadId);
+    openChat(created.threadId, created.runsOn);
+    if (early.length > 0) dispatch({ type: 'events', events: early, at: performance.now() });
+  };
+  useImperativeHandle<ChatMaker | null, ChatMaker | null>(maker, () => {
+    if (state.threadId !== null || room) return null;
+    return async (name) => {
+      chat.hold();
+      const created = await newChat(name);
+      if (!created.ok) {
+        chat.release(null);
+        return null;
+      }
+      if (created.refused !== null) {
+        openHeld(created);
+        settings.refused(created.refused);
+        return 'told';
+      }
+      return { threadId: created.threadId, keep: () => openHeld(created), drop: () => void chat.release(null) };
+    };
+  });
 
   const startGoal = async () => {
     const goal = draft.trim();
@@ -711,9 +738,8 @@ export function ChatView({
       chat.hold();
       const created = await newChat(goal);
       started = created.ok && created.refused === null && (await startJob(bridge, { threadId: created.threadId, goal, persist: true })).ok;
-      const early = chat.release(created.ok ? created.threadId : null);
-      if (created.ok) openChat(created.threadId, created.runsOn);
-      if (early.length > 0) dispatch({ type: 'events', events: early, at: performance.now() });
+      if (created.ok) openHeld(created);
+      else chat.release(null);
       setGoalStarting(false);
       if (created.ok && created.refused !== null) return settings.refused(created.refused);
     }
@@ -1026,7 +1052,7 @@ export function ChatView({
     });
   }
   // God mode (2026-12-17): its full-screen warning, for this chat or its bot.
-  if (bridge && state.threadId && !room) menuItems.push({ id: 'god', label: t('godOpen'), run: () => setGodOpen(true) });
+  if (openGod && !room) menuItems.push({ id: 'god', label: t('godOpen'), run: openGod });
   // Agents (2026-12-19): how many helpers this chat's bot may start, and how many at once.
   if (bridge && state.threadId && !room) {
     menuItems.push({ id: 'helpers', label: t('agentsHelpersOpen'), open: helpersOpen, run: () => setHelpersOpen((o) => !o) });
@@ -1042,9 +1068,12 @@ export function ChatView({
     <MessageToolsContext.Provider value={messageTools}>
     <section ref={chatHue} {...approvalScope} className="card chat" aria-labelledby={headingId} aria-busy={state.load === 'loading' || running}>
       {showHome && home ? (
-        <h2 id={headingId} className="title chat-home-title">
-          {home.title}
-        </h2>
+        <>
+          <h2 id={headingId} className="title chat-home-title">
+            {home.title}
+          </h2>
+          {menuItems.length > 0 && <HomeMenu items={menuItems} />}
+        </>
       ) : (
         <ChatHead
           headingId={headingId}
@@ -1078,7 +1107,7 @@ export function ChatView({
           standing={chatStanding(state, job.job, liveRun, Boolean(question) || draftId !== null || parked.length > 0)}
           run={panelView}
           helpers={job.job?.helpers.filter((h) => h.status === 'running').length ?? 0}
-          menu={state.threadId || threadId ? menuItems : NO_ITEMS}
+          menu={menuItems}
         />
       )}
       {versions && versions.length > 1 && state.threadId && onOpenThread && <Versions ids={versions} threadId={state.threadId} onOpen={onOpenThread} />}
@@ -1150,14 +1179,6 @@ export function ChatView({
             onOpenConnections={onOpenConnections}
           />
         </WorkPanelSlot>
-      )}
-      {godOpen && bridge && state.threadId && !room && (
-        <GodModeScreen
-          bridge={bridge}
-          threadId={state.threadId}
-          botId={threadBotId}
-          onClose={() => setGodOpen(false)}
-        />
       )}
       {terminalOpen && state.threadId && !room && code.worktree && (
         <WorkPanelSlot tab="terminal">
@@ -1278,7 +1299,7 @@ export function ChatView({
         }}
         plus={{ sections: plus.sections, onOpen: plus.onOpen }}
         goal={goalShown ? { on: goalOn, onChange: setGoalOn, disabled: job.busy || goalStarting } : undefined}
-        ask={!room && <AskPick mode={settings.mode} forBot={botChat} onPick={settings.pickMode} />}
+        ask={!room && <AskPick mode={settings.mode} forBot={botChat} god={godOn} onPick={settings.pickMode} />}
         chips={
           <>
             {TEAMS_READY && !room && <TeamChip bridge={bridge} threadId={state.threadId} botId={chatBotId} team={chatTeam} />}

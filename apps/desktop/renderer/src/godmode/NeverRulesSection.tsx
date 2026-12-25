@@ -92,7 +92,8 @@ export function NeverRulesSection({ bridge }: { bridge: MajarraBridge }) {
             {gone && (
               <>
                 <span dir="auto">{fillTemplate(t('godNeverRemoved'), { rule: scopeText(gone) })}</span>
-                <button type="button" className="btn btn-quiet btn-small" aria-disabled={busy || undefined} onClick={() => !busy && void undo(gone)}>
+                {/* The button that was pressed is gone, so its undo has the focus. */}
+                <button key={gone.id} type="button" autoFocus className="btn btn-quiet btn-small" aria-disabled={busy || undefined} onClick={() => !busy && void undo(gone)}>
                   {t('godUndo')}
                 </button>
               </>

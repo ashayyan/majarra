@@ -1,15 +1,17 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useT, type MessageKey } from '../i18n';
+import { useNeverRule } from '../approval/neverRules';
 import { LineIcon } from '../icons/LineIcon';
 import { useReducedMotion } from '../motion/reducedMotion';
 import { useLocalStore } from '../shell/localStore';
+import type { NeverStop } from './chatState';
 import { stepsShown } from './stepsShown';
 import { toolInputText, toolKind, toolTarget } from './tools';
 import { toolUnrun, toolWants, toolWords } from './toolWords';
 import type { Printed, ToolDetails } from './toolDetails';
 
 /** What a tool row says about its step. All but running, done and stopped are the answer to its question. */
-export type ToolStatus = 'running' | 'done' | 'waiting' | 'allowed' | 'denied' | 'expired' | 'stopped';
+export type ToolStatus = 'running' | 'done' | 'waiting' | 'allowed' | 'denied' | 'never' | 'expired' | 'stopped';
 
 const STATUS_COPY: Record<ToolStatus, MessageKey> = {
   running: 'toolRunning',
@@ -17,6 +19,7 @@ const STATUS_COPY: Record<ToolStatus, MessageKey> = {
   waiting: 'toolWaiting',
   allowed: 'stepApproved',
   denied: 'toolDenied',
+  never: 'toolNever',
   expired: 'stepExpired',
   stopped: 'toolStopped',
 };
@@ -29,6 +32,8 @@ interface ToolRowProps {
   /** Stored rows (P1.5-F2): the short target main read, and the tool run whose input opens on demand. */
   target?: string | null | undefined;
   storedId?: string | undefined;
+  /** The Never rule that stopped the step. */
+  never?: NeverStop | undefined;
   /** The view's opened rows and fetched inputs, kept across the log's unmount and mount. */
   details?: ToolDetails | undefined;
   /** This row's id in `details`. */
@@ -39,7 +44,7 @@ interface ToolRowProps {
 function stepWords(name: string, status: ToolStatus): string {
   if (status === 'waiting') return toolWants(name);
   if (status === 'done' || status === 'allowed') return toolWords(name, 'did');
-  return status === 'denied' || status === 'expired' ? toolUnrun(name) : toolWords(name, 'doing');
+  return status === 'denied' || status === 'never' || status === 'expired' ? toolUnrun(name) : toolWords(name, 'doing');
 }
 
 /** A step on one line: what it does, to what, and how it stands when that is not simply done. */
@@ -98,6 +103,18 @@ function PrintedOutput({ printed }: { printed: Printed }) {
   );
 }
 
+/** Opens the rule where it can be taken back; nothing once it is gone. */
+function OpenNeverRule({ never }: { never: NeverStop }) {
+  const t = useT();
+  const open = useNeverRule(never.ruleId);
+  if (!open) return null;
+  return (
+    <button type="button" className="tool-rule" onClick={open}>
+      {t('toolNeverOpen')}
+    </button>
+  );
+}
+
 type Loaded = { state: 'loading' } | { state: 'failed' } | { state: 'ready'; text: string };
 
 /**
@@ -106,7 +123,7 @@ type Loaded = { state: 'loading' } | { state: 'failed' } | { state: 'ready'; tex
  * under the tool's own name.
  * The input is laid out only while open; a stored row fetches it the first time it opens (P1.5-F2).
  */
-export function ToolRow({ name, input, status, target: storedTarget, storedId, details, detailKey }: ToolRowProps) {
+export function ToolRow({ name, input, status, target: storedTarget, storedId, never, details, detailKey }: ToolRowProps) {
   const t = useT();
   const panelId = useId();
   const key = detailKey ?? storedId;
@@ -151,6 +168,7 @@ export function ToolRow({ name, input, status, target: storedTarget, storedId, d
     return (
       <div className="tool-row" data-status={status}>
         <div className="tool-line">{line}</div>
+        {never && <OpenNeverRule never={never} />}
       </div>
     );
   }
@@ -184,6 +202,7 @@ export function ToolRow({ name, input, status, target: storedTarget, storedId, d
         {line}
         <LineIcon name="chevron" size={14} className="tool-chevron" />
       </button>
+      {never && <OpenNeverRule never={never} />}
       <div
         id={panelId}
         ref={panelRef}

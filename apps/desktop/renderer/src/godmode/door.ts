@@ -1,9 +1,16 @@
 import { createContext } from 'react';
-import type { ChatMode } from '../bridge';
 
-/**
- * Opens God mode's form for the chat on screen; null where there is none to open. It only opens the
- * form: turning it on still takes the phrase. `mode`: when a chat that is not sent yet is to ask.
- */
-export type GodDoor = (mode?: ChatMode | null) => void;
+/** Opens God mode's form for the chat on screen; null where there is none to open. It only opens the form: turning it on still takes the phrase. */
+export type GodDoor = () => void;
 export const GodDoorContext = createContext<GodDoor | null>(null);
+
+/** The chat on screen, not sent yet, made for the form with all that was picked for it. */
+export interface MadeChat {
+  readonly threadId: string;
+  /** God mode is on: the chat on screen becomes this one, with its words and files where they are. */
+  readonly keep: () => void;
+  /** It stayed off, and the chat goes again: the one on screen is as it was. */
+  readonly drop: () => void;
+}
+/** Null: it could not be made. 'told': the chat on screen already says what is wrong. */
+export type ChatMaker = (title: string) => Promise<MadeChat | 'told' | null>;

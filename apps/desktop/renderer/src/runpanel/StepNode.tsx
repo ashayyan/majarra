@@ -27,5 +27,5 @@ function iconOf(step: StepView): LineIconName {
  */
 export function StepNode({ step, active = false }: { step: StepView; active?: boolean }) {
   if (active) return <WorkMark state={step.status === 'waiting' ? 'waiting' : 'working'} className="step-node" />;
-  return <LineIcon name={iconOf(step)} className={`step-node${step.status === 'error' || step.status === 'denied' ? ' step-node--bad' : ''}`} />;
+  return <LineIcon name={iconOf(step)} className={`step-node${step.status === 'error' || step.status === 'denied' || step.status === 'never' ? ' step-node--bad' : ''}`} />;
 }
