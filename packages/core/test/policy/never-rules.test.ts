@@ -1,6 +1,6 @@
 /** Never rules, a chat that only plans, and the low-risk yes of the auto review. */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { EngineInput, YesRules } from '@majarra/shared';
+import type { AllowRule, EngineInput, YesRules } from '@majarra/shared';
 import { DEFAULT_YES_RULES } from '@majarra/shared';
 import { ANY, MemoryAllowRules } from '../../src/policy/always-allow.js';
 import { surelyReads, type KnownHints } from '../../src/policy/plan-mode.js';
@@ -49,9 +49,9 @@ describe('a Never rule', () => {
     await policy.decide(first.approvalId, 'approve');
     expect(await step(policy, 'Bash', push)).toMatchObject({ outcome: 'approved' });
     rules.add(BOT, { kind: 'tool', tool: 'Bash', value: '' }, 'allow');
-    rules.add(BOT, { kind: 'command', tool: ANY, value: 'git push' }, 'never');
-    expect(await step(policy, 'Bash', push)).toMatchObject({ outcome: 'denied' });
-    expect(by()).toBe('never');
+    const made = rules.add(BOT, { kind: 'command', tool: ANY, value: 'git push' }, 'never') as AllowRule;
+    expect(await step(policy, 'Bash', push)).toMatchObject({ outcome: 'denied', never: { ruleId: made.id } });
+    expect(by()).toBe(`never:${made.id}`);
     expect(sent.at(-1)).toMatchObject({ decision: 'deny', note: expect.stringContaining('never runs') });
     expect(policy.pendingFor(run)).toEqual([]);
   });
@@ -65,7 +65,7 @@ describe('a Never rule', () => {
     const rules = never(ANY);
     rules.add(ANY, { kind: 'tool', tool: 'Bash', value: '' }, 'ask');
     expect(await step(begin({ allowRules: rules, godMode: kit.god }), 'Bash', push)).toMatchObject({ outcome: 'denied' });
-    expect(by()).toBe('never');
+    expect(by()).toMatch(/^never:/);
   });
 
   const files = { [`${JOB}/package.json`]: JSON.stringify({ scripts: { ship: 'tsc && git push' } }) };
@@ -84,10 +84,10 @@ describe('a Never rule', () => {
   it.each(hidden)('sees the command in %s %j, in God mode and at Full access', async (tool, input) => {
     Object.assign(kit.files, files);
     expect(await step(begin({ allowRules: never(ANY), godMode: kit.god }, { level: 'full_access' }), tool, input)).toMatchObject({ outcome: 'denied' });
-    expect(by()).toBe('never');
+    expect(by()).toMatch(/^never:/);
     kit.on(chat);
     expect(await step(begin({ allowRules: never(ANY), godMode: kit.god }), tool, input)).toMatchObject({ outcome: 'denied' });
-    expect(by()).toBe('never');
+    expect(by()).toMatch(/^never:/);
   });
 
   it('refuses a command that cannot be read, and says so', async () => {
@@ -96,6 +96,13 @@ describe('a Never rule', () => {
     expect(await step(policy, 'Bash', { command: 'git $VERB' })).toMatchObject({ outcome: 'denied' });
     expect(sent.at(-1)).toMatchObject({ note: expect.stringContaining('cannot read this step') });
     expect(await step(policy, 'Bash', { command: 'git status' })).toMatchObject({ outcome: 'approved' });
+  });
+
+  it('names the rule that covers the step, before one that only cannot rule it out', async () => {
+    const rules = new MemoryAllowRules();
+    rules.add(ANY, { kind: 'host', tool: ANY, value: 'bank.example' }, 'never');
+    const made = rules.add(ANY, { kind: 'command', tool: ANY, value: 'git push' }, 'never') as AllowRule;
+    expect(await step(begin({ allowRules: rules }), 'Bash', { command: 'git push && curl $WHERE' })).toMatchObject({ never: { ruleId: made.id } });
   });
 
   it('for a site sees every address of a step', async () => {

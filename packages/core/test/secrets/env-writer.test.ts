@@ -112,7 +112,7 @@ describe('what is asked for', () => {
   });
 
   it("never Majarra's own keys", async () => {
-    const own = ['god-mode-seal', 'gmail.client-secret', 'own-server.device-key', 'telegram.bot-token', 'slack.app-token', 'slack.bot-token', 'devin.key', 'api.openai.key', 'mcp.local.abc.token'];
+    const own = ['god-mode-seal', 'gmail.client-secret', 'own-server.device-key', 'telegram.bot-token', 'slack.app-token', 'slack.bot-token', 'devin.key', 'research.brave.key', 'api.openai.key', 'mcp.local.abc.token'];
     for (const label of own) saved.set(label, 'TOP');
     for (const label of own) expect((await write(make(), '.env', { A: { saved: label } })).text, label).toContain('belongs to Majarra itself');
     expect(existsSync(path.join(folder, '.env'))).toBe(false);

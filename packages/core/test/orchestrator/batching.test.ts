@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
-import { parseEngineEvent, type EngineEvent, type EngineEventBody, type RunEventPayload } from '@majarra/shared';
+import { parseEngineEvent, type EngineEvent, type EngineEventBody, type RunEventPayload, type RunPushEvent } from '@majarra/shared';
 import type { EngineAdapter, EngineRunRequest } from '../../src/engines/types.js';
 import { DELTA_FRAME_MS, Orchestrator, type FrameTimers } from '../../src/orchestrator/orchestrator.js';
 import { ThreadStore, openDatabase, runMigrations } from '../../src/store/index.js';
@@ -98,7 +98,7 @@ afterEach(() => db.close());
 const messageWrites = (): number => (db.prepare('SELECT n FROM writes').get() as { n: number }).n;
 const assistantText = (): string =>
   (db.prepare("SELECT text FROM message WHERE role = 'assistant'").get() as { text: string } | undefined)?.text ?? '';
-const events = (): EngineEvent[] => pushed.map((p) => p.event);
+const events = (): RunPushEvent[] => pushed.map((p) => p.event);
 const deltas = (): string[] => events().flatMap((e) => (e.type === 'text_delta' ? [e.text] : []));
 const delta = (at: number, text: string): Step => ({ at, body: { type: 'text_delta', text } });
 

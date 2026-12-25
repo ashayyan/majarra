@@ -4,7 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
-import { RUN_EVENT_CHANNEL, type EngineEvent, type RunEventPayload } from '@majarra/shared';
+import { RUN_EVENT_CHANNEL, type EngineEvent, type RunEventPayload, type RunPushEvent } from '@majarra/shared';
 import {
   FakeEngine,
   Orchestrator,
@@ -55,7 +55,7 @@ function window() {
   return { target: t, send };
 }
 
-const sentEvents = (send: ReturnType<typeof window>['send']): EngineEvent[] =>
+const sentEvents = (send: ReturnType<typeof window>['send']): RunPushEvent[] =>
   send.mock.calls.map(([channel, p]) => {
     expect(channel).toBe(RUN_EVENT_CHANNEL);
     return (p as RunEventPayload).event;

@@ -572,7 +572,7 @@ export {
   type RedactOptions,
   type Redactor,
 } from './secrets/redact.js';
-export { SECRET_TOOL_PREFIX, SecretEnvTools, withSecretTools, type SecretEnvToolsOptions } from './secrets/env-writer.js';
+export { SECRET_TOOL_PREFIX, SecretEnvTools, isMajarrasOwnSecret, withSecretTools, type SecretEnvToolsOptions } from './secrets/env-writer.js';
 export { findPastedSecrets, type PastedSecret } from './secrets/paste-guard.js';
 export { AuditLog, type AuditListFilter, type AuditLogOptions, type AuditPage, type AuditRecord } from './audit/audit-log.js';
 export {

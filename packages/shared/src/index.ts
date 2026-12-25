@@ -46,6 +46,7 @@ export {
   runEventPayloadSchema,
   type RunEventParseResult,
   type RunEventPayload,
+  type RunPushEvent,
 } from './run-event.js';
 
 export {
@@ -490,6 +491,7 @@ export {
   toolTarget,
   type ToolDetail,
   type ToolRunStatus,
+  type NeverStop,
   type ToolSummary,
 } from './tool.js';
 

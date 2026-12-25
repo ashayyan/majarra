@@ -31,8 +31,9 @@ const ENV_NAMES_MAX = 50;
 const ENV_VALUE_MAX = 8_000;
 const ENV_BYTES_MAX = 256 * 1024;
 
-/** Majarra's own keys and sign-ins in the same store. They are never a project's. */
-const MAJARRAS_OWN = /^(?:god-mode-seal|gmail\.client-secret|own-server\.device-key|telegram\.bot-token|slack\.(?:app|bot)-token|devin\.key|api\..+\.key|mcp\..+)$/;
+const MAJARRAS_OWN = /^(?:god-mode-seal|gmail\.client-secret|own-server\.device-key|telegram\.bot-token|slack\.(?:app|bot)-token|devin\.key|research\..+\.key|api\..+\.key|mcp\..+)$/;
+/** Whether this names one of Majarra's own keys and sign-ins in the store. They are never a project's, and each has its own place in Settings. */
+export const isMajarrasOwnSecret = (label: string): boolean => MAJARRAS_OWN.test(label);
 
 const argsSchema = z.strictObject({
   path: z.string().min(4).max(500),
@@ -139,7 +140,7 @@ export class SecretEnvTools {
       if ('value' in given) value = given.value;
       else {
         const { saved: label } = given;
-        if (MAJARRAS_OWN.test(label)) return failed(`"${label}" belongs to Majarra itself and is never given to a project`);
+        if (isMajarrasOwnSecret(label)) return failed(`"${label}" belongs to Majarra itself and is never given to a project`);
         if (!isSecretLabel(label)) return failed(`"${label}" cannot be the name of a saved secret: use small letters, digits, dots and dashes`);
         const secret = this.#read(label);
         if (secret === undefined) return failed('the saved secrets cannot be read on this computer now');

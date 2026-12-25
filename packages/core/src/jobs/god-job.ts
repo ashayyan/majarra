@@ -177,7 +177,7 @@ export class JobGod {
     const seen = new Set<string>();
     for (const { text } of this.#db.prepare(TURN_RUNS).all(runId) as { text: string }[]) {
       for (const { question, choice, why, instead } of readChoices(text)) {
-        const said = `${question} ${choice}`;
+        const said = /[?:]$/.test(question) ? `${question} ${choice}` : `${question}: ${choice}`;
         if (seen.has(said)) continue;
         seen.add(said);
         const reason = [why, instead.length > 0 ? `Instead of: ${instead.join(', ')}` : ''].filter((t) => t !== '').join(/[.!?]$/.test(why) ? ' ' : '. ');

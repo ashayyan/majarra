@@ -11,6 +11,7 @@ import {
   type ChatMode,
   type EngineErrorCode,
   type MessageRole,
+  type NeverStop,
   type ReplyWhy,
   type TeamEffort,
   type ThreadDetail,
@@ -21,7 +22,7 @@ import {
   type ToolSummary,
 } from '@majarra/shared';
 import { checkEngineUse, type EngineUseRefusal } from '../engines/engine-policy.js';
-import { threadTaintedIn } from '../policy/policy-engine.js';
+import { neverStopOf, threadTaintedIn } from '../policy/policy-engine.js';
 import { patternRedactor, type Redactor } from '../secrets/redact.js';
 import { ChatFamily } from '../team/family.js';
 import { BotStoreError, inSavepoint, readFallbacks } from './bots.js';
@@ -628,6 +629,20 @@ export class ThreadStore {
     return { id: row.id, name: row.tool, status: row.status, input: toolInputText(this.redactedInput(row.input_json)) };
   }
 
+  /** The steps among these that a Never rule stopped. Approvals are looked through once, and only when a step was denied. */
+  private neverStops(rows: readonly ToolRunRow[]): Map<string, NeverStop> {
+    const stops = new Map<string, NeverStop>();
+    const denied = rows.flatMap((r) => (r.status === 'denied' ? [r.id] : []));
+    if (denied.length === 0) return stops;
+    for (const { id, by } of this.db
+      .prepare("SELECT tool_run_id AS id, decided_by AS by FROM approval WHERE tool_run_id IN (SELECT value FROM json_each(?)) AND decided_by LIKE 'never%'")
+      .all(JSON.stringify(denied)) as unknown as { id: string; by: string }[]) {
+      const never = neverStopOf(by);
+      if (never) stops.set(id, never);
+    }
+    return stops;
+  }
+
   /** Each run's tool calls go under the last reply of that run on the page. */
   private withTools(rows: MessageRow[]): ThreadMessage[] {
     const lastReply = new Map<string, number>();
@@ -646,9 +661,11 @@ export class ThreadStore {
            ORDER BY created_at, rowid`,
         )
         .all(...chunk) as unknown as ToolRunRow[];
+      const stopped = this.neverStops(found);
       for (const t of found) {
         const list = tools.get(t.run_id) ?? [];
-        list.push({ id: t.id, name: t.tool, target: toolTarget(this.redactedInput(t.input_json)), status: t.status });
+        const never = stopped.get(t.id);
+        list.push({ id: t.id, name: t.tool, target: toolTarget(this.redactedInput(t.input_json)), status: t.status, ...(never && { never }) });
         tools.set(t.run_id, list);
       }
       for (const r of this.db

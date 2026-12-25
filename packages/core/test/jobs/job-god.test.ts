@@ -64,7 +64,7 @@ describe('one sentence, from A to Z', () => {
           if (await turn.ask('Bash', { command: 'rm -rf dist' })) kit.write('cleaned.md');
           break;
         case 4:
-          team(kit, turn, `Checked.${fence('chose', { question: 'Which theme?', choice: 'Dark', why: 'It is for use at night' })}`);
+          team(kit, turn, `Checked.${fence('chose', { question: 'Theme', choice: 'Dark', why: 'It is for use at night' })}`);
           kit.write('review.md');
           return `The team is done.${DONE}`;
         case 5:
@@ -92,7 +92,7 @@ describe('one sentence, from A to Z', () => {
     const report = kit.god.entries(session);
     expect(report.filter((e) => e.kind === 'chose').map((e) => [e.itemPosition, e.text, e.why])).toEqual([
       [1, 'How should the sky be drawn? WebGL', 'It draws 100,000 stars without a pause. Instead of: Canvas, SVG'],
-      [4, 'Which theme? Dark', 'It is for use at night'],
+      [4, 'Theme: Dark', 'It is for use at night'],
     ]);
     expect(report.filter((e) => e.kind === 'done').map((e) => e.text)).toEqual(steps.filter((_, i) => i !== 5 && i !== 6).map((s) => s.title));
     expect(kit.god.store.pending(session).map((e) => [e.itemPosition, e.parked])).toEqual([[5, 'login'], [6, 'captcha']]);

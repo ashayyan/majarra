@@ -22,6 +22,7 @@ import {
   type PolicyLevel,
   type ReplyWhy,
   type RunEventPayload,
+  type RunPushEvent,
   type RunFallback,
   type RunStop,
   type QueuedMessageView,
@@ -1959,8 +1960,8 @@ export class Orchestrator {
     const speed = new RunSpeed(() => Math.max(0, this.#monotonicNow() - startedAt));
 
     /** Stamp the outgoing seq and hand the event on. */
-    const push = (event: EngineEvent): void => {
-      const out = { ...event, seq: outSeq } as EngineEvent;
+    const push = (event: RunPushEvent): void => {
+      const out = { ...event, seq: outSeq } as RunPushEvent;
       outSeq += 1;
       try {
         this.#onEvent({ threadId, event: out, ...(memberBotId !== undefined && { botId: memberBotId }) });
@@ -2215,9 +2216,14 @@ export class Orchestrator {
             // renderer sees it, so an instant decision finds it pending; the renderer gets our
             // approval id, never the engine's (engines may reuse theirs), and the summary
             // redacted (P4-B3). A review with an outcome is settled: recorded, audited and already
-            // sent to the engine, so no card. A stop does not wait for a review still looking.
+            // sent to the engine, so no card; the window is told when it was refused. A stop does not
+            // wait for a review still looking.
             const review = await unlessAborted(this.#policy.review(runId, event), signal);
-            if (review === null || review.outcome !== undefined) continue;
+            if (review === null || review.outcome === 'approved') continue;
+            if (review.outcome === 'denied') {
+              push({ type: 'tool_refused', runId, seq: 0, toolCallId: event.toolCallId, ...(review.never && { never: review.never }) });
+              continue;
+            }
             event = { ...event, approvalId: review.approvalId, summary: this.#policy.redactSummary(event.summary) };
             break;
           }

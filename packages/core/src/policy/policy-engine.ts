@@ -7,6 +7,7 @@ import {
   type APPROVAL_RISKS,
   type AllowScope,
   type EngineInput,
+  type NeverStop,
   type PendingApproval,
   type PolicyLevel,
   type PrivateDataKind,
@@ -49,7 +50,7 @@ export type ApprovalOutcome = 'approved' | 'denied';
  * 'always_allow': a rule the person saved with Always allow covers the step (P12-L2).
  * 'god_mode': God mode (2026-12-17) let the step run, or did not.
  * 'plan_mode': the chat is only making a plan, and this is not a sure read.
- * 'never': a rule the person saved with Never covers the step.
+ * 'never': a rule the person saved with Never covers the step; stored with that rule's id.
  * 'low_risk': the auto review found the step low risk, and the person lets it say yes to those.
  */
 export type ApprovalDecider = 'user' | 'timeout' | 'run_ended' | 'policy' | 'earlier_yes' | 'always_allow' | 'god_mode' | 'plan_mode' | 'never' | 'low_risk';
@@ -108,6 +109,16 @@ export interface ReviewResult {
   readonly godHeld?: 'send_back' | 'park';
   /** God mode let the step run with no yes (2026-12-17). */
   readonly godAllowed?: true;
+  /** A Never rule stopped the step; it was denied with no card. */
+  readonly never?: NeverStop;
+}
+
+/** approval.decided_by of a step a Never rule stopped. */
+const neverBy = (ruleId: string): string => `never:${ruleId}`;
+/** The Never rule in approval.decided_by; null for any other decision. */
+export function neverStopOf(decidedBy: string): NeverStop | null {
+  if (decidedBy === 'never') return { ruleId: null };
+  return decidedBy.startsWith('never:') ? { ruleId: decidedBy.slice('never:'.length) } : null;
 }
 
 /** What PolicyEngine asks God mode (core policy/god-mode.ts GodMode). */
@@ -150,7 +161,7 @@ interface RunState {
 }
 
 /** What a settled step says besides its outcome. */
-type Settled = Partial<Pick<ReviewResult, 'godAllowed' | 'godRefused' | 'godHeld'>>;
+type Settled = Partial<Pick<ReviewResult, 'godAllowed' | 'godRefused' | 'godHeld' | 'never'>>;
 
 /** A send or a public post (P12-S8): what a routine may only draft. */
 function sendsAMessage(call: ApprovalCall, floor: ApprovalVerdict['floor']): boolean {
@@ -518,8 +529,8 @@ export class PolicyEngine {
     const botId = state.policy.botId ?? null;
     const row = this.#runRow(runId);
     // A bot's own chat names it only on the run's row; the rules set for that bot hold there too.
-    const { rule: ruled, unread } = await this.#ruleFor([botId, row.botId], call, state.policy);
-    if (ruled === 'never') return refused('never', unread ? NOTES.neverUnread : NOTES.never);
+    const { rule: ruled, never } = await this.#ruleFor([botId, row.botId], call, state.policy);
+    if (never) return refused('never', never.unread ? NOTES.neverUnread : NOTES.never, { never: { ruleId: never.id } });
     if (state.over.signal.aborted) return refused('run_ended', NOTES.ended);
 
     const reads = this.#jobReads.get(job) ?? 0;
@@ -775,16 +786,17 @@ export class PolicyEngine {
   }
 
   /** The strictest rule for one of these bots, or for every bot, that covers the call: Never (denied) before Ask first (P12-L4). A store that throws asks. */
-  async #ruleFor(botIds: readonly (string | null)[], call: ApprovalCall, { threadId, workspaceDirs }: RunPolicy): Promise<{ readonly rule: 'never' | 'ask' | null; readonly unread?: boolean }> {
+  async #ruleFor(botIds: readonly (string | null)[], call: ApprovalCall, { threadId, workspaceDirs }: RunPolicy): Promise<{ readonly rule: 'never' | 'ask' | null; readonly never?: { readonly id: string; readonly unread: boolean } }> {
     if (!this.#allowRules) return { rule: null };
     try {
       const rules = this.#allowRules.list().filter((rule) => rule.effect !== 'allow' && (rule.botId === ANY || botIds.includes(rule.botId)));
       if (rules.length === 0) return { rule: null };
       const step = new StepReading(call, async () => (threadId === undefined ? null : await this.#godMode?.placeOf(threadId)) ?? placeHere(workspaceDirs[0]));
-      const covering: { readonly never: boolean; readonly covered: Covered }[] = [];
-      for (const rule of rules) covering.push({ never: rule.effect === 'never', covered: await ruleCovers(rule.scope, step) });
+      const covering: { readonly id: string; readonly never: boolean; readonly covered: Covered }[] = [];
+      for (const rule of rules) covering.push({ id: rule.id, never: rule.effect === 'never', covered: await ruleCovers(rule.scope, step) });
       const never = covering.filter((c) => c.never && c.covered !== 'no');
-      if (never.length > 0) return { rule: 'never', unread: never.every((c) => c.covered === 'unread') };
+      const first = never.find((c) => c.covered !== 'unread') ?? never[0];
+      if (first) return { rule: 'never', never: { id: first.id, unread: first.covered === 'unread' } };
       return { rule: covering.some((c) => c.covered !== 'no') ? 'ask' : null };
     } catch {
       return { rule: 'ask' };
@@ -867,7 +879,7 @@ export class PolicyEngine {
     let outcome: ApprovalOutcome = 'denied';
     try {
       // The rows of a run that ended are closed: nothing is added to them.
-      if (by !== 'run_ended') outcome = this.#record({ runId, toolRunId: this.#toolRunFor(runId, request), request }, choice, by);
+      if (by !== 'run_ended') outcome = this.#record({ runId, toolRunId: this.#toolRunFor(runId, request), request }, choice, by, more.never);
     } catch {
       // No row, so no yes.
     }
@@ -876,15 +888,16 @@ export class PolicyEngine {
   }
 
   /** Writes the decision down. A tool must never run unrecorded, so an Approve that fails becomes a Deny. */
-  #record(step: Pick<Pending, 'runId' | 'toolRunId' | 'request'>, choice: ApprovalChoice, by: ApprovalDecider): ApprovalOutcome {
+  #record(step: Pick<Pending, 'runId' | 'toolRunId' | 'request'>, choice: ApprovalChoice, by: ApprovalDecider, never?: NeverStop): ApprovalOutcome {
     let outcome: ApprovalOutcome = choice === 'approve' ? 'approved' : 'denied';
+    const decidedBy = never?.ruleId ? neverBy(never.ruleId) : by;
     try {
-      this.#write(step.toolRunId, outcome, by);
+      this.#write(step.toolRunId, outcome, decidedBy);
     } catch {
       if (outcome === 'approved') {
         outcome = 'denied';
         try {
-          this.#write(step.toolRunId, outcome, by);
+          this.#write(step.toolRunId, outcome, decidedBy);
         } catch {
           // Store unusable: the deny still keeps the tool from running.
         }
@@ -921,7 +934,7 @@ export class PolicyEngine {
    * A SAVEPOINT, not BEGIN, so a caller's open transaction is joined rather than broken: BEGIN
    * inside one throws, and a ROLLBACK here would undo the caller's work too.
    */
-  #write(toolRunId: string, outcome: ApprovalOutcome, by: ApprovalDecider): void {
+  #write(toolRunId: string, outcome: ApprovalOutcome, by: string): void {
     const at = this.#stamp();
     this.#db.exec('SAVEPOINT policy_write');
     try {

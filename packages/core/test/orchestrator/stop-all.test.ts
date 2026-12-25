@@ -7,7 +7,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import type { EngineEvent, RunEventPayload } from '@majarra/shared';
+import type { RunEventPayload, RunPushEvent } from '@majarra/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { BackgroundScheduler } from '../../src/background/background-queue.js';
 import { FakeEngine } from '../../src/engines/fake-engine.js';
@@ -74,7 +74,7 @@ async function waitGone(pids: readonly number[], ms: number): Promise<boolean> {
   return pids.every((p) => !alive(p));
 }
 
-const eventsOf = (runId: string): EngineEvent[] => pushed.map((p) => p.event).filter((e) => e.runId === runId);
+const eventsOf = (runId: string): RunPushEvent[] => pushed.map((p) => p.event).filter((e) => e.runId === runId);
 const statusOf = (runId: string): unknown =>
   (db.prepare('SELECT status FROM run WHERE id = ?').get(runId) as { status: string } | undefined)?.status;
 

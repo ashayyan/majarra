@@ -92,10 +92,25 @@ describe.each(['ask_risky', 'full_access'] as const)('a rule at %s', (mode) => {
   const chat = (botId?: string): string => threads.create({ title: 't', mode, ...(botId !== undefined && { botId }) }).id;
 
   it.each([read, { ...read, tool: ANY }])('Never keeps a quiet read from the model: %j', async (scope) => {
-    await expect(make({ allowRules: saved('never', scope) }).send({ threadId: chat(), text: 'who earns what' }).done).resolves.toBe('done');
+    const allowRules = saved('never', scope);
+    const ruleId = allowRules.list()[0]?.id;
+    const threadId = chat();
+    await expect(make({ allowRules }).send({ threadId, text: 'who earns what' }).done).resolves.toBe('done');
     expect(JSON.stringify(log.map((l) => l.body))).not.toContain('SALARY');
-    expect(decided()).toEqual(['never']);
+    expect(decided()).toEqual([`never:${ruleId}`]);
     expect(cards()).toBe(0);
+    // The window hears which rule stopped the step while it runs, and reads it again with the chat.
+    const step = pushed.map((p) => p.event).find((e) => e.type === 'tool_call');
+    expect(pushed.map((p) => p.event).filter((e) => e.type === 'tool_refused')).toMatchObject([{ toolCallId: step?.toolCallId, never: { ruleId } }]);
+    expect(pushed.map((p) => p.event.seq)).toEqual(pushed.map((_, i) => i));
+    expect(threads.get(threadId)?.messages.flatMap((m) => m.tools ?? [])).toMatchObject([{ status: 'denied', never: { ruleId } }]);
+  });
+
+  it('a step stopped before rules were named says only that a Never rule stopped it', async () => {
+    const threadId = chat();
+    await make({ allowRules: saved('never', read) }).send({ threadId, text: 'x' }).done;
+    db.exec("UPDATE approval SET decided_by = 'never'");
+    expect(threads.get(threadId)?.messages.flatMap((m) => m.tools ?? [])).toMatchObject([{ status: 'denied', never: { ruleId: null } }]);
   });
 
   it('Never for a bot holds in its own chat', async () => {

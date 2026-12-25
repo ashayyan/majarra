@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { IPC_PUSH_CHANNEL_NAMES, RUN_EVENT_CHANNEL, isIpcPushChannelName } from '../src/channels.js';
+import { parseEngineEvent } from '../src/engine.js';
 import { parseRunEventPayload, runEventPayloadSchema } from '../src/run-event.js';
 
 const THREAD_ID = '6f1c2a4e-8b3d-4c5e-9f7a-1b2c3d4e5f60';
@@ -27,6 +28,15 @@ describe('run.event payload', () => {
       ok: true,
       payload: { threadId: THREAD_ID, event: delta },
     });
+  });
+
+  it('accepts a step that was refused with no card, and the Never rule that did it', () => {
+    const refused = { type: 'tool_refused', runId: 'r1', seq: 3, toolCallId: 'tc-1' };
+    for (const event of [refused, { ...refused, never: { ruleId: THREAD_ID } }, { ...refused, never: { ruleId: null } }]) {
+      expect(parseRunEventPayload({ threadId: THREAD_ID, event })).toEqual({ ok: true, payload: { threadId: THREAD_ID, event } });
+    }
+    expect(parseEngineEvent(refused).ok).toBe(false);
+    expect(parseRunEventPayload({ threadId: THREAD_ID, event: { ...refused, never: { ruleId: 'git push' } } }).ok).toBe(false);
   });
 
   it.each([
