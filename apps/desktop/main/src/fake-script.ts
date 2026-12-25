@@ -56,6 +56,10 @@ const goalPlay = (): Play => ({ prompt }) => {
   return said(`I wrote it.\n${chose}${block('done', '{}')}`);
 };
 
+/** Starts and never comes to an end; a question on the side is answered beside it. */
+const busyPlay = (): Play => ({ access }) =>
+  access === 'none' ? said('It is blue.') : [{ kind: 'emit', event: { type: 'text_delta', text: 'I am on it.' } }, { kind: 'delay', ms: HELD_MS }];
+
 /** A chart, then a flowchart. */
 const visualsPlay = (): Play => () =>
   said(
@@ -76,7 +80,7 @@ const toolsPlay = (tools: ServedTools | undefined): Play => async ({ prompt, thr
 
 /** What a turn plays, picked by its words. */
 type Play = (request: EngineRunRequest, engine: string, signal: AbortSignal) => FakeScript | Promise<FakeScript>;
-const PLAYS = { team: () => teamPlay(), 'team-held': () => teamPlay(true), goal: goalPlay, visuals: visualsPlay, tools: toolsPlay };
+const PLAYS = { team: () => teamPlay(), 'team-held': () => teamPlay(true), goal: goalPlay, busy: busyPlay, visuals: visualsPlay, tools: toolsPlay };
 
 class PlayingEngine extends FakeEngine {
   readonly #play: Play;
