@@ -1,5 +1,5 @@
 import { spendAmount } from './spend-amount.js';
-import { isRecord } from './step-commands.js';
+import { isRecord, norm } from './step-commands.js';
 
 /**
  * The one purchase the person said yes to although God mode's cap would have kept it. It opens the
@@ -23,7 +23,8 @@ const sameSum = (a: number, b: number): boolean => Math.round(a * 100) === Math.
 function isSeller(seller: string, said: string): boolean {
   const site = siteOf(seller);
   const other = siteOf(said);
-  if (site !== null && other !== null) return other === site || other.endsWith(`.${site}`);
+  // A web address is only ever the same address, and not a name that is spelled like it.
+  if (site !== null || other !== null) return site !== null && other !== null && (other === site || other.endsWith(`.${site}`));
   return nameOf(seller) !== '' && nameOf(seller) === nameOf(said);
 }
 
@@ -46,28 +47,66 @@ export function opensButton(approved: ApprovedPurchase, page: string | undefined
   return isSeller(site, page) && pricesFit(label, approved);
 }
 
-const PAID_TO = /(merchant|seller|vendor|payee|recipient|beneficiary|supplier|creditor|destination|shop|store|^to$)/i;
+/** What a field of a payment says, by its name. A name that is not here says nothing that can be trusted. */
+const PAID_TO = /^((pay|paid|send|transfer)?to|(merchant|seller|vendor|payee|recipient|beneficiary|supplier|creditor|shop|store)(name|url|site|website|domain)?|website|site|domain|url|(checkout|payment|product|order)url)$/;
+const TOTAL = /^((grand|order|cart|item|line)?total|total(amount|price|cost|due))(cents|minor|halalas|pence)?$/;
+const ON_TOP = /^((sales)?tax|taxes|vat|fees?|servicefee|shipping|delivery|gratuity|tip|surcharge)(amount|cost|fee)?(cents|minor|halalas|pence)?$/;
+const PLAIN = /^((payment|purchase|order|charge|due)?amount|sum|value)(cents|minor|halalas|pence)?$/;
+const EACH = /^((unit|item)?(price|cost|amount)|subtotal)(cents|minor|halalas|pence)?$/;
+const IN_CENTS = /(cents|minor|halalas|pence)$/;
+const CURRENCY = /^currency(code)?$/;
+const HOW_MANY = /^(quantity|qty|seats|nights|tickets|copies|licen[cs]es)$/;
+/** Free words: they go along, and never say who is paid. */
+const WORDS = /^(description|notes?|memo|comments?|message|reason|reference|idempotencykey)$/;
+const YES = /^confirm(ed)?$/;
+const PART = /^(payment|purchase|order|transaction|checkout|cart|details)$/;
+const THINGS = /^((line|order|cart)?items?|products?|lines)$/;
+const OF_A_THING = /^(name|title|sku|size|color|colour|variant)$/;
+const DEPTH_MAX = 6;
 
-/** Who the call says is paid: what stands under a field for that, else every site it names. */
-function paidTo(input: unknown): string[] {
+const blank = (value: unknown): boolean => value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0);
+const isNumber = (value: unknown): boolean => typeof value === 'number' || (typeof value === 'string' && /^\s*\d+(\.\d+)?\s*$/.test(value));
+
+/**
+ * Who the call says is paid, or null when a part of it could mean somebody else or more than `sum`:
+ * only a field that is known to name the payee says so, and every other one has to be known to be
+ * harmless.
+ */
+function paidTo(input: unknown, sum: number): string[] | null {
   const named: string[] = [];
-  const sites: string[] = [];
-  const walk = (value: unknown, under: boolean, depth: number): void => {
-    if (depth > 6) return;
-    if (typeof value === 'string') {
-      if (under) named.push(value);
-      else if (siteOf(value) !== null) sites.push(value);
-    } else if (Array.isArray(value)) for (const v of value) walk(v, under, depth + 1);
-    else if (isRecord(value)) for (const [key, v] of Object.entries(value)) walk(v, under || PAID_TO.test(key), depth + 1);
+  const seen = { onTop: false, plain: false, total: false };
+  const known = (value: unknown, thing: boolean, depth: number): boolean => {
+    if (!isRecord(value) || depth > DEPTH_MAX) return false;
+    return Object.entries(value).every(([name, v]) => {
+      if (blank(v)) return true;
+      const key = norm(name);
+      if (PAID_TO.test(key)) {
+        const said = isRecord(v) && Object.keys(v).length === 1 ? Object.entries(v).find(([inner]) => /^(name|url|website|domain)$/.test(norm(inner)))?.[1] : v;
+        return typeof said === 'string' && named.push(said) > 0;
+      }
+      if (TOTAL.test(key) || PLAIN.test(key)) {
+        if (!thing) seen[TOTAL.test(key) ? 'total' : 'plain'] = true;
+        if (isRecord(v)) return known(v, thing, depth + 1);
+        return isNumber(v) && (thing || sameSum(Number(v) / (IN_CENTS.test(key) ? 100 : 1), sum));
+      }
+      if (ON_TOP.test(key)) seen.onTop = true;
+      if (ON_TOP.test(key) || EACH.test(key)) return isRecord(v) ? known(v, true, depth + 1) : isNumber(v);
+      if (CURRENCY.test(key)) return typeof v === 'string' && /^\s*[a-z]{3}\s*$/i.test(v);
+      if (HOW_MANY.test(key)) return isNumber(v);
+      if (WORDS.test(key) || (thing && OF_A_THING.test(key))) return typeof v === 'string';
+      if (YES.test(key)) return v === true;
+      if (THINGS.test(key)) return (Array.isArray(v) ? v : [v]).every((one) => typeof one === 'string' || known(one, true, depth + 1));
+      return PART.test(key) && known(v, false, depth + 1);
+    });
   };
-  walk(input, false, 0);
-  return named.length > 0 ? named : sites;
+  // An amount with something on top of it is more than the amount.
+  return known(input, false, 0) && (!seen.onTop || !seen.plain || seen.total) ? named : null;
 }
 
 /** A payment tool of a connected app. One that names nobody pays the app itself. */
 export function opensTool(approved: ApprovedPurchase, server: string, input: unknown, cap: string): boolean {
   const spend = spendAmount(input);
   if (spend === null || spend.unsure !== undefined || !sameSum(spend.amount, approved.amount) || (spend.currency ?? cap) !== approved.currency) return false;
-  const to = paidTo(input);
-  return (to.length > 0 ? to : [server.replace(/^majarra\//, '')]).every((said) => isSeller(approved.seller, said));
+  const to = paidTo(input, approved.amount);
+  return to !== null && (to.length > 0 ? to : [server.replace(/^majarra\//, '')]).every((said) => isSeller(approved.seller, said));
 }

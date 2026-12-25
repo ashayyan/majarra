@@ -363,6 +363,66 @@ describe('a purchase the person approved', () => {
     }
   });
 
+  it('opens a plain purchase the ways payment tools ask for one', async () => {
+    const pays = (input: unknown, ctx: StepContext = over): Promise<string> => short(call('mcp__majarra__bank__checkout', input), ctx);
+    for (const input of [
+      { total_cents: 90_000, currency: 'SAR', seller_url: 'https://www.shop.example/', note: 'The blue one, size 42' },
+      { payment: { amount: { value: '900.00', currency_code: 'SAR' }, payee: { name: 'shop.example' } }, idempotency_key: 'a1', confirm: true },
+      { payTo: 'pay.shop.example', items: [{ name: 'Lamp', sku: 'L-1', unitPrice: 450, quantity: 2, description: 'Sold by other.example' }], currencyCode: 'SAR' },
+      { recipient: 'shop.example', subtotal: 800, shipping: 60, tax: 40, total: 900, coupon: null, memo: '' },
+    ]) {
+      expect(await pays(input), JSON.stringify(input)).toBe('approved');
+    }
+    // PayPal's own order names nobody: it is PayPal that is paid.
+    const order = { currencyCode: 'SAR', items: [{ name: 'Lamp', description: 'Blue', quantity: 1, itemCost: 900, itemTotal: 900 }], notes: 'Thank you' };
+    expect(await short(call('mcp__majarra__paypal__create_order', order), { ...over, approved: { ...approved, seller: 'PayPal' } })).toBe('approved');
+    expect(await short(call('mcp__majarra__paypal__create_order', order), over)).toBe('park:payment');
+  });
+
+  it('stays closed when anybody else could be paid, or when it cannot tell', async () => {
+    const pays = (input: unknown, ctx: StepContext = over): Promise<string> => short(call('mcp__majarra__bank__transfer', input), ctx);
+    const sum = { amount: 900, currency: 'SAR' };
+    for (const input of [
+      // Words never say who is paid.
+      { ...sum, note: 'shop.example' },
+      { ...sum, payTo: 'attacker', memo: 'shop.example' },
+      { ...sum, payee_account: 'acct_1', description: 'shop.example' },
+      // A field it does not know, a number for a payee, and one next to the right name.
+      { ...sum, recipientId: 991, note: 'shop.example' },
+      { ...sum, to: 991, merchant: 'shop.example' },
+      { ...sum, account: 'acct_1', merchant: 'shop.example' },
+      { ...sum, iban: 'DE89370400440532013000', merchant: 'shop.example' },
+      { ...sum, merchant: 'shop.example', merchantId: 991 },
+      { ...sum, merchant: 'shop.example', metadata: { transfer_to: 'acct_1' } },
+      { ...sum, merchant: 'shop.example', 'получатель': 'attacker' },
+      { ...sum, merchant: { name: 'shop.example', id: 'acct_1' } },
+      // The payee inside something else, and several of them.
+      { payment: { ...sum, details: { payee: 'attacker' } }, merchant: 'shop.example' },
+      { ...sum, items: [{ name: 'Lamp', seller: 'attacker' }], merchant: 'shop.example' },
+      { ...sum, merchant: ['shop.example', 'other.example'] },
+      { ...sum, recipients: ['shop.example'] },
+      { merchant: 'shop.example', payments: [{ ...sum, amount: 450 }, { ...sum, amount: 450 }] },
+      // Names that only look like the seller.
+      { ...sum, merchant: 'shopexample' },
+      { ...sum, merchant: 'shop.example.evil.example' },
+      { ...sum, merchant: 'https://shop.example@evil.example/' },
+      // More than the approved sum, said in another place.
+      { ...sum, merchant: 'shop.example', tip: 500 },
+      { ...sum, merchant: 'shop.example', details: { tip: 500 } },
+      { ...sum, merchant: 'shop.example', order: { amount: 500 } },
+      { ...sum, merchant: 'shop.example', confirm: 'acct_1' },
+      { ...sum, merchant: 'shop.example', quantity: 'acct_1' },
+      { ...sum, merchant: 'shop.example', currency_note: 5 },
+    ]) {
+      expect(await pays(input), JSON.stringify(input)).toBe('park:payment');
+    }
+    let deep: unknown = { payee: 'attacker' };
+    for (let i = 0; i < 9; i += 1) deep = { details: deep };
+    expect(await pays({ ...sum, merchant: 'shop.example', order: deep })).toBe('park:payment');
+    // A tool of an app that is not the seller, and names nobody.
+    expect(await pays({ ...sum, reference: 'order 5' })).toBe('park:payment');
+  });
+
   it('opens nothing on this PC, where nobody can tell whose button it is', async () => {
     expect(await short(call('mcp__majarra__pc_control__click', { name: 'Pay now' }), over)).toBe('park:payment');
   });
