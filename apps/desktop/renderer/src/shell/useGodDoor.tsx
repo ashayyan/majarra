@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { MajarraBridge } from '../bridge';
 import { createThread } from '../chat/api';
-import { deleteChat } from '../chat/essentialsApi';
+import { deleteChat, nameAfter } from '../chat/essentialsApi';
 import type { ChatMaker, GodDoor, MadeChat } from '../godmode/door';
 import { GodModeScreen } from '../godmode/GodModeScreen';
 import { askForReport } from '../godmode/reportFocus';
@@ -75,6 +75,8 @@ export function useGodDoor({ bridge, chat, maker, botId, onOn, onReport }: GodDo
       onEnabled={() => {
         on.current = true;
       }}
+      // Made before its goal was known, it is called God mode until now, as every other one.
+      onGoal={asked.made && ((goal) => void nameAfter(bridge, asked.threadId, goal))}
       onClose={() => {
         setAsked(null);
         if (asked.made) {

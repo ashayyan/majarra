@@ -318,6 +318,9 @@ export async function getToolDetail(
   return { ok: true, input: r.data.input };
 }
 
+/** A chat's name from the words it starts with. By code point, so a cut never lands inside a surrogate pair. */
+export const titleFrom = (words: string): string => Array.from(words.trim().replace(/\s+/g, ' ')).slice(0, TITLE_MAX).join('');
+
 export async function createThread(
   bridge: MajarraBridge,
   prompt: string,
@@ -326,8 +329,7 @@ export async function createThread(
   /** The chat's own mode and model; a room keeps its members' own, so they are dropped there. */
   picks?: { mode?: ChatMode; model?: string },
 ): Promise<{ ok: true; threadId: string } | { ok: false; code: string }> {
-  // Array.from splits by code point, so a cut never lands inside a surrogate pair.
-  const title = Array.from(prompt.trim().replace(/\s+/g, ' ')).slice(0, TITLE_MAX).join('');
+  const title = titleFrom(prompt);
   const { botId, roomId } = typeof owner === 'string' ? { botId: owner, roomId: undefined } : (owner ?? {});
   const own = {
     ...(picks?.mode !== undefined && { mode: picks.mode }),

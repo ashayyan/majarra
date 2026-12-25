@@ -49,9 +49,11 @@ export interface GodModeScreenProps {
   onClose: () => void;
   /** Called once it is on, with nothing else to do. */
   onEnabled?: () => void;
+  /** The goal began, and holds nothing that looks like a secret. */
+  onGoal?: ((goal: string) => void) | undefined;
 }
 
-export function GodModeScreen({ bridge, threadId, botId, onClose, onEnabled }: GodModeScreenProps) {
+export function GodModeScreen({ bridge, threadId, botId, onClose, onEnabled, onGoal }: GodModeScreenProps) {
   const t = useT();
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
@@ -127,8 +129,10 @@ export function GodModeScreen({ bridge, threadId, botId, onClose, onEnabled }: G
     setBusy(true);
     const r = await startJob(bridge, { threadId, goal: goal.trim(), persist: true, tries, ...(secretOk && { secretOk }) });
     setBusy(false);
-    if (r.ok) finish();
-    else setUnstarted(r.code);
+    if (r.ok) {
+      if (!secretOk) onGoal?.(goal);
+      finish();
+    } else setUnstarted(r.code);
   };
 
   const turnOn = async (e: FormEvent) => {

@@ -123,6 +123,51 @@ describe('the way to God mode', () => {
     expect(await screen.findByRole('button', { name: `${en.chatModeLabel}: ${en.chatModeAskRisky}` })).toBeInTheDocument();
   });
 
+  describe('is called after its goal', () => {
+    const GOAL = 'Make the opening sheet for Oasis Bakery and put the prices in it for every day of the week';
+    const names = () => [...document.querySelectorAll('.thread-pick')].map((el) => el.textContent ?? '');
+    const called = async (words: string) => waitFor(() => expect(names().filter((n) => n.includes(words))).toHaveLength(1));
+
+    it('when the goal is given in the form, so two of them can be told apart', async () => {
+      const { user, sent } = await shell();
+      await fromAsk(user);
+      await user.type(screen.getByRole('textbox', { name: en.godGoal }), GOAL);
+      await turnOn(user);
+      await called('Make the opening sheet for Oasis Bakery');
+      expect(sent('thread.rename')).toHaveLength(1);
+      expect(names().some((n) => n.startsWith(en.logKindGod))).toBe(false);
+      expect(screen.getByRole('heading', { level: 2, name: /^Make the opening sheet/ })).toBeInTheDocument();
+    });
+
+    it('when it is given in the chat after, once', async () => {
+      const { user, sent } = await shell();
+      await fromAsk(user);
+      await turnOn(user);
+      await called(en.logKindGod);
+      await user.type(box(), 'Tidy the shop{Enter}');
+      await called('Tidy the shop');
+      expect(sent('thread.rename')).toEqual([{ threadId: expect.any(String) as string, title: 'Tidy the shop' }]);
+    });
+
+    it('but not after words that hold a key, nor a chat that has a name', async () => {
+      const { user, sent } = await shell();
+      await user.click(row());
+      await fromAsk(user);
+      await user.type(screen.getByRole('textbox', { name: en.godGoal }), 'Tidy the shop');
+      await turnOn(user);
+      expect(sent('job.start')).toHaveLength(1);
+      await user.click(screen.getByRole('button', { name: en.godBarStop }));
+      await user.click(screen.getAllByRole('button', { name: en.chatNew })[0] as HTMLElement);
+      await fromAsk(user);
+      await user.type(screen.getByRole('textbox', { name: en.godGoal }), `Push with ${['gh', 'p_'].join('')}${'a1B2'.repeat(9)}`);
+      await user.type(screen.getByRole('textbox', { name: PHRASE }), en.godPhrase);
+      await user.click(screen.getByRole('button', { name: en.godOn }));
+      await user.click(await screen.findByRole('button', { name: en.godSendAsIs }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(sent('thread.rename')).toEqual([]);
+    });
+  });
+
   it('says so when the new chat could not be made', async () => {
     const { user } = await shell({ fail: 'thread.create' });
     await user.click(askChip());

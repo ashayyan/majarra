@@ -40,15 +40,18 @@ const fresher = (next: JobView, now: JobView | null) => !now || now.id !== next.
 /**
  * Goal mode for one thread (P11-F1): the thread's newest job from job.get, kept live by job.updated
  * pushes for that thread only, with start / answer / cancel. Never throws; failures land in `problem`.
+ * `onStart`: a goal began here, and holds nothing that looks like a secret.
  */
-export function useJob(bridge: MajarraBridge | null, threadId: string | null): JobState {
+export function useJob(bridge: MajarraBridge | null, threadId: string | null, onStart?: (goal: string) => void): JobState {
   const [slot, setSlot] = useState<{ threadId: string | null; job: JobView | null }>({ threadId, job: null });
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<JobProblem | null>(null);
   const threadRef = useRef(threadId);
+  const started = useRef(onStart);
   useEffect(() => {
     threadRef.current = threadId;
-  }, [threadId]);
+    started.current = onStart;
+  });
 
   // A thread switch starts from nothing: the last thread's job never shows on this one.
   if (slot.threadId !== threadId) {
@@ -86,6 +89,7 @@ export function useJob(bridge: MajarraBridge | null, threadId: string | null): J
   const start = useCallback(
     async (goal: string, budgetUsd?: number, persist?: boolean, more: { tries?: JobTries; secretOk?: true } = {}) => {
       if (!bridge || !threadId) return false;
+      const told = started.current;
       setBusy(true);
       setProblem(null);
       const r = await startJob(bridge, { threadId, goal, ...(budgetUsd !== undefined && { budgetUsd }), ...(persist === true && { persist }), ...more });
@@ -97,6 +101,7 @@ export function useJob(bridge: MajarraBridge | null, threadId: string | null): J
         return false;
       }
       take(r.value);
+      if (!more.secretOk) told?.(goal);
       return true;
     },
     [bridge, threadId, reload, take],

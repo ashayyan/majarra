@@ -11,6 +11,7 @@ import { NeverNote } from '../approval/NeverNote';
 import { OfferedApprovalCard } from '../approval/OfferedApprovalCard';
 import { riskClassFor } from '../approval/riskClass';
 import { createThread, decideApproval, forkThread, sendPrompt, setThreadModel, type ApprovalDecision } from './api';
+import { nameAfter } from './essentialsApi';
 import { QUEUED_ID, runPhase, SENT_ID, type CapFigures, type ChatMessage, type RunPhase } from './chatState';
 import { activityView } from './activity';
 import { BrowserPanel } from '../browser/BrowserPanel';
@@ -316,7 +317,12 @@ export function ChatView({
   const [research, setResearch] = useState(false);
 
   // P11-F1: goal mode on a saved thread; the panel sits between the header and the log.
-  const job = useJob(bridge, state.threadId);
+  /** A chat made for God mode's form still has its stand-in name: its first words name it. */
+  const unnamed = !room && state.load === 'ready' && state.messages.length === 0 && thread?.title === t('logKindGod');
+  const nameIt = (words: string) => {
+    if (bridge && state.threadId !== null && unnamed) void nameAfter(bridge, state.threadId, words);
+  };
+  const job = useJob(bridge, state.threadId, nameIt);
   const [jobForm, setJobForm] = useState(false);
   // Agents (2026-12-19): the composer's Goal mode, and the header's helper limits.
   const [goalOn, setGoalOn] = useState(false);
@@ -811,6 +817,7 @@ export function ChatView({
     }
     const sent = await sendPrompt(bridge, id, text, files.map((f) => f.id), { research: withResearch, secretOk });
     if (!sent.ok) return giveBack(sent.code, sent.budget, sent.cap);
+    if (!secretOk) nameIt(text);
     const stored = sent.messageId;
     if (stored !== undefined) setStoredIds((now) => new Map(now).set(localId, stored));
   };
