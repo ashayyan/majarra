@@ -186,8 +186,8 @@ export async function judgeStep(call: ApprovalCall, ctx: StepContext): Promise<S
 }
 
 /**
- * The exact step: the call, the folder it works in and every script it opens. An Allow once holds
- * for this and nothing else. Null: the call cannot be written down.
+ * The exact step: the call, the folder it works in, every script it opens and the button it presses
+ * as it was read. An Allow once holds for this and nothing else. Null: the call cannot be written down.
  */
 export function stepFingerprint(call: ApprovalCall, place: JudgePlace | null, hashes: ReadonlyMap<string, string>): string | null {
   const exact = callFingerprint(call.tool, call.input);

@@ -9,7 +9,7 @@ import type { ApprovalCall } from '../../src/policy/approval-policy.js';
 import { GodMode, GodModePhraseError, godFloorFor } from '../../src/policy/god-mode.js';
 import type { ApprovedPurchase } from '../../src/policy/pay-pass.js';
 import { GodKit, MACHINE, MINUTE, START, bash, call, pay } from './god-kit.js';
-import { JOB } from './judge-places.js';
+import { JOB, readerOf, server } from './judge-places.js';
 
 let kit: GodKit;
 let chat: string;
@@ -261,6 +261,20 @@ describe('what a step gets', () => {
     expect(await kit.says(chat, press)).toBe('park');
   });
 
+  it('an Allow once of a button holds for the page it stood on, not for the same button elsewhere', async () => {
+    let page = 'https://code.example/me/old';
+    kit.start({ buttonAt: () => Promise.resolve({ ...PLACE_ORDER, label: 'Delete this repository', page }) });
+    const id = kit.on(chat);
+    const press = call('mcp__majarra__web_browser__click', { target: '#delete' });
+    expect(await kit.says(chat, press)).toBe('park');
+    kit.store.answer(kit.store.pending(id)[0]?.id ?? '', 'allow');
+    page = 'https://code.example/me/shop';
+    expect(await kit.says(chat, press)).toBe('park');
+    page = 'https://code.example/me/old?tab=settings';
+    expect(await kit.says(chat, press)).toBe('allow');
+    expect(await kit.says(chat, press)).toBe('park');
+  });
+
   describe('a purchase over the cap that the person approved', () => {
     let domain: ApprovedPurchase;
     const order = call('mcp__majarra__web_browser__click', { target: 'button#place-order' });
@@ -373,6 +387,59 @@ describe('what a step gets', () => {
       expect(await kit.judge(chat, order)).toEqual({ action: 'allow', pass: true });
       expect(sessions()[0]?.spent).toBe(40);
       totals = ['Total\nSAR 30.00'];
+      expect(await kit.says(chat, order)).toBe('park');
+    });
+
+    it('an Allow once holds for the button as the person saw it: another total, other words or another shop ask again', async () => {
+      let label = 'Place order';
+      kit.start({ buttonAt: () => Promise.resolve({ ...PLACE_ORDER, label, page, totals }) });
+      const id = kit.on(chat, { cap: 100 });
+      totals = ['Total\nSAR 950.00'];
+      const yes = () => kit.store.answer(kit.store.pending(id)[0]?.id ?? '', 'allow');
+      kit.god.approved(chat, domain);
+      expect(await kit.says(chat, order)).toBe('park');
+      yes();
+      totals = ['Total\nSAR 5,000.00'];
+      expect(await kit.judge(chat, order)).toMatchObject({ action: 'park', note: expect.stringContaining('5000 SAR') as string });
+      totals = null;
+      expect(await kit.says(chat, order)).toBe('park');
+      totals = ['Total\nSAR 950.00'];
+      page = 'https://evil.example/checkout';
+      expect(await kit.says(chat, order)).toBe('park');
+      page = 'https://shop.example/checkout';
+      label = 'Buy again';
+      expect(await kit.says(chat, order)).toBe('park');
+      label = 'Place order';
+      expect(await kit.judge(chat, order)).toEqual({ action: 'allow', spend: { amount: 950, currency: 'SAR' } });
+      expect(sessions()[0]?.spent).toBe(950);
+    });
+
+    it('an Allow once of a button whose words cannot be read makes the purchase too, for no less than it names', async () => {
+      let label = 'Pay SAR 900 + SAR 1,035';
+      kit.start({ buttonAt: () => Promise.resolve({ ...PLACE_ORDER, label, page, totals }) });
+      const id = kit.on(chat, { cap: 100 });
+      kit.god.approved(chat, domain);
+      expect(await kit.says(chat, order)).toBe('park');
+      kit.store.answer(kit.store.pending(id)[0]?.id ?? '', 'allow');
+      expect(await kit.judge(chat, order)).toEqual({ action: 'allow', spend: { amount: 1035, currency: 'SAR' } });
+      kit.god.approved(chat, domain);
+      label = 'Pay SAR 900';
+      expect(await kit.says(chat, order)).toBe('park');
+    });
+
+    it('an Allow once of a pay click in an app uses the counted purchase up, so no button makes it again', async () => {
+      kit.start({
+        buttonAt: () => Promise.resolve({ ...PLACE_ORDER, page, totals }),
+        places: { of: () => Promise.resolve({ place: { ...server, kind: 'pc' }, reader: readerOf({}) }), copy: () => Promise.resolve(null) },
+      });
+      const id = kit.on(chat, { cap: 100 });
+      totals = ['Total\nSAR 30.00'];
+      const click = call('mcp__majarra__pc_control__click', { name: 'Pay now' });
+      kit.god.purchase(chat, null, { amount: 30, currency: 'SAR' });
+      expect(await kit.says(chat, click)).toBe('park');
+      kit.store.answer(kit.store.pending(id)[0]?.id ?? '', 'allow');
+      expect(await kit.judge(chat, click)).toEqual({ action: 'allow', pass: true });
+      expect(sessions()[0]?.spent).toBe(30);
       expect(await kit.says(chat, order)).toBe('park');
     });
 
