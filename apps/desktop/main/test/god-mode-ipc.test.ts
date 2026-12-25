@@ -3,7 +3,7 @@
  * the request is refused before main runs anything when the phrase is missing or wrong.
  */
 import { describe, expect, it } from 'vitest';
-import { GodMode } from '@majarra/core';
+import { GodMode, MemoryAllowRules } from '@majarra/core';
 import type { GodModeForIpc } from '../src/god-handlers.js';
 import { createDefaultHandlers } from '../src/handlers.js';
 import { createIpcDispatcher } from '../src/ipc-router.js';
@@ -12,7 +12,7 @@ const T = '11111111-1111-4111-8111-111111111111';
 
 function setup() {
   const god = new GodMode({});
-  const ipc: GodModeForIpc = {
+  const ipc: Pick<GodModeForIpc, 'state' | 'enable' | 'stop'> = {
     state: () => god.state(),
     enable: (input) => {
       god.enable(input);
@@ -23,7 +23,7 @@ function setup() {
       return god.state();
     },
   };
-  return createIpcDispatcher(createDefaultHandlers({ appVersion: '0.0.0', godMode: ipc }));
+  return createIpcDispatcher(createDefaultHandlers({ appVersion: '0.0.0', godMode: ipc as GodModeForIpc }));
 }
 
 const enable = { scope: { kind: 'chat', threadId: T }, minutes: 60, untilJobEnd: true, cap: 100, currency: 'SAR' };
@@ -54,5 +54,21 @@ describe('godMode.* over IPC', () => {
     const dispatch = setup();
     expect((await dispatch('godMode.enable', { ...enable, minutes: 600, phrase: 'I take the risk' })).ok).toBe(false);
     expect((await dispatch('godMode.enable', { ...enable, cap: 1e9, phrase: 'I take the risk' })).ok).toBe(false);
+  });
+});
+
+describe('settings.addNeverRule', () => {
+  const scope = { kind: 'command', tool: 'Bash', value: 'git push' };
+
+  it('keeps a step from ever running, for one bot or for all', async () => {
+    const allowRules = new MemoryAllowRules();
+    const dispatch = createIpcDispatcher(createDefaultHandlers({ appVersion: '0.0.0', allowRules }));
+    await expect(dispatch('settings.addNeverRule', { botId: '*', scope })).resolves.toMatchObject({ ok: true, data: { rule: { botId: '*', scope, effect: 'never' } } });
+    expect(allowRules.list()).toMatchObject([{ effect: 'never' }]);
+  });
+
+  it('is not ready without the rules', async () => {
+    const dispatch = createIpcDispatcher(createDefaultHandlers({ appVersion: '0.0.0' }));
+    await expect(dispatch('settings.addNeverRule', { botId: null, scope })).resolves.toMatchObject({ ok: false, error: { code: 'NOT_IMPLEMENTED' } });
   });
 });

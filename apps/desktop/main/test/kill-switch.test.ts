@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { LogEntry } from '../src/log.js';
-import { KILL_SWITCH_ACCELERATOR, createStopAll, registerKillSwitch, type GlobalShortcutLike } from '../src/kill-switch.js';
+import { KILL_SWITCH_ACCELERATOR, createStopAll, registerKillSwitch, stopParts, type GlobalShortcutLike } from '../src/kill-switch.js';
 
 /** Stand-in for Electron's globalShortcut: remembers what is registered and can fire it. */
 class FakeShortcuts implements GlobalShortcutLike {
@@ -78,5 +78,34 @@ describe('createStopAll', () => {
     const stopAll = createStopAll({ stopAll: () => Promise.reject(new Error('secret path /home/x')) }, (e) => logs.push(e));
     await expect(stopAll()).resolves.toEqual({ stopped: 0 });
     expect(logs).toEqual([{ event: 'kill-switch-failed' }]);
+  });
+});
+
+describe('stopParts', () => {
+  it('goals stop before the replies, every part is told, and the count is of goals and replies', async () => {
+    const order: string[] = [];
+    const say = (name: string, stopped = 0) => () => {
+      order.push(name);
+      return Promise.resolve({ stopped });
+    };
+    const parts = stopParts({
+      jobs: { cancelAll: () => (order.push('goals'), 2) },
+      ends: [say('god mode'), say('side questions')],
+      pc: { stop: say('pc') },
+      terminals: { killAll: say('terminals') },
+      browsers: say('browsers'),
+      orchestrator: { stopAll: say('replies', 3) },
+    });
+    await expect(parts.stopAll()).resolves.toEqual({ stopped: 5 });
+    expect(order).toEqual(['goals', 'god mode', 'side questions', 'pc', 'terminals', 'browsers', 'replies']);
+  });
+
+  it('a part that fails holds nothing else up', async () => {
+    const boom = (): never => {
+      throw new Error('boom');
+    };
+    const stopAll = vi.fn(async () => ({ stopped: 1 }));
+    const parts = stopParts({ jobs: { cancelAll: boom }, ends: [boom], pc: { stop: boom }, terminals: { killAll: () => Promise.reject(new Error('stuck')) }, orchestrator: { stopAll } });
+    await expect(parts.stopAll()).resolves.toEqual({ stopped: 1 });
   });
 });

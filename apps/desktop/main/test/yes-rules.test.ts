@@ -50,6 +50,8 @@ describe('auto review setting (P12-L3)', () => {
     expect(openAutoReviewSettings(dir).get()).toEqual({ enabled: false, allowLow: false });
     openAutoReviewSettings(dir).set({ enabled: true, allowLow: false });
     expect(openAutoReviewSettings(dir).get()).toEqual({ enabled: true, allowLow: false });
+    expect(openAutoReviewSettings(dir).set({ enabled: true, allowLow: true })).toEqual({ enabled: true, allowLow: true });
+    expect(openAutoReviewSettings(dir).get()).toEqual({ enabled: true, allowLow: true });
     expect(JSON.parse(readFileSync(path.join(dir, 'settings.json'), 'utf8')).yesRules).toBeUndefined();
     writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ autoReview: { enabled: 'yes' } }));
     expect(openAutoReviewSettings(dir).get()).toEqual({ enabled: false, allowLow: false });

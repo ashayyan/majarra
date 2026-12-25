@@ -19,7 +19,7 @@ function ipcError(error: unknown, sendError: (error: unknown) => unknown): unkno
  */
 export function chatHandlers(
   notYet: (channel: string) => () => Promise<never>,
-  { chat, sendError = (error) => error }: { readonly chat?: ChatEssentials; readonly sendError?: (error: unknown) => unknown } = {},
+  { chat, sendError = (error) => error }: { readonly chat?: ChatEssentials | undefined; readonly sendError?: (error: unknown) => unknown } = {},
 ): Handlers {
   const answer = (channel: ChatEssentialsChannel) => {
     if (!chat) return notYet(channel);

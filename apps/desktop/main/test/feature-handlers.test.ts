@@ -1,9 +1,8 @@
 /** Packages 1 to 6 (2026-12-24): what the window hears while a feature is still to come. */
 import type { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FakeEngine, Orchestrator, RoomStore, ThreadStore, openDatabase, runMigrations } from '@majarra/core';
+import { FakeEngine, Orchestrator, ThreadStore, openDatabase, runMigrations } from '@majarra/core';
 import {
-  GOD_MODE_PHRASE,
   boardRequestSchemas,
   chatEssentialsRequestSchemas,
   godModeRequestSchemas,
@@ -27,12 +26,11 @@ import {
 } from '../src/run-events.js';
 
 const ID = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
-const OLD_GOD: readonly string[] = ['godMode.get', 'godMode.enable', 'godMode.stop'];
-const NEW_CHANNELS = [
-  ...Object.keys(godModeRequestSchemas).filter((c) => !OLD_GOD.includes(c)),
-  'settings.addNeverRule',
-  ...[orchestraRequestSchemas, boardRequestSchemas, sheetRequestSchemas, libraryRequestSchemas, chatEssentialsRequestSchemas, modelToolsRequestSchemas].flatMap((s) => Object.keys(s)),
-] as IpcChannel[];
+const channelsOf = (...schemas: readonly object[]): IpcChannel[] => schemas.flatMap((s) => Object.keys(s)) as IpcChannel[];
+/** Still to come: nothing answers them, whatever parts the app has. */
+const TO_COME = channelsOf(boardRequestSchemas, sheetRequestSchemas, libraryRequestSchemas, modelToolsRequestSchemas);
+/** Here: each answers once the app has its part. */
+const HERE = channelsOf(godModeRequestSchemas, orchestraRequestSchemas, chatEssentialsRequestSchemas);
 
 let db: DatabaseSync;
 let threads: ThreadStore;
@@ -47,44 +45,47 @@ const noCall = () => {
   throw new Error('The old handler ran');
 };
 
-/** The app with everything that answers an old channel; each part fails the test when it is reached. */
+/** The app with the parts that answer an old channel; each fails the test when it is reached. */
 function wholeApp(): Partial<HandlerContext> {
   return {
     threads,
     orchestrator: new Orchestrator({ db, threads, engine: new FakeEngine(), onEvent: () => undefined }),
-    rooms: Object.assign(new RoomStore(db), { update: noCall }),
-    jobs: { answer: noCall } as unknown as NonNullable<HandlerContext['jobs']>,
-    autoReview: { get: noCall, set: noCall },
     composer: { fileView: { openNamed: noCall, openAttachment: noCall, pick: noCall } } as unknown as NonNullable<HandlerContext['composer']>,
-    godMode: { state: () => ({ sessions: [], paymentReady: false }), enable: noCall, stop: noCall },
   };
 }
 
 describe('the new channels', () => {
-  it('are 80, and each answers not ready yet with and without the parts it will use', async () => {
-    expect(new Set(NEW_CHANNELS).size).toBe(80);
+  it('that are still to come answer not ready yet, whatever parts the app has', async () => {
     for (const ctx of [{}, wholeApp()]) {
       const handlers = createDefaultHandlers({ appVersion: '0.0.0', ...ctx }) as unknown as Record<string, (p: unknown) => Promise<unknown>>;
-      for (const channel of NEW_CHANNELS) await expect(handlers[channel]?.({}), channel).rejects.toBeInstanceOf(NotImplementedError);
+      for (const channel of TO_COME) await expect(handlers[channel]?.({}), channel).rejects.toBeInstanceOf(NotImplementedError);
     }
+  });
+
+  it('of goals, teams and chats each reach their own part', async () => {
+    const reached: string[] = [];
+    const part = (name: string) =>
+      new Proxy({}, {
+        get: () => () => {
+          reached.push(name);
+          throw new Error('reached');
+        },
+      });
+    const handlers = createDefaultHandlers({
+      appVersion: '0.0.0',
+      ...wholeApp(),
+      godMode: part('god') as NonNullable<HandlerContext['godMode']>,
+      orchestra: part('team') as NonNullable<HandlerContext['orchestra']>,
+      chat: part('chat') as NonNullable<HandlerContext['chat']>,
+    }) as unknown as Record<string, (p: unknown) => Promise<unknown>>;
+    for (const channel of HERE) await expect(handlers[channel]?.({}), channel).rejects.toThrow('reached');
+    expect(reached).toHaveLength(HERE.length);
   });
 });
 
 describe('an old channel', () => {
-  const god = { scope: { kind: 'chat', threadId: ID }, minutes: 60, untilJobEnd: true, cap: 100, currency: 'USD', phrase: GOD_MODE_PHRASE };
   it.each([
-    ['godMode.enable', { ...god, target: { kind: 'machine', machineId: ID } }],
-    ['godMode.enable', { ...god, minutes: 720 }],
-    ['godMode.enable', { ...god, minutes: 4320 }],
-    ['settings.setAutoReview', { enabled: true, allowLow: true }],
-    ['job.answer', { jobId: 'j', text: 'Done', position: 0 }],
     ['thread.send', { threadId: ID, text: 'Hi', research: true }],
-    ['thread.setModel', { threadId: ID, model: null, engine: null }],
-    ['thread.setModel', { threadId: ID, model: null, effort: 'high' }],
-    ['thread.fork', { threadId: ID, messageId: ID }],
-    ['thread.get', { threadId: ID, limit: 20, around: ID }],
-    ['approval.listPending', { threadId: ID, family: true }],
-    ['room.update', { roomId: ID, pick: 'best' }],
     ['fileView.open', { libraryId: ID }],
     ['fileView.open', { root: 'work', path: 'a.csv' }],
   ])('never ignores a new field: %s %j', async (channel, payload) => {
@@ -94,11 +95,8 @@ describe('an old channel', () => {
     expect(onError).not.toHaveBeenCalled();
   });
 
-  it('takes "send as it is" and an explicit This PC without a refusal', async () => {
-    const enable = vi.fn(() => ({ sessions: [], paymentReady: false }));
-    const app = wholeApp();
-    const dispatch = createIpcDispatcher(createDefaultHandlers({ appVersion: '0.0.0', ...app, godMode: { state: enable, enable, stop: enable } }));
-    await expect(dispatch('godMode.enable', { ...god, target: { kind: 'pc' } })).resolves.toMatchObject({ ok: true });
+  it('takes "send as it is" without a refusal', async () => {
+    const dispatch = createIpcDispatcher(createDefaultHandlers({ appVersion: '0.0.0', ...wholeApp() }));
     const threadId = threads.create({ title: 't' }).id;
     await expect(dispatch('thread.send', { threadId, text: 'plain', secretOk: true })).resolves.toMatchObject({ ok: true });
   });

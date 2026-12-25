@@ -40,12 +40,12 @@ const notYet = (channel: string) =>
 
 function makeHandlers(): IpcHandlers {
   return {
-    ...orchestraHandlers(notYet),
+    ...orchestraHandlers(notYet, { ipcError: (error) => error }),
     ...boardHandlers(notYet),
     ...sheetHandlers(notYet),
     ...chatHandlers(notYet),
     ...modelHandlers(notYet),
-    ...godModeHandlers(undefined, notYet),
+    ...godModeHandlers(undefined, undefined, notYet),
     'app.ping': vi.fn(async (p: { nonce?: string | undefined }) => ({
       pong: true as const,
       nonce: p.nonce ?? null,
