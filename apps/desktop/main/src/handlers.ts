@@ -585,7 +585,7 @@ export function teamHandlers(teams: TeamService | undefined, notYet: (channel: s
   }
   return {
     'team.list': async () => ({ teams: teams.list() }),
-    'team.save': async (input) => teamCall(() => teams.save(input)),
+    'team.save': async (input) => teamCall(() => teams.save(forStore(input))),
     'team.delete': async ({ id }) => ({ deleted: teams.delete(id) }),
     'team.estimate': async ({ roles }) => teams.estimate(roles),
     'team.runs': async ({ teamId }) => ({ runs: teams.runs(teamId) }),
@@ -890,7 +890,7 @@ function memoryHandlers(
       return { facts: memory.list(ref).flatMap((f) => safeMemoryFact(f)), pinned: { used: usage.used, max: usage.max } };
     },
     // P8-B1: what the person types is always read while it fits under the cap; then it is archived.
-    'memory.add': async (input) => ({ fact: one(memoryCall(() => memory.add({ ...input, pinned: 'if_room' }))) }),
+    'memory.add': async (input) => ({ fact: one(memoryCall(() => memory.add({ ...forStore(input), pinned: 'if_room' }))) }),
     'memory.update': async ({ id, text }) => ({ fact: one(memoryCall(() => memory.supersede(id, text))) }),
     'memory.pin': async ({ id, pinned }) => {
       try {

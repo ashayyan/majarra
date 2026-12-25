@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { secretOk } from './paste.js';
 
 /**
  * P8-B2: the learning loop. After a run, the cheap model may propose memories and a skill. Each
@@ -62,7 +63,7 @@ export const DEFAULT_LEARN_SETTINGS: LearnSettings = Object.freeze({ review: tru
 export const learnRequestSchemas = {
   'learn.list': z.strictObject({}),
   // Keep a proposal, optionally in the person's own words.
-  'learn.keep': z.strictObject({ id, text: z.string().min(1).max(LEARN_TEXT_MAX).optional() }),
+  'learn.keep': z.strictObject({ id, text: z.string().min(1).max(LEARN_TEXT_MAX).optional(), secretOk }),
   'learn.discard': z.strictObject({ id }),
   'learn.setReview': learnSettingsSchema,
 } as const;

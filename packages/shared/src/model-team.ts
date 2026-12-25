@@ -153,7 +153,8 @@ function checkTeam(team: { readonly quick: boolean; readonly roles: readonly Tea
   });
 }
 
-export const teamDraftSchema = z.strictObject({ id: z.uuid().optional(), ...teamDesign, botId: z.uuid() }).superRefine(checkTeam);
+const teamDraft = z.strictObject({ id: z.uuid().optional(), ...teamDesign, botId: z.uuid() });
+export const teamDraftSchema = teamDraft.superRefine(checkTeam);
 export type TeamDraft = z.output<typeof teamDraftSchema>;
 
 /** A saved team. `botId` is the bot of a chat the team makes, and of its roles there. */
@@ -308,7 +309,7 @@ export function readTeamPack(raw: unknown): TeamPack | null {
 
 export const modelTeamRequestSchemas = {
   'team.list': z.strictObject({}),
-  'team.save': teamDraftSchema,
+  'team.save': teamDraft.extend({ secretOk }).superRefine(checkTeam),
   'team.delete': z.strictObject({ id: z.uuid() }),
   'team.estimate': z.strictObject({ roles: teamDesign.roles }),
   'team.run': z.strictObject({ teamId: z.uuid(), goal: z.string().trim().min(1).max(TEAM_GOAL_MAX), secretOk }),

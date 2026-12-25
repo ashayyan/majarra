@@ -8,6 +8,15 @@ import { chatName, guardWords } from '../src/paste-gate.js';
 const ID = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
 const KEY = `sk-${'aB3dE5fG7hJ9'.repeat(3)}`;
 const WORDS = `Deploy it with ${KEY}`;
+/** The same in a short name, and alone in a shorter one. */
+const SHORT = `Key ${KEY}`;
+const BARE = KEY;
+
+const ROLE = { id: 'a', kind: 'custom', label: 'Writer', part: 'Write it', engine: 'claude', model: null, effort: null, botId: null, stage: 0, reviews: null, backups: [], capUsd: null, minutes: null };
+const TEAM = { name: 'Shop', style: 'work', quick: false, asks: 1, botId: ID };
+const NOTE = { name: 'Notes', content: { kind: 'note', text: WORDS } };
+const DIAGRAM = { kind: 'diagram', direction: 'down', nodes: [{ id: 'a', label: 'Start', shape: 'box' }, { id: 'b', label: 'End', shape: 'box' }] };
+const VIEW = { as: 'table', x: null, y: [], stacked: false, filters: [], sort: null };
 
 /** One request for each channel, with the key in the person's words. */
 const HELD: Readonly<Record<string, object>> = {
@@ -30,12 +39,34 @@ const HELD: Readonly<Record<string, object>> = {
   'bot.create': { name: 'Deployer', avatar: 'sky', rolePrompt: WORDS },
   'bot.update': { botId: ID, rolePrompt: WORDS },
   'bot.draft': { description: WORDS },
+  'memory.add': { scope: 'user', text: WORDS },
+  'memory.update': { id: ID, text: WORDS },
+  'learn.keep': { id: ID, text: WORDS },
+  'team.save': { ...TEAM, roles: [{ ...ROLE, part: WORDS }] },
 };
 
 /** Where a key has no place at all: main refuses it and there is no "send as it is". */
 const NEVER: Readonly<Record<string, object>> = {
   'thread.rename': { threadId: ID, title: WORDS },
   'skills.draft': { instructions: WORDS },
+  'plan.save': { threadId: ID, planId: ID, text: WORDS },
+  'prompt.save': { name: 'Deploy', text: WORDS },
+  'room.create': { name: SHORT, memberIds: [ID] },
+  'room.update': { roomId: ID, name: SHORT },
+  'board.create': { name: WORDS },
+  'board.rename': { boardId: ID, name: WORDS },
+  'board.keep': { board: { name: WORDS }, threadId: null, tiles: [{ name: 'Notes', content: { kind: 'note', text: 'Deploy it' }, view: VIEW }] },
+  'board.change': { boardId: ID, changes: [{ op: 'name', tileId: ID, name: WORDS }] },
+  'accounts.add': { kind: 'claude_plan', engine: 'claude', label: BARE },
+  'accounts.update': { accountId: ID, planName: BARE },
+  'usage.setPlanPrice': { engine: 'claude-code', planName: SHORT, monthlyUsd: 20 },
+  'machine.add': { draft: { kind: 'wsl', name: BARE, distro: 'Ubuntu' } },
+  'connection.connect': { serverUrl: 'https://mcp.example.com/mcp', name: WORDS },
+  'localMcp.preview': { name: WORDS, command: 'node', args: [], envNames: [], cwd: null },
+  'settings.addAskRule': { botId: null, scope: { kind: 'command', tool: 'shell', value: WORDS } },
+  'settings.addNeverRule': { botId: null, scope: { kind: 'command', tool: 'shell', value: WORDS } },
+  'worktree.commit': { threadId: ID, message: WORDS },
+  'worktree.ask': { threadId: ID, action: 'pr', title: 'Deploy', body: WORDS },
 };
 
 /** Every other place of a request that takes words: a key is found there too. */
@@ -46,6 +77,17 @@ const ALSO: readonly (readonly [string, object])[] = [
   ['bot.create', { name: 'Deployer', avatar: 'sky', description: WORDS }],
   ['bot.update', { botId: ID, description: WORDS }],
   ['skills.draft', { instructions: 'Deploy it', title: WORDS }],
+  ['attach.text', { name: WORDS, text: 'Deploy it' }],
+  ['memory.add', { scope: 'bot', botId: ID, text: WORDS }],
+  ['prompt.save', { id: ID, name: BARE, text: 'Deploy it' }],
+  ['team.save', { ...TEAM, name: BARE, roles: [ROLE] }],
+  ['team.save', { ...TEAM, roles: [ROLE, { ...ROLE, id: 'b', label: BARE, stage: 1 }] }],
+  ['worktree.ask', { threadId: ID, action: 'pr', title: WORDS, body: '' }],
+  ['accounts.update', { accountId: ID, label: BARE }],
+  ['board.keep', { board: { id: ID }, threadId: null, tiles: [{ ...NOTE, view: VIEW }] }],
+  ['board.keep', { board: { id: ID }, threadId: null, tiles: [{ name: WORDS, content: { kind: 'note', text: 'Deploy it' }, view: VIEW }] }],
+  ['board.change', { boardId: ID, changes: [{ op: 'place', tileId: ID, place: { x: 0, y: 0, w: 4, h: 4 } }, { op: 'add', ...NOTE }] }],
+  ['board.change', { boardId: ID, changes: [{ op: 'content', tileId: ID, contentRev: 1, content: { ...DIAGRAM, links: [{ from: 'a', to: 'b', label: WORDS }] } }] }],
 ];
 
 function app() {
@@ -95,6 +137,9 @@ describe('the paste gate', () => {
     const { dispatch } = app();
     await expect(dispatch('routine.update', { routineId: ID, enabled: false })).resolves.toEqual({ ok: true, data: 'sent' });
     await expect(dispatch('bot.update', { botId: ID, avatar: 'sky' })).resolves.toEqual({ ok: true, data: 'sent' });
+    await expect(dispatch('room.update', { roomId: ID, pick: 'best' })).resolves.toEqual({ ok: true, data: 'sent' });
+    await expect(dispatch('board.change', { boardId: ID, changes: [{ op: 'remove', tileId: ID }] })).resolves.toEqual({ ok: true, data: 'sent' });
+    await expect(dispatch('worktree.ask', { threadId: ID, action: 'push' })).resolves.toEqual({ ok: true, data: 'sent' });
   });
 
   it('a chat name never holds a key, also when the words go as they are', () => {

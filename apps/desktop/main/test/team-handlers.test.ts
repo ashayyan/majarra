@@ -126,6 +126,16 @@ describe('team.* handlers', () => {
     for (const [channel, payload] of [['team.list', {}], ['team.run', { teamId: UNKNOWN, goal: 'x' }], ['team.live', { threadId: UNKNOWN }]] as const) expect(await bare(channel, payload)).toMatchObject(refused('NOT_IMPLEMENTED'));
   });
 
+  it('a role that holds a key is saved only as it is, on the word of the person, and that yes is not stored', async () => {
+    const part = `Push with ${['gh', 'p_'].join('')}${'a1B2'.repeat(9)}`;
+    const team = { ...design, name: 'Ship', botId, roles: [role(0, { part }), role(1)] };
+    expect(await dispatch('team.save', team)).toMatchObject(refused('SECRET_IN_TEXT'));
+    expect(await ask('team.list', {})).toEqual({ teams: [] });
+    const saved = await ask<Record<string, unknown>>('team.save', { ...team, secretOk: true });
+    expect(saved).toMatchObject({ roles: [{ part }, {}] });
+    expect(JSON.stringify([saved, await ask('team.list', {})])).not.toContain('secretOk');
+  });
+
   it('saves, estimates and lists a team; a gone bot or team is NOT_FOUND; a bad pack carries its code', async () => {
     const teamId = await saveTeam([role(0), role(1, { kind: 'reviewer', effort: 'max', reviews: { sendBacks: 2 } })]);
     expect(await dispatch('team.estimate', { roles: [role(0), role(1)] })).toMatchObject({ ok: true, data: { unknownRoles: 2 } });
