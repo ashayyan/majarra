@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BoardData, DataView as View } from '../src/boards/types';
 import en from '../src/i18n/en.json';
-import { DataView } from '../src/viz/DataView';
+import { chartTable } from '../src/viz/Chart';
+import { DataBody, DataView } from '../src/viz/DataView';
 
 const data: BoardData = {
   kind: 'data',
@@ -37,6 +38,29 @@ const change = () => screen.getByRole('button', { name: en.vizChange });
 const legend = () => within(screen.getByRole('group', { name: en.vizLegend })).getAllByRole('button').map((b) => b.textContent);
 
 afterEach(() => vi.useRealTimers());
+
+describe('the names of the axes', () => {
+  const axes = () => [...document.querySelectorAll('.viz-axis-label')].map((p) => p.textContent);
+  const kept = (title: string, columns: string[], as: View['as'] = 'bar') =>
+    render(<DataBody title={title} data={{ kind: 'data', columns, rows: [[1, 2], [2, 4]] }} view={{ ...bar, as, x: columns[0] ?? null, y: columns.slice(1) }} />);
+
+  it.each(['Sales', 'sales '])('are not said when they are the title %j over it, or the name a column got for want of one', (title) => {
+    kept(title, ['Label', 'Sales']);
+    expect(plot()).toBe('bar');
+    expect(axes()).toEqual([]);
+  });
+
+  it('are said when they tell something', () => {
+    kept('Money', ['Month', 'Sales']);
+    expect(axes()).toEqual(['Sales', 'Month']);
+  });
+
+  it('are still in the words for a point when the title says them', () => {
+    kept('Sales', ['Label', 'Sales'], 'scatter');
+    expect(axes()).toEqual([]);
+    expect(chartTable({ type: 'scatter', title: 'Sales', xLabel: '', yLabel: 'Sales', labels: [], series: [{ name: 'Sales', values: [], points: [[1, 2]] }], stacked: false }).columns).toEqual(['', 'x', 'Sales']);
+  });
+});
 
 describe('what the person changes', () => {
   it('a bar chart becomes a line chart and a table by keyboard', async () => {

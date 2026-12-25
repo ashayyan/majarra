@@ -287,6 +287,8 @@ export function Chart({ spec, compact = false, bare = false, fill = false }: Cha
   const pieTotal = slices.reduce((sum, s, i) => sum + (hidden.has(i) ? 0 : s.value), 0) || 1;
   const description = fillTemplate(t('vizChartLabel'), { title: spec.title || t('vizChartUntitled'), type: t(TYPE_KEYS[spec.type]) });
 
+  /** The name of an axis is not said again when the title says it. */
+  const tells = (label: string) => label !== '' && label.trim().toLowerCase() !== spec.title.trim().toLowerCase();
   const Frame = bare ? 'div' : 'figure';
 
   return (
@@ -297,7 +299,7 @@ export function Chart({ spec, compact = false, bare = false, fill = false }: Cha
         </figcaption>
       )}
       {/* What the numbers are, above them: never turned on its side. */}
-      {!pie && spec.yLabel && (
+      {!pie && tells(spec.yLabel) && (
         <p className="viz-axis-label" dir="auto">
           {spec.yLabel}
         </p>
@@ -423,7 +425,7 @@ export function Chart({ spec, compact = false, bare = false, fill = false }: Cha
             </div>
           )}
         </div>
-        {!pie && spec.xLabel && (
+        {!pie && tells(spec.xLabel) && (
           <p className="viz-axis-label viz-axis-label--x" dir="auto">
             {spec.xLabel}
           </p>

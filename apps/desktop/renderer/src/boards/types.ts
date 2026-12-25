@@ -25,6 +25,8 @@ export const NODE_LABEL_MAX = 120;
 export const LINK_LABEL_MAX = 80;
 export const GROUP_MAX = 60;
 export const TILE_NAME_MAX = 80;
+/** The column across a kept chart whose axis had no name. It tells nothing, so no axis says it. */
+export const NO_AXIS_NAME = 'Label';
 
 /** Text on one line, cut without splitting a character in two. */
 export function oneLine(text: string, max: number): string {

@@ -1,6 +1,6 @@
 import type { BoardContent, BoardView } from '../featureRequests';
 import type { ChartSpec, DashboardSpec, TableSpec } from '../viz/spec';
-import { oneLine, TILE_NAME_MAX, type BoardData, type Cell, type DataView, type Diagram } from './types';
+import { NO_AXIS_NAME, oneLine, TILE_NAME_MAX, type BoardData, type Cell, type DataView, type Diagram } from './types';
 
 /** What Keep sends for one tile. The name is empty when the visual has no title of its own. */
 export interface NewTile {
@@ -56,7 +56,7 @@ function chartTile(spec: ChartSpec): NewTile[] {
     spec.type === 'scatter'
       ? spec.series.flatMap((s, at) => s.points.map(([x, y]) => [x, ...spec.series.map((_, i) => (i === at ? y : null))]))
       : spec.labels.map((label, i) => [label, ...spec.series.map((s) => s.values[i] ?? null)]);
-  return dataTile(spec.title, [spec.xLabel || 'Label', ...spec.series.map((s) => s.name)], rows, ([x = null, ...y]) => ({ ...TABLE, as: spec.type, x, y, stacked: spec.stacked }));
+  return dataTile(spec.title, [spec.xLabel || NO_AXIS_NAME, ...spec.series.map((s) => s.name)], rows, ([x = null, ...y]) => ({ ...TABLE, as: spec.type, x, y, stacked: spec.stacked }));
 }
 
 const tableTile = (table: TableSpec): NewTile[] => dataTile('', table.columns, table.rows.map((r) => r.map(cellOf)), () => TABLE);

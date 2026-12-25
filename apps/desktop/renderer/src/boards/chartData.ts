@@ -1,6 +1,6 @@
 import { compareCells, toNumber } from '../fileview/csv';
 import { SERIES_MAX, type ChartSpec, type Series, type TableSpec } from '../viz/spec';
-import type { BoardData, Cell, DataView } from './types';
+import { NO_AXIS_NAME, type BoardData, type Cell, type DataView } from './types';
 
 const textOf = (cell: Cell | undefined): string => (cell === null || cell === undefined ? '' : String(cell));
 const numberOf = (cell: Cell | undefined): number | null => (typeof cell === 'number' ? cell : toNumber(textOf(cell)));
@@ -66,7 +66,7 @@ export function toChart(data: BoardData, view: DataView): { spec: ChartSpec | nu
     spec: {
       type,
       title: '',
-      xLabel: x ?? '',
+      xLabel: x === null || x === NO_AXIS_NAME ? '' : x,
       yLabel: series.length === 1 ? (series[0]?.name ?? '') : '',
       labels: type === 'scatter' ? [] : rows.map((row, i) => (x === null ? String(i + 1) : textOf(row[data.columns.indexOf(x)]))),
       series,

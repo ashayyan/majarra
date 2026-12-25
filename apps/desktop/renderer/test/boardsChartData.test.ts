@@ -115,6 +115,12 @@ describe('tilesFrom', () => {
     }
   });
 
+  it('a chart whose axis has no name gets none from being kept', () => {
+    const spec = chart({ type: 'bar', title: 'Sales', labels: ['May', 'June'], series: [{ name: 'Sales', data: [3, 4] }] });
+    const [tile] = checked(tilesFrom('chart', spec));
+    expect(toChart(tile?.content as BoardData, tile?.view as DataView).spec).toMatchObject({ xLabel: '', labels: ['May', 'June'] });
+  });
+
   it('a scatter keeps every point of every series', () => {
     const spec = chart({ type: 'scatter', series: [{ name: 'A', data: [[1, 2], [3, 4]] }, { name: 'B', data: [[1, 9]] }] });
     const [tile] = checked(tilesFrom('chart', spec));
