@@ -273,10 +273,12 @@ describe('the folders', () => {
 describe('the unsaved edits of a renamed sheet', () => {
   it('go with the file', () => {
     const drafts = new DraftStore(db);
-    drafts.put('/a/one.xlsx', { path: '/A/One.xlsx', baseHash: 'a'.repeat(64), draft: '[]' });
-    drafts.moved({ path: '/A', key: '/a' }, { path: '/B', key: '/b' });
-    expect(drafts.get('/a/one.xlsx')).toBeNull();
-    expect(drafts.get('/b/one.xlsx')).toMatchObject({ path: '/B/One.xlsx' });
+    // As the system writes its paths: with a backslash on Windows.
+    const [old, now] = [path.join('/a', 'one.xlsx'), path.join('/b', 'one.xlsx')];
+    drafts.put(old, { path: path.join('/A', 'One.xlsx'), baseHash: 'a'.repeat(64), draft: '[]' });
+    drafts.moved({ path: path.sep + 'A', key: path.sep + 'a' }, { path: path.sep + 'B', key: path.sep + 'b' });
+    expect(drafts.get(old)).toBeNull();
+    expect(drafts.get(now)).toMatchObject({ path: path.join('/B', 'One.xlsx') });
   });
 });
 
