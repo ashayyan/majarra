@@ -16,12 +16,12 @@ export const SAMPLE_TEAM_LIVE: TeamLiveView = {
   teamId: '0c4e0000-0000-4000-8000-000000000200',
   teamName: 'Build and check',
   style: 'work',
-  status: 'running',
+  status: 'done',
   roles: [
     { roleId: 'plan', label: 'Planner', kind: 'planner', stage: 0, threadId: roleThread(1), used: claude, planned: claude, state: 'done', startedAt: '2026-12-24T09:00:00.000Z', seconds: 42 },
-    { roleId: 'page', label: 'Page builder', kind: 'builder', stage: 1, threadId: roleThread(2), used: codex, planned: claude, state: 'working', startedAt: '2026-12-24T09:00:42.000Z', seconds: 130 },
-    { roleId: 'words', label: 'Writer', kind: 'custom', stage: 1, threadId: roleThread(3), used: claude, planned: claude, state: 'needs_you', startedAt: '2026-12-24T09:00:42.000Z', seconds: 96 },
-    { roleId: 'check', label: 'Reviewer', kind: 'reviewer', stage: 2, threadId: null, used: claude, planned: claude, state: 'waiting', startedAt: null, seconds: 0 },
+    { roleId: 'page', label: 'Page builder', kind: 'builder', stage: 1, threadId: roleThread(2), used: codex, planned: claude, state: 'done', startedAt: '2026-12-24T09:00:42.000Z', seconds: 130 },
+    { roleId: 'words', label: 'Writer', kind: 'custom', stage: 1, threadId: roleThread(3), used: claude, planned: claude, state: 'done', startedAt: '2026-12-24T09:00:42.000Z', seconds: 96 },
+    { roleId: 'check', label: 'Reviewer', kind: 'reviewer', stage: 2, threadId: roleThread(5), used: claude, planned: claude, state: 'done', startedAt: '2026-12-24T09:03:00.000Z', seconds: 51 },
   ],
   helpers: [{ threadId: roleThread(4), roleId: 'page', title: 'Look up the old colours', state: 'done', used: claude }],
   sentBack: 1,
@@ -82,8 +82,13 @@ function estimateOf(roles: readonly TeamRoleView[]) {
 export const createOrchestraMock: MockPackage = ({ threads, bots, push }) => {
   let teams: ModelTeamView[] = [structuredClone(SAMPLE_TEAM)];
   let runs: { id: string; teamId: string; [key: string]: unknown }[] = [];
-  const lives = new Map<string, TeamLiveView>([[THREAD, structuredClone(SAMPLE_TEAM_LIVE)]]);
+  const lives = new Map<string, TeamLiveView>();
   const chat = (id: unknown) => threads.find((t) => t.id === id);
+  /** The sample run is there once the first sample chat has the sample team. */
+  const liveIn = (id: string) => {
+    if (id === THREAD && !lives.has(id) && chat(id)?.teamId === SAMPLE_TEAM.id) lives.set(id, structuredClone(SAMPLE_TEAM_LIVE));
+    return lives.get(id) ?? null;
+  };
   const teamOf = (id: unknown) => teams.find((t) => t.id === id);
   const liveOf = (runId: unknown) => [...lives.values()].find((l) => l.teamRunId === runId);
 
@@ -183,7 +188,7 @@ export const createOrchestraMock: MockPackage = ({ threads, bots, push }) => {
         return answer(team);
       }
       case 'team.live':
-        return answer({ live: lives.get(String(p.threadId)) ?? null });
+        return answer({ live: liveIn(String(p.threadId)) });
       case 'team.check': {
         const draft = p.draft === undefined ? undefined : readTeam({ ...fields(p.draft), id: 'draft', updatedAt: '' });
         const roles = (draft === undefined ? teamOf(p.teamId) : draft)?.roles;
@@ -194,8 +199,10 @@ export const createOrchestraMock: MockPackage = ({ threads, bots, push }) => {
       case 'thread.setTeam': {
         const thread = chat(p.threadId);
         if (!thread || thread.roomId !== undefined || (p.teamId !== null && !teamOf(p.teamId))) return refuse('NOT_FOUND');
+        if (lives.get(thread.id)?.status === 'running') return refuse('BUSY');
         if (p.teamId === null) delete thread.teamId;
         else thread.teamId = String(p.teamId);
+        push('thread.changed', { threadId: thread.id, what: 'list' });
         return answer(thread);
       }
       case 'team.continue': {
@@ -213,7 +220,7 @@ export const createOrchestraMock: MockPackage = ({ threads, bots, push }) => {
         delete thread.teamId;
         if (kept.used.model === null) delete thread.model;
         else thread.model = kept.used.model;
-        push('team.updated', structuredClone(live));
+        push('thread.changed', { threadId: thread.id, what: 'list' });
         return answer(thread);
       }
       default:

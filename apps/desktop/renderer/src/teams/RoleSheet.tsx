@@ -9,10 +9,9 @@ import { LineIcon } from '../icons/LineIcon';
 import { Planet } from '../planets/Planet';
 import { readyEngines, type EngineFacts } from './engineFacts';
 import { EnginePick } from './EnginePick';
-import { KIND_TEXT, TEAM_MINUTES_MAX, TEAM_PART_MAX, TEAM_ROLE_KINDS, TEAM_ROLE_LABEL_MAX, roleProblems, withEngine, withKind, type TeamRoleDraft, type TeamRoleKind } from './model';
+import { TEAM_BACKUPS_MAX, KIND_TEXT, TEAM_MINUTES_MAX, TEAM_PART_MAX, TEAM_ROLE_KINDS, TEAM_ROLE_LABEL_MAX, roleProblems, withEngine, withKind, type TeamRoleDraft, type TeamRoleKind } from './model';
 import { PART_TEXT, PROBLEM_TEXT, roleName, type RoleNote } from './roleWords';
 
-const BACKUPS_MAX = 2;
 const SEND_BACKS = [1, 2, 3, 4, 5] as const;
 
 interface RoleSheetProps {
@@ -173,7 +172,7 @@ export function RoleSheet({ role, teamBot, bots, facts, note, start, tried, esti
               </button>
             </div>
           ))}
-          {role.backups.length < BACKUPS_MAX && (
+          {role.backups.length < TEAM_BACKUPS_MAX && (
             <button
               type="button"
               className="btn btn-small editor-add"

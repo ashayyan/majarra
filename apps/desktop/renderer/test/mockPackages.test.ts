@@ -11,6 +11,7 @@ import { teamLiveSchema } from '../../../../packages/shared/src/team-live';
 import type { BridgeChannel, MajarraBridge } from '../src/bridge';
 import type { FeatureBridgeRequests } from '../src/featureRequests';
 import { createMockBridge, SAMPLE_BOTS, SAMPLE_THREADS } from '../src/mockBridge';
+import { SAMPLE_TEAM } from '../src/mock/orchestra';
 import type { MockPush } from '../src/mock/packages';
 
 const ID = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
@@ -129,7 +130,9 @@ describe('the mock bridge and the channels of packages 1 to 6', () => {
   });
 
   it('has samples of the answers main describes only by type', async () => {
-    expect(teamLiveSchema.safeParse((await read('team.live')).live).error?.issues ?? []).toEqual([]);
+    const withTeam = createMockBridge({ threads: SAMPLE_THREADS.map((t) => ({ ...t, teamId: SAMPLE_TEAM.id })) });
+    const { live } = (await ask(withTeam, 'team.live', { threadId })).data as { live: unknown };
+    expect(teamLiveSchema.safeParse(live).error?.issues ?? []).toEqual([]);
     expect(contextViewSchema.safeParse(await read('thread.context')).success).toBe(true);
     expect(planViewSchema.safeParse((await read('plan.get')).plan).success).toBe(true);
     const { hits } = await read('thread.search');
@@ -313,7 +316,8 @@ describe('the mock keeps what the person did', () => {
     expect(after.items.some((i) => i.parked)).toBe(false);
     expect(await on('toolInstall.start', { id: 'codex', action: 'install', line: 'npm install codex' })).toEqual({ ok: false, problem: 'changed' });
     expect(await on('toolInstall.start', { id: 'codex', action: 'install', line: 'npm install -g @openai/codex' })).toEqual({ ok: true });
-    expect(await on('thread.setTeam', { threadId, teamId: ID })).toMatchObject({ teamId: ID });
+    expect(await on('thread.setTeam', { threadId, teamId: SAMPLE_TEAM.id })).toMatchObject({ teamId: SAMPLE_TEAM.id });
+    expect(teamLiveSchema.safeParse((await on<{ live: unknown }>('team.live', { threadId })).live).success).toBe(true);
     const updated = vi.fn();
     bridge.onTeamUpdated(updated);
     await on('team.continue', { teamRunId: '0c4e0000-0000-4000-8000-000000000100' });

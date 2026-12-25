@@ -770,3 +770,383 @@
     margin-inline-start: 0;
   }
 }
+
+/* ---------- In a chat: the chip and the picker ---------- */
+
+.team-chip-seat {
+  display: inline-flex;
+  min-inline-size: 0;
+}
+
+.team-chip {
+  min-inline-size: 0;
+  max-inline-size: 16rem;
+  padding: 0;
+  gap: 0;
+  color: var(--ink);
+  background: var(--hover);
+}
+
+.team-chip-open {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: 7px;
+  min-inline-size: 0;
+  min-block-size: 32px;
+  padding-block: 0;
+  padding-inline: 10px 4px;
+  color: inherit;
+  font: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-row);
+  cursor: pointer;
+}
+
+.team-chip-open > svg {
+  flex: none;
+}
+
+.team-chip-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.team-chip-off {
+  flex: none;
+  inline-size: 32px;
+  min-inline-size: 32px;
+  block-size: 32px;
+  min-block-size: 32px;
+}
+
+.team-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.team-picker section {
+  margin-inline: calc(-1 * var(--s-2));
+}
+
+.team-picker .row {
+  inline-size: 100%;
+}
+
+.team-picker .row:hover,
+.team-picker .row[aria-pressed='true'] {
+  color: var(--ink);
+  background: var(--pop-hover);
+}
+
+.team-picker small {
+  white-space: normal;
+}
+
+/* ---------- Before God mode ---------- */
+
+.team-away {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-2);
+}
+
+.team-away h3 {
+  margin: 0;
+  color: var(--ink);
+  font: 600 var(--t-ui)/20px var(--font);
+}
+
+.team-away ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.team-away li {
+  display: flex;
+  gap: var(--s-2);
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+.team-away li[data-stuck] {
+  color: var(--ink);
+}
+
+.team-away li > svg {
+  flex: none;
+  margin-block-start: 2px;
+}
+
+/* ---------- At work ---------- */
+
+.team-live {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  padding-block-end: var(--s-4);
+  container: team-live / inline-size;
+}
+
+.team-live > header {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  color: var(--ink-2);
+}
+
+.team-live h2 {
+  margin: 0;
+  color: var(--ink);
+  font: 620 var(--t-lead)/24px var(--font);
+  font-stretch: var(--wide);
+  overflow-wrap: anywhere;
+}
+
+.team-live p {
+  margin: 0;
+}
+
+.team-live > header > .btn {
+  margin-block-start: var(--s-2);
+}
+
+.team-live-on-again {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  margin-block-start: var(--s-2);
+}
+
+.team-live-on-again > .btn {
+  flex: none;
+}
+
+.team-live :is(ol, ul) {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.team-live-steps {
+  --between: 18px;
+  gap: var(--between);
+}
+
+.team-live-step {
+  position: relative;
+}
+
+.team-live-step > ul {
+  gap: var(--s-3);
+}
+
+.team-live-step[data-many] {
+  margin-inline: calc(-1 * var(--s-2));
+  padding: var(--s-2);
+  background: var(--raise);
+  border-radius: var(--r-card);
+}
+
+.team-live-step[data-many] > .team-step-says {
+  margin-block-end: var(--s-2);
+  padding-inline: 0;
+}
+
+/* From one step to the next, as where the team was designed. */
+.team-live-step:not(:last-child)::after {
+  position: absolute;
+  inset-block: calc(100% + 2px) calc(-1 * var(--between) + 2px);
+  inset-inline-start: 20px;
+  inline-size: 1px;
+  background: var(--control);
+  opacity: 0.6;
+  content: '';
+}
+
+.team-live-step[data-many]:not(:last-child)::after {
+  inset-inline-start: 28px;
+}
+
+.team-live-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.team-live-main {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+}
+
+.team-live-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-inline-size: 0;
+  color: var(--mute);
+  font-size: var(--t-small);
+  line-height: 18px;
+}
+
+.team-live-text > b {
+  color: var(--ink);
+  font: 600 var(--t-ui)/20px var(--font);
+  overflow-wrap: anywhere;
+}
+
+.team-live-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--s-2);
+  color: var(--ink-2);
+}
+
+.team-live-on {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--s-2);
+}
+
+.team-live-do {
+  display: flex;
+  flex: none;
+}
+
+.team-live-row[data-small] .team-live-text > b {
+  font-weight: 500;
+}
+
+.team-live ul.team-live-helpers {
+  gap: var(--s-2);
+  margin-inline-start: 52px;
+}
+
+.team-live-loose {
+  gap: var(--s-3);
+}
+
+.team-live ul.team-live-side {
+  padding-block-start: var(--s-4);
+  border-block-start: 1px solid var(--line);
+}
+
+.team-live-tell {
+  display: flex;
+  gap: var(--s-2);
+  padding-inline-start: 52px;
+}
+
+.team-live-tell > .field {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.team-live-said {
+  padding-inline-start: 52px;
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  line-height: 18px;
+}
+
+.team-live-said[role='alert'] {
+  color: var(--bad);
+}
+
+@container team-live (max-width: 340px) {
+  .team-live-tell,
+  .team-live-said {
+    padding-inline-start: 0;
+  }
+}
+
+/* ---------- Answers to compare ---------- */
+
+.team-compare {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  container: compare / inline-size;
+}
+
+/* The reply holds the same answers one under another. */
+.msg:has(~ .team-compare[data-alone]) {
+  display: none;
+}
+
+.team-compare h3 {
+  margin: 0;
+  color: var(--ink);
+  font: 600 var(--t-ui)/20px var(--font);
+}
+
+.team-compare > ul {
+  display: grid;
+  gap: var(--s-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@container compare (min-width: 560px) {
+  .team-compare > ul {
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+  }
+}
+
+.team-compare > ul > li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-3);
+  min-inline-size: 0;
+  padding: var(--s-4);
+  background: var(--raise);
+  border-radius: var(--r-card);
+}
+
+.team-compare > ul > li[data-kept] {
+  box-shadow: inset 0 0 0 1px var(--control);
+}
+
+.team-compare li > header {
+  display: flex;
+  flex-direction: column;
+}
+
+.team-compare li > header > small {
+  color: var(--mute);
+  font-size: var(--t-small);
+}
+
+.team-compare li > :is(.btn, .team-kept) {
+  margin-block: auto 0;
+}
+
+.team-compare .team-answer {
+  inline-size: 100%;
+  max-inline-size: none;
+  max-block-size: 24rem;
+  overflow-y: auto;
+}
+
+.team-kept {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+}

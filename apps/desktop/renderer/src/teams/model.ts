@@ -30,6 +30,7 @@ export const TEAM_NAME_MAX = 60;
 export const TEAM_ROLE_LABEL_MAX = 40;
 export const TEAM_PART_MAX = 500;
 export const TEAM_MINUTES_MAX = 240;
+export const TEAM_BACKUPS_MAX = 2;
 export const TEAM_ASKS_MAX = 30;
 export const TEAM_CAP_MAX_USD = 100;
 export const TEAM_GOAL_MAX = 4_000;

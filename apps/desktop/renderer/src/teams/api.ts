@@ -2,7 +2,7 @@
  * Model teams over the bridge. Checked and never throws, like the other settings calls: each call
  * answers ok with what main sent (read by teams/model.ts) or a code.
  */
-import type { MajarraBridge } from '../bridge';
+import type { MajarraBridge, PendingApproval } from '../bridge';
 import { createThread } from '../chat/api';
 import type { TeamDraft as TeamPayload } from '../featureRequests';
 import { startJob } from '../jobs/api';
@@ -101,9 +101,31 @@ export async function startTeamGoal(bridge: MajarraBridge, team: ModelTeamView, 
 export const teamRuns = (bridge: MajarraBridge, teamId: string): Promise<TeamResult<TeamRunView[]>> =>
   call(bridge, 'team.runs', { teamId }, (d) => (isRecord(d) && Array.isArray(d.runs) ? d.runs.flatMap((r) => readRun(r) ?? []) : null));
 
+const switched = new Set<(threadId: string) => void>();
+/** Says when a chat was given another team here, so its chip follows whatever part of the window did it. */
+export function onTeamSwitched(listener: (threadId: string) => void): () => void {
+  switched.add(listener);
+  return () => switched.delete(listener);
+}
+function tellSwitched<T>(threadId: string, result: TeamResult<T>): TeamResult<T> {
+  if (result.ok) for (const listener of [...switched]) listener(threadId);
+  return result;
+}
+
 /** Turns a team on for a chat, or off with null; answers with the team the chat has now. */
-export const setChatTeam = (bridge: MajarraBridge, threadId: string, teamId: string | null): Promise<TeamResult<{ teamId: string | null }>> =>
-  call(bridge, 'thread.setTeam', { threadId, teamId }, (d) => (isRecord(d) && d.id === threadId ? { teamId: typeof d.teamId === 'string' ? d.teamId : null } : null));
+export const setChatTeam = async (bridge: MajarraBridge, threadId: string, teamId: string | null): Promise<TeamResult<{ teamId: string | null }>> =>
+  tellSwitched(
+    threadId,
+    await call(bridge, 'thread.setTeam', { threadId, teamId }, (d) => (isRecord(d) && d.id === threadId ? { teamId: typeof d.teamId === 'string' ? d.teamId : null } : null)),
+  );
+
+/** The team a chat works with now; null for none, or when main could not say. */
+export async function getChatTeam(bridge: MajarraBridge, threadId: string): Promise<ModelTeamView | null> {
+  const id = await call(bridge, 'thread.get', { threadId, limit: 1 }, (d) => (isRecord(d) && typeof d.teamId === 'string' ? d.teamId : null));
+  if (!id.ok) return null;
+  const teams = await listTeams(bridge);
+  return (teams.ok && teams.value.find((team) => team.id === id.value)) || null;
+}
 
 export const getTeamLive = (bridge: MajarraBridge, threadId: string): Promise<TeamResult<{ live: TeamLiveView | null }>> =>
   call(bridge, 'team.live', { threadId }, (d) => {
@@ -116,9 +138,28 @@ export const getTeamLive = (bridge: MajarraBridge, threadId: string): Promise<Te
 /** "Go on": a new run for the steps an unfinished one left. */
 export const continueTeam = (bridge: MajarraBridge, teamRunId: string): Promise<TeamResult<true>> => call(bridge, 'team.continue', { teamRunId }, (d) => (isRecord(d) && typeof d.runId === 'string' ? true : null));
 
-/** "Keep this one": the chat goes on with that answer and its model. */
-export const keepAnswer = (bridge: MajarraBridge, teamRunId: string, roleId: string): Promise<TeamResult<true>> =>
-  call(bridge, 'team.keep', { teamRunId, roleId }, (d) => (isRecord(d) && typeof d.id === 'string' ? true : null));
+/** "Keep this one": the chat goes on with that answer and its model, and without the team. */
+export const keepAnswer = async (bridge: MajarraBridge, { threadId, teamRunId, roleId }: { threadId: string; teamRunId: string; roleId: string }): Promise<TeamResult<true>> =>
+  tellSwitched(
+    threadId,
+    await call(bridge, 'team.keep', { teamRunId, roleId }, (d) => (isRecord(d) && typeof d.id === 'string' ? true : null)),
+  );
+
+/** Stops the run of one role or helper; the others go on. */
+export const stopChat = (bridge: MajarraBridge, threadId: string): Promise<TeamResult<true>> => call(bridge, 'run.cancel', { threadId }, (d) => (isRecord(d) && typeof d.cancelled === 'boolean' ? true : null));
+
+/** What a role or a helper of a chat waits for the person to say. */
+export interface FamilyApproval extends PendingApproval {
+  threadId: string;
+}
+const TEXTS = ['approvalId', 'runId', 'toolCallId', 'tool', 'summary', 'threadId'] as const;
+const isFamilyApproval = (v: unknown): v is FamilyApproval => isRecord(v) && TEXTS.every((k) => typeof v[k] === 'string') && (v.roleLabel === undefined || typeof v.roleLabel === 'string');
+
+/** The questions of a chat's roles and helpers, its own left out. */
+export const familyApprovals = (bridge: MajarraBridge, threadId: string): Promise<TeamResult<FamilyApproval[]>> =>
+  call(bridge, 'approval.listPending', { threadId, family: true }, (d) =>
+    isRecord(d) && Array.isArray(d.approvals) ? (d.approvals as unknown[]).filter(isFamilyApproval).filter((a) => a.threadId !== threadId) : null,
+  );
 
 export const exportTeamPack = (bridge: MajarraBridge, teamId: string): Promise<TeamResult<string>> =>
   call(bridge, 'team.exportPack', { teamId }, (d) => (isRecord(d) && typeof d.text === 'string' ? d.text : null));
