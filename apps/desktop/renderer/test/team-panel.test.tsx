@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { BridgeChannel, MajarraBridge, PendingApproval } from '../src/bridge';
+import type { BridgeChannel, JobView, MajarraBridge, PendingApproval } from '../src/bridge';
 import { ENGINE_NAME } from '../src/bots/engineNames';
 import { ChatView } from '../src/chat/ChatView';
 import { createMockBridge, SAMPLE_BOTS, SAMPLE_THREADS } from '../src/mockBridge';
@@ -77,6 +77,50 @@ describe('the Team tab', () => {
     expect(row('Reviewer')).toHaveTextContent(en.teamStateWaiting);
     expect(within(row('Page builder')).getByRole('list', { name: fill('teamLiveHelpersOf', { role: 'Page builder' }) })).toHaveTextContent('Look up the old colours');
     expect(screen.getByText(`${en.teamLiveSentBackOne}.`)).toBeInTheDocument();
+  });
+
+  describe('a turn that ended', () => {
+    const goal = (status: JobView['status']): JobView => ({
+      id: 'job-1',
+      threadId: THREAD,
+      goal: 'Open the shop',
+      status,
+      budgetUsd: null,
+      block: null,
+      items: [],
+      spentUsd: 0,
+      spentEstimated: false,
+      usage: { inputTokens: 0, outputTokens: 0, workMs: 0, runs: 0 },
+      helpers: [],
+      createdAt: '2026-12-13T09:00:00.000Z',
+      updatedAt: '2026-12-13T09:05:00.000Z',
+    });
+    const said = async (status: JobView['status'] | null, live: TeamLiveView) => {
+      await openPanel(live, { 'job.get': () => ok(status && goal(status)) });
+      return screen.getAllByRole('status')[0] as HTMLElement;
+    };
+    const midway = atWork({ page: 'done', words: 'done', check: 'waiting' }, { status: 'done' });
+
+    it('is not called done while its goal waits for the person or goes on', async () => {
+      const line = await said('blocked', midway);
+      expect(line).toHaveTextContent(en.teamTurnDone);
+      await waitFor(() => expect(line).toHaveTextContent(en.teamGoalWaits));
+      expect(screen.getByText(en.teamGoalWaits)).toHaveAttribute('data-needs-you');
+    });
+
+    it('says that the goal goes on', async () => {
+      const line = await said('running', midway);
+      await waitFor(() => expect(line).toHaveTextContent(en.teamGoalOn));
+    });
+
+    it('is done only when every role is, and no goal is open', async () => {
+      const every = atWork({ page: 'done', words: 'done', check: 'done' }, { status: 'done' });
+      expect(await said('done', every)).toHaveTextContent(new RegExp(`^${en.teamStatusDone}$`));
+    });
+
+    it('with roles that had no turn it is the turn that is done', async () => {
+      expect(await said(null, midway)).toHaveTextContent(new RegExp(`^${en.teamTurnDone}$`));
+    });
   });
 
   it('is not there in a chat with no team and no helpers', async () => {

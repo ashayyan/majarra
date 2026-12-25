@@ -2,7 +2,9 @@ import { useEffect, useEffectEvent, useId, useState, type ReactNode } from 'reac
 import { listBots, type BotSummary, type MajarraBridge } from '../bridge';
 import { formatLatency } from '../chat/replyMeta';
 import { fillTemplate } from '../galaxy/model';
-import { useT } from '../i18n';
+import { useT, type MessageKey } from '../i18n';
+import { isJobActive } from '../jobs/api';
+import { useJob } from '../jobs/useJob';
 import type { PlanetColor } from '../planets/looks';
 import { WorkPanelSlot } from '../shell/WorkPanel';
 import { useThisWorkPanel } from '../shell/workPanelStore';
@@ -72,12 +74,18 @@ function useRoleColors(bridge: MajarraBridge, teamId: string | null): (roleId: s
 /** A run that ended before its steps did, and may go on. */
 const unfinished = ({ teamRunId, status, roles }: TeamLiveView): string | null => (status !== 'running' && status !== 'done' && roles.some((r) => r.stage !== null && r.state !== 'done') ? teamRunId : null);
 
+/** What ended: a turn that left a role without its own, or a goal still open, is not all of the work. */
+const statusText = ({ status, roles }: TeamLiveView, goalOpen: boolean): MessageKey =>
+  status === 'done' && (goalOpen || roles.some((r) => r.stage !== null && r.state === 'waiting')) ? 'teamTurnDone' : STATUS_TEXT[status];
+
 function TeamAtWork({ bridge, threadId, seen: { live, at }, onOpenThread }: { bridge: MajarraBridge; threadId: string; seen: SeenLive } & Pick<TeamPanelProps, 'onOpenThread'>) {
   const t = useT();
   const id = useId();
   const [going, setGoing] = useState(false);
   const [stuck, setStuck] = useState(false);
   const colorOf = useRoleColors(bridge, live.teamId);
+  const { job } = useJob(bridge, live.threadId);
+  const goal = live.status !== 'running' && job !== null && isJobActive(job) ? job : null;
   const now = useNow(live.roles.some((r) => isAtWork(r.state)));
 
   const timeOf = (r: LiveRole): string | null => {
@@ -119,7 +127,15 @@ function TeamAtWork({ bridge, threadId, seen: { live, at }, onOpenThread }: { br
         <h2 id={`${id}-name`} dir="auto">
           {live.teamName || t('teamLiveHelpers')}
         </h2>
-        <p role="status">{t(STATUS_TEXT[live.status])}</p>
+        <p role="status">
+          {t(statusText(live, goal !== null))}
+          {goal && (
+            <>
+              {'. '}
+              {goal.status === 'blocked' ? <span data-needs-you="">{t('teamGoalWaits')}</span> : t('teamGoalOn')}
+            </>
+          )}
+        </p>
         {facts.length > 0 && <p>{facts.join('. ')}.</p>}
         {live.threadId !== threadId && onOpenThread && (
           <button type="button" className="btn btn-small" onClick={() => onOpenThread(live.threadId)}>

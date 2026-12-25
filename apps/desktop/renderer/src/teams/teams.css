@@ -916,6 +916,10 @@
   margin: 0;
 }
 
+.team-live > header [data-needs-you] {
+  color: var(--sun);
+}
+
 .team-live > header > .btn {
   margin-block-start: var(--s-2);
 }
