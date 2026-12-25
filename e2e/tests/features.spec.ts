@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { isE2eBuild, launchApp, removeProfileDir, type LaunchedApp } from '../launch-app.js';
+import { ask, call } from '../call.js';
 import { STARTER } from '../team.js';
 
 // Goals in God mode, teams and the chat essentials, end to end through the real preload bridge,
@@ -23,28 +24,11 @@ test.afterEach(async () => {
   keptProfile = undefined;
 });
 
-interface Answer<T> {
-  ok: boolean;
-  data: T;
-  error?: { code: string };
-}
 interface Message {
   id: string;
   role: string;
   text: string;
   runId?: string | null;
-}
-
-const ask = <T>(page: Page, channel: string, payload: unknown): Promise<Answer<T>> =>
-  page.evaluate(
-    ([name, body]) => (window as unknown as { majarra: { invoke(c: unknown, p: unknown): Promise<unknown> } }).majarra.invoke(name, body),
-    [channel, payload] as const,
-  ) as Promise<Answer<T>>;
-
-async function call<T = unknown>(page: Page, channel: string, payload: unknown): Promise<T> {
-  const answer = await ask<T>(page, channel, payload);
-  if (!answer.ok) throw new Error(`${channel}: ${answer.error?.code ?? 'unknown'}`);
-  return answer.data;
 }
 
 const general = async (page: Page): Promise<string | undefined> =>
