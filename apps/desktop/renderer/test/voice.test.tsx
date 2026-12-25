@@ -220,9 +220,25 @@ describe('P12-B3 voice settings', () => {
   });
 
   it('says a model is not available yet and offers no download for it', async () => {
+    renderSection({ voice: { unavailable: ['whisper-turbo', 'cohere-transcribe'] } });
+    expect((await screen.findAllByText(en.voiceNotAvailable)).length).toBe(2);
+    expect(screen.getAllByRole('button', { name: en.voiceDownload })).toHaveLength(1);
+  });
+
+  it('keeps the switch off, with the reason, while there is no model to download', async () => {
     renderSection({ voice: { unavailable: ['whisper-turbo', 'cohere-transcribe', 'whisper-small'] } });
-    expect((await screen.findAllByText(en.voiceNotAvailable)).length).toBe(3);
-    expect(screen.queryByRole('button', { name: en.voiceDownload })).toBeNull();
+    const voice = await screen.findByRole('switch', { name: en.voiceLabel });
+    expect(voice).toBeDisabled();
+    expect(voice).toHaveAccessibleDescription(en.voiceNoModels);
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(screen.queryByText(en.voiceNeedsModelHint)).toBeNull();
+  });
+
+  it('can still be turned off while no model can be had', async () => {
+    const { user } = renderSection({ voice: { ready: true, unavailable: ['whisper-turbo', 'cohere-transcribe', 'whisper-small'] } });
+    const voice = await screen.findByRole('switch', { name: en.voiceLabel });
+    await user.click(voice);
+    await waitFor(() => expect(voice).not.toBeChecked());
   });
 
   it('says so when this build has no speech engine', async () => {

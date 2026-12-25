@@ -2036,6 +2036,7 @@
   "voiceDownloadFailedUnavailable": "This model isn't available yet.",
   "voiceReadyHint": "Ready: hold the mic button next to the text box while you talk.",
   "voiceNeedsModelHint": "Download the model you chose to start.",
+  "voiceNoModels": "Not possible yet: the speech models will come in an update.",
   "autoReviewLabel": "Get a second opinion before steps that go ahead without asking",
   "autoReviewHint": "A small model checks each such step against what you asked. It can only make the bot stop and ask you, never let a step through, and what it uses counts toward the daily cap for background work.",
   "approvalAlwaysAllow": "Always allow",

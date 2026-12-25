@@ -8,7 +8,8 @@ import { LoadError } from '../states/Blocks';
 /**
  * P12-B3: voice input. A switch and the speech model.
  * A model is downloaded only after the person says yes to its size; until the release pins its
- * files it shows as not available yet, and the mic button stays hidden.
+ * files it shows as not available yet, and the mic button stays hidden. While none can be had at all,
+ * the switch cannot be turned on and says why.
  */
 
 type Load = { status: 'loading' } | { status: 'error' } | { status: 'absent' } | { status: 'ready'; voice: VoiceStatusView };
@@ -119,6 +120,7 @@ export function VoiceSection({ bridge }: { bridge: MajarraBridge }) {
     take(result, failure);
   };
   const download = voice.download;
+  const possible = voice.models.some((m) => m.available || m.installed);
 
   const modelRow = (model: VoiceModelView) => {
     const words = MODEL_WORDS[model.id];
@@ -214,14 +216,23 @@ export function VoiceSection({ bridge }: { bridge: MajarraBridge }) {
               type="checkbox"
               role="switch"
               checked={setting.on}
-              disabled={busy}
+              disabled={busy || (!possible && !setting.on)}
+              aria-describedby={possible ? undefined : `${titleId}-none`}
               onChange={(e) => void act(() => setVoice(bridge, { ...setting, on: e.target.checked }), 'voiceSaveFailed')}
             />
             <span>{t('voiceLabel')}</span>
           </label>
-          <h4 className="settings-part">{t('voiceModelsLabel')}</h4>
-          <ul className="voice-models">{voice.models.map(modelRow)}</ul>
-          {setting.on && <p className="field-hint">{t(voice.ready ? 'voiceReadyHint' : 'voiceNeedsModelHint')}</p>}
+          {possible ? (
+            <>
+              <h4 className="settings-part">{t('voiceModelsLabel')}</h4>
+              <ul className="voice-models">{voice.models.map(modelRow)}</ul>
+              {setting.on && <p className="field-hint">{t(voice.ready ? 'voiceReadyHint' : 'voiceNeedsModelHint')}</p>}
+            </>
+          ) : (
+            <p id={`${titleId}-none`} className="field-hint">
+              {t('voiceNoModels')}
+            </p>
+          )}
         </>
       )}
       {failed !== null && (
