@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ASK_BAR_TEXT_MAX, listBots, type AskBarItem, type BotSummary, type MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
+import { HELD, HeldKey } from '../godmode/HeldKey';
 import { useT } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
 import { decideApproval, readRunEvent } from '../chat/api';
@@ -74,6 +75,8 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
   // P12-B4: the run the bar started, folded from its events.
   const [answer, setAnswer] = useState<AskBarAnswer | null>(null);
   const [askFailed, setAskFailed] = useState(false);
+  /** The question main held back because it found a key in it: what to ask again if it may go. */
+  const [held, setHeld] = useState<{ factCheck: boolean } | null>(null);
   // P12-B4b: who answers. null is Majarra's default engine; the pick stays while the bar hides.
   const [bots, setBots] = useState<readonly BotSummary[]>([]);
   const [botId, setBotId] = useState<string | null>(null);
@@ -109,6 +112,7 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
       // the run is still going: then the bar comes back to it, approval card and all (P12-B5).
       setAnswer((a) => (a === null || answerEnded(a) || a.jobId !== null ? null : a));
       setAskFailed(false);
+      setHeld(null);
       box.current?.focus();
       box.current?.select();
       if (!bridge) return;
@@ -148,15 +152,16 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
     }
   };
 
-  const ask = async (factCheck = false) => {
+  const ask = async (factCheck = false, secretOk = false) => {
     // P12-B6: a fact-check needs no question of its own; the bar asks the plain one.
     const value = text.trim() || (factCheck ? t('askBarFactCheckQuestion') : '');
     if (!bridge || value === '' || sending) return;
     setSending(true);
     setAskFailed(false);
+    setHeld(null);
     early.current = [];
     const ids = attached.map((f) => f.id);
-    const started = await askAskBar(bridge, value, item !== null, botId, asJob, factCheck, ids);
+    const started = await askAskBar(bridge, value, item !== null, botId, asJob, factCheck, ids, secretOk);
     setSending(false);
     if (started.ok) {
       setAttached([]);
@@ -174,6 +179,10 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
     // No chat can start here (no engine): hand it over as a draft, as before P12-B4.
     if (started.code === 'NOT_IMPLEMENTED') {
       await draft();
+      return;
+    }
+    if (started.code === HELD) {
+      setHeld({ factCheck });
       return;
     }
     // Kept too long, or already sent: the files have to be picked again.
@@ -249,6 +258,7 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
         onChange={(value) => {
           setText(value);
           setFailed(false);
+          setHeld(null);
         }}
         onSubmit={() => void ask()}
         send={{ label: t('askBarSend'), ready: bridge !== null && !sending && text.trim() !== '' }}
@@ -321,6 +331,7 @@ export function AskBar({ bridge }: { bridge: MajarraBridge | null }) {
           </p>
         )}
       </Composer>
+      {held !== null && <HeldKey busy={sending} onSendAsIs={() => void ask(held.factCheck, true)} />}
       <p
         id="ask-bar-hint"
         className={failed || askFailed ? 'ask-bar-hint ask-bar-failed' : 'ask-bar-hint'}

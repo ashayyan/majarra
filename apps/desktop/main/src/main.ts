@@ -2460,6 +2460,11 @@ if (!app.requestSingleInstanceLock()) {
           deepLinks,
           siteWarnings: learnedSites,
         }),
+        {
+          onHeld: (channel) => {
+            if (channel === 'askBar.ask') askBar.held();
+          },
+        },
       ),
       isTrustedSender,
     );

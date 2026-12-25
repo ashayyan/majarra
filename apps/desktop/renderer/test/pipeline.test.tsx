@@ -44,6 +44,24 @@ describe('P12-H4 pipeline screen', () => {
     expect((onStarted.mock.calls[0]?.[0] as string[]).length).toBe(firstSteps(SAMPLE_BOTS).length);
   });
 
+  it('holds back a goal with a key in it, and sends it as it is when the person says so', async () => {
+    const { invoke, onStarted, user } = setup();
+    const goal = `Deploy it with ghp_${'aB3dE5fG7h'.repeat(4).slice(0, 36)}`;
+    await user.type(screen.getByRole('textbox', { name: en.pipeName }), 'Weekly post');
+    await user.type(screen.getByRole('textbox', { name: en.pipeGoal }), goal);
+    await user.click(screen.getByRole('button', { name: en.pipeStart }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(en.godHeldTitle);
+    expect(screen.queryByText(en.pipeError)).toBeNull();
+    expect(onStarted).not.toHaveBeenCalled();
+    // Other words take the question away.
+    await user.type(screen.getByRole('textbox', { name: en.pipeGoal }), '.');
+    expect(screen.queryByRole('alert')).toBeNull();
+    await user.click(screen.getByRole('button', { name: en.pipeStart }));
+    await user.click(await screen.findByRole('button', { name: en.godSendAsIs }));
+    expect(onStarted).toHaveBeenCalledTimes(1);
+    expect(calls(invoke, 'pipeline.start').map((p) => (p as { secretOk?: true }).secretOk)).toEqual([undefined, undefined, true]);
+  });
+
   it('says what is missing before it calls main', async () => {
     const { invoke, user } = setup();
     await user.click(screen.getByRole('button', { name: en.pipeAdd }));

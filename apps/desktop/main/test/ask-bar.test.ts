@@ -351,6 +351,8 @@ describe('askBarBounds (P12-B1)', () => {
     expect(askBarBounds(screen, { files: true }).height).toBe(248);
     expect(askBarBounds(screen, { item: true, files: true }).height).toBe(292);
     expect(askBarBounds(screen, { item: true, files: true, answer: true }).height).toBe(420);
+    expect(askBarBounds(screen, { held: true }).height).toBe(316);
+    expect(askBarBounds(screen, { item: true, held: true }).height).toBe(348);
     expect(askBarBounds({ x: 0, y: 0, width: 640, height: 260 }, { item: true, files: true })).toEqual({ x: 16, y: 0, width: 608, height: 260 });
   });
 
@@ -693,6 +695,13 @@ describe('ask bar attached files (P12-O3b)', () => {
     expect(s.logs).toContainEqual({ event: 'ask-bar-ask', length: 16, item: true, files: true, bot: false, job: false });
     expect(JSON.stringify(s.logs)).not.toContain('plan.txt');
     expect(JSON.stringify(s.logs)).not.toContain('Friday');
+  });
+
+  it('grows for what it says about a question that was held back for a key', async () => {
+    const s = setup(POINTING, new FakePointer({ pointer: notepad() }), undefined, {});
+    await s.bar.open();
+    s.bar.held();
+    expect(s.windows[0]?.heights).toEqual([200, 348]);
   });
 
   it('sends the files alone when there is no item', async () => {

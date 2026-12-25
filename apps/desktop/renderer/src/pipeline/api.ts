@@ -35,12 +35,12 @@ export function pipelineProblems(draft: PipelineDraft): PipelineProblem[] {
   return problems;
 }
 
-export async function startPipeline(bridge: MajarraBridge, draft: PipelineDraft): Promise<PipelineResult> {
+export async function startPipeline(bridge: MajarraBridge, draft: PipelineDraft, secretOk = false): Promise<PipelineResult> {
   if (!bridge.channels.includes('pipeline.start')) return { ok: false, code: 'NOT_IMPLEMENTED' };
   if (pipelineProblems(draft).length > 0) return { ok: false, code: 'INVALID_PAYLOAD' };
   let reply: unknown;
   try {
-    reply = await bridge.invoke('pipeline.start', { title: draft.title.trim(), goal: draft.goal.trim(), botIds: [...draft.steps] });
+    reply = await bridge.invoke('pipeline.start', { title: draft.title.trim(), goal: draft.goal.trim(), botIds: [...draft.steps], ...(secretOk && { secretOk: true as const }) });
   } catch {
     return { ok: false, code: 'UNAVAILABLE' };
   }

@@ -29,8 +29,9 @@ const HELD: Readonly<Record<string, object>> = {
 function app() {
   const handler = vi.fn<(payload: unknown) => Promise<unknown>>(() => Promise.resolve('sent'));
   const onError = vi.fn();
+  const onHeld = vi.fn();
   const handlers = Object.fromEntries(IPC_CHANNELS.map((c) => [c, handler])) as unknown as IpcHandlers;
-  return { handler, onError, dispatch: createIpcDispatcher(handlers, { onError }) };
+  return { handler, onError, onHeld, dispatch: createIpcDispatcher(handlers, { onError, onHeld }) };
 }
 
 describe('the paste gate', () => {
@@ -43,12 +44,13 @@ describe('the paste gate', () => {
   });
 
   it.each(Object.entries(HELD))('every channel in the list is held and goes with secretOk: %s', async (channel, payload) => {
-    const { handler, onError, dispatch } = app();
+    const { handler, onError, onHeld, dispatch } = app();
     const held = await dispatch(channel, payload);
     expect(held).toEqual({ ok: false, error: { code: 'SECRET_IN_TEXT', message: expect.any(String) as string, secrets: ['api_key'] } });
     expect(JSON.stringify(held)).not.toContain(KEY);
     expect(handler).not.toHaveBeenCalled();
     expect(onError).not.toHaveBeenCalled();
+    expect(onHeld.mock.calls).toEqual([[channel]]);
     await expect(dispatch(channel, { ...payload, secretOk: true })).resolves.toEqual({ ok: true, data: 'sent' });
     await expect(dispatch(channel, JSON.parse(JSON.stringify(payload).replace(KEY, 'care')))).resolves.toEqual({ ok: true, data: 'sent' });
   });

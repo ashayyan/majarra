@@ -88,6 +88,8 @@ export interface AskBarRoom {
   readonly files?: boolean;
   /** P12-B4: an answer under the box. */
   readonly answer?: boolean;
+  /** The question was held back for a key in it: what to do about it shows under the box. */
+  readonly held?: boolean;
 }
 
 /** The bar's window as AskBar uses it, so tests can stand in for a BrowserWindow. */
@@ -116,11 +118,14 @@ export const ASK_BAR_HEIGHT = 168;
 const WITH_ITEM_HEIGHT = 200;
 const FILES_HEIGHT = 80;
 const ITEM_AND_FILES_HEIGHT = 292;
+const HELD_HEIGHT = 148;
 // P12-B4: with an answer under the text box.
 const ANSWER_HEIGHT = 420;
 
-function heightFor({ item = false, files = false, answer = false }: AskBarRoom): number {
+function heightFor({ held = false, ...room }: AskBarRoom): number {
+  const { item = false, files = false, answer = false } = room;
   if (answer) return ANSWER_HEIGHT;
+  if (held) return heightFor(room) + HELD_HEIGHT;
   if (item && files) return ITEM_AND_FILES_HEIGHT;
   if (files) return ASK_BAR_HEIGHT + FILES_HEIGHT;
   return item ? WITH_ITEM_HEIGHT : ASK_BAR_HEIGHT;
@@ -360,6 +365,11 @@ export class AskBar {
     } catch {
       // It still works; it just scrolls in the room it has.
     }
+  }
+
+  /** The question was held back: the bar grows for what it says about it. */
+  held(): void {
+    this.#giveRoom({ ...this.#room(), held: true });
   }
 
   #wantsRead(): boolean {

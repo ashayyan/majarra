@@ -452,6 +452,8 @@ export class NotImplementedError extends Error {
 export interface DispatcherOptions {
   /** Main-side error sink. Receives the raw error; the renderer never does. */
   onError?: (channel: IpcChannel, error: unknown) => void;
+  /** The person's words were held back for a key in them, before the channel's handler ran. */
+  onHeld?: (channel: IpcChannel) => void;
 }
 
 /**
@@ -557,6 +559,7 @@ export function createIpcDispatcher(handlers: IpcHandlers, options: DispatcherOp
         return { ok: false, error: { code: error.code, message: CHAT_RULE_MESSAGES[error.code] } };
       }
       if (error instanceof SecretInTextError) {
+        options.onHeld?.(parsed.channel);
         return { ok: false, error: { code: SECRET_IN_TEXT, message: 'The message holds something shaped like a secret', secrets: [...error.secrets] } };
       }
       if (error instanceof SecretUnavailableError) {

@@ -286,6 +286,23 @@ describe('answers in the bar (P12-B4)', () => {
     expect(screen.getByRole('group', { name: en.askBarChipLabel })).toBeInTheDocument();
   });
 
+  it('holds back a question with a key in it, and asks it as it is when the person says so', async () => {
+    const { user, invoke, mock } = renderBar({ askBarItem: ITEM, askBarPointApps: ['excel.exe'] });
+    await screen.findByRole('group', { name: en.askBarChipLabel });
+    const text = `Why is ghp_${'aB3dE5fG7h'.repeat(4).slice(0, 36)} refused?`;
+    const box = screen.getByRole('textbox', { name: en.askBarLabel });
+    await user.type(box, text);
+    await user.click(screen.getByRole('button', { name: en.askBarFactCheck }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(en.godHeldTitle);
+    expect(box).toHaveValue(text);
+    expect(mock.askBarAsks()).toEqual([]);
+    await user.click(screen.getByRole('button', { name: en.godSendAsIs }));
+    await waitFor(() => expect(mock.askBarAsks()).toHaveLength(1));
+    // The same question goes, with the check of the figures it asked for.
+    expect(invoke).toHaveBeenCalledWith('askBar.ask', { text, withItem: true, factCheck: true, secretOk: true });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('starts fresh when the bar comes back after the answer ended', async () => {
     const { user } = renderBar();
     await user.type(screen.getByRole('textbox', { name: en.askBarLabel }), 'What is the total?{Enter}');

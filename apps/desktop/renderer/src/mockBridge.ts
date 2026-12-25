@@ -1303,7 +1303,7 @@ function messageView(m: StoredMessage) {
 }
 
 /** What the person can send words on, and the shape of a key the mock holds them back for. */
-const KEY_CHANNELS: ReadonlySet<string> = new Set(['thread.send', 'thread.fork', 'thread.queue.add', 'thread.queue.steer', 'job.start', 'job.answer', 'godMode.answer']);
+const KEY_CHANNELS: ReadonlySet<string> = new Set(['thread.send', 'thread.fork', 'thread.queue.add', 'thread.queue.steer', 'job.start', 'job.answer', 'godMode.answer', 'pipeline.start', 'attach.text', 'askBar.ask']);
 const holdsKey = (request: unknown): boolean => {
   const { text, goal, prompt } = (request ?? {}) as { text?: unknown; goal?: unknown; prompt?: unknown };
   return [text, goal, prompt].some((words) => typeof words === 'string' && /\bghp_[A-Za-z0-9]{36}\b/.test(words));

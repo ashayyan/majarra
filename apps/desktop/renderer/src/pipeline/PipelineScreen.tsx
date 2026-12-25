@@ -4,6 +4,7 @@ import { describe, NameField } from '../bots/editorFields';
 import { ChoiceCheck, EditorPart } from '../bots/EditorSheet';
 import type { BotSummary, MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
+import { HELD, HeldKey } from '../godmode/HeldKey';
 import { useT, type MessageKey } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
 import { Planet } from '../planets/Planet';
@@ -71,6 +72,8 @@ export function PipelineScreen({
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<MessageKey | null>(null);
+  /** Main held the goal back: it found a key in it. */
+  const [held, setHeld] = useState(false);
   const alive = useRef(true);
 
   useEffect(() => {
@@ -98,13 +101,14 @@ export function PipelineScreen({
   const change = (next: (d: PipelineDraft) => PipelineDraft) => {
     setDraft(next);
     setNote(null);
+    setHeld(false);
   };
   const problems = pipelineProblems(draft);
   const says = (problem: PipelineProblem) => (tried && problems.includes(problem) ? t(PROBLEM_TEXT[problem]) : null);
   const goalError = says('goalBlank');
   const stepError = says('stepEmpty');
 
-  const start = async () => {
+  const start = async (secretOk = false) => {
     if (busy) return;
     setTried(true);
     if (problems.length > 0) {
@@ -119,14 +123,15 @@ export function PipelineScreen({
     }
     setBusy(true);
     setNote(null);
-    const result = await startPipeline(bridge, draft);
+    const result = await startPipeline(bridge, draft, secretOk);
     if (!alive.current) return;
     setBusy(false);
+    setHeld(!result.ok && result.code === HELD);
     if (result.ok) {
       onStarted(result.threadIds);
       return;
     }
-    setNote(result.code === 'NOT_FOUND' ? 'pipeGone' : 'pipeError');
+    if (result.code !== HELD) setNote(result.code === 'NOT_FOUND' ? 'pipeGone' : 'pipeError');
   };
 
   const addStep = () => {
@@ -276,6 +281,7 @@ export function PipelineScreen({
                 {t('pipeGoalHint')}
               </p>
             </div>
+            {held && <HeldKey busy={busy} onSendAsIs={() => void start(true)} />}
             <div className="editor-actions">
               <button type="submit" className="btn btn-primary" aria-disabled={busy || undefined}>
                 {busy ? t('pipeStarting') : t('pipeStart')}
