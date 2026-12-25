@@ -61,15 +61,15 @@ export function whyWords(t: T, cell: SheetCell | null | undefined): string | nul
   return cell.k === 'e' ? t(ERROR_KEYS[cell.t] ?? 'sheetWhyOther') : null;
 }
 
-/** Which rows a sort took, when the sheet holds more than them. */
+/** Which rows a sort took, when the sheet holds more than them or their first row might be headings. */
 export function sortedWords(t: T, sorted: readonly SheetSorted[]): string {
   return sorted
-    .flatMap(({ range, beside }) => {
+    .flatMap(({ range, beside, first }) => {
       const area = readArea(range);
       if (!area) return [];
       const { top, left, bottom, right } = area;
       const name = left === right ? colName(left) : `${colName(left)}:${colName(right)}`;
-      return [fillTemplate(t(beside ? 'sheetSortedBeside' : 'sheetSorted'), { from: top.toLocaleString('en'), to: bottom.toLocaleString('en'), name })];
+      return [fillTemplate(t(beside ? 'sheetSortedBeside' : 'sheetSorted'), { from: top.toLocaleString('en'), to: bottom.toLocaleString('en'), name }), ...(first ? [fillTemplate(t(first === 'data' ? 'sheetSortedFirst' : 'sheetSortedUnder'), { n: (first === 'data' ? top : top - 1).toLocaleString('en') })] : [])];
     })
     .join(' ');
 }

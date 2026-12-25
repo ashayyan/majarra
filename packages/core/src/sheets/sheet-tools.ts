@@ -224,13 +224,22 @@ export class SheetTools {
     return ok(
       [
         `Changed ${count(edited.touched, 'cell')} in ${JSON.stringify(edited.name)}.`,
-        ...(edited.sorted ?? []).map(({ range, beside }) => `Only ${range} was sorted. ${beside ? 'The cells beside it and the rest' : 'The rest'} of the sheet stayed where it was.`),
+        ...(edited.sorted ?? []).map(
+          ({ range, beside, first }) =>
+            `Only ${range} was sorted. ${beside ? 'The cells beside it and the rest' : 'The rest'} of the sheet stayed where it was.${first ? FIRST_ROW[first] : ''}`,
+        ),
         edited.saved ? `The file is saved.${proofOf(edited)}` : 'The person sees the change as not saved yet. They save the file themselves, so tell them it waits.',
         ...(edited.clashes > 0 ? [`The person typed something else in ${count(edited.clashes, 'cell')} and chooses which to keep.`] : []),
       ].join(' '),
     );
   }
 }
+
+/** What the first row of a sorted list was taken for, when it might be either. */
+const FIRST_ROW = {
+  headings: ' The row above it was taken for headings. If it is not, undo and sort with "header": false.',
+  data: ' Its first row was sorted too. If it holds headings, undo and sort with "header": true.',
+} as const;
 
 const targetOf = (file: string | undefined, id: string | undefined): SheetTarget | null => (file !== undefined ? { path: file } : id !== undefined ? { book: id } : null);
 

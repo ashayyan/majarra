@@ -95,6 +95,8 @@ export interface SheetRefused {
 export interface SheetSorted {
   range: string;
   beside: boolean;
+  /** What the list's first row was taken for, when it might be either. */
+  first?: 'headings' | 'data';
 }
 export type SheetChanged = { ok: true; book: SheetBook; touched: number; sorted?: SheetSorted[] } | SheetRefused;
 export type SheetFilter = BridgeRequests['sheets.view']['filters'][number];
@@ -198,7 +200,7 @@ async function ask<C extends BridgeChannel>(bridge: MajarraBridge, channel: C, p
 function changed(d: Record<string, unknown>): SheetChanged {
   const book = d.ok === true ? readBook(d.book) : null;
   if (!book) return refused(d);
-  const sorted = list(d.sorted).flatMap((s) => (isRecord(s) && typeof s.range === 'string' ? [{ range: s.range, beside: s.beside === true }] : []));
+  const sorted = list(d.sorted).flatMap((s) => (isRecord(s) && typeof s.range === 'string' ? [{ range: s.range, beside: s.beside === true, ...((s.first === 'headings' || s.first === 'data') && { first: s.first }) }] : []));
   return { ok: true, book, touched: count(d.touched), ...(sorted.length > 0 && { sorted }) };
 }
 

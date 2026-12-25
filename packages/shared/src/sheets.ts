@@ -103,8 +103,8 @@ export const sheetRequestSchemas = {
 } as const;
 
 const bad = z.strictObject({ ok: z.literal(false), problem: z.enum(SHEET_PROBLEMS), lock: z.enum(SHEET_LOCKS).optional(), detail: z.string().max(300).optional() });
-/** The rows a sort put in order, when the sheet holds more than them. beside: cells next to them stayed where they were. */
-export const sheetSortedSchema = z.strictObject({ range: cellRange, beside: z.boolean() });
+/** The rows a sort put in order, when the sheet holds more than them. beside: cells next to them stayed where they were. first: what the list's first row was taken for, when it might be either. */
+export const sheetSortedSchema = z.strictObject({ range: cellRange, beside: z.boolean(), first: z.enum(['headings', 'data']).optional() });
 export type SheetSorted = z.output<typeof sheetSortedSchema>;
 const edited = z.union([z.strictObject({ ok: z.literal(true), book: sheetBookSchema, touched: n, sorted: z.array(sheetSortedSchema).max(SHEET_OPS_MAX).optional() }), bad]);
 export const sheetResponseSchemas = {

@@ -495,6 +495,15 @@ describe('two lists on one sheet', () => {
     await waitFor(() => expect(screen.queryByText(said)).toBeNull());
   });
 
+  it.each([
+    ['data', '1', en.sheetSortedFirst],
+    ['headings', '1', en.sheetSortedUnder],
+  ] as const)('says that a first row that might be either was taken for %s', async (first, n, line) => {
+    const { user } = await open({ fake: (channel) => (channel === 'sheets.edit' ? { ok: true, book: SAMPLE_BOOK, touched: 4, sorted: [{ range: first === 'data' ? 'A1:C4' : 'A2:C4', beside: false, first }] } : undefined) });
+    await sortAt(user, 'B2', en.sheetSortLow);
+    expect(await screen.findByText(`${fillTemplate(en.sheetSorted, { from: first === 'data' ? '1' : '2', to: '4' })} ${fillTemplate(line, { n })}`)).toHaveAttribute('role', 'status');
+  });
+
   it('says why nothing was sorted when a whole column is named', async () => {
     const detail = 'Column A runs through more than one list: A1:C5 and A7:B9. Choose a cell in the one to sort.';
     const { user, sent } = await open({ fake: (channel) => (channel === 'sheets.edit' ? { ok: false, problem: 'bad_op', detail } : undefined) });

@@ -18,6 +18,8 @@ export interface List {
   readonly last: number;
   readonly c1: number;
   readonly c2: number;
+  /** What its first row was taken for, when that row alone does not tell: years may be headings or numbers of a list. */
+  readonly first?: 'headings' | 'data' | undefined;
 }
 type SortOp = Extract<SheetOp, { op: 'sort' }>;
 
@@ -26,6 +28,7 @@ const TITLES_MAX = 3;
 const NAMED_MAX = 3;
 const TOTAL = /^(?:(?:grand|sub)[ -]?)?totals?\s*:?$/i;
 const NOTE = /^\s*(?:[*†]|(?:notes?|source)\s*:)/i;
+const YEARS = { from: 1900, to: 2100 };
 const words = (text: string): number => text.trim().split(/\s+/).length;
 
 export const holds = (cell: Cell): boolean => cell.k !== 'z' || cell.f !== null;
@@ -39,7 +42,7 @@ export class Lists {
     private readonly book: Workbook,
     private readonly sheet: Sheet,
     /** What a cell holds, a formula by its result. */
-    private readonly kindOf: (cell: Cell, r: number) => CellKind,
+    private readonly known: (cell: Cell, r: number) => Pick<Cell, 'k' | 'v'>,
   ) {
     this.#tables = tablesOf(book.parts, sheet.part);
   }
@@ -133,13 +136,53 @@ export class Lists {
 
   private rowsOf(box: Box, op: SortOp): List {
     const header = op.header ?? (op.firstRow !== undefined && box.r1 === 1 ? op.firstRow === 'headings' : undefined);
-    const from = Math.max(this.headings(box, header), this.book.tabOf(this.sheet).frozenRows) + 1;
-    return { from, last: this.last(box, from), c1: box.c1, c2: box.c2 };
+    const { frozenRows } = this.book.tabOf(this.sheet);
+    const { row, first } = this.headings(box, header);
+    const from = Math.max(row, frozenRows) + 1;
+    return { from, last: this.last(box, from), c1: box.c1, c2: box.c2, ...(header === undefined && row >= frozenRows && { first }) };
+  }
+
+  private kindOf(cell: Cell, r: number): CellKind {
+    return this.known(cell, r).k;
+  }
+
+  /** What a cell without words may name a column with: a year or a date; null for any other. */
+  private mark(cell: Cell, r: number): 'year' | 'date' | null {
+    const { k, v } = this.known(cell, r);
+    if (k !== 'n') return null;
+    if (this.book.styles.look(cell.s).date) return 'date';
+    return Number.isInteger(Number(v)) && Number(v) >= YEARS.from && Number(v) <= YEARS.to ? 'year' : null;
+  }
+
+  /**
+   * Whether a row of words, years and dates names the columns: at least one year or date stands over
+   * a column of something else. Some in even steps leave no doubt; over nothing but years the row is one of them.
+   */
+  private marked(box: Box, n: number): 'yes' | 'maybe' | 'data' | null {
+    const cells = this.filled(n, box.c1, box.c2);
+    const marks = cells.flatMap((cell) => {
+      const mark = this.mark(cell, n);
+      return mark ? [{ mark, c: cell.c, v: Number(this.known(cell, n).v) }] : [];
+    });
+    if (marks.length === 0 || cells.some((cell) => this.kindOf(cell, n) !== 's' && !this.mark(cell, n))) return null;
+    // A total is not what a column holds, so formulas count only in a column of nothing else.
+    const names = marks.some(({ mark, c }) => {
+      const under = Array.from({ length: box.r2 - n }, (_, i) => n + 1 + i).flatMap((r) => this.filled(r, c, c).map((cell) => ({ typed: cell.f === null, other: this.mark(cell, r) !== mark })));
+      const typed = under.filter((cell) => cell.typed);
+      const told = typed.length > 0 ? typed : under;
+      return told.length > 0 && told.filter((cell) => cell.other).length * 2 >= told.length;
+    });
+    if (!names) return marks.some(({ mark }) => mark === 'year') && cells.length > marks.length ? 'data' : null;
+    const [one, two] = marks;
+    if (!one || !two) return cells.length === 1 ? null : 'maybe';
+    const step = two.v - one.v;
+    // Months are 28 to 31 days apart.
+    return marks.every(({ v, mark }, i) => i === 0 || (mark === 'date' ? Math.sign(v - (marks[i - 1]?.v ?? 0)) === Math.sign(step) : v - (marks[i - 1]?.v ?? 0) === step)) && step !== 0 ? 'yes' : 'maybe';
   }
 
   /** The last row of the headings, titles over them included; the row above the block when it has none. */
-  private headings(box: Box, header: boolean | undefined): number {
-    if (header === false) return box.r1 - 1;
+  private headings(box: Box, header: boolean | undefined): { readonly row: number; readonly first?: List['first'] } {
+    if (header === false) return { row: box.r1 - 1 };
     const row = (n: number) => this.filled(n, box.c1, box.c2);
     const text = (cells: readonly Cell[], n: number) => cells.length > 0 && cells.every((cell) => this.kindOf(cell, n) === 's');
     const bold = (cells: readonly Cell[]) => cells.length > 0 && cells.every((cell) => this.book.styles.look(cell.s).bold);
@@ -148,23 +191,26 @@ export class Lists {
       for (let r = n + 1; r <= box.r2; r++) for (const cell of this.filled(r, c, c)) return this.kindOf(cell, r);
       return undefined;
     };
-    let found: number | null = null;
+    let found: { readonly row: number; readonly first?: List['first'] } | null = null;
     let most = 0;
     for (let n = box.r1; n < box.r2 && n <= box.r1 + TITLES_MAX; n++) {
       const cells = row(n);
       const words = text(cells, n);
       // A title has fewer cells than the headings under it.
       if (cells.length >= most * 2) {
-        const over = words && cells.some((cell) => !['s', undefined].includes(under(cell, n)));
+        const years = words ? null : this.marked(box, n);
+        const over = (words || years === 'yes' || years === 'maybe') && cells.some((cell) => this.kindOf(cell, n) === 's' && !['s', undefined].includes(under(cell, n)));
         const whole = words && cells.length > box.c2 - box.c1 && (n === box.r1 || (n === box.r1 + 1 && header === undefined));
-        if (over || whole || (bold(cells) && !bold(row(n + 1)))) found = n;
+        if (over || whole || years === 'yes' || (bold(cells) && !bold(row(n + 1)))) found = { row: n };
+        else if (years === 'maybe') found = { row: n, first: 'headings' };
       }
       most = Math.max(most, cells.length);
     }
     if (found !== null) return found;
     const first = row(box.r1);
     const title = first.length === 1 && text(first, box.r1) && row(box.r1 + 1).length > 1;
-    return header || title ? box.r1 : box.r1 - 1;
+    if (header || title) return { row: box.r1 };
+    return { row: box.r1 - 1, ...(this.marked(box, box.r1) === 'data' && { first: 'data' }) };
   }
 
   /** The last row before the totals and notes at the end of a block. */

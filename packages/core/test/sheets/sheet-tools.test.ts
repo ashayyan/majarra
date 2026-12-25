@@ -108,6 +108,9 @@ describe('the sheet tools', () => {
     desk.edit.mockResolvedValue({ ok: true, name: 'costs.xlsx', proof: null, touched: 6, saved: true, clashes: 0, sorted: [{ range: 'A7:B9', beside: false }] });
     expect((await call('edit', { path: 'costs.xlsx', ops: [{ ...sort, row: 8 }] })).text).toBe('Changed 6 cells in "costs.xlsx". Only A7:B9 was sorted. The rest of the sheet stayed where it was. The file is saved.');
     expect(desk.edit).toHaveBeenLastCalledWith('t1', { path: 'costs.xlsx' }, [{ ...sort, row: 8 }]);
+    // A year may be a heading or a number: what it was taken for is said.
+    desk.edit.mockResolvedValue({ ok: true, name: 'costs.xlsx', proof: null, touched: 6, saved: true, clashes: 0, sorted: [{ range: 'A1:B4', beside: false, first: 'data' }] });
+    expect((await call('edit', { path: 'costs.xlsx', ops: [{ ...sort, row: 1 }] })).text).toContain('Its first row was sorted too. If it holds headings, undo and sort with "header": true.');
     const detail = 'Column B runs through more than one list: A1:B4 and A6:B9. Choose a cell in the one to sort.';
     desk.edit.mockResolvedValue(refused('bad_op', { detail }));
     expect(await call('edit', { path: 'costs.xlsx', ops: [sort] })).toEqual({ isError: true, text: `Nothing was changed: ${detail} A sort names its list by "row", the number of any row in it.` });

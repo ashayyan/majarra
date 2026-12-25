@@ -102,6 +102,22 @@ describe('what stands over a list', () => {
     expect(order(made([['Budget'], ...COSTS]), sort({ header: true }), 5)).toBe('Budget Item Ash Elm Oak');
   });
 
+  it('headings that Excel made dates of stay: "Jan 2024" is the first of January', () => {
+    const styles = `<styleSheet ${NS}><fonts count="1"><font/></fonts><fills count="1"><fill/></fills><borders count="1"><border/></borders><cellXfs count="2"><xf fontId="0"/><xf numFmtId="17" fontId="0" applyNumberFormat="1"/></cellXfs></styleSheet>`;
+    const line = (n: number, name: string, at: number[], date: boolean) =>
+      `<row r="${String(n)}"><c r="A${String(n)}" t="inlineStr"><is><t>${name}</t></is></c>${at.map((v, i) => `<c r="${'BC'[i] ?? ''}${String(n)}"${date ? ' s="1"' : ''}><v>${String(v)}</v></c>`).join('')}</row>`;
+    const book = (...data: string[]) =>
+      open(
+        hand(rows(line(1, 'Item', [45_292, 45_323], true) + data.join('')), {
+          parts: { 'xl/styles.xml': styles },
+          rels: '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>',
+        }),
+      );
+    expect(order(book(line(2, 'Oak', [50_000, 1], false), line(3, 'Ash', [10, 2], false)), sort({ row: 2 }), 3)).toBe('Item Ash Oak');
+    // Dates over dates are rows of a list.
+    expect(order(book(line(2, 'Ash', [45_000, 45_001], true), line(3, 'Elm', [45_100, 45_101], true)), sort({ row: 2 }), 3)).toBe('Ash Elm Item');
+  });
+
   it('bold headings that are years stay', () => {
     const styles = `<styleSheet ${NS}><fonts count="2"><font/><font><b/></font></fonts><fills count="1"><fill/></fills><borders count="1"><border/></borders><cellXfs count="2"><xf fontId="0"/><xf fontId="1" applyFont="1"/></cellXfs></styleSheet>`;
     const line = (n: number, at: number[], bold: boolean) => `<row r="${String(n)}">${at.map((v, i) => `<c r="${'AB'[i] ?? ''}${String(n)}"${bold ? ' s="1"' : ''}><v>${String(v)}</v></c>`).join('')}</row>`;
@@ -112,6 +128,49 @@ describe('what stands over a list', () => {
       }),
     );
     expect(lines(apply(years, sort({ row: 2 })), 3)).toEqual([['2025', '2026'], ['1', '10'], ['3', '30']]);
+  });
+
+  it.each([
+    ['years', [['Product', 2023, 2024], ['Oak', 3000, 1], ['Ash', 100, 2], ['Elm', 2500, 3]]],
+    ['months and a year', [['Name', 'Jan', 'Feb', 2024], ['Oak', 3000, 1, 5], ['Ash', 100, 2, 6], ['Elm', 2500, 3, 7]]],
+    ['years over an empty corner', [[null, 2023, 2024], ['Oak', 3000, 1], ['Ash', 100, 2], ['Elm', 2500, 3]]],
+    ['years from the last back', [['Product', 2024, 2023, 2022], ['Oak', 3000, 1, 5], ['Ash', 100, 2, 6], ['Elm', 2500, 3, 7]]],
+    ['years with a word after them', [['Product', 2023, 2024, 'Change'], ['Oak', 3000, 1, '=C2-B2'], ['Ash', 100, 2, '=C3-B3'], ['Elm', 2500, 3, '=C4-B4']]],
+  ] as const)('headings that are %s stay without bold, and nothing has to be said', (_, table: readonly Line[]) => {
+    const [head = []] = table;
+    const after = [String(head[0] ?? ''), 'Ash', 'Elm', 'Oak'].join(' ');
+    expect(order(made(table), sort({ row: 3 }), 4)).toBe(after);
+    expect(order(made(table), sort(), 4)).toBe(after);
+    expect(told(made(table), sort({ row: 3 }))).toBeUndefined();
+    expect(order(made([['Sales'], ...table]), sort({ row: 4 }), 5)).toBe(`Sales ${after}`);
+  });
+
+  it('one year alone over other numbers is taken for a heading, and that is said', () => {
+    const table = [['Product', 2024], ['Oak', 3000], ['Ash', 100], ['Elm', 2500]];
+    expect(order(made(table), sort({ row: 3 }), 4)).toBe('Product Ash Elm Oak');
+    expect(told(made(table), sort({ row: 3 }))).toEqual({ range: 'A2:B4', beside: false, first: 'headings' });
+    // Who says what the first row is needs no answer.
+    expect(told(made(table), sort({ row: 3, header: true }))).toBeUndefined();
+    expect(told(made(table), sort({ row: 3, firstRow: 'data' }))).toBeUndefined();
+    expect(order(made(table), sort({ row: 3, firstRow: 'data' }), 4)).toBe('Ash Product Elm Oak');
+  });
+
+  it('a first row with a year over other years is sorted with them, and that is said', () => {
+    const table = [['Oak', 2023, 2024], ['Ash', 1999, 2001], ['Elm', 2010, 2012]];
+    expect(order(made(table), sort({ row: 2 }), 3)).toBe('Ash Elm Oak');
+    expect(told(made(table), sort({ row: 2 }))).toEqual({ range: 'A1:C3', beside: false, first: 'data' });
+  });
+
+  it('a total under years does not make headings of the first year', () => {
+    const planted = [['Oak', 2023], ['Ash', 1999], ['Total', '=SUM(B1:B2)']];
+    expect(order(made(planted), sort({ row: 1 }), 3)).toBe('Ash Oak Total');
+    expect(told(made(planted), sort({ row: 1 }))).toMatchObject({ first: 'data' });
+    expect(order(made([['Oak', 2023], ['Ash', 1999], ['Elm', 2010], ['Total', 6032]]), sort({ row: 1 }), 4)).toBe('Ash Elm Oak Total');
+  });
+
+  it('a first row of plain numbers is a row like the others', () => {
+    for (const first of [['Oak', 30.5, 2024], ['Oak', 2023, 12], ['Oak', 2023.5, 2024]])
+      expect(told(made([first, ['Ash', 10, 5], ['Elm', 20, 6]]), sort({ row: 2 }))).toBeUndefined();
   });
 
   it('who says that the first row is no heading, or is one, is right', () => {

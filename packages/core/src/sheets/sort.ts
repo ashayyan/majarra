@@ -24,14 +24,14 @@ function compare(a: Pick<Cell, 'k' | 'v'>, b: Pick<Cell, 'k' | 'v'>, sign: numbe
 
 /**
  * The workbook with one list sorted. `area` is null when it was in that order already, and `sorted`
- * says which rows it took when the sheet holds more than the list. Next to other cells only the
- * list's own columns move, else whole rows.
+ * says which rows it took when the sheet holds more than the list or its first row leaves a doubt.
+ * Next to other cells only the list's own columns move, else whole rows.
  */
 export function sortRows(book: Workbook, sheet: Sheet, op: Extract<SheetOp, { op: 'sort' }>, values?: ValueOf): { readonly book: Workbook; readonly area: Area | null; readonly sorted: SheetSorted | null } {
   const names = book.nameSet;
   const tables = tablesOf(book.parts, sheet.part);
   const known = (cell: Cell, r: number): Pick<Cell, 'k' | 'v'> => (cell.f !== null && values?.(sheet.name, r, cell.c)) || cell;
-  const { from, last, c1, c2 } = new Lists(book, sheet, (cell, r) => known(cell, r).k).find(op);
+  const { from, last, c1, c2, first } = new Lists(book, sheet, known).find(op);
   const inside = (c: number): boolean => c >= c1 && c <= c2;
   let beside = false;
   let around = false;
@@ -39,7 +39,7 @@ export function sortRows(book: Workbook, sheet: Sheet, op: Extract<SheetOp, { op
     if (n >= from && n <= last) beside ||= row.cells.some((cell) => !inside(cell.c) && holds(cell));
     else if (n !== from - 1) around ||= row.width > 0;
   });
-  const sorted = beside || around ? { range: boxName({ r1: from, r2: last, c1, c2 }), beside } : null;
+  const sorted = beside || around || first ? { range: boxName({ r1: from, r2: last, c1, c2 }), beside, ...(first && { first }) } : null;
   const moves: Box = beside ? { r1: from, r2: last, c1, c2 } : { r1: from, r2: last, c1: 1, c2: SHEET_COL_MAX };
   if (sheet.merges.some((box) => boxesMeet(box, moves))) throw new Impossible('Rows with merged cells cannot be sorted.');
   for (const table of tables) {
