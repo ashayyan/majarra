@@ -42,6 +42,7 @@ let ipc: GodModeForIpc;
 let dispatch: ReturnType<typeof createIpcDispatcher>;
 let now: number;
 const opened = vi.fn(() => Promise.resolve(true));
+const turnedOn = vi.fn(() => Promise.resolve());
 const restoreThere = vi.fn((): Promise<MachineRestored> => Promise.resolve({ putBack: 1, keptNewer: [], notPutBack: ['/etc/a'], undo: null }));
 
 /** The app, started over the same database; `bootId` changes when the computer restarts. */
@@ -81,6 +82,7 @@ function start(bootId = 'boot-1', appVersion = '1.0.0'): void {
     snapshots,
     machineCopies: { restore: restoreThere },
     openPage: opened,
+    onTurnedOn: () => turnedOn(),
   });
   dispatch = createIpcDispatcher(createDefaultHandlers({ appVersion, godMode: ipc }));
 }
@@ -140,6 +142,16 @@ describe('a session', () => {
       vi.spyOn(godMode, 'enable').mockReturnValueOnce(answer);
       await expect(dispatch('godMode.enable', ask())).resolves.toMatchObject({ ok: false, error: { code } });
     }
+  });
+
+  it('lets the goals that waited go on only once it is known what a purchase can go through', async () => {
+    let known: () => void = () => undefined;
+    turnedOn.mockReturnValueOnce(new Promise((resolve) => (known = resolve)));
+    const recheck = vi.spyOn(jobs, 'recheck');
+    await on();
+    expect(recheck).not.toHaveBeenCalled();
+    known();
+    await vi.waitFor(() => expect(recheck).toHaveBeenCalledTimes(1));
   });
 
   it('may last three days', async () => {

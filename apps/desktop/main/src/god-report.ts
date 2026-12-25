@@ -20,8 +20,8 @@ export interface GodForIpcDeps {
   readonly itemsOf: (job: Job) => readonly JobItemView[];
   /** Whether the chat or the bot is there. */
   readonly exists: (scope: GodModeScope) => boolean;
-  /** The person turns it on or goes on with it: what waits on that. */
-  readonly onTurnedOn?: () => void;
+  /** The person turns it on or goes on with it: what waits on that. Settles when its goals may go on. */
+  readonly onTurnedOn?: () => Promise<void>;
   readonly snapshots: Pick<FolderSnapshots, 'list' | 'restore'>;
   readonly machineCopies: Pick<MachineCopies, 'restore'>;
   /** Opens a page in the browser of the bot the chat belongs to. */
@@ -53,8 +53,8 @@ export function createGodForIpc(deps: GodForIpcDeps): GodModeForIpc {
   });
   const jobOf = (s: GodSession): Job | null => (s.jobId === null ? null : jobs.store.get(s.jobId));
   const turnedOn = (): void => {
-    deps.onTurnedOn?.();
-    jobs.recheck();
+    // What waited for it goes on once it is known what a purchase can go through.
+    void (deps.onTurnedOn?.() ?? Promise.resolve()).then(() => jobs.recheck()).catch(() => undefined);
   };
 
   const putBack = async (session: GodSession, entry: StoredGodEntry): Promise<Restored> => {

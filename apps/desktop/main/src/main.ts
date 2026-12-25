@@ -153,7 +153,6 @@ import {
   TeamRunner,
   chatTeams,
   withTeams,
-  actionClassFor,
   BotStoreError,
   PcTools,
   UNAVAILABLE_PC_DRIVER,
@@ -200,6 +199,7 @@ import { createChatDelete } from './chat-delete.js';
 import { createChatEssentials } from './chat-essentials.js';
 import { createChatSaver } from './chat-export.js';
 import { createEngineReady } from './engine-ready.js';
+import { createGodPayments } from './god-payments.js';
 import { createGodForIpc } from './god-report.js';
 import { computerStart, godEngines, openAppClosing } from './god-start.js';
 import { auditedRunner, createOrchestra, pacedTeamPush } from './orchestra.js';
@@ -817,7 +817,7 @@ if (!app.requestSingleInstanceLock()) {
     // God mode: off by default, turned on by the person from the warning screen. Its sessions and
     // reports are kept, sealed with a key in the vault; each on, off, purchase and refusal goes in
     // the logbook. What it changes on this PC or a server is copied first, and kept for 7 days.
-    let godPaymentReady = false;
+    const godPayments = createGodPayments(connectorTools);
     const godStartedPc = new Set<string>();
     let syncGodPc = (): void => undefined;
     const godFolder = path.join(app.getPath('userData'), 'god-mode');
@@ -849,7 +849,7 @@ if (!app.requestSingleInstanceLock()) {
       onBrokenSeal: () => {
         audit.record({ kind: 'god_mode', summary: 'off: its record was changed from outside, or its key is gone' });
       },
-      paymentReady: () => godPaymentReady,
+      paymentReady: () => godPayments.ready(),
       botOf: (threadId) => store.pcApps.botOfThread(threadId),
       enginesOf: godEngines({ threads: store.threads, bots: store.bots, teamFor, fallback: 'claude' }),
       buttonAt: (threadId, target) => browserTools.button(threadId, target),
@@ -898,19 +898,6 @@ if (!app.requestSingleInstanceLock()) {
         godStartedPc.delete(botId);
         pcControl.stop(botId);
       }
-    };
-    // A purchase needs a connected app that can pay; read again when turned on, and at most once a
-    // minute while the bar asks (listing the apps opens their connections, so never at the start).
-    let godPaymentReadAt = Date.now();
-    const refreshGodPayment = (force = false): void => {
-      if (!force && Date.now() - godPaymentReadAt < 60_000) return;
-      godPaymentReadAt = Date.now();
-      void connectorTools
-        .list()
-        .then((tools) => {
-          godPaymentReady = tools.some((t) => actionClassFor({ tool: t.name.startsWith('mcp__') ? t.name : `mcp__majarra__${t.name}`, engineRisk: 'high', input: {} }, null)?.cls === 'spend');
-        })
-        .catch(() => undefined);
     };
     // P8-B3: saved skills, in userData/skills. Only names and descriptions reach a bot until it loads one.
     const skillStore = new SkillStore({
@@ -1799,8 +1786,13 @@ if (!app.requestSingleInstanceLock()) {
       log,
     });
     void deletes.purgeAtStart().catch(() => log({ event: 'chat-purge-failed' }));
-    const resumedJobs = jobs.resume() + jobs.recheck();
-    if (resumedJobs > 0) log({ event: 'jobs-resumed', count: resumedJobs });
+    const resumeJobs = (): void => {
+      const count = jobs.resume() + jobs.recheck();
+      if (count > 0) log({ event: 'jobs-resumed', count });
+    };
+    // A session that goes on may buy at its next step, so it is known first whether an app can pay.
+    if (godMode.state().sessions.some((s) => s.status === 'on')) void godPayments.read().then(resumeJobs).catch(() => log({ event: 'jobs-not-resumed' }));
+    else resumeJobs();
     // The first thing that may start a run by itself: all of the above comes before it.
     scheduler.start();
     // P12-G2: once an hour, a job waiting on the person for a day or a chat whose reply stopped a
@@ -2177,8 +2169,8 @@ if (!app.requestSingleInstanceLock()) {
       itemsOf: (job) => toJobView(job)?.items ?? [],
       exists: (scope) => (scope.kind === 'chat' ? store.threads.isLive(scope.threadId) : store.bots.get(scope.botId) !== null),
       onTurnedOn: () => {
-        refreshGodPayment(true);
         for (const { target } of godMode.state().sessions) if (target.kind === 'machine') void machineCopies.prune(target.machineId, GOD_COPIES_KEPT_MS).catch(() => undefined);
+        return godPayments.read();
       },
       snapshots,
       machineCopies,
@@ -2461,7 +2453,7 @@ if (!app.requestSingleInstanceLock()) {
           godMode: {
             ...god,
             state: () => {
-              refreshGodPayment();
+              godPayments.look();
               return god.state();
             },
           },
