@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   engineInputSchema,
   type EngineDetectResult,
@@ -563,6 +563,8 @@ export class ApiEngine implements EngineAdapter {
       /** The model refused a picture, so the message went once more without it. */
       let withheld = false;
       const taken = new Map<string, number>();
+      /** The calls shown in this turn: a server may name every one of them alike. */
+      const named = new Set<string>();
       for (;;) {
         if (controller.signal.aborted) {
           yield stamp({ type: 'result', status: 'cancelled' });
@@ -651,15 +653,17 @@ export class ApiEngine implements EngineAdapter {
             continue;
           }
           steps += 1;
+          const toolCallId = named.has(call.id) ? `${call.id.slice(0, 50)}-${randomUUID()}` : call.id;
+          named.add(toolCallId);
           const cutOff = end.cutOff === 'reply' && i === end.calls.length - 1;
           const ready = cutOff ? { problem: cutOffWords(call.name) } : await this.#prepare(request.threadId, byWire.get(call.name), call);
           if ('problem' in ready) {
             // The call shows, so the person sees what the model tried; nothing runs and the model hears why.
             const shown = byWire.get(call.name)?.full ?? (call.name.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 64) || 'unknown_tool');
-            yield stamp({ type: 'tool_call', toolCallId: call.id, name: shown, input: cutOff ? {} : (readArgs(call.args) ?? {}) });
-            request.onToolResult?.(call.id, 'error');
+            yield stamp({ type: 'tool_call', toolCallId, name: shown, input: cutOff ? {} : (readArgs(call.args) ?? {}) });
+            request.onToolResult?.(toolCallId, 'error');
           } else {
-            yield stamp({ type: 'tool_call', toolCallId: call.id, name: ready.name, input: ready.input });
+            yield stamp({ type: 'tool_call', toolCallId, name: ready.name, input: ready.input });
           }
           let result: StepResult;
           if ('problem' in ready) {
@@ -667,11 +671,11 @@ export class ApiEngine implements EngineAdapter {
           } else {
             let decision: Decision | 'quiet' | 'cancelled' = 'quiet';
             if (!ready.quiet || request.askEveryTool === true) {
-              const approvalId = `${request.runId}:${call.id}`.slice(0, 128);
+              const approvalId = `${request.runId}:${toolCallId}`.slice(0, 128);
               const answered = new Promise<Decision>((resolve) => {
                 run.pending = { approvalId, resolve };
               });
-              yield stamp({ type: 'approval_request', approvalId, toolCallId: call.id, tool: ready.name, summary: ready.summary, risk: ready.risk });
+              yield stamp({ type: 'approval_request', approvalId, toolCallId, tool: ready.name, summary: ready.summary, risk: ready.risk });
               decision = await Promise.race([answered, onceAborted(controller.signal)]);
               run.pending = null;
             }
@@ -684,10 +688,10 @@ export class ApiEngine implements EngineAdapter {
             } else {
               // A tool that does not heed the signal must not hold the end of the turn up.
               const out = await Promise.race([
-                ready.run(controller.signal, { seesPictures: support === 'yes', onOutput: (chunk) => request.onToolOutput?.(call.id, chunk) }).catch((): StepResult => ({ text: 'Error: the tool failed.', isError: true, changed: false })),
+                ready.run(controller.signal, { seesPictures: support === 'yes', onOutput: (chunk) => request.onToolOutput?.(toolCallId, chunk) }).catch((): StepResult => ({ text: 'Error: the tool failed.', isError: true, changed: false })),
                 onceAborted(controller.signal, CANCEL_DEADLINE_MS - 50),
               ]);
-              if (out !== 'cancelled') request.onToolResult?.(call.id, out.isError ? 'error' : 'done');
+              if (out !== 'cancelled') request.onToolResult?.(toolCallId, out.isError ? 'error' : 'done');
               if (out === 'cancelled' || controller.signal.aborted) {
                 yield stamp({ type: 'result', status: 'cancelled' });
                 return;

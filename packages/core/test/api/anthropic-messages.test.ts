@@ -121,6 +121,31 @@ describe('AnthropicApiEngine', () => {
     });
   });
 
+  it('a server that sends no ids: each step has an id of its own, also beside thinking, and its result goes back to its call', async () => {
+    const log: AnthropicLog[] = [];
+    let n = 0;
+    const e = engine({
+      log,
+      reply: () =>
+        ++n % 3 === 0
+          ? { lines: anthropicSse([{ text: 'Saved.' }]) }
+          : { lines: anthropicSse([{ thinking: 'Save it.' }, { tool: { id: '', name: 'documents__write', json: [`{"name":"${String(n)}","text":"b"}`] } }]) },
+    });
+    const events: EngineEvent[] = [];
+    for (const runId of ['a1', 'a2']) {
+      for await (const ev of e.start({ runId, threadId: 't-ids', prompt: 'x' }, new AbortController().signal)) {
+        events.push(ev);
+        if (ev.type === 'approval_request') await e.send(ev.runId, { type: 'approval_decision', approvalId: ev.approvalId, decision: 'approve' });
+      }
+    }
+    const shown = events.flatMap((ev) => (ev.type === 'tool_call' ? [ev.toolCallId] : []));
+    expect(shown).toHaveLength(4);
+    expect(new Set(shown).size).toBe(4);
+    const blocks = (log.at(-1)?.body.messages ?? []).flatMap((m) => m.content);
+    expect(blocks.flatMap((b) => (b['type'] === 'tool_use' ? [b['id']] : []))).toEqual(shown);
+    expect(blocks.flatMap((b) => (b['type'] === 'tool_result' ? [b['tool_use_id']] : []))).toEqual(shown);
+  });
+
   it('a denied step is sent back as an error result and never runs', async () => {
     const log: AnthropicLog[] = [];
     const calls: { name: string; args: unknown }[] = [];

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { pictureUrl } from '../pictures.js';
 import type { EnginePicture } from '../types.js';
 import {
@@ -168,7 +169,7 @@ export const OPENAI_CHAT_DIALECT: ApiDialect = {
     if (!finished) throw new ProviderError('INVALID_OUTPUT', `${provider.id} ended the stream before the reply was whole`, true);
     const calls: WireCall[] = [...drafts.entries()]
       .sort(([a], [b]) => a - b)
-      .map(([index, d]) => ({ name: d.name, args: d.args, id: (d.id || `call_${index}`).slice(0, 120), ...(d.extra !== undefined && { extra: d.extra }) }));
+      .map(([, d]) => ({ name: d.name, args: d.args, id: (d.id || `call_${randomUUID()}`).slice(0, 120), ...(d.extra !== undefined && { extra: d.extra }) }));
     yield { kind: 'done', text, calls, usage, model, ...(cutOff && { cutOff: 'reply' as const }) };
   },
 };

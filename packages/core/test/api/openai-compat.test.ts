@@ -344,6 +344,40 @@ describe('OpenAiCompatEngine', () => {
     expect(second.at(-1)).toMatchObject({ type: 'result', status: 'completed' });
   });
 
+  it.each([
+    ['sends no id', undefined],
+    ['says the same id each time', 'call_0'],
+  ])('a server that %s: each step has an id of its own, in one turn and the next, and its result goes back to its call', async (_, id) => {
+    const log: FakeFetchLog[] = [];
+    let n = 0;
+    const reply = () =>
+      ++n % 3 === 0
+        ? { lines: sse('openai', [{ content: 'Saved.' }]) }
+        : { lines: sse('openai', [{ toolCalls: [{ index: 0, ...(id !== undefined && { id }), name: 'documents__write', args: `{"name":"${n}","text":"b"}` }] }, { finish: 'tool_calls' }]) };
+    const e = engine('openai', { log, reply });
+    const results: string[] = [];
+    const events: EngineEvent[] = [];
+    for (const runId of ['r1', 'r2']) {
+      for await (const ev of e.start({ runId, threadId: 't-ids', prompt: 'x', onToolResult: (call) => results.push(call) }, new AbortController().signal)) {
+        events.push(ev);
+        await approveAll(e)(ev);
+      }
+    }
+    const shown = events.flatMap((ev) => (ev.type === 'tool_call' ? [ev.toolCallId] : []));
+    const asked = events.flatMap((ev) => (ev.type === 'approval_request' ? [ev.toolCallId] : []));
+    expect(shown).toHaveLength(4);
+    // What the server says itself may come back in another turn; the run then tells them apart.
+    const perRun = events.flatMap((ev) => (ev.type === 'tool_call' ? [`${ev.runId} ${ev.toolCallId}`] : []));
+    expect(new Set(id === undefined ? shown : perRun).size).toBe(4);
+    expect(asked).toEqual(shown);
+    expect(results).toEqual(shown);
+    for (const { body } of log) {
+      const calls = (body.messages as { role: string; tool_calls?: { id: string }[]; tool_call_id?: string }[]).flatMap((m) => m.tool_calls?.map((c) => c.id) ?? []);
+      const answers = (body.messages as { tool_call_id?: string }[]).flatMap((m) => (m.tool_call_id === undefined ? [] : [m.tool_call_id]));
+      expect(answers).toEqual(calls);
+    }
+  });
+
   it('stops a turn that keeps calling tools, and offers none for its last words', async () => {
     const log: FakeFetchLog[] = [];
     const e = engine('openai', {

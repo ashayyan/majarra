@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { pictureBlock } from '../pictures.js';
 import {
   ApiEngine,
@@ -150,7 +151,7 @@ export const ANTHROPIC_MESSAGES_DIALECT: ApiDialect = {
           const block = isObject(event['content_block']) ? event['content_block'] : {};
           const str = (key: string): string => (typeof block[key] === 'string' ? block[key] : '');
           if (block['type'] === 'tool_use') {
-            blocks.set(index, { kind: 'tool', id: str('id'), name: str('name'), args: '', text: '', signature: '', data: '' });
+            blocks.set(index, { kind: 'tool', id: (str('id') || `toolu_${randomUUID()}`).slice(0, 120), name: str('name'), args: '', text: '', signature: '', data: '' });
           } else if (block['type'] === 'thinking') {
             blocks.set(index, { kind: 'thinking', id: '', name: '', args: '', text: str('thinking'), signature: str('signature'), data: '' });
           } else if (block['type'] === 'redacted_thinking') {
@@ -208,20 +209,19 @@ export const ANTHROPIC_MESSAGES_DIALECT: ApiDialect = {
     }
     if (!stopped) throw new ProviderError('INVALID_OUTPUT', `${provider.id} ended the stream early`, true);
     const ordered = [...blocks.entries()].sort(([a], [b]) => a - b);
-    const callId = (index: number, id: string): string => (id || `toolu_${index}`).slice(0, 120);
     const calls: WireCall[] = ordered
       .filter(([, b]) => b.kind === 'tool')
-      .map(([index, b]) => ({ id: callId(index, b.id), name: b.name, args: b.args }));
+      .map(([, b]) => ({ id: b.id, name: b.name, args: b.args }));
     let thinkingChars = 0;
     for (const [, b] of ordered) thinkingChars += b.text.length + b.signature.length + b.data.length;
     if (thinkingChars > THINKING_REPLAY_MAX) throw new ProviderError('INVALID_OUTPUT', `${provider.id} sent more reasoning than Majarra keeps`, false);
     // Only a reply with thinking in it needs to go back as sent; any other is rebuilt from text and calls.
     const replay = ordered.some(([, b]) => b.kind === 'thinking' || b.kind === 'redacted')
-      ? ordered.flatMap(([index, b]): Block[] => {
+      ? ordered.flatMap(([, b]): Block[] => {
           if (b.kind === 'thinking') return [{ type: 'thinking', thinking: b.text, signature: b.signature }];
           if (b.kind === 'redacted') return [{ type: 'redacted_thinking', data: b.data }];
           if (b.kind === 'text') return b.text.length > 0 ? [{ type: 'text', text: b.text }] : [];
-          if (b.kind === 'tool') return [{ type: 'tool_use', id: callId(index, b.id), name: b.name, input: args(b.args) }];
+          if (b.kind === 'tool') return [{ type: 'tool_use', id: b.id, name: b.name, input: args(b.args) }];
           return [];
         })
       : undefined;
