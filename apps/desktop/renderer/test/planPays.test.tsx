@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../src/App';
+import { stepsShown } from '../src/chat/stepsShown';
 import en from '../src/i18n/en.json';
 import { createMockBridge, SAMPLE_BOTS, SAMPLE_THREADS, type MockBridgeOptions } from '../src/mockBridge';
 
@@ -13,6 +14,7 @@ const job = (threadId: string) => ({
 
 /** What Plan in the work panel says a finished run and a job used, for a chat with a bot on `engine`. */
 async function used(options: MockBridgeOptions, member?: string) {
+  stepsShown.set('full');
   const first = SAMPLE_THREADS[0];
   if (!first) throw new Error('no sample chat');
   const thread = { ...first, ...(member && { botId: member }) };

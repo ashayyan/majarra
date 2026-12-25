@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../src/App';
 import type { JobItemView, JobView } from '../src/bridge';
 import { GoalBar } from '../src/chat/GoalBar';
 import { goalResult, ResultCard } from '../src/chat/ResultCard';
+import { useGoalEnd } from '../src/chat/useGoalEnd';
 import { MessageToolsContext } from '../src/messages/messageTools';
 import en from '../src/i18n/en.json';
 import { createMockBridge, SAMPLE_THREADS } from '../src/mockBridge';
@@ -112,5 +113,20 @@ describe('the end of a goal', () => {
     const user = userEvent.setup();
     await user.type(screen.getByRole('textbox', { name: en.chatPromptLabel }), 'Thanks{Enter}');
     await waitFor(() => expect((screen.getByRole('region', { name: 'Northlight is live' }).closest('li') as HTMLElement).nextElementSibling).toHaveTextContent('Thanks'));
+  });
+
+  it('keeps its place when the chat is read again and its messages have the names main gave them', () => {
+    const over = goal({ status: 'done', updatedAt: '2026-12-20T10:00:00.000Z' });
+    const here = [{ id: 'run-1', role: 'assistant' as const, text: 'Done.' }];
+    const main = [
+      { id: 'm1', role: 'user' as const, text: 'Step', at: '2026-12-20T09:58:00.000Z' },
+      { id: 'm2', role: 'assistant' as const, text: 'Done.', at: '2026-12-20T09:59:00.000Z' },
+      { id: 'm3', role: 'user' as const, text: 'Thanks', at: '2026-12-20T10:01:00.000Z' },
+    ];
+    const { result, rerender } = renderHook(({ job, messages }) => useGoalEnd(job, messages, true), { initialProps: { job: goal(), messages: here as Parameters<typeof useGoalEnd>[1] } });
+    rerender({ job: over, messages: here });
+    expect(result.current).toEqual({ jobId: 'job-1', after: 'run-1' });
+    rerender({ job: over, messages: main });
+    expect(result.current).toEqual({ jobId: 'job-1', after: 'm2' });
   });
 });

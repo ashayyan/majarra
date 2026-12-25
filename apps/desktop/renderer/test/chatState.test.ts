@@ -110,6 +110,14 @@ describe('chatReducer', () => {
       expect(chatReducer(ended, { type: 'adopted', runId: 'run-9', messages: stored })).toBe(ended);
     });
 
+    it('that ends before main handed over its prompt has the chat read again, and one that has it does not', () => {
+      const stored = [{ id: 'm1', role: 'user' as const, text: 'Before' }, { id: 'm2', role: 'user' as const, text: 'Daily check' }];
+      const running = feed(open(), delta(0, 'Hi', 'run-9'));
+      expect(feed(running, done(1, 'completed', 'run-9')).missed).toBe(running.missed + 1);
+      const synced = chatReducer(running, { type: 'adopted', runId: 'run-9', messages: stored });
+      expect(feed(synced, done(1, 'completed', 'run-9')).missed).toBe(running.missed);
+    });
+
     it('seen part way through is followed from there: its words say they go on, and its question comes', () => {
       let s = feed(open(), delta(4, ' half a word', 'run-9'), delta(5, 's', 'run-9'));
       expect(s.run).toMatchObject({ runId: 'run-9', text: '… half a words', partial: true });

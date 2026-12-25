@@ -133,7 +133,8 @@ test('1280: the steps follow the run through the approval to the end', async ({ 
 
   await page.getByRole('button', { name: 'Run this command', exact: true }).click();
   await expect(steps.last()).toContainText('Finished');
-  await expect(panel.getByRole('group', { name: 'Usage of this run' })).toContainText('2,252');
+  // Its tokens are for a person who has every step on show.
+  await expect(panel.getByRole('group', { name: 'This reply' })).toHaveCount(0);
   await expect(panel.getByRole('button', { name: 'Stop this run' })).toHaveCount(0);
   await expect(side(page).getByRole('list', { name: 'Needs you' })).toHaveCount(0);
   expect(await overflow(page)).toBeLessThanOrEqual(0);

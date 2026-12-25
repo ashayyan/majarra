@@ -518,6 +518,12 @@
   padding-block-start: var(--s-1);
 }
 
+.live-speed {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 /* ---------- UX-3: the run line ---------- */
 
 .run-line {

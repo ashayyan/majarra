@@ -3,11 +3,14 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ChatView } from '../src/chat/ChatView';
 import { ReplyChips } from '../src/chat/ReplyChips';
+import { stepsShown } from '../src/chat/stepsShown';
 import { ToolRow } from '../src/chat/ToolRow';
 import type { ThreadSummary } from '../src/bridge';
 import { Message } from '../src/messages/Message';
 import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
 import { ReducedMotionProvider } from '../src/motion/reducedMotion';
+import type { UsageRun } from '../src/usage/api';
+import { sampleUsage } from '../src/usage/sampleUsage';
 import en from '../src/i18n/en.json';
 
 // UX-3: chips under finished replies, the pixel caret, tool rows and the run state line.
@@ -34,7 +37,7 @@ async function sending() {
 }
 
 describe('reply chips', () => {
-  it('shows tokens and time under a finished reply, and no price: a chat with no bot runs on a plan', async () => {
+  it('shows the time under a finished reply, with every step on show its tokens too, and no price: a chat with no bot runs on a plan', async () => {
     const { bridge } = await sending();
     emit(bridge, { type: 'text_delta', seq: 0, text: 'Hello' });
     emit(bridge, { type: 'usage', seq: 1, inputTokens: 1000, outputTokens: 234, costUsd: 0.0042 });
@@ -43,6 +46,8 @@ describe('reply chips', () => {
 
     emit(bridge, { type: 'result', seq: 2, status: 'completed' });
     const chips = screen.getByRole('list', { name: 'About this reply' });
+    expect(within(chips).getByRole('listitem').textContent).toMatch(/\d(\.\d)? s/);
+    act(() => stepsShown.set('full'));
     const items = within(chips).getAllByRole('listitem');
     expect(items).toHaveLength(2);
     expect(items[0]).toHaveTextContent('1.2K tokens');
@@ -51,6 +56,7 @@ describe('reply chips', () => {
   });
 
   it('says the price of a reply only when the person\'s own key paid for it', () => {
+    stepsShown.set('full');
     const meta = { tokens: 1234, costUsd: 0.0042 };
     const { rerender } = render(<ReplyChips meta={meta} money />);
     expect(screen.getByRole('list')).toHaveTextContent('$0.004');
@@ -59,6 +65,22 @@ describe('reply chips', () => {
     // A backup on a plan wrote it.
     rerender(<ReplyChips meta={{ ...meta, answeredBy: { engine: 'claude', reason: 'NETWORK' } }} money />);
     expect(screen.getByRole('list')).not.toHaveTextContent('$');
+  });
+
+  it('says what a stored reply took from what main kept of its run', async () => {
+    stepsShown.set('full');
+    const usage = sampleUsage([THREAD.id], new Date());
+    const at = Date.now();
+    const run = { ...(usage.runs[THREAD.id]?.[0] as UsageRun), inputTokens: 1000, outputTokens: 234, status: 'done' as const, startedAt: new Date(at - 60_000).toISOString(), endedAt: new Date(at + 60_000).toISOString() };
+    const bridge = createMockBridge({
+      threads: SAMPLE_THREADS,
+      messages: { [THREAD.id]: [{ role: 'user', text: 'go' }, { role: 'assistant', text: 'Old reply' }] },
+      usage: { ...usage, runs: { [THREAD.id]: [run] } },
+      reply: 'manual',
+    });
+    render(<ChatView bridge={bridge} threadId={THREAD.id} />);
+    const chips = await screen.findByRole('list', { name: 'About this reply' });
+    expect(within(chips).getAllByRole('listitem').map((i) => i.querySelector('bdi')?.textContent)).toEqual(['1.2K tokens', '2 min 0 s', expect.stringMatching(/tok\/s$/)]);
   });
 
   it('shows no chips for a stored reply the engine never measured', async () => {

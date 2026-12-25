@@ -214,6 +214,18 @@
 
 /* ---------- What it used ---------- */
 
+.run-usage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--s-4);
+}
+
+.run-usage-title {
+  margin: 0;
+  color: var(--ink-2);
+  font: 560 var(--t-small)/18px var(--font);
+}
+
 .run-usage dl {
   display: flex;
   flex-wrap: wrap;

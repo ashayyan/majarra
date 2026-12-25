@@ -5,7 +5,7 @@ import { LineIcon } from '../icons/LineIcon';
 import { Message } from '../messages/Message';
 import { useMessageTools } from '../messages/messageTools';
 import { SpeakerTag, type Speaker } from '../rooms/RoomSky';
-import type { ApprovalEntry, ChatMessage, ChatState, ToolEntry } from './chatState';
+import type { ApprovalEntry, ChatMessage, ChatState, ReplyMeta, ToolEntry } from './chatState';
 import { LoadedClarify, LoadedTodo, type ClarifyState } from './ChatCards';
 import { isClarifyTool } from './clarify';
 import { LiveSpeed } from './LiveSpeed';
@@ -14,10 +14,12 @@ import { CHAT_READY } from './ready';
 import { WhyMark } from './WhyMark';
 import { FallbackNote } from './ReplyChips';
 import { Steps } from './Steps';
+import { stepsShown } from './stepsShown';
 import { isTodoTool, readTodos } from './todos';
 import type { ToolDetails } from './toolDetails';
 import { goalTurn, withoutGoalBlocks } from './goalTurns';
 import type { GoalEnd } from './useGoalEnd';
+import { useLocalStore } from '../shell/localStore';
 import { LoadError } from '../states/Blocks';
 import { useVirtualLog } from './useVirtualLog';
 
@@ -199,15 +201,18 @@ export interface ChatLogProps {
   result: ReactNode;
   /** Whether the person's own API key paid for a reply: only then does it say a price. */
   money: (m: ChatMessage) => boolean;
+  /** What a reply took. */
+  numbersOf: (m: ChatMessage) => ReplyMeta | undefined;
   onOlder: (retry?: boolean) => void;
   /** The person jumped to the latest words. */
   onJump: () => void;
 }
 
 /** Everything said in a chat, oldest first. Only the rows in the window are built (P1.5-F2). */
-export function ChatLog({ ref, state, rows, room, speakerOf, details, editableId, onEdit, clarifyStateOf, onAnswer, approval, result, money, onOlder, onJump }: ChatLogProps) {
+export function ChatLog({ ref, state, rows, room, speakerOf, details, editableId, onEdit, clarifyStateOf, onAnswer, approval, result, money, numbersOf, onOlder, onJump }: ChatLogProps) {
   const t = useT();
   const tools = useMessageTools();
+  const full = useLocalStore(stepsShown) === 'full';
   // The row holding focus stays mounted when it scrolls out of the window.
   const [focusKey, setFocusKey] = useState<string | null>(null);
   const keep: string[] = [];
@@ -264,19 +269,20 @@ export function ChatLog({ ref, state, rows, room, speakerOf, details, editableId
       const m = row.message;
       const editId = m.byMain ? undefined : editableId(m);
       const steps = plainSteps(m.tools ?? []);
+      const meta = numbersOf(m);
       body = (
         <>
           {room && m.role === 'assistant' && <SpeakerTag speaker={speakerOf(m.botId)} />}
           {m.steering && <p className="muted small chat-steer-label">{t('chatSteerNote')}</p>}
-          {steps.length > 0 && <Steps tools={steps} approvals={state.approvals} details={details} ms={m.meta?.ms} />}
+          {steps.length > 0 && <Steps tools={steps} approvals={state.approvals} details={details} ms={meta?.ms} />}
           {(m.text || m.role === 'user') && <Message role={m.role} text={m.text} />}
           {m.role === 'assistant' && (
             <ReplyCards tools={m.tools} approvals={state.approvals} details={details} clarify={clarifyStateOf(m.id)} onAnswer={onAnswer} />
           )}
           {m.role === 'assistant' && tools.below?.(m)}
-          {m.meta && <FallbackNote meta={m.meta} />}
-          {CHAT_READY && m.why && !m.meta?.answeredBy && <WhyMark why={m.why} />}
-          <MessageActions text={m.text} meta={m.meta} money={money(m)} onEdit={editId === undefined ? undefined : () => onEdit(m, editId)}>
+          {meta && <FallbackNote meta={meta} />}
+          {CHAT_READY && m.why && !meta?.answeredBy && <WhyMark why={m.why} />}
+          <MessageActions text={m.text} meta={meta} money={money(m)} onEdit={editId === undefined ? undefined : () => onEdit(m, editId)}>
             {m.role === 'assistant' && tools.actions?.(m)}
           </MessageActions>
         </>
@@ -295,7 +301,7 @@ export function ChatLog({ ref, state, rows, room, speakerOf, details, editableId
           {steps.length > 0 && <Steps tools={steps} approvals={state.approvals} details={details} />}
           {said && <Message role="assistant" text={said} streaming />}
           <ReplyCards tools={run.tools} approvals={state.approvals} details={details} clarify="waiting" onAnswer={onAnswer} />
-          {run.text && <LiveSpeed text={run.text} firstTextAt={run.firstTextAt} />}
+          {full && run.text && <LiveSpeed text={run.text} firstTextAt={run.firstTextAt} />}
         </>
       );
     }

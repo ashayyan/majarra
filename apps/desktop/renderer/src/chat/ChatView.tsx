@@ -112,6 +112,7 @@ import { useLongPaste } from './useLongPaste';
 import { usePlanMode } from './usePlanMode';
 import { usePlusSections } from './usePlusSections';
 import { useRecall } from './useRecall';
+import { useReplyNumbers } from './useReplyNumbers';
 import { useQueue, WaitingList } from './Waiting';
 import { useWarmEngine } from './useWarmEngine';
 import { Versions } from './Versions';
@@ -477,6 +478,7 @@ export function ChatView({
   /** The approval whose Always allow could not be saved: its record says so. */
   const [notSaved, setNotSaved] = useState<string | null>(null);
 
+  const numbersOf = useReplyNumbers(bridge, state.threadId, state.messages);
   const rows = logRows(state, settings.notes, goalEnd, notSaved);
 
   /**
@@ -684,10 +686,14 @@ export function ChatView({
     if (state.threadId) started = await job.start(goal, undefined, true);
     else {
       // From Home or a new chat: the chat first, then the goal in it. It is read once the chat is open.
+      // The bot may say its first words before that.
       setGoalStarting(true);
+      chat.hold();
       const created = await newChat(goal);
       started = created.ok && created.refused === null && (await startJob(bridge, { threadId: created.threadId, goal, persist: true })).ok;
+      const early = chat.release(created.ok ? created.threadId : null);
       if (created.ok) openChat(created.threadId, created.runsOn);
+      if (early.length > 0) dispatch({ type: 'events', events: early, at: performance.now() });
       setGoalStarting(false);
       if (created.ok && created.refused !== null) return settings.refused(created.refused);
     }
@@ -1177,6 +1183,7 @@ export function ChatView({
         )}
         result={plan && <ResultCard bridge={bridge} job={plan} onSteps={panel ? () => panel.show('plan') : undefined} />}
         money={(m) => (room ? keyed(m.botId) : planPays === false)}
+        numbersOf={numbersOf}
         onOlder={chat.loadOlder}
         onJump={() => boxRef.current?.focus()}
       />

@@ -2,8 +2,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { BridgeChannel } from '../src/bridge';
 import { ChatView } from '../src/chat/ChatView';
 import { goalTurn, withoutGoalBlocks } from '../src/chat/goalTurns';
 import en from '../src/i18n/en.json';
@@ -79,5 +80,68 @@ describe('a goal from a new chat', () => {
     await waitFor(() => expect(box).toHaveValue(''));
     expect(await screen.findByText('Put Northlight online', { selector: '.msg *, .msg' })).toBeInTheDocument();
     expect(document.querySelector('.chat-empty')).toBeNull();
+  });
+
+  it("has the bot's first words, also those that came before the chat was open", async () => {
+    const mock = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' });
+    let started = false;
+    const invoke = vi.fn(async (channel: BridgeChannel, payload: never) => {
+      const answer = await mock.invoke(channel, payload);
+      if (channel === 'job.start') {
+        const { threadId } = payload as { threadId: string };
+        mock.emit({ threadId, event: { runId: 'run-1', type: 'text_delta', seq: 0, text: 'Six steps.' } });
+        mock.emit({ threadId, event: { runId: 'run-1', type: 'result', seq: 1, status: 'completed' } });
+        started = true;
+      }
+      if (channel !== 'thread.get' || !started) return answer;
+      const at = new Date().toISOString();
+      const messages = [
+        { id: 'g1', role: 'user', text: PLAN, createdAt: at },
+        { id: 'g2', role: 'assistant', text: 'Six steps.', createdAt: at },
+      ];
+      return { ok: true, data: { ...(answer as { data: object }).data, messages } };
+    });
+    const user = userEvent.setup();
+    render(<ChatView bridge={{ ...mock, invoke }} threadId={null} />);
+    await user.click(await screen.findByRole('button', { name: en.agentsGoalMode }));
+    await user.type(screen.getByRole('textbox', { name: en.chatPromptLabel }), 'Put Northlight online');
+    await user.click(screen.getByRole('button', { name: en.agentsGoalSend }));
+    // Under the goal as main wrote it down, each said once.
+    await waitFor(() => {
+      expect(screen.getAllByText('Six steps.')).toHaveLength(1);
+      expect(screen.getAllByText('with a contact page')).toHaveLength(1);
+    });
+  });
+});
+
+describe('a goal at work in the open chat', () => {
+  it("shows each turn's heading, also of a turn that is over before main has said what it was about", async () => {
+    const mock = createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual', messages: { [THREAD.id]: [{ role: 'user', text: 'Hello' }, { role: 'assistant', text: 'Hi.' }] } });
+    const late: (() => void)[] = [];
+    let turns = false;
+    const invoke = vi.fn(async (channel: BridgeChannel, payload: never) => {
+      const answer = await mock.invoke(channel, payload);
+      if (channel !== 'thread.get' || !turns) return answer;
+      const { data } = answer as { data: { messages: unknown[] } };
+      const at = new Date().toISOString();
+      const added = [
+        { id: 'g1', threadId: THREAD.id, role: 'user', text: STEP, createdAt: at },
+        { id: 'g2', threadId: THREAD.id, role: 'assistant', text: 'The pages are up.', createdAt: at },
+      ];
+      await new Promise<void>((go) => late.push(go));
+      return { ok: true, data: { ...data, messages: [...data.messages, ...added] } };
+    });
+    render(<ChatView bridge={{ ...mock, invoke }} threadId={THREAD.id} />);
+    const log = await screen.findByRole('list', { name: en.chatMessages });
+    turns = true;
+    act(() => {
+      mock.emit({ threadId: THREAD.id, event: { runId: 'run-1', type: 'text_delta', seq: 0, text: 'The pages are up.' } });
+      mock.emit({ threadId: THREAD.id, event: { runId: 'run-1', type: 'result', seq: 1, status: 'completed' } });
+    });
+    expect(await within(log).findByText('The pages are up.')).toBeInTheDocument();
+    await waitFor(() => expect(late.length).toBeGreaterThan(0));
+    await act(async () => late.splice(0).forEach((go) => go()));
+    await waitFor(() => expect(log).toHaveTextContent('Step 2 of 6: Build the pages'));
+    expect(within(log).getAllByText('The pages are up.')).toHaveLength(1);
   });
 });

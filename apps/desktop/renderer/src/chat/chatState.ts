@@ -247,6 +247,8 @@ export interface RunState {
   notes: readonly ChatMessage[];
   /** Started elsewhere (a routine, the ask bar, the phone) or before this view opened; its prompt is read from main. */
   adopted?: true;
+  /** An adopted run whose prompt main has handed over. */
+  prompted?: true;
   /** What it did before was never seen here: the chat is read again when it ends. */
   partial?: true;
   /** Followed in the middle of its words: the first ones here say that they go on from others. */
@@ -489,8 +491,8 @@ function finish(
   // P7-B1: the notes it read during the reply follow it.
   const messages = [...state.messages, ...(kept ? [reply] : []), ...run.notes];
   // The chat is still being read, and what comes may be from before this reply: read it once more.
-  // So is a run whose beginning only main has.
-  if (state.load === 'loading' || run.partial) state = { ...state, missed: state.missed + 1 };
+  // So is a run whose beginning, or whose prompt, only main has.
+  if (state.load === 'loading' || run.partial || (run.adopted && !run.prompted)) state = { ...state, missed: state.missed + 1 };
   const settled = passGates(approvals, end.runId);
   const textRunId = run.text ? id : state.textRunId;
   const ended = endActivity(activity, end, at);
@@ -752,10 +754,10 @@ function settle(state: ChatState, approvalId: string, change: (a: ApprovalEntry)
 export function chatReducer(state: ChatState, action: ChatAction): ChatState {
   switch (action.type) {
     case 'adopted': {
-      const run = state.run;
       const prompt = action.messages.findLast((m) => m.role === 'user');
-      if (!run?.adopted || run.runId !== action.runId || !prompt) return state;
-      if (state.messages.some((m) => m.id === prompt.id)) return run.promptId === prompt.id ? state : withPrompt(state, run, prompt.id);
+      if (!state.run?.adopted || state.run.runId !== action.runId || !prompt) return state;
+      const run: RunState = { ...state.run, prompted: true };
+      if (state.messages.some((m) => m.id === prompt.id)) return withPrompt(state, run, prompt.id);
       return withPrompt({ ...state, messages: [...state.messages, prompt] }, run, prompt.id);
     }
     case 'loaded':

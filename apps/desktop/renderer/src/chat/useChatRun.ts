@@ -55,7 +55,7 @@ export interface ChatRun {
   moveTo: (threadId: string, info: ChatInfo) => void;
   /** Whether this chat is still the one on screen, asked after an answer from main. */
   isOpen: (threadId: string) => boolean;
-  /** Keeps the events of chats not shown here, until `release` gives back what came for one (an edit on its way). */
+  /** Keeps the events of chats not shown here, until `release` gives back what came for one (an edit or a new chat's goal on its way). */
   hold: () => void;
   release: (threadId: string | null) => readonly RunEvent[];
   /** `limit`: how many messages, where a page is not enough. */
@@ -84,8 +84,8 @@ export function useChatRun(bridge: MajarraBridge | null, threadId: string | null
   // The thread events belong to. Updated before paint so a run started from a new thread
   // is never filtered out by a stale id.
   const threadRef = useRef(state.threadId);
-  /** P7-B1: events of chats not shown here, kept only while an edit from here is on its way. */
-  const forkHeld = useRef<Map<string, RunEvent[]> | null>(null);
+  /** P7-B1: events of chats not shown here, kept only while an edit or a new chat's goal is on its way. */
+  const heldEvents = useRef<Map<string, RunEvent[]> | null>(null);
   useLayoutEffect(() => {
     threadRef.current = state.threadId;
   }, [state.threadId]);
@@ -101,8 +101,8 @@ export function useChatRun(bridge: MajarraBridge | null, threadId: string | null
       const read = readRunEvent(payload);
       if (!read) return;
       if (read.threadId !== threadRef.current) {
-        // P7-B1: while an edit is on its way, the new chat's first events may come before its id.
-        const held = forkHeld.current;
+        // P7-B1: the first events of a chat made here may come before its id.
+        const held = heldEvents.current;
         if (held) held.set(read.threadId, [...(held.get(read.threadId) ?? []), read.event]);
         return;
       }
@@ -308,11 +308,11 @@ export function useChatRun(bridge: MajarraBridge | null, threadId: string | null
   }, []);
   const isOpen = useCallback((id: string) => threadRef.current === id, []);
   const hold = useCallback(() => {
-    forkHeld.current = new Map();
+    heldEvents.current = new Map();
   }, []);
   const release = useCallback((id: string | null) => {
-    const held = forkHeld.current;
-    forkHeld.current = null;
+    const held = heldEvents.current;
+    heldEvents.current = null;
     return (id !== null && held?.get(id)) || [];
   }, []);
   const reload = useCallback(() => {

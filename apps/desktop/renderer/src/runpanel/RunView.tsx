@@ -5,10 +5,12 @@ import { formatCost, formatLatency } from '../chat/replyMeta';
 import { markEstimate, planUnitsText } from '../usage/format';
 import type { ActivityView, StepStatus, StepView } from '../chat/activity';
 import type { EngineErrorCode } from '../chat/chatState';
+import { stepsShown } from '../chat/stepsShown';
 import { toolUnrun, toolWants, toolWords } from '../chat/toolWords';
 import { LineIcon } from '../icons/LineIcon';
 import { PlanetDot } from '../planets/PlanetDot';
 import type { Speaker } from '../rooms/RoomSky';
+import { useLocalStore } from '../shell/localStore';
 import { StepNode } from './StepNode';
 import type { RunPanelSnapshot } from './RunPanel';
 
@@ -111,43 +113,42 @@ export function Elapsed({ view }: { view: Pick<ActivityView, 'live' | 'startedAt
 }
 
 /**
- * What the run used, last and quiet: tokens for every run, the plan's own units on a plan, and money
- * only for a bot known to run on the person's own key.
+ * What the run used, last and quiet: the plan's own units on a plan, money only for a bot known to run
+ * on the person's own key, and its tokens for a person who has every step on show. Nothing until the
+ * run says it.
  */
 function Usage({ view, plan, t }: { view: ActivityView; plan: boolean | undefined; t: T }) {
-  const usage = view.usage;
-  if (!usage) {
-    return (
-      <div role="group" aria-label={t('runPanelUsage')} className="run-usage">
-        <dl>
-          <div>
-            <dt>{t('runPanelTokens')}</dt>
-            <dd>{t('runPanelNotYet')}</dd>
-          </div>
-        </dl>
-      </div>
-    );
-  }
+  const id = useId();
+  const full = useLocalStore(stepsShown) === 'full';
+  const { usage } = view;
   const money = plan === false;
+  if (!usage || !(full || money || usage.planUnits.length > 0)) return null;
   return (
-    <div role="group" aria-label={t('runPanelUsage')} className="run-usage">
+    <div role="group" aria-labelledby={id} className="run-usage">
+      <p id={id} className="run-usage-title">
+        {t('runPanelUsage')}
+      </p>
       <dl>
-        <div>
-          <dt>{t('runPanelTokens')}</dt>
-          <dd>{COUNT.format(usage.inputTokens + usage.outputTokens)}</dd>
-        </div>
-        <div>
-          <dt>{t('runPanelIn')}</dt>
-          <dd>{COUNT.format(usage.inputTokens)}</dd>
-        </div>
-        <div>
-          <dt>{t('runPanelOut')}</dt>
-          <dd>{COUNT.format(usage.outputTokens)}</dd>
-        </div>
-        <div>
-          <dt>{t('runPanelCache')}</dt>
-          <dd>{COUNT.format(usage.cacheTokens)}</dd>
-        </div>
+        {full && (
+          <>
+            <div>
+              <dt>{t('runPanelTokens')}</dt>
+              <dd>{COUNT.format(usage.inputTokens + usage.outputTokens)}</dd>
+            </div>
+            <div>
+              <dt>{t('runPanelIn')}</dt>
+              <dd>{COUNT.format(usage.inputTokens)}</dd>
+            </div>
+            <div>
+              <dt>{t('runPanelOut')}</dt>
+              <dd>{COUNT.format(usage.outputTokens)}</dd>
+            </div>
+            <div>
+              <dt>{t('runPanelCache')}</dt>
+              <dd>{COUNT.format(usage.cacheTokens)}</dd>
+            </div>
+          </>
+        )}
         {money &&
           (usage.costUsd === null ? (
             <div>

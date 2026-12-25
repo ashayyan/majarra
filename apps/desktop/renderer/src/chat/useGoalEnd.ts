@@ -30,5 +30,8 @@ export function useGoalEnd(job: JobView | null, messages: readonly ChatMessage[]
   }
   if (!over && !(job && watched?.id === job.id && watched.end)) return null;
   if (!job || job.status !== 'done') return null;
-  return watched?.id === job.id ? (watched.end ?? null) : endByTime(job, messages);
+  if (watched?.id !== job.id) return endByTime(job, messages);
+  const end = watched.end ?? null;
+  // Read again, the chat has main's own names for the messages that came in here.
+  return end === null || end.after === null || messages.some((m) => m.id === end.after) ? end : endByTime(job, messages);
 }

@@ -2,9 +2,11 @@ import { engineName } from '../bots/engineNames';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
 import { clockTime } from '../i18n/clock';
+import { useLocalStore } from '../shell/localStore';
 import { payerOf } from '../usage/engineKinds';
 import type { FallbackReason, ReplyMeta } from './chatState';
-import { replyChips } from './replyMeta';
+import { replyChips, type ChipKind } from './replyMeta';
+import { stepsShown } from './stepsShown';
 
 const FALLBACK_TEXT: Readonly<Record<FallbackReason, MessageKey>> = {
   AUTH_REQUIRED: 'replyFallbackAuth',
@@ -34,15 +36,20 @@ export function FallbackNote({ meta }: { meta: ReplyMeta }) {
   return <p className="reply-fallback">{fillTemplate(t(FALLBACK_TEXT[by.reason]), { engine })}</p>;
 }
 
+/** Numbers for a person who wants to see how the work goes: shown with every step. */
+const INSIDE: ReadonlySet<ChipKind> = new Set<ChipKind>(['tokens', 'speed']);
+
 /**
- * Tokens, cost and reply time of a finished reply (UX-3). Nothing when nothing was measured.
+ * Cost and reply time of a finished reply (UX-3), and with every step on show its tokens and speed.
+ * Nothing when nothing was measured.
  * `money`: the person's own API key paid. A plan's reply says no price, and neither does one that a
  * backup on a plan wrote.
  */
 export function ReplyChips({ meta, money }: { meta: ReplyMeta; money: boolean }) {
   const t = useT();
   const priced = money && (meta.answeredBy === undefined || payerOf(meta.answeredBy.engine) === 'key');
-  const chips = replyChips(meta).filter((chip) => chip.kind !== 'cost' || priced);
+  const full = useLocalStore(stepsShown) === 'full';
+  const chips = replyChips(meta).filter((chip) => (chip.kind !== 'cost' || priced) && (full || !INSIDE.has(chip.kind)));
   if (chips.length === 0) return null;
   return (
     <ul className="reply-chips" aria-label={t('chipsLabel')}>

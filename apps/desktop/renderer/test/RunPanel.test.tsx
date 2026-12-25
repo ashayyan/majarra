@@ -12,6 +12,7 @@ import type { MajarraBridge, ThreadSummary } from '../src/bridge';
 import { ChatView } from '../src/chat/ChatView';
 import { chatReducer, initialChat, type ChatState, type RunEvent } from '../src/chat/chatState';
 import { activityView } from '../src/chat/activity';
+import { stepsShown } from '../src/chat/stepsShown';
 import { createRunPanelStore, RunPanel } from '../src/runpanel/RunPanel';
 import { createMockBridge, SAMPLE_THREADS, type MockBridge } from '../src/mockBridge';
 import { fakeWindow, yesTo } from './helpers';
@@ -55,6 +56,7 @@ const stepTexts = () => steps().map((li) => li.textContent?.replace(/\s+/g, ' ')
 
 describe('UX-4 run panel: timeline from the run events', () => {
   it('builds thinking → tool → approval → result from the FakeEngine approval script', async () => {
+    stepsShown.set('full');
     const { bridge } = spied();
     const user = await renderApp(bridge);
     // No run yet: no steps, and the panel stays closed.
@@ -91,7 +93,7 @@ describe('UX-4 run panel: timeline from the run events', () => {
     expect(done.at(-1)).toHaveTextContent('Finished');
     expect(done.some((li) => li.hasAttribute('aria-current'))).toBe(false);
 
-    const usage = within(panel()).getByRole('group', { name: 'Usage of this run' });
+    const usage = within(panel()).getByRole('group', { name: en.runPanelUsage });
     expect(usage).toHaveTextContent('2,252');
     expect(usage).toHaveTextContent(/In.*1,840/);
     expect(usage).toHaveTextContent(/Out.*412/);
@@ -192,7 +194,7 @@ function scripted(decision: 'approved' | 'denied' | null): ChatState {
   });
   if (!decision) return s;
   s = chatReducer(s, { type: 'decided', approvalId: 'ap', outcome: decision });
-  return chatReducer(s, { type: 'events', at: 2500, events: [ev(2, { type: 'result', status: 'completed' })] });
+  return chatReducer(s, { type: 'events', at: 2500, events: [ev(2, { type: 'usage', inputTokens: 80, outputTokens: 40 }), ev(3, { type: 'result', status: 'completed' })] });
 }
 
 function renderSnapshot(state: ChatState) {
@@ -223,6 +225,7 @@ describe('UX-4 run panel: status in words', () => {
   });
 
   it('reads from how the run stands, to its steps, to what it used', () => {
+    stepsShown.set('full');
     renderSnapshot(scripted('approved'));
     const aside = panel();
     const order = [within(aside).getByTestId('run-elapsed'), within(aside).getByRole('list', { name: en.runPanelSteps }), within(aside).getByRole('group', { name: en.runPanelUsage })];
@@ -250,6 +253,25 @@ describe('UX-4 run panel: status in words', () => {
     expect(within(group).queryByText(en.runPanelCost) !== null).toBe(shown);
     expect((group.textContent ?? '').includes('$')).toBe(shown && costUsd !== null);
     expect(group).toHaveTextContent(en.runPanelPlanUse);
+  });
+
+  it('says what a reply used only where there is something to say, and its tokens only with every step on show', () => {
+    renderSnapshot(scripted('approved'));
+    expect(screen.queryByRole('group', { name: en.runPanelUsage })).toBeNull();
+    act(() => stepsShown.set('full'));
+    expect(screen.getByRole('group', { name: en.runPanelUsage })).toHaveTextContent(en.runPanelTokens);
+    // The goal over it has numbers of its own, so these say whose they are.
+    expect(screen.getByText(en.runPanelUsage)).toBeVisible();
+  });
+
+  it('says nothing of numbers its run has not reported', () => {
+    stepsShown.set('full');
+    const view = activityView(scripted('approved'));
+    if (!view) throw new Error('no view');
+    const store = createRunPanelStore();
+    store.set({ threadId: 't', view: { ...view, usage: null }, hasHistory: true, plan: false });
+    render(<RunPanel store={store} onStop={() => undefined} />);
+    expect(screen.queryByRole('group', { name: en.runPanelUsage })).toBeNull();
   });
 
   it("a tool's step is said in plain words; its own name and the whole of its target are one press away", async () => {
