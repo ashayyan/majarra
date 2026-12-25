@@ -1,4 +1,5 @@
 /** God mode's report and history, and Never rules, in the mock bridge (package 1). */
+import type { GodModeSession } from '../bridge';
 import { answer, fields, refuse, type MockPackage } from './packages';
 
 const SESSION = '6d0de000-0000-4000-8000-000000000001';
@@ -64,40 +65,78 @@ export const SAMPLE_GOD_REPORT = {
   ],
   more: false,
 };
-const HISTORY = {
-  sessions: [
-    { id: SESSION, goal: GOAL, target: PC, startedAt: '2026-12-24T08:10:00.000Z', ended: null, waiting: 2 },
-    { id: '6d0de000-0000-4000-8000-000000000002', goal: 'Sort the invoices', target: PC, startedAt: '2026-12-21T19:00:00.000Z', ended: 'done', waiting: 0 },
+/** A session that ran out of time, with a step left undone and more changed on the computer. */
+export const SAMPLE_GOD_PAST = {
+  session: { ...SAMPLE_GOD_REPORT.session, waiting: 1, id: '6d0de000-0000-4000-8000-000000000002', startedAt: '2026-12-21T19:00:00.000Z', endsAt: '2026-12-21T23:00:00.000Z', cap: 50, spent: 9.5 },
+  goal: 'Sort the invoices and send the summary',
+  ended: 'window',
+  items: [
+    step(0, 'Rename the invoices by date', 'invoices/index.csv'),
+    step(1, 'Send the summary to the accountant', 'invoices/summary.pdf', { status: 'open', attempts: 2, proof: null, lastFailure: 'The mail app was not connected' }),
   ],
+  entries: [
+    entry(21, { kind: 'snapshot', text: 'Renaming 42 files in invoices', snapshotId: '6d0de000-0000-4000-8000-000000000202' }),
+    entry(22, { kind: 'changed', text: 'Installed qpdf 11.9', why: 'To join the PDF files' }),
+    entry(23, { kind: 'keeps_running', text: 'A nightly backup of the invoices folder' }),
+    entry(24, { kind: 'sent', text: 'A question to billing@example.com' }),
+    entry(25, { kind: 'bought', text: 'One month of the PDF service, 9.50 USD' }),
+    entry(26, { kind: 'refused', text: 'Turning off the firewall', why: 'security_off' }),
+    entry(27, { kind: 'sent_back', text: 'Deleting the old folder for good', why: 'It moved the folder aside instead' }),
+    entry(28, { kind: 'parked', itemPosition: 1, text: 'Connect the mail app', parked: 'connect', about: 'gmail' }),
+  ],
+  more: true,
 };
+
+type Report = { session: GodModeSession; goal: string | null; ended: string | null; items: Record<string, unknown>[]; entries: Record<string, unknown>[]; more: boolean };
 
 const ANSWERS = ['allow', 'done', 'skip', 'text'];
 
-export const createGodMock: MockPackage = () => {
-  const report = structuredClone(SAMPLE_GOD_REPORT) as unknown as { session: { waiting: number }; items: Record<string, unknown>[]; entries: Record<string, unknown>[] };
-  const parked = (id: unknown) => report.entries.find((e) => e.id === id && e.kind === 'parked');
+export const createGodMock: MockPackage = (world) => {
+  const reports = new Map<string, Report>();
+  for (const sample of [SAMPLE_GOD_REPORT, SAMPLE_GOD_PAST]) reports.set(sample.session.id, structuredClone(sample) as unknown as Report);
+  /** The sessions turned on here have a report too, empty at first, that stays when they are stopped. */
+  const upToDate = () => {
+    const on = world.godSessions();
+    for (const session of on) {
+      const report = reports.get(session.id);
+      if (!report) reports.set(session.id, { session, goal: null, ended: null, items: [], entries: [], more: false });
+      else if (session.id !== SESSION) report.session = session;
+    }
+    for (const report of reports.values()) if (report.ended === null && report.session.id !== SESSION && !on.some((s) => s.id === report.session.id)) report.ended = 'person';
+    return [...reports.values()].sort((a, b) => Date.parse(b.session.startedAt) - Date.parse(a.session.startedAt));
+  };
+  const parked = (id: unknown) => {
+    for (const report of reports.values()) for (const entry of report.entries) if (entry.id === id && entry.kind === 'parked') return { report, entry };
+    return null;
+  };
   return (channel, payload) => {
     const p = fields(payload);
     switch (channel) {
       case 'godMode.report':
-        return answer(p.id === SESSION ? report : null);
+        upToDate();
+        return answer(reports.get(String(p.id)) ?? null);
       case 'godMode.history':
-        return answer({ sessions: HISTORY.sessions.slice(0, Number(p.limit)).map((s) => (s.id === SESSION ? { ...s, waiting: report.session.waiting } : s)) });
+        return answer({
+          sessions: upToDate()
+            .slice(0, Number(p.limit))
+            .map(({ session, goal, ended }) => ({ id: session.id, goal, target: session.target, startedAt: session.startedAt, ended, waiting: session.waiting })),
+        });
       case 'godMode.answer': {
-        const waits = parked(p.entryId);
-        if (!waits || !ANSWERS.includes(String(p.answer))) return refuse('NOT_FOUND');
+        const found = parked(p.entryId);
+        if (!found || !ANSWERS.includes(String(p.answer))) return refuse('NOT_FOUND');
+        const { report, entry: waits } = found;
         if (waits.answer !== null) return answer({ answered: false });
         waits.answer = p.answer;
-        report.session.waiting -= 1;
+        report.session = { ...report.session, waiting: (report.session.waiting ?? 0) - 1 };
         // A step that was skipped stays undone; the others go on.
         const step = report.items.find((i) => i.position === waits.itemPosition);
         if (step) delete step.parked;
         return answer({ answered: true });
       }
       case 'godMode.openPage':
-        return answer({ opened: parked(p.entryId)?.hasPage === true });
+        return answer({ opened: parked(p.entryId)?.entry.hasPage === true });
       case 'godMode.restore':
-        return p.sessionId === SESSION && report.entries.some((e) => e.snapshotId === p.snapshotId) ? answer({ putBack: 3, keptNewer: 1 }) : refuse('NOT_FOUND');
+        return reports.get(String(p.sessionId))?.entries.some((e) => e.snapshotId === p.snapshotId) ? answer({ putBack: 3, keptNewer: ['site/notes.md'] }) : refuse('NOT_FOUND');
       default:
         return undefined;
     }

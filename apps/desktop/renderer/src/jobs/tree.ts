@@ -28,9 +28,13 @@ export function jobTree(items: readonly JobItemView[]): JobNode[] {
   return roots.map((r) => build(r, 1));
 }
 
-/** The step main works next, as it picks it: the first open one whose subtasks are all done. -1 when none. */
+/** The steps a step waits for: the ones it comes after that are not done yet. */
+export const waitsFor = (job: Pick<JobView, 'items'>, item: JobItemView): number[] =>
+  (item.after ?? []).filter((p) => job.items.some((i) => i.position === p && i.status !== 'done'));
+
+/** The step main works next, as it picks it: the first open one that waits for nothing and whose subtasks are all done. -1 when none. */
 export function currentPosition(job: Pick<JobView, 'items'>): number {
-  const next = job.items.find((i) => i.status === 'open' && job.items.every((c) => c.parent !== i.position || c.status === 'done'));
+  const next = job.items.find((i) => i.status === 'open' && !i.parked && waitsFor(job, i).length === 0 && job.items.every((c) => c.parent !== i.position || c.status === 'done'));
   return next?.position ?? -1;
 }
 

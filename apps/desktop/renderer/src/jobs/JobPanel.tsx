@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { JOB_ANSWER_MAX, JOB_BUDGET_MAX_USD, JOB_GOAL_MAX, type JobBlock, type JobEvidence, type JobHelperStatus, type JobHelperView, type JobItemView, type JobView } from '../bridge';
+import { JOB_ANSWER_MAX, JOB_BUDGET_MAX_USD, JOB_GOAL_MAX, type JobBlock, type JobEvidence, type JobHelperStatus, type JobHelperView, type JobItemView, type JobTries, type JobView } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
 import { fillTemplate, formatUsd } from '../galaxy/model';
 import { formatLatency } from '../chat/replyMeta';
@@ -11,9 +11,13 @@ import type { PlanetColor } from '../planets/looks';
 import { isJobActive, type SiteWarningView } from './api';
 import type { JobProblem, JobState } from './useJob';
 import { ConnectApps } from './ConnectApps';
+import { HELD, HeldKey } from '../godmode/HeldKey';
+import { SecretPaste } from '../godmode/SecretPaste';
+import { SECRET_NAME } from '../godmode/api';
 import { purchaseAmount } from './purchase';
 import { StepMark, type StepMarkState } from './StepMark';
-import { currentPosition, helpersOf, jobTree, type JobNode } from './tree';
+import { TRIES_DEFAULT, TriesField } from './TriesField';
+import { currentPosition, helpersOf, jobTree, waitsFor, type JobNode } from './tree';
 
 /** A translated line with one bot- or person-written value in it, isolated in its own direction. */
 function Slotted({ template, slot, value, ltr = false }: { template: string; slot: string; value: string; ltr?: boolean }) {
@@ -79,10 +83,14 @@ export function jobStatusText(job: JobView, t: (key: MessageKey) => string): str
   }
 }
 
+/** Main's own words on a step the person left out. */
+const SKIPPED = 'You skipped this step';
+
 /** One item's state in words (never only a mark). */
 export function itemStateKey(job: JobView, item: JobItemView, index: number): MessageKey {
   if (item.status === 'done') return 'jobItemDone';
-  if (item.status === 'failed') return 'jobItemFailed';
+  if (item.status === 'failed') return item.lastFailure === SKIPPED ? 'godItemSkipped' : 'jobItemFailed';
+  if (item.parked && isJobActive(job)) return 'jobItemNeedsYou';
   if (job.status === 'blocked' && (job.block?.position === item.position || (job.block?.position === undefined && index === currentIndex(job)))) {
     return 'jobItemNeedsYou';
   }
@@ -121,6 +129,7 @@ const ITEM_MARK: Partial<Record<MessageKey, StepMarkState>> = {
   jobItemCurrent: 'working',
   jobItemRetrying: 'working',
   jobItemNotDone: 'stopped',
+  godItemSkipped: 'stopped',
 };
 
 /** States the mark shows on its own; their words are kept for a screen reader. */
@@ -147,7 +156,8 @@ function JobItem({ job, node, onOpenThread, plan }: { job: JobView; node: JobNod
     <p className="job-item-evidence">{fillTemplate(t('agentsSubtasksProve'), { done: String(subtasksDone), total: String(children.length) })}</p>
   );
   const working = state === 'jobItemCurrent' || state === 'jobItemRetrying' || state === 'jobItemNeedsYou';
-  const failure = item.status !== 'done' && item.lastFailure !== null && item.lastFailure !== '';
+  const first = item.status === 'open' && !item.parked ? waitsFor(job, item) : [];
+  const failure = item.status !== 'done' && state !== 'godItemSkipped' && item.lastFailure !== null && item.lastFailure !== '';
   // In sight: at most a line or two. The evidence shows while the step is worked, or when only its sub-steps prove it.
   const evidenceInSight = (item.evidence === null && !(item.status === 'done' && item.proof)) || (working && !failure && item.waiting !== true);
   const more: ReactNode[] = [];
@@ -198,6 +208,14 @@ function JobItem({ job, node, onOpenThread, plan }: { job: JobView; node: JobNod
       )}
       <div className="job-item-body">
         {item.waiting === true && item.status === 'open' && <p className="job-item-waiting">{t('jobItemWaiting')}</p>}
+        {item.parked && item.status === 'open' && (
+          <p className="job-item-waiting" dir="auto">
+            {item.parked.text}
+          </p>
+        )}
+        {first.length > 0 && isJobActive(job) && (
+          <p className="job-item-waiting">{fillTemplate(t(first.length === 1 ? 'godItemAfterOne' : 'godItemAfterMany'), { steps: first.map((p) => String(p + 1)).join(', ') })}</p>
+        )}
         {item.pays && item.status === 'open' && <p className="job-item-pays">{t('jobItemPays')}</p>}
         {item.status === 'done' && item.proof && (
           <p className="job-item-proof">
@@ -229,10 +247,12 @@ const BLOCK_LINE: Partial<Record<JobBlock['kind'], MessageKey>> = {
   stuck: 'jobBlockStuck',
   connect: 'jobBlockConnect',
   clarify: 'jobBlockClarify',
+  parked: 'godBlockParked',
+  god_over: 'godBlockOver',
 };
 
 /** Kinds where the step was the person's to do elsewhere: Continue alone is the answer. */
-const answerOptional = (kind: JobBlock['kind']) => kind === 'login' || kind === 'payment' || kind === 'captcha' || kind === 'cap' || kind === 'connect';
+const answerOptional = (kind: JobBlock['kind']) => kind === 'login' || kind === 'payment' || kind === 'captcha' || kind === 'cap' || kind === 'connect' || kind === 'parked' || kind === 'god_over';
 
 type ApprovalKind = 'run_check' | 'purchase' | 'payment';
 const isApproval = (block: JobBlock): block is JobBlock & { kind: ApprovalKind } =>
@@ -323,6 +343,35 @@ function ApprovalQuestion({ block, state }: { block: JobBlock & { kind: Approval
   );
 }
 
+/** The name main put in its question: it has no field of its own. */
+const askedName = (question: string): string | null => {
+  const name = /saved as "([^"]+)"/.exec(question)?.[1];
+  return name !== undefined && SECRET_NAME.test(name) ? name : null;
+};
+
+/** A secret the step needs: it goes from the box into the vault, never into the chat, and the goal goes on. */
+function SecretQuestion({ block, state }: { block: JobBlock; state: JobState }) {
+  const t = useT();
+  const id = useId();
+  const { saveSecret } = state;
+  return (
+    <section className="job-ask" aria-labelledby={`${id}-h`}>
+      <h4 id={`${id}-h`} className="job-ask-title">
+        {t('jobQuestionHeading')}
+      </h4>
+      <p className="job-ask-question">
+        <bdi>{block.question}</bdi>
+      </p>
+      <SecretPaste name={askedName(block.question)} save={async (name, value) => (await saveSecret?.(name, value)) === true} onSaved={() => void state.answer(t('jobAnswerDefault'))} />
+      <div className="job-actions">
+        <button type="button" className="btn btn-quiet" aria-disabled={state.busy} onClick={() => !state.busy && void state.answer(t('godSecretWithout'))}>
+          {t('godSecretGoOn')}
+        </button>
+      </div>
+    </section>
+  );
+}
+
 function JobQuestion({ job, block, state }: { job: JobView; block: JobBlock; state: JobState }) {
   const t = useT();
   const id = useId();
@@ -330,6 +379,7 @@ function JobQuestion({ job, block, state }: { job: JobView; block: JobBlock; sta
   const [budget, setBudget] = useState('');
   const [error, setError] = useState<'text' | 'budget' | null>(null);
   const optional = answerOptional(block.kind);
+  const held = state.problem?.action === 'answer' && state.problem.code === HELD;
   const cap = block.kind === 'cap';
   // P12-K4: the apps a connect question names, connected right here when the catalogue has them.
   const appList = block.kind === 'connect' ? (block.apps ?? []).join(',') : '';
@@ -344,8 +394,10 @@ function JobQuestion({ job, block, state }: { job: JobView; block: JobBlock; sta
     const amount = cap ? readBudget(budget) : undefined;
     if (amount !== undefined && Number.isNaN(amount)) return setError('budget');
     setError(null);
-    const ok = await state.answer(answer, cap ? (amount ?? null) : undefined);
-    if (ok) setText('');
+    await reply(answer, amount);
+  };
+  const reply = async (answer: string, amount?: number, secretOk?: true) => {
+    if (await state.answer(answer, cap ? (amount ?? null) : undefined, undefined, secretOk)) setText('');
   };
 
   const line = cap
@@ -376,7 +428,8 @@ function JobQuestion({ job, block, state }: { job: JobView; block: JobBlock; sta
         </ol>
       )}
       {line && <p className="job-ask-line">{line}</p>}
-      {block.prepared && (
+      {/* What each parked step waits for stands with its buttons in the report. */}
+      {block.prepared && block.kind !== 'parked' && (
         <div className="job-prepared">
           <p className="field-label">{t('jobPrepared')}</p>
           <p className="job-prepared-text" dir="auto">
@@ -436,6 +489,7 @@ function JobQuestion({ job, block, state }: { job: JobView; block: JobBlock; sta
           </p>
         )}
       </div>
+      {held && <HeldKey busy={state.busy} onSendAsIs={() => void reply(text, undefined, true)} />}
       <div className="job-actions">
         <button type="submit" className="btn btn-primary" aria-disabled={state.busy}>
           {t('jobContinue')}
@@ -453,6 +507,7 @@ function JobStartForm({ state, draft, onClose }: { state: JobState; draft: strin
   const id = useId();
   const [goal, setGoal] = useState(draft.slice(0, JOB_GOAL_MAX));
   const [budget, setBudget] = useState('');
+  const [tries, setTries] = useState<JobTries>(TRIES_DEFAULT);
   const [error, setError] = useState<'goal' | 'budget' | null>(null);
   const [warnings, setWarnings] = useState<SiteWarningView[]>([]);
   const lookUp = state.siteWarnings;
@@ -473,15 +528,15 @@ function JobStartForm({ state, draft, onClose }: { state: JobState; draft: strin
   }, [goal, lookUp]);
   const shownWarnings = goal.trim() === '' ? [] : warnings;
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
+  const submit = async (e?: FormEvent, secretOk?: true) => {
+    e?.preventDefault();
     if (state.busy) return;
     const trimmed = goal.trim();
     if (trimmed === '') return setError('goal');
     const amount = readBudget(budget);
     if (amount !== undefined && Number.isNaN(amount)) return setError('budget');
     setError(null);
-    if (await state.start(trimmed, amount)) onClose();
+    if (await state.start(trimmed, amount, undefined, { tries, ...(secretOk && { secretOk }) })) onClose();
   };
 
   return (
@@ -534,6 +589,7 @@ function JobStartForm({ state, draft, onClose }: { state: JobState; draft: strin
           {error === 'budget' ? t('jobBudgetInvalid') : t('jobBudgetHint')}
         </p>
       </div>
+      <TriesField value={tries} onChange={setTries} />
       {shownWarnings.length > 0 && (
         <ul className="job-site-warnings" aria-live="polite">
           {shownWarnings.map((w) => (
@@ -543,11 +599,14 @@ function JobStartForm({ state, draft, onClose }: { state: JobState; draft: strin
           ))}
         </ul>
       )}
-      {state.problem?.action === 'start' && (
-        <p role="alert" className="job-problem">
-          {t(problemKey(state.problem))}
-        </p>
-      )}
+      {state.problem?.action === 'start' &&
+        (state.problem.code === HELD ? (
+          <HeldKey busy={state.busy} onSendAsIs={() => void submit(undefined, true)} />
+        ) : (
+          <p role="alert" className="job-problem">
+            {t(problemKey(state.problem))}
+          </p>
+        ))}
       <div className="job-actions">
         <button type="submit" className="btn btn-primary" aria-disabled={state.busy}>
           {t('jobStart')}
@@ -733,11 +792,14 @@ export function JobPanel({ state, formOpen, onFormClose, draft, onOpenThread, pl
       {job.status === 'blocked' && job.block && (
         isApproval(job.block) ? (
           <ApprovalQuestion key={`${job.id}:${job.block.kind}:${job.block.position ?? ''}:${job.block.prepared ?? ''}`} block={job.block} state={state} />
+        ) : job.block.kind === 'secret' ? (
+          <SecretQuestion key={`${job.id}:secret:${job.block.question}`} block={job.block} state={state} />
         ) : (
           <JobQuestion key={`${job.id}:${job.block.kind}:${job.block.position ?? ''}:${job.block.question}`} job={job} block={job.block} state={state} />
         )
       )}
-      {problem && (
+      {/* Words held back for a key say so beside the box they are in. */}
+      {problem && problem.code !== HELD && (
         <p role="alert" className="job-problem">
           {t(problemKey(problem))}
         </p>

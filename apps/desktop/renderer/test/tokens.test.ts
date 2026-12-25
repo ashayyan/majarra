@@ -145,6 +145,7 @@ describe('sun yellow means "this needs you"', () => {
     'styles/connections.css': /^\.connection-tag\[data-status='needs_keys'\]$/, // a program that waits for a value only you have
     'styles/galaxy.css': /^\.galaxy-planet\[data-state='waiting'\]/,
     'styles/gallery.css': /^\.gallery-item\[data-state='needs_sign_in'\] \.gallery-end$/, // a sign-in that ended
+    'styles/godmode.css': /^\.god-(?:bar-waits\[data-needs-you\]|figures \[data-needs-you\] dd)$/, // the steps God mode set aside for you
     'styles/jobs.css': /^(?:\.job-item\[data-state='jobItemNeedsYou'\] \.job-item-state|\.job-ask|\.job-ask-title)$/, // the step and the question that wait for you
     'styles/logbook.css': /^\.logbook-now-step\[data-kind='approval'\]/,
     'styles/notices.css': /^\.update-notice-edge$/, // an update waits for your yes

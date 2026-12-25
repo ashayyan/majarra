@@ -639,7 +639,7 @@ describe('job actions', () => {
     await user.type(within(form).getByRole('spinbutton', { name: en.jobBudgetLabel }), '5');
     await user.click(within(form).getByRole('button', { name: en.jobStart }));
     await waitFor(() =>
-      expect(invoke).toHaveBeenCalledWith('job.start', { threadId: THREAD.id, goal: 'Ship the landing page today', budgetUsd: 5 }),
+      expect(invoke).toHaveBeenCalledWith('job.start', { threadId: THREAD.id, goal: 'Ship the landing page today', budgetUsd: 5, tries: 10 }),
     );
     const card = await panel();
     expect(card).toHaveTextContent(en.jobStatusPlanning);
@@ -656,7 +656,7 @@ describe('job actions', () => {
     expect(form).toHaveTextContent(en.jobGoalEmpty);
     await user.type(within(form).getByRole('textbox', { name: en.jobGoalLabel }), 'Tidy the docs');
     await user.click(within(form).getByRole('button', { name: en.jobStart }));
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith('job.start', { threadId: THREAD.id, goal: 'Tidy the docs' }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith('job.start', { threadId: THREAD.id, goal: 'Tidy the docs', tries: 10 }));
   });
 
   it.each([

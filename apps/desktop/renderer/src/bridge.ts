@@ -979,7 +979,7 @@ export interface BridgeRequests extends MachineBridgeRequests, FeatureBridgeRequ
    * JobView; JOB_OPEN when the thread already has an unfinished job, NOT_FOUND for an unknown
    * thread. budgetUsd (>0, up to JOB_BUDGET_MAX_USD): stop and ask once the job spent this much.
    */
-  'job.start': { threadId: string; goal: string; budgetUsd?: number; persist?: boolean } & SecretOk;
+  'job.start': { threadId: string; goal: string; budgetUsd?: number; persist?: boolean; tries?: JobTries } & SecretOk;
   /** The thread's newest job, finished or not, or null. */
   'job.get': { threadId: string };
   /**
@@ -1198,7 +1198,7 @@ export interface BridgeRequests extends MachineBridgeRequests, FeatureBridgeRequ
     scope: GodModeScope;
     /** Left out: this PC. */
     target?: GodModeTarget;
-    minutes: GodModeWindow | 720 | 4320;
+    minutes: GodModeWindow;
     untilJobEnd: boolean;
     cap: number;
     currency: GodModeCurrency;
@@ -1373,7 +1373,9 @@ export const PC_APPS_MAX = 32;
 export const PC_APP_INPUT_MAX = 260;
 
 /** God mode (2026-12-17); mirrors packages/shared/src/god-mode.ts. */
-export const GOD_MODE_WINDOWS = [15, 60, 240] as const;
+export const GOD_MODE_WINDOWS = [15, 60, 240, 720, 4320] as const;
+/** Past this only engines whose terms allow work with nobody there go on. */
+export const GOD_MODE_ATTENDED_MINUTES = 240;
 export type GodModeWindow = (typeof GOD_MODE_WINDOWS)[number];
 export const GOD_MODE_CURRENCIES = ['SAR', 'USD', 'EUR', 'GBP', 'AED'] as const;
 export type GodModeCurrency = (typeof GOD_MODE_CURRENCIES)[number];
@@ -1849,8 +1851,8 @@ export const JOB_HELPERS_MAX = 200;
 export const JOB_HELPER_TITLE_MAX = 80;
 export const JOB_HELPER_STATUSES = Object.freeze(['running', 'done', 'error', 'cancelled', 'budget'] as const);
 export type JobHelperStatus = (typeof JOB_HELPER_STATUSES)[number];
-/** Why a job waits on the person. `cap`, `stuck`, `run_check`, `connect`, `purchase` and `clarify` are the runner's own. */
-export const JOB_BLOCK_KINDS = Object.freeze(['login', 'payment', 'captcha', 'decision', 'cap', 'stuck', 'run_check', 'connect', 'purchase', 'clarify'] as const);
+/** Why a job waits on the person. All but the first four are the runner's own. */
+export const JOB_BLOCK_KINDS = Object.freeze(['login', 'payment', 'captcha', 'decision', 'cap', 'stuck', 'run_check', 'connect', 'purchase', 'clarify', 'secret', 'parked', 'god_over'] as const);
 /** An app a step needs, as steps name it (APP_KEY in shared, P11-B8). */
 export const JOB_APP_KEY = /^[a-z0-9][a-z0-9-]{0,39}$/;
 export const JOB_STEP_APPS_MAX = 8;
@@ -1860,6 +1862,8 @@ export const JOB_CLARIFY_QUESTIONS_MAX = 3;
 export const JOB_CLARIFY_QUESTION_MAX = 200;
 /** Why job.start was refused (JOB_ERROR_CODES in shared). */
 export const JOB_ERROR_CODES = Object.freeze(['JOB_OPEN'] as const);
+/** How often one step is tried before the goal asks for help. */
+export type JobTries = number | 'no_limit';
 export type JobStatus = (typeof JOB_STATUSES)[number];
 export type JobItemStatus = (typeof JOB_ITEM_STATUSES)[number];
 export type JobBlockKind = (typeof JOB_BLOCK_KINDS)[number];

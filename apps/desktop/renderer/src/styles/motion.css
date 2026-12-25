@@ -19,7 +19,7 @@
     animation: motion-rise var(--dur-enter) var(--ease-out) both;
   }
 
-  :root:not([data-motion='still']) .god-bar-dot {
+  :root:not([data-motion='still']) .god-bar:not([data-status]) .god-bar-state::before {
     animation: motion-wait 2.4s var(--ease-in-out) infinite;
   }
 

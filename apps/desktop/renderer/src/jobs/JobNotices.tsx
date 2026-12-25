@@ -23,6 +23,9 @@ const REASON: Readonly<Record<JobBlockKind, MessageKey>> = {
   connect: 'jobNoticeConnect',
   purchase: 'jobNoticePurchase',
   clarify: 'jobNoticeClarify',
+  secret: 'godNoticeSecret',
+  parked: 'godNoticeParked',
+  god_over: 'godNoticeOver',
 };
 
 /**

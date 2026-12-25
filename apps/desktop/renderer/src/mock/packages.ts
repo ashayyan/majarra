@@ -3,7 +3,7 @@
  * them. Such a file sees every call first and answers it, or leaves it to the main mock with
  * undefined, so a package can also take over an old channel it changes.
  */
-import type { BotSummary, BridgeChannel, DeliveredDocumentView, QueuedMessageView, ThreadSummary } from '../bridge';
+import type { BotSummary, BridgeChannel, DeliveredDocumentView, GodModeSession, QueuedMessageView, ThreadSummary } from '../bridge';
 
 export type MockAnswer = { ok: true; data: unknown } | { ok: false; error: { code: string; message: string } };
 export type MockPush = 'board.changed' | 'files.changed' | 'team.updated' | 'thread.changed' | 'side.event' | 'run.toolOutput';
@@ -21,6 +21,8 @@ export interface MockWorld {
   readonly queues: Map<string, QueuedMessageView[]>;
   /** The documents a bot delivered, as they are now. */
   documents(): readonly DeliveredDocumentView[];
+  /** God mode as godMode.get answers it now. */
+  godSessions(): readonly GodModeSession[];
   /** What was said in a chat, oldest first. */
   said(threadId: string): readonly MockSaid[];
   /** Sends the person's words in a chat, as thread.send does. */

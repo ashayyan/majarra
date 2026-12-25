@@ -142,8 +142,8 @@ import {
 import { SEASON_REWARD_IDS, TROPHY_IDS, rewardKind, type SeasonRewardId, type TrophyStateView } from './bridge';
 import { sampleTrophyState } from './trophies/sample';
 import { pcAppName } from './pc/api';
-import { GOD_MODE_CAP_MAX, GOD_MODE_CURRENCIES, GOD_MODE_WINDOWS, godPhraseMatches } from './godmode/api';
-import type { GodModeSession } from './bridge';
+import { godPhraseMatches } from './godmode/api';
+import { GOD_MODE_CAP_MAX, GOD_MODE_CURRENCIES, GOD_MODE_WINDOWS, type GodModeSession } from './bridge';
 import type { DiffFile, Worktree } from './code/api';
 import type { EngineDetectResult } from './engines/detect';
 import type { EngineErrorCode } from './chat/chatState';
@@ -1302,6 +1302,12 @@ function messageView(m: StoredMessage) {
   };
 }
 
+/** What the person can send words on, and the shape of a key the mock holds them back for. */
+const KEY_CHANNELS: ReadonlySet<string> = new Set(['thread.send', 'thread.fork', 'thread.queue.add', 'thread.queue.steer', 'job.start', 'job.answer', 'godMode.answer']);
+const holdsKey = (request: unknown): boolean => {
+  const { text, goal, prompt } = (request ?? {}) as { text?: unknown; goal?: unknown; prompt?: unknown };
+  return [text, goal, prompt].some((words) => typeof words === 'string' && /\bghp_[A-Za-z0-9]{36}\b/.test(words));
+};
 const hasSecretOk = (request: unknown): request is { secretOk: true } => typeof request === 'object' && request !== null && (request as { secretOk?: unknown }).secretOk === true;
 
 /**
@@ -2159,6 +2165,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     bots,
     queues,
     documents: () => documents.map((d) => d.document),
+    godSessions: () => godView().sessions,
     said: (threadId) => stored.get(threadId) ?? [],
     say: (threadId, text) => {
       sent.push({ threadId, text });
@@ -2186,7 +2193,8 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
     const failure = options.fail?.[channel];
     if (typeof failure === 'string') return { ok: false, error: { code: failure, message: 'Request failed' } };
     if (failure) return { ok: false, error: { ...failure, message: 'Request failed' } };
-    // Nothing here reads the person's words for secrets, so "send as it is" changes nothing.
+    // Main reads the person's words for keys; the mock knows one shape of them.
+    if (KEY_CHANNELS.has(channel) && !hasSecretOk(request) && holdsKey(request)) return { ok: false, error: { code: 'SECRET_IN_TEXT', message: 'Request failed' } };
     const payload = hasSecretOk(request) ? Object.fromEntries(Object.entries(request).filter(([key]) => key !== 'secretOk')) : request;
     for (const ask of packages) {
       const answer = ask(channel, payload);
@@ -4911,8 +4919,7 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
           typeof scope === 'object' && scope !== null && ((scope.kind === 'chat' && typeof scope.threadId === 'string') || (scope.kind === 'bot' && typeof scope.botId === 'string'));
         if (
           !scopeOk ||
-          // Main takes the long windows too; the screen does not offer them yet.
-          ![...GOD_MODE_WINDOWS, 720, 4320].includes(p.minutes as number) ||
+          !(GOD_MODE_WINDOWS as readonly unknown[]).includes(p.minutes) ||
           typeof p.untilJobEnd !== 'boolean' ||
           typeof p.cap !== 'number' ||
           p.cap < 0 ||

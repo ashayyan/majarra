@@ -428,6 +428,10 @@ summary:hover > .job-item-chevron {
   max-inline-size: 10rem;
 }
 
+.job-tries {
+  max-inline-size: 10rem;
+}
+
 .job-input:focus-visible {
   outline: var(--focus-width) solid var(--ink);
   outline-offset: -1px;
