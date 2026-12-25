@@ -118,6 +118,7 @@ describe('slackAnswerText', () => {
   it('cuts long answers and fills an empty one', () => {
     expect(slackAnswerText(null)).toBe(SLACK_WORDS.noAnswer);
     expect(slackAnswerText('  ')).toBe(SLACK_WORDS.noAnswer);
+    expect(slackAnswerText('Up.\n\n```majarra-done\n{}\n```')).toBe('Up.');
     const long = slackAnswerText('a'.repeat(SLACK_ANSWER_MAX + 50));
     expect(long.endsWith(SLACK_WORDS.cut)).toBe(true);
     expect(long.length).toBe(SLACK_ANSWER_MAX + SLACK_WORDS.cut.length);

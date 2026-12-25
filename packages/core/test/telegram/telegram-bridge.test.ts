@@ -154,6 +154,7 @@ describe('telegramAnswerText', () => {
   it('joins replies, names room members and cuts a long answer', () => {
     expect(telegramAnswerText([])).toBe(W.noAnswer);
     expect(telegramAnswerText([{ name: null, text: ' Done. ' }])).toBe('Done.');
+    expect(telegramAnswerText([{ name: null, text: 'Up.\n\n```majarra-done\n{}\n```' }])).toBe('Up.');
     expect(telegramAnswerText([{ name: 'Huda', text: 'A' }, { name: 'Sami', text: 'B' }])).toBe('Huda: A\n\nSami: B');
     const long = telegramAnswerText([{ name: null, text: 'x'.repeat(TELEGRAM_ANSWER_MAX + 50) }]);
     expect(long.startsWith('x'.repeat(TELEGRAM_ANSWER_MAX))).toBe(true);

@@ -16,6 +16,7 @@ import { FakeEngine } from '../../src/engines/fake-engine.js';
 import { PlanHeadroom } from '../../src/engines/plan-headroom.js';
 import type { EngineAdapter, EngineRunRequest } from '../../src/engines/types.js';
 import { JobStore } from '../../src/jobs/job-store.js';
+import { planPrompt } from '../../src/jobs/job-protocol.js';
 import { Orchestrator } from '../../src/orchestrator/orchestrator.js';
 import { BotStore, ThreadStore, openDatabase, runMigrations } from '../../src/store/index.js';
 
@@ -284,6 +285,16 @@ describe('Switching accounts (Orchestrator + AccountSwitcher)', () => {
       { engine: 'codex', account_id: b.id },
       { engine: 'codex', account_id: b.id },
     ]);
+  });
+
+  it('hands over the sentence of the person, not the turns Majarra wrote for their goal', async () => {
+    store.update(store.add({ kind: 'claude_plan', engine: 'claude', label: 'Claude Max' }).id, { capTokens: 20 });
+    store.add({ kind: 'codex_plan', engine: 'codex', label: 'Codex Pro' });
+    const { written, threadId, orch } = setup();
+    await orch.send({ threadId, text: planPrompt('Ship the login page', []) }).done;
+    expect(written[0]?.text).toContain('> Ship the login page');
+    expect(written[0]?.text).not.toContain('break it into');
+    expect(written[0]?.text).not.toContain("person's last message");
   });
 
   it('a switch never raises access: the same bot, approval level and ask-every-step', async () => {

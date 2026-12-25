@@ -3,7 +3,7 @@
  * quoted brief, and the last bot can send the work back. Through the real orchestrator and store.
  */
 import type { DatabaseSync } from 'node:sqlite';
-import type { EngineEvent } from '@majarra/shared';
+import { botTurn, type EngineEvent } from '@majarra/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FakeEngine, type FakeScript } from '../../src/engines/fake-engine.js';
 import type { EngineAdapter, EngineRunRequest } from '../../src/engines/types.js';
@@ -98,6 +98,8 @@ describe('Pipeline', () => {
     expect(result.status).toBe('done');
     expect(result.sentBack).toBe(1);
     expect(result.steps.map((s) => s.runs)).toEqual([1, 2, 2]);
+    // Nothing in the chats of the steps passes for the person's words.
+    for (const text of started.threadIds.flatMap(userTexts)) expect(botTurn(text), text).toMatchObject({ kind: 'job', team: 'Post' });
     const [, b, c] = started.threadIds as [string, string, string];
     expect(userTexts(b)[1]).toContain('> the opening is too long');
     expect(userTexts(c)[1]).toContain('> a better draft');

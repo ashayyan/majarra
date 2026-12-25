@@ -12,6 +12,7 @@
  * Nothing here logs message text, chat ids or the token: log entries carry an event name and, at
  * most, a short code or a count. The token sits in the request path, so no error text is logged.
  */
+import { replyWords } from '@majarra/shared';
 
 export type TelegramState = 'off' | 'connecting' | 'on' | 'failed';
 
@@ -122,7 +123,7 @@ export function readTelegramMessage(update: unknown): TelegramMessage | 'ignored
 /** The answer as sent: each reply trimmed, a room member's under their name, cut at TELEGRAM_ANSWER_MAX. */
 export function telegramAnswerText(replies: readonly { name: string | null; text: string }[]): string {
   const parts = replies
-    .map((r) => ({ name: r.name, text: r.text.trim() }))
+    .map((r) => ({ name: r.name, text: replyWords(r.text).trim() }))
     .filter((r) => r.text.length > 0)
     .map((r) => (r.name === null ? r.text : `${r.name}: ${r.text}`));
   const text = parts.join('\n\n');

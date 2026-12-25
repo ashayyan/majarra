@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { parseEngineEvent, type PlanUnit } from '@majarra/shared';
+import { parseEngineEvent, personWords, replyWords, type PlanUnit } from '@majarra/shared';
 import type { EngineAdapter, EngineRunRequest } from '../engines/types.js';
 import { patternRedactor, type Redactor } from '../secrets/redact.js';
 
@@ -644,7 +644,8 @@ export class BackgroundQueue implements BackgroundScheduler {
       )?.text;
     const user = first('user');
     const assistant = first('assistant');
-    return user === undefined || assistant === undefined ? null : { user, assistant };
+    const asked = user === undefined ? null : personWords(user);
+    return asked === null || assistant === undefined ? null : { user: asked, assistant: replyWords(assistant) };
   }
 }
 

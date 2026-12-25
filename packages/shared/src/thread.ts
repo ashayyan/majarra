@@ -171,6 +171,8 @@ export interface ThreadMessage {
    * run, which read it at its next step without stopping. Absent on every other message.
    */
   steering?: true;
+  /** A task another bot gave the bot of this chat: stored as the person's message, and not theirs. Absent on every other. */
+  fromBot?: true;
   /** Why this reply came from another model or bot than the chat's own; absent otherwise. */
   why?: ReplyWhy;
 }

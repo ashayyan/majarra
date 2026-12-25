@@ -1,4 +1,4 @@
-import type { ThreadDetail, ThreadMessage, ToolSummary } from '@majarra/shared';
+import { botTurn, ownWords, replyText, type BotTurn, type ThreadDetail, type ThreadMessage, type ToolSummary } from '@majarra/shared';
 import { htmlPage, htmlText } from '../documents/html.js';
 import type { Redactor } from '../secrets/redact.js';
 
@@ -26,19 +26,50 @@ const when = (at: Date): string =>
 
 const savedLine = (at: Date): string => `Saved from Majarra on ${when(at)}. Secrets are masked.`;
 
+/** The line that stands for a message Majarra or a team wrote for a bot. */
+function workLine(turn: Exclude<BotTurn, { kind: 'plan' }>): string {
+  switch (turn.kind) {
+    case 'step':
+      return `Step ${turn.n} of ${turn.total}: ${turn.title}`;
+    case 'job':
+      return turn.team === null ? 'This bot was given a job.' : `The team ${turn.team} gave ${turn.role ?? 'this bot'} this job.`;
+    case 'go_on':
+      return 'The work goes on.';
+    case 'refresh':
+      return 'The tiles of a board get new data.';
+  }
+}
+
+/** Who said a message and what it says to the person: what Majarra, a team or a bot wrote for a bot is never theirs. */
+function saidBy(m: ThreadMessage, nameOf: ExportOptions['nameOf']): { readonly who: string; readonly text: string } {
+  if (m.role === 'assistant') return { who: (m.botId === undefined ? null : nameOf(m.botId)) ?? 'Majarra', text: replyText(m.text) };
+  if (m.fromBot) return { who: 'Another bot', text: m.text };
+  const turn = botTurn(m.text);
+  if (turn !== null && turn.kind !== 'plan') return { who: 'Majarra', text: workLine(turn) };
+  const { words, sent } = ownWords(turn === null ? m.text : turn.goal);
+  return { who: 'You', text: sent === null ? words : `${words}\n\nSent with it, from ${sent.from}:\n${sent.text.replace(/^/gm, '> ')}` };
+}
+
 function readOut(detail: ThreadDetail, { steps, redactor, nameOf }: ExportOptions): { readonly title: string; readonly said: Said[] } {
   const step = (tool: ToolSummary): Said['steps'][number] => ({
     name: redactor.text(tool.name),
     target: tool.target === null ? null : redactor.text(tool.target),
     failed: tool.status === 'error',
   });
-  const one = (m: ThreadMessage): Said => ({
-    who: m.role === 'user' ? 'You' : ((m.botId === undefined ? null : nameOf(m.botId)) ?? 'Majarra'),
-    at: when(new Date(m.createdAt)),
-    text: redactor.text(m.text).trim(),
-    steps: steps ? (m.tools ?? []).map(step) : [],
-  });
-  const said = detail.messages.filter((m) => m.role === 'user' || m.role === 'assistant').map(one);
+  const one = (m: ThreadMessage): Said => {
+    const { who, text } = saidBy(m, nameOf);
+    return { who, at: when(new Date(m.createdAt)), text: redactor.text(text).trim(), steps: steps ? (m.tools ?? []).map(step) : [] };
+  };
+  // A goal planned again is the same goal: said once.
+  const goals = new Set<string>();
+  const again = (m: ThreadMessage): boolean => {
+    const turn = m.role === 'user' ? botTurn(m.text) : null;
+    if (turn?.kind !== 'plan') return false;
+    const known = goals.has(turn.goal);
+    goals.add(turn.goal);
+    return known;
+  };
+  const said = detail.messages.filter((m) => (m.role === 'user' || m.role === 'assistant') && !again(m)).map(one);
   return { title: redactor.text(detail.title), said: said.filter((m) => m.text !== '' || m.steps.length > 0) };
 }
 
@@ -70,7 +101,7 @@ function code(text: string): string {
   return longest > 0 ? `${mark} ${line} ${mark}` : `${mark}${line}${mark}`;
 }
 
-/** The whole chat as Markdown. Each message stays word for word. */
+/** The whole chat as Markdown. What was said stays word for word. */
 export function exportMarkdown(detail: ThreadDetail, options: ExportOptions): string {
   const { title, said } = readOut(detail, options);
   const parts = said.flatMap((m) => [

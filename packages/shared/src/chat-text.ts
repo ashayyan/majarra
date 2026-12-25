@@ -145,3 +145,10 @@ export function chatWords(message: { readonly role: string; readonly text: strin
   const { words, sent } = ownWords(turn === null ? message.text : turn.goal);
   return [words, sent?.text ?? ''].filter((t) => t.trim() !== '').join('\n\n') || null;
 }
+
+/** What the person asked in a stored message of theirs: their goal's sentence for a goal's turn; null when the words are not theirs. */
+export function personWords(text: string): string | null {
+  const turn = botTurn(text);
+  if (turn !== null && !('goal' in turn)) return null;
+  return ownWords(turn === null ? text : turn.goal).words.trim() || null;
+}

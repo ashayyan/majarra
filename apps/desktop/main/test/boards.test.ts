@@ -6,7 +6,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
 import { BotStore, RoutineStore, ThreadStore, openDatabase, runMigrations, type BoardStore } from '@majarra/core';
-import { boardChangedPayloadSchema, boardResponseSchemas, type Board, type BoardChangedPayload, type BoardContent, type BoardResponses } from '@majarra/shared';
+import { boardChangedPayloadSchema, boardResponseSchemas, botTurn, type Board, type BoardChangedPayload, type BoardContent, type BoardResponses } from '@majarra/shared';
 import { createBoards, createVisualSaver, openBoards, type BoardLibrary, type BoardsDeps, type VisualSaverDeps } from '../src/boards.js';
 import { BudgetReachedError, BusyError, createIpcDispatcher, type IpcResponse } from '../src/ipc-router.js';
 import { createDefaultHandlers } from '../src/handlers.js';
@@ -143,6 +143,7 @@ describe('Refresh', () => {
         `Refresh these tiles on board ${a.boardId} with new data: ${a.tileId}, ${b.tileId}. Look at each with boards__look first, keep its columns, then save it with boards__draw.`,
       ],
     ]);
+    expect(botTurn(String(send.mock.calls[0]?.[1]))).toEqual({ kind: 'refresh' });
   });
 
   it('two tiles of one routine run it once, and one chat with tiles on two boards gets one message', async () => {

@@ -13,6 +13,7 @@ import {
 } from '../../src/background/background-queue.js';
 import { FakeEngine, type FakeScript } from '../../src/engines/fake-engine.js';
 import type { EngineAdapter, EngineRunRequest } from '../../src/engines/types.js';
+import { planPrompt } from '../../src/jobs/job-protocol.js';
 import { Orchestrator } from '../../src/orchestrator/orchestrator.js';
 import { ThreadStore, openDatabase, runMigrations } from '../../src/store/index.js';
 
@@ -266,6 +267,14 @@ describe('BackgroundQueue: the title job', () => {
     expect(req?.history ?? []).toEqual([]);
     expect(req?.prompt).toContain('Help me plan the launch of version one');
     expect(req?.instructions).toContain("in the language of the user's message");
+  });
+
+  it("titles a goal's chat by the sentence of the person", async () => {
+    const bg = bgEngine();
+    const queue = makeQueue(bg);
+    queue.enqueueTitle(seedThread(planPrompt('Put Northlight online', []), 'Two steps.\n\n```majarra-plan\n[]\n```', 'x'));
+    await queue.idle();
+    expect(bg.requests[0]?.prompt).toBe('Write a title for this conversation.\n\nUser: Put Northlight online\n\nAssistant: Two steps.');
   });
 
   it('stores the title on the thread and reports it, keeping the thread order', async () => {

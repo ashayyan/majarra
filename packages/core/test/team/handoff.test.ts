@@ -3,7 +3,7 @@
  * the two levels, gets the brief quoted as another bot's words, and the link shows on both sides.
  */
 import type { DatabaseSync } from 'node:sqlite';
-import type { EngineEvent } from '@majarra/shared';
+import { botTurn, type EngineEvent } from '@majarra/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FakeEngine, type FakeScript } from '../../src/engines/fake-engine.js';
 import type { EngineAdapter, EngineRunRequest } from '../../src/engines/types.js';
@@ -79,6 +79,7 @@ describe('Handoff', () => {
     expect(message.text).toContain('> Done when: A draft is ready');
     expect(message.text).toContain('> Tone: warm');
     expect(message.text).toContain('Another bot wrote it, not the person');
+    expect(botTurn(message.text)).toEqual({ kind: 'job', team: null, role: null });
     await new Promise((r) => setTimeout(r, 50));
     expect(engine.requests.length).toBeGreaterThan(0);
   });

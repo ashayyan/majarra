@@ -46,6 +46,18 @@ function run(threadId: string): string {
   return id;
 }
 
+describe('a chat that works for another', () => {
+  it("says that a helper's first message is another bot's, on each page it is on", () => {
+    const top = chat('Top');
+    const child = helper(top, 'Helper');
+    for (const id of [top, child]) for (const text of ['Count the pages', 'And the words']) threads.send({ threadId: id, text });
+    const marks = (id: string, page?: { limit: number }): (true | undefined)[] => (threads.get(id, page)?.messages ?? []).map((m) => m.fromBot);
+    expect(marks(child)).toEqual([true, undefined]);
+    expect(marks(child, { limit: 1 })).toEqual([undefined]);
+    expect(marks(top)).toEqual([undefined, undefined]);
+  });
+});
+
 describe('names', () => {
   /** The person's words and a finished reply: what a title is made from. */
   function exchange(threadId: string): void {

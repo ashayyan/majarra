@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { BLOCK_PREPARED_MAX, BLOCK_QUESTION_MAX, CONNECT_APPS_MAX, JOB_GOAL_MAX, JOB_TRIES_MAX, WAIT_HOURS_DEFAULT, appKey, type BotBlock, type Evidence, type GodModeSessionView, type JobBlock, type JobTries } from '@majarra/shared';
+import { BLOCK_PREPARED_MAX, BLOCK_QUESTION_MAX, CONNECT_APPS_MAX, JOB_GOAL_MAX, JOB_TRIES_MAX, WAIT_HOURS_DEFAULT, appKey, replyWords, type BotBlock, type Evidence, type GodModeSessionView, type JobBlock, type JobTries } from '@majarra/shared';
 import type { GodJudgement } from '../policy/god-mode.js';
 import type { AuditRecord } from '../audit/audit-log.js';
 import { BotBudgetReachedError } from '../ledger/bot-budget.js';
@@ -1123,7 +1123,7 @@ const nobodyThere = (question: string): string =>
   `you asked "${question.slice(0, 200)}", and nobody is there to answer: take the option you would recommend, write it down in a majarra-chose block and go on`;
 
 /** A reviewer's words on one line, without the blocks meant for the goal. */
-const oneLine = (text: string): string => text.replace(/```majarra-[\s\S]*?(?:```|$)/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
+const oneLine = (text: string): string => replyWords(text).replace(/\s+/g, ' ').trim().slice(0, 300);
 
 /** A team that a limit or an engine's terms stopped did not do its turn: the person decides. The first paragraph of its reply says why. */
 function teamStopped(end: 'budget' | 'cap' | 'refused', reply: string): NoTurn {

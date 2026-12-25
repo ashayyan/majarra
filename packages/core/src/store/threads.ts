@@ -530,7 +530,21 @@ export class ThreadStore {
     }
     // The newest page says whether the chat's last run failed; an older page has nothing to add.
     const failed = page?.before === undefined && !newer ? this.lastRunError(id) : null;
-    return { ...summary, messages: this.withTools(rows), hasMore, ...(newer && { newer: true as const }), ...(failed && { lastRunError: failed }) };
+    const given = this.givenTask(id);
+    const messages = this.withTools(rows).map((m) => (m.id === given ? { ...m, fromBot: true as const } : m));
+    return { ...summary, messages, hasMore, ...(newer && { newer: true as const }), ...(failed && { lastRunError: failed }) };
+  }
+
+  /** In a helper's chat, the first message: the task another bot gave it. */
+  private givenTask(id: string): string | null {
+    const row = this.db
+      .prepare(
+        `SELECT id FROM message WHERE thread_id = ? AND role = 'user'
+           AND EXISTS (SELECT 1 FROM delegate_task WHERE child_thread_id = message.thread_id)
+         ORDER BY created_at, rowid LIMIT 1`,
+      )
+      .get(id) as { id: string } | undefined;
+    return row?.id ?? null;
   }
 
   /** The page that holds one message, in its middle where the chat is long enough on both sides. */

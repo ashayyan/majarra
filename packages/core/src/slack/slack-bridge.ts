@@ -12,6 +12,7 @@
  * Nothing here logs message text, Slack ids or tokens: log entries carry an event name and, at
  * most, a short code or a count.
  */
+import { replyWords } from '@majarra/shared';
 
 export type SlackState = 'off' | 'connecting' | 'on' | 'failed';
 
@@ -92,7 +93,7 @@ export function isSlackSocketUrl(url: string): boolean {
 
 /** The answer as posted: trimmed, cut at SLACK_ANSWER_MAX with a pointer to Majarra. */
 export function slackAnswerText(reply: string | null): string {
-  const text = reply?.trim() ?? '';
+  const text = replyWords(reply ?? '').trim();
   if (text.length === 0) return SLACK_WORDS.noAnswer;
   if (text.length <= SLACK_ANSWER_MAX) return text;
   return text.slice(0, SLACK_ANSWER_MAX).trimEnd() + SLACK_WORDS.cut;
