@@ -1473,3 +1473,4 @@ export * from './sheets.js';
 export * from './library.js';
 export * from './chat-essentials.js';
 export * from './model-tools.js';
+export * from './chat-text.js';
