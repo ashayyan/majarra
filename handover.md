@@ -112,7 +112,8 @@ Paths are under `apps/desktop/renderer/src`, `apps/desktop/main/src`, `packages/
 - Sub-agents ("helpers"): up to 50 per task, chosen concurrency, one level of nesting, can use another bot
   (core `team/delegate.ts`, `chat/HelperLimits`). PR #279.
 - God mode: for one chat or bot, on this PC or one machine, with a time window and a spending cap. Each step is judged:
-  it goes, goes after a copy, waits in a report, or is refused (`godmode/`, core `policy/god-*.ts`, `docs/adr/0006`).
+  it goes, goes after a copy, waits in a report (the next session takes it over), or is refused (`godmode/`, core
+  `policy/god-*.ts`, `docs/adr/0006`).
 - Approvals: per bot and per chat levels, risk classes, always-allow, ask-first rules, earlier yeses
   (`approval/`, core `policy/`).
 - Routines: scheduled runs (cron, interval, once, plain sentence) (`routines/`). Check whether event triggers and
@@ -227,8 +228,8 @@ Build it with skills from skills.sh for web apps and landing pages. Dark theme.
 - A new IPC channel goes in every channel list: shared, preload, `bridge.ts`, `mockBridge.ts`,
   `e2e/bridge-contract.ts`, and the ipc-router and preload tests.
 - Migrations are numbered `schema-vN.ts` in core `store/`; the newest is v65; never leave a gap.
-- CI runs 9 checks. Windows visual baselines: see `CLAUDE.md`. Wait for a Windows run to finish before pushing
-  the same branch again.
+- CI runs 10 checks; on Windows the unit tests and the app are two jobs. Windows visual baselines: see `CLAUDE.md`.
+  Wait for a Windows run to finish before pushing the same branch again.
 - Known sandbox-only failure: core "cancel kills claude and its children within 1000 ms" (passes on CI).
 - Run tests with `TZ=UTC`; some snapshots depend on the time zone.
 

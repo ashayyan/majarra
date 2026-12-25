@@ -17,6 +17,7 @@ moves to Phase 3. R7 below maps every gap to a phase; R8 covers the open-source 
 **Update 2026-12-25:** teams of up to twelve roles take the place of pipelines and model teams (ADR 0005), and God mode
 survives a crash and works on a server (ADR 0006). Boards, sheets, web research, plan mode, pin, archive, delete, export
 and a question on the side are built too. What was tested and what was not is in TASKS.md under "Feature packages 1 to 6".
+An approved purchase in God mode pays the approved sum and no more, and steps that wait outlive a stop of the session.
 The states in the R10 table are still those of 2026-12-12, except row 68.
 
 Ground rules carried from PLAN.md: local-first, one owner per task, TDD, secrets only in main via `safeStorage`,

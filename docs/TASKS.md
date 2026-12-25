@@ -513,7 +513,7 @@ rules hold on every surface: paying, sending, deleting outside the project and p
 ## Feature packages 1 to 6 (2026-12-24 to 25)
 
 Plans in `docs/superpowers/plans/`. "Built" means that it works in the real app with scripted engines, on Linux. The new
-end-to-end tests run on Windows for the first time in CI.
+end-to-end tests run in CI on Windows as well.
 
 | Package | Status | Proof | Not tested |
 |---|---|---|---|
@@ -524,8 +524,15 @@ end-to-end tests run on Windows for the first time in CI.
 | 5. Model tools and web research | built | unit tests, the smoke tests, `channels.spec.ts` | real models and live search |
 | 6. Chat essentials | built | `chat-essentials.spec.ts`: rename, pin, find, delete and undo, plan, a question on the side, export | the print of a PDF on Windows |
 
-Left open: routine prompts and a bot's role text are not checked for a pasted key; the pay step in the browser does not
-compare the price on the button with the approved one; ended God mode sessions and their reports are never deleted.
+Fixed after the reviews (2026-12-25), each with a test: an approved purchase pays the approved sum and no more; turning
+God mode on again keeps the steps that wait, and its door opens the report while it is on; a pasted key is caught in a
+bot, a routine and a chat's title too; Sort keeps to its own list; a first message, goal or plan that is refused leaves
+no empty chat.
+
+Left open: a pay button that shows no price still opens for an approved purchase, and the total on the page is not read;
+memory facts, board notes and a team's role texts are not checked for a pasted key; a title that was saved with a key
+before this fix keeps it; why a queued message was held back is forgotten when the app closes; ended God mode sessions
+and their reports are never deleted.
 
 ---
 
