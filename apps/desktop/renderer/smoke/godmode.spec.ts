@@ -168,4 +168,19 @@ for (const width of [360, 1280]) {
     await fits(page);
     await expectNoAxeViolations(page, `rules and past sessions at ${width}px`);
   });
+
+  test(`a part of Settings searched for by name stays in view while the others load at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await godApp(page, { allowRules: [{ id: 'a0000000-0000-4000-8000-000000000001', botId: '*', scope: { kind: 'command', tool: 'Bash', value: 'npm publish' }, effect: 'never', createdAt: '2026-12-12T00:00:00.000Z' }] });
+    await page.goto('/');
+    await page.locator('.title-bar').waitFor();
+    await page.keyboard.press('Control+K');
+    await page.keyboard.type(en.savedKeysTitle);
+    await page.getByRole('option', { name: en.savedKeysTitle, exact: true }).click();
+    const title = page.getByRole('heading', { name: en.savedKeysTitle, exact: true });
+    await expect(title).toBeFocused();
+    await expect(page.getByRole('region', { name: en.godNeverTitle, exact: true }).getByRole('listitem')).toHaveCount(1);
+    await expect(page.locator('.group-panel:not([hidden]) .skeleton')).toHaveCount(0);
+    await expect(title).toBeInViewport();
+  });
 }
