@@ -120,7 +120,6 @@ export const IPC_CHANNEL_NAMES = Object.freeze([
   'attach.pick',
   'attach.url',
   'attach.drop',
-  'documents.list',
   'documents.get',
   'documents.keep',
   'documents.discard',

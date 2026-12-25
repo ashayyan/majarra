@@ -1069,7 +1069,6 @@ export type {
   DocumentKeepProblem,
   DocumentsGetResponse,
   DocumentsKeepResponse,
-  DocumentsListResponse,
   DocumentSpec,
   DocumentWords,
   Slide,

@@ -106,7 +106,7 @@ import type {
 } from './terminal.js';
 import type { AttachPickResponse } from './attachments.js';
 import type { ChatToolsResponse, FileViewOpenResponse, FileViewSaveResponse, VizFrameResponse } from './composer.js';
-import type { DocumentsGetResponse, DocumentsKeepResponse, DocumentsListResponse } from './documents.js';
+import type { DocumentsGetResponse, DocumentsKeepResponse } from './documents.js';
 import type { ToolDetail, ToolSummary } from './tool.js';
 import type {
   UsageBotsResponse,
@@ -350,7 +350,6 @@ export interface IpcResponses
   'attach.pick': AttachPickResponse;
   'attach.url': AttachPickResponse;
   'attach.drop': AttachPickResponse;
-  'documents.list': DocumentsListResponse;
   'documents.get': DocumentsGetResponse;
   'documents.keep': DocumentsKeepResponse;
   'documents.discard': { discarded: true };

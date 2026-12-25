@@ -213,7 +213,6 @@ describe('mock bridge', () => {
       'attach.pick',
       'attach.url',
       'attach.drop',
-      'documents.list',
       'documents.get',
       'documents.keep',
       'documents.discard',

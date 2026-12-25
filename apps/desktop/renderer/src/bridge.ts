@@ -129,7 +129,6 @@ export const BRIDGE_CHANNELS = Object.freeze([
   'attach.pick',
   'attach.url',
   'attach.drop',
-  'documents.list',
   'documents.get',
   'documents.keep',
   'documents.discard',
@@ -844,8 +843,6 @@ export interface BridgeRequests extends MachineBridgeRequests, FeatureBridgeRequ
    * folder's files as `folder/inner/file`), size, and bytes when read. Resolves like attach.pick.
    */
   'attach.drop': { entries: { path: string; size: number; bytes?: Uint8Array }[] };
-  /** P12-O3b: documents the bots delivered this session, newest first. Resolves { documents }. */
-  'documents.list': Record<string, never>;
   /** P12-O3b: one delivered document's words. Resolves { document, words }. */
   'documents.get': { id: string };
   /** P12-O3b: keep it with the person's edits; they change the file only. Resolves { document } or { problem }. */

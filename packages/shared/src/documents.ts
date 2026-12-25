@@ -116,7 +116,6 @@ export const DOCUMENT_KEEP_PROBLEMS = ['pdf_latin', 'not_written'] as const;
 const documentId = z.strictObject({ id: z.uuid() });
 
 export const documentRequestSchemas = {
-  'documents.list': z.strictObject({}),
   'documents.get': documentId,
   // The edited words replace the file's; a .pptx takes slides, a .docx or .pdf blocks.
   'documents.keep': z.strictObject({ id: z.uuid(), words: documentWordsSchema }),
@@ -125,7 +124,6 @@ export const documentRequestSchemas = {
 } as const;
 
 export const documentResponseSchemas = {
-  'documents.list': z.strictObject({ documents: z.array(deliveredDocumentSchema).max(DELIVERED_DOCUMENTS_MAX) }),
   'documents.get': z.strictObject({ document: deliveredDocumentSchema, words: documentWordsSchema }),
   'documents.keep': z.union([z.strictObject({ document: deliveredDocumentSchema }), z.strictObject({ problem: z.enum(DOCUMENT_KEEP_PROBLEMS) })]),
   'documents.discard': z.strictObject({ discarded: z.literal(true) }),
@@ -133,6 +131,5 @@ export const documentResponseSchemas = {
 
 export type DocumentChannel = keyof typeof documentRequestSchemas;
 export type DocumentKeepProblem = (typeof DOCUMENT_KEEP_PROBLEMS)[number];
-export type DocumentsListResponse = z.output<(typeof documentResponseSchemas)['documents.list']>;
 export type DocumentsGetResponse = z.output<(typeof documentResponseSchemas)['documents.get']>;
 export type DocumentsKeepResponse = z.output<(typeof documentResponseSchemas)['documents.keep']>;

@@ -340,7 +340,7 @@ export interface HandlerContext {
    * it. Edits change the file only and never reach the bot. Throws DocumentNotFoundError for an id it
    * no longer knows. Without it, documents.* answer NOT_IMPLEMENTED.
    */
-  documents?: Pick<DocumentTools, 'delivered' | 'words' | 'keep' | 'discard'>;
+  documents?: Pick<DocumentTools, 'words' | 'keep' | 'discard'>;
   /**
    * Files a bot remembers (P12-M1b): main's dialog picks them, only names cross IPC, and the files
    * are read again as outside text with the first message of each new chat with that bot. Throws
@@ -2666,7 +2666,6 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       throw error;
     }
   };
-  const listDocuments: IpcHandlers['documents.list'] = docs ? async () => ({ documents: docs.delivered() }) : notYet('documents.list');
   const getDocument: IpcHandlers['documents.get'] = docs ? async ({ id }) => known(() => docs.words(id)) : notYet('documents.get');
   const keepDocument: IpcHandlers['documents.keep'] = docs ? async ({ id, words }) => known(() => docs.keep(id, words)) : notYet('documents.keep');
   const discardDocument: IpcHandlers['documents.discard'] = docs
@@ -3068,7 +3067,6 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
       ...sheetHandlers(notYet, ctx),
       ...chatHandlers(notYet, { chat: ctx.chat, sendError }),
       ...modelHandlers(notYet, ctx.modelTools),
-      'documents.list': listDocuments,
       'documents.get': getDocument,
       'documents.keep': keepDocument,
       'documents.discard': discardDocument,
@@ -3290,7 +3288,6 @@ export function createDefaultHandlers(ctx: HandlerContext): IpcHandlers {
     ...sheetHandlers(notYet, ctx),
     ...chatHandlers(notYet, { chat: ctx.chat, sendError }),
     ...modelHandlers(notYet, ctx.modelTools),
-    'documents.list': listDocuments,
     'documents.get': getDocument,
     'documents.keep': keepDocument,
     'documents.discard': discardDocument,

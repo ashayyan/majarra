@@ -4,7 +4,7 @@
 
 **Goal:** Every channel, push, table and shared type of Work and automations, Code workspace, Your server and phone, and Handover leftovers is in the repo, typed, and answers "not ready yet", so four packages can be built side by side in one worktree.
 
-**Checked while writing (2026-12-24, on `4f9585fe`):** sections 2 and 3 were applied to a copy of `packages/shared/src`; `tsc` (6.0.3, the repo's strict options) passes there, the module loads on Node 24.24.0, the channel list and the request schemas name the same 478 channels, and a few good and bad payloads were tried. The four migrations ran up, down and up again on a database in memory made by the repo's own migrations 1 to 65, with an event routine, a goal, an audit log and a turn of a git copy in it, with a foreign key check (SQLite 3.54.1). **Not checked:** the type check of core, main and the renderer against these shapes, vitest, and Electron. The places in section 7 come from a search.
+**Checked while writing (2026-12-24, on `4f9585fe`):** sections 2 and 3 were applied to a copy of `packages/shared/src`; `tsc` (6.0.3, the repo's strict options) passes there, the module loads on Node 24.24.0, the channel list and the request schemas name the same 478 channels (one more went since: `documents.list`, which nothing called), and a few good and bad payloads were tried. The four migrations ran up, down and up again on a database in memory made by the repo's own migrations 1 to 65, with an event routine, a goal, an audit log and a turn of a git copy in it, with a foreign key check (SQLite 3.54.1). **Not checked:** the type check of core, main and the renderer against these shapes, vitest, and Electron. The places in section 7 come from a search.
 
 **Plans:** `2026-12-24-{work-and-automations,code-workspace,server-and-phone,handover-leftovers}.md`, packages 7, 8, 9 and 10. The first contract is `2026-12-24-feature-contract.md`.
 
@@ -23,7 +23,7 @@
 
 ## 1. Channel names
 
-`packages/shared/src/channels.ts`: after `'settings.setReadAloud'`, in this order. 113 new, 1 gone (`usage.setPlanPrice`), 478 in all. The same order goes in `BRIDGE_CHANNELS` (`renderer/src/bridge.ts`) and `EXPECTED_CHANNELS` (`e2e/bridge-contract.ts`). Request and response of each stand in section 2, in the file named here.
+`packages/shared/src/channels.ts`: after `'settings.setReadAloud'`, in this order. 113 new, 1 gone (`usage.setPlanPrice`), 477 in all. The same order goes in `BRIDGE_CHANNELS` (`renderer/src/bridge.ts`) and `EXPECTED_CHANNELS` (`e2e/bridge-contract.ts`). Request and response of each stand in section 2, in the file named here.
 
 | Package | Channels | Shared file |
 |---|---|---|

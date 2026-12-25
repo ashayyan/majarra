@@ -54,7 +54,7 @@ describe('createWindowOpenHandler', () => {
   });
 
   it('asks one question at a time, and again after an answer', async () => {
-    let answer = (_: boolean) => {};
+    let answer: (yes: boolean) => void = () => {};
     const { ask, press } = made(() => new Promise((done) => (answer = done)));
     press({ url: 'https://example.org/1' });
     press({ url: 'https://example.org/2' });

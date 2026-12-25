@@ -22,14 +22,13 @@ function setup() {
 }
 
 describe('documents.* (P12-O3b)', () => {
-  it('lists names only, reads the words, keeps edits, then discards', async () => {
+  it('reads the words, keeps edits, then discards', async () => {
     const { tools, handlers, workspaceDir } = setup();
     await tools.call('documents__write', { path: 'out/report.docx', title: 'Report', blocks: [{ kind: 'paragraph', text: 'Old' }] });
-    const { documents } = await handlers['documents.list']({});
-    expect(documents).toHaveLength(1);
-    expect(JSON.stringify(documents)).not.toContain(workspaceDir);
-    const id = documents[0]?.id ?? '';
-    expect((await handlers['documents.get']({ id })).words).toEqual({ title: 'Report', blocks: [{ kind: 'paragraph', text: 'Old' }] });
+    const id = tools.delivered()[0]?.id ?? '';
+    const opened = await handlers['documents.get']({ id });
+    expect(JSON.stringify(opened)).not.toContain(workspaceDir);
+    expect(opened.words).toEqual({ title: 'Report', blocks: [{ kind: 'paragraph', text: 'Old' }] });
     const kept = await handlers['documents.keep']({ id, words: { title: 'Report', blocks: [{ kind: 'paragraph', text: 'New' }] } });
     expect(kept).toMatchObject({ document: { name: 'report.docx', kept: true } });
     await expect(handlers['documents.keep']({ id, words: { title: 'Deck', slides: [{ title: 'Wrong shape' }] } })).resolves.toEqual({ problem: 'not_written' });
@@ -42,8 +41,7 @@ describe('documents.* (P12-O3b)', () => {
     const { tools, handlers } = setup();
     const words = { title: 'Costs', look: 'blue', blocks: [{ kind: 'table', header: ['City', 'Nights'], rows: [['Rome', '3']] }] };
     await tools.call('documents__write', { path: 'costs.docx', ...words });
-    const { documents } = documentResponseSchemas['documents.list'].parse(await handlers['documents.list']({}));
-    const got = documentResponseSchemas['documents.get'].parse(await handlers['documents.get']({ id: documents[0]?.id ?? '' }));
+    const got = documentResponseSchemas['documents.get'].parse(await handlers['documents.get']({ id: tools.delivered()[0]?.id ?? '' }));
     expect(got.words).toEqual(words);
   });
 
@@ -54,6 +52,6 @@ describe('documents.* (P12-O3b)', () => {
 
   it('without document tools, documents.* are not implemented', async () => {
     const handlers = createDefaultHandlers({ appVersion: '0.0.0' });
-    await expect(handlers['documents.list']({})).rejects.toBeInstanceOf(NotImplementedError);
+    await expect(handlers['documents.get']({ id: '00000000-0000-4000-8000-000000000009' })).rejects.toBeInstanceOf(NotImplementedError);
   });
 });

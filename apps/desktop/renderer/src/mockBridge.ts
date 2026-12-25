@@ -3093,9 +3093,6 @@ export function createMockBridge(options: MockBridgeOptions = {}): MockBridge {
         briefSettings = { enabled: p.enabled, time: p.time };
         return { ok: true, data: { settings: briefSettings } };
       }
-      case 'documents.list':
-        if (!hasKeys(payload, [])) return badSecret(channel);
-        return { ok: true, data: { documents: documents.map((d) => ({ ...d.document })) } };
       case 'documents.get':
       case 'documents.discard': {
         const p = (payload ?? {}) as { id?: unknown };
