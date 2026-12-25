@@ -15,7 +15,7 @@ const BOTS: BotView[] = [
   { id: 'b3', name: 'Computer operator', color: 'rose', state: 'waiting' },
 ];
 const MEMORY = translate('memoryOpenYou');
-const ROOMS: RoomView[] = [{ id: 'r1', name: 'Starter team', botIds: ['b2', 'b3'] }];
+const ROOMS: RoomView[] = [{ id: 'r1', name: 'Starter room', botIds: ['b2', 'b3'] }];
 
 function renderHome(props: Partial<GalaxyHomeProps> = {}) {
   const handlers = {
@@ -174,7 +174,7 @@ describe('the sky on Home', () => {
     const link = () => container.querySelector('.galaxy-link');
     expect(link()).toBeNull();
     await user.click(more());
-    const room = screen.getByRole('menuitem', { name: 'Starter team, room with Researcher and Computer operator' });
+    const room = screen.getByRole('menuitem', { name: 'Starter room, room with Researcher and Computer operator' });
     act(() => room.focus());
     expect(link()?.getAttribute('d')).toMatch(/^(M[\d.]+ [\d.]+L[\d.]+ [\d.]+)+$/);
     await user.click(room);

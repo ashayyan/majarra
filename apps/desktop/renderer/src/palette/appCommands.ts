@@ -3,7 +3,9 @@ import { fillTemplate } from '../galaxy/model';
 import { translate, type MessageKey } from '../i18n';
 import { THREAD_KEYS, threadShortcut } from '../keymap/keymap';
 import { shortcutsNow } from '../keymap/overrides';
+import type { SettingsGroup } from '../settings/SettingsScreen';
 import type { PaletteCommand } from './CommandPalette';
+import { SETTINGS_PARTS } from './settingsParts';
 
 export interface AppCommandInput {
   /** Rail threads in rail order. Empty without the app bridge. */
@@ -26,8 +28,8 @@ export interface AppCommandInput {
   openLogbook?: () => void;
   /** P6-F1: open connected apps. Left out without the app bridge, which it reads. */
   openConnections?: () => void;
-  /** P12-F3: open settings. Left out without the app bridge, which it reads. */
-  openSettings?: () => void;
+  /** P12-F3: open settings, on one of its groups where one is named. Left out without the app bridge, which it reads. */
+  openSettings?: (group?: SettingsGroup) => void;
   /** P12-H4: start a pipeline of bots. Left out without the app bridge and its bots. */
   openPipeline?: () => void;
   /** Model teams: roles with their own engine, model, effort and cap. Left out without the app bridge and its bots. */
@@ -155,8 +157,13 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
       group: 'go',
       icon: 'settings',
       ...named('cmdSettings', 'cmdSettingsAlt'),
-      run: input.openSettings,
+      run: () => input.openSettings?.(),
     });
+    for (const [group, parts] of Object.entries(SETTINGS_PARTS) as [SettingsGroup, (typeof SETTINGS_PARTS)[SettingsGroup]][]) {
+      for (const { title, alt } of parts) {
+        commands.push({ id: `settings-${title}`, group: 'settings', icon: 'settings', ...named(title, alt), whenAsked: true, run: () => input.openSettings?.(group) });
+      }
+    }
   }
   if (input.openPipeline) {
     commands.push({
@@ -170,9 +177,9 @@ export function appCommands(input: AppCommandInput): PaletteCommand[] {
   if (input.openTeam) {
     commands.push({
       id: 'model-team',
-      group: 'create',
-      icon: 'new',
-      ...named('cmdTeam', 'cmdTeamAlt'),
+      group: 'go',
+      icon: 'sky',
+      ...named('teamTitle', 'cmdTeamAlt'),
       run: input.openTeam,
     });
   }

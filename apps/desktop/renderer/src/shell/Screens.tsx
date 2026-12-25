@@ -20,6 +20,12 @@ import type { Trophies } from '../trophies/useTrophies';
 import type { ScreenView } from './useNavigation';
 import type { Team } from './useTeam';
 
+/** The group Settings opens on, when it was opened for one thing. Each request has its own number, so asking again opens it again. */
+export interface SettingsRequest {
+  n: number;
+  group?: SettingsGroup;
+}
+
 interface ScreensProps {
   view: ScreenView;
   bridge: MajarraBridge;
@@ -31,8 +37,7 @@ interface ScreensProps {
   trophies: Trophies;
   onShowBrief: () => void;
   onOpenSkills: () => void;
-  /** The group Settings opens on, when it was opened for one thing. */
-  settingsGroup?: SettingsGroup | undefined;
+  settings: SettingsRequest;
   /** P12-H4: a pipeline or a team started; its first step's chat opens. */
   onStarted: (threadIds: readonly string[]) => void;
   /** What Boards opens on, when it was opened for one thing. */
@@ -45,7 +50,7 @@ interface ScreensProps {
 }
 
 /** The screen that covers the chat. */
-export function Screens({ view, bridge, onClose, today, threads, team, bots, trophies, onShowBrief, onOpenSkills, settingsGroup, onStarted, boardTarget, libraryFile, onOpenThread, onOpenBoard, onDraft }: ScreensProps) {
+export function Screens({ view, bridge, onClose, today, threads, team, bots, trophies, onShowBrief, onOpenSkills, settings, onStarted, boardTarget, libraryFile, onOpenThread, onOpenBoard, onDraft }: ScreensProps) {
   const close = { bridge, onClose };
   switch (view) {
     case 'usage':
@@ -67,7 +72,7 @@ export function Screens({ view, bridge, onClose, today, threads, team, bots, tro
         />
       );
     case 'settings':
-      return <SettingsScreen {...close} onShowBrief={onShowBrief} onOpenSkills={onOpenSkills} startOn={settingsGroup} />;
+      return <SettingsScreen key={settings.n} {...close} onShowBrief={onShowBrief} onOpenSkills={onOpenSkills} startOn={settings.group} />;
     case 'pipeline':
       return <PipelineScreen {...close} bots={team.bots ?? []} onStarted={onStarted} />;
     case 'team':

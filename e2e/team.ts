@@ -25,7 +25,7 @@ export const STARTER = {
   general: 'General',
   researcher: 'Researcher',
   operator: 'Computer operator',
-  room: 'Starter team',
+  room: 'Starter room',
 } as const;
 
 /** One turn of the E2E FakeEngine `costed` script (packages/core/src/engines/fake-engine.ts). */

@@ -19,7 +19,7 @@ const ROWS: readonly Row[] = [
   [6, '09:14', 'secret_put', 'openai'],
   [6, '21:40', 'bot_change', 'created: Scout', { botId: GONE_BOT }],
   [5, '08:03', 'bot_change', 'deleted', { botId: GONE_BOT }],
-  [2, '10:20', 'room_change', 'updated: Starter team (leadBotId, memberIds)', { roomId: ROOM }],
+  [2, '10:20', 'room_change', 'updated: Starter room (leadBotId, memberIds)', { roomId: ROOM }],
   [2, '10:31', 'routine_change', 'created: Morning summary', { botId: RESEARCHER }],
   [1, '09:00', 'routine_run', 'Morning summary: running (schedule)', { botId: RESEARCHER, run: true }],
   [1, '09:01', 'tool_call', 'WebSearch: Gulf shipping rates', { botId: RESEARCHER, run: true }],

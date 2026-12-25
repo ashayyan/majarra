@@ -32,7 +32,7 @@ describe('ensureStarterTeam (P2-B6)', () => {
     expect(start()).toEqual({
       created: true,
       bots: ['General', 'Researcher', 'Computer operator'],
-      rooms: [{ name: 'Starter team', members: 3 }],
+      rooms: [{ name: 'Starter room', members: 3 }],
     });
   });
 
@@ -41,7 +41,7 @@ describe('ensureStarterTeam (P2-B6)', () => {
     expect(start()).toEqual({
       created: false,
       bots: ['General', 'Researcher', 'Computer operator'],
-      rooms: [{ name: 'Starter team', members: 3 }],
+      rooms: [{ name: 'Starter room', members: 3 }],
     });
   });
 

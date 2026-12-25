@@ -264,7 +264,7 @@ export const SAMPLE_BOTS: readonly BotSummary[] = Object.freeze([
 export const SAMPLE_ROOMS: readonly RoomSummary[] = Object.freeze([
   {
     id: '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1b01',
-    name: 'Starter team',
+    name: 'Starter room',
     memberIds: SAMPLE_BOTS.map((b) => b.id),
     leadBotId: SAMPLE_BOTS[0]?.id ?? null,
     capDaily: null,

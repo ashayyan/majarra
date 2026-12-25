@@ -149,7 +149,7 @@ describe('UX-5 palette commands in the shell', () => {
       within(screen.getByRole('group', { name: group }))
         .getAllByRole('option')
         .map((o) => o.querySelector('.palette-label')?.textContent);
-    expect(labels('New')).toEqual(['New chat', 'New pipeline', 'Model team', en.boardNew, 'New bot', 'New room', 'New routine']);
+    expect(labels('New')).toEqual(['New chat', 'New pipeline', en.boardNew, 'New bot', 'New room', 'New routine']);
     expect(labels('Go to')).toEqual([
       'Go to the message box',
       en.cmdGalaxy,
@@ -159,12 +159,15 @@ describe('UX-5 palette commands in the shell', () => {
       'Open the logbook',
       'Open connected apps',
       'Open settings',
+      en.teamTitle,
       en.boardTitle,
       en.libraryTitle,
       'Open skills',
       'Meetings',
       'Trophies and season',
     ]);
+    // The parts of Settings are many: they come up once something is typed.
+    expect(screen.queryByRole('group', { name: en.settingsTitle })).toBeNull();
     const actions = within(screen.getByRole('group', { name: 'Actions' })).getAllByRole('option');
     expect(actions.map((o) => o.querySelector('.palette-label')?.textContent)).toEqual([
       'Keyboard shortcuts',
@@ -205,6 +208,28 @@ describe('UX-5 palette commands in the shell', () => {
     const user = await renderShell();
     await run(user, 'plan version one');
     await waitFor(() => expect(chatTitle()).toHaveTextContent(RAIL[1]));
+  });
+
+  it('finds a part of Settings by its name, and opens Settings on it', async () => {
+    const user = await renderShell();
+    await run(user, 'archived');
+    expect(await screen.findByRole('heading', { name: en.chatArchivedTitle })).toBeInTheDocument();
+    await run(user, 'full access');
+    expect(await screen.findByRole('heading', { name: en.yesRulesTitle })).toBeInTheDocument();
+  });
+
+  it('puts what was said in a chat before a row that only shares its letters', async () => {
+    const bridge = createMockBridge({ threads: SAMPLE_THREADS, messages: { [SAMPLE_THREADS[0]?.id ?? '']: [{ role: 'user', text: 'nero wrote it' }] } });
+    render(<App bridge={bridge} />);
+    const user = userEvent.setup();
+    ctrlK();
+    const combo = within(screen.getByRole('dialog')).getByRole('combobox');
+    await user.type(combo, 'nr');
+    expect(screen.getAllByRole('option')[0]).toHaveTextContent(en.cmdNewRoom);
+    await user.clear(combo);
+    await user.type(combo, 'nero');
+    await screen.findByRole('group', { name: en.chatFound });
+    expect(screen.queryByRole('group', { name: en.paletteCreate })).toBeNull();
   });
 
   it('gives focus back to where it was', async () => {

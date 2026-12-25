@@ -26,7 +26,7 @@ const TEAM = [
   bot('7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a02', 'Researcher', 'oasis', 'You are Researcher. Find, check and summarise information.'),
   bot('7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a03', 'Computer operator', 'rose', 'You are Computer operator. You carry out tasks step by step.'),
 ] as const;
-const ROOM = 'Starter team';
+const ROOM = 'Starter room';
 
 async function stubPreload(page: Page, start: { done: boolean; step: string } = { done: false, step: 'meet' }) {
   await page.addInitScript(

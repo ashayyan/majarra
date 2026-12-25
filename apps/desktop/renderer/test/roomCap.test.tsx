@@ -86,8 +86,8 @@ describe('chatReducer and the room cap (P2-B7)', () => {
 });
 
 const COPY = {
-    before: /The room “Starter team” reached today's cap \(\$0\.05\)/,
-    during: /I stopped here: the room “Starter team” reached today's cap/,
+    before: /The room “Starter room” reached today's cap \(\$0\.05\)/,
+    during: /I stopped here: the room “Starter room” reached today's cap/,
     reset: /resets at midnight/,
     raise: /raise the room's daily cap in its settings/,
     others: /other bots/,

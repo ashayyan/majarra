@@ -532,17 +532,17 @@ describe('the list of teams', () => {
     const base = { threads: [], canChat: true, newChat: vi.fn(), focusComposer: vi.fn(), openThread: vi.fn(), stopAll: vi.fn() };
     expect(appCommands(base).some((c) => c.id === 'model-team')).toBe(false);
     const found = appCommands({ ...base, openTeam: run }).find((c) => c.id === 'model-team');
-    expect(found?.label).toBe(en.cmdTeam);
+    expect(found).toMatchObject({ label: en.teamTitle, group: 'go' });
     expect(found?.alt).toContain(en.cmdTeamAlt);
   });
 
   it('has one name in the sidebar, the palette and on the screen, and is found by the words people use', () => {
     const place = MORE_PLACES.find((p) => p.id === 'team');
     expect(place && en[place.name]).toBe(en.teamTitle);
-    expect(en.cmdTeam).toBe(en.teamTitle);
     const fn = vi.fn();
     const all = appCommands({ threads: [], canChat: true, newChat: fn, focusComposer: fn, openThread: fn, stopAll: fn, openTeam: fn, openUsage: fn, openSettings: fn, openSkills: fn, openPipeline: fn, openDocuments: fn, openMeetings: fn, openTrophies: fn });
     expect(filterCommands(all, 'teams')[0]?.id).toBe('model-team');
+    expect(filterCommands(all, 'model team')[0]?.id).toBe('model-team');
     expect(filterCommands(all, 'limits')[0]?.label).toBe(en.cmdUsage);
   });
 });

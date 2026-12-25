@@ -33,7 +33,7 @@ const box = async (of: Locator) => {
 };
 async function openPreset(page: Page) {
   await page.goto('/');
-  await palette(page, en.cmdTeam);
+  await palette(page, en.teamTitle);
   await page.getByRole('button', { name: en.teamPresetBuild }).click();
 }
 
@@ -42,7 +42,7 @@ test('keyboard only: a role on a key shows its cost before the run, then the tea
   await mock.invoke('apiProviders.pasteKey', { id: 'openai' });
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
-  await palette(page, en.cmdTeam);
+  await palette(page, en.teamTitle);
   await expect(page.getByRole('heading', { name: en.teamTitle })).toBeFocused();
   // Only one page is open: the chat waits underneath, out of sight.
   await expect(page.locator('.content > .chat')).toBeHidden();
@@ -110,7 +110,7 @@ test('360px: every page of a team fits, a finger scrolls by the words, and nothi
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto('/');
-  await palette(page, en.cmdTeam);
+  await palette(page, en.teamTitle);
   const fits = async (title: string) => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
     expect(await page.locator('.view').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);

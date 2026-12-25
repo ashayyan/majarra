@@ -63,7 +63,7 @@ describe('the routines page', () => {
     show();
     expect(rowOf('Morning summary')).toHaveAccessibleName(`${clockWords(9, 0)} Morning summary Researcher ${en.routineEdit}`);
     expect(rowOf('Inbox sweep')).toHaveAccessibleName(`${clockWords(8, 12)} Inbox sweep Researcher, in 12 minutes ${en.routineEdit}`);
-    expect(rowOf('Weekly launch report')).toHaveAccessibleName(`${clockWords(16, 30)} Weekly launch report Starter team ${en.routineLastFailed} ${en.routineEdit}`);
+    expect(rowOf('Weekly launch report')).toHaveAccessibleName(`${clockWords(16, 30)} Weekly launch report Starter room ${en.routineLastFailed} ${en.routineEdit}`);
     expect(rowOf('Weekly launch report').querySelector('.routine-row-mark svg')).not.toBeNull();
     expect(rowOf('Early check')).toHaveAccessibleName(expect.stringContaining(en.routineLastCapped));
     expect(rowOf('Month end')).toHaveAccessibleName(expect.stringContaining(en.routineLastMissed));

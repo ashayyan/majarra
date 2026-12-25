@@ -39,7 +39,7 @@ import { NoticeTray } from './shell/NoticeTray';
 import { useNeedsYou, type NeedsYou } from './shell/needsYou';
 import { planInUse, usePlans } from './shell/planUse';
 import type { SettingsGroup } from './settings/SettingsScreen';
-import { Screens } from './shell/Screens';
+import { Screens, type SettingsRequest } from './shell/Screens';
 import { Sidebar } from './shell/Sidebar';
 import type { SideActions } from './shell/sidePlaces';
 import { StatusStrip } from './shell/StatusStrip';
@@ -101,9 +101,9 @@ export function App({
   const refreshList = () => setReloadKey((n) => n + 1);
   // A chat was named, pinned, put away or brought back.
   useEffect(() => (CHAT_READY && bridge ? onChatChange(bridge, (change) => change.what !== 'context' && setReloadKey((n) => n + 1)) : undefined), [bridge]);
-  const [settingsGroup, setSettingsGroup] = useState<SettingsGroup | undefined>();
+  const [settings, setSettings] = useState<SettingsRequest>({ n: 0 });
   const openSettings = (group?: SettingsGroup) => {
-    setSettingsGroup(group);
+    setSettings(({ n }) => ({ n: n + 1, ...(group && { group }) }));
     nav.show('settings');
   };
   const [boardTarget, setBoardTarget] = useState<BoardTarget | undefined>();
@@ -424,7 +424,7 @@ export function App({
                   trophies={trophies}
                   onShowBrief={nav.showBrief}
                   onOpenSkills={openSkills}
-                  settingsGroup={settingsGroup}
+                  settings={settings}
                   onStarted={openStarted}
                   boardTarget={boardTarget}
                   libraryFile={libraryFile}
@@ -559,7 +559,7 @@ export function App({
                   openUsage: () => nav.show('usage'),
                   openLogbook: () => nav.show('logbook'),
                   openConnections: () => nav.show('connections'),
-                  openSettings: () => openSettings(),
+                  openSettings,
                   ...(BOARDS_READY && { boards: { open: () => openBoards(), newBoard: () => openBoards('new') } }),
                   // The Library has the documents in it.
                   ...(LIBRARY_READY ? { openLibrary: () => openLibrary() } : { openDocuments: () => openLibrary() }),

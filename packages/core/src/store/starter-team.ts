@@ -45,7 +45,7 @@ export const STARTER_TEAM: readonly StarterBot[] = Object.freeze([
   },
 ]);
 
-export const STARTER_ROOM_NAME = 'Starter team';
+export const STARTER_ROOM_NAME = 'Starter room';
 
 export interface StarterTeamOptions {
   now?: () => Date;

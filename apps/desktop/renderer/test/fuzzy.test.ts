@@ -36,6 +36,22 @@ describe('fuzzyScore', () => {
     expect(inner).toBeGreaterThan(scattered);
   });
 
+  it('takes letters alone only where they begin words, so a word never finds rows it is not in', () => {
+    expect(fuzzyScore('wrote', 'New routine')).toBeNull();
+    expect(fuzzyScore('wrote', 'Model team')).toBeNull();
+    expect(fuzzyScore('archived', 'Write a report, check it and save')).toBeNull();
+    expect(fuzzyScore('setings', 'Open settings')).not.toBeNull();
+    expect(fuzzyScore('nb', 'New bot')).not.toBeNull();
+  });
+
+  it('ranks the words as typed over the same words elsewhere in the row, and those over letters', () => {
+    const typed = fuzzyScore('launch plan', 'The launch plan') ?? -Infinity;
+    const words = fuzzyScore('plan launch', 'The launch plan') ?? -Infinity;
+    const letters = fuzzyScore('lnpl', 'The launch plan') ?? -Infinity;
+    expect(typed).toBeGreaterThan(words);
+    expect(words).toBeGreaterThan(letters);
+  });
+
   it('ignores spaces in the query', () => {
     expect(fuzzyScore('new ch', 'New chat')).not.toBeNull();
   });
@@ -78,13 +94,16 @@ describe('filterCommands', () => {
     expect(filterCommands(list, 'chat').map((c) => c.id)).toEqual(['label', 'alt-only']);
   });
 
-  it('ranks a whole word, in the name or the other words, over letters scattered through a name', () => {
+  it('ranks a whole word, in the name or the other words, and drops rows that only have the letters', () => {
     const list = [
-      { id: 'loose', label: 'Log in my first tests', alt: [] },
+      { id: 'loose', label: 'Limp its', alt: [] },
       { id: 'alt-word', label: 'Open usage', alt: ['plans limits cost'] },
       { id: 'word', label: 'Set limits', alt: [] },
     ];
-    expect(filterCommands(list, 'limits').map((c) => c.id)).toEqual(['word', 'alt-word', 'loose']);
+    expect(filterCommands(list, 'limits').map((c) => c.id)).toEqual(['word', 'alt-word']);
+    expect(filterCommands(list.slice(0, 1), 'limits').map((c) => c.id)).toEqual(['loose']);
+    // The words were found somewhere else, in the chats.
+    expect(filterCommands(list.slice(0, 1), 'limits', true)).toEqual([]);
     const spaced = [
       { id: 'other-words', label: 'Start', alt: ['new room'] },
       { id: 'name', label: 'A new room', alt: [] },
@@ -99,6 +118,12 @@ describe('filterCommands', () => {
       { id: 'edit', label: 'Edit Evening digest', alt: [], bot: { name: 'Evening digest' } },
     ];
     expect(filterCommands(list, 'edit').map((c) => c.id)).toEqual(['edit', 'other']);
+  });
+
+  it('leaves out a row that waits to be asked for, until its words are typed', () => {
+    const list = [{ id: 'part', label: 'Archived chats', alt: [], whenAsked: true }, ...commands];
+    expect(filterCommands(list, '').map((c) => c.id)).toEqual(['new', 'stop', 'thread']);
+    expect(filterCommands(list, 'archived').map((c) => c.id)).toEqual(['part']);
   });
 
   it('returns nothing when nothing matches', () => {

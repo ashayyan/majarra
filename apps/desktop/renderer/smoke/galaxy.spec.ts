@@ -30,7 +30,7 @@ async function stubPreload(page: Page): Promise<void> {
         updatedAt: at,
       }));
       const rooms = [
-        { id: 'room-1', name: 'Starter team', memberIds: [seed[0]?.id, seed[1]?.id], leadBotId: seed[0]?.id, capDaily: null, createdAt: at, updatedAt: at },
+        { id: 'room-1', name: 'Starter room', memberIds: [seed[0]?.id, seed[1]?.id], leadBotId: seed[0]?.id, capDaily: null, createdAt: at, updatedAt: at },
       ];
       const threads: Record<string, unknown>[] = [
         { id: operatorThread, title: 'Clean the build folder', createdAt: at, updatedAt: at, botId: seed[2]?.id },
@@ -177,7 +177,7 @@ test('More: a room’s line shows at its item, and the planets stay where they a
   await sky(page).waitFor();
   await more(page).click();
   const menu = page.getByRole('menu', { name: en.galaxyMore });
-  await menu.getByRole('menuitem', { name: 'Starter team, room with General and Researcher' }).focus();
+  await menu.getByRole('menuitem', { name: 'Starter room, room with General and Researcher' }).focus();
   await expect(page.locator('.galaxy-link')).toHaveCount(1);
   await expectNoAxeViolations(page, 'the menu of Home');
   await menu.getByRole('menuitemcheckbox', { name: en.galaxyHold }).click();
@@ -187,8 +187,8 @@ test('More: a room’s line shows at its item, and the planets stay where they a
   await page.waitForTimeout(1_500);
   expect(await where()).toBe(before);
   await more(page).click();
-  await menu.getByRole('menuitem', { name: /^Starter team/ }).click();
-  await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveText('New chat in Starter team');
+  await menu.getByRole('menuitem', { name: /^Starter room/ }).click();
+  await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveText('New chat in Starter room');
 });
 
 test('reduced motion: nothing animates, the orbits hold, a hand-off is a still mark', async ({ page }) => {

@@ -329,7 +329,7 @@ describe('RoutineEditor', () => {
     expect(within(dialog).getByRole('textbox', { name: 'When it runs' })).toHaveFocus();
 
     await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Report');
-    await user.click(within(dialog).getByRole('radio', { name: 'Starter team' }));
+    await user.click(within(dialog).getByRole('radio', { name: 'Starter room' }));
     await user.type(within(dialog).getByRole('textbox', { name: 'The message' }), 'Status?');
     await user.type(within(dialog).getByRole('textbox', { name: 'When it runs' }), 'every 30 minutes');
     await user.click(within(dialog).getByText(en.botMoreOptions));
@@ -404,7 +404,7 @@ describe('RoutineEditor', () => {
     await user.click(within(dialog).getByRole('radio', { name: 'General' }));
     expect(cap()).not.toBeNull();
     expect(within(dialog).queryByText(en.routineCapKept.replace('{amount}', '0.50'))).toBeNull();
-    await user.click(within(dialog).getByRole('radio', { name: 'Starter team' }));
+    await user.click(within(dialog).getByRole('radio', { name: 'Starter room' }));
     expect(cap()).not.toBeNull();
     await user.click(within(dialog).getByRole('radio', { name: 'Researcher' }));
     await user.click(within(dialog).getByRole('button', { name: en.botCapRemove }));

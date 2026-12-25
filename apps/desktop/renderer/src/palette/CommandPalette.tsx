@@ -15,7 +15,7 @@ import { shortWhen } from '../shell/shortWhen';
 import { useMinute } from '../shell/useMinute';
 import { useChatSearch } from './useChatSearch';
 
-export type PaletteGroup = 'create' | 'go' | 'actions' | 'bots' | 'rooms' | 'routines' | 'threads' | 'found';
+export type PaletteGroup = 'create' | 'go' | 'actions' | 'settings' | 'bots' | 'rooms' | 'routines' | 'threads' | 'found';
 export type PaletteIcon =
   | 'new'
   | 'composer'
@@ -51,6 +51,8 @@ export interface PaletteCommand {
   /** Other words that also find this row. */
   alt: readonly string[];
   shortcut?: Shortcut | null;
+  /** One of many: listed once something is typed, not before. */
+  whenAsked?: boolean;
   /** The kill switch wears the stop colour. */
   tone?: 'ember';
   /** P2-F2: a bot's row. The label is template + name; the name shows isolated. `planet` puts the bot itself beside the row. */
@@ -92,6 +94,7 @@ const GROUPS: readonly { group: PaletteGroup; title: MessageKey }[] = [
   { group: 'create', title: 'paletteCreate' },
   { group: 'go', title: 'paletteGo' },
   { group: 'actions', title: 'paletteActions' },
+  { group: 'settings', title: 'settingsTitle' },
   { group: 'bots', title: 'botsNav' },
   { group: 'rooms', title: 'roomsNav' },
   { group: 'routines', title: 'routinesNav' },
@@ -129,7 +132,10 @@ export function CommandPalette({ commands, chats, onClose }: CommandPaletteProps
     inputRef.current?.focus();
   }, []);
 
-  const shown = useMemo(() => filterCommands(commands, query), [commands, query]);
+  // What was said in the chats comes last.
+  const search = useChatSearch(chats?.bridge ?? null, query);
+  const inChats = search.state === 'ready' && search.hits.length > 0;
+  const shown = useMemo(() => filterCommands(commands, query, inChats), [commands, query, inChats]);
   // With a query, the group holding the best match comes first, so Enter runs the best match.
   const order = useMemo(() => {
     if (query.trim() === '') return GROUPS;
@@ -141,8 +147,7 @@ export function CommandPalette({ commands, chats, onClose }: CommandPaletteProps
   }, [shown, query]);
   // Rows in screen order: grouped, best match first within a group.
   const named = useMemo(() => order.flatMap(({ group }) => shown.filter((c) => c.group === group)), [order, shown]);
-  // What was said in the chats comes last. A chat whose name alone matches is in the rows above already.
-  const search = useChatSearch(chats?.bridge ?? null, query);
+  // A chat whose name alone matches is in the rows above already.
   const found: PaletteCommand[] = search.hits
     .filter((hit) => hit.messageId !== null || !named.some((c) => c.id === `thread-${hit.threadId}`))
     .map((hit) => ({ id: `${hit.threadId}-${hit.messageId ?? 'title'}`, group: 'found', icon: 'thread', label: hit.title, alt: [], hit, run: () => chats?.open(hit) }));
