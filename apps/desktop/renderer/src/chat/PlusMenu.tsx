@@ -39,6 +39,8 @@ export interface PlusContext {
   setResearch: (on: boolean) => void;
   /** Opens the team picker. */
   pickTeam: () => void;
+  /** Opens the saved prompts. */
+  openPrompts: () => void;
 }
 
 export interface PlusSection {

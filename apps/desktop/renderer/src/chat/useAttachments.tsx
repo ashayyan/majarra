@@ -27,6 +27,8 @@ export interface Attachments {
   pick: (from?: 'composer' | 'folder') => Promise<void>;
   /** Files, folders or a picture the person dropped or pasted; only what they gave is read. */
   addData: (data: Pick<DataTransfer, 'files'> & { items?: DataTransfer['items'] }) => Promise<void>;
+  /** Takes what main gives for one ask of someone else's: a found file, a chat, a long paste. Null: the message is full. */
+  take: (ask: () => Promise<AttachPicked>) => Promise<AttachPicked | null>;
   pickImages: () => void;
   /** Says how to take a screenshot and waits for it in the box: Windows takes it, a paste brings it here. */
   awaitShot: () => void;
@@ -124,6 +126,12 @@ export function useAttachments(bridge: MajarraBridge | null, boxRef: RefObject<H
     },
     pick: attachFiles,
     addData: attachData,
+    take: async (ask) => {
+      if (!roomToAttach()) return null;
+      const picked = await ask();
+      tookAttachments(picked);
+      return picked;
+    },
     pickImages: () => document.getElementById(pickerId)?.click(),
     awaitShot: () => {
       if (!roomToAttach()) return;

@@ -220,3 +220,83 @@
   color: var(--mute);
   font-size: var(--t-small);
 }
+
+/* ---------- What the message box says over its words ---------- */
+
+.chat-pasted {
+  margin: 0;
+  color: var(--ink-2);
+  font: 400 var(--t-small)/18px var(--font);
+}
+
+.chat-held {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  color: var(--ink);
+  font: 400 var(--t-ui)/20px var(--font);
+}
+
+.chat-held p {
+  flex: 1 1 16rem;
+  margin: 0;
+}
+
+.chat-waiting-edit {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-inline-size: 0;
+}
+
+.chat-waiting-edit .field {
+  resize: vertical;
+}
+
+.chat-waiting-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s-2);
+}
+
+/* ---------- Saved prompts ---------- */
+
+.chat-prompts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.chat-prompt-list {
+  max-block-size: min(22rem, 46vh);
+  overflow-y: auto;
+}
+
+.chat-prompt-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.chat-prompt-row > .row {
+  flex: 1 1 auto;
+}
+
+.chat-prompt-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.chat-prompt-text {
+  resize: vertical;
+}
+
+.chat-prompt-gone {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+}

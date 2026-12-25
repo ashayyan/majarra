@@ -73,6 +73,14 @@ export async function removeWaiting(bridge: MajarraBridge, threadId: string, id:
   return waiting ? { ok: true, data: waiting } : { ok: false, code: 'BAD_RESPONSE' };
 }
 
+/** thread.queue.edit: new words for one that still waits; NOT_FOUND once it went out. */
+export async function editWaiting(bridge: MajarraBridge, threadId: string, id: string, text: string, secretOk: boolean): Promise<Answer<WaitingMessage[]>> {
+  const r = await ask(() => bridge.invoke('thread.queue.edit', { threadId, id, text, ...(secretOk && { secretOk }) }));
+  if (!r.ok) return r;
+  const waiting = readWaiting(r.data.queued);
+  return waiting ? { ok: true, data: waiting } : { ok: false, code: 'BAD_RESPONSE' };
+}
+
 /** thread.queue.sendNext: sends the oldest now; runId null when a run is live or nothing waits. */
 export async function sendNextWaiting(
   bridge: MajarraBridge,

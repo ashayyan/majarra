@@ -60,7 +60,12 @@ export interface ComposerProps {
   hint?: ReactNode;
   /** Files dropped on the composer or pasted in the box. Left out: neither is taken. */
   onFiles?: ((data: DataTransfer) => void) | undefined;
+  /** A paste longer than LONG_PASTE. Left out: it is text like any other. */
+  onLongText?: ((text: string) => void) | undefined;
 }
+
+/** A longer paste would bury what the person wrote. */
+export const LONG_PASTE = 4_000;
 
 /**
  * The message box: one component on Home, in chats, in rooms and in the ask bar. One line high, it grows with the
@@ -88,6 +93,7 @@ export function Composer({
   over,
   hint,
   onFiles,
+  onLongText,
 }: ComposerProps) {
   const t = useT();
   const id = useId();
@@ -112,10 +118,17 @@ export function Composer({
     onFiles(e.dataTransfer);
   };
   const onPaste = (e: ClipboardEvent) => {
-    // A pasted image or file is attached; pasted text stays text.
-    if (!onFiles || e.clipboardData.files.length === 0) return;
+    // A pasted image or file is attached; pasted text stays text unless it is long.
+    if (e.clipboardData.files.length > 0) {
+      if (!onFiles) return;
+      e.preventDefault();
+      onFiles(e.clipboardData);
+      return;
+    }
+    const text = onLongText ? e.clipboardData.getData('text/plain') : '';
+    if (!onLongText || text.length <= LONG_PASTE) return;
     e.preventDefault();
-    onFiles(e.clipboardData);
+    onLongText(text);
   };
 
   return (

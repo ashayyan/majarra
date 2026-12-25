@@ -96,14 +96,19 @@ import type { PlusContext } from './PlusMenu';
 import { CHAT_READY } from './ready';
 import { RenameField } from './RenameField';
 import { ReplyActions } from './ReplyActions';
+import { SavedPrompts } from './SavedPrompts';
 import { SidePanel } from './SidePanel';
+import { typeIn } from './typeIn';
+import { useAtMenu } from './useAtMenu';
 import { AttachTray, useAttachments } from './useAttachments';
 import { useChatRun } from './useChatRun';
 import { useChatSettings, useSlashCommands } from './useChatSettings';
 import { useChatActions } from './useChatActions';
 import { useJumpTo, type Jump } from './useJumpTo';
+import { useLongPaste } from './useLongPaste';
 import { usePlanMode } from './usePlanMode';
 import { usePlusSections } from './usePlusSections';
+import { useRecall } from './useRecall';
 import { useQueue, WaitingList } from './Waiting';
 import { useWarmEngine } from './useWarmEngine';
 
@@ -543,6 +548,22 @@ export function ChatView({
     },
   });
   const canAttach = (!queueing || attach.files.length > 0) && editing === null;
+  const extras = CHAT_READY ? bridge : null;
+  const at = useAtMenu({
+    bridge: extras,
+    on: !room,
+    threadId: state.threadId,
+    botId: botChat ? (chatBotId ?? '') : null,
+    draft,
+    setDraft,
+    boxRef,
+    attach: canAttach ? attach : null,
+    choice: settings.choice,
+    onModel: settings.pickModel,
+  });
+  const paste = useLongPaste({ bridge: extras, attach, draft, boxRef });
+  const recall = useRecall({ messages: state.messages, draft, setDraft });
+  const [promptsOpen, setPromptsOpen] = useState(false);
   const showPanelTab = panel?.show;
   const view = useCallback(
     (request: FileViewRequest) => {
@@ -562,6 +583,7 @@ export function ChatView({
     setDraft,
     setResearch,
     pickTeam: () => chatTeam.setPicking(true),
+    openPrompts: () => setPromptsOpen(true),
   };
   const showCodeRow = bridge && state.threadId && !room;
   const plus = usePlusSections({
@@ -962,6 +984,18 @@ export function ChatView({
         />
       )}
       {actions.dialog}
+      {promptsOpen && (
+        <SavedPrompts
+          bridge={bridge}
+          draft={draft}
+          onUse={(text) => {
+            const box = boxRef.current;
+            if (box) typeIn(box, /\S$/.test(draft.slice(0, box.selectionStart)) ? ` ${text}` : text);
+            setPromptsOpen(false);
+          }}
+          onClose={() => setPromptsOpen(false)}
+        />
+      )}
       {room && room.members.length > 0 && (
         <div className="chat-room">
           <RoomMembers members={room.members} leadId={room.leadId} ownerId={leadId} />
@@ -1116,16 +1150,27 @@ export function ChatView({
           setDraft(text);
           setSlashNote(null);
           mentions.sync(text, caret);
+          at.sync(text, caret);
           warmOnTyping();
         }}
         onSubmit={() => void submit()}
         send={sending}
         placeholder={placeholder}
         boxRef={boxRef}
-        boxProps={{ ...mentions.boxProps, ...slashMenu.boxProps }}
+        boxProps={{ ...mentions.boxProps, ...at.boxProps, ...slashMenu.boxProps }}
         // With a question docked above and nothing written here, Ctrl+Enter answers it (the card hears it).
-        onKey={(e) => (Boolean(question) && draft.trim() === '' && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) || slashMenu.onKeyDown(e) || mentions.onKeyDown(e)}
-        onCaret={mentions.sync}
+        onKey={(e) =>
+          (Boolean(question) && draft.trim() === '' && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) ||
+          slashMenu.onKeyDown(e) ||
+          mentions.onKeyDown(e) ||
+          at.onKeyDown(e) ||
+          paste.onKeyDown(e) ||
+          (CHAT_READY && editing === null && recall(e))
+        }
+        onCaret={(text, caret) => {
+          mentions.sync(text, caret);
+          at.sync(text, caret);
+        }}
         plus={{ sections: plus.sections, onOpen: plus.onOpen }}
         goal={goalShown ? { on: goalOn, onChange: setGoalOn, disabled: job.busy || goalStarting } : undefined}
         ask={!room && <AskPick mode={settings.mode} forBot={botChat} onPick={settings.pickMode} />}
@@ -1188,9 +1233,11 @@ export function ChatView({
           )
         }
         onFiles={bridge && editing === null ? (data) => void attach.addData(data) : undefined}
+        onLongText={extras && canAttach ? paste.onLongText : undefined}
         over={
           <>
             {mentions.list}
+            {at.list}
             {skillsOpen && bridge && (
               <SkillsPopup
                 bridge={bridge}
@@ -1229,6 +1276,7 @@ export function ChatView({
           />
         )}
         <AttachTray attach={attach} onOpen={(f) => view({ attachmentId: f.id })} />
+        {paste.note}
         {slashOpen && (
           <ModelSlash bridge={bridge} botId={botChat ? (chatBotId ?? '') : null} choice={settings.choice} costs={engineUsage} onPick={(next) => void settings.typedModel(next, draft)} />
         )}

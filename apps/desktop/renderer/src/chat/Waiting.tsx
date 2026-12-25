@@ -1,9 +1,11 @@
-import { useId, useState, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { QUEUE_MAX_PER_THREAD, type MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
 import { SENT_ID } from './chatState';
-import { queueMessage, removeWaiting, sendNextWaiting, steerMessage, type WaitingMessage } from './queue';
+import { CHAT_READY } from './ready';
+import { SecretHeld } from './SecretHeld';
+import { editWaiting, queueMessage, removeWaiting, sendNextWaiting, steerMessage, type WaitingMessage } from './queue';
 import type { ChatRun } from './useChatRun';
 
 export interface WaitingQueue {
@@ -12,6 +14,8 @@ export interface WaitingQueue {
   queue: () => Promise<void>;
   steer: () => Promise<void>;
   remove: (item: WaitingMessage) => Promise<void>;
+  /** `secret`: main found one in the new words, and `secretOk` sends them as they are. */
+  edit: (item: WaitingMessage, text: string, secretOk: boolean) => Promise<'done' | 'secret' | 'failed'>;
   sendNext: () => Promise<void>;
 }
 
@@ -101,6 +105,26 @@ export function useQueue({ bridge, chat, draft, setDraft, canQueue, boxRef, toEn
     else setQueueNote(t('chatQueueFailed'));
   };
 
+  const editQueued: WaitingQueue['edit'] = async (item, text, secretOk) => {
+    if (!bridge || !state.threadId) return 'failed';
+    setQueueNote(null);
+    const r = await editWaiting(bridge, state.threadId, item.id, text, secretOk);
+    if (r.ok) {
+      dispatch({ type: 'waiting', waiting: r.data });
+      return 'done';
+    }
+    if (r.code === 'SECRET_IN_TEXT') return 'secret';
+    if (r.code !== 'NOT_FOUND') {
+      setQueueNote(t('chatQueueFailed'));
+      return 'failed';
+    }
+    // It went out with its old words: the new ones are not lost.
+    setDraft((now) => (now.trim() === '' ? text : `${now.trimEnd()}\n\n${text}`));
+    setQueueNote(t('chatQueueEditGone'));
+    boxRef.current?.focus();
+    return 'done';
+  };
+
   const sendNextQueued = async () => {
     const first = state.waiting[0];
     if (!bridge || !state.threadId || running || !first) return;
@@ -117,13 +141,14 @@ export function useQueue({ bridge, chat, draft, setDraft, canQueue, boxRef, toEn
     }
   };
 
-  return { note, queue: queueDraft, steer: steerDraft, remove: removeQueued, sendNext: sendNextQueued };
+  return { note, queue: queueDraft, steer: steerDraft, remove: removeQueued, edit: editQueued, sendNext: sendNextQueued };
 }
 
 /** The messages that wait, over the words in the composer. */
 export function WaitingList({ waiting, running, held, queue }: { waiting: readonly WaitingMessage[]; running: boolean; held: boolean; queue: WaitingQueue }) {
   const t = useT();
   const id = useId();
+  const [editing, setEditing] = useState<string | null>(null);
   return (
     <>
       {waiting.length > 0 && (
@@ -135,10 +160,19 @@ export function WaitingList({ waiting, running, held, queue }: { waiting: readon
           <ol>
             {waiting.map((w) => (
               <li key={w.id}>
-                <bdi className="chat-waiting-text" dir="auto">
-                  {w.text}
-                </bdi>
-                {!w.id.startsWith(SENT_ID) && (
+                {editing === w.id ? (
+                  <EditWaiting item={w} queue={queue} onDone={() => setEditing(null)} />
+                ) : (
+                  <bdi className="chat-waiting-text" dir="auto">
+                    {w.text}
+                  </bdi>
+                )}
+                {CHAT_READY && editing !== w.id && !w.id.startsWith(SENT_ID) && (
+                  <button type="button" className="btn btn-small" aria-label={fillTemplate(t('chatQueueEditOne'), { text: w.text.slice(0, 60) })} onClick={() => setEditing(w.id)}>
+                    {t('chatEdit')}
+                  </button>
+                )}
+                {editing !== w.id && !w.id.startsWith(SENT_ID) && (
                   <button
                     type="button"
                     className="btn btn-small"
@@ -164,5 +198,60 @@ export function WaitingList({ waiting, running, held, queue }: { waiting: readon
         </p>
       )}
     </>
+  );
+}
+
+/** New words for a message that waits: Enter saves, Escape keeps the old ones. */
+function EditWaiting({ item, queue, onDone }: { item: WaitingMessage; queue: WaitingQueue; onDone: () => void }) {
+  const t = useT();
+  const [text, setText] = useState(item.text);
+  const [secret, setSecret] = useState(false);
+  const box = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    box.current?.focus();
+    box.current?.setSelectionRange(item.text.length, item.text.length);
+  }, [item.text]);
+  const save = async (secretOk: boolean) => {
+    if (text.trim() === '') return;
+    if (text === item.text) return onDone();
+    const r = await queue.edit(item, text, secretOk);
+    setSecret(r === 'secret');
+    if (r === 'done') onDone();
+  };
+  return (
+    <div className="chat-waiting-edit">
+      <textarea
+        ref={box}
+        className="field"
+        dir="auto"
+        rows={2}
+        aria-label={t('chatQueueEditLabel')}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          setSecret(false);
+        }}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return;
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            void save(false);
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            onDone();
+          }
+        }}
+      />
+      {secret && <SecretHeld onAsIs={() => void save(true)} />}
+      <div className="chat-waiting-acts">
+        <button type="button" className="btn btn-small" onClick={onDone}>
+          {t('chatQueueEditCancel')}
+        </button>
+        <button type="button" className="btn btn-small" disabled={text.trim() === ''} onClick={() => void save(false)}>
+          {t('chatQueueEditSave')}
+        </button>
+      </div>
+    </div>
   );
 }
