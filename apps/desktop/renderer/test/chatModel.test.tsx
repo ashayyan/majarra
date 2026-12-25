@@ -95,6 +95,12 @@ describe('one picker for the engine, its model and how long it thinks', () => {
     expect(await screen.findByText(en.chatModelNotConnected.replace('{engine}', CODEX).replace('{model}', en.chatModelDefault))).toBeInTheDocument();
     expect(box).toHaveValue('hello');
     expect(mock.sent).toEqual([]);
+    // The chat it was for is not left empty in the list, and the next try runs on what the words name.
+    await waitFor(async () => expect(((await mock.invoke('thread.list', {} as never)) as { data: unknown[] }).data).toEqual([]));
+    expect(modelChip()).not.toHaveAccessibleName(new RegExp(CODEX));
+    await user.click(box);
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(mock.sent).toHaveLength(1));
   });
 
   it('keeps a model on top, and lets go of it', async () => {

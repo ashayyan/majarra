@@ -99,7 +99,10 @@ export function useChatSettings({ bridge, chat, botChat, setDraft, boxRef, toEnd
       });
     },
     pickModel: (next) => {
-      if (!id) return setPicks((now) => ({ ...now, choice: next }));
+      if (!id) {
+        setPicks((now) => ({ ...now, choice: next }));
+        return onModel();
+      }
       if (!sameModel(next, choice, botChat) || next.effort !== choice.effort) void changeModel(next);
     },
     typedModel: async (next, typed) => {
@@ -112,7 +115,10 @@ export function useChatSettings({ bridge, chat, botChat, setDraft, boxRef, toEnd
       }
       if (!(await changeModel(next))) setDraft((now) => (now === '' ? typed : now));
     },
-    refused: (code) => setNote(refusedWords(code, picks.choice, AS_SET, botChat)),
+    refused: (code) => {
+      setNote(refusedWords(code, picks.choice, AS_SET, botChat));
+      setPicks((now) => ({ ...now, choice: AS_SET }));
+    },
     notes,
     note,
     setNote,

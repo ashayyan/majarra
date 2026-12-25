@@ -11,7 +11,7 @@ import { NeverNote } from '../approval/NeverNote';
 import { OfferedApprovalCard } from '../approval/OfferedApprovalCard';
 import { riskClassFor } from '../approval/riskClass';
 import { createThread, decideApproval, forkThread, sendPrompt, setThreadModel, type ApprovalDecision } from './api';
-import { nameAfter } from './essentialsApi';
+import { deleteChat, nameAfter } from './essentialsApi';
 import { QUEUED_ID, runPhase, SENT_ID, type CapFigures, type ChatMessage, type RunPhase } from './chatState';
 import { activityView } from './activity';
 import { BrowserPanel } from '../browser/BrowserPanel';
@@ -712,6 +712,10 @@ export function ChatView({
     openChat(created.threadId, created.runsOn);
     if (early.length > 0) dispatch({ type: 'events', events: early, at: performance.now() });
   };
+  /** Nothing went into it, so no empty chat stays in the list: the words and the picks wait in the new chat. */
+  const dropNew = (id: string) => {
+    if (bridge) void deleteChat(bridge, id, false);
+  };
   useImperativeHandle<ChatMaker | null, ChatMaker | null>(maker, () => {
     if (state.threadId !== null || room) return null;
     return async (name) => {
@@ -722,7 +726,8 @@ export function ChatView({
         return null;
       }
       if (created.refused !== null) {
-        openHeld(created);
+        chat.release(null);
+        dropNew(created.threadId);
         settings.refused(created.refused);
         return 'told';
       }
@@ -745,8 +750,9 @@ export function ChatView({
       chat.hold();
       const created = await newChat(goal);
       started = created.ok && created.refused === null && (await startJob(bridge, { threadId: created.threadId, goal, persist: true })).ok;
-      if (created.ok) openHeld(created);
+      if (created.ok && started) openHeld(created);
       else chat.release(null);
+      if (created.ok && !started) dropNew(created.threadId);
       setGoalStarting(false);
       if (created.ok && created.refused !== null) return settings.refused(created.refused);
     }
@@ -805,15 +811,16 @@ export function ChatView({
     if (!id) {
       const created = await newChat(text);
       if (!created.ok) return giveBack(created.code);
+      // The person asked for a plan first: nothing goes to a bot that would start on the work.
+      if (created.refused !== null || !created.held) {
+        giveBack(created.refused ?? 'PLAN_MODE');
+        dropNew(created.threadId);
+        // Its words are back in the box, and nothing ran on a model the person did not pick.
+        if (created.refused !== null) settings.refused(created.refused);
+        return;
+      }
       id = created.threadId;
       openChat(id, created.runsOn);
-      if (created.refused !== null) {
-        giveBack(created.refused);
-        // Its words are back in the box, and nothing ran on a model the person did not pick.
-        return settings.refused(created.refused);
-      }
-      // The person asked for a plan first: nothing goes to a bot that would start on the work.
-      if (!created.held) return giveBack('PLAN_MODE');
     }
     const sent = await sendPrompt(bridge, id, text, files.map((f) => f.id), { research: withResearch, secretOk });
     if (!sent.ok) return giveBack(sent.code, sent.budget, sent.cap);

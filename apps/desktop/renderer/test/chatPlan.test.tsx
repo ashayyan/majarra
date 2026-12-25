@@ -108,6 +108,39 @@ describe('plan mode', () => {
     expect(box).toHaveValue('Build a site');
     expect(asked('thread.send')).toEqual([]);
   });
+
+  it('leaves no empty chat behind when a plan is refused, and an engine that can plan sends it after all', async () => {
+    let engine: unknown;
+    const { user, box, calls, mock } = await open(null, {
+      'thread.setModel': (p) => void ({ engine } = p as { engine: unknown }),
+      'plan.setMode': () => (engine === 'codex' ? undefined : { ok: true, data: { on: false, refused: 'ENGINE' } }),
+    });
+    const list = async () => ((await mock.invoke('thread.list', {} as never)) as { data: ThreadSummary[] }).data.map((c) => c.title);
+    const before = await list();
+    await user.click(press(en.chatPlanMode));
+    await user.type(box, 'Build a site{Enter}');
+    await screen.findByText(en.chatPlanEngine);
+    await waitFor(async () => expect(await list()).toEqual(before));
+    expect(press(en.chatPlanMode)).toHaveAttribute('aria-pressed', 'false');
+    await user.click(await screen.findByRole('button', { name: en.chatPlanPick }));
+    await user.click(await screen.findByRole('menuitemradio', { name: engineName('codex') }));
+    await waitFor(() => expect(press(en.chatPlanMode)).toHaveAttribute('aria-pressed', 'true'));
+    await user.click(box);
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(calls.map((c) => c.channel)).toContain('thread.send'));
+    expect(await list()).toHaveLength(before.length + 1);
+  });
+
+  it('leaves no empty chat behind when its goal does not start', async () => {
+    const { user, box, mock } = await open(null, { 'job.start': () => refuse('BUSY') });
+    const list = async () => ((await mock.invoke('thread.list', {} as never)) as { data: ThreadSummary[] }).data.length;
+    const before = await list();
+    await user.click(press(en.agentsGoalMode));
+    await user.type(box, 'Build a site{Enter}');
+    expect(await screen.findByText(en.agentsGoalFailed)).toBeInTheDocument();
+    expect(box).toHaveValue('Build a site');
+    await waitFor(async () => expect(await list()).toBe(before));
+  });
 });
 
 describe('the plan', () => {

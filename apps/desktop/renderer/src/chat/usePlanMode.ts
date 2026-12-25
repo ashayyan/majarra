@@ -80,6 +80,10 @@ export function usePlanMode(bridge: MajarraBridge | null, threadId: string | nul
       if (threadId === null) setPicked(on);
       else void set(threadId, on);
     },
-    settle: async (id) => (picked ? set(id, true) : true),
+    settle: async (id) => {
+      const held = !picked || (await set(id, true));
+      if (!held) setPicked(false);
+      return held;
+    },
   };
 }
