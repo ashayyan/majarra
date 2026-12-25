@@ -5,6 +5,7 @@ import {
   GOD_SEAL_LABEL,
   BotStore,
   FakeEngine,
+  localEnvLabel,
   Orchestrator,
   SecretStore,
   ThreadStore,
@@ -12,6 +13,9 @@ import {
   runMigrations,
   type SecretCipher,
 } from '@majarra/core';
+import { apiKeyLabel } from '../src/api-providers.js';
+import { DEVIN_KEY_LABEL } from '../src/devin-account.js';
+import { GMAIL_CLIENT_SECRET_LABEL } from '../src/gmail-client.js';
 import {
   BusyError,
   createDefaultHandlers,
@@ -19,6 +23,10 @@ import {
   NotImplementedError,
   SecretUnavailableError,
 } from '../src/handlers.js';
+import { OWN_SERVER_DEVICE_KEY_LABEL } from '../src/own-server.js';
+import { RESEARCH_KEY_LABEL } from '../src/research.js';
+import { SLACK_APP_TOKEN_LABEL, SLACK_BOT_TOKEN_LABEL } from '../src/slack.js';
+import { TELEGRAM_TOKEN_LABEL } from '../src/telegram.js';
 
 describe('createDefaultHandlers without a store', () => {
   const handlers = createDefaultHandlers({ appVersion: '0.0.0' });
@@ -842,8 +850,20 @@ describe('secret.* (P0-B5)', () => {
     await expect(handlers['secret.list']({})).resolves.toEqual({ labels: ['openai'] });
   });
 
-  it('keeps the key that seals God mode out of the list of saved secrets', async () => {
-    const secrets = { put: async () => {}, has: () => false, delete: () => false, list: () => [GOD_SEAL_LABEL, 'openai'] };
+  it("keeps Majarra's own keys out of the list of saved secrets", async () => {
+    const own = [
+      GOD_SEAL_LABEL,
+      GMAIL_CLIENT_SECRET_LABEL,
+      OWN_SERVER_DEVICE_KEY_LABEL,
+      TELEGRAM_TOKEN_LABEL,
+      SLACK_APP_TOKEN_LABEL,
+      SLACK_BOT_TOKEN_LABEL,
+      DEVIN_KEY_LABEL,
+      RESEARCH_KEY_LABEL,
+      apiKeyLabel('deepseek'),
+      localEnvLabel('local-notes', 'TOKEN'),
+    ];
+    const secrets = { put: async () => {}, has: () => false, delete: () => false, list: () => [...own, 'openai'] };
     const handlers = createDefaultHandlers({ appVersion: '0.0.0', secrets });
     await expect(handlers['secret.list']({})).resolves.toEqual({ labels: ['openai'] });
   });

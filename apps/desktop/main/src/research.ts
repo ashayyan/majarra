@@ -10,7 +10,7 @@ import { SecretUnavailableError } from './ipc-router.js';
  * there is one.
  */
 
-const KEY_LABEL = 'research.brave.key';
+export const RESEARCH_KEY_LABEL = 'research.brave.key';
 const CHATS_MAX = 200;
 const TEXTS_MAX = 50;
 
@@ -65,7 +65,7 @@ export function createResearch({ db, vault, readClipboard, clearClipboard, words
   const sources = new SourceStore(db);
   const key = (): string | null => {
     try {
-      return vault()?.get(KEY_LABEL) ?? null;
+      return vault()?.get(RESEARCH_KEY_LABEL) ?? null;
     } catch {
       return null;
     }
@@ -84,7 +84,7 @@ export function createResearch({ db, vault, readClipboard, clearClipboard, words
       const said = await api.check(text);
       log({ event: 'research-key-checked', code: said });
       if (said !== 'ok') return { ok: false, problem: said };
-      await open.put(KEY_LABEL, text);
+      await open.put(RESEARCH_KEY_LABEL, text);
       try {
         clearClipboard();
       } catch {
@@ -94,7 +94,7 @@ export function createResearch({ db, vault, readClipboard, clearClipboard, words
       return { ok: true };
     },
     removeKey() {
-      if (vault()?.delete(KEY_LABEL)) audit('secret_delete', 'Brave Search key');
+      if (vault()?.delete(RESEARCH_KEY_LABEL)) audit('secret_delete', 'Brave Search key');
       return { key: false };
     },
     sources: ({ threadId }) => ({ sources: sources.list(threadId) }),

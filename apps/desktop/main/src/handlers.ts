@@ -4,8 +4,8 @@ import { joinAskBarContexts, type AskBarStarted } from './ask-bar.js';
 import type { BotFileService } from './bot-files.js';
 import type { TerminalService } from './terminals.js';
 import {
-  GOD_SEAL_LABEL,
   ACP_BOT_ENGINES,
+  isMajarrasOwnSecret,
   ApprovalNotFoundError,
   draftBot,
   draftSkillFromInstructions,
@@ -619,8 +619,8 @@ function secretHandlers(
       return { deleted };
     },
     // Labels only, and only ones that match the pattern, so nothing else can pose as a label.
-    // The key that seals God mode's records is Majarra's own, not one the person saved.
-    'secret.list': async () => ({ labels: secretCall(() => secrets.list()).filter((l) => isSecretLabel(l) && l !== GOD_SEAL_LABEL) }),
+    // Majarra's own keys are not ones the person saved here: each is seen and removed in its own part of Settings.
+    'secret.list': async () => ({ labels: secretCall(() => secrets.list()).filter((l) => isSecretLabel(l) && !isMajarrasOwnSecret(l)) }),
     'secret.has': async ({ label }) => ({ exists: secretCall(() => secrets.has(label)) }),
   };
 }
