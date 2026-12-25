@@ -155,6 +155,7 @@ describe('sun yellow means "this needs you"', () => {
     'styles/shell.css': /^\[data-state='waiting'\]|\[data-needs-you\]/,
     'styles/skills.css': /^\.skills-ask \.skills-name::after$/, // a skill a bot proposes, waiting for your yes
     'styles/ui.css': /^\.work-mark\[data-state='waiting'\]|data-needs-you|needs-you|needs_sign_in/, // the shared pieces, each asked for by name
+    'teams/teams.css': /^\.team-live > header \[data-needs-you\]$/, // the goal a team works on waits for you
   };
   it('is used only where something waits for the person', () => {
     const found: string[] = [];

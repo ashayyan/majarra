@@ -195,7 +195,7 @@ export function GodModeScreen({ bridge, threadId, botId, onClose, onEnabled }: G
               {botId !== null && (
                 <fieldset className="god-field">
                   <legend>{t('godScope')}</legend>
-                  <div className="god-picks">
+                  <div className="choices">
                     <Pick name={`${id}-scope`} label={t('godScopeChat')} on={scope === 'chat'} onPick={() => setScope('chat')} />
                     <Pick name={`${id}-scope`} label={t('godScopeBot')} on={scope === 'bot'} onPick={() => setScope('bot')} />
                   </div>
@@ -204,7 +204,7 @@ export function GodModeScreen({ bridge, threadId, botId, onClose, onEnabled }: G
               <PlacePick name={`${id}-place`} place={place} wholeBot={wholeBot} />
               <fieldset className="god-field">
                 <legend>{t('godWindow')}</legend>
-                <div className="god-picks">
+                <div className="choices">
                   {GOD_MODE_WINDOWS.map((m) => (
                     <Pick key={m} name={`${id}-window`} label={t(WINDOW_LABEL[m])} on={minutes === m} onPick={() => setMinutes(m)} />
                   ))}
@@ -271,11 +271,11 @@ export function GodModeScreen({ bridge, threadId, botId, onClose, onEnabled }: G
                 </p>
               )}
               <div className="god-actions">
-                <button type="submit" className="btn btn-bad-fill" disabled={!ready} aria-describedby={`${id}-sum`}>
-                  {t(busy ? 'godTurningOn' : 'godOn')}
-                </button>
                 <button type="button" className="btn" onClick={onClose}>
                   {t('godKeepOff')}
+                </button>
+                <button type="submit" className="btn btn-bad-fill" disabled={!ready} aria-describedby={`${id}-sum`}>
+                  {t(busy ? 'godTurningOn' : 'godOn')}
                 </button>
               </div>
             </div>
@@ -291,11 +291,11 @@ export function GodModeScreen({ bridge, threadId, botId, onClose, onEnabled }: G
               </p>
             )}
             <div className="god-actions">
-              <button type="button" className="btn btn-primary" aria-disabled={busy || goal.trim() === '' || undefined} onClick={() => !busy && goal.trim() !== '' && void startGoal()}>
-                {t('godStartGoal')}
-              </button>
               <button type="button" className="btn" onClick={finish}>
                 {t('godToChat')}
+              </button>
+              <button type="button" className="btn btn-primary" aria-disabled={busy || goal.trim() === '' || undefined} onClick={() => !busy && goal.trim() !== '' && void startGoal()}>
+                {t('godStartGoal')}
               </button>
             </div>
           </div>

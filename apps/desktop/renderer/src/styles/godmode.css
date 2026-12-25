@@ -137,52 +137,14 @@
   margin: 0;
 }
 
-.god-picks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-/* A radio button drawn as a chip: the button itself is there for the keyboard and a screen reader. */
 .god-pick {
-  position: relative;
   max-inline-size: 100%;
-}
-
-.god-pick input {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  inline-size: 100%;
-  block-size: 100%;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.god-pick .chip {
-  min-block-size: var(--control-h);
   overflow-wrap: anywhere;
-  box-shadow: inset 0 0 0 1px var(--line);
 }
 
-.god-pick input:checked + .chip {
-  color: var(--ink);
-  background: var(--press);
-  box-shadow: inset 0 0 0 1.5px var(--ink-2);
-}
-
-.god-pick input:focus-visible + .chip {
-  outline: var(--focus-width) solid var(--ink);
-  outline-offset: 2px;
-}
-
-.god-pick input:disabled {
-  cursor: not-allowed;
-}
-
-.god-pick input:disabled + .chip {
+.god-pick:has(input:disabled) {
   opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .god-money {
@@ -205,6 +167,7 @@
 .god-actions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: var(--s-2);
 }
 

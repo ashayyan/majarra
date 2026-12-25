@@ -3119,7 +3119,7 @@
   "slashArgText": "<your words>",
   "slashCmdSide": "Ask something on the side",
   "slashCmdCompact": "Sum up older messages to make room",
-  "keysHint": "Every shortcut holds Ctrl, so typing never sets one off. None of them sends a message, pays or approves anything.",
+  "keysHint": "Every shortcut holds Ctrl, so typing never sets one off. None of these sends a message, pays or says yes to a bot. Only while a bot asks, Ctrl+Enter says yes and Esc says no.",
   "keysChange": "Change the keys: {action}",
   "keysChangeShort": "Change",
   "keysPress": "Press the new keys",

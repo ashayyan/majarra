@@ -35,7 +35,7 @@ export function PlacePick({ name, place, wholeBot }: { name: string; place: Retu
       {wholeBot ? (
         <p className="god-place-bot">{at === null ? '' : at === HERE ? t('machineThisPc') : nameOf(at, machines)}</p>
       ) : (
-        <div className="god-picks">
+        <div className="choices">
           <Pick name={name} label={t('machineThisPc')} on={at === HERE} disabled={places !== null && places.bot !== null} onPick={() => place.pick(HERE)} />
           {machines.map((m) => (
             <Pick key={m.id} name={name} label={m.name} on={at === m.id} disabled={notYet(m)} onPick={() => place.pick(m.id)} />

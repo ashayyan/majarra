@@ -175,8 +175,22 @@ textarea:is(.field, .bot-input, .memory-input, .connections-input) {
   resize: vertical;
 }
 
+/* The arrow is the app's own chevron, not the one the system draws. */
 select:is(.field, .bot-input, .memory-input, .connections-input) {
+  padding-inline-end: 32px;
+  background-image: var(--select-arrow);
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  text-overflow: ellipsis;
+  appearance: none;
   cursor: pointer;
+}
+
+@media (forced-colors: active) {
+  select:is(.field, .bot-input, .memory-input, .connections-input) {
+    background-image: none;
+    appearance: auto;
+  }
 }
 
 .bot-role {

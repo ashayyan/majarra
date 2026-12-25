@@ -253,7 +253,7 @@
   }
 
   .logbook-filters > select {
-    padding-inline: var(--s-2);
+    padding-inline-start: var(--s-2);
   }
 
   .logbook-save-btn {
