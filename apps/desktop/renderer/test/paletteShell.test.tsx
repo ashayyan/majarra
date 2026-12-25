@@ -172,6 +172,7 @@ describe('UX-5 palette commands in the shell', () => {
     expect(actions.map((o) => o.querySelector('.palette-label')?.textContent)).toEqual([
       'Keyboard shortcuts',
       'Show the welcome again',
+      en.godOpen,
       en.stopAll,
     ]);
     const threads = within(screen.getByRole('group', { name: en.threadsNav })).getAllByRole('option');

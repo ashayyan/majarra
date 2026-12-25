@@ -2,8 +2,8 @@ import { createContext, use, useCallback, useLayoutEffect, useMemo, useRef, useS
 import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
 
-/** Every kind of notice, the most pressing first: a chat to bring back, which cannot wait, before all, and an offer of help last. */
-const KINDS = ['chats', 'jobs', 'routines', 'update', 'trophies', 'offers'] as const;
+/** Every kind of notice, the most pressing first: God mode that did not open, as just asked for, a chat to bring back, which cannot wait, and an offer of help last. */
+const KINDS = ['god', 'chats', 'jobs', 'routines', 'update', 'trophies', 'offers'] as const;
 export type NoticeKind = (typeof KINDS)[number];
 type Counts = Partial<Record<NoticeKind, number>>;
 

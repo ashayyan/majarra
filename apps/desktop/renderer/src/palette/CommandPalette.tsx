@@ -40,7 +40,8 @@ export type PaletteIcon =
   | 'keys'
   | 'pipeline'
   | 'branch'
-  | 'welcome';
+  | 'welcome'
+  | 'god';
 
 export interface PaletteCommand {
   id: string;
@@ -88,6 +89,7 @@ const ICONS: Readonly<Record<PaletteIcon, LineIconName>> = {
   pipeline: 'plan',
   branch: 'branch',
   welcome: 'help',
+  god: 'shield',
 };
 
 const GROUPS: readonly { group: PaletteGroup; title: MessageKey }[] = [

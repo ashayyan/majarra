@@ -5,6 +5,7 @@ import { useHue } from './planets/useHue';
 import type { BotSummary, MajarraBridge, RoutineFired, ThreadSummary } from './bridge';
 import { EMPTY_GALAXY, type BotView, type GalaxyView, type RoomView } from './galaxy/model';
 import { GalaxyHome } from './galaxy/GalaxyHome';
+import { GodDoorContext } from './godmode/door';
 import { HomeLists } from './galaxy/HomeLists';
 import { useBotSpend } from './galaxy/useBotSpend';
 import { useSkyLive } from './galaxy/useSkyLive';
@@ -46,6 +47,7 @@ import { StatusStrip } from './shell/StatusStrip';
 import { TeamEditors } from './shell/TeamEditors';
 import { TitleBar, TitleBarContext, useTitleBarHosts } from './shell/TitleBar';
 import { useArrivals } from './shell/useArrivals';
+import { useGodDoor } from './shell/useGodDoor';
 import { useMinute } from './shell/useMinute';
 import { openJobThread, useNavigation } from './shell/useNavigation';
 import { useShellLayout } from './shell/useShellLayout';
@@ -281,6 +283,16 @@ export function App({
     else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   };
 
+  const god = useGodDoor({
+    bridge,
+    chat: view === 'chat' && !chat.roomId ? chat : null,
+    botId: chatBotId ?? null,
+    onOn: (threadId, draft) => {
+      nav.open({ threadId, focusComposer: true, ...(draft && { draft }) });
+      refreshList();
+    },
+  });
+
   useKeymap((action: KeyAction) => {
     switch (action.type) {
       case 'palette':
@@ -445,6 +457,7 @@ export function App({
               <div className="chat-layer" hidden={view !== 'chat'}>
                 {bridge && <EngineGate bridge={bridge} />}
                 {bridge ? (
+                  <GodDoorContext value={god.open}>
                   <ChatView
                     key={chat.view}
                     bridge={bridge}
@@ -529,6 +542,7 @@ export function App({
                         : undefined
                     }
                   />
+                  </GodDoorContext>
                 ) : (
                   <NoApp />
                 )}
@@ -576,6 +590,7 @@ export function App({
                   openSkills,
                   showWelcome: onboarding.reopen,
                 }),
+                ...(god.open && { openGodMode: god.open }),
                 ...(bridge && view === 'chat' && chat.threadId && !openRoom && { openCode: () => setCodeRequest((n) => n + 1) }),
                 ...(liveBots && {
                   openPipeline: () => nav.show('pipeline'),
@@ -587,6 +602,8 @@ export function App({
               })}
             />
           )}
+
+          {god.form}
 
           {shortcutsOpen && <ShortcutsSheet onClose={() => setShortcutsOpen(false)} />}
 
@@ -641,6 +658,7 @@ export function App({
 
           {bridge && (
             <NoticeTray>
+              {god.notice}
               {CHAT_READY && <PutAwayNotices bridge={bridge} threads={threads} onBack={refreshList} />}
               <JobNotices bridge={bridge} openThreadId={view === 'chat' ? chat.threadId : null} onOpen={(job) => openJobThread(nav, threads, job, refreshList)} />
               <RoutineNotices

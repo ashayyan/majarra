@@ -111,7 +111,8 @@ export function GodModeScreen({ bridge, threadId, botId, onClose, onEnabled }: G
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      onClose();
+      if (onWithoutGoal) finish();
+      else onClose();
       return;
     }
     keepTab(e, root.current);

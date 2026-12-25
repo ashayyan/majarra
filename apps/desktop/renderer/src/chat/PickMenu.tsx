@@ -11,6 +11,8 @@ export interface PickOption<V> {
 /** What else on screen can do with the menu. */
 export interface PickHandle {
   open: () => void;
+  /** For an item that leaves the menu: the focus is back on the chip. */
+  close: () => void;
 }
 
 interface PickMenuProps<V> {
@@ -66,7 +68,6 @@ export function PickMenu<V extends string | null>({ ref, name, current, words, v
     onOpen?.();
     setOpen(true);
   };
-  useImperativeHandle(ref, () => ({ open: show }));
 
   const items = () => [...(popRef.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])];
 
@@ -87,6 +88,7 @@ export function PickMenu<V extends string | null>({ ref, name, current, words, v
     shut();
     buttonRef.current?.focus();
   };
+  useImperativeHandle(ref, () => ({ open: show, close }));
   const pick = (v: V) => {
     if (ask && v === ask.value && value !== v) return setAsking(true);
     close();

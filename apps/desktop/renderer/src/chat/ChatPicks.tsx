@@ -1,7 +1,9 @@
+import { use, useRef } from 'react';
 import { CHAT_MODES, type ChatMode } from '../bridge';
+import { GodDoorContext } from '../godmode/door';
 import { useT, type MessageKey } from '../i18n';
 import type { ModelChoice } from './modelChoice';
-import { PickMenu } from './PickMenu';
+import { PickMenu, type PickHandle } from './PickMenu';
 
 /**
  * What the composer picks for a chat (owner, 2026-12-11): when it asks before acting, and what it runs
@@ -55,19 +57,41 @@ export function picksPayload(value: ChatPicksValue, forBot: boolean): { mode?: C
   };
 }
 
-/** When this chat asks before it acts, in the composer's row. Full access warns first and needs a second press. */
+/** When this chat asks before it acts, in the composer's row. Full access warns first and needs a second press; God mode is a form of its own. */
 export function AskPick({ mode, forBot, onPick }: { mode: ChatMode | null; forBot: boolean; onPick: (mode: ChatMode | null) => void }) {
   const t = useT();
+  const openGod = use(GodDoorContext);
+  const menu = useRef<PickHandle>(null);
   const word = (m: ChatMode | null) => t(m === null ? 'chatModeBot' : MODE_KEYS[m]);
   const modes: readonly (ChatMode | null)[] = forBot ? [null, ...CHAT_MODES] : CHAT_MODES;
   return (
     <PickMenu
+      ref={menu}
       name={t('chatModeLabel')}
       icon="shield"
       current={word(mode)}
       value={mode}
       options={modes.map((m) => ({ value: m, label: word(m) }))}
       onPick={onPick}
+      more={
+        openGod && (
+          <>
+            <div role="separator" className="plus-sep" />
+            <button
+              type="button"
+              role="menuitem"
+              tabIndex={-1}
+              className="row"
+              onClick={() => {
+                menu.current?.close();
+                openGod(mode);
+              }}
+            >
+              {t('godOpen')}
+            </button>
+          </>
+        )
+      }
       note={mode === 'full_access' ? <p className="field-hint">{t('chatModeFullHint')}</p> : undefined}
       ask={{
         value: 'full_access',

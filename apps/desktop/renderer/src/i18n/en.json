@@ -3456,6 +3456,7 @@
   "accNotNow": "Not now",
   "godOpen": "God mode…",
   "godTitle": "Turn on God mode?",
+  "cmdGodAlt": "work alone without asking, autonomous, full control, never ask me",
   "godLead": "For a set time, the bot works from start to finish without asking you at each step. This is risky: read what it may do before you turn it on.",
   "godMayTitle": "What the bot may do without asking",
   "godMay1": "Open any app on this PC, not only the ones you allowed",
