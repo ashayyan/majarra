@@ -3538,7 +3538,7 @@
   "godEndPerson": "you stopped it",
   "godEndStopAll": "you pressed Stop all",
   "godEndClosed": "Majarra was closed",
-  "godEndSeal": "its saved record had been changed",
+  "godEndSeal": "its saved record had been changed or could not be checked",
   "godReportTitle": "What God mode did",
   "godReportLoading": "Loading the report…",
   "godReportFailed": "The report could not be loaded.",

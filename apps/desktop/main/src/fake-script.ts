@@ -48,9 +48,10 @@ function teamPlay(held = false): Play {
 }
 
 /** A goal of three steps: a file, a sign-in only the person can do, and a file that needs neither. */
-const goalPlay = (): Play => ({ prompt }) => {
+const goalPlay = (held = false): Play => ({ prompt }) => {
   const file = (title: string, path: string) => ({ title, evidence: { kind: 'file', path } });
   if (prompt.includes('Reply with the plan only')) return said(block('plan', [file('Write the notes', 'notes.md'), file('Sign in to the shop', 'orders.csv'), file('Write the summary', 'summary.md')]));
+  if (held && prompt.includes('Step 2 of')) return [{ kind: 'delay', ms: HELD_MS }];
   if (prompt.includes('Step 2 of')) return said(block('blocked', { kind: 'login', question: 'Sign in to the shop', prepared: 'The page is open' }));
   const chose = prompt.includes('Step 1 of') ? `${block('chose', { question: 'Which format', choice: 'Markdown', why: 'It opens anywhere', instead: ['PDF'] })}\n` : '';
   return said(`I wrote it.\n${chose}${block('done', '{}')}`);
@@ -80,7 +81,7 @@ const toolsPlay = (tools: ServedTools | undefined): Play => async ({ prompt, thr
 
 /** What a turn plays, picked by its words. */
 type Play = (request: EngineRunRequest, engine: string, signal: AbortSignal) => FakeScript | Promise<FakeScript>;
-const PLAYS = { team: () => teamPlay(), 'team-held': () => teamPlay(true), goal: goalPlay, busy: busyPlay, visuals: visualsPlay, tools: toolsPlay };
+const PLAYS = { team: () => teamPlay(), 'team-held': () => teamPlay(true), goal: () => goalPlay(), 'goal-held': () => goalPlay(true), busy: busyPlay, visuals: visualsPlay, tools: toolsPlay };
 
 class PlayingEngine extends FakeEngine {
   readonly #play: Play;

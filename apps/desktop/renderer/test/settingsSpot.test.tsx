@@ -1,10 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { useRef, useState } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createMockBridge } from '../src/mockBridge';
 import type { MajarraBridge } from '../src/bridge';
 import en from '../src/i18n/en.json';
 import { SETTINGS_PARTS } from '../src/palette/settingsParts';
 import { SettingsScreen, type SettingsGroup } from '../src/settings/SettingsScreen';
+import { useShownPart } from '../src/settings/shownPart';
 
 // The search names the parts of Settings; choosing one has to land on it, not only on its group.
 
@@ -33,5 +35,50 @@ describe('a part of Settings asked for by name', () => {
     let_();
     await waitFor(() => expect(document.querySelector('[data-rule]')).not.toBeNull());
     expect(back).toHaveFocus();
+  });
+
+  describe('while the parts above it still load', () => {
+    const scroll = vi.fn();
+    afterEach(() => {
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+      scroll.mockReset();
+    });
+    function Parts() {
+      const root = useRef<HTMLDivElement>(null);
+      const [above, setAbove] = useState(0);
+      useShownPart(root, { ruleId: 'one' });
+      return (
+        <div ref={root}>
+          {Array.from({ length: above }, (_, i) => (
+            <p key={i}>A part above</p>
+          ))}
+          <p data-rule="one">The rule</p>
+          <button type="button" onClick={() => setAbove(above + 1)}>
+            More
+          </button>
+        </div>
+      );
+    }
+    const grow = () => act(() => screen.getByRole('button', { name: 'More' }).click());
+
+    it('stays in view, and the focus is moved once', async () => {
+      Element.prototype.scrollIntoView = scroll;
+      render(<Parts />);
+      expect(scroll).toHaveBeenCalledTimes(1);
+      const more = screen.getByRole('button', { name: 'More' });
+      act(() => more.focus());
+      grow();
+      await waitFor(() => expect(scroll).toHaveBeenCalledTimes(2));
+      expect(more).toHaveFocus();
+    });
+
+    it.each(['wheel', 'pointerDown', 'keyDown'] as const)('is let go once the person does something (%s)', async (what) => {
+      Element.prototype.scrollIntoView = scroll;
+      render(<Parts />);
+      fireEvent[what](screen.getByText('The rule'));
+      grow();
+      await screen.findByText('A part above');
+      expect(scroll).toHaveBeenCalledTimes(1);
+    });
   });
 });
