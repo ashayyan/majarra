@@ -194,3 +194,29 @@
     justify-content: flex-start;
   }
 }
+
+/* Right after Never, where the card stood: what holds from now on, with Undo. */
+.never-note {
+  align-items: center;
+  padding-block: var(--s-2);
+  font: 400 var(--t-ui)/20px var(--font);
+}
+
+.never-note-mark {
+  flex: none;
+  color: var(--ink-2);
+}
+
+.never-note-words {
+  flex: 1;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.never-note-words p {
+  margin: 0;
+}
+
+.never-note-failed {
+  color: var(--bad);
+}

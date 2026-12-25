@@ -102,6 +102,12 @@ const SCOPE_COPY: Record<AllowScopeView['kind'], MessageKey> = {
   tool: 'alwaysAllowTool',
 };
 
+const NEVER_COPY: Record<AllowScopeView['kind'], MessageKey> = {
+  command: 'godNeverStopsCommand',
+  host: 'godNeverStopsHost',
+  tool: 'godNeverStopsTool',
+};
+
 function nothingFocused(doc: Document): boolean {
   const active = doc.activeElement;
   return active === null || active === doc.body || active === doc.documentElement;
@@ -244,9 +250,11 @@ export function ApprovalCard({
   const t = useT();
   const titleId = useId();
   const alwaysId = useId();
+  const neverId = useId();
   const privateId = useId();
   const warned = privateData.length > 0;
   const offered = alwaysScope !== null && onAlwaysAllow !== undefined;
+  const scopeWords = alwaysScope && { tool: toolThing(alwaysScope.tool), value: alwaysScope.value };
   const [commandRef, fold] = useFolded(command);
   const step = toolStep(tool);
   const cardRef = useRef<HTMLElement>(null);
@@ -396,7 +404,12 @@ export function ApprovalCard({
         )}
         {offered && (
           <p id={alwaysId} className="approval-line">
-            {fillTemplate(t(SCOPE_COPY[alwaysScope.kind]), { tool: toolThing(alwaysScope.tool), value: alwaysScope.value })}
+            {fillTemplate(t(SCOPE_COPY[alwaysScope.kind]), scopeWords ?? {})}
+          </p>
+        )}
+        {alwaysScope !== null && onNever && (
+          <p id={neverId} className="approval-line">
+            {fillTemplate(t(NEVER_COPY[alwaysScope.kind]), scopeWords ?? {})}
           </p>
         )}
       </div>
@@ -408,7 +421,7 @@ export function ApprovalCard({
           </button>
         )}
         {alwaysScope !== null && onNever && (
-          <button type="button" className="btn btn-quiet" title={t('godNeverHint')} aria-disabled={locked || undefined} onClick={(e) => decide(e, onNever)}>
+          <button type="button" className="btn btn-quiet" aria-disabled={locked || undefined} aria-describedby={neverId} onClick={(e) => decide(e, onNever)}>
             {t('godNever')}
           </button>
         )}
