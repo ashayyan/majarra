@@ -18,7 +18,7 @@ export function ResearchChip({ on, onChange }: { on: boolean; onChange: (on: boo
       {on && (
         <span ref={chip} className="chip research-chip">
           <LineIcon name="globe" size={16} />
-          <span>{t('modelResearchChip')}</span>
+          <span className="research-chip-words">{t('modelResearchChip')}</span>
           <button
             type="button"
             className="btn btn-icon research-chip-off"

@@ -66,11 +66,11 @@ export function ResearchKey({ bridge, saved, onSaved, main = false }: ResearchKe
       {!saved && (
         <ol className="phone-steps model-steps">
           <li>
-            {t('modelResearchStepMake')}{' '}
             <a className="model-link" href={KEY_PAGE} target="_blank" rel="noreferrer noopener">
               {t('modelResearchKeyPage')}
               <LineIcon name="external" size={14} />
             </a>
+            <span className="model-aside">{t('modelResearchKeyCost')}</span>
           </li>
           <li>{t('modelResearchStepCopy')}</li>
           <li>{t('modelResearchStepPaste')}</li>
@@ -109,7 +109,15 @@ export function ResearchKey({ bridge, saved, onSaved, main = false }: ResearchKe
             {t(busy ? 'modelResearchChecking' : saved ? 'modelResearchReplace' : 'modelResearchPaste')}
           </button>
           {saved && (
-            <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => setAsking(true)}>
+            <button
+              type="button"
+              className="btn btn-quiet"
+              disabled={busy}
+              onClick={() => {
+                setSaid(null);
+                setAsking(true);
+              }}
+            >
               {t('modelResearchRemove')}
             </button>
           )}

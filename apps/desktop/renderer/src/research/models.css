@@ -51,6 +51,13 @@
   text-decoration-color: currentcolor;
 }
 
+.model-aside {
+  display: block;
+  color: var(--mute);
+  font-size: var(--t-small);
+  line-height: 18px;
+}
+
 .model-ask {
   flex: 1 1 100%;
   margin: 0;
@@ -78,6 +85,7 @@
 /* ---------- The composer ---------- */
 
 .research-chip {
+  position: relative;
   padding-block: 0;
   padding-inline-end: 0;
   color: var(--ink);
@@ -90,6 +98,32 @@
   min-inline-size: 32px;
   block-size: 32px;
   min-block-size: 32px;
+}
+
+/* A short row: the globe and its cross stay, the word is for a screen reader. The model's name gives way
+   before Send drops to a row of its own. */
+@container composer (max-width: 520px) {
+  .chat-actions:has(> .research-chip):not(:has(> .chat-hint)) {
+    flex-wrap: nowrap;
+  }
+
+  .chat-actions > .research-chip,
+  .chat-actions:has(> .research-chip) > .pick:has(> .pick-button > .line-icon) {
+    flex: none;
+  }
+
+  .research-chip {
+    gap: 0;
+  }
+
+  .research-chip-words {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 /* ---------- A number in a reply ---------- */
@@ -238,6 +272,11 @@ a.source-title:focus-visible {
   color: var(--mute);
   font: 400 var(--t-small)/18px var(--font);
   overflow-wrap: anywhere;
+}
+
+/* Its words stand under the titles. */
+.sources > .btn {
+  margin-inline-start: 21px;
 }
 
 /* ---------- Pictures a reply made ---------- */
