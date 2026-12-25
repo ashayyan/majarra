@@ -105,6 +105,7 @@ function KeepForm({ bridge, threadId, tiles, onKept }: KeepButtonProps & { onKep
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<BoardProblem | null>(null);
   const submit = useRef<HTMLButtonElement>(null);
+  const naming = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let live = true;
@@ -129,9 +130,11 @@ function KeepForm({ bridge, threadId, tiles, onKept }: KeepButtonProps & { onKep
     };
   }, [bridge, boardId]);
   const ready = boards !== null;
+  const none = boards?.length === 0;
+  // With no board to pick, its name comes first: Keep waits for it.
   useEffect(() => {
-    if (ready) submit.current?.focus();
-  }, [ready]);
+    if (ready) (none ? naming : submit).current?.focus();
+  }, [ready, none]);
 
   const one = tiles.length === 1 ? tiles[0] : undefined;
   const listed = boards?.find((b) => b.id === boardId);
@@ -175,7 +178,7 @@ function KeepForm({ bridge, threadId, tiles, onKept }: KeepButtonProps & { onKep
       {!listed && (
         <label className="field-group">
           <span className="field-label">{t('boardName')}</span>
-          <input type="text" className="field" value={boardName} maxLength={TILE_NAME_MAX} placeholder={t('boardNamePlaceholder')} dir="auto" onChange={(e) => setBoardName(e.target.value)} />
+          <input ref={naming} type="text" className="field" value={boardName} maxLength={TILE_NAME_MAX} placeholder={t('boardNamePlaceholder')} dir="auto" onChange={(e) => setBoardName(e.target.value)} />
         </label>
       )}
       {one && (

@@ -75,6 +75,25 @@ describe('Keep', () => {
     expect(sent('board.keep')[0]?.board).toEqual({ name: 'Winter' });
   });
 
+  it('starts in the name of the board when there is none to pick, and Enter keeps it', async () => {
+    const { bridge, sent } = watched({ 'board.list': { ok: true, data: { boards: [], removed: [] } } });
+    const user = show(chart('Money'), { bridge });
+    await user.click(keepButton());
+    await waitFor(() => expect(within(form()).getByRole('textbox', { name: en.boardName })).toHaveFocus());
+    expect(within(form()).getByRole('button', { name: en.boardKeep })).toHaveAttribute('aria-disabled', 'true');
+    await user.keyboard('Shop{Enter}');
+    await waitFor(() => expect(sent('board.keep')[0]?.board).toEqual({ name: 'Shop' }));
+  });
+
+  it('starts on Keep when there is a board, so Enter alone keeps it', async () => {
+    const { bridge, sent } = watched();
+    const user = show(chart('Money'), { bridge });
+    await user.click(keepButton());
+    await waitFor(() => expect(within(form()).getByRole('button', { name: en.boardKeep })).toHaveFocus());
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(sent('board.keep')).toHaveLength(1));
+  });
+
   it('updates the tile of the same name and kind instead of adding another', async () => {
     const { bridge, sent } = watched();
     const user = show(chart('Sales by month'), { bridge });
