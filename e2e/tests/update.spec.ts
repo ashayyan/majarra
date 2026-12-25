@@ -5,6 +5,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { MIGRATIONS, runMigrations } from '../../packages/core/src/store/migrations.js';
+import { copyBeforeMigrating } from '../../packages/core/src/store/safety-copy.js';
 import { launchApp, removeProfileDir, type LaunchedApp } from '../launch-app.js';
 import { say } from '../team.js';
 
@@ -33,7 +34,7 @@ function inDatabase<T>(name: string, work: (db: DatabaseSync) => T): T {
   }
 }
 const version = (name: string): unknown => inDatabase(name, (db) => db.prepare('SELECT MAX(version) AS v FROM schema_migrations').get()?.['v']);
-const chat = (page: Page, title: string) => page.getByRole('list', { name: say('threadsNav'), exact: true }).getByRole('button', { name: title });
+const chat = (page: Page, title: string) => page.getByRole('list', { name: say('threadsNav'), exact: true }).getByRole('button', { name: title, exact: true });
 
 test.describe.configure({ mode: 'serial' });
 
@@ -94,4 +95,52 @@ test('finds data from a newer version, opens the copy from before it and pauses 
   const newer = readdirSync(profileDir).filter((n) => /^majarra\.newer-.*\.db$/.test(n));
   expect(newer).toHaveLength(1);
   expect(inDatabase(newer[0] ?? '', (db) => db.prepare('SELECT title FROM thread').get()?.['title'])).toBe(LATER_TITLE);
+});
+
+test('opens a copy in which everything was at work, and starts and deletes nothing', async () => {
+  const known = MIGRATIONS.at(-1)?.version ?? 0;
+  const job = (n: number, thread: number, status: string, block: string): string => `
+    INSERT INTO thread (id, title, bot_id, created_at, updated_at) VALUES ('at-work-${thread}', 'At work ${thread}', '${BOT}', '${AT}', '${AT}');
+    INSERT INTO goal_job (id, thread_id, goal, status, block_json, persist, tries, created_at, updated_at) VALUES ('goal-${n}', 'at-work-${thread}', 'Goal ${n}', '${status}', ${block}, 1, 5, '${AT}', '${AT}');`;
+  inDatabase(DB_FILE_NAME, (db) => {
+    db.exec(`
+      ${job(1, 1, 'planning', 'NULL')}
+      ${job(2, 2, 'running', 'NULL')}
+      ${job(3, 3, 'blocked', `'{"kind":"parked","question":"Connect it"}'`)}
+      INSERT INTO goal_item (job_id, position, title, evidence_json, status, parked_json, updated_at) VALUES
+        ('goal-2', 0, 'Write it', '{"kind":"file","path":"x.txt"}', 'open', NULL, '${AT}'),
+        ('goal-3', 0, 'Mail it', '{"kind":"file","path":"y.txt"}', 'open', '{"kind":"connect","text":"Connect it"}', '${AT}');
+      UPDATE routine SET enabled = 1, schedule_json = '{"kind":"interval","minutes":60}', next_run_at = '${AT}', catch_up = 'run_once';
+      INSERT INTO run (id, thread_id, bot_id, engine, status, started_at) VALUES ('cut-short', 'at-work-2', '${BOT}', 'claude', 'running', '${AT}');
+      INSERT INTO goal_run (job_id, run_id, position) VALUES ('goal-2', 'cut-short', 0);
+      INSERT INTO god_session (id, scope_kind, thread_id, job_id, target_kind, started_at, ends_at, until_job_end, cap, currency, status, heartbeat_at, boot_id, app_version, seal)
+        VALUES ('god', 'chat', 'at-work-2', 'goal-2', 'pc', '${AT}', '2099-01-01T00:00:00.000Z', 1, 10, 'USD', 'on', '${AT}', 'b', '1', '${'0'.repeat(64)}');
+      INSERT INTO model_team_run (id, thread_id, status, started_at) VALUES ('team', 'at-work-1', 'running', '${AT}');
+      INSERT INTO queued_message (id, thread_id, text, created_at) VALUES ('waits', '${CHAT}', 'Send the invoice', '${AT}');
+      INSERT INTO thread_plan (id, thread_id, text, status, created_at) VALUES ('plan', '${CHAT}', 'First this, then that', 'draft', '${AT}');
+    `);
+    copyBeforeMigrating(db, file(DB_FILE_NAME), known + 1);
+    db.exec(`INSERT INTO schema_migrations (version, name, applied_at) VALUES (${known + 1}, 'later', '${AT}'); DELETE FROM thread;`);
+  });
+  const countsOf = (name: string) =>
+    inDatabase(name, (db) => Object.fromEntries(['thread', 'message', 'run', 'routine', 'routine_run', 'goal_job', 'goal_item', 'queued_message', 'thread_plan', 'model_team_run', 'bot'].map((t) => [t, db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get()?.['n']])));
+  const copied = countsOf(`majarra.before-update.v${known}.db`);
+  expect(copied).toMatchObject({ thread: 4, goal_job: 3, queued_message: 1, run: 1 });
+
+  launched = await launchApp({ profileDir, before: answerDialogs });
+  await chat(launched.page, TITLE).click();
+  await expect(launched.page.getByTestId('chat-queue')).toContainText('Send the invoice');
+  await expect(launched.page.getByTestId('chat-queue')).toContainText(say('chatQueueFromCopy'));
+  await launched.close();
+
+  expect(countsOf(DB_FILE_NAME)).toEqual(copied);
+  inDatabase(DB_FILE_NAME, (db) => {
+    const all = (sql: string) => db.prepare(sql).all().map((r) => ({ ...r }));
+    expect(all('SELECT DISTINCT status FROM goal_job')).toEqual([{ status: 'blocked' }]);
+    expect(all('SELECT enabled, next_run_at FROM routine')).toEqual([{ enabled: 0, next_run_at: null }]);
+    expect(all('SELECT status FROM run')).toEqual([{ status: 'cancelled' }]);
+    expect(all('SELECT status, ended FROM god_session')).toEqual([{ status: 'ended', ended: 'app_closed' }]);
+    expect(all('SELECT status FROM model_team_run')).toEqual([{ status: 'interrupted' }]);
+    expect(all('SELECT status FROM thread_plan')).toEqual([{ status: 'draft' }]);
+  });
 });
