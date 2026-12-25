@@ -15,8 +15,10 @@ import type { SecretStore } from '../secrets/secret-store.js';
  * Text of an entry can come from a bot, a page or a command, so all of it is redacted before it
  * is written. One thing only follows from an entry: a parked step that the person allowed lets that
  * exact call through, once. So the `fingerprint` column holds an HMAC of the call's fingerprint with
- * the entry and its session, made anew when the person allows it. A purchase that was let through
- * keeps the same there until it is known how it ended.
+ * the entry and its session, made anew when the person allows it. A step that still waits when God
+ * mode is turned on again moves to the new session with the HMAC of the one it was made in; its yes
+ * holds only for the session it was given in. A purchase that was let through keeps the same there
+ * until it is known how it ended.
  */
 
 export type GodEnding = (typeof GOD_ENDINGS)[number];
@@ -126,6 +128,10 @@ type SessionRow = Record<(typeof SESSION_COLUMNS)[number], string | number | nul
 const SAVE_SESSION = `INSERT INTO god_session (${SESSION_COLUMNS.join(', ')}, seal)
   VALUES (${SESSION_COLUMNS.map(() => '?').join(', ')}, ?)
   ON CONFLICT(id) DO UPDATE SET ${[...SESSION_COLUMNS.slice(1), 'seal'].map((c) => `${c} = excluded.${c}`).join(', ')}`;
+
+/** The other sessions of the chat or the bot of one session. */
+const EARLIER = `SELECT e.id FROM god_session e JOIN god_session n ON n.scope_kind = e.scope_kind AND n.thread_id IS e.thread_id AND n.bot_id IS e.bot_id
+  WHERE n.id = ? AND e.id <> n.id`;
 
 function toRow(s: GodSession): SessionRow {
   return {
@@ -315,13 +321,20 @@ export class GodStore {
     return rows.map(toEntry);
   }
 
+  /** The steps that still wait in earlier sessions of the same chat or bot, now in this one. */
+  carryWaiting(sessionId: string): void {
+    this.#db
+      .prepare(`UPDATE god_entry SET session_id = ? WHERE parked IS NOT NULL AND answer IS NULL AND session_id IN (${EARLIER})`)
+      .run(sessionId, sessionId);
+  }
+
   /** False when there is no such parked step or it was answered before. */
   answer(entryId: string, answer: GodAnswer, text?: string): boolean {
-    const parked = this.#db.prepare('SELECT fingerprint FROM god_entry WHERE id = ?').get(entryId) as Pick<EntryRow, 'fingerprint'> | undefined;
+    const parked = this.#db.prepare('SELECT session_id, fingerprint FROM god_entry WHERE id = ?').get(entryId) as Pick<EntryRow, 'session_id' | 'fingerprint'> | undefined;
     const waiting = parked?.fingerprint ?? null;
     const done = this.#db
       .prepare('UPDATE god_entry SET answer = ?, answer_text = ?, fingerprint = ? WHERE id = ? AND parked IS NOT NULL AND answer IS NULL')
-      .run(answer, this.#words(text, ANSWER_MAX), answer === 'allow' && waiting !== null ? this.#mac(['allow', waiting]) : waiting, entryId);
+      .run(answer, this.#words(text, ANSWER_MAX), answer === 'allow' && waiting !== null ? this.#mac(['allow', parked?.session_id ?? null, waiting]) : waiting, entryId);
     return Number(done.changes) > 0;
   }
 
@@ -343,7 +356,8 @@ export class GodStore {
     const rows = this.#db
       .prepare('SELECT id, fingerprint, answer FROM god_entry WHERE session_id = ? AND parked IS NOT NULL AND fingerprint IS NOT NULL ORDER BY at DESC, rowid DESC')
       .all(sessionId) as Pick<EntryRow, 'id' | 'fingerprint' | 'answer'>[];
-    return rows.find((r) => r.fingerprint === this.#mac([r.id, sessionId, fingerprint]))?.answer;
+    const made = this.#madeIn(sessionId);
+    return rows.find((r) => made().some((session) => r.fingerprint === this.#mac([r.id, session, fingerprint])))?.answer;
   }
 
   /** True while it is not known how this very purchase ended. */
@@ -377,7 +391,19 @@ export class GodStore {
     const rows = this.#db
       .prepare("SELECT id, fingerprint FROM god_entry WHERE session_id = ? AND answer = 'allow' AND fingerprint IS NOT NULL")
       .all(sessionId) as Pick<EntryRow, 'id' | 'fingerprint'>[];
-    return rows.find((r) => r.fingerprint === this.#mac(['allow', this.#mac([r.id, sessionId, fingerprint])]))?.id;
+    const made = this.#madeIn(sessionId);
+    return rows.find(
+      (r) =>
+        made().some((session) => r.fingerprint === this.#mac(['allow', sessionId, this.#mac([r.id, session, fingerprint])])) ||
+        // A yes from before the session was written in it.
+        r.fingerprint === this.#mac(['allow', this.#mac([r.id, sessionId, fingerprint])]),
+    )?.id;
+  }
+
+  /** The sessions a step of this one can have been made in: itself, and the earlier ones of its chat or bot. */
+  #madeIn(sessionId: string): () => readonly string[] {
+    let all: string[] | undefined;
+    return () => (all ??= [sessionId, ...(this.#db.prepare(EARLIER).all(sessionId) as { id: string }[]).map(({ id }) => id)]);
   }
 
   /** Masked first and cut after, so a cut never leaves half a secret that no longer looks like one. */

@@ -235,7 +235,7 @@ export class GodMode {
     this.#newId = options.newId ?? randomUUID;
   }
 
-  /** Turn it on for a chat or a bot; a second time for the same one replaces the first. Throws GodModePhraseError. */
+  /** Turn it on for a chat or a bot; a second time for the same one replaces the first, and what still waits moves to it. Throws GodModePhraseError. */
   enable(input: GodModeEnableInput): GodModeEnabled {
     if (!godPhraseMatches(input.phrase)) throw new GodModePhraseError();
     const target = input.target ?? THIS_PC;
@@ -274,6 +274,7 @@ export class GodMode {
       appVersion: this.#o.appVersion ?? '',
     });
     this.#o.store?.save(session.data);
+    this.#o.store?.carryWaiting(session.data.id);
     this.#sessions.set(key, session);
     this.#audit(session, `on: ${input.minutes} min${input.untilJobEnd ? ', until job ends' : ''}, cap ${cap} ${input.currency}`);
     this.#o.onChange?.();

@@ -63,6 +63,62 @@ describe('turning God mode on', () => {
   });
 });
 
+describe('turned on again in the same chat', () => {
+  const push = bash('git push --force');
+  const waiting = (id: string) => kit.store.pending(id).map((e) => e.text);
+
+  it.each<[string, () => void]>([
+    ['while it is on', () => undefined],
+    ['after its time ran out', () => (kit.now += 61 * MINUTE)],
+    ['after the person stopped it', () => kit.god.stop(undefined, 'person')],
+    ['after a restart', () => kit.start().restart({ crashed: false, updated: true })],
+  ])('the steps that wait are in the new report, and none is lost: %s', async (_, meanwhile) => {
+    const first = kit.on(chat);
+    await kit.judge(chat, push);
+    await kit.judge(chat, pay(500));
+    const [step] = kit.store.pending(first);
+    const before = waiting(first);
+    expect(before).toHaveLength(2);
+    meanwhile();
+    const second = kit.on(chat);
+    expect(second).not.toBe(first);
+    expect(waiting(second)).toEqual(before);
+    expect(waiting(first)).toEqual([]);
+    expect(sessions()[0]).toMatchObject({ id: second, waiting: 2 });
+    // The same step still waits once.
+    expect(await kit.says(chat, push)).toBe('park');
+    expect(waiting(second)).toEqual(before);
+    // An answer lets that very step through, once, in a third session too.
+    const third = kit.on(chat);
+    expect(kit.store.answer(step?.id ?? '', 'allow')).toBe(true);
+    expect(await kit.says(chat, bash('git push --force origin main'))).toBe('park');
+    expect(await kit.says(chat, push)).toBe('allow');
+    expect(await kit.says(chat, push)).toBe('park');
+    expect(kit.entries(third).filter((e) => e.kind === 'parked')).toHaveLength(4);
+  });
+
+  it('takes nothing from another chat, and nothing that was answered', async () => {
+    const other = kit.chat('other');
+    const [first, theirs] = [kit.on(chat), kit.on(other)];
+    await kit.judge(chat, push);
+    await kit.judge(other, push);
+    kit.store.answer(kit.store.pending(first)[0]?.id ?? '', 'skip');
+    const second = kit.on(chat);
+    expect(kit.entries(second)).toEqual([]);
+    expect(kit.entries(first)).toHaveLength(1);
+    expect(waiting(theirs)).toHaveLength(1);
+  });
+
+  it('a yes of an earlier session that is put in the new one from outside opens nothing', async () => {
+    const first = kit.on(chat);
+    await kit.judge(chat, push);
+    kit.store.answer(kit.store.pending(first)[0]?.id ?? '', 'allow');
+    const second = kit.on(chat);
+    kit.db.prepare('UPDATE god_entry SET session_id = ?').run(second);
+    expect(await kit.says(chat, push)).toBe('park');
+  });
+});
+
 describe('when it ends', () => {
   it('ends at the end of its window: the next step does not start, with no card, and a later run asks as before', async () => {
     kit.on(chat, { minutes: 15 });
