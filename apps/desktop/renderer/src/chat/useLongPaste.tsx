@@ -58,7 +58,9 @@ export function useLongPaste({ bridge, attach, draft, boxRef }: { bridge: Majarr
           boxRef.current?.focus();
           void take(held, true);
         }}
-      />
+      >
+        <p className="field-hint">{t('chatPasteHeld')}</p>
+      </HeldKey>
     ) : pasted && (
       <p className="chat-pasted" role="status">
         {t('chatPasteLong')}{' '}

@@ -38,7 +38,7 @@ vi.mock('../src/chat/SidePanel', async () => {
   return { SidePanel: () => <WorkPanelSlot tab="side"><p data-testid="side-tab" /></WorkPanelSlot> };
 });
 vi.mock('../src/chat/usePlanMode', () => ({
-  usePlanMode: (bridge: unknown) => (bridge ? { on: true, plan: { id: 'p', text: 'plan', status: 'draft', createdAt: '2026-12-24T09:00:00.000Z' }, setOn: () => undefined } : { on: false, plan: null, setOn: () => undefined }),
+  usePlanMode: (bridge: unknown) => (bridge ? { on: true, plan: { id: 'p', text: 'plan', status: 'draft', createdAt: '2026-12-24T09:00:00.000Z' }, setOn: () => undefined, goOn: () => undefined } : { on: false, plan: null, setOn: () => undefined, goOn: () => undefined }),
 }));
 vi.mock('../src/chat/PlanCard', () => ({ PlanCard: () => <p data-testid="plan-card" /> }));
 vi.mock('../src/chat/PlanButton', () => ({ PlanButton: () => <span data-testid="plan-button" /> }));

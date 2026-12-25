@@ -25,6 +25,10 @@
   background: var(--hover);
 }
 
+.chat-composer .suhail-note .btn {
+  background: var(--press);
+}
+
 .chat-box {
   field-sizing: content;
   inline-size: 100%;
@@ -104,6 +108,16 @@
   padding-inline: var(--s-2);
   color: var(--mute);
   font: 400 var(--t-small)/18px var(--font);
+}
+
+/* A team's chip takes the room of the words beside it: Goal and Plan first keep their icons. */
+.chat-actions:has(.team-chip) .chat-goal-words {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* A short row: Goal and When to ask keep their icons; their names stay for a screen reader. */

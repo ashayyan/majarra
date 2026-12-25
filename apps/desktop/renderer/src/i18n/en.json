@@ -3016,6 +3016,7 @@
   "chatPasteName": "Pasted text",
   "chatPasteLong": "That was a long paste, so it goes along as a file.",
   "chatPasteInstead": "Put it in the message instead",
+  "chatPasteHeld": "What you pasted is not in the message yet.",
   "chatQueueEditOne": "Edit before it goes: {text}",
   "chatQueueEditLabel": "The message that waits",
   "chatQueueEditSave": "Save",
