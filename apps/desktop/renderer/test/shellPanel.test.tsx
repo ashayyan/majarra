@@ -192,11 +192,18 @@ describe('the title bar', () => {
     expect(heads()).toHaveLength(1);
   });
 
-  it('has only the menu of the new chat at home, besides what runs', async () => {
+  it('has one menu at home, with a new bot, God mode and the rooms, and no chat to name', async () => {
+    const user = userEvent.setup();
     render(<App bridge={createMockBridge({ threads: SAMPLE_THREADS, reply: 'manual' })} />);
-    const bar = screen.getByRole('main').querySelector<HTMLElement>('.title-bar');
-    expect(within(bar as HTMLElement).queryByRole('heading')).toBeNull();
-    expect(within(bar as HTMLElement).getAllByRole('button')).toEqual([within(bar as HTMLElement).getByRole('button', { name: en.chatMore })]);
+    const bar = screen.getByRole('main').querySelector<HTMLElement>('.title-bar') as HTMLElement;
+    await screen.findByRole('button', { name: /^Fix CI on Windows runner/ });
+    expect(within(bar).queryByRole('heading')).toBeNull();
+    // An empty head would take the word off Stop all (shell.css).
+    expect(bar.querySelector('.chat-head')).toBeNull();
+    const buttons = within(bar).getAllByRole('button');
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([en.galaxyMore]);
+    await user.click(buttons[0] as HTMLElement);
+    expect(screen.getAllByRole('menuitem').map((el) => el.textContent)).toEqual(expect.arrayContaining([en.botNew, en.godOpen]));
   });
 });
 

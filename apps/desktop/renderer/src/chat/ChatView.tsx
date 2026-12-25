@@ -54,7 +54,7 @@ import { HelperLimits } from './HelperLimits';
 import { isJobActive, startJob } from '../jobs/api';
 import { CodePanel, useWorktree } from '../code/CodePanel';
 import type { ChatMenuItem } from './ChatMenu';
-import { ChatHead, chatStanding, HomeMenu } from './ChatHead';
+import { ChatHead, chatStanding } from './ChatHead';
 import { WorkPanelSlot } from '../shell/WorkPanel';
 import type { LiveRun } from '../shell/liveRuns';
 import { focusQuestion } from '../keymap/useKeymap';
@@ -1068,12 +1068,9 @@ export function ChatView({
     <MessageToolsContext.Provider value={messageTools}>
     <section ref={chatHue} {...approvalScope} className="card chat" aria-labelledby={headingId} aria-busy={state.load === 'loading' || running}>
       {showHome && home ? (
-        <>
-          <h2 id={headingId} className="title chat-home-title">
-            {home.title}
-          </h2>
-          {menuItems.length > 0 && <HomeMenu items={menuItems} />}
-        </>
+        <h2 id={headingId} className="title chat-home-title">
+          {home.title}
+        </h2>
       ) : (
         <ChatHead
           headingId={headingId}

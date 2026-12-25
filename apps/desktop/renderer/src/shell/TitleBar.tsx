@@ -31,7 +31,7 @@ const hold = (host: HTMLElement) => (el: HTMLElement | null) => {
  * What a chat shows in the title bar: its planet, title, bot and state. Without a title bar around
  * it (a chat on its own) it heads the chat.
  */
-export function TitleBarSlot({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
+export function TitleBarSlot({ children, actions }: { children?: ReactNode; actions?: ReactNode }) {
   const hosts = useContext(TitleBarContext);
   const does = actions && <div className="chat-head-actions">{actions}</div>;
   if (!hosts) {
@@ -44,7 +44,7 @@ export function TitleBarSlot({ children, actions }: { children: ReactNode; actio
   }
   return (
     <>
-      {createPortal(<div className="chat-head">{children}</div>, hosts.words)}
+      {children && createPortal(<div className="chat-head">{children}</div>, hosts.words)}
       {does && createPortal(does, hosts.actions)}
     </>
   );

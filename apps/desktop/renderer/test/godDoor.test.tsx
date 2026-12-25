@@ -110,10 +110,9 @@ describe('the way to God mode', () => {
     expect(screen.getByText('costs.csv')).toBeInTheDocument();
   });
 
-  it('is in the menu of a chat with nothing in it yet, and When to ask says God mode while it is on', async () => {
+  it('is in the menu over Home, for the chat with nothing in it yet, and When to ask says God mode while it is on', async () => {
     const { user } = await shell();
-    await user.click(screen.getByRole('button', { name: en.chatMore }));
-    expect(screen.getAllByRole('menuitem').map((el) => el.textContent)).toEqual([en.godOpen]);
+    await user.click(screen.getByRole('button', { name: en.galaxyMore }));
     await user.click(screen.getByRole('menuitem', { name: en.godOpen }));
     await form();
     await turnOn(user);
