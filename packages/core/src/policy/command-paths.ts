@@ -48,12 +48,21 @@ export interface Spot {
 const GLOB = /[*?[]/;
 /** Files and folders with keys or passwords, to hold a pattern against. */
 const SECRET_NAMES =
-  '.env .env.local .env.production .ssh .aws .azure .kube .gnupg .netrc .npmrc .pypirc .pgpass .docker .claude .claude.json .codex .grok .gemini .vault-token .my.cnf .git-credentials id_rsa id_ed25519 id_ecdsa authorized_keys shadow sudoers credentials server.key server.pem login.keyring rclone.conf oauth_creds.json .credentials.json'.split(
+  '.env .env.local .env.production .ssh .aws .azure .kube .gnupg .netrc .npmrc .pypirc .pgpass .docker .claude .claude.json .codex .grok .gemini .vault-token .my.cnf .git-credentials id_rsa id_ed25519 id_ecdsa authorized_keys shadow sudoers credentials server.key server.pem login.keyring rclone.conf oauth_creds.json .credentials'.split(
     ' ',
   );
+/**
+ * The engines' own folders are closed as a whole, whatever their files are called: Majarra never
+ * looks in there, so it does not name what lies in them. These stand for any sign-in in there,
+ * with any ending: `standsFor` leaves the ending off.
+ */
+const ENGINE_SECRETS = '.grok .gemini .claude .codex'.split(' ').flatMap((folder) => ['auth', 'credentials', '.credentials'].map((name) => `${folder}/${name}`));
+const SIGN_IN = /(^|\/)(auth|\.?credentials)$/;
+/** The ending of a data file, or a pattern that can be one. */
+const DATA_ENDING = /\.(json|(j(so?)?)?[*?[][^./]*)$/i;
 /** The same with their folders, under the home and under the root. */
 const HOME_SECRETS =
-  '.ssh/id_rsa .aws/credentials .kube/config .docker/config.json .claude/.credentials.json .codex/auth.json .grok/auth.json .gemini/oauth_creds.json .cursor/auth.json .config/cursor/auth.json .config/github-copilot/apps.json .config/github-copilot/hosts.json .config/gh/hosts.yml .config/gcloud/credentials.db .config/op/config .config/rclone/rclone.conf .local/share/opencode/auth.json .local/share/keyrings/login.keyring .terraform.d/credentials.tfrc.json .netrc .npmrc .pypirc .pgpass .git-credentials .vault-token .my.cnf .claude.json .gnupg/pubring.kbx .azure/msal_token_cache.json .password-store/x.gpg .config/Bitwarden/data.json .config/1Password/settings/settings.json .config/keepassxc/keepassxc.ini .electrum/wallets/default_wallet .bitcoin/wallet.dat .ethereum/keystore/x .config/Exodus/exodus.wallet/seed.seco Library/Keychains/login.keychain-db'.split(
+  '.ssh/id_rsa .aws/credentials .kube/config .docker/config.json .grok/auth.json .gemini/oauth_creds.json .cursor/auth.json .config/cursor/auth.json .config/github-copilot/apps.json .config/github-copilot/hosts.json .config/gh/hosts.yml .config/gcloud/credentials.db .config/op/config .config/rclone/rclone.conf .local/share/opencode/auth.json .local/share/keyrings/login.keyring .terraform.d/credentials.tfrc.json .netrc .npmrc .pypirc .pgpass .git-credentials .vault-token .my.cnf .claude.json .gnupg/pubring.kbx .azure/msal_token_cache.json .password-store/x.gpg .config/Bitwarden/data.json .config/1Password/settings/settings.json .config/keepassxc/keepassxc.ini .electrum/wallets/default_wallet .bitcoin/wallet.dat .ethereum/keystore/x .config/Exodus/exodus.wallet/seed.seco Library/Keychains/login.keychain-db'.split(
     ' ',
   );
 /** The same on Windows. */
@@ -109,6 +118,13 @@ function globRegExp(glob: string): RegExp {
   } catch {
     throw new Unreadable('a pattern');
   }
+}
+
+/** Whether a pattern can stand for this name; for a sign-in also when only its ending differs. */
+function standsFor(glob: string, name: string): boolean {
+  if (globRegExp(glob).test(name)) return true;
+  const stem = glob.replace(DATA_ENDING, '');
+  return stem !== glob && stem !== '' && SIGN_IN.test(name) && globRegExp(stem).test(name);
 }
 
 /** No system opens a longer one. */
@@ -217,7 +233,7 @@ export class Paths {
   #mayBeSecret(part: string): boolean {
     if (!GLOB.test(part) || part === '*a*' || !/[A-Za-z0-9]/.test(part)) return false;
     const re = globRegExp(part);
-    return SECRET_NAMES.some((name) => (this.windows || !name.startsWith('.') || part.startsWith('.')) && re.test(name));
+    return SECRET_NAMES.some((name) => (this.windows || !name.startsWith('.') || part.startsWith('.')) && (name === '.credentials' ? standsFor(part, name) : re.test(name)));
   }
 
   /** Where a pattern can lead: into `target`, to it, or only to a folder above it. */
@@ -231,7 +247,7 @@ export class Paths {
       const both = Math.min(parts.length, globs.length);
       const fits = parts.slice(0, both).every((part, i) => {
         const glob = globs[i] ?? '';
-        return (this.windows || !part.startsWith('.') || glob.startsWith('.')) && globRegExp(glob).test(part);
+        return (this.windows || !part.startsWith('.') || glob.startsWith('.')) && standsFor(glob, part);
       });
       if (fits) return globs.length > parts.length ? 'in' : globs.length === parts.length ? 'is' : 'above';
     }
@@ -275,7 +291,7 @@ export class Paths {
   #storesIn(home: string): readonly string[] {
     let stores = this.#known.get(home);
     if (!stores) {
-      stores = (home === '' ? (this.windows ? PC_ROOT_SECRETS : ROOT_SECRETS) : [...HOME_SECRETS, ...PC_SECRETS, ...PROFILES.flatMap((folder) => PROFILE_FILES.map((file) => `${folder}/${file}`))].map((s) => `${home}/${s}`)).map((s) => this.key(s));
+      stores = (home === '' ? (this.windows ? PC_ROOT_SECRETS : ROOT_SECRETS) : [...HOME_SECRETS, ...ENGINE_SECRETS, ...PC_SECRETS, ...PROFILES.flatMap((folder) => PROFILE_FILES.map((file) => `${folder}/${file}`))].map((s) => `${home}/${s}`)).map((s) => this.key(s));
       this.#known.set(home, stores);
     }
     return stores;
@@ -284,7 +300,7 @@ export class Paths {
   /** Reading everything under this path, or everything that is found there, reads a file with keys. `hidden`: hidden files too. */
   holdsSecret(spot: Spot, hidden: boolean): boolean {
     const names = spot.found ?? [];
-    const has = (target: string): boolean => names.every(({ glob, whole }) => globRegExp(glob).test(whole ? target : target.slice(target.lastIndexOf('/') + 1)));
+    const has = (target: string): boolean => names.every(({ glob, whole }) => standsFor(glob, whole ? target : target.slice(target.lastIndexOf('/') + 1)));
     // The pattern that stands for the files `find` lists says nothing by itself.
     const globs = spot.found ? spot.parts?.slice(0, -1) : spot.parts;
     const folder: Spot = { ...spot, ...(globs && { parts: globs }) };
