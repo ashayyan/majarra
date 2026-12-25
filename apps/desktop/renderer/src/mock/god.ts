@@ -4,6 +4,7 @@ import { answer, fields, refuse, type MockPackage } from './packages';
 
 const SESSION = '6d0de000-0000-4000-8000-000000000001';
 const THREAD = '3f1c2a8e-6b1d-4c1e-9f3a-1a2b3c4d5e01';
+const BOT = '7b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a01';
 const GOAL = 'Put the new site online';
 const PC = { kind: 'pc' };
 const entry = (n: number, over: Record<string, unknown>) => ({
@@ -67,7 +68,7 @@ export const SAMPLE_GOD_REPORT = {
 };
 /** A session that ran out of time, with a step left undone and more changed on the computer. */
 export const SAMPLE_GOD_PAST = {
-  session: { ...SAMPLE_GOD_REPORT.session, waiting: 1, id: '6d0de000-0000-4000-8000-000000000002', startedAt: '2026-12-21T19:00:00.000Z', endsAt: '2026-12-21T23:00:00.000Z', cap: 50, spent: 9.5 },
+  session: { ...SAMPLE_GOD_REPORT.session, scope: { kind: 'bot', botId: BOT }, waiting: 1, id: '6d0de000-0000-4000-8000-000000000002', startedAt: '2026-12-21T19:00:00.000Z', endsAt: '2026-12-21T23:00:00.000Z', cap: 50, spent: 9.5 },
   goal: 'Sort the invoices and send the summary',
   ended: 'window',
   items: [
@@ -75,14 +76,14 @@ export const SAMPLE_GOD_PAST = {
     step(1, 'Send the summary to the accountant', 'invoices/summary.pdf', { status: 'open', attempts: 2, proof: null, lastFailure: 'The mail app was not connected' }),
   ],
   entries: [
-    entry(21, { kind: 'snapshot', text: 'Renaming 42 files in invoices', snapshotId: '6d0de000-0000-4000-8000-000000000202' }),
-    entry(22, { kind: 'changed', text: 'Installed qpdf 11.9', why: 'To join the PDF files' }),
-    entry(23, { kind: 'keeps_running', text: 'A nightly backup of the invoices folder' }),
-    entry(24, { kind: 'sent', text: 'A question to billing@example.com' }),
-    entry(25, { kind: 'bought', text: 'One month of the PDF service, 9.50 USD' }),
-    entry(26, { kind: 'refused', text: 'Turning off the firewall', why: 'security_off' }),
-    entry(27, { kind: 'sent_back', text: 'Deleting the old folder for good', why: 'It moved the folder aside instead' }),
-    entry(28, { kind: 'parked', itemPosition: 1, text: 'Connect the mail app', parked: 'connect', about: 'gmail' }),
+    entry(21, { threadId: null, kind: 'snapshot', text: 'Renaming 42 files in invoices', snapshotId: '6d0de000-0000-4000-8000-000000000202' }),
+    entry(22, { threadId: null, kind: 'changed', text: 'Installed qpdf 11.9', why: 'To join the PDF files' }),
+    entry(23, { threadId: null, kind: 'keeps_running', text: 'A nightly backup of the invoices folder' }),
+    entry(24, { threadId: null, kind: 'sent', text: 'A question to billing@example.com' }),
+    entry(25, { threadId: null, kind: 'bought', text: 'One month of the PDF service, 9.50 USD' }),
+    entry(26, { threadId: null, kind: 'refused', text: 'Turning off the firewall', why: 'security_off' }),
+    entry(27, { threadId: null, kind: 'sent_back', text: 'Deleting the old folder for good', why: 'It moved the folder aside instead' }),
+    entry(28, { threadId: null, kind: 'parked', itemPosition: 1, text: 'Connect the mail app', parked: 'connect', about: 'gmail' }),
   ],
   more: true,
 };
@@ -94,16 +95,19 @@ const ANSWERS = ['allow', 'done', 'skip', 'text'];
 export const createGodMock: MockPackage = (world) => {
   const reports = new Map<string, Report>();
   for (const sample of [SAMPLE_GOD_REPORT, SAMPLE_GOD_PAST]) reports.set(sample.session.id, structuredClone(sample) as unknown as Report);
-  /** The sessions turned on here have a report too, empty at first, that stays when they are stopped. */
+  /** The sessions that were on here: each has a report, empty at first, that stays when it is stopped. */
+  const wasOn = new Set<string>();
   const upToDate = () => {
     const on = world.godSessions();
     for (const session of on) {
+      wasOn.add(session.id);
       const report = reports.get(session.id);
       if (!report) reports.set(session.id, { session, goal: null, ended: null, items: [], entries: [], more: false });
       else if (session.id !== SESSION) report.session = session;
     }
-    for (const report of reports.values()) if (report.ended === null && report.session.id !== SESSION && !on.some((s) => s.id === report.session.id)) report.ended = 'person';
-    return [...reports.values()].sort((a, b) => Date.parse(b.session.startedAt) - Date.parse(a.session.startedAt));
+    for (const report of reports.values()) if (report.ended === null && wasOn.has(report.session.id) && !on.some((s) => s.id === report.session.id)) report.ended = 'person';
+    // The live sample is in the list only where God mode is on with it.
+    return [...reports.values()].filter((r) => r.ended !== null || wasOn.has(r.session.id)).sort((a, b) => Date.parse(b.session.startedAt) - Date.parse(a.session.startedAt));
   };
   const parked = (id: unknown) => {
     for (const report of reports.values()) for (const entry of report.entries) if (entry.id === id && entry.kind === 'parked') return { report, entry };
