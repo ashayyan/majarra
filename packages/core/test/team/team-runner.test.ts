@@ -644,7 +644,9 @@ describe('TeamRunner', () => {
 
   it('a message sent with nobody there is held to the same terms, also outside God mode', async () => {
     const team = teamOf([role({ kind: 'executor', engine: 'antigravity', model: null, effort: null })]);
-    expect(await run(team, { unattended: true })).toMatchObject({ status: 'refused', stoppedAt: 'Executor' });
+    expect(await run(team, { unattended: true, alone: true })).toMatchObject({ status: 'refused', stoppedAt: 'Executor' });
+    // The person pressed Run now, or wrote from Telegram or Slack: sends are held, but they are there.
+    expect(await run(team, { unattended: true })).toMatchObject({ status: 'done' });
     expect(await run(team)).toMatchObject({ status: 'done' });
   });
 

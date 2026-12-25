@@ -41,8 +41,10 @@ export interface TeamTurn {
   readonly phase: 'chat' | 'plan' | 'step' | 'quick';
   /** The chat is in plan mode: every role that works only reads. */
   readonly access?: 'read';
-  /** The chat's message was sent with nobody there: every send a role makes waits for a card. */
+  /** Every send a role makes waits for a card. */
   readonly unattended?: true;
+  /** The message was sent with nobody at the computer: only engines that may work alone take part. */
+  readonly alone?: true;
   /** What the person attached; each role gets it with its part. */
   readonly pictures?: readonly EnginePicture[];
 }

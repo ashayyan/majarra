@@ -125,8 +125,10 @@ export interface EngineRunRequest {
   readonly cwd?: string;
   /** What the engine may touch: 'read' for a plan, 'none' for a side question. Part of the config fingerprint. Absent: as the bot's level says. */
   readonly access?: EngineAccess;
-  /** The message was sent with nobody there. Read only by a chat's team (withTeams), for its roles. */
+  /** Every send of this message waits for a card. Read only by a chat's team (withTeams), for its roles. */
   readonly unattended?: true;
+  /** Nobody is at the computer, so only engines that may work alone take part. Read only by a chat's team. */
+  readonly alone?: true;
   /** Pictures the person attached to this turn. Held in memory only and never logged. */
   readonly pictures?: readonly EnginePicture[];
   /** How full the engine's own context is, when it says so. Core-only. */

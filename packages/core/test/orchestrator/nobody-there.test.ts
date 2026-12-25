@@ -224,9 +224,12 @@ describe('God mode, with nobody there for longer than the attended time', () => 
     threads.setChoice(boss, { engine: 'codex', model: null, fallbacks: [] });
     orchestrator.forgetThread(boss);
     expect(() => orchestrator.send({ threadId: boss, text: 'go on' })).toThrow(EngineNeedsYouError);
-    // Their own message is there for them.
-    await expect(orchestrator.send({ threadId: boss, text: 'and now', presence: 'here' }).done).resolves.toBe('done');
-    kit.god.here(boss);
+    // A message from the phone or Telegram runs, but puts nobody at the computer.
+    await expect(orchestrator.send({ threadId: boss, text: 'and now', unattended: true, presence: 'here' }).done).resolves.toBe('done');
+    expect(() => orchestrator.send({ threadId: boss, text: 'go on' })).toThrow(EngineNeedsYouError);
+    // One they write here does: their helpers may work again, and so may what comes after.
+    await work(boss, 'here');
+    expect(said.at(-1)).toBe('done');
     await expect(orchestrator.send({ threadId: boss, text: 'go on' }).done).resolves.toBe('done');
   });
 

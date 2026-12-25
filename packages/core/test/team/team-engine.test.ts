@@ -587,6 +587,16 @@ describe('a message to a chat whose team is on', () => {
     expect(who()).not.toContain('Helper');
   });
 
+  it('Run now of a routine is there with the person; its schedule is not', async () => {
+    teamOn([role({ kind: 'executor', engine: 'antigravity', model: null, effort: null })]);
+    answer = play;
+    await orch.send({ threadId: chat, text: 'Do the usual', unattended: true, presence: 'away' }).done;
+    expect(seen).toEqual([]);
+    expect(replies().at(-1)).toContain('while you are here');
+    await orch.send({ threadId: chat, text: 'Do the usual', unattended: true, presence: 'here' }).done;
+    expect(seen.map((s) => s.engine)).toEqual(['antigravity']);
+  });
+
   it("a Codex role works in the chat's own copy", async () => {
     const copy = path.join(work, 'copy');
     mkdirSync(copy);

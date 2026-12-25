@@ -162,7 +162,7 @@ export interface OrchestratorOptions {
    * God mode (2026-12-17): the PolicyEngine asks it about each step. A run on a chat it covers
    * sends every tool call here, so the reads an engine would run by itself are judged too.
    */
-  godMode?: GodModeGate & { covers(threadId: string, botId: string | null): boolean; unattended(threadId: string): boolean };
+  godMode?: GodModeGate & { covers(threadId: string, botId: string | null): boolean; unattended(threadId: string): boolean; here(threadId: string): void };
   /**
    * The role/system text for a thread (P1.5-B4) that has no bot, or whose bot has no role
    * prompt. Asked once per thread, like threadConfigFor. Undefined sends none.
@@ -700,6 +700,7 @@ export class Orchestrator {
    * once God mode has nobody there any more. Away, only an engine whose terms allow that may work:
    * the chat's own, else its first backup that may. With none EngineNeedsYouError is thrown, and in a
    * room that member does not answer. It is not `unattended`, which says that sends are held.
+   * `here` without `unattended` is a press at this PC, so God mode's attended time starts again.
    *
    * `access: 'read'` (a plan), also without it while the chat is in plan mode: every run of this
    * message only reads, on an engine that can be held to it, and the policy refuses every other
@@ -744,6 +745,7 @@ export class Orchestrator {
       configs = [this.#configOf(threadId)];
     }
     const access = inPlanMode ? 'read' : input.access;
+    if (input.presence === 'here' && input.unattended !== true) this.#godMode?.here(threadId);
     const { alone } = this.#presenceOf(input);
     const ready = configs.flatMap((config) => this.#mayWork(config, alone, access) ?? []);
     if (ready.length === 0) throw new EngineNeedsYouError();
@@ -2124,6 +2126,7 @@ export class Orchestrator {
       ...(turn.goal !== undefined && { goal: turn.goal }),
       ...(turn.pictures !== undefined && { pictures: turn.pictures }),
       ...(turn.presence.unattended && { unattended: true as const }),
+      ...(turn.presence.alone && { alone: true as const }),
     };
     const stream = this.#engine.start(request, signal)[Symbol.asyncIterator]();
     try {

@@ -548,7 +548,7 @@ export class TeamRunner {
 
   /** What each role still to work runs on, by the terms as they are now. A role with nothing to run on ends the team. */
   #assign(work: Work): TeamOutcome | null {
-    const use = { unattended: work.turn.unattended === true || this.#o.policy.unattended(this.#o.family.topChat(work.threadId)) };
+    const use = { unattended: work.turn.alone === true || this.#o.policy.unattended(this.#o.family.topChat(work.threadId)) };
     for (const seat of [...work.seats, ...(work.sidekick === null ? [] : [work.sidekick])]) {
       if (seat.answer !== null || seat.stopped) continue;
       const from = work.turn.access === 'read' ? readingPick(seat.pick) : seat.pick;

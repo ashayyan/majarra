@@ -71,6 +71,7 @@ export function withTeams(engine: EngineAdapter, deps: TeamEngineDeps): EngineAd
       phase: phaseOf(request, team),
       ...(request.access === 'read' && { access: 'read' }),
       ...(request.unattended === true && { unattended: true }),
+      ...(request.alone === true && { alone: true }),
       ...(request.pictures !== undefined && { pictures: request.pictures }),
     };
     return runner.run(prepared, turn, signal);
