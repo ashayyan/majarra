@@ -156,7 +156,8 @@ export class Lists {
 
   /**
    * Whether a row of words, years and dates names the columns: at least one year or date stands over
-   * a column of something else. Some in even steps leave no doubt; over nothing but years the row is one of them.
+   * a column of something else. Years that follow each other, or months in order, leave no doubt: any other
+   * numbers may be amounts that look like years, and that is said. Over nothing but years the row is one of them.
    */
   private marked(box: Box, n: number): 'yes' | 'maybe' | 'data' | null {
     const cells = this.filled(n, box.c1, box.c2);
@@ -177,7 +178,11 @@ export class Lists {
     if (!one || !two) return cells.length === 1 ? null : 'maybe';
     const step = two.v - one.v;
     // Months are 28 to 31 days apart.
-    return marks.every(({ v, mark }, i) => i === 0 || (mark === 'date' ? Math.sign(v - (marks[i - 1]?.v ?? 0)) === Math.sign(step) : v - (marks[i - 1]?.v ?? 0) === step)) && step !== 0 ? 'yes' : 'maybe';
+    const follows = marks.every(({ v, mark }, i) => {
+      const before = marks[i - 1];
+      return !before || (mark === before.mark && (mark === 'date' ? Math.sign(v - before.v) === Math.sign(step) : v - before.v === step));
+    });
+    return follows && (one.mark === 'date' ? step !== 0 : Math.abs(step) === 1) ? 'yes' : 'maybe';
   }
 
   /** The last row of the headings, titles over them included; the row above the block when it has none. */

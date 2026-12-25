@@ -155,6 +155,20 @@ describe('what stands over a list', () => {
     expect(order(made(table), sort({ row: 3, firstRow: 'data' }), 4)).toBe('Ash Product Elm Oak');
   });
 
+  it.each([
+    ['two amounts', [1950, 2010]],
+    ['two round amounts', [2000, 2100]],
+    ['three amounts in even steps', [1900, 2000, 2100]],
+    ['the same amount twice', [2000, 2000]],
+    ['two amounts a decade apart', [2010, 2000]],
+  ] as const)('a first row that only looks like years stays on top, and that is said: %s', (_, first) => {
+    const table: readonly Line[] = [['Rent', ...first], ['Food', 650, 700, 1], ['Car', 300, 310, 2], ['Phone', 99, 120, 3]].map((line) => line.slice(0, first.length + 1));
+    expect(order(made(table), sort({ row: 2, col: 2 }), 4)).toBe('Rent Phone Car Food');
+    expect(told(made(table), sort({ row: 2, col: 2 }))).toMatchObject({ first: 'headings' });
+    // The other way with one press.
+    expect(order(made(table), sort({ row: 2, col: 2, firstRow: 'data' }), 4)).toBe('Phone Car Food Rent');
+  });
+
   it('a first row with a year over other years is sorted with them, and that is said', () => {
     const table = [['Oak', 2023, 2024], ['Ash', 1999, 2001], ['Elm', 2010, 2012]];
     expect(order(made(table), sort({ row: 2 }), 3)).toBe('Ash Elm Oak');
