@@ -1304,7 +1304,7 @@ function messageView(m: StoredMessage) {
 }
 
 /** What the person can send words on, and the shape of a key the mock holds them back for. */
-const KEY_CHANNELS: ReadonlySet<string> = new Set(['thread.send', 'thread.fork', 'thread.queue.add', 'thread.queue.steer', 'job.start', 'job.answer', 'godMode.answer', 'attach.text', 'askBar.ask', 'thread.create', 'thread.rename', 'routine.create', 'routine.update', 'bot.create', 'bot.update', 'bot.draft', 'skills.draft']);
+const KEY_CHANNELS: ReadonlySet<string> = new Set(['thread.send', 'thread.fork', 'thread.queue.add', 'thread.queue.steer', 'thread.queue.edit', 'job.start', 'job.answer', 'godMode.answer', 'attach.text', 'askBar.ask', 'thread.create', 'thread.rename', 'routine.create', 'routine.update', 'bot.create', 'bot.update', 'bot.draft', 'skills.draft']);
 const fieldsOf = (request: unknown): Record<string, unknown> => (request ?? {}) as Record<string, unknown>;
 const holdsKey = (request: unknown): boolean => {
   const { text, goal, prompt, title, words, name, rolePrompt, description, instructions } = fieldsOf(request);

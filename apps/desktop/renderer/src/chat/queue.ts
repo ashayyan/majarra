@@ -54,8 +54,9 @@ export async function queueMessage(
   bridge: MajarraBridge,
   threadId: string,
   text: string,
+  secretOk = false,
 ): Promise<Answer<{ waiting: WaitingMessage[]; runId: string | null; full: boolean }>> {
-  const r = await ask(() => bridge.invoke('thread.queue.add', { threadId, text }));
+  const r = await ask(() => bridge.invoke('thread.queue.add', { threadId, text, ...(secretOk && { secretOk }) }));
   if (!r.ok) return r;
   const waiting = readWaiting(r.data.queued);
   const runId = runIdOf(r.data.runId);
@@ -108,8 +109,8 @@ export type SteerResult =
   | { outcome: 'approval_pending' | 'full'; waiting: WaitingMessage[] };
 
 /** thread.queue.steer: a note for the live run, read at its next step; never an approval's answer. */
-export async function steerMessage(bridge: MajarraBridge, threadId: string, text: string): Promise<Answer<SteerResult>> {
-  const r = await ask(() => bridge.invoke('thread.queue.steer', { threadId, text }));
+export async function steerMessage(bridge: MajarraBridge, threadId: string, text: string, secretOk = false): Promise<Answer<SteerResult>> {
+  const r = await ask(() => bridge.invoke('thread.queue.steer', { threadId, text, ...(secretOk && { secretOk }) }));
   if (!r.ok) return r;
   const waiting = readWaiting(r.data.queued);
   if (!waiting) return { ok: false, code: 'BAD_RESPONSE' };

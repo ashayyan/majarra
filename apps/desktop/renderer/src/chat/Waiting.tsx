@@ -4,15 +4,21 @@ import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
 import { SENT_ID } from './chatState';
 import { CHAT_READY } from './ready';
-import { HeldKey } from '../godmode/HeldKey';
+import { HELD } from '../godmode/HeldKey';
+import { PastedKeyNotice } from '../godmode/PastedKeyNotice';
 import { editWaiting, queueMessage, removeWaiting, sendNextWaiting, steerMessage, type WaitingMessage } from './queue';
 import type { ChatRun } from './useChatRun';
 
 export interface WaitingQueue {
   /** What came of the last press, under the list. */
   note: string | null;
-  queue: () => Promise<void>;
-  steer: () => Promise<void>;
+  /** Main found a key in the box's words, which went nowhere, and which way they were to go. */
+  held: 'queue' | 'steer' | null;
+  /** The words in the box go another way now: nothing is held any more. */
+  letGo: () => void;
+  /** `secretOk`: the person read that the words hold a key and wants them to go as they are. */
+  queue: (secretOk?: boolean) => Promise<void>;
+  steer: (secretOk?: boolean) => Promise<void>;
   remove: (item: WaitingMessage) => Promise<void>;
   /** `secret`: main found one in the new words, and `secretOk` sends them as they are. */
   edit: (item: WaitingMessage, text: string, secretOk: boolean) => Promise<'done' | 'secret' | 'failed'>;
@@ -34,19 +40,28 @@ export function useQueue({ bridge, chat, draft, setDraft, canQueue, boxRef, toEn
   const t = useT();
   const { state, dispatch } = chat;
   const [note, setQueueNote] = useState<string | null>(null);
+  const [held, setHeld] = useState<WaitingQueue['held']>(null);
   const running = state.run !== null;
+  /** The words are in the box again, with why they went nowhere. */
+  const giveBack = (text: string, code: string, way: 'queue' | 'steer') => {
+    setDraft((now) => (now === '' ? text : now));
+    if (code === HELD) setHeld(way);
+    else setQueueNote(t('chatQueueFailed'));
+  };
 
-  const queueDraft = async () => {
+  const queueDraft = async (secretOk = false) => {
     if (!bridge || !canQueue || !state.threadId) return;
     const text = draft;
     setDraft(() => '');
     setQueueNote(null);
+    setHeld(null);
     boxRef.current?.focus();
-    const r = await queueMessage(bridge, state.threadId, text);
-    if (!r.ok || r.data.full) {
+    const r = await queueMessage(bridge, state.threadId, text, secretOk);
+    if (!r.ok) return giveBack(text, r.code, 'queue');
+    if (r.data.full) {
       setDraft((now) => (now === '' ? text : now));
-      setQueueNote(r.ok ? fillTemplate(t('chatQueueFull'), { count: String(QUEUE_MAX_PER_THREAD) }) : t('chatQueueFailed'));
-      if (r.ok) dispatch({ type: 'waiting', waiting: r.data.waiting });
+      setQueueNote(fillTemplate(t('chatQueueFull'), { count: String(QUEUE_MAX_PER_THREAD) }));
+      dispatch({ type: 'waiting', waiting: r.data.waiting });
       return;
     }
     dispatch({ type: 'waiting', waiting: r.data.waiting });
@@ -59,19 +74,16 @@ export function useQueue({ bridge, chat, draft, setDraft, canQueue, boxRef, toEn
    * without stopping. An engine that cannot take one mid-run gets it through the queue (and the
    * view says so); while an approval waits nothing is done and the words stay in the box.
    */
-  const steerDraft = async () => {
+  const steerDraft = async (secretOk = false) => {
     if (!bridge || !canQueue || !state.threadId) return;
     const text = draft;
     setDraft(() => '');
     setQueueNote(null);
+    setHeld(null);
     boxRef.current?.focus();
-    const r = await steerMessage(bridge, state.threadId, text);
+    const r = await steerMessage(bridge, state.threadId, text, secretOk);
     const putBack = () => setDraft((now) => (now === '' ? text : now));
-    if (!r.ok) {
-      putBack();
-      setQueueNote(t('chatQueueFailed'));
-      return;
-    }
+    if (!r.ok) return giveBack(text, r.code, 'steer');
     dispatch({ type: 'waiting', waiting: r.data.waiting });
     switch (r.data.outcome) {
       case 'steered':
@@ -113,7 +125,7 @@ export function useQueue({ bridge, chat, draft, setDraft, canQueue, boxRef, toEn
       dispatch({ type: 'waiting', waiting: r.data });
       return 'done';
     }
-    if (r.code === 'SECRET_IN_TEXT') return 'secret';
+    if (r.code === HELD) return 'secret';
     if (r.code !== 'NOT_FOUND') {
       setQueueNote(t('chatQueueFailed'));
       return 'failed';
@@ -141,13 +153,13 @@ export function useQueue({ bridge, chat, draft, setDraft, canQueue, boxRef, toEn
     }
   };
 
-  return { note, queue: queueDraft, steer: steerDraft, remove: removeQueued, edit: editQueued, sendNext: sendNextQueued };
+  return { note, held, letGo: () => setHeld(null), queue: queueDraft, steer: steerDraft, remove: removeQueued, edit: editQueued, sendNext: sendNextQueued };
 }
 
 const REFUSED = { needs_you: 'chatQueueNeedsYou', cap: 'chatQueueCap', failed: 'chatQueueRefused' } as const;
 
 /** The messages that wait, over the words in the composer. */
-export function WaitingList({ waiting, running, held, queue }: { waiting: readonly WaitingMessage[]; running: boolean; held: boolean; queue: WaitingQueue }) {
+export function WaitingList({ bridge, waiting, running, held, queue }: { bridge: MajarraBridge; waiting: readonly WaitingMessage[]; running: boolean; held: boolean; queue: WaitingQueue }) {
   const t = useT();
   const id = useId();
   const [editing, setEditing] = useState<string | null>(null);
@@ -165,7 +177,7 @@ export function WaitingList({ waiting, running, held, queue }: { waiting: readon
             {waiting.map((w) => (
               <li key={w.id}>
                 {editing === w.id ? (
-                  <EditWaiting item={w} queue={queue} onDone={() => setEditing(null)} />
+                  <EditWaiting bridge={bridge} item={w} queue={queue} onDone={() => setEditing(null)} />
                 ) : (
                   <bdi className="chat-waiting-text" dir="auto">
                     {w.text}
@@ -206,7 +218,7 @@ export function WaitingList({ waiting, running, held, queue }: { waiting: readon
 }
 
 /** New words for a message that waits: Enter saves, Escape keeps the old ones. */
-function EditWaiting({ item, queue, onDone }: { item: WaitingMessage; queue: WaitingQueue; onDone: () => void }) {
+function EditWaiting({ bridge, item, queue, onDone }: { bridge: MajarraBridge; item: WaitingMessage; queue: WaitingQueue; onDone: () => void }) {
   const t = useT();
   const [text, setText] = useState(item.text);
   const [secret, setSecret] = useState(false);
@@ -218,6 +230,7 @@ function EditWaiting({ item, queue, onDone }: { item: WaitingMessage; queue: Wai
   const save = async (secretOk: boolean) => {
     if (text.trim() === '') return;
     if (text === item.text) return onDone();
+    setSecret(false);
     const r = await queue.edit(item, text, secretOk);
     setSecret(r === 'secret');
     if (r === 'done') onDone();
@@ -231,10 +244,7 @@ function EditWaiting({ item, queue, onDone }: { item: WaitingMessage; queue: Wai
         rows={2}
         aria-label={t('chatQueueEditLabel')}
         value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          setSecret(false);
-        }}
+        onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return;
           if (e.key === 'Enter' && !e.shiftKey) {
@@ -247,7 +257,7 @@ function EditWaiting({ item, queue, onDone }: { item: WaitingMessage; queue: Wai
           }
         }}
       />
-      {secret && <HeldKey onSendAsIs={() => void save(true)} />}
+      <PastedKeyNotice bridge={bridge} draft={text} setDraft={setText} refused={secret} onSendAsIs={() => void save(true)} />
       <div className="chat-waiting-acts">
         <button type="button" className="btn btn-small" onClick={onDone}>
           {t('chatQueueEditCancel')}

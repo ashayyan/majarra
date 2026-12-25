@@ -783,7 +783,7 @@ export function ChatView({
     if (own && runSlash(draft)) return;
     if (own && goalShown && goalOn && !editing) return void startGoal(secretOk);
     if (own && editing) return forkFrom(editing, secretOk);
-    if (own && queueing) return void queue.queue();
+    if (own && queueing) return void queue.queue(secretOk);
     if (!bridge || (own ? !canSend : !canSendNow || override.trim() === '')) return;
     // `//words` goes as `/words`: the way to send a message that starts with a slash.
     const text = own ? unescapeSlash(draft) : override;
@@ -795,6 +795,7 @@ export function ChatView({
     planMode.goOn();
     if (own) {
       setGoalHeld(false);
+      queue.letGo();
       setDraft('');
       setResearch(false);
       attach.clear();
@@ -1420,14 +1421,14 @@ export function ChatView({
             </button>
           </div>
         )}
-        {!room && <WaitingList waiting={state.waiting} running={running} held={!running && state.notice !== 'done'} queue={queue} />}
+        {!room && bridge && <WaitingList bridge={bridge} waiting={state.waiting} running={running} held={!running && state.notice !== 'done'} queue={queue} />}
         {GOD_READY && (
           <PastedKeyNotice
             bridge={bridge}
             draft={draft}
             setDraft={setDraft}
-            refused={state.sendError === HELD || goalHeld}
-            onSendAsIs={() => void submit(undefined, true)}
+            refused={state.sendError === HELD || goalHeld || queue.held !== null}
+            onSendAsIs={() => void (queue.held === 'steer' && canQueue ? queue.steer(true) : submit(undefined, true))}
           />
         )}
         <AttachTray attach={attach} onOpen={(f) => view({ attachmentId: f.id })} />

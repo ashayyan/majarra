@@ -28,9 +28,14 @@ export function PastedKeyNotice({ bridge, draft, setDraft, refused, onSendAsIs, 
   /** The name the last key was saved under, until another message is held back. */
   const [moved, setMoved] = useState<string | null>(null);
   const [was, setWas] = useState(refused);
+  /** The words as main held them. */
+  const [held, setHeld] = useState(draft);
   if (was !== refused) {
     setWas(refused);
-    if (refused) setMoved(null);
+    if (refused) {
+      setMoved(null);
+      setHeld(draft);
+    }
   }
   const found = useMemo(() => (refused ? keyWords(draft) : []), [refused, draft]);
 
@@ -43,18 +48,20 @@ export function PastedKeyNotice({ bridge, draft, setDraft, refused, onSendAsIs, 
     );
   }
   // The person took it out: there is nothing left to say.
-  if (!refused || found.length === 0) return null;
+  if (!refused || (found.length === 0 && draft !== held)) return null;
   return (
     <HeldKey onSendAsIs={onSendAsIs} saves={saves}>
-      <MoveKey
-        key={found.map((w) => w.value.length).join()}
-        bridge={bridge}
-        found={found}
-        onMoved={(value, name) => {
-          setDraft((now) => now.split(value).join(fillTemplate(t('godKeyInDraft'), { name })));
-          setMoved(name);
-        }}
-      />
+      {found.length > 0 && (
+        <MoveKey
+          key={found.map((w) => w.value.length).join()}
+          bridge={bridge}
+          found={found}
+          onMoved={(value, name) => {
+            setDraft((now) => now.split(value).join(fillTemplate(t('godKeyInDraft'), { name })));
+            setMoved(name);
+          }}
+        />
+      )}
     </HeldKey>
   );
 }
