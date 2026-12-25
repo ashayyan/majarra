@@ -72,10 +72,13 @@ export const sheetBookSchema = z.strictObject({
   notes: z.array(z.enum(['macros_kept', 'functions_kept', 'external_links', 'csv_no_formulas', 'encoding_1252'])).max(5),
 });
 export type SheetBookView = z.output<typeof sheetBookSchema>;
-/** t: as shown. k: number, text, boolean or error. f: its formula. v: what to edit when that is not t. m: a mark. */
+/** The word of a formula that keeps it from a result: not known, or known to Excel alone. like: what was probably meant. */
+export const strangeWordSchema = z.strictObject({ word: z.string().max(255), kind: z.enum(['function', 'name', 'excel']), like: z.string().max(255).optional() });
+export type StrangeWord = z.output<typeof strangeWordSchema>;
+/** t: as shown. k: number, text, boolean or error. f: its formula. v: what to edit when that is not t. m: a mark. x: a word it does not know. */
 export const sheetCellSchema = z.strictObject({
   t: z.string().max(1000), k: z.enum(['n', 's', 'b', 'e']), f: z.string().max(8192).optional(), v: z.string().max(32_767).optional(),
-  m: z.enum(['kept', 'stale', 'bot', 'clash']).optional(), b: z.literal(true).optional(),
+  m: z.enum(['kept', 'stale', 'bot', 'clash']).optional(), b: z.literal(true).optional(), x: strangeWordSchema.optional(),
 });
 export type SheetCell = z.output<typeof sheetCellSchema>;
 

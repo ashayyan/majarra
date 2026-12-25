@@ -343,6 +343,32 @@ describe('a filter, the sheets and the sum', () => {
   });
 });
 
+describe('a formula without a result', () => {
+  const cells = [
+    { t: '#NAME?', k: 'e', f: 'SUMM(A1:A2)', x: { word: 'SUMM', kind: 'function', like: 'SUM' } },
+    { t: '#DIV/0!', k: 'e', f: 'A1/0' },
+    { t: '', k: 's', f: 'AGGREGATE(9,6,A1:A2)', m: 'stale', x: { word: 'AGGREGATE', kind: 'excel' } },
+    { t: '7', k: 'n', f: '3+4' },
+  ];
+
+  it('says why in words, under the sheet and with the formula line', async () => {
+    const { user, grid } = await open({ fake: (channel) => (channel === 'sheets.rows' ? { rev: 3, total: 1, rows: [{ n: 1, cells }] } : undefined) });
+    const formula = screen.getByRole('textbox', { name: en.sheetFormula });
+    const why = 'Majarra does not know the function SUMM. Did you mean SUM?';
+    await waitFor(() => expect(formula).toHaveAccessibleDescription(why));
+    expect(grid.querySelector('[data-active]')).toHaveAttribute('title', why);
+    await user.keyboard('{ArrowRight}');
+    expect(formula).toHaveAccessibleDescription(en.sheetWhyDivide);
+    await user.keyboard('{ArrowRight}');
+    expect(formula).toHaveAccessibleDescription(fillTemplate(en.sheetWhyExcel, { word: 'AGGREGATE' }));
+    await user.keyboard('{ArrowRight}');
+    expect(formula).toHaveAccessibleDescription('');
+    // While it is typed again, the old reason says nothing.
+    await user.keyboard('{Home}{F2}');
+    expect(screen.queryByText(why)).toBeNull();
+  });
+});
+
 describe('closing', () => {
   beforeEach(() => vi.restoreAllMocks());
 

@@ -13,8 +13,8 @@ function leaves(e: KeyboardEvent): boolean {
   return true;
 }
 
-/** The line over the sheet: where you are, which takes you to another cell, and what is really in this one. */
-export function FormulaBar({ grid, plain, onGone }: { grid: SheetGridState; plain: boolean; onGone: () => void }) {
+/** The line over the sheet: where you are, which takes you to another cell, and what is really in this one. `why`: the id of what is said about it. */
+export function FormulaBar({ grid, plain, why, onGone }: { grid: SheetGridState; plain: boolean; why: string | undefined; onGone: () => void }) {
   const t = useT();
   const { selection, area, editing } = grid;
   const { at, to, lines } = selection;
@@ -71,6 +71,7 @@ export function FormulaBar({ grid, plain, onGone }: { grid: SheetGridState; plai
         dir="auto"
         spellCheck={false}
         aria-label={t('sheetFormula')}
+        aria-describedby={why}
         placeholder={grid.readOnly ? undefined : t('sheetFormulaHint')}
         readOnly={grid.readOnly}
         value={editing ? editing.text : editText(cell, plain)}

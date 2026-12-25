@@ -167,7 +167,7 @@ describe('one open book', () => {
   it('takes a formula only Excel can work out, and says that its result is not here yet', () => {
     const of = book([[1]]);
     person(of, set('One', { B1: { f: 'AGGREGATE(9,6,A1:A1)' } }));
-    expect(cellAt(of, 'One', 'B1')).toEqual({ t: '', k: 's', f: 'AGGREGATE(9,6,A1:A1)', m: 'stale' });
+    expect(cellAt(of, 'One', 'B1')).toEqual({ t: '', k: 's', f: 'AGGREGATE(9,6,A1:A1)', m: 'stale', x: { word: 'AGGREGATE', kind: 'excel' } });
     expect(cell(open(of.bytes()), 'One', 'B1')).toMatchObject({ k: 'z', f: '_xlfn.AGGREGATE(9,6,A1:A1)' });
   });
 

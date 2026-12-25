@@ -729,6 +729,18 @@
   white-space: nowrap;
 }
 
+.sv-why {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  margin: 0;
+  padding-inline: var(--s-2);
+  color: var(--ink-2);
+  font: 400 var(--t-small)/18px var(--font);
+  text-align: end;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
 .sv-notes {
   display: flex;
   align-items: flex-start;
@@ -756,7 +768,8 @@
     max-inline-size: max-content;
   }
 
-  .sv-sum {
+  .sv-sum,
+  .sv-why {
     inline-size: 100%;
     margin: 0;
     padding-block-end: 8px;

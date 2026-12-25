@@ -25,7 +25,7 @@ import { SheetTabs } from './SheetTabs';
 import { useBook, type OpenBook } from './useBook';
 import { useSheetGrid, type Lost } from './useSheetGrid';
 import { useSum } from './useSum';
-import { counted, lockWords, problemWords } from './words';
+import { counted, lockWords, problemWords, whyWords } from './words';
 
 const KIND_KEYS: Readonly<Record<SheetBook['kind'], MessageKey>> = { xlsx: 'sheetKindXlsx', xlsm: 'sheetKindXlsm', csv: 'fileViewFormatCsv', tsv: 'fileViewFormatTsv' };
 const NOTE_KEYS: Readonly<Record<SheetNote, MessageKey>> = {
@@ -227,6 +227,7 @@ export function SheetView({ bridge, book: opened, request, titleId, onBook, onCl
     }
   };
 
+  const wrong = grid.editing || sum !== null ? null : whyWords(t, grid.cell(grid.selection.at));
   const state = saving ? 'sheetSaving' : book.savesAs ? 'sheetNoFile' : book.dirty ? 'sheetUnsaved' : 'sheetSaved';
   const reveal = 'libraryId' in request ? () => bridge.invoke('library.act', { id: request.libraryId, action: 'reveal' }) : 'root' in request ? () => bridge.invoke('folder.act', { root: request.root, path: request.path, action: 'reveal' }) : null;
   const items: RowMenuItem[] = [
@@ -384,7 +385,7 @@ export function SheetView({ bridge, book: opened, request, titleId, onBook, onCl
       )}
 
       <div className="sv-sheet">
-        <FormulaBar grid={grid} plain={plain} onGone={toGrid} />
+        <FormulaBar grid={grid} plain={plain} why={wrong === null ? undefined : `${panelId}-why`} onGone={toGrid} />
         <div id={panelId} role="tabpanel" aria-label={tab.name} className="sv-panel">
           <SheetGrid key={tab.name} grid={grid} label={fillTemplate(t('sheetGridLabel'), { sheet: tab.name, name: book.name })} filters={new Set(filtered?.list.map((f) => f.col))} onFilter={(col, at) => setFilterAt({ col, at })} />
           {grid.store.problem !== null && (
@@ -411,6 +412,11 @@ export function SheetView({ bridge, book: opened, request, titleId, onBook, onCl
           onChange={changeBook}
           onDelete={(name) => void deleteSheet(name)}
         >
+          {wrong !== null && (
+            <p id={`${panelId}-why`} className="sv-why" dir="auto">
+              {wrong}
+            </p>
+          )}
           {sum && sum.filled > 0 && (
             <p className="sv-sum">
               {sum.numbers > 0 && (

@@ -117,6 +117,13 @@ describe('what a cell keeps', () => {
     expect([3, 4].map((n) => cell(next, 'One', `D${String(n)}`)?.spill)).toEqual(['D3', null]);
   });
 
+  it('writes a function nobody knows the way it was typed, not as an array formula', () => {
+    const cells = { D1: { f: 'SUMM(A1:A3)' }, D2: { f: 'summ(A1:A3*B1:B3)' }, D3: { f: 'SUMM({1,2})' }, D4: { f: 'ABS(A1:A3)' }, D5: { f: 'LET(f,LAMBDA(x,x*2),f(A1:A3))' } };
+    const next = apply(book(), set('One', cells));
+    expect(['D1', 'D2', 'D3', 'D4', 'D5'].map((at) => cell(next, 'One', at)?.spill)).toEqual([null, null, null, 'D4', 'D5']);
+    expect(xml(next)).toContain('<f>SUMM(A1:A3)</f>');
+  });
+
   it('adds a format at the end of the looks and leaves the others', () => {
     const next = apply(apply(book(), { op: 'format', sheet: 'One', range: 'A1:B1', format: 'money', currency: 'EUR', bold: true }), { op: 'width', sheet: 'One', col: 2, px: 140 });
     const saved = open(next.toBytes());

@@ -1,6 +1,6 @@
 import { fillTemplate } from '../galaxy/model';
 import type { MessageKey } from '../i18n';
-import type { SheetLock, SheetProblem, SheetRefused } from './api';
+import type { SheetCell, SheetLock, SheetProblem, SheetRefused } from './api';
 
 type T = (key: MessageKey) => string;
 
@@ -34,6 +34,30 @@ export const lockWords = (t: T, lock: SheetLock): string => t(LOCK_KEYS[lock]);
 export function problemWords(t: T, { problem, lock, detail }: Omit<SheetRefused, 'ok'>): string {
   if (lock) return lockWords(t, lock);
   return detail ?? t(PROBLEM_KEYS[problem]);
+}
+
+const ERROR_KEYS: Readonly<Record<string, MessageKey>> = {
+  '#DIV/0!': 'sheetWhyDivide',
+  '#REF!': 'sheetWhyRef',
+  '#VALUE!': 'sheetWhyValue',
+  '#NAME?': 'sheetWhyNameElsewhere',
+  '#N/A': 'sheetWhyMissing',
+  '#NUM!': 'sheetWhyNumber',
+  '#SPILL!': 'sheetWhySpill',
+  '#CALC!': 'sheetWhyEmpty',
+  '#NULL!': 'sheetWhyNull',
+  '#CIRC!': 'sheetWhyLoop',
+};
+const WORD_KEYS = { function: 'sheetWhyFunction', name: 'sheetWhyName', excel: 'sheetWhyExcel' } as const satisfies Record<NonNullable<SheetCell['x']>['kind'], MessageKey>;
+
+/** Why a formula has no result, or null when it has one. */
+export function whyWords(t: T, cell: SheetCell | null | undefined): string | null {
+  if (!cell || cell.f === undefined) return null;
+  if (cell.x) {
+    const { word, kind, like } = cell.x;
+    return [fillTemplate(t(WORD_KEYS[kind]), { word }), ...(like === undefined ? [] : [fillTemplate(t('sheetWhyLike'), { like })])].join(' ');
+  }
+  return cell.k === 'e' ? t(ERROR_KEYS[cell.t] ?? 'sheetWhyOther') : null;
 }
 
 /** "1 cell" or "24 cells". */

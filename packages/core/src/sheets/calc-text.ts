@@ -1,5 +1,6 @@
 import { type Area, type Box, cellName, inBox, sameName } from './address.js';
 import { functionName, needsArray } from './formula-text.js';
+import { EXCEL_ONLY } from './functions.js';
 import { boxOf, type FormulaToken, quoteSheet, readFormula, translateFormula } from './refs.js';
 import { tableNamed, tablesOf } from './tables.js';
 import type { CellResult, Workbook } from './workbook.js';
@@ -45,14 +46,6 @@ const ROAMS = new Set(['INDIRECT', 'OFFSET']);
 const RESTLESS = new Set(['NOW', 'TODAY', 'RAND', 'RANDBETWEEN', 'RANDARRAY', 'CELL', 'INFO']);
 const DEPTH = 8;
 
-/** Excel's functions that the calculator does not have. */
-const EXCEL_ONLY = new Set(
-  (
-    'AGGREGATE BAHTTEXT CALL CUBEKPIMEMBER CUBEMEMBER CUBEMEMBERPROPERTY CUBERANKEDMEMBER CUBESET CUBESETCOUNT CUBEVALUE DATESTRING DBCS DETECTLANGUAGE EUROCONVERT FIELDVALUE FILTERXML ' +
-    'GETPIVOTDATA GROUPBY IMAGE JIS NUMBERSTRING PHONETIC PIVOTBY PY REGISTER.ID RTD SINGLE STOCKHISTORY TRANSLATE USDOLLAR WEBSERVICE'
-  ).split(' '),
-);
-
 export class FormulaReader {
   readonly #names: ReadonlySet<string>;
 
@@ -75,7 +68,7 @@ export class FormulaReader {
       out.roams = true;
       return;
     }
-    if (needsArray(tokens)) out.wide = true;
+    if (needsArray(tokens, this.#names)) out.wide = true;
     for (const t of tokens) {
       if (t.t === 'function') {
         const name = functionName(t.text);

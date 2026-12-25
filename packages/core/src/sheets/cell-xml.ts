@@ -169,7 +169,7 @@ export class XmlCells implements CellCodec {
     if (typeof v === 'boolean') return cell('b', v, 'b', `<${p}v>${v ? '1' : '0'}</${p}v>`);
     if (typeof v === 'string') return cell('s', v, 'inlineStr', `<${p}is><${p}t xml:space="preserve">${escapeCell(v)}</${p}t></${p}is>`);
     const f = fileFormula(v.f);
-    const spill = needsArray(readFormula(f, this.names)) ? at : null;
+    const spill = needsArray(readFormula(f, this.names), this.names) ? at : null;
     return { ...cell('z', null, null, this.formulaText(f, spill)), f, spill };
   }
 

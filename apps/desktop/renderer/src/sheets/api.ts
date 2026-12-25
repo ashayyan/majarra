@@ -63,7 +63,7 @@ export interface SheetBook {
   clashes: readonly SheetClash[];
   notes: readonly SheetNote[];
 }
-/** t: as shown. k: number, text, boolean or error. f: its formula. v: what to edit when that is not t. m: a mark. b: bold. */
+/** t: as shown. k: number, text, boolean or error. f: its formula. v: what to edit when that is not t. m: a mark. b: bold. x: the word of its formula that keeps it from a result. */
 export interface SheetCell {
   t: string;
   k: 'n' | 's' | 'b' | 'e';
@@ -71,6 +71,13 @@ export interface SheetCell {
   v?: string;
   m?: SheetMark;
   b?: true;
+  x?: StrangeWord;
+}
+/** like: what was probably meant. */
+export interface StrangeWord {
+  word: string;
+  kind: 'function' | 'name' | 'excel';
+  like?: string;
 }
 export type SheetCells = readonly (SheetCell | null)[];
 export interface SheetRow {
@@ -144,9 +151,15 @@ export function readBook(v: unknown): SheetBook | null {
   };
 }
 
+function readWord(v: unknown): StrangeWord | null {
+  if (!isRecord(v) || typeof v.word !== 'string' || (v.kind !== 'function' && v.kind !== 'name' && v.kind !== 'excel')) return null;
+  return { word: v.word, kind: v.kind, ...(typeof v.like === 'string' && { like: v.like }) };
+}
+
 function readCell(v: unknown): SheetCell | null {
   if (!isRecord(v) || typeof v.t !== 'string') return null;
   const m = MARKS.find((x) => x === v.m);
+  const x = readWord(v.x);
   return {
     t: v.t,
     k: v.k === 'n' || v.k === 'b' || v.k === 'e' ? v.k : 's',
@@ -154,6 +167,7 @@ function readCell(v: unknown): SheetCell | null {
     ...(typeof v.v === 'string' && { v: v.v }),
     ...(m && { m }),
     ...(v.b === true && { b: true as const }),
+    ...(x && { x }),
   };
 }
 

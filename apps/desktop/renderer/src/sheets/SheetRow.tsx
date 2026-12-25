@@ -4,6 +4,7 @@ import type { SheetCell, SheetMark } from './api';
 import type { Area } from './cells';
 import { mergeAt, ROW_H } from './layout';
 import type { RowStore } from './useSheetRows';
+import { whyWords } from './words';
 
 export const MARK_KEYS: Readonly<Record<SheetMark, MessageKey>> = { kept: 'sheetMarkKept', stale: 'sheetMarkStale', bot: 'sheetMarkBot', clash: 'sheetMarkClash' };
 
@@ -69,7 +70,7 @@ export const SheetRow = memo(function SheetRow(p: SheetRowProps) {
     const chosen = col >= p.from && col <= p.to;
     const wide = cell && !merged && !(active && p.editor) ? spill(cell, col) : undefined;
     const edges = chosen ? `${p.first ? 't' : ''}${p.last ? 'b' : ''}${col === p.from ? 's' : ''}${col === p.to ? 'e' : ''}` : '';
-    const mark = cell?.m && t(MARK_KEYS[cell.m]);
+    const mark = whyWords(t, cell) ?? (cell?.m && t(MARK_KEYS[cell.m]));
     return (
       <div
         key={col}

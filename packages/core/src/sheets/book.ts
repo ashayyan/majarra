@@ -10,6 +10,7 @@ import { newWorkbook } from './new-workbook.js';
 import { cellChanges, changedBelow, type Clash, inverse, isLines, layOver, type Laid, Laying, moved, sheetOf, shiftOf, type Shifts, type Step } from './overlay.js';
 import { type LineShift, shiftLine } from './refs.js';
 import type { Sheet } from './sheet.js';
+import { strangeWord } from './strange-word.js';
 import { lockOf } from './structure.js';
 import { countValues, type Filter, isoDate, keeps } from './view.js';
 import { type CellResult, openWorkbook, type Results, type SheetProblem, type Workbook } from './workbook.js';
@@ -240,6 +241,7 @@ export class SheetBook {
     const m = clash ? 'clash' : result.stale ? 'stale' : cell.mark ? 'kept' : cell.bot !== undefined && cell.bot > this.#seen ? 'bot' : undefined;
     if (result.k === 'z' && cell.f === null && !look.bold && !m) return null;
     const t = this.shownAt(sheet, r, cell).slice(0, SHOWN_MAX);
+    const x = cell.f !== null && (result.v === '#NAME?' || (result.stale && result.k === 'z')) ? strangeWord(book, cell.f) : null;
     const v = editText(cell, result, look.date && !book.date1904, book.csv);
     return {
       t,
@@ -247,6 +249,7 @@ export class SheetBook {
       ...(cell.f === null ? {} : { f: shownFormula(cell.f).slice(0, 8192) }),
       ...(v === null || v === t ? {} : { v: v.slice(0, 32_767) }),
       ...(m ? { m } : {}),
+      ...(x ? { x } : {}),
       ...(look.bold ? { b: true as const } : {}),
     };
   }

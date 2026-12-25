@@ -40,6 +40,21 @@ describe('the calculator', () => {
     expect(kept.length / formulas).toBeLessThan(0.07);
   });
 
+  it('says which word of a formula it does not know, and what was likely meant', () => {
+    const words = (f: string) => {
+      const book = sheetBook(newWorkbook([{ name: 'One', rows: [[1, 2]] }]));
+      expect(book.edit([set('One', { C1: { f } })], null).ok).toBe(true);
+      return cellAt(book, 'One', 'C1');
+    };
+    expect(words('SUMM(A1:B1)')).toMatchObject({ t: '#NAME?', x: { word: 'SUMM', kind: 'function', like: 'SUM' } });
+    expect(words('SUM(A1:B1)+averge(A1:B1)')?.x).toEqual({ word: 'AVERGE', kind: 'function', like: 'AVERAGE' });
+    expect(words('VLOKUP(1,A1:B1,1)')?.x?.like).toBe('VLOOKUP');
+    expect(words('QWERTYUI(A1)')?.x).toEqual({ word: 'QWERTYUI', kind: 'function' });
+    expect(words('Price*2')?.x).toEqual({ word: 'Price', kind: 'name' });
+    expect(words('AGGREGATE(9,6,A1:B1)')).toMatchObject({ x: { word: 'AGGREGATE', kind: 'excel' } });
+    for (const f of ['SUM(A1:B1)', 'A1/0', 'NA()']) expect(words(f)?.x).toBeUndefined();
+  });
+
   it('knows an empty text for a result', () => {
     const book = sheetBook(hand(rows('<row r="1"><c r="A1" t="str"><f>IF(B1&gt;1,"x","")</f><v></v></c><c r="B1"><v>1</v></c><c r="C1" t="b"><f>A1=""</f><v>1</v></c><c r="D1" t="str"><f>""</f><v/></c></row>')));
     book.settle();
