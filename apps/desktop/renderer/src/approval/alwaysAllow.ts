@@ -8,9 +8,9 @@ import type { MajarraBridge } from '../bridge';
 export const ALLOW_SCOPE_KINDS = ['tool', 'host', 'command'] as const;
 export type AllowScopeKind = (typeof ALLOW_SCOPE_KINDS)[number];
 export const ALLOW_RULES_MAX = 20;
-export const ALLOW_RULE_EFFECTS = ['allow', 'ask'] as const;
+export const ALLOW_RULE_EFFECTS = ['allow', 'ask', 'never'] as const;
 export type AllowRuleEffect = (typeof ALLOW_RULE_EFFECTS)[number];
-/** In an Ask first rule: any tool (scope.tool) or every bot (botId). */
+/** In an Ask first or a Never rule: any tool (scope.tool) or every bot (botId). */
 export const ALLOW_ANY = '*';
 const TOOL_MAX = 128;
 const VALUE_MAX = 200;
@@ -53,7 +53,7 @@ export function readAllowRule(raw: unknown): AllowRuleView | null {
   if (typeof createdAt !== 'string' || Number.isNaN(Date.parse(createdAt))) return null;
   const scope = readAllowScope(raw.scope);
   if (!scope) return null;
-  // Any tool or any bot is for Ask first only; an Always allow rule shown that way is off-shape.
+  // Any tool or any bot is for rules that hold a bot back; an Always allow rule shown that way is off-shape.
   if (effect === 'allow' && (botId === ALLOW_ANY || scope.tool === ALLOW_ANY)) return null;
   return { id, botId, scope, effect: effect as AllowRuleEffect, createdAt };
 }
@@ -123,16 +123,31 @@ export const canAddAskRules = (bridge: MajarraBridge): boolean => bridge.channel
  * Add an Ask first rule (P12-L4). The answer's value is the saved rule, or null when 20 Ask first
  * rules already exist. A saved rule that is not an Ask first rule for what was asked is off-shape.
  */
-export async function addAskRule(bridge: MajarraBridge, botId: string | null, scope: AllowScopeView): Promise<Answer<AllowRuleView | null>> {
-  if (!canAddAskRules(bridge)) return { ok: false, code: 'NOT_IMPLEMENTED' };
+export function addAskRule(bridge: MajarraBridge, botId: string | null, scope: AllowScopeView): Promise<Answer<AllowRuleView | null>> {
+  return addRule(bridge, 'settings.addAskRule', 'ask', botId, scope);
+}
+
+/** Add a Never rule: no bot it covers may take that step, in God mode too. Null when there are 20. */
+export function addNeverRule(bridge: MajarraBridge, botId: string | null, scope: AllowScopeView): Promise<Answer<AllowRuleView | null>> {
+  return addRule(bridge, 'settings.addNeverRule', 'never', botId, scope);
+}
+
+async function addRule(
+  bridge: MajarraBridge,
+  channel: 'settings.addAskRule' | 'settings.addNeverRule',
+  effect: AllowRuleEffect,
+  botId: string | null,
+  scope: AllowScopeView,
+): Promise<Answer<AllowRuleView | null>> {
+  if (!bridge.channels.includes(channel)) return { ok: false, code: 'NOT_IMPLEMENTED' };
   const r = await call(
     bridge,
-    () => bridge.invoke('settings.addAskRule', { botId, scope }),
+    () => bridge.invoke(channel, { botId, scope }),
     (data) => {
       if (!isRecord(data) || !hasOnly(data, ['rule'])) return null;
       if (data.rule === null) return { rule: null };
       const rule = readAllowRule(data.rule);
-      if (!rule || rule.effect !== 'ask' || rule.botId !== botId) return null;
+      if (!rule || rule.effect !== effect || rule.botId !== botId) return null;
       const same = rule.scope.kind === scope.kind && rule.scope.tool === scope.tool && rule.scope.value === scope.value;
       return same ? { rule } : null;
     },
@@ -155,7 +170,7 @@ export function siteOf(typed: string): string | null {
   }
 }
 
-/** The scope the Ask first form describes, or null when it is not filled in well. */
+/** The scope the rule form describes, or null when it is not filled in well. */
 export function askScopeOf(kind: AllowScopeKind, typed: string): AllowScopeView | null {
   const text = typed.trim().replace(/\s+/g, ' ');
   if (kind === 'host') {

@@ -98,7 +98,7 @@ describe('auto review toggle (P12-L3)', () => {
     expect(box).toHaveAccessibleDescription(en.autoReviewHint);
     await user.click(box);
     await waitFor(() => expect(box).toBeChecked());
-    expect(invoke).toHaveBeenCalledWith('settings.setAutoReview', { enabled: true });
+    expect(invoke).toHaveBeenCalledWith('settings.setAutoReview', { enabled: true, allowLow: false });
   });
 
   it('shows the saved state, and is hidden when main has no such setting', async () => {

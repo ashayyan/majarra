@@ -75,6 +75,10 @@ interface ApprovalCardProps {
   /** P12-L2: the scope main offers for Always allow; with onAlwaysAllow, a third button shows. */
   alwaysScope?: AllowScopeView | null | undefined;
   onAlwaysAllow?: (() => void) | undefined;
+  /** Denies this step and never lets a bot take one like it again. With alwaysScope, a quiet button shows. */
+  onNever?: (() => void) | undefined;
+  /** The Never rule could not be saved, so nothing was decided. */
+  neverFailed?: boolean | undefined;
   /** P12-L9: kinds of private data main found in this public post. */
   privateData?: readonly PrivateDataKind[] | undefined;
   /** A question in place of "Operator wants to run this command". */
@@ -231,6 +235,8 @@ export function ApprovalCard({
   focus = 'take',
   alwaysScope = null,
   onAlwaysAllow,
+  onNever,
+  neverFailed = false,
   privateData = [],
   title,
   details = [],
@@ -383,6 +389,11 @@ export function ApprovalCard({
             </ul>
           </div>
         )}
+        {neverFailed && (
+          <p className="approval-line" role="alert">
+            {t('godNeverNotSaved')}
+          </p>
+        )}
         {offered && (
           <p id={alwaysId} className="approval-line">
             {fillTemplate(t(SCOPE_COPY[alwaysScope.kind]), { tool: toolThing(alwaysScope.tool), value: alwaysScope.value })}
@@ -394,6 +405,11 @@ export function ApprovalCard({
         {offered && (
           <button type="button" className="btn btn-quiet" aria-disabled={locked || undefined} aria-describedby={alwaysId} onClick={(e) => decide(e, onAlwaysAllow)}>
             {t('approvalAlwaysAllow')}
+          </button>
+        )}
+        {alwaysScope !== null && onNever && (
+          <button type="button" className="btn btn-quiet" title={t('godNeverHint')} aria-disabled={locked || undefined} onClick={(e) => decide(e, onNever)}>
+            {t('godNever')}
           </button>
         )}
         <button
