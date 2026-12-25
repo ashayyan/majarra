@@ -65,8 +65,18 @@ export function removeProfileDir(dir: string): void {
 /**
  * Ends the app as a crash does: at once, with nothing said. On Windows Playwright starts Electron
  * under a shell, so the process it knows is that shell: ending it leaves the app running.
+ *
+ * There Chromium makes the key of the vault at the very first start and writes it up to 10 s later,
+ * so the crash waits for that: what was sealed before it cannot be read afterwards.
  */
 export async function crashApp(app: ElectronApplication): Promise<void> {
+  if (process.platform === 'win32') {
+    const file = path.join(await app.evaluate((electron) => electron.app.getPath('userData')), 'Local State');
+    for (let waited = 0; !(existsSync(file) && readFileSync(file, 'utf8').includes('"encrypted_key"')); waited += 200) {
+      if (waited >= 20_000) throw new Error('Windows did not get the key of the vault within 20 s');
+      await new Promise((done) => setTimeout(done, 200));
+    }
+  }
   const started = app.process();
   const gone = new Promise((resolve) => started.once('exit', resolve));
   const pid = await app.evaluate(() => process.pid);
