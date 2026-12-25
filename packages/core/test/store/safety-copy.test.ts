@@ -454,57 +454,58 @@ describe('opening the copy from before an update', () => {
     expect(existsSync(other)).toBe(true);
   });
 
-  it('a file held at any step puts everything back', () => {
-    for (let held = 0; held < 5; held++) {
-      const { dir, file, copy } = updatedByNewer();
-      writeFileSync(`${file}-wal`, '');
-      writeFileSync(`${file}-shm`, '');
-      const names = readdirSync(dir).sort();
-      let n = 0;
-      const move = (from: string, to: string): void => {
-        if (n++ === held) throw Object.assign(new Error('held'), { code: 'EBUSY' });
-        renameSync(from, to);
-      };
-      expect(() => openSafetyCopy(file, copy, { move })).toThrow('held');
-      expect(readdirSync(dir).sort()).toEqual(names);
-      expect(texts(file)).toContain('Said in the newer app');
-    }
+  it.each([0, 1, 2, 3, 4])('a file held at step %i puts everything back', (held) => {
+    const { dir, file, copy } = updatedByNewer();
+    writeFileSync(`${file}-wal`, '');
+    writeFileSync(`${file}-shm`, '');
+    const names = readdirSync(dir).sort();
+    let n = 0;
+    const move = (from: string, to: string): void => {
+      if (n++ === held) throw Object.assign(new Error('held'), { code: 'EBUSY' });
+      renameSync(from, to);
+    };
+    expect(() => openSafetyCopy(file, copy, { move })).toThrow('held');
+    expect(readdirSync(dir).sort()).toEqual(names);
+    expect(texts(file)).toContain('Said in the newer app');
   });
 
-  it('a stop after each step leaves a whole copy', () => {
-    const outcomes: string[] = [];
-    for (let steps = 0; steps <= 5; steps++) {
-      const { dir, file, copy } = updatedByNewer();
-      writeFileSync(`${file}-wal`, '');
-      writeFileSync(`${file}-shm`, '');
-      let n = 0;
-      // After the stop nothing moves any more, so not even the way back.
-      const move = (from: string, to: string): void => {
-        if (n++ >= steps) throw new Error('stopped');
-        renameSync(from, to);
-      };
-      try {
-        openSafetyCopy(file, copy, { move });
-      } catch {
-        // The stop.
-      }
-      finishOpening(file);
-      const aside = readdirSync(dir).filter((name) => /^majarra\.newer-.*\.db$/.test(name));
-      if (aside.length === 0) {
-        // The old state: the newer database in place, the copy still offered.
-        expect(texts(file)).toContain('Said in the newer app');
-        expect(listSafetyCopies(file).map((c) => c.file)).toEqual([copy]);
-        outcomes.push('old');
-      } else {
-        // The new state: the copy in place, the newer database whole beside it.
-        expect(version(file)).toEqual({ v: 58 });
-        expect(texts(join(dir, aside[0] ?? ''))).toContain('Said in the newer app');
-        outcomes.push('new');
-      }
-      expect(readdirSync(dir).filter((name) => name.includes('opening'))).toEqual([]);
-      expect(openMigratedOrNewer(file)).toBe(aside.length === 0 ? 'newer' : 'opened');
+  it.each([
+    [0, 'old'],
+    [1, 'old'],
+    [2, 'new'],
+    [3, 'new'],
+    [4, 'new'],
+    [5, 'new'],
+  ])('a stop after step %i leaves a whole copy, in the %s state', (steps, outcome) => {
+    const { dir, file, copy } = updatedByNewer();
+    writeFileSync(`${file}-wal`, '');
+    writeFileSync(`${file}-shm`, '');
+    let n = 0;
+    // After the stop nothing moves any more, so not even the way back.
+    const move = (from: string, to: string): void => {
+      if (n++ >= steps) throw new Error('stopped');
+      renameSync(from, to);
+    };
+    try {
+      openSafetyCopy(file, copy, { move });
+    } catch {
+      // The stop.
     }
-    expect(outcomes).toEqual(['old', 'old', 'new', 'new', 'new', 'new']);
+    finishOpening(file);
+    const aside = readdirSync(dir).filter((name) => /^majarra\.newer-.*\.db$/.test(name));
+    if (aside.length === 0) {
+      // The old state: the newer database in place, the copy still offered.
+      expect(texts(file)).toContain('Said in the newer app');
+      expect(listSafetyCopies(file).map((c) => c.file)).toEqual([copy]);
+      expect(outcome).toBe('old');
+    } else {
+      // The new state: the copy in place, the newer database whole beside it.
+      expect(version(file)).toEqual({ v: 58 });
+      expect(texts(join(dir, aside[0] ?? ''))).toContain('Said in the newer app');
+      expect(outcome).toBe('new');
+    }
+    expect(readdirSync(dir).filter((name) => name.includes('opening'))).toEqual([]);
+    expect(openMigratedOrNewer(file)).toBe(aside.length === 0 ? 'newer' : 'opened');
   });
 
   const openMigratedOrNewer = (file: string): string => {

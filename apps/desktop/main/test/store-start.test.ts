@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
-import { MIGRATIONS, runMigrations, type SafetyCopyFailure } from '@majarra/core';
+import { MIGRATIONS, openDatabase, runMigrations, type SafetyCopyFailure } from '@majarra/core';
 import { startStore, type StartQuestions } from '../src/store-start.js';
 import { DB_FILE_NAME } from '../src/store.js';
 
@@ -18,7 +18,8 @@ afterEach(() => {
 function v58Folder(): string {
   const dir = mkdtempSync(join(tmpdir(), 'majarra-start-'));
   dirs.push(dir);
-  const db = new DatabaseSync(join(dir, DB_FILE_NAME));
+  // With the app's own settings: SQLite's would wait for the disk several times in each migration.
+  const db = openDatabase(join(dir, DB_FILE_NAME));
   runMigrations(db, MIGRATIONS.filter((m) => m.version <= 58));
   db.exec(`
     INSERT INTO bot (id, name, avatar, engine, created_at, updated_at) VALUES ('b1', 'Noor', 'sky', 'claude', '${AT}', '${AT}');

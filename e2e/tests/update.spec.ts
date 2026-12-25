@@ -40,6 +40,8 @@ test.describe.configure({ mode: 'serial' });
 test.beforeAll(() => {
   profileDir = mkdtempSync(path.join(os.tmpdir(), 'majarra-e2e-update-'));
   inDatabase(DB_FILE_NAME, (db) => {
+    // As the app opens it: SQLite's own settings would wait for the disk several times in each migration.
+    db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;');
     runMigrations(
       db,
       MIGRATIONS.filter((m) => m.version <= 58),

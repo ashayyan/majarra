@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
-import { MIGRATIONS, SafetyCopyFailedError, SchemaTooNewError, runMigrations } from '@majarra/core';
+import { MIGRATIONS, SafetyCopyFailedError, SchemaTooNewError, openDatabase, runMigrations } from '@majarra/core';
 import { pausedNote, startProblem } from '../src/cli.js';
 import { createKeyFileCipher, ensureKeyFile } from '../src/key-cipher.js';
 import { openServerRuntime, type ServerRuntime } from '../src/runtime.js';
@@ -21,7 +21,8 @@ function v58Server(): { dir: string; dbFile: string } {
   dirs.push(dir);
   ensureKeyFile(path.join(dir, 'vault.key'));
   const dbFile = path.join(dir, 'majarra.db');
-  const db = new DatabaseSync(dbFile);
+  // With the app's own settings: SQLite's would wait for the disk several times in each migration.
+  const db = openDatabase(dbFile);
   runMigrations(db, MIGRATIONS.filter((m) => m.version <= 58));
   db.exec(`
     INSERT INTO bot (id, name, avatar, engine, model, created_at, updated_at) VALUES ('b1', 'Noor', 'sky', 'ollama', 'llama3.2', '${AT}', '${AT}');
