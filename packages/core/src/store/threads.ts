@@ -366,6 +366,20 @@ export class ThreadStore {
   }
 
   /**
+   * The team a chat works with from its next message; null turns it off. An unknown chat or team is
+   * null and changes nothing. A room, a team's role and a helper have none (ThreadChoiceError).
+   */
+  setTeam(id: string, teamId: string | null): ThreadSummary | null {
+    const row = this.db.prepare('SELECT room_id FROM thread WHERE id = ? AND deleted_at IS NULL').get(id) as Pick<ThreadRow, 'room_id'> | undefined;
+    if (!row) return null;
+    const family = new ChatFamily(this.db);
+    if (row.room_id !== null || !family.isTop(id) || family.isRole(id)) throw new ThreadChoiceError('CHAT_NOT_ALLOWED');
+    if (teamId !== null && this.db.prepare('SELECT 1 FROM model_team WHERE id = ?').get(teamId) === undefined) return null;
+    this.db.prepare('UPDATE thread SET team_id = ? WHERE id = ?').run(teamId, id);
+    return this.summary(id);
+  }
+
+  /**
    * What a team's role works with for its next message, set by the team's runner alone. Everything
    * is the role's: with no backups it has none, and its bot's never take over. False, with nothing
    * written, for a chat that is no role's or is gone. Throws ThreadChoiceError.
@@ -723,6 +737,15 @@ export class ThreadStore {
     const at = this.now().toISOString();
     const r = this.db.prepare('UPDATE thread SET untrusted_at = COALESCE(untrusted_at, ?) WHERE id = ?').run(at, threadId);
     if (Number(r.changes) === 0) throw new ThreadNotFoundError();
+  }
+
+  /** Writes the answer the person kept of a team's as the chat's own reply, from its bot, with no run of its own. */
+  addReply(threadId: string, text: string): void {
+    const at = this.now().toISOString();
+    this.db
+      .prepare("INSERT INTO message (id, thread_id, bot_id, role, text, created_at) SELECT ?, id, bot_id, 'assistant', ?, ? FROM thread WHERE id = ?")
+      .run(this.newId(), text, at, threadId);
+    this.db.prepare('UPDATE thread SET updated_at = ? WHERE id = ?').run(at, threadId);
   }
 
   /**

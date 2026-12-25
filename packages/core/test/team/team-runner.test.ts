@@ -10,6 +10,7 @@ import { EngineRouter } from '../../src/engines/engine-router.js';
 import { FakeEngine, type FakeScript } from '../../src/engines/fake-engine.js';
 import type { EngineAdapter, EngineRunRequest } from '../../src/engines/types.js';
 import { REDO_NOTE } from '../../src/jobs/job-protocol.js';
+import { JobStore } from '../../src/jobs/job-store.js';
 import { MachineStore } from '../../src/machines/machine-store.js';
 import { Orchestrator } from '../../src/orchestrator/orchestrator.js';
 import { BotStore, QueuedMessages, ThreadStore, openDatabase, runMigrations } from '../../src/store/index.js';
@@ -763,5 +764,42 @@ describe('TeamRunner', () => {
     const live = runner.live(chat);
     expect(live).toMatchObject({ teamRunId: null, teamId: null, status: 'running', roles: [], helpers: [{ threadId: helper, roleId: null, title: 'Part', state: 'working' }] });
     expect(teamLiveSchema.safeParse(live).success).toBe(true);
+  });
+});
+
+describe('after a team run', () => {
+  const compared = async () => {
+    const team = teamOf([role({ kind: 'builder', label: 'Ada', stage: 0 }), role({ kind: 'builder', label: 'Bo', engine: 'claude', model: 'opus', stage: 0, backups: [{ engine: 'codex', model: null }] })], { style: 'compare' });
+    threads.setTeam(chat, team.id);
+    threads.send({ threadId: chat, text: 'Ship the page' });
+    clock.at = Date.now() + 1000;
+    await run(team);
+    return newest();
+  };
+
+  it("keeps one answer: it is the chat's newest message, the team is off and the chat has that role's engine, model and backups", async () => {
+    const { id } = await compared();
+    const kept = runner.keep(id, 'r2');
+    expect(kept).toMatchObject({ id: chat, engine: 'claude', model: 'opus', effort: 'high' });
+    expect(kept).not.toHaveProperty('teamId');
+    expect(threads.choice(chat)?.fallbacks).toEqual([{ engine: 'codex', model: null }]);
+    expect(threads.get(chat)?.messages.at(-1)).toMatchObject({ role: 'assistant', text: 'Bo answer 1', botId });
+    expect(db.prepare('SELECT kept_position AS p FROM model_team_run WHERE id = ?').get(id)).toEqual({ p: 1 });
+  });
+
+  it('keeps nothing from a role that did not answer, an unknown role or an unknown run', async () => {
+    answer = ({ who }) => (who === 'Bo' ? fails('AUTH_REQUIRED') : `${who} answer`);
+    const { id } = await compared();
+    for (const [run, roleId] of [[id, 'r2'], [id, 'r9'], [crypto.randomUUID(), 'r1']] as const) expect(runner.keep(run, roleId)).toBeNull();
+    expect(threads.summary(chat)).toHaveProperty('teamId');
+  });
+
+  it("gives the words a run was asked, never a goal's", async () => {
+    const { id, runId } = await compared();
+    expect(runner.askedIn(id)).toEqual({ threadId: chat, text: 'Ship the page' });
+    expect(runner.askedIn(crypto.randomUUID())).toBeNull();
+    const job = new JobStore(db).create({ threadId: chat, goal: 'Ship', budgetUsd: null });
+    db.prepare('INSERT INTO goal_run (run_id, job_id, position) VALUES (?, ?, 0)').run(runId, job.id);
+    expect(runner.askedIn(id)).toBeNull();
   });
 });

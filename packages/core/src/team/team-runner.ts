@@ -12,6 +12,7 @@ import {
   type TeamLive,
   type TeamLiveState,
   type TeamRole,
+  type ThreadSummary,
 } from '@majarra/shared';
 import { FALLBACK_CODES } from '../engines/engine-router.js';
 import { REDO_NOTE, readSignal } from '../jobs/job-protocol.js';
@@ -100,7 +101,7 @@ const SYSTEM_CLOCK: TeamClock = {
 export interface TeamRunnerOptions {
   readonly db: DatabaseSync;
   readonly orchestrator: Pick<Orchestrator, 'send' | 'cancelThread' | 'forgetThread' | 'pendingApprovals'>;
-  readonly threads: Pick<ThreadStore, 'create' | 'summary' | 'isLive' | 'choice' | 'setRoleChoice' | 'markUntrusted' | 'lastReply'>;
+  readonly threads: Pick<ThreadStore, 'create' | 'summary' | 'isLive' | 'choice' | 'setChoice' | 'setRoleChoice' | 'setTeam' | 'addReply' | 'markUntrusted' | 'lastReply'>;
   readonly bots: Pick<BotStore, 'get'>;
   readonly family: ChatFamily;
   readonly machines: Pick<MachineStore, 'machineOf' | 'setForThread'>;
@@ -215,6 +216,9 @@ const NEWEST_RUN_SQL = 'SELECT id, status, started_at AS startedAt FROM run WHER
 const HELPER_SQL = `SELECT d.title, d.status, r.engine, r.model FROM delegate_task d LEFT JOIN run r ON r.id = d.run_id
   WHERE d.child_thread_id = ?`;
 const HELPERS_SHOWN = 50;
+/** The message a chat's run answers; a note to a running reply carries that run's id. Nothing for a goal's run. */
+const ASKED_SQL = `SELECT m.text FROM run r JOIN message m ON m.thread_id = r.thread_id AND m.role = 'user' AND m.run_id IS NULL AND m.created_at <= r.started_at
+  WHERE r.id = ? AND NOT EXISTS (SELECT 1 FROM goal_run g WHERE g.run_id = r.id) ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1`;
 
 interface RunEnd {
   readonly status: string;
@@ -377,6 +381,45 @@ export class TeamRunner {
       sentBack: run?.sentBack ?? 0,
       asks: { used: run?.asksUsed ?? 0, max: team?.asks ?? 0 },
     };
+  }
+
+  /** The chat of a team run and what it was asked there; null when it is unknown, or was a goal's. */
+  askedIn(teamRunId: string): { threadId: string; text: string } | null {
+    const run = this.#rows.run(teamRunId);
+    if (run === null || run.threadId === null || run.runId === null) return null;
+    const asked = this.#db.prepare(ASKED_SQL).get(run.runId) as { text: string } | undefined;
+    return asked === undefined ? null : { threadId: run.threadId, text: asked.text };
+  }
+
+  /**
+   * The person keeps one role's answer: it becomes the chat's own reply, the team is off, and the
+   * chat goes on with the engine, model and backups that gave it. Null, with nothing written, when
+   * the run, the role or its answer is not there. Throws ThreadChoiceError.
+   */
+  keep(teamRunId: string, roleId: string): ThreadSummary | null {
+    const { threads } = this.#o;
+    const run = this.#rows.run(teamRunId);
+    const kept = this.#rolesOf(teamRunId).find(({ role }) => role.id === roleId);
+    if (run === null || run.threadId === null || kept?.row.status !== 'done') return null;
+    const { threadId } = run;
+    const { role, row } = kept;
+    const text = this.#answerIn(run, roleId);
+    if (text === null || threads.summary(threadId) === null) return null;
+    const last = this.#rows.turns(teamRunId, row.position).at(-1);
+    const chain = [role, ...role.backups];
+    const used = chain.find((p) => p.engine === last?.engine && (p.model === null || p.model === last.model)) ?? role;
+    return inSavepoint(this.#db, () => {
+      threads.setTeam(threadId, null);
+      threads.setChoice(threadId, {
+        engine: used.engine,
+        model: used.model,
+        effort: used === role ? role.effort : null,
+        fallbacks: chain.filter((p) => p !== used).map(({ engine, model }) => ({ engine, model })),
+      });
+      threads.addReply(threadId, text);
+      this.#rows.setKept(teamRunId, row.position);
+      return threads.summary(threadId);
+    });
   }
 
   // --- The run -------------------------------------------------------------------------------

@@ -101,3 +101,37 @@ describe('ThreadStore.setChoice', () => {
     expect(threads.setChoice(top, { model: 'opus' })).toMatchObject({ model: 'opus' });
   });
 });
+
+describe('ThreadStore.setTeam', () => {
+  const team = (): string => {
+    const id = crypto.randomUUID();
+    db.prepare("INSERT INTO model_team (id, name, bot_id, roles_json, created_at, updated_at) VALUES (?, 'Crew', ?, '[]', 'x', 'x')").run(id, bots.create({ name: 'Lead', avatar: 'sky' }).id);
+    return id;
+  };
+
+  it("turns a chat's team on and off; an unknown chat or team changes nothing", () => {
+    const id = threads.create({ title: 't' }).id;
+    const teamId = team();
+    expect(threads.setTeam(id, teamId)).toMatchObject({ id, teamId });
+    expect(threads.setTeam(id, crypto.randomUUID())).toBeNull();
+    expect(threads.summary(id)).toMatchObject({ teamId });
+    expect(threads.setTeam(id, null)).not.toHaveProperty('teamId');
+    expect(threads.setTeam('gone', teamId)).toBeNull();
+  });
+
+  it("a room's, a role's and a helper's chat have none", () => {
+    const teamId = team();
+    const bot = bots.list()[0]?.id as string;
+    const room = threads.create({ title: 'r', roomId: new RoomStore(db).create({ name: 'R', memberIds: [bot] }).id }).id;
+    const [top, helper, role, alone] = ['top', 'helper', 'role', 'alone'].map((title) => threads.create({ title }).id) as [string, string, string, string];
+    db.prepare("INSERT INTO delegate_task (id, parent_thread_id, child_thread_id, title, status, created_at, updated_at) VALUES ('d', ?, ?, 'x', 'done', 'x', 'x')").run(top, helper);
+    const addRun = db.prepare("INSERT INTO model_team_run (id, thread_id, status, started_at) VALUES (?, ?, 'done', 'x')");
+    const addRole = db.prepare("INSERT INTO model_team_role_run (team_run_id, position, role_json, thread_id, estimate_json, status, state) VALUES (?, 0, '{}', ?, '{}', 'done', 'done')");
+    addRun.run('x', top);
+    addRole.run('x', role);
+    addRun.run('y', null);
+    addRole.run('y', alone);
+    for (const id of [room, helper, role, alone]) expect(code(() => threads.setTeam(id, teamId))).toBe('CHAT_NOT_ALLOWED');
+    expect(threads.setTeam(top, teamId)).toMatchObject({ teamId });
+  });
+});

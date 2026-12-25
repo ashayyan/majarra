@@ -184,6 +184,11 @@ export class TeamRows {
     this.#db.prepare('UPDATE model_team_run SET run_id = ?, prompt_hash = ?, resumed_from = ? WHERE id = ?').run(given.runId, given.promptHash, given.resumedFrom, id);
   }
 
+  /** The person kept this role's answer. */
+  setKept(id: string, position: number): void {
+    this.#db.prepare('UPDATE model_team_run SET kept_position = ? WHERE id = ?').run(position, id);
+  }
+
   addAsk(id: string): void {
     this.#db.prepare('UPDATE model_team_run SET asks_used = asks_used + 1 WHERE id = ?').run(id);
   }
