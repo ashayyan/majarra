@@ -1,4 +1,6 @@
 import { CHAT_MODES, type ChatMode, type MajarraBridge, type PendingApproval } from '../bridge';
+import { TEAM_EFFORTS, type TeamEffort } from '../teams/model';
+import { isEngine, type ModelChoice } from './modelChoice';
 import { REPLY_WHY_CODES, type CapFigures, type ChatMessage, type EngineErrorCode, type ReplyWhy, type RunEvent, type ToolEntry } from './chatState';
 
 /** Same limit main applies to a thread title (thread.create). */
@@ -149,6 +151,8 @@ export interface LoadedThread {
   mode?: ChatMode;
   /** The chat's own engine; absent: the bot's or the default. */
   engine?: string;
+  /** How long the engine thinks in this chat; absent: its own level. */
+  effort?: TeamEffort;
   /** Set when the chat is a bot's. */
   botId?: string;
   /** The chat's newest run failed: its code and whether it left text. Absent otherwise. */
@@ -228,6 +232,7 @@ export async function getThread(
   }
   const runError = readRunError(d.lastRunError);
   const mode = readMode(d.mode);
+  const effort = readEffort(d.effort);
   return {
     ok: true,
     thread: {
@@ -237,6 +242,7 @@ export async function getThread(
       hasMore: d.hasMore === true,
       ...(isText(d.model) && d.model !== '' && { model: d.model }),
       ...(isText(d.engine) && d.engine !== '' && { engine: d.engine }),
+      ...(effort !== undefined && { effort }),
       ...(mode !== null && { mode }),
       ...(isId(d.botId) && { botId: d.botId }),
       ...(runError && { runError }),
@@ -244,16 +250,30 @@ export async function getThread(
   };
 }
 
-/** P8-F2 `/model`: a plain chat's model for its later messages; null is the default. Never throws. */
+const readEffort = (v: unknown): TeamEffort | undefined => TEAM_EFFORTS.find((e) => e === v);
+
+/**
+ * What a chat runs on for its later messages. Main is told what changes from `now`: the engine and the
+ * thinking level stay as they are when they are left out. Never throws.
+ */
 export async function setThreadModel(
   bridge: MajarraBridge,
   threadId: string,
-  model: string | null,
-): Promise<{ ok: true; model: string | null } | { ok: false; code: string }> {
-  const r = await call(() => bridge.invoke('thread.setModel', { threadId, model }));
+  next: ModelChoice,
+  now: ModelChoice,
+): Promise<{ ok: true; choice: ModelChoice } | { ok: false; code: string }> {
+  const r = await call(() =>
+    bridge.invoke('thread.setModel', {
+      threadId,
+      model: next.model === '' ? null : next.model,
+      ...(next.engine !== now.engine && { engine: next.engine }),
+      ...(next.effort !== now.effort && { effort: next.effort }),
+    }),
+  );
   if (!r.ok) return r;
-  if (!isRecord(r.data) || r.data.id !== threadId) return { ok: false, code: 'BAD_RESPONSE' };
-  return { ok: true, model: isText(r.data.model) && r.data.model !== '' ? r.data.model : null };
+  const d = r.data;
+  if (!isRecord(d) || d.id !== threadId) return { ok: false, code: 'BAD_RESPONSE' };
+  return { ok: true, choice: { engine: isEngine(d.engine) ? d.engine : null, model: isText(d.model) ? d.model : '', effort: readEffort(d.effort) ?? null } };
 }
 
 const readMode = (v: unknown): ChatMode | null => CHAT_MODES.find((m) => m === v) ?? null;

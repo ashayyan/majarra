@@ -197,6 +197,45 @@
   color: var(--ink);
 }
 
+.pick-group {
+  padding: 10px var(--s-2) 4px;
+  color: var(--mute);
+  font: 500 var(--t-small)/18px var(--font);
+}
+
+/* The first heading stands right under the menu's own. */
+.pick-title + [role='menu'] > .pick-group:first-child {
+  padding-block-start: 2px;
+}
+
+.pick-levels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 0 4px 4px;
+}
+
+.pick-level {
+  min-block-size: 30px;
+  padding-inline: 10px;
+  color: var(--ink-2);
+  font: 400 var(--t-small)/18px var(--font);
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-small);
+  cursor: pointer;
+}
+
+.pick-level:is(:hover, :focus-visible) {
+  color: var(--ink);
+  background: var(--pop-hover);
+}
+
+.pick-level[aria-checked='true'] {
+  color: var(--on-ink);
+  background: var(--ink);
+}
+
 .pick-note {
   max-inline-size: 17rem;
   padding: 6px var(--s-2);

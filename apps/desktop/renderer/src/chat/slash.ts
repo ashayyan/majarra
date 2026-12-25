@@ -6,10 +6,11 @@
  * `/home/me/file` is a message as it is.
  */
 import { translate, type MessageKey } from '../i18n';
-import { CHAT_MODELS, MODE_KEYS, type ChatModel } from './ChatPicks';
+import { MODE_KEYS } from './ChatPicks';
 import { CHAT_MODES, type ChatMode } from '../bridge';
+import { matchOne } from './modelChoice';
 
-export const SLASH_NAMES = ['model', 'mode', 'new', 'attach', 'skills', 'help'] as const;
+export const SLASH_NAMES = ['model', 'effort', 'mode', 'new', 'attach', 'skills', 'help'] as const;
 export type SlashName = (typeof SLASH_NAMES)[number];
 
 export interface SlashCommand {
@@ -24,6 +25,7 @@ export interface SlashCommand {
 
 export const SLASH_COMMANDS: readonly SlashCommand[] = Object.freeze([
   { name: 'model', aliases: [], label: 'slashCmdModel', arg: 'slashArgModel' },
+  { name: 'effort', aliases: ['think'], label: 'slashCmdEffort', arg: 'slashArgEffort' },
   { name: 'mode', aliases: ['permissions'], label: 'slashCmdMode', arg: 'slashArgMode' },
   { name: 'new', aliases: ['clear'], label: 'slashCmdNew' },
   { name: 'attach', aliases: ['file'], label: 'slashCmdAttach' },
@@ -84,14 +86,6 @@ export function typingModel(draft: string): boolean {
   return slash !== null && slash.command === 'model' && slash.arg === '';
 }
 
-/**
- * The model a `/model <name>` names: its id (opus, sonnet, haiku, default) or its name.
- * A name that is the start of exactly one choice counts too. Null when none or several match.
- */
-export function matchModel(arg: string, names: (model: ChatModel) => readonly string[]): ChatModel | null {
-  return matchOne(arg, CHAT_MODELS, (m) => [m === '' ? 'default' : m, ...names(m)]);
-}
-
 const MODE_WORDS: Readonly<Record<ChatMode, readonly string[]>> = {
   ask_always: ['ask_always', 'always', 'ask'],
   ask_risky: ['ask_risky', 'risky', 'supervised'],
@@ -101,16 +95,6 @@ const MODE_WORDS: Readonly<Record<ChatMode, readonly string[]>> = {
 /** The mode a `/mode <name>` names, by its id, a short word or its name. */
 export function matchMode(arg: string): ChatMode | null {
   return matchOne(arg, CHAT_MODES, (m) => [...MODE_WORDS[m], translate(MODE_KEYS[m])]);
-}
-
-function matchOne<T>(arg: string, all: readonly T[], words: (item: T) => readonly string[]): T | null {
-  const want = fold(arg);
-  if (want === '') return null;
-  const exact = all.filter((m) => words(m).map(fold).includes(want));
-  if (exact.length === 1) return exact[0] as T;
-  if (exact.length > 1) return null;
-  const starts = all.filter((m) => words(m).some((w) => fold(w).startsWith(want)));
-  return starts.length === 1 ? (starts[0] as T) : null;
 }
 
 const SKILL_REF = /^\s*\/[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?(?=\s|$)\s*/;

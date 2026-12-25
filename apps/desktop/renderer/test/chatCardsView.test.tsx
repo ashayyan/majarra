@@ -216,30 +216,20 @@ describe('/model', () => {
     expect(r.data.find((t) => t.id === onThreadCreated.mock.calls[0]?.[0])?.model).toBe('opus');
   });
 
-  it("a bot's chat keeps its bot's model: a note, no picker, nothing sent", async () => {
-    const bot = SAMPLE_BOTS[0] as (typeof SAMPLE_BOTS)[number];
-    const bridge = createMockBridge({ reply: 'manual', bots: SAMPLE_BOTS });
-    render(<ChatView bridge={bridge} threadId={null} bot={{ id: bot.id, name: bot.name }} />);
-    const user = userEvent.setup();
-    await user.type(screen.getByRole('textbox', { name: en.chatPromptLabel }), '/model');
-    expect(screen.queryByRole('group', { name: en.slashModelTitle })).toBeNull();
-    await user.keyboard(' opus{Enter}');
-    expect(screen.getByText(en.slashModelBot)).toBeInTheDocument();
-    expect(bridge.sent).toEqual([]);
-    expect(bridge.modelSets).toEqual([]);
-  });
-
-  it("a saved bot's chat gets the same note for /model, not a request to pick one", async () => {
+  it("in a bot's chat the bot's own model is one of the choices, and a pick is for this chat only", async () => {
     const bot = SAMPLE_BOTS[0] as (typeof SAMPLE_BOTS)[number];
     const thread = { ...THREAD, botId: bot.id };
     const bridge = createMockBridge({ threads: [thread], bots: SAMPLE_BOTS, reply: 'manual' });
     render(<ChatView bridge={bridge} threadId={thread.id} />);
     const user = userEvent.setup();
-    await screen.findByRole('button', { name: `${en.chatModeLabel}: ${en.chatModeBot}` });
-    await user.type(screen.getByRole('textbox', { name: en.chatPromptLabel }), '/model{Enter}');
-    expect(screen.getByText(en.slashModelBot)).toBeInTheDocument();
-    expect(screen.queryByText(en.slashModelChoose)).toBeNull();
-    expect(bridge.modelSets).toEqual([]);
+    await screen.findByRole('button', { name: `${en.chatModelLabel}: ${en.chatModeBot}` });
+    await user.type(screen.getByRole('textbox', { name: en.chatPromptLabel }), '/model');
+    const picker = screen.getByRole('group', { name: en.slashModelTitle });
+    expect(within(picker).getByRole('button', { name: en.chatModeBot })).toHaveAttribute('aria-pressed', 'true');
+    await user.keyboard(' opus{Enter}');
+    expect(await screen.findByRole('button', { name: `${en.chatModelLabel}: ${en.chatModelOpus}` })).toBeInTheDocument();
+    expect(bridge.modelSets).toEqual([{ threadId: thread.id, model: 'opus' }]);
+    expect(bridge.sent).toEqual([]);
   });
 });
 
@@ -279,7 +269,7 @@ describe('the open chat’s mode and model, in the composer', () => {
     expect(await screen.findByText(en.chatModelChanged.replace('{model}', 'Haiku'))).toBeInTheDocument();
   });
 
-  it('a bot’s chat shows its mode only; going back to the bot’s level clears the chat’s own', async () => {
+  it('in a bot’s chat, going back to the bot’s level clears the chat’s own', async () => {
     const bot = SAMPLE_BOTS[0] as (typeof SAMPLE_BOTS)[number];
     const thread = { ...THREAD, botId: bot.id, mode: 'ask_always' as const };
     const bridge = createMockBridge({ threads: [thread], bots: SAMPLE_BOTS, reply: 'manual' });
@@ -287,7 +277,6 @@ describe('the open chat’s mode and model, in the composer', () => {
     render(<ChatView bridge={bridge} threadId={thread.id} />);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: `${en.chatModeLabel}: ${en.chatModeAskAlways}` }));
-    expect(screen.queryByRole('button', { name: new RegExp(`^${en.chatModelLabel}: `) })).toBeNull();
     await user.click(screen.getByRole('menuitemradio', { name: en.chatModeBot }));
     expect(await screen.findByRole('button', { name: `${en.chatModeLabel}: ${en.chatModeBot}` })).toBeInTheDocument();
     expect(await modeOf(bridge, thread.id)).toBeUndefined();

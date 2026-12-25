@@ -1,9 +1,11 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { LineIcon, type LineIconName } from '../icons/LineIcon';
 
 export interface PickOption<V> {
   value: V;
   label: string;
+  /** The heading it stands under; the options of one heading follow each other. */
+  group?: string;
 }
 
 interface PickMenuProps<V> {
@@ -22,6 +24,11 @@ interface PickMenuProps<V> {
   align?: 'start' | 'end';
   /** A line under the options. */
   note?: ReactNode;
+  /** More of the menu's items, after the options. */
+  more?: ReactNode;
+  /** Something to fill in, in place of the menu; Escape goes back to the menu. */
+  panel?: { show: ReactNode; onBack: () => void } | undefined;
+  onOpen?: (() => void) | undefined;
   /**
    * An option that asks once more before it applies: what is said, and the two answers. Nothing changes
    * until the person presses `yes`.
@@ -34,7 +41,7 @@ interface PickMenuProps<V> {
  * Menu button pattern with radio items: arrows, Home and End move, Enter or Space picks, Escape and
  * Tab close. The focus goes back to the chip.
  */
-export function PickMenu<V extends string | null>({ name, current, words, value, options, onPick, icon, align = 'start', note, ask }: PickMenuProps<V>) {
+export function PickMenu<V extends string | null>({ name, current, words, value, options, onPick, icon, align = 'start', note, more, panel, onOpen, ask }: PickMenuProps<V>) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -43,23 +50,31 @@ export function PickMenu<V extends string | null>({ name, current, words, value,
   const popRef = useRef<HTMLDivElement>(null);
   const yesRef = useRef<HTMLButtonElement>(null);
 
+  const filling = panel !== undefined;
   const shut = () => {
     setOpen(false);
     setAsking(false);
+    panel?.onBack();
+  };
+  const show = () => {
+    onOpen?.();
+    setOpen(true);
   };
 
-  const items = () => [...(popRef.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? [])];
+  const items = () => [...(popRef.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])];
 
+  const outside = useEffectEvent(shut);
   useEffect(() => {
     if (!open) return undefined;
     if (asking) yesRef.current?.focus();
-    else (popRef.current?.querySelector<HTMLElement>('[aria-checked="true"]') ?? items()[0])?.focus();
+    // What is filled in takes the focus itself.
+    else if (!filling) (popRef.current?.querySelector<HTMLElement>('[aria-checked="true"]') ?? items()[0])?.focus();
     const onDown = (e: PointerEvent) => {
-      if (!rootRef.current?.contains(e.target as Node | null)) shut();
+      if (!rootRef.current?.contains(e.target as Node | null)) outside();
     };
     document.addEventListener('pointerdown', onDown);
     return () => document.removeEventListener('pointerdown', onDown);
-  }, [open, asking]);
+  }, [open, asking, filling]);
 
   const close = () => {
     shut();
@@ -78,16 +93,19 @@ export function PickMenu<V extends string | null>({ name, current, words, value,
       e.preventDefault();
       e.stopPropagation();
       if (asking) setAsking(false);
+      else if (panel) panel.onBack();
       else close();
       return;
     }
-    if (asking) return;
+    if (asking || filling) return;
     if (e.key === 'Tab') return shut();
     const all = items();
     const at = all.indexOf(document.activeElement as HTMLElement);
+    // Items beside each other are walked sideways too.
+    const beside = document.activeElement?.closest('[data-beside]') !== null;
     const to =
-      e.key === 'ArrowDown' ? (at + 1) % all.length
-      : e.key === 'ArrowUp' ? (at - 1 + all.length) % all.length
+      e.key === 'ArrowDown' || (beside && e.key === 'ArrowRight') ? (at + 1) % all.length
+      : e.key === 'ArrowUp' || (beside && e.key === 'ArrowLeft') ? (at - 1 + all.length) % all.length
       : e.key === 'Home' ? 0
       : e.key === 'End' ? all.length - 1
       : -1;
@@ -107,11 +125,11 @@ export function PickMenu<V extends string | null>({ name, current, words, value,
         aria-controls={open ? `${id}-list` : undefined}
         aria-label={words ?? `${name}: ${current}`}
         title={words ?? `${name}: ${current}`}
-        onClick={() => (open ? shut() : setOpen(true))}
+        onClick={() => (open ? shut() : show())}
         onKeyDown={(e) => {
           if (open || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
           e.preventDefault();
-          setOpen(true);
+          show();
         }}
       >
         {icon && <LineIcon name={icon} size={16} />}
@@ -144,26 +162,28 @@ export function PickMenu<V extends string | null>({ name, current, words, value,
                 </button>
               </div>
             </div>
+          ) : panel ? (
+            panel.show
           ) : (
             <>
               <p id={`${id}-name`} className="pick-title">
                 {name}
               </p>
               <div id={`${id}-list`} role="menu" aria-labelledby={`${id}-name`} aria-describedby={note ? `${id}-note` : undefined}>
-                {options.map((o) => (
-                  <button
-                    key={o.value ?? ''}
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={o.value === value}
-                    tabIndex={-1}
-                    className="row"
-                    onClick={() => pick(o.value)}
-                  >
-                    {o.label}
-                    {o.value === value && <LineIcon name="check" size={16} className="row-end pick-on" />}
-                  </button>
+                {options.map((o, i) => (
+                  <Fragment key={o.value ?? ''}>
+                    {o.group !== undefined && o.group !== options[i - 1]?.group && (
+                      <div role="presentation" className="pick-group">
+                        {o.group}
+                      </div>
+                    )}
+                    <button type="button" role="menuitemradio" aria-checked={o.value === value} tabIndex={-1} className="row" onClick={() => pick(o.value)}>
+                      {o.label}
+                      {o.value === value && <LineIcon name="check" size={16} className="row-end pick-on" />}
+                    </button>
+                  </Fragment>
                 ))}
+                {more}
               </div>
               {note && (
                 <div id={`${id}-note`} className="pick-note">

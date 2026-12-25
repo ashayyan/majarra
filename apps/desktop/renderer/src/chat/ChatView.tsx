@@ -9,7 +9,7 @@ import { APP_LANG, useT, type MessageKey } from '../i18n';
 import { ApprovalRecord, approvalScope, type ApprovalCardDecision } from '../approval/ApprovalCard';
 import { OfferedApprovalCard } from '../approval/OfferedApprovalCard';
 import { riskClassFor } from '../approval/riskClass';
-import { createThread, decideApproval, forkThread, sendPrompt, type ApprovalDecision } from './api';
+import { createThread, decideApproval, forkThread, sendPrompt, setThreadModel, type ApprovalDecision } from './api';
 import { QUEUED_ID, runPhase, SENT_ID, type CapFigures, type ChatMessage, type RunPhase } from './chatState';
 import { activityView } from './activity';
 import { BrowserPanel } from '../browser/BrowserPanel';
@@ -27,7 +27,9 @@ import { ChatNotes } from './ChatNotes';
 import { ChatLog, logRows, type ChatLogHandle } from './ChatLog';
 import { BotTitle } from '../bots/BotTitle';
 import { LineIcon } from '../icons/LineIcon';
-import { AskPick, ModelPick, picksPayload } from './ChatPicks';
+import { AskPick, needsSetting, picksPayload } from './ChatPicks';
+import { AS_SET, type ModelChoice } from './modelChoice';
+import { ModelPick } from './ModelPick';
 import type { ClarifyState } from './ChatCards';
 import { SLASH_COMMANDS, typingModel, unescapeSlash, withSkillRef, type SlashCommand } from './slash';
 import { useSlashMenu } from './SlashMenu';
@@ -338,8 +340,8 @@ export function ChatView({
     onChanged: () => onChanged?.(),
     onDeleted: (ids) => onDeleted?.(ids),
   });
-  // P8-F2: `/model` in the box opens the picker over it (a plain chat only), with the same costs.
-  const slashOpen = !room && !botChat && typingModel(draft);
+  // P8-F2: `/model` in the box opens the picker over it, with the same costs.
+  const slashOpen = !room && typingModel(draft);
   const engineUsage = useEngineUsage(!room && !botChat && bridge ? bridge : null);
 
   // UX-4: hand the run panel this thread's steps. activityView gives the same object back until a
@@ -592,12 +594,17 @@ export function ChatView({
     const created = room
       ? await createThread(bridge, text, { roomId: room.id })
       : await createThread(bridge, text, bot?.id, picksPayload(settings.picks, bot !== undefined));
+    if (!created.ok) return created;
+    if (room) return { ...created, runsOn: AS_SET, refused: null };
     // Composer: the apps the person turned off before the first message, set before it runs.
-    if (created.ok && !room) await Promise.all([plus.settle(created.threadId), chatTeam.settle(created.threadId)]);
-    return created;
+    await Promise.all([plus.settle(created.threadId), chatTeam.settle(created.threadId)]);
+    const { choice } = settings.picks;
+    if (!needsSetting(choice, bot !== undefined)) return { ...created, runsOn: choice, refused: null };
+    const set = await setThreadModel(bridge, created.threadId, choice, AS_SET);
+    return { ...created, runsOn: set.ok ? set.choice : AS_SET, refused: set.ok ? null : set.code };
   };
-  const openChat = (id: string) => {
-    chat.moveTo(id, { model: room || bot ? '' : settings.picks.model, mode: room ? null : settings.picks.mode, botId: bot?.id });
+  const openChat = (id: string, runsOn: ModelChoice) => {
+    chat.moveTo(id, { model: runsOn.model, engine: runsOn.engine ?? undefined, effort: runsOn.effort ?? undefined, mode: room ? null : settings.picks.mode, botId: bot?.id });
     dispatch({ type: 'created', threadId: id });
     onThreadCreated?.(id);
   };
@@ -614,9 +621,10 @@ export function ChatView({
       // From Home or a new chat: the chat first, then the goal in it. It is read once the chat is open.
       setGoalStarting(true);
       const created = await newChat(goal);
-      started = created.ok && (await startJob(bridge, { threadId: created.threadId, goal, persist: true })).ok;
-      if (created.ok) openChat(created.threadId);
+      started = created.ok && created.refused === null && (await startJob(bridge, { threadId: created.threadId, goal, persist: true })).ok;
+      if (created.ok) openChat(created.threadId, created.runsOn);
       setGoalStarting(false);
+      if (created.ok && created.refused !== null) return settings.refused(created.refused);
     }
     if (started) {
       setDraft((now) => (now.trim() === goal ? '' : now));
@@ -672,7 +680,12 @@ export function ChatView({
       const created = await newChat(text);
       if (!created.ok) return giveBack(created.code);
       id = created.threadId;
-      openChat(id);
+      openChat(id, created.runsOn);
+      if (created.refused !== null) {
+        giveBack(created.refused);
+        // Its words are back in the box, and nothing ran on a model the person did not pick.
+        return settings.refused(created.refused);
+      }
     }
     const sent = await sendPrompt(bridge, id, text, files.map((f) => f.id), { research: withResearch, secretOk });
     if (!sent.ok) return giveBack(sent.code, sent.budget, sent.cap);
@@ -1124,8 +1137,9 @@ export function ChatView({
           </>
         }
         model={
-          !room &&
-          !botChat && <ModelPick model={settings.modelPick} current={settings.modelName} costs={engineUsage} onPick={settings.pickModel} />
+          !room && (
+            <ModelPick bridge={bridge} botId={botChat ? (chatBotId ?? '') : null} choice={settings.choice} team={chatTeam.on !== null} costs={engineUsage} onPick={settings.pickModel} />
+          )
         }
         mic={{
           bridge,
@@ -1215,7 +1229,9 @@ export function ChatView({
           />
         )}
         <AttachTray attach={attach} onOpen={(f) => view({ attachmentId: f.id })} />
-        {slashOpen && <ModelSlash current={settings.model} costs={engineUsage} onPick={(m) => void settings.typedModel(m, draft)} />}
+        {slashOpen && (
+          <ModelSlash bridge={bridge} botId={botChat ? (chatBotId ?? '') : null} choice={settings.choice} costs={engineUsage} onPick={(next) => void settings.typedModel(next, draft)} />
+        )}
         {settings.note && (
           <p className="muted small chat-slash-note" role="status">
             {settings.note}

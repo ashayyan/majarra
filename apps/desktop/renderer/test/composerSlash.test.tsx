@@ -23,6 +23,7 @@ describe('slash command list in the message box (composer audit)', () => {
     const list = screen.getByRole('listbox', { name: en.slashListLabel });
     expect(within(list).getAllByRole('option').map((o) => o.textContent)).toEqual([
       `/model ${en.slashArgModel}${en.slashCmdModel}`,
+      `/effort ${en.slashArgEffort}${en.slashCmdEffort}`,
       `/mode ${en.slashArgMode}${en.slashCmdMode}`,
       `/new${en.slashCmdNew}`,
       `/attach${en.slashCmdAttach}`,

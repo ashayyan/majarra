@@ -1,11 +1,12 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { CHAT_MODES, type ChatMode, type MajarraBridge } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { APP_LANG, useT } from '../i18n';
 import { setThreadMode, setThreadModel } from './api';
 import type { ChatNote } from './ChatLog';
-import { CHAT_MODELS, initialPicks, MODE_KEYS, MODEL_KEYS, type ChatModel, type ChatPicksValue } from './ChatPicks';
-import { matchMode, matchModel, readSlash, type SlashCommand } from './slash';
+import { CHAT_MODELS, initialPicks, MODE_KEYS, MODEL_KEYS, type ChatPicksValue } from './ChatPicks';
+import { AS_SET, atLevel, choiceWords, effortWords, engineOf, isEngine, levelsOf, matchOne, refusedWords, sameModel, typedChoice, type ModelChoice } from './modelChoice';
+import { matchMode, readSlash, type SlashCommand } from './slash';
 import type { ChatRun } from './useChatRun';
 
 const LIST = new Intl.ListFormat(APP_LANG, { type: 'conjunction', style: 'long' });
@@ -15,15 +16,14 @@ export interface ChatSettings {
   picks: ChatPicksValue;
   /** What is in force; null is the bot's level. A plain chat that never picked asks for risky steps. */
   mode: ChatMode | null;
-  /** The chat's model as main names it; '' is the default. */
-  model: string;
-  /** The same, when it is one of the models offered. */
-  modelPick: ChatModel | undefined;
-  modelName: string;
+  /** What the chat runs on. */
+  choice: ModelChoice;
   pickMode: (mode: ChatMode | null) => void;
-  pickModel: (model: ChatModel) => void;
-  /** /model: `typed` goes back in the box when main refuses. */
-  typedModel: (model: ChatModel, typed: string) => Promise<void>;
+  pickModel: (next: ModelChoice) => void;
+  /** /model and /effort: `typed` goes back in the box when main refuses. */
+  typedModel: (next: ModelChoice, typed: string) => Promise<void>;
+  /** Main did not take what was picked before the first message: the chat stays as main has it, and the line says why. */
+  refused: (code: string) => void;
   /** The lines these changes wrote in the chat. */
   notes: readonly ChatNote[];
   /** What the last command answered, under the box. */
@@ -34,7 +34,7 @@ export interface ChatSettings {
 interface SettingsInput {
   bridge: MajarraBridge | null;
   chat: ChatRun;
-  /** The chat is a bot's, saved or not: its model is the bot's, and so is its mode unless one is picked. */
+  /** The chat is a bot's, saved or not: its model and mode are the bot's unless one is picked. */
   botChat: boolean;
   setDraft: (change: (now: string) => string) => void;
   boxRef: RefObject<HTMLTextAreaElement | null>;
@@ -55,35 +55,35 @@ export function useChatSettings({ bridge, chat, botChat, setDraft, boxRef, toEnd
   });
 
   const id = state.threadId;
-  const model = id ? (info?.model ?? '') : picks.model;
+  const choice = useMemo(
+    (): ModelChoice => (id ? { engine: isEngine(info?.engine) ? info.engine : null, model: info?.model ?? '', effort: info?.effort ?? null } : picks.choice),
+    [id, info, picks.choice],
+  );
   const mode = id ? ((info ? info.mode : null) ?? (botChat ? null : 'ask_risky')) : picks.mode;
-  const modelPick = (CHAT_MODELS as readonly string[]).includes(model) ? (model as ChatModel) : undefined;
   const write = (text: string) => {
     setNotes((now) => [...now, { id: crypto.randomUUID(), threadId: id, after: lastMessageId.current, text }]);
     toEnd();
   };
   const blank = { model: '', mode: null };
 
-  const changeModel = async (next: ChatModel): Promise<boolean> => {
+  const changeModel = async (next: ModelChoice): Promise<boolean> => {
     if (!bridge || !id) return false;
     setNote(null);
-    const r = await setThreadModel(bridge, id, next === '' ? null : next);
+    const r = await setThreadModel(bridge, id, next, choice);
     if (!isOpen(id)) return true;
     if (!r.ok) {
-      setNote(t('slashModelFailed'));
+      setNote(refusedWords(r.code, next, choice, botChat));
       return false;
     }
-    setInfo((now) => ({ ...(now ?? blank), model: r.model ?? '' }));
-    write(fillTemplate(t('chatModelChanged'), { model: t(MODEL_KEYS[next]) }));
+    setInfo((now) => ({ ...(now ?? blank), engine: r.choice.engine ?? undefined, model: r.choice.model, effort: r.choice.effort ?? undefined }));
+    write(fillTemplate(t('chatModelChanged'), { model: choiceWords(r.choice, botChat) }));
     return true;
   };
 
   return {
     picks,
     mode,
-    model,
-    modelPick,
-    modelName: modelPick === undefined ? model : t(MODEL_KEYS[modelPick]),
+    choice,
     pickMode: (next) => {
       if (!id) return setPicks((now) => ({ ...now, mode: next ?? (botChat ? null : 'ask_risky') }));
       if (!bridge || next === mode) return;
@@ -96,19 +96,20 @@ export function useChatSettings({ bridge, chat, botChat, setDraft, boxRef, toEnd
       });
     },
     pickModel: (next) => {
-      if (!id) return setPicks((now) => ({ ...now, model: next }));
-      if (next !== modelPick) void changeModel(next);
+      if (!id) return setPicks((now) => ({ ...now, choice: next }));
+      if (!sameModel(next, choice, botChat) || next.effort !== choice.effort) void changeModel(next);
     },
     typedModel: async (next, typed) => {
       setDraft(() => '');
       boxRef.current?.focus();
       if (!id) {
-        setPicks((now) => ({ ...now, model: next }));
-        setNote(fillTemplate(t('slashModelPicked'), { model: t(MODEL_KEYS[next]) }));
+        setPicks((now) => ({ ...now, choice: next }));
+        setNote(fillTemplate(t('slashModelPicked'), { model: choiceWords(next, botChat) }));
         return;
       }
       if (!(await changeModel(next))) setDraft((now) => (now === '' ? typed : now));
     },
+    refused: (code) => setNote(refusedWords(code, picks.choice, AS_SET, botChat)),
     notes,
     note,
     setNote,
@@ -134,7 +135,7 @@ interface SlashInput {
  */
 export function useSlashCommands({ settings, room, botChat, saved, commands, skillNames, setDraft, run }: SlashInput): (text: string) => boolean {
   const t = useT();
-  const { setNote } = settings;
+  const { setNote, choice } = settings;
   const isolated = (words: string) => `\u2068${words}\u2069`;
 
   /** /mode. Full access only turns on from the chip, after its warning. */
@@ -152,12 +153,25 @@ export function useSlashCommands({ settings, room, botChat, saved, commands, ski
 
   /** /model. Alone, the picker is open under the box and Enter does nothing more. */
   const runModel = (arg: string, text: string) => {
-    if (room || botChat) return setNote(t(room ? 'slashModelRoom' : 'slashModelBot'));
+    if (room) return setNote(t('slashModelRoom'));
     if (arg === '') return setNote(t('slashModelChoose'));
-    const model = matchModel(arg, (m) => [t(MODEL_KEYS[m])]);
-    if (model !== null) return void settings.typedModel(model, text);
+    const next = typedChoice(arg, choice, botChat);
+    if (next !== null) return void settings.typedModel(atLevel(next, choice.effort, botChat), text);
     // The person's own words, isolated so they cannot reorder the sentence around them.
     setNote(fillTemplate(t('slashModelUnknown'), { name: isolated(arg.slice(0, 60)), models: LIST.format(CHAT_MODELS.map((m) => t(MODEL_KEYS[m]))) }));
+  };
+
+  /** /effort: how long it thinks, where its engine can be told. */
+  const runEffort = (arg: string, text: string) => {
+    if (room) return setNote(t('slashEffortRoom'));
+    const levels = levelsOf(choice, botChat);
+    if (levels.length === 0) return setNote(t(engineOf(choice, botChat) === null ? 'slashEffortBot' : 'teamEffortNone'));
+    const all = [null, ...levels];
+    const words = LIST.format(all.map(effortWords));
+    if (arg === '') return setNote(fillTemplate(t('slashEffortChoose'), { levels: words }));
+    const found = matchOne(arg, all.map((level) => ({ level })), ({ level }) => [effortWords(level)]);
+    if (found === null) return setNote(fillTemplate(t('slashEffortUnknown'), { name: isolated(arg.slice(0, 60)), levels: words }));
+    void settings.typedModel({ ...choice, effort: found.level }, text);
   };
 
   return (text) => {
@@ -171,6 +185,7 @@ export function useSlashCommands({ settings, room, botChat, saved, commands, ski
       setNote(fillTemplate(t('slashNotHere'), { name: `/${slash.command}` }));
     } else if (slash.command === 'mode') runMode(slash.arg);
     else if (slash.command === 'model') runModel(slash.arg, text);
+    else if (slash.command === 'effort') runEffort(slash.arg, text);
     else {
       setDraft(() => '');
       setNote(null);

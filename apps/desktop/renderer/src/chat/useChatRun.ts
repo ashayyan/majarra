@@ -4,6 +4,7 @@ import { getThread, getToolDetail, listPendingApprovals, readRunEvent, reportPai
 import { chatReducer, initialChat, QUEUED_ID, type ChatAction, type ChatState, type RunEvent } from './chatState';
 import { afterNextPaint, createFrameBatch } from './frameBatch';
 import type { LiveRun } from '../shell/liveRuns';
+import type { TeamEffort } from '../teams/model';
 import { listWaiting } from './queue';
 import { createToolDetails, type ToolDetails } from './toolDetails';
 
@@ -29,6 +30,8 @@ export interface ChatInfo {
   /** Its own model; '' is the default. */
   model: string;
   engine?: string | undefined;
+  /** How long it thinks; undefined is the engine's own level. */
+  effort?: TeamEffort | undefined;
   /** Its own mode; null is the bot's level. */
   mode: ChatMode | null;
   /** Its bot; undefined in a plain chat and in a room, null when the bot is gone. */
@@ -173,7 +176,7 @@ export function useChatRun(bridge: MajarraBridge | null, threadId: string | null
       if (!current) return;
       if (r.ok) {
         setTitle(r.thread.title);
-        setKept({ threadId, model: r.thread.model ?? '', engine: r.thread.engine, mode: r.thread.mode ?? null, botId: r.thread.botId });
+        setKept({ threadId, model: r.thread.model ?? '', engine: r.thread.engine, effort: r.thread.effort, mode: r.thread.mode ?? null, botId: r.thread.botId });
         dispatch({
           type: 'loaded',
           messages: r.thread.messages,

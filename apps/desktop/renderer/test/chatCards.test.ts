@@ -5,9 +5,8 @@
 import { describe, expect, it } from 'vitest';
 import { isTodoTool, readTodos, todoProgress } from '../src/chat/todos';
 import { clarifyAnswer, readClarify, togglePick } from '../src/chat/clarify';
-import { matchModel, readSlash, typingModel } from '../src/chat/slash';
-import { translate } from '../src/i18n';
-import { MODEL_KEYS } from '../src/chat/ChatPicks';
+import { AS_SET, typedChoice } from '../src/chat/modelChoice';
+import { readSlash, typingModel } from '../src/chat/slash';
 
 describe('readTodos', () => {
   it("reads Claude Code's TodoWrite list", () => {
@@ -108,10 +107,8 @@ describe('readClarify', () => {
 });
 
 describe('/model', () => {
-  const names = (m: Parameters<typeof matchModel>[1] extends (m: infer M) => unknown ? M : never) => [
-    translate(MODEL_KEYS[m]),
-    translate(MODEL_KEYS[m]),
-  ];
+  const typed = (words: string) => typedChoice(words, AS_SET, false);
+  const claude = (model: string) => ({ engine: null, model, effort: null });
 
   it('reads only a whole /model draft as the command', () => {
     expect(readSlash('/model')).toEqual({ command: 'model', arg: '' });
@@ -131,11 +128,14 @@ describe('/model', () => {
   });
 
   it('matches a model by id or by its name, or a start that fits one', () => {
-    expect(matchModel('sonnet', names)).toBe('sonnet');
-    expect(matchModel('Opus', names)).toBe('opus');
-    expect(matchModel('hai', names)).toBe('haiku');
-    expect(matchModel('default', names)).toBe('');
-    expect(matchModel('gpt-9', names)).toBeNull();
-    expect(matchModel('', names)).toBeNull();
+    expect(typed('sonnet')).toEqual(claude('sonnet'));
+    expect(typed('Opus')).toEqual(claude('opus'));
+    expect(typed('hai')).toEqual(claude('haiku'));
+    expect(typed('default')).toEqual(claude(''));
+    expect(typed('gpt-9')).toBeNull();
+    // An engine by its name, and a model id of the engine the chat is on.
+    expect(typed('codex')).toEqual({ engine: 'codex', model: '', effort: null });
+    expect(typedChoice('gpt-9', { engine: 'codex', model: '', effort: null }, false)).toEqual({ engine: 'codex', model: 'gpt-9', effort: null });
+    expect(typed('')).toBeNull();
   });
 });

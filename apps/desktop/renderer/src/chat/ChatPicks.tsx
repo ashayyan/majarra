@@ -1,13 +1,12 @@
 import { CHAT_MODES, type ChatMode } from '../bridge';
 import { useT, type MessageKey } from '../i18n';
-import type { UsageEngineView } from '../usage/api';
-import { RunCostLine } from '../usage/RunCostLine';
+import type { ModelChoice } from './modelChoice';
 import { PickMenu } from './PickMenu';
 
 /**
- * What the composer picks for a chat (owner, 2026-12-11): when it asks before acting, and for a plain
- * chat its model. A bot's chat may keep the bot's own level ("As the bot is set") and always keeps
- * the bot's model, which the bot editor sets. A room has no picks: its members keep their own.
+ * What the composer picks for a chat (owner, 2026-12-11): when it asks before acting, and what it runs
+ * on. A bot's chat may keep the bot's own of both ("As the bot is set"). A room has no picks: its
+ * members keep their own.
  *
  * These are the permission presets of P7-F2 (ROADMAP R2): Ask for risky steps is Supervised, the
  * default; Full access is the opt-in Full, which only turns on after a warning and a second press.
@@ -20,7 +19,7 @@ export type ChatModel = (typeof CHAT_MODELS)[number];
 export interface ChatPicksValue {
   /** null: the bot's own level (bot chats only). */
   readonly mode: ChatMode | null;
-  readonly model: ChatModel;
+  readonly choice: ModelChoice;
 }
 
 export const MODE_KEYS: Record<ChatMode, MessageKey> = {
@@ -38,8 +37,11 @@ export const MODEL_KEYS: Record<ChatModel, MessageKey> = {
 
 /** A plain chat starts asking for risky steps, as before; a bot's chat starts as its bot is set. */
 export function initialPicks(forBot: boolean): ChatPicksValue {
-  return { mode: forBot ? null : 'ask_risky', model: '' };
+  return { mode: forBot ? null : 'ask_risky', choice: { engine: null, model: '', effort: null } };
 }
+
+/** thread.create takes a plain chat's model and nothing more; any other pick is set on the new chat before its first run. */
+export const needsSetting = ({ engine, model, effort }: ModelChoice, forBot: boolean): boolean => engine !== null || effort !== null || (forBot && model !== '');
 
 /**
  * What thread.create gets from the picks. A plain chat that keeps Ask for risky steps sends no
@@ -49,7 +51,7 @@ export function picksPayload(value: ChatPicksValue, forBot: boolean): { mode?: C
   const keepsDefault = !forBot && value.mode === 'ask_risky';
   return {
     ...(value.mode !== null && !keepsDefault && { mode: value.mode }),
-    ...(!forBot && value.model !== '' && { model: value.model }),
+    ...(value.choice.model !== '' && !needsSetting(value.choice, forBot) && { model: value.choice.model }),
   };
 }
 
@@ -74,35 +76,6 @@ export function AskPick({ mode, forBot, onPick }: { mode: ChatMode | null; forBo
         yes: t('chatModeFullConfirm'),
         no: t('chatModeFullCancel'),
       }}
-    />
-  );
-}
-
-/** A plain chat's model, in the composer's row, with what a run on it lately cost where runs have a price. */
-export function ModelPick({
-  model,
-  current,
-  costs,
-  onPick,
-}: {
-  /** One of the models offered; undefined when the chat runs on another. */
-  model: ChatModel | undefined;
-  /** What the chip says. */
-  current: string;
-  /** P3-F1: runs and cost per engine and model lately; a plain chat runs on Claude Code. */
-  costs?: readonly UsageEngineView[] | null | undefined;
-  onPick: (model: ChatModel) => void;
-}) {
-  const t = useT();
-  return (
-    <PickMenu
-      name={t('chatModelLabel')}
-      align="end"
-      current={current}
-      value={model}
-      options={CHAT_MODELS.map((m) => ({ value: m, label: t(MODEL_KEYS[m]) }))}
-      onPick={onPick}
-      note={<RunCostLine rows={costs} engine="claude" model={model ? model : null} />}
     />
   );
 }

@@ -33,7 +33,7 @@ describe('slash commands: reading the box (composer audit)', () => {
   });
 
   it('filters by name first, then by what a command does', () => {
-    expect(filterSlash('').map((c) => c.name)).toEqual(['model', 'mode', 'new', 'attach', 'skills', 'help']);
+    expect(filterSlash('').map((c) => c.name)).toEqual(['model', 'effort', 'mode', 'new', 'attach', 'skills', 'help']);
     expect(filterSlash('mo').map((c) => c.name)).toEqual(['model', 'mode']);
     expect(filterSlash('ski').map((c) => c.name)).toEqual(['skills']);
     expect(filterSlash('shortcut').map((c) => c.name)).toEqual(['help']);

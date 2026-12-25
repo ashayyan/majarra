@@ -148,14 +148,14 @@ describe("a new chat's mode and model", () => {
     expect(screen.queryByText(en.chatModeFullHint)).toBeNull();
   });
 
-  it("a bot's chat keeps its bot's level and model unless a mode is picked", async () => {
+  it("a bot's chat keeps its bot's level and model unless one is picked", async () => {
     const bot = SAMPLE_BOTS[0] as (typeof SAMPLE_BOTS)[number];
     const bridge = createMockBridge({ reply: 'manual', bots: SAMPLE_BOTS });
     const botId = bot.id;
     const onThreadCreated = vi.fn();
     render(<ChatView bridge={bridge} threadId={null} bot={{ id: botId, name: bot.name }} onThreadCreated={onThreadCreated} />);
     expect(ask(en.chatModeBot)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: new RegExp(`^${en.chatModelLabel}: `) })).toBeNull();
+    expect(chip(en.chatModelLabel, en.chatModeBot)).toBeInTheDocument();
     await send();
     await waitFor(() => expect(onThreadCreated).toHaveBeenCalledTimes(1));
     const id = onThreadCreated.mock.calls[0]?.[0] as string;
@@ -180,7 +180,7 @@ describe("a new chat's mode and model", () => {
     expect(screen.getByRole('menu')).toHaveAccessibleDescription(en.runCostPlan);
   });
 
-  it("a bot's chat reads no cost: its model is the bot's", async () => {
+  it("a bot's chat reads no cost: it is the bot's to pay", async () => {
     const bot = SAMPLE_BOTS[0] as (typeof SAMPLE_BOTS)[number];
     const mock = createMockBridge({ reply: 'manual', bots: SAMPLE_BOTS });
     const invoke = vi.fn((channel: Parameters<MajarraBridge['invoke']>[0], payload: unknown) => mock.invoke(channel, payload as never));
@@ -203,11 +203,14 @@ describe("a new chat's mode and model", () => {
   });
 
   it('the payload drops what does not apply', () => {
+    const runs = (model: string) => ({ engine: null, model, effort: null });
     expect(picksPayload(initialPicks(false), false)).toEqual({});
-    expect(picksPayload({ mode: 'ask_risky', model: 'opus' }, false)).toEqual({ model: 'opus' });
+    expect(picksPayload({ mode: 'ask_risky', choice: runs('opus') }, false)).toEqual({ model: 'opus' });
     expect(picksPayload(initialPicks(true), true)).toEqual({});
-    expect(picksPayload({ mode: 'ask_always', model: 'opus' }, true)).toEqual({ mode: 'ask_always' });
-    expect(picksPayload({ mode: 'full_access', model: 'haiku' }, false)).toEqual({ mode: 'full_access', model: 'haiku' });
+    expect(picksPayload({ mode: 'ask_always', choice: runs('opus') }, true)).toEqual({ mode: 'ask_always' });
+    expect(picksPayload({ mode: 'full_access', choice: runs('haiku') }, false)).toEqual({ mode: 'full_access', model: 'haiku' });
+    // Another engine is set on the new chat before its first run: its model says nothing to thread.create.
+    expect(picksPayload({ mode: 'ask_risky', choice: { engine: 'codex', model: 'gpt-5', effort: null } }, false)).toEqual({});
   });
 
   it('createThread never sends picks for a room', async () => {
