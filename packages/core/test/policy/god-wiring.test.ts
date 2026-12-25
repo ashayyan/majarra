@@ -66,6 +66,17 @@ describe('createGodMode', () => {
     expect(made.godMode.covers(itsHelper, null)).toBe(true);
   });
 
+  it('ties a session to the open goal of its chat, before the goal has a run on its record', () => {
+    const made = createGodMode(deps);
+    const [later, open] = [kit.chat(), kit.chat()];
+    const jobs = new JobStore(kit.db);
+    const goal = jobs.create({ threadId: open, goal: 'Ship it' });
+    expect([on(made, later), on(made, open)]).toEqual(['ok', 'ok']);
+    const ship = jobs.create({ threadId: later, goal: 'Ship it later' });
+    made.godMode.runStarted(later);
+    expect(Object.fromEntries(made.store.open().map((s) => [s.scope.kind === 'chat' ? s.scope.threadId : '', s.jobId]))).toEqual({ [later]: ship.id, [open]: goal.id });
+  });
+
   it('works on the computer of the chat, and only one that runs programs', async () => {
     const made = createGodMode(deps);
     const chat = kit.chat();

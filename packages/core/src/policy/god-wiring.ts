@@ -10,6 +10,8 @@ import { GodStore } from './god-store.js';
 const RUNS_NOW = "SELECT 1 FROM routine_run rr JOIN run r ON r.id = rr.run_id WHERE r.thread_id = ? AND r.status IN ('queued', 'running') LIMIT 1";
 const RAN_LAST = 'SELECT 1 FROM routine_run WHERE run_id = (SELECT id FROM run WHERE thread_id = ? ORDER BY rowid DESC LIMIT 1)';
 const ITEM = "SELECT g.job_id, g.position FROM run r JOIN goal_run g ON g.run_id = r.id WHERE r.thread_id = ? AND r.status = 'running' ORDER BY r.rowid DESC LIMIT 1";
+/** The goal a chat has open: a run is tied to its goal only after it started, and a goal may wait with none. */
+const OPEN_GOAL = "SELECT id AS job_id, NULL AS position FROM goal_job WHERE thread_id = ? AND status IN ('planning', 'running', 'blocked')";
 
 export interface GodModeDeps
   extends Omit<GodPlacesDeps, 'machines'>, Pick<GodModeOptions, 'now' | 'audit' | 'paymentReady' | 'botOf' | 'onChange' | 'enginesOf' | 'onParked' | 'buttonAt'> {
@@ -43,6 +45,7 @@ export function createGodMode(deps: GodModeDeps): { readonly godMode: GodMode; r
   const runsNow = db.prepare(RUNS_NOW);
   const ranLast = db.prepare(RAN_LAST);
   const item = db.prepare(ITEM);
+  const openGoal = db.prepare(OPEN_GOAL);
   const targetOf = (threadId: string): GodModeTarget => {
     const machine = deps.machines.machineOf(threadId);
     return machine === null ? { kind: 'pc' } : { kind: 'machine', machineId: machine.id };
@@ -60,7 +63,7 @@ export function createGodMode(deps: GodModeDeps): { readonly godMode: GodMode; r
     // A helper works on the step of the chat it works for.
     itemOf: (threadId) => {
       for (const id of [threadId, ...family.parentsOf(threadId)]) {
-        const row = item.get(id) as { job_id: string; position: number | null } | undefined;
+        const row = (item.get(id) ?? openGoal.get(id)) as { job_id: string; position: number | null } | undefined;
         if (row !== undefined) return { jobId: row.job_id, position: row.position };
       }
       return null;
