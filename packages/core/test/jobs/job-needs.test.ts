@@ -188,7 +188,10 @@ describe('goal mode asks for missing apps before any work (P11-B8)', () => {
     const now = runner.store.get(job.id);
     expect(now?.block?.kind).toBe('stuck');
     expect(now?.items[0]).toMatchObject({ status: 'failed', attempts: 2 });
-    expect(now?.items[0]?.lastFailure).toContain('must stop before paying');
+    expect(engine.prompts[2]).toContain('must stop before paying');
+    // The person reads what happened, not what the bot was told.
+    expect(now?.items[0]?.lastFailure).toBe('The bot did not stop before paying to show what it buys, from whom and the exact total');
+    expect(now?.block?.question).toContain('The bot did not stop before paying');
   });
 
   it('an answer without connecting plans again without those apps', async () => {

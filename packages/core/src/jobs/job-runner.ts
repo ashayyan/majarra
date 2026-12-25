@@ -10,7 +10,7 @@ import type { ApprovedPurchase } from '../policy/pay-pass.js';
 import { mailWhat, type EvidenceChecker, type EvidenceResult } from './evidence.js';
 import { JobGod, purchaseWaits, type GodPurchase, type JobGodMode, type JobGodReport } from './god-job.js';
 import { isParked, isSkipped, nextItem, parkedBlock } from './job-order.js';
-import { blockAnswer, clarifyAnswer, goalGodNote, itemPrompt, planPrompt, readSignal, repeatedBlock, sameBlock } from './job-protocol.js';
+import { PAY_NOT_SHOWN, askedAgain, askedAlone, blockAnswer, clarifyAnswer, goalGodNote, itemPrompt, nobodyThere, planPrompt, readSignal, repeatedQuestion, sameBlock } from './job-protocol.js';
 import { JobStore, type Job, type JobItem, type ParkedStep } from './job-store.js';
 
 export type { GodPurchase } from './god-job.js';
@@ -140,7 +140,9 @@ type NoTurn = { readonly blocked: JobBlock; readonly refused?: string };
  * 3. A bot that needs the person (sign-in, payment, human check, decision) ends with a blocked
  *    block: the job stops at that item with one question (P11-B2) and goes on there when answered.
  *    The answer to a sign-in, human check or payment keeps those the person's, and the same
- *    question at the same item is never put to the person twice: a repeat is a failed try.
+ *    question at the same item is not put to the person again: the item's check decides first, as
+ *    what the person did may be all it needed, then a repeat is a failed try, and a second one asks
+ *    the person how to go on.
  * 4. The budget cap is checked before every turn (kind `cap`). The state lives in the database,
  *    so `resume()` after a restart carries on where the job was.
  * 5. In God mode (2026-12-24) nobody is asked: a step that needs the person is parked and the work
@@ -196,8 +198,8 @@ export class JobRunner {
   readonly #withoutGod = new Set<string>();
   /** Steps this process gave a turn, per job; another that has one was cut off by a restart. */
   readonly #worked = new Map<string, Set<number>>();
-  /** Parked steps the person answered, per job: the same question there is not parked again. */
-  readonly #answeredSteps = new Map<string, Set<number>>();
+  /** Steps the person answered, per job, with how often the bot asked the same again since. */
+  readonly #answeredSteps = new Map<string, Map<number, number>>();
   /** Steps the person left out while they were at work, per job: closed once their turn is over. */
   readonly #leaveOut = new Map<string, Set<number>>();
   /** When each waiting step was last looked at, per job. */
@@ -296,6 +298,7 @@ export class JobRunner {
     if (job.block?.kind === 'purchase' && job.block.position !== undefined && options.approve === true) this.#mayPay(jobId, job.block.position);
     if (job.block?.kind === 'god_over') this.#withoutGod.add(jobId);
     if (job.block?.kind === 'connect') this.#connectAnswered.add(jobId);
+    if (job.block?.position !== undefined) this.#answered(jobId, job.block.position);
     // P12-B11: the plan sees each answer next to the question it answers.
     // P11-B2: a sign-in, a human check and a payment stay the person's whatever the answer says.
     const said = job.block?.kind === 'clarify' && job.block.questions ? clarifyAnswer(job.block.questions, text) : blockAnswer(job.block?.kind, text);
@@ -387,7 +390,11 @@ export class JobRunner {
   #open(job: Job, item: JobItem, words: string): void {
     this.#store.itemOpened(job.id, item.position, words);
     this.#leaveOut.get(job.id)?.delete(item.position);
-    add(this.#answeredSteps, job.id, item.position);
+    this.#answered(job.id, item.position);
+  }
+
+  #answered(jobId: string, position: number, asked = 0): void {
+    this.#answeredSteps.set(jobId, (this.#answeredSteps.get(jobId) ?? new Map<number, number>()).set(position, asked));
   }
 
   #leave(job: Job, item: JobItem): void {
@@ -624,7 +631,7 @@ export class JobRunner {
     if (session && signal.kind === 'blocked') this.#repeated.set(job.id, `${nobodyThere(signal.block.question)}. What the person has to do is a step of the plan`);
     else if (signal.kind === 'blocked' && this.#askedBefore(job.id, turn.runId, null, signal.block)) {
       // P11-B2: the same question again is not put to the person; it counts as a turn without a plan.
-      this.#repeated.set(job.id, repeatedBlock(signal.block, 'before planning'));
+      this.#repeated.set(job.id, repeatedQuestion(signal.block.question, 'before planning'));
     } else if (signal.kind === 'blocked') return this.#block(job, signal.block);
     if (signal.kind === 'clarify' && clarify) {
       this.#store.markClarified(job.id);
@@ -659,6 +666,8 @@ export class JobRunner {
     // A wait counts what arrives from just before the step's turn, so a fast reply is not missed.
     const since = item.waitSince ?? new Date(this.#now()).toISOString();
     let turn: Exclude<Turn, { readonly blocked: JobBlock }> | null = null;
+    /** What the bot asks for again although the person answered it. */
+    let again: BotBlock | null = null;
     if (checkOnly) {
       if (job.answer !== null) this.#store.clearAnswer(job.id);
     } else {
@@ -712,24 +721,20 @@ export class JobRunner {
       session = this.#god.session(job.threadId);
       if (session) this.#god.chose(session, job, item.position, next.runId);
       if (signal?.kind === 'blocked' && this.#answeredMeanwhile(job, item)) return;
-      if (session) {
-        if (signal?.kind === 'blocked') return this.#blockedUnderCover(job, item, session, signal.block, next.runId);
-      } else if (item.pays && signal?.kind === 'blocked' && signal.block.kind === 'payment') {
-        // God mode (2026-12-17): a purchase within its cap goes through with no yes, once.
-        const god = this.#god.purchase(job.threadId, signal.block.total);
-        if (god === 'ok') return this.#letPay(job, item);
-        return this.#askToPay(job, item, signal.block.question, signal.block.prepared, god);
-      } else if (signal?.kind === 'blocked' && this.#askedBefore(job.id, next.runId, item.position, signal.block)) {
-        // P11-B2: the person is never asked the same thing twice; a repeat is a failed try instead.
-        return this.#failed(job, item, repeatedBlock(signal.block, 'at this step'));
-      } else if (signal?.kind === 'blocked') return this.#block(job, { ...withoutTotal(signal.block), position: item.position });
-      else if (item.pays && !approved) {
+      if (signal?.kind === 'blocked') {
+        const { block } = signal;
+        const before = this.#askedBefore(job.id, next.runId, item.position, block);
+        if (before && (session === null || this.#answeredSteps.get(job.id)?.has(item.position) === true)) again = block;
+        else if (session) return this.#blockedUnderCover(job, item, session, block, before);
+        else if (item.pays && block.kind === 'payment') return this.#purchase(job, item, block, null);
+        else return this.#block(job, { ...withoutTotal(block), position: item.position });
+      } else if (item.pays && !approved && !session) {
         // Nothing to say yes to: the bot did not stop at checkout with what it would buy.
-        return this.#failed(job, item, 'a step that books or buys must stop before paying and end with a payment block that shows what, from whom and the exact total');
+        return this.#failed(job, item, PAY_NOT_SHOWN);
       }
       turn = next;
     }
-    if (isWait(item.evidence)) return this.#wait(job, item, item.evidence, since, resumeWait, turn, session);
+    if (isWait(item.evidence) && again === null) return this.#wait(job, item, item.evidence, since, resumeWait, turn, session);
     // The evidence decides, whatever the bot said: a done step without the marker still counts.
     const controller = new AbortController();
     this.#checks.set(job.id, controller);
@@ -737,7 +742,7 @@ export class JobRunner {
       this.#checker.check(item.evidence, {
         signal: controller.signal,
         threadId: job.threadId,
-        context: { approved: (key) => this.#allowed.get(job.id)?.has(key) === true },
+        context: { approved: (key) => this.#allowed.get(job.id)?.has(key) === true, ...(isWait(item.evidence) && { since }) },
       });
     let judged: GodJudgement | null = null;
     let result;
@@ -782,6 +787,7 @@ export class JobRunner {
       });
       return;
     }
+    if (again) return this.#stillAsks(job, item, again, session, missing);
     const why = !result.approval
       ? result.detail
       : tooLong
@@ -792,20 +798,33 @@ export class JobRunner {
   }
 
   /** God mode: the bot stopped at something only the person can do, or asked them to choose. */
-  #blockedUnderCover(job: Job, item: CheckedItem, session: GodModeSessionView, block: BotBlock, runId: string): void {
-    if (block.kind === 'payment') {
-      const said = this.#god.purchase(job.threadId, block.total);
-      if (said === 'ok') return this.#letPay(job, item);
-      return this.#park(job, item, purchaseWaits(block.question, said, block.total), session, block.prepared);
-    }
-    const before = this.#askedBefore(job.id, runId, item.position, block);
-    if (before && this.#answeredSteps.get(job.id)?.has(item.position) === true) return this.#failed(job, item, repeatedBlock(block, 'at this step'), session);
+  #blockedUnderCover(job: Job, item: CheckedItem, session: GodModeSessionView, block: BotBlock, before: boolean): void {
+    if (block.kind === 'payment') return this.#purchase(job, item, block, session);
     // A choice is the bot's to make: only when it asks again does it wait for the person.
-    if (block.kind === 'decision' && !before) return this.#failed(job, item, nobodyThere(block.question), session);
+    if (block.kind === 'decision' && !before) return this.#failed(job, item, askedAlone(block.question), session);
     // The browser may have written it down already, with the page to open.
     const [waiting] = this.#god.waiting(job, item.position);
     if (waiting) return this.#park(job, item, waiting);
     this.#park(job, item, { kind: block.kind, text: block.question }, session, block.prepared);
+  }
+
+  /**
+   * The bot asks for what the person answered at this step, and the step's check does not pass: one
+   * more try is told so, and after that the person has to look at it again.
+   */
+  #stillAsks(job: Job, item: CheckedItem, block: BotBlock, session: GodModeSessionView | null, missing: readonly string[]): void {
+    if (block.kind === 'payment' && (session || item.pays)) return this.#purchase(job, item, block, session);
+    const asked = (this.#answeredSteps.get(job.id)?.get(item.position) ?? 0) + 1;
+    this.#answered(job.id, item.position, asked);
+    this.#failed(job, item, askedAgain(block), session, missing, asked > 1 ? block : null);
+  }
+
+  /** The bot stands before a purchase: God mode's cap lets it through with no yes, once, or it waits for the person. */
+  #purchase(job: Job, item: JobItem, block: BotBlock, session: GodModeSessionView | null): void {
+    const said = this.#god.purchase(job.threadId, block.total);
+    if (said === 'ok') return this.#letPay(job, item);
+    if (session) this.#park(job, item, purchaseWaits(block.question, said, block.total), session, block.prepared);
+    else this.#askToPay(job, item, block.question, block.prepared, said);
   }
 
   #mayPay(jobId: string, position: number, purchase?: ApprovedPurchase): void {
@@ -960,9 +979,10 @@ export class JobRunner {
 
   /**
    * One failed try at the item; after the last one the job asks the person. In God mode the step is
-   * parked instead, and at once when something of it already waits for them.
+   * parked instead, and at once when something of it already waits for them. `needs`: what the bot
+   * cannot go on without, so no more tries.
    */
-  #failed(job: Job, item: JobItem, failure: string, session: GodModeSessionView | null = null, missing: readonly string[] = []): void {
+  #failed(job: Job, item: JobItem, failure: string, session: GodModeSessionView | null = null, missing: readonly string[] = [], needs: BotBlock | null = null): void {
     if (this.#leftOut(job, item)) return;
     if (session) {
       const [waiting] = this.#god.waiting(job, item.position);
@@ -982,17 +1002,19 @@ export class JobRunner {
     const usual = job.persist || session ? Math.max(this.#maxAttempts, GOAL_MODE_ATTEMPTS) : this.#maxAttempts;
     const tries = job.tries === 0 ? Infinity : (job.tries ?? usual);
     const count = item.attempts + 1;
-    const final = count >= tries;
+    const final = count >= tries || needs !== null;
+    const after = `${count} ${count === 1 ? 'try' : 'tries'}`;
     this.#store.itemFailed(job.id, item.position, failure, final && !session);
     this.#record(job, `step ${item.position + 1} failed`);
     if (session) {
       const first = item.after === undefined && count >= TRIES_BEHIND_PARKED ? job.items.find((i) => isParked(i) && i.parked?.with === undefined && i.position < item.position) : undefined;
+      if (needs) return this.#park(job, item, { kind: needs.kind, text: needs.question }, session, failure);
       if (first?.parked) return this.#park(job, item, { kind: first.parked.kind, text: `It waits with step ${first.position + 1}`, with: first.position });
-      if (final) return this.#park(job, item, { kind: 'stuck', text: `It did not pass after ${tries} tries: ${failure}` }, session);
+      if (final) return this.#park(job, item, { kind: 'stuck', text: `It did not pass after ${after}: ${failure}` }, session);
     } else if (final) {
       this.#block(job, {
         kind: 'stuck',
-        question: `Step ${item.position + 1} ("${item.title.slice(0, 120)}") did not pass after ${tries} tries: ${failure.slice(0, 200)}. How should I go on?`,
+        question: `Step ${item.position + 1} ("${item.title.slice(0, 120)}") did not pass after ${after}: ${failure.slice(0, 300)}. How should I go on?`,
         position: item.position,
       });
       return;
@@ -1117,10 +1139,6 @@ function add<T>(map: Map<string, Set<T>>, jobId: string, value: T): void {
   set.add(value);
   map.set(jobId, set);
 }
-
-/** God mode: what the bot is told when it asks the person to choose. */
-const nobodyThere = (question: string): string =>
-  `you asked "${question.slice(0, 200)}", and nobody is there to answer: take the option you would recommend, write it down in a majarra-chose block and go on`;
 
 /** A reviewer's words on one line, without the blocks meant for the goal. */
 const oneLine = (text: string): string => replyWords(text).replace(/\s+/g, ' ').trim().slice(0, 300);

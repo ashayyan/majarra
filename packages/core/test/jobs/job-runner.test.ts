@@ -2,7 +2,7 @@
  * P11-B1 / P11-B2: goal mode through the real orchestrator and store, with a scripted engine.
  * The engine plays the bot; the runner checks every item's evidence itself.
  */
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
@@ -905,6 +905,42 @@ describe('hard blocks (P11-B2)', () => {
       expect(second.prompts[1]).not.toContain('The person answered your question');
     },
   );
+
+  it("what the person did passes the step, though the bot asks for it again, and the reason is in the person's words", async () => {
+    for (const done of [true, false]) {
+      rmSync(path.join(work, 'a.txt'), { force: true });
+      const engine = new ScriptEngine((prompt) =>
+        stepOf(prompt) === null ? { text: fence('plan', [TWO[0]]) } : { text: fence('blocked', { kind: 'login', question: 'Sign in to the shop?' }) },
+      );
+      const { runner } = setup(engine);
+      const job = runner.start({ threadId, goal: 'one file', persist: true });
+      await runner.idle();
+      if (done) writeFileSync(path.join(work, 'a.txt'), 'a');
+      runner.answer(job.id, 'I did it.');
+      await runner.idle();
+      const end = runner.store.get(job.id);
+      if (done) expect(end).toMatchObject({ status: 'done', items: [{ attempts: 1, lastFailure: null }] });
+      else {
+        expect(end?.items[0]?.lastFailure).toBe('The bot asked for the same sign-in again: "Sign in to the shop?"');
+        expect(end?.block).toMatchObject({ kind: 'stuck', question: expect.stringContaining('did not pass after 2 tries: The bot asked for the same sign-in again') });
+        // Once more is a try, twice is a question: not the ten tries of Goal mode.
+        expect(engine.prompts).toHaveLength(4);
+        runner.cancel(job.id);
+      }
+    }
+  });
+
+  it('no goal starts on a chat that was deleted, or that never was', async () => {
+    const engine = new ScriptEngine(() => ({ text: DONE }));
+    const { runner } = setup(engine);
+    const threads = new ThreadStore(db);
+    const gone = threads.create({ title: 'Gone' }).id;
+    threads.markDeleted(gone, { forgetFacts: false });
+    for (const id of [gone, 'never']) expect(() => runner.start({ threadId: id, goal: 'one file' })).toThrow(ThreadNotFoundError);
+    expect(runner.store.unfinished()).toEqual([]);
+    await runner.idle();
+    expect(engine.prompts).toEqual([]);
+  });
 
   it('a different question at the same step still goes to the person', async () => {
     let tries = 0;

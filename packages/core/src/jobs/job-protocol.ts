@@ -267,9 +267,37 @@ export function sameBlock(a: BotBlock, b: BotBlock): boolean {
   return a.kind === b.kind && askedAs(a.question) === askedAs(b.question);
 }
 
-/** P11-B2: why a repeated block is not put to the person again; the bot reads it on its next try. */
-export function repeatedBlock(block: BotBlock, where: string): string {
-  return `you already asked the person "${block.question.slice(0, 200)}" ${where} and they answered it; their answer is earlier in this chat. Go on with what they said, or ask something new`;
+/** P11-B2: why a repeated question is not put to the person again; the bot reads it on its next try. */
+export function repeatedQuestion(question: string, where: string): string {
+  return `you already asked the person "${question.slice(0, 200)}" ${where} and they answered it; their answer is earlier in this chat. Go on with what they said, or ask something new`;
+}
+
+/** God mode: what the bot is told when it asks the person to choose. */
+export const nobodyThere = (question: string): string =>
+  `you asked "${question.slice(0, 200)}", and nobody is there to answer: take the option you would recommend, write it down in a majarra-chose block and go on`;
+
+const ASKED_FOR: Record<BotBlock['kind'], string> = {
+  login: 'for the same sign-in',
+  payment: 'for the same payment',
+  captcha: 'for the same human check',
+  decision: 'the same question',
+};
+
+/*
+ * Why a try did not count when the bot broke a rule. The person reads these on the step, so they
+ * say what happened; what the bot has to do about it is `failureForBot`.
+ */
+export const askedAgain = (block: BotBlock): string => `The bot asked ${ASKED_FOR[block.kind]} again: "${block.question.slice(0, 200)}"`;
+export const askedAlone = (question: string): string => `The bot asked "${question.slice(0, 200)}" while nobody was there to answer`;
+export const PAY_NOT_SHOWN = 'The bot did not stop before paying to show what it buys, from whom and the exact total';
+
+/** Why the last try did not pass, as the bot's next try reads it. */
+function failureForBot(failure: string): string {
+  const [, again] = /^The bot asked (?:for )?the same [a-z -]+ again: "([\s\S]*)"$/.exec(failure) ?? [];
+  if (again !== undefined) return repeatedQuestion(again, 'at this step');
+  const [, alone] = /^The bot asked "([\s\S]*)" while nobody was there to answer$/.exec(failure) ?? [];
+  if (alone !== undefined) return nobodyThere(alone);
+  return failure === PAY_NOT_SHOWN ? 'a step that books or buys must stop before paying and end with a payment block that shows what, from whom and the exact total' : failure;
 }
 
 /**
@@ -375,7 +403,7 @@ export function itemPrompt(input: {
     `It counts as done when ${describeEvidence(input.evidence)}; I check that myself.`,
     ...(input.by === 'helpers' ? ['', HELPERS_STEP] : []),
     ...(input.answer ? ['', `The person answered your question: ${input.answer}`] : []),
-    ...(input.failure ? ['', `The last attempt did not pass: ${input.failure}. Try a different approach this time.`] : []),
+    ...(input.failure ? ['', `The last attempt did not pass: ${failureForBot(input.failure)}. Try a different approach this time.`] : []),
     ...(input.redo ? ['', REDO_NOTE] : []),
     ...(god !== undefined ? ['', god] : input.persist ? ['', GOAL_MODE_NOTE] : []),
     ...(input.missing && input.missing.length > 0

@@ -225,14 +225,16 @@ describe('the choices of the bot', () => {
     const { id } = await kit.carry('x');
     expect(kit.turns(0)).toHaveLength(2);
     expect(kit.turns(0)[1]).toContain('take the option you would recommend');
+    expect(kit.changes.flatMap((j) => j.items[0]?.lastFailure ?? [])[0]).toBe('The bot asked "Blue or green?" while nobody was there to answer');
     expect(kit.step(id, 0).parked).toEqual({ kind: 'decision', text: 'Blue or green?' });
     expect(kit.step(id, 1).status).toBe('done');
-    // Answered once, it is not put to the person again: it counts as a try.
+    // Answered once, it counts as a try the first time it comes again, and waits for the person after the second.
     kit.runner.answer(id, 'Blue', { position: 0 });
     await kit.runner.idle();
+    expect(kit.turns(0)).toHaveLength(4);
     expect(kit.turns(0)[2]).toContain('Blue');
     expect(kit.turns(0)[3]).toContain('you already asked the person');
-    expect(kit.step(id, 0).parked?.kind).toBe('stuck');
+    expect(kit.step(id, 0)).toMatchObject({ parked: { kind: 'decision', text: 'Blue or green?' }, lastFailure: 'The bot asked the same question again: "Blue or green?"' });
   });
 
   it('nothing is asked before the plan', async () => {
@@ -286,6 +288,28 @@ describe('an answer given while the step is at work', () => {
     expect(kit.turns(0)[1]).toContain('I did this myself: Sign in to the shop');
     expect(kit.turns(0)).toHaveLength(3);
     expect(kit.step(id, 0).attempts).toBe(2);
+  });
+
+  it('what the person did counts when the bot asks for it again without a look', async () => {
+    const kit = answered((k, entry) => (k.write('a.md'), k.runner.answerEntry(entry, 'done')), () => blocked('login', 'Sign in to the shop'));
+    const { id } = await kit.carry('x');
+    expect(kit.job(id).status).toBe('done');
+    expect(kit.turns(0)).toHaveLength(2);
+    expect(kit.step(id, 0)).toMatchObject({ status: 'done', attempts: 1, lastFailure: null });
+  });
+
+  it('a payment the person made counts too, and one they did not make waits again', async () => {
+    const pay = '\n```majarra-blocked\n{"kind": "payment", "question": "Buy the flight", "prepared": "Seat 4A"}\n```';
+    for (const paid of [true, false]) {
+      const kit: JobKit = kitOf([step('a', { pays: true })], () => ({ 0: () => pay }));
+      const { id } = await kit.carry('x');
+      expect(kit.step(id, 0).parked?.kind).toBe('payment');
+      if (paid) kit.write('a.md');
+      kit.runner.answerEntry(waitingOf(kit)[0] ?? '', 'done');
+      await kit.runner.idle();
+      expect(kit.step(id, 0)).toMatchObject(paid ? { status: 'done' } : { status: 'open', parked: { kind: 'payment' } });
+      expect(kit.turns(0)).toHaveLength(2);
+    }
   });
 
   it('skip leaves the step out, also when the turn ends without asking', async () => {

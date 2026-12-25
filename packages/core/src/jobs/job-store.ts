@@ -214,15 +214,15 @@ export class JobStore {
     const id = this.#newId();
     const at = this.#stamp();
     try {
-      this.#db
+      const made = this.#db
         .prepare(
           `INSERT INTO goal_job (id, thread_id, goal, status, budget_usd, persist, tries, created_at, updated_at)
-           VALUES (?, ?, ?, 'planning', ?, ?, ?, ?, ?)`,
+           SELECT ?, id, ?, 'planning', ?, ?, ?, ?, ? FROM thread WHERE id = ? AND deleted_at IS NULL`,
         )
-        .run(id, input.threadId, input.goal, input.budgetUsd ?? null, input.persist === true ? 1 : 0, input.tries ?? null, at, at);
+        .run(id, input.goal, input.budgetUsd ?? null, input.persist === true ? 1 : 0, input.tries ?? null, at, at, input.threadId);
+      if (Number(made.changes) === 0) throw new ThreadNotFoundError();
     } catch (error) {
       if (error instanceof Error && /UNIQUE constraint failed: goal_job\.thread_id/.test(error.message)) throw new JobBusyError();
-      if (error instanceof Error && /FOREIGN KEY constraint failed/.test(error.message)) throw new ThreadNotFoundError();
       throw error;
     }
     return this.get(id) as Job;
