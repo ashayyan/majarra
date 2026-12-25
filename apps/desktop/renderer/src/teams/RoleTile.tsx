@@ -2,15 +2,16 @@ import type { CSSProperties, KeyboardEvent, PointerEvent as ReactPointerEvent, R
 import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
-import { Planet } from '../planets/Planet';
 import type { PlanetColor } from '../planets/looks';
 import { RowMenu, type RowMenuItem } from '../states/RowMenu';
 import type { TeamRoleDraft } from './model';
+import { RoleMark } from './RoleMark';
 import { PART_TEXT, roleName, type RoleNote } from './roleWords';
 
 interface RoleTileProps {
   role: TeamRoleDraft;
-  color: PlanetColor;
+  /** The colour of the bot of its own; null without one. */
+  color: PlanetColor | null;
   /** The bot of its own, when it has one. */
   worksAs?: string | undefined;
   /** This role works in a run now. */
@@ -26,7 +27,7 @@ interface RoleTileProps {
   held?: { dx: number; dy: number } | null;
 }
 
-/** One role on the line: its bot's planet, what it is called and does, what it runs on, and the one thing to know about it now. */
+/** One role on the line: its mark, what it is called and does, what it runs on, and the one thing to know about it now. */
 export function RoleTile({ role, color, worksAs, working, note, pick, menu, onOpen, onKeyDown, onPointerDown, held }: RoleTileProps) {
   const t = useT();
   const name = roleName(t, role);
@@ -34,7 +35,7 @@ export function RoleTile({ role, color, worksAs, working, note, pick, menu, onOp
   return (
     <div className="team-tile" data-role={role.id} data-held={held ? '' : undefined} data-grab={onPointerDown ? '' : undefined} style={style} onPointerDown={onPointerDown}>
       <span className="team-tile-planet">
-        {working ? <Planet color={color} size={64} state="thinking" label={t('botStateThinking')} /> : <Planet color={color} size={64} />}
+        <RoleMark kind={role.kind} color={color} size={64} now={working ? { state: 'thinking', label: t('botStateThinking') } : undefined} />
       </span>
       <button
         type="button"

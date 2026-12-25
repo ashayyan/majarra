@@ -79,6 +79,18 @@ describe('the Team tab', () => {
     expect(screen.getByText(`${en.teamLiveSentBackOne}.`)).toBeInTheDocument();
   });
 
+  it('draws a planet only for a role that a bot plays', async () => {
+    const bot = SAMPLE_BOTS[1];
+    const team = { ...SAMPLE_TEAM, roles: SAMPLE_TEAM.roles.map((r) => (r.id === 'page' ? { ...r, botId: bot?.id } : r)) };
+    await openPanel(atWork(), { 'team.list': () => ok({ teams: [team] }) });
+    // The bot's role and the helper under it are its planet, the other roles are not.
+    const page = row(SAMPLE_TEAM_LIVE.roles.find((r) => r.roleId === 'page')?.label ?? '');
+    await waitFor(() => expect(page.querySelectorAll('.planet')).toHaveLength(2));
+    expect(page.querySelector('.planet')).toHaveAttribute('data-color', bot?.avatar);
+    expect(document.querySelectorAll('.planet')).toHaveLength(2);
+    expect(screen.getAllByRole('img', { name: en.botStateWaiting })[0]).toHaveClass('role-mark');
+  });
+
   describe('a turn that ended', () => {
     const goal = (status: JobView['status']): JobView => ({
       id: 'job-1',

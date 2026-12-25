@@ -351,7 +351,7 @@ export function TeamEditor({ bridge, bots, history, step, dirty, saved, onBack, 
   const look = (role: TeamRoleDraft) => {
     const own = bots.find((b) => b.id === role.botId);
     return {
-      color: (own ?? bot)?.avatar ?? 'sky',
+      color: own?.avatar ?? null,
       worksAs: own && own.id !== draft.botId ? own.name : undefined,
       working: running?.roles.some((r) => r.roleId === role.id && r.status === 'running') ?? false,
       note: noteOf(role),

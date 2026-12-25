@@ -26,7 +26,7 @@ interface Held {
 
 interface TeamStepsProps {
   roles: readonly TeamRoleDraft[];
-  look: (role: TeamRoleDraft) => { color: PlanetColor; worksAs?: string | undefined; working: boolean; note: RoleNote | null; pick: ReactNode };
+  look: (role: TeamRoleDraft) => { color: PlanetColor | null; worksAs?: string | undefined; working: boolean; note: RoleNote | null; pick: ReactNode };
   onMove: (roles: TeamRoleDraft[], roleId: string) => void;
   onOpen: (roleId: string) => void;
   onAdd: (kind: TeamRoleKind) => void;

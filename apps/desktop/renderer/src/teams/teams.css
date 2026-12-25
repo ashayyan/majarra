@@ -1,5 +1,5 @@
-/* Model teams: the list, and the page a team is designed on. The roles are planets on a line of work,
-   one step under another; roles of one step share a surface. Logical sides only. */
+/* Model teams: the list, and the page a team is designed on. The roles stand on a line of work,
+   one step under another, each the planet of its bot or the icon of what it does; roles of one step share a surface. Logical sides only. */
 
 .team-list h3,
 .team-page h3 {
@@ -29,7 +29,7 @@
   flex-direction: column;
 }
 
-.team-line-step > .planet + .planet {
+.team-line-step > :is(.planet, .role-mark) + .planet {
   margin-block-start: -12px;
 }
 
@@ -40,15 +40,33 @@
   border-inline-start: 1px solid var(--line);
 }
 
-.team-line-role {
-  display: grid;
+/* The circle is as wide as a planet with its glow. */
+.role-mark {
+  position: relative;
+  display: inline-grid;
+  flex: none;
   place-items: center;
-  inline-size: 28px;
-  block-size: 28px;
-  margin: 3px;
-  border-radius: 50%;
+  color: var(--ink-2);
+}
+
+.role-mark::before {
+  position: absolute;
+  inset: 10%;
   background: var(--hover);
-  color: var(--mute);
+  border-radius: 50%;
+  content: '';
+}
+
+.role-mark > .line-icon {
+  position: relative;
+}
+
+.role-mark > .work-mark {
+  position: absolute;
+  inset-block-end: 4%;
+  inset-inline-end: 4%;
+  background: var(--card);
+  border-radius: 50%;
 }
 
 /* ---------- The list ---------- */

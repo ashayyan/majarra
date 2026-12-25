@@ -53,8 +53,8 @@ function useNow(on: boolean): number {
   return now;
 }
 
-/** The colour of each role's bot, as the team is now: a run does not say which bot its roles work as. */
-function useRoleColors(bridge: MajarraBridge, teamId: string | null): (roleId: string | null) => PlanetColor {
+/** The colour of each role's own bot, as the team is now: a run does not say which bot its roles work as. */
+function useRoleColors(bridge: MajarraBridge, teamId: string | null): (roleId: string | null) => PlanetColor | null {
   const [known, setKnown] = useState<{ team: ModelTeamView | undefined; bots: readonly BotSummary[] }>({ team: undefined, bots: [] });
   useEffect(() => {
     let live = true;
@@ -66,8 +66,8 @@ function useRoleColors(bridge: MajarraBridge, teamId: string | null): (roleId: s
     };
   }, [bridge, teamId]);
   return (roleId) => {
-    const botId = known.team?.roles.find((r) => r.id === roleId)?.botId ?? known.team?.botId;
-    return known.bots.find((b) => b.id === botId)?.avatar ?? 'sky';
+    const botId = known.team?.roles.find((r) => r.id === roleId)?.botId;
+    return known.bots.find((b) => b.id === botId)?.avatar ?? null;
   };
 }
 
@@ -93,11 +93,11 @@ function TeamAtWork({ bridge, threadId, seen: { live, at }, onOpenThread }: { br
     const seconds = r.seconds + (r.state === 'working' || r.state === 'sent_back' ? Math.max(0, now - at) / 1000 : 0);
     return seconds >= 1 ? formatLatency(Math.floor(seconds) * 1000) : null;
   };
-  const helper = (h: LiveHelper) => <LiveRow key={h.threadId} bridge={bridge} name={h.title} small color={colorOf(h.roleId)} state={h.state} used={h.used} threadId={h.threadId} onOpen={onOpenThread} />;
+  const helper = (h: LiveHelper) => <LiveRow key={h.threadId} bridge={bridge} name={h.title} small kind={live.roles.find((r) => r.roleId === h.roleId)?.kind ?? 'sidekick'} color={colorOf(h.roleId)} state={h.state} used={h.used} threadId={h.threadId} onOpen={onOpenThread} />;
   const role = (r: LiveRole) => {
     const own = live.helpers.filter((h) => h.roleId === r.roleId);
     return (
-      <LiveRow key={r.roleId} bridge={bridge} name={r.label} color={colorOf(r.roleId)} state={r.state} used={r.used} planned={r.planned} time={timeOf(r)} threadId={r.threadId} onOpen={onOpenThread}>
+      <LiveRow key={r.roleId} bridge={bridge} name={r.label} kind={r.kind} color={colorOf(r.roleId)} state={r.state} used={r.used} planned={r.planned} time={timeOf(r)} threadId={r.threadId} onOpen={onOpenThread}>
         {own.length > 0 && (
           <ul className="team-live-helpers" aria-label={fillTemplate(t('teamLiveHelpersOf'), { role: r.label })}>
             {own.map(helper)}

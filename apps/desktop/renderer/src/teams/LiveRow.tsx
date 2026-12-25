@@ -4,10 +4,11 @@ import { steerMessage } from '../chat/queue';
 import { fillTemplate } from '../galaxy/model';
 import { useT, type MessageKey } from '../i18n';
 import { LineIcon } from '../icons/LineIcon';
-import { Planet } from '../planets/Planet';
 import type { PlanetColor } from '../planets/looks';
 import { stopChat } from './api';
 import { isAtWork, LIVE_PLANET, LIVE_WORD, type EngineUsed, type LiveState } from './live';
+import type { TeamRoleKind } from './model';
+import { RoleMark } from './RoleMark';
 import { runsOn } from './roleWords';
 
 /** What became of the words for a role that works. */
@@ -19,7 +20,9 @@ const TELL_MAX = 4000;
 interface LiveRowProps {
   bridge: MajarraBridge;
   name: string;
-  color: PlanetColor;
+  kind: TeamRoleKind;
+  /** The colour of the bot of its own; null without one. */
+  color: PlanetColor | null;
   /** A helper is smaller than the role it helps. */
   small?: boolean;
   state: LiveState;
@@ -35,7 +38,7 @@ interface LiveRowProps {
 }
 
 /** One role or helper at work: its planet, how it stands in a word, what it runs on, and what the person can do with it now. */
-export function LiveRow({ bridge, name, color, small = false, state, used, planned, time = null, threadId, onOpen, children }: LiveRowProps) {
+export function LiveRow({ bridge, name, kind, color, small = false, state, used, planned, time = null, threadId, onOpen, children }: LiveRowProps) {
   const t = useT();
   const id = useId();
   const [telling, setTelling] = useState<string | null>(null);
@@ -73,7 +76,7 @@ export function LiveRow({ bridge, name, color, small = false, state, used, plann
   return (
     <li className="team-live-row" data-state={state} data-small={small || undefined}>
       <div className="team-live-main">
-        <Planet color={color} size={small ? 24 : 40} state={LIVE_PLANET[state]} label={t(LIVE_WORD[state])} />
+        <RoleMark kind={kind} color={color} size={small ? 24 : 40} now={{ state: LIVE_PLANET[state], label: t(LIVE_WORD[state]) }} />
         <div className="team-live-text">
           <b dir="auto">{name}</b>
           <span className="team-live-state">

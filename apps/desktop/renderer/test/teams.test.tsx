@@ -472,7 +472,7 @@ describe('the list of teams', () => {
     const bot = SAMPLE_BOTS[1] as BotSummary;
     const roles = [newRole([], 'planner', 'claude', null), { ...newRole([], 'reviewer', 'codex', null), botId: bot.id }, { ...newRole([], 'builder', 'claude', null), botId: 'a bot that is gone' }];
     const { container } = render(<TeamLine roles={roles} bots={SAMPLE_BOTS} />);
-    expect(container.querySelectorAll('.team-line-role')).toHaveLength(2);
+    expect(container.querySelectorAll('.role-mark')).toHaveLength(2);
     expect([...container.querySelectorAll('.planet')].map((p) => p.getAttribute('data-color'))).toEqual([bot.avatar]);
   });
 
