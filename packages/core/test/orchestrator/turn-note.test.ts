@@ -45,7 +45,7 @@ it('is read with that message only, and is not in the chat', async () => {
   await sent.done;
   await orchestrator.send({ threadId, text: 'more' }).done;
   expect(engine.prompts).toEqual([`plain words\n\n${NOTE}`, 'more']);
-  expect(threads.get(threadId).messages.map((m) => m.text).join('\n')).not.toContain(NOTE);
+  expect(threads.get(threadId)?.messages.map((m) => m.text).join('\n')).not.toContain(NOTE);
   // The note is Majarra's own, not outside text.
   expect(db.prepare('SELECT untrusted_at FROM thread WHERE id = ?').get(threadId)).toEqual({ untrusted_at: null });
 });
