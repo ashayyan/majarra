@@ -68,7 +68,8 @@ itself with the same states; after a change to its looks, draw those again with 
 | Needs you | an eclipse: dark face, yellow ring | Needs you |
 | Limit reached, paused, failed | grey and still | the same word |
 
-Nothing else in the app is drawn as a planet or in a planet's colour.
+Nothing else in the app is drawn as a planet or in a planet's colour. A role of a team is a planet only when a bot plays
+it; otherwise it is the icon of its work (`RoleMark`).
 
 ## 5. Motion
 
@@ -108,6 +109,8 @@ Shared parts are in `ui.css`; a screen places them and does not restyle them.
 | Focus | 2px in `--ink`, 2px away, on the keyboard only |
 
 Icons are one line set, 18px, 1.6 stroke, round caps.
+
+A link in a reply or a source list opens in the browser only after a question that shows its whole address.
 
 ## 7. What the tests hold
 

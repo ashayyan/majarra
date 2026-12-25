@@ -92,7 +92,8 @@ Paths are under `apps/desktop/renderer/src`, `apps/desktop/main/src`, `packages/
 - Starter team (General, Researcher, Computer operator) and bot packs/catalogue (`offers/`, `teams/`).
 - Chats per bot, forks, follow-ups, queued messages while a bot works, long-thread paging (`chat/`, `messages/`).
 - Rooms: group chats with several bots, a lead, @mentions (`rooms/`).
-- Pipelines of 2 to 5 bots and model teams (`pipeline/`, `teams/`, core `team/`).
+- Teams: up to twelve roles, each with its own engine, model and backups, at work in one chat (`teams/`, core `team/`,
+  `docs/adr/0005`). Pipelines are teams whose roles name bots; their own screen is gone.
 - Galaxy home and rail (bots as planets, live states) (`galaxy/`, `shell/GalaxyRail.tsx`, `sprites/`).
 - Command palette and keyboard map (`palette/`, `keymap/`), ask bar over any app (`askbar/`), deep links (`links/`).
 
@@ -110,7 +111,8 @@ Paths are under `apps/desktop/renderer/src`, `apps/desktop/main/src`, `packages/
   60 steps, 3 levels); composer toggle; up to 10 tries per failing step (core `jobs/`, `jobs/JobPanel.tsx`). PR #279.
 - Sub-agents ("helpers"): up to 50 per task, chosen concurrency, one level of nesting, can use another bot
   (core `team/delegate.ts`, `chat/HelperLimits`). PR #279.
-- God mode: time-boxed auto-approve with a spending cap (`godmode/`, core `policy/god-mode.ts`).
+- God mode: for one chat or bot, on this PC or one machine, with a time window and a spending cap. Each step is judged:
+  it goes, goes after a copy, waits in a report, or is refused (`godmode/`, core `policy/god-*.ts`, `docs/adr/0006`).
 - Approvals: per bot and per chat levels, risk classes, always-allow, ask-first rules, earlier yeses
   (`approval/`, core `policy/`).
 - Routines: scheduled runs (cron, interval, once, plain sentence) (`routines/`). Check whether event triggers and
@@ -224,7 +226,7 @@ Build it with skills from skills.sh for web apps and landing pages. Dark theme.
   `xvfb-run -a npx playwright test` in `e2e/`.
 - A new IPC channel goes in every channel list: shared, preload, `bridge.ts`, `mockBridge.ts`,
   `e2e/bridge-contract.ts`, and the ipc-router and preload tests.
-- Migrations are numbered `schema-vN.ts` in core `store/`; the newest is v57; never leave a gap.
+- Migrations are numbered `schema-vN.ts` in core `store/`; the newest is v65; never leave a gap.
 - CI runs 9 checks. Windows visual baselines: see `CLAUDE.md`. Wait for a Windows run to finish before pushing
   the same branch again.
 - Known sandbox-only failure: core "cancel kills claude and its children within 1000 ms" (passes on CI).
