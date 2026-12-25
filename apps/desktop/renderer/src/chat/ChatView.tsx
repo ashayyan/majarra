@@ -317,10 +317,12 @@ export function ChatView({
   const panel = useThisWorkPanel();
   // A plan opens the panel by itself, once per chat; so does each question it cannot go on without.
   const openPlan = useEffectEvent((key: string) => panel?.once(key, 'plan'));
+  // What the person looks at in the panel stays: the line over the message box says the plan is ready.
+  const openDraft = useEffectEvent((key: string) => panel?.open === false && openPlan(key));
   const plan = job.job;
   const draftId = planMode.plan?.status === 'draft' ? planMode.plan.id : null;
   useEffect(() => {
-    if (draftId !== null) openPlan(`draft:${draftId}`);
+    if (draftId !== null) openDraft(`draft:${draftId}`);
   }, [draftId]);
   const planKey = plan && isJobActive(plan) ? `plan:${plan.threadId}` : null;
   // A yes or no is asked right over the message box; anything else is answered in the plan.
@@ -990,11 +992,11 @@ export function ChatView({
   if (bridge && state.threadId && !room) {
     menuItems.push({ id: 'helpers', label: t('agentsHelpersOpen'), open: helpersOpen, run: () => setHelpersOpen((o) => !o) });
   }
-  if (threadId && onNewChat) menuItems.push({ id: 'new', label: t('chatNew'), run: onNewChat });
   if (saved) {
     const { percent } = roomLeft;
     menuItems.push({ id: 'room', label: percent === null ? t('chatRoom') : fillTemplate(t('chatRoomIn'), { percent: `${String(percent)}%` }), run: () => setRoomLeftOpen(true) });
   }
+  if (threadId && onNewChat) menuItems.push({ id: 'new', label: t('chatNew'), run: onNewChat });
   menuItems.push(...actions.items.map(({ id, label, bad, run }, i) => ({ id, label, bad, run, apart: i === 0 })));
 
   return (

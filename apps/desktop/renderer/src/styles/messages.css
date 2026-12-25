@@ -108,6 +108,7 @@
   text-align: start;
   overflow-wrap: normal;
   white-space: pre;
+  line-height: 20px;
   border-radius: var(--r-card);
 }
 

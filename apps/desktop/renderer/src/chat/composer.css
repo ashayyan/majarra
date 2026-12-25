@@ -113,8 +113,16 @@
     white-space: nowrap;
   }
 
+  /* What does not fit goes to a second line, to its end. The model gives up its room first. */
   .chat-actions {
     flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .chat-actions > .pick[data-align='end'] {
+    /* All the room there is on its line; the gap before it only counts on a line without it. */
+    flex: 99 1 5rem;
+    justify-content: flex-end;
   }
 
   .chat-hint {

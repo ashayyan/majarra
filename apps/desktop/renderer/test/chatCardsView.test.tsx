@@ -222,10 +222,10 @@ describe('/model', () => {
     const bridge = createMockBridge({ threads: [thread], bots: SAMPLE_BOTS, reply: 'manual' });
     render(<ChatView bridge={bridge} threadId={thread.id} />);
     const user = userEvent.setup();
-    await screen.findByRole('button', { name: `${en.chatModelLabel}: ${en.chatModeBot}` });
+    await screen.findByRole('button', { name: `${en.chatModelLabel}: ${en.chatModelBot}` });
     await user.type(screen.getByRole('textbox', { name: en.chatPromptLabel }), '/model');
     const picker = screen.getByRole('group', { name: en.slashModelTitle });
-    expect(within(picker).getByRole('button', { name: en.chatModeBot })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(picker).getByRole('button', { name: en.chatModelBot })).toHaveAttribute('aria-pressed', 'true');
     await user.keyboard(' opus{Enter}');
     expect(await screen.findByRole('button', { name: `${en.chatModelLabel}: ${en.chatModelOpus}` })).toBeInTheDocument();
     expect(bridge.modelSets).toEqual([{ threadId: thread.id, model: 'opus' }]);

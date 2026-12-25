@@ -228,15 +228,14 @@
 .chat-waiting {
   display: grid;
   gap: var(--s-2);
-  padding-block: var(--s-2);
-  border-block-start: 1px solid var(--line);
+  padding-block-end: var(--s-2);
 }
 
 .chat-waiting ol {
   display: grid;
   gap: var(--s-2);
   margin: 0;
-  padding-inline-start: var(--s-4);
+  padding: 0;
 }
 
 .chat-waiting li {
@@ -247,6 +246,7 @@
 }
 
 .chat-waiting-text {
+  flex: 1 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -864,7 +864,7 @@
 .slash-pop {
   position: absolute;
   z-index: 5;
-  inset-block-end: calc(100% - 28px);
+  inset-block-end: calc(100% + 6px);
   inset-inline-start: var(--s-3);
   inline-size: min(26rem, calc(100% - 2 * var(--s-3)));
   background: var(--pop);
@@ -1034,7 +1034,7 @@
 .mention-pop {
   position: absolute;
   z-index: 5;
-  inset-block-end: calc(100% - 28px);
+  inset-block-end: calc(100% + 6px);
   inset-inline-start: var(--s-3);
   inline-size: min(20rem, calc(100% - 2 * var(--s-3)));
   background: var(--pop);

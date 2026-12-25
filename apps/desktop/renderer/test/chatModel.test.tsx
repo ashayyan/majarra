@@ -143,7 +143,7 @@ describe('what the picker offers', () => {
   it('puts each model once, under one heading, with what the chat runs on always there', () => {
     const now: ModelChoice = { engine: 'grok', model: 'grok-9', effort: null };
     const options = modelOptions({ now, kept: [claude('opus')], ready: ['claude', 'codex'], forBot: true });
-    expect(options.map((o) => o.label)).toEqual([en.chatModeBot, en.chatModelOpus, en.chatModelDefault, en.chatModelSonnet, en.chatModelHaiku, CODEX, `${engineName('grok')}, grok-9`]);
+    expect(options.map((o) => o.label)).toEqual([en.chatModelBot, en.chatModelOpus, en.chatModelDefault, en.chatModelSonnet, en.chatModelHaiku, CODEX, `${engineName('grok')}, grok-9`]);
     const groups = options.map((o) => o.group);
     expect(groups.filter((g, i) => g !== groups[i - 1])).toEqual([...new Set(groups)]);
   });

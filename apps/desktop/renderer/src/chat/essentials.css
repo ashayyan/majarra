@@ -229,6 +229,11 @@
   font: 400 var(--t-small)/18px var(--font);
 }
 
+/* In line with the words when it stands under them. */
+.chat-pasted .btn {
+  margin-inline-start: -11px;
+}
+
 .chat-held {
   display: flex;
   flex-wrap: wrap;
@@ -527,6 +532,11 @@
 
 .keys-ask .field {
   text-align: start;
+}
+
+/* It listens, however it was reached. */
+.keys-ask .field:focus {
+  border-color: var(--ink);
 }
 
 .keys-refused {

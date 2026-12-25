@@ -155,7 +155,7 @@ describe("a new chat's mode and model", () => {
     const onThreadCreated = vi.fn();
     render(<ChatView bridge={bridge} threadId={null} bot={{ id: botId, name: bot.name }} onThreadCreated={onThreadCreated} />);
     expect(ask(en.chatModeBot)).toBeInTheDocument();
-    expect(chip(en.chatModelLabel, en.chatModeBot)).toBeInTheDocument();
+    expect(chip(en.chatModelLabel, en.chatModelBot)).toBeInTheDocument();
     await send();
     await waitFor(() => expect(onThreadCreated).toHaveBeenCalledTimes(1));
     const id = onThreadCreated.mock.calls[0]?.[0] as string;

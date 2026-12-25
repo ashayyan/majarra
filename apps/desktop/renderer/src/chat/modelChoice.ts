@@ -40,7 +40,7 @@ export function levelsOf(choice: ModelChoice, forBot: boolean): readonly TeamEff
 /** "Opus", "Codex", "Codex, gpt-5": what it runs on, without its thinking level. */
 export function modelWords(choice: ModelChoice, forBot: boolean): string {
   const engine = engineOf(choice, forBot);
-  if (engine === null) return translate('chatModeBot');
+  if (engine === null) return translate('chatModelBot');
   const alias = (CHAT_MODELS as readonly string[]).includes(choice.model) ? translate(MODEL_KEYS[choice.model as ChatModel]) : choice.model;
   if (engine === 'claude') return alias;
   return choice.model === '' ? engineName(engine) : `${engineName(engine)}, ${choice.model}`;
