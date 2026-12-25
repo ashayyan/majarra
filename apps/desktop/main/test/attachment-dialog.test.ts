@@ -72,6 +72,7 @@ describe('thread.send with attachments (P12-O3)', () => {
     expect(send).toHaveBeenCalledWith({
       threadId,
       text: 'Sum this up',
+      presence: 'here',
       context: { source: 'a file the person attached', text: 'File: notes.txt\nBuy milk' },
     });
     await expect(handlers['thread.send']({ threadId, text: 'again', attachments: [added.file.id] })).rejects.toBeInstanceOf(NotFoundError);
