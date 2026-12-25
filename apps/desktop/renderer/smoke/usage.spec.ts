@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expectNoAxeViolations } from './axe';
-import { openMore, planLine, side } from './side';
+import { openMore, openPlace, planLine, side } from './side';
 
 // The usage screen against the real renderer build, with the preload stubbed at the window.majarra
 // boundary (as palette.spec.ts does): two plan accounts and one key from accounts.list, what the plans
@@ -323,7 +323,7 @@ test('axe: Home, Usage, Settings and Connected apps have no WCAG A or AA violati
   for (const name of ['Usage', 'Trophies', 'Settings', 'Connected apps']) {
     if (name === 'Usage') await planLine(page).click();
     else if (name === 'Trophies') await openMore(page, name);
-    else await side(page).getByRole('button', { name, exact: true }).click();
+    else await openPlace(page, name);
     await expect(page.getByRole('heading', { level: 2, name: new RegExp(`^${name}`) })).toBeVisible();
     const tabs = page.locator('main [role="tablist"] [role="tab"]');
     const count = await tabs.count();

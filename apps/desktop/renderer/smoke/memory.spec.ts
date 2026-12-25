@@ -133,7 +133,9 @@ test('keyboard only: open from More, add, edit, see the earlier version, forget,
   await expect(more).toBeVisible();
   await more.focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('menuitem', { name: 'Memory' })).toBeFocused();
+  await expect(page.getByRole('menuitem').first()).toBeFocused();
+  const memory = page.getByRole('menuitem', { name: 'Memory' });
+  while (!(await memory.evaluate((el) => el === document.activeElement))) await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
 
   const dialog = sheet(page, 'What Majarra remembers');

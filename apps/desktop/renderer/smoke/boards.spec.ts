@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { SAMPLE_BOARD } from '../src/mock/boards';
 import { expectNoAxeViolations } from './axe';
 import { boardsApp, openVisuals } from './boardsApp';
-import { openSide } from './side';
+import { openPlace } from './side';
 
 // Boards with a real pointer and real layout: what a unit test cannot show.
 const BOARD = SAMPLE_BOARD.id;
@@ -11,8 +11,7 @@ const THREAD = '3f1c2a8e-6b1d-4c1e-9f3a-1a2b3c4d5e01';
 async function openBoard(page: Page) {
   const app = await boardsApp(page);
   await page.goto('/');
-  const nav = await openSide(page);
-  await nav.getByRole('button', { name: 'Boards', exact: true }).click();
+  await openPlace(page, 'Boards');
   await page.getByRole('button', { name: /^Shop at a glance/ }).click();
   await expect(tile(page, 'Sales by month')).toBeVisible();
   return app;
@@ -206,8 +205,7 @@ for (const width of [360, 1280]) {
     await page.setViewportSize({ width, height: 800 });
     const { push } = await boardsApp(page);
     await page.goto('/');
-    const nav = await openSide(page);
-    await nav.getByRole('button', { name: 'Boards', exact: true }).click();
+    await openPlace(page, 'Boards');
     const look = async (view: string) => {
       await expectNoAxeViolations(page, `${view} at ${String(width)} px`);
       expect.soft(await page.evaluate(() => [...document.querySelectorAll('.content-body')].map((el) => el.scrollWidth - el.clientWidth)), view).toEqual([0]);

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { side } from './side';
+import { openPlace } from './side';
 import en from '../src/i18n/en.json' with { type: 'json' };
 import { expectNoAxeViolations } from './axe';
 
@@ -128,7 +128,7 @@ type Stub = { routines: Record<string, unknown>[]; calls: { channel: string; pay
 const stub = (page: Page) => page.evaluate(() => (window as unknown as { routineStub: Stub }).routineStub);
 /** The routines screen, opened from the sidebar. */
 async function routinesScreen(page: Page) {
-  await side(page).getByRole('button', { name: 'Routines', exact: true }).click();
+  await openPlace(page, 'Routines');
   return page.getByRole('main').getByRole('region', { name: 'Routines' });
 }
 
