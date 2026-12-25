@@ -15,3 +15,4 @@ They are used by tests only and are not shipped with the app.
 
 openpyxl.xlsx, libreoffice.xlsx and dates-1904.xlsx were made for these tests, with openpyxl 3.1.5 and
 LibreOffice 24.2: the same two sheets as each program writes them, and a workbook that counts dates from 1904.
+two-lists.xlsx was made with openpyxl 3.1.5: two lists on one sheet with an empty row between them.

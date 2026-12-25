@@ -86,6 +86,44 @@ test('a real Excel file is opened from its folder, edited and saved; another pro
   if (hasOffice) expect(officeRows(file)[1]).toMatch(/^Oak,.*20.*,4,.*80/);
 });
 
+test('a sort takes the list that was clicked and leaves the other list of the sheet alone, and Undo brings every cell back', async () => {
+  test.setTimeout(120_000);
+  const file = path.join(workspace(), 'two.xlsx');
+  mkdirSync(workspace(), { recursive: true });
+  copyFileSync(path.join(FIXTURES, 'two-lists.xlsx'), file);
+  const other = { A6: 'Income', B6: 'Amount', A7: 'Salary', B7: 5, A8: 'Rent', B8: 7, A9: 'Total' };
+  const page = await open();
+  await openPlace(page, say('libraryTitle'));
+  await page.getByRole('tab', { name: say('libraryFolders') }).click();
+  await page.getByRole('treeitem', { name: /two\.xlsx/ }).click();
+  const names = () => Promise.all([1, 2, 3, 4, 5, 6, 7, 8, 9].map((row) => cell(page, row, 1).textContent()));
+  const sort = async (row: number, item: Parameters<typeof say>[0]) => {
+    await cell(page, row, 2).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: say(item), exact: true }).click();
+  };
+  await expect(cell(page, 2, 1)).toHaveText('Oak');
+  const before = await names();
+
+  await sort(3, 'sheetSortLow');
+  const said = page.getByRole('status').filter({ hasText: say('sheetSorted', { from: '2', to: '4' }) });
+  await expect(said).toBeVisible();
+  await expect.poll(names).toEqual(['Item', 'Ash', 'Elm', 'Oak', '', 'Income', 'Salary', 'Rent', 'Total']);
+  await page.screenshot({ path: test.info().outputPath('sorted.png') });
+  await page.getByRole('button', { name: say('sheetUndoOne') }).click();
+  await expect.poll(names).toEqual(before);
+  await expect(said).toBeHidden();
+
+  // The second list, with its headings and its total where they were.
+  await sort(3, 'sheetSortLow');
+  await sort(8, 'sheetSortHigh');
+  await expect(page.getByText(say('sheetSorted', { from: '7', to: '8' }))).toBeVisible();
+  await page.keyboard.press('Control+s');
+  await expect(status(page)).toContainText(say('sheetSaved'));
+  expect(cellsOf(file)).toMatchObject({ A1: 'Item', B1: 'Price', A2: 'Ash', B2: 10, A3: 'Elm', B3: 20, A4: 'Oak', B4: 30, ...other, A7: 'Rent', B7: 7, A8: 'Salary', B8: 5, B9: 12 });
+  expect(cellsOf(file)).not.toHaveProperty('A5');
+  if (hasOffice) expect(officeRows(file).slice(0, 9)).toEqual(['Item,Price', 'Ash,10', 'Elm,20', 'Oak,30', ',', 'Income,Amount', 'Rent,7', 'Salary,5', 'Total,12']);
+});
+
 test('a bot changes a sheet of the chat folder while the person has it open; the file holds both, and the library lists the sheet and the board', async () => {
   test.setTimeout(120_000);
   const file = path.join(workspace(), 'budget.xlsx');
