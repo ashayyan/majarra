@@ -73,6 +73,10 @@ export async function openPlace(page: Page, name: string): Promise<void> {
 }
 
 export const chat = (page: Page): Locator => page.getByRole('main');
+/** The chat just opened has its messages, and nothing runs in it: until then Enter leaves the words in the box. */
+export async function chatReady(page: Page): Promise<void> {
+  await expect(chat(page).locator('section.chat')).toHaveAttribute('aria-busy', 'false');
+}
 export const runLine = (page: Page): Locator => chat(page).locator('.run-line-text');
 export const speakers = (page: Page): Locator => chat(page).locator('.chat-log .speaker');
 export const replies = (page: Page): Locator => chat(page).locator('.chat-log .chat-row--assistant');

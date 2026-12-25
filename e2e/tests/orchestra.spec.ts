@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { MIGRATIONS, runMigrations } from '../../packages/core/src/store/migrations.js';
 import { call } from '../call.js';
 import { isE2eBuild, launchApp, removeProfileDir, type LaunchedApp } from '../launch-app.js';
-import { openPlace, say, shellReady, STARTER, useWideLayout } from '../team.js';
+import { chatReady, openPlace, say, shellReady, STARTER, useWideLayout } from '../team.js';
 
 // The owner's line-up of five roles on four engines, at work in one chat, from the window down to the
 // rows. The engines are scripted (`team` in apps/desktop/main/src/fake-script.ts); the rest is real.
@@ -69,6 +69,7 @@ const teamPanel = (page: Page) => page.getByRole('region', { name: TEAM, exact: 
 /** Picks the team in the chat's plus menu and gives it the work, as a person does. */
 async function giveWork(page: Page, title: string, team: string, words: string): Promise<void> {
   await chatRow(page, title).click();
+  await chatReady(page);
   await page.getByRole('button', { name: say('chatPlusMenu') }).click();
   await page.getByRole('menuitem', { name: say('teamUse') }).click();
   await page.getByRole('dialog', { name: say('teamUse') }).getByRole('button', { name: team }).click();

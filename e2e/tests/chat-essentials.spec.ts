@@ -6,7 +6,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { call } from '../call.js';
 import { isE2eBuild, launchApp, removeProfileDir, type LaunchedApp } from '../launch-app.js';
-import { say, shellReady, STARTER, useWideLayout } from '../team.js';
+import { chatReady, say, shellReady, STARTER, useWideLayout } from '../team.js';
 
 // What a person does with a chat besides talking in it, in the real window over the real main process
 // and store: name it, pin it, find it, throw it away, plan, ask on the side and save it as a file.
@@ -45,6 +45,7 @@ async function startChat(page: Page, words: string, answer: string): Promise<str
   await page.reload();
   await shellReady(page);
   await row(page, words).click();
+  await chatReady(page);
   await box(page).fill(words);
   await box(page).press('Enter');
   await expect(log(page).locator('.msg--assistant').last()).toContainText(answer);
