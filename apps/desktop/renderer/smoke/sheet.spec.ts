@@ -4,7 +4,7 @@ import { SAMPLE_BOTS } from '../src/mockBridge';
 import { SAMPLE_BOOK } from '../src/mock/sheets';
 import { expectNoAxeViolations } from './axe';
 import { sheetsApp } from './sheetsApp';
-import { openSide } from './side';
+import { openPlace } from './side';
 
 // The library and its sheets with a real pointer, real layout and a real clock: what a unit test cannot show.
 
@@ -27,7 +27,7 @@ const ops = (sent: Record<string, unknown>[]) => sent.flatMap((p) => p.ops as Re
 
 async function openLibrary(page: Page) {
   await page.goto('/');
-  await (await openSide(page)).getByRole('button', { name: en.libraryTitle, exact: true }).click();
+  await openPlace(page, en.libraryTitle);
   await expect(page.getByRole('button', { name: /^Budget\.xlsx/ })).toBeVisible();
 }
 async function openBudget(page: Page) {

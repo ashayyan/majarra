@@ -172,7 +172,11 @@ test('all of it works with the keyboard only', async () => {
   await page.keyboard.press('Enter');
   await expect(visuals.nth(1).getByText(say('boardKept', { tile: DIAGRAM, board: BOARD }))).toBeVisible();
 
-  await tabTo(page, page.locator('.side-foot button').filter({ hasText: say('boardTitle') }));
+  await tabTo(page, page.locator('.side-more'));
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menuitem', { name: say('routinesNav') })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitem', { name: say('boardTitle') })).toBeFocused();
   await page.keyboard.press('Enter');
   await tabTo(page, page.getByRole('button', { name: new RegExp(`^${BOARD}`) }));
   await page.keyboard.press('Enter');

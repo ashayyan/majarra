@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from 'react';
 import { listThreads, onThreadUpdated, type MajarraBridge, type ThreadSummary } from './bridge';
+import { fillTemplate } from './galaxy/model';
 import { useT } from './i18n';
 import { dayAndClock } from './i18n/clock';
 import { LineIcon } from './icons/LineIcon';
@@ -22,7 +23,7 @@ interface ThreadListProps {
   selectedId?: string | null;
   /** Bump to read the list again (a thread was created or got a reply). */
   reloadKey?: number;
-  /** Each list read that succeeds, in rail order (UX-5: Ctrl+1..9 and the palette use it). */
+  /** Each list read that succeeds, in rail order. */
   onLoaded?: ((threads: readonly ThreadSummary[]) => void) | undefined;
   /** What else a chat's row can do, put after the row. */
   menu?: ((thread: ThreadSummary) => ReactNode) | undefined;
@@ -55,25 +56,30 @@ export function pinsFirst(threads: readonly ThreadSummary[]): ThreadSummary[] {
   return threads.toSorted((a, b) => (b.pinnedAt ?? '').localeCompare(a.pinnedAt ?? ''));
 }
 
+/** The chats with a row of their own: the ones Ctrl+1 to 9, the palette and a bot's last line count. */
+export const ownChats = (threads: readonly ThreadSummary[]): ThreadSummary[] => groupThreads(threads).map((g) => g.thread);
+
+/** A role's chat is named "<part> (for <chat>)"; under that chat the part says it. */
+const partOf = (title: string): string => title.replace(/ \(for .*\)$/, '');
+
 /** The rail's order: each chat, then its helpers. */
 export function railOrder(threads: readonly ThreadSummary[]): ThreadSummary[] {
   return groupThreads(threads).flatMap((g) => [g.thread, ...g.helpers]);
 }
 
-function ThreadRow({ thread, helper = false }: { thread: ThreadSummary; helper?: boolean }) {
+function ThreadRow({ thread, title = thread.title }: { thread: ThreadSummary; title?: string }) {
   const t = useT();
   const now = useMinute();
   return (
     <>
       <span className="thread-title" data-testid="thread-title">
-        {helper && <span className="thread-helper muted small">{t('threadHelper')}: </span>}
         {thread.pinnedAt !== undefined && (
           <>
             <LineIcon name="pin" size={14} className="thread-pin" />
             <span className="sr-only">{t('chatPinned')}: </span>
           </>
         )}
-        <bdi>{thread.title}</bdi>
+        <bdi>{title}</bdi>
       </span>
       <time className="thread-time muted small" dateTime={thread.updatedAt} title={dayAndClock(thread.updatedAt)}>
         {shortWhen(thread.updatedAt, now)}
@@ -82,20 +88,17 @@ function ThreadRow({ thread, helper = false }: { thread: ThreadSummary; helper?:
   );
 }
 
-function Pick({
-  thread,
-  onSelect,
-  selectedId,
-  helper = false,
-  menu,
-}: {
+interface PickProps {
   thread: ThreadSummary;
+  /** What the row calls it, where that is not its whole title. */
+  title?: string;
   onSelect: ((thread: ThreadSummary) => void) | undefined;
   selectedId: string | null;
-  helper?: boolean;
   menu: ThreadListProps['menu'];
-}) {
-  if (!onSelect) return <ThreadRow thread={thread} helper={helper} />;
+}
+
+function Pick({ thread, title = thread.title, onSelect, selectedId, menu }: PickProps) {
+  if (!onSelect) return <ThreadRow thread={thread} title={title} />;
   const pick = (
     <button
       type="button"
@@ -105,7 +108,7 @@ function Pick({
       data-thread={thread.id}
       onClick={() => onSelect(thread)}
     >
-      <ThreadRow thread={thread} helper={helper} />
+      <ThreadRow thread={thread} title={title} />
     </button>
   );
   if (!menu) return pick;
@@ -113,6 +116,31 @@ function Pick({
     <div className="side-row">
       {pick}
       <span className="side-acts">{menu(thread)}</span>
+    </div>
+  );
+}
+
+/** The chats of a team's roles and of helpers, folded under the chat they work for. Open while one of them is on show. */
+function RoleChats({ chats, ...pick }: { chats: readonly ThreadSummary[] } & Omit<PickProps, 'thread'>) {
+  const t = useT();
+  const id = useId();
+  const [asked, setAsked] = useState<boolean | null>(null);
+  const open = asked ?? chats.some((c) => c.id === pick.selectedId);
+  return (
+    <div className="thread-roles">
+      <button type="button" className="thread-fold" data-keeps-drawer="" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setAsked(!open)}>
+        <LineIcon name="chevron" size={14} />
+        {chats.length === 1 ? t('threadRole') : fillTemplate(t('threadRoles'), { n: String(chats.length) })}
+      </button>
+      {open && (
+        <ul id={id} className="thread-list" aria-label={t('threadRolesOf')}>
+          {chats.map((chat) => (
+            <li key={chat.id} className="thread-item">
+              <Pick thread={chat} title={partOf(chat.title)} {...pick} />
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
@@ -210,15 +238,7 @@ export function ThreadList({ bridge, onSelect, selectedId = null, reloadKey = 0,
           {groupThreads(state.threads).map(({ thread, helpers }) => (
             <li key={thread.id} className="thread-item">
               <Pick thread={thread} onSelect={onSelect} selectedId={selectedId} menu={menu} />
-              {helpers.length > 0 && (
-                <ul className="thread-list thread-helpers" aria-label={t('threadHelpers')}>
-                  {helpers.map((h) => (
-                    <li key={h.id} className="thread-item thread-item-helper">
-                      <Pick thread={h} onSelect={onSelect} selectedId={selectedId} helper menu={menu} />
-                    </li>
-                  ))}
-                </ul>
-              )}
+              {helpers.length > 0 && <RoleChats chats={helpers} onSelect={onSelect} selectedId={selectedId} menu={menu} />}
             </li>
           ))}
         </ul>

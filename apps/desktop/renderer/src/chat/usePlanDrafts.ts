@@ -38,7 +38,7 @@ export function usePlanDrafts(bridge: MajarraBridge | null, threads: readonly Th
     () =>
       threads.flatMap((x): NeedsYou[] => {
         const draft = drafts.get(x.id);
-        return draft ? [{ threadId: x.id, botId: x.botId ?? null, line: t('chatPlanWaits'), kind: 'plan', since: Date.parse(draft.createdAt) }] : [];
+        return draft ? [{ threadId: x.id, botId: x.botId ?? null, line: t('chatPlanWaits'), kind: 'plan', wait: 'plan', since: Date.parse(draft.createdAt) }] : [];
       }),
     [threads, drafts, t],
   );

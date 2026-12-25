@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NO_RUNS, runsReducer, type RunsAction } from '../src/shell/liveRuns';
+import { askLine, NO_RUNS, runsReducer, type RunsAction } from '../src/shell/liveRuns';
 import type { RunEvent } from '../src/chat/chatState';
 
 const base = { runId: 'r1', seq: 1, ts: '2026-12-24T10:00:00.000Z' };
@@ -61,10 +61,16 @@ describe('what is running now', () => {
   });
 
   it('waits for the person until the next step, and says what for', () => {
-    const asked = play(event({ type: 'approval_request', approvalId: 'a', toolCallId: 'c', tool: 'Bash', summary: 'Buy the domain?', risk: 'high' }));
-    expect(only(asked)).toMatchObject({ doing: 'waiting', line: 'Buy the domain?' });
+    const asked = play(event({ type: 'approval_request', approvalId: 'a', toolCallId: 'c', tool: 'Bash', summary: 'pnpm publish', risk: 'high' }));
+    expect(only(asked)).toMatchObject({ doing: 'waiting', line: 'Wants to run pnpm publish' });
     expect(only(runsReducer(asked, event({ type: 'usage', inputTokens: 1, outputTokens: 1 })))).toMatchObject({ doing: 'waiting' });
     expect(only(runsReducer(asked, event({ type: 'text_delta', text: 'Bought' })))).toMatchObject({ doing: 'writing', line: null });
+  });
+
+  it('says what is wanted in words, never the data a tool was called with', () => {
+    expect(askLine('Bash', 'dir')).toBe('Wants to run dir');
+    expect(askLine('Edit', 'notes.md')).toBe('Wants to change this file: notes.md');
+    expect(askLine('mcp__gmail__send_email', '{"to":"a@b.example"}')).toBe('Wants to send this with Gmail');
   });
 
   it('gives the same object back for streamed text, so nothing renders again', () => {
@@ -104,7 +110,7 @@ describe('what is running now', () => {
     });
 
     it('keeps a question asked after that answer', () => {
-      expect(only(play(event(ask('b', 'Send it?'), { at: 3000 }), answered()))).toMatchObject({ doing: 'waiting', line: 'Send it?' });
+      expect(only(play(event(ask('b', 'Send it?'), { at: 3000 }), answered()))).toMatchObject({ doing: 'waiting', line: 'Wants to run Send it?' });
     });
 
     it('leaves a run that waits for nothing, or that ended, as it was', () => {

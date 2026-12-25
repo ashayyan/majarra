@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { MAX_BOTS, type ThreadSummary } from '../bridge';
+import { ownChats } from '../ThreadList';
 import { ChatMenu } from '../chat/ChatMenu';
 import type { ToolAct } from '../chat/tools';
 import { APP_LANG, useT, type MessageKey } from '../i18n';
@@ -12,14 +13,15 @@ import { botPlanetState } from '../planets/state';
 import { WorkMark } from '../states/WorkMark';
 import { useHiddenBots } from './hiddenBots';
 import type { LiveRun } from './liveRuns';
-import type { NeedsYou } from './needsYou';
+import { needWords, type NeedsYou } from './needsYou';
 import { PlanLine } from './PlanLine';
 import type { PlanUse } from './planUse';
 import { shortWhen, sinceWords } from './shortWhen';
 import { StopAll } from './StopAll';
-import { MORE_PLACES, SIDE_PLACES, type SideActions } from './sidePlaces';
+import { FOLDS, MORE_PLACES, SIDE_PLACES, SIDE_SHORT, type SideActions } from './sidePlaces';
 import { useFolded } from './useFolded';
 import { useMinute } from './useMinute';
+import { useWindowHeight } from './useWindowWidth';
 
 /** Chats an opened bot or room shows; the rest are in Recent. */
 const RECENT_MAX = 6;
@@ -81,6 +83,7 @@ export function Sidebar(props: SidebarProps) {
   const t = useT();
   const root = useRef<HTMLDivElement>(null);
   const now = useMinute();
+  const own = useMemo(() => ownChats(threads), [threads]);
   const shown = mode === 'column' || drawerOpen;
   const modal = mode === 'drawer' && drawerOpen;
 
@@ -125,9 +128,9 @@ export function Sidebar(props: SidebarProps) {
           <SideTop {...props} />
           <div className="side-scroll">
             {needs.length > 0 && <NeedsYouList needs={needs} bots={bots} threads={threads} actions={props.botActions} now={now} selectedId={props.selectedId} onOpenNeed={props.onOpenNeed} />}
-            <BotList bots={bots} needs={needs} threads={threads} runs={runs} actions={props.botActions} now={now} selectedId={listed} onOpenThread={onOpenThread} chatMenu={chatMenu} />
+            <BotList bots={bots} needs={needs} threads={own} runs={runs} actions={props.botActions} now={now} selectedId={listed} onOpenThread={onOpenThread} chatMenu={chatMenu} />
             {(rooms.length > 0 || props.roomActions) && (
-              <RoomList rooms={rooms} bots={bots} threads={threads} runs={runs} actions={props.roomActions} selectedId={listed} onOpenThread={onOpenThread} chatMenu={chatMenu} />
+              <RoomList rooms={rooms} bots={bots} threads={own} runs={runs} actions={props.roomActions} selectedId={listed} onOpenThread={onOpenThread} chatMenu={chatMenu} />
             )}
             {children}
           </div>
@@ -178,7 +181,9 @@ function SideTop({ onSearch, searchOpen, onNewChat, current, mode, drawerOpen, o
 /** The places, More and the plan most in use: always in sight under the list. */
 function SideFoot({ places, current, plan, onOpenUsage, now }: SidebarProps & { now: number }) {
   const t = useT();
-  const more = MORE_PLACES.filter((p) => places[p.id]);
+  const short = useWindowHeight() < SIDE_SHORT;
+  const inMore = (id: string) => short && FOLDS.includes(id);
+  const more = [...SIDE_PLACES.flatMap((p) => (p.id !== 'more' && inMore(p.id) ? [p] : [])), ...MORE_PLACES].filter((p) => places[p.id]);
   return (
     <div className="side-foot">
       {SIDE_PLACES.map((place) => {
@@ -206,7 +211,7 @@ function SideFoot({ places, current, plan, onOpenUsage, now }: SidebarProps & { 
             />
           );
         }
-        const open = places[place.id];
+        const open = inMore(place.id) ? undefined : places[place.id];
         return (
           open && (
             <button key={place.id} type="button" className="row" aria-current={current === place.id ? 'page' : undefined} onClick={open}>
@@ -261,16 +266,14 @@ function NeedsYouList({
       </div>
       <ul className="rows" aria-labelledby={id}>
         {needs.map((need, i) => {
-          const bot = bots.find((b) => b.id === need.botId);
-          const name = bot?.name ?? threads.find((x) => x.id === need.threadId)?.title ?? t('chatNew');
-          const line = need.line || t('botStateWaiting');
+          const { bot, chat, line } = needWords(need, bots, threads, t);
           return (
             <li key={need.threadId} className="side-row">
               <button
                 type="button"
                 className="row side-bot"
                 aria-current={need.threadId === selectedId ? 'true' : undefined}
-                title={`${name}: ${line}`}
+                title={[chat, bot?.name, line].filter(Boolean).join(': ')}
                 onClick={() => onOpenNeed?.(need)}
               >
                 <span className="side-mark" aria-hidden="true">
@@ -279,12 +282,17 @@ function NeedsYouList({
                 <span className="row-text">
                   <span className="side-name">
                     <span className="side-cut" dir="auto">
-                      {name}
+                      {chat}
                     </span>
                     <span className="row-end">{sinceWords(need.since, now, t)}</span>
                   </span>
-                  <span data-needs-you="" dir="auto">
-                    {line}
+                  <span dir="auto">
+                    {bot && (
+                      <>
+                        <bdi>{bot.name}</bdi>:{' '}
+                      </>
+                    )}
+                    <bdi data-needs-you="">{line}</bdi>
                   </span>
                 </span>
               </button>

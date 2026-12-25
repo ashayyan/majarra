@@ -43,7 +43,7 @@ test('keyboard only: a role on a key shows its cost before the run, then the tea
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
   await palette(page, en.teamTitle);
-  await expect(page.getByRole('heading', { name: en.teamTitle })).toBeFocused();
+  await expect(page.getByRole('heading', { name: en.teamTitle, exact: true })).toBeFocused();
   // Only one page is open: the chat waits underneath, out of sight.
   await expect(page.locator('.content > .chat')).toBeHidden();
   await tabTo(page, page.getByRole('button', { name: en.teamPresetBuild }));

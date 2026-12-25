@@ -155,7 +155,13 @@ function switchTo(page: Page, title: string, marker: string): Promise<number> {
 /** Click a place at the sidebar's foot; ms until the screen's title is painted. */
 function openPlace(page: Page, name: string): Promise<number> {
   return page.evaluate(async (name) => {
-    const place = [...document.querySelectorAll<HTMLButtonElement>('.side-foot button')].find((b) => b.textContent?.trim() === name);
+    const find = () => [...document.querySelectorAll<HTMLButtonElement>('.side-foot button')].find((b) => b.textContent?.trim() === name);
+    // Under More where the window is too short for its row: the menu opens before the clock starts.
+    if (!find()) {
+      document.querySelector<HTMLButtonElement>('.side-more')?.click();
+      await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+    }
+    const place = find();
     if (!place) throw new Error(`no ${name} in the sidebar`);
     const start = performance.now();
     place.click();

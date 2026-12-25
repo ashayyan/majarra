@@ -61,7 +61,11 @@ export async function shellReady(page: Page): Promise<void> {
 
 /** Press a place at the sidebar's foot, as perf.spec does (the sidebar may be a drawer at the e2e size). */
 export async function openPlace(page: Page, name: string): Promise<void> {
-  await expect(page.locator('.side-foot button').filter({ hasText: name })).toHaveCount(1);
+  const place = page.locator('.side-foot button').filter({ hasText: name });
+  await expect(page.locator('.side-foot button').first()).toBeVisible();
+  // Under More where the window is too short for its row.
+  if ((await place.count()) === 0) await page.locator('.side-more').click();
+  await expect(place).toHaveCount(1);
   await page.evaluate((name) => {
     [...document.querySelectorAll<HTMLButtonElement>('.side-foot button')].find((b) => b.textContent?.trim() === name)?.click();
   }, name);

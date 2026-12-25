@@ -20,6 +20,10 @@ export const SIDE_PLACES = [
   { id: 'settings', name: 'settingsTitle', icon: 'settings' },
 ] as const satisfies readonly SidePlace[];
 
+/** Under this height the window has no room for every place and three recent chats, so these stand first under More. */
+export const SIDE_SHORT = 900;
+export const FOLDS: readonly string[] = ['routines', 'boards', 'library', 'connections'];
+
 /** What More holds. */
 export const MORE_PLACES = [
   { id: 'memory', name: 'sideMemory', icon: 'memory' },

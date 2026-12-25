@@ -18,6 +18,13 @@ export async function openSide(page: Page) {
 /** The sidebar's plan line, which opens Usage. */
 export const planLine = (page: Page) => side(page).getByTitle(en.usageOpen);
 
+/** A place at the foot of the sidebar, or under More where the window is too short for its row. */
+export async function openPlace(page: Page, name: string) {
+  const row = (await openSide(page)).getByRole('button', { name, exact: true });
+  if ((await row.count()) > 0) await row.click();
+  else await openMore(page, name);
+}
+
 /** One of the places under More. */
 export async function openMore(page: Page, name: string) {
   await (await openSide(page)).getByRole('button', { name: en.sideMore, exact: true }).click();

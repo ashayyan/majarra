@@ -14,7 +14,7 @@ const BOTS: BotView[] = [
   { id: 'b2', name: 'Operator', color: 'rose', state: 'waiting' },
 ];
 const now = Date.now();
-const need = (over: Partial<NeedsYou> = {}): NeedsYou => ({ threadId: 't1', botId: 'b2', line: 'Buy northlight.studio', kind: 'approval', since: now - 4 * 60_000, ...over });
+const need = (over: Partial<NeedsYou> = {}): NeedsYou => ({ threadId: 't1', botId: 'b2', line: 'Buy northlight.studio', kind: 'approval', wait: 'approval', since: now - 4 * 60_000, ...over });
 const base = SAMPLE_ROUTINES[0] as RoutineSummary;
 const routine = (over: Partial<RoutineSummary>): RoutineSummary => ({ ...base, enabled: true, botId: 'b1', roomId: null, ...over });
 const inHours = (h: number) => new Date(now + h * 3_600_000).toISOString();
@@ -27,12 +27,11 @@ function show(props: Partial<HomeListsProps> = {}) {
 const part = (key: 'sideNeedsYou' | 'homeComingUp') => within(screen.getByRole('region', { name: translate(key) }));
 
 describe('Needs you on Home', () => {
-  it('has what is asked, who asks and for how long; a press goes to the question', async () => {
+  it('has the chat, who asks, what is asked and for how long; a press goes to the question', async () => {
     const one = need();
-    const { onOpenNeed } = show({ needs: [one] });
+    const { onOpenNeed } = show({ needs: [one], threads: [{ id: 't1', title: 'The studio site', createdAt: '', updatedAt: '' }] });
     const row = part('sideNeedsYou').getByRole('button');
-    expect(row).toHaveTextContent('Buy northlight.studio');
-    expect(row).toHaveTextContent('Operator, 4m');
+    expect(row).toHaveTextContent('The studio site Operator: Buy northlight.studio4m');
     await userEvent.setup().click(row);
     expect(onOpenNeed).toHaveBeenCalledWith(one);
   });

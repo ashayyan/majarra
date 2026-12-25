@@ -148,6 +148,25 @@ for (const [width, height] of [[1440, 900], [720, 450], [640, 360], [390, 844], 
   });
 }
 
+test('1280 by 800: three recent chats are in sight, and a notice moves none of the places', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await sampleApp(page);
+  await page.goto('/');
+  const places = () => box(page, '.side-foot');
+  const notice = page.locator('.app-notices');
+  await expect(notice).toBeVisible();
+  const [before, tray] = [await places(), await box(page, '.app-notices')];
+  expect(tray.y + tray.height).toBeLessThanOrEqual(before.y);
+  // More opens over the notice, and can be used.
+  await side(page).getByRole('button', { name: en.sideMore, exact: true }).click();
+  await page.getByRole('menuitem', { name: en.trophiesTitle }).click({ trial: true });
+  await page.keyboard.press('Escape');
+  await notice.getByRole('button', { name: en.trophyDismiss }).click();
+  await expect(notice).toBeHidden();
+  expect(await places()).toEqual(before);
+  for (const n of [0, 1, 2]) await expect(side(page).locator('.thread-pick').nth(n)).toBeInViewport({ ratio: 1 });
+});
+
 test('in a Windows contrast theme a button, a dialog and what is chosen still have an edge', async ({ page }) => {
   await page.emulateMedia({ forcedColors: 'active' });
   await sampleApp(page);

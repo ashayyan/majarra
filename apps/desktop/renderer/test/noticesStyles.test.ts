@@ -4,11 +4,16 @@ import { expectLogicalSides, rulesOf, sheet } from './styleSheet';
 const css = sheet('notices.css');
 
 describe('notices never cover a title or a control', () => {
-  it('stand in a row of the shell of their own, not over the window', () => {
-    expect(rulesOf(sheet('shell.css'), '.shell')).toMatch(/grid-template-rows:\s*auto minmax\(0, 1fr\) auto;/);
+  it('stand in a row of the shell of their own, not over the window: under the view, or between the list and the places', () => {
+    const shell = sheet('shell.css');
+    expect(rulesOf(shell, '.shell')).toMatch(/grid-template-rows:\s*auto minmax\(0, 1fr\) auto;/);
+    expect(rulesOf(css, ".shell[data-side='drawer'] > .app-notices")).toMatch(/grid-row:\s*3/);
+    // The strip, the top, the list, the notices, the places: the places keep the last row.
+    expect(rulesOf(shell, ".shell[data-side='column']")).toMatch(/grid-template-rows:\s*auto auto minmax\(0, 1fr\) auto auto;/);
+    expect(rulesOf(shell, ".side[data-mode='column'] .side-foot")).toMatch(/grid-row:\s*4/);
     const tray = rulesOf(css, '.shell[data-side] > .app-notices');
-    expect(tray).toMatch(/grid-row:\s*3/);
-    expect(tray).not.toMatch(/position|z-index/);
+    expect(tray).toMatch(/grid-row:\s*4/);
+    expect(tray).not.toMatch(/position/);
     expect(rulesOf(css, '.app-notices')).not.toMatch(/position|z-index/);
   });
 

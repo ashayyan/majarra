@@ -23,6 +23,9 @@ export const STATE_WORD: Readonly<Record<BotState, MessageKey>> = {
   error: 'botStateError',
 };
 
+/** What a bot waits for the person to do. */
+export type Wait = 'approval' | 'question' | 'signIn' | 'plan';
+
 export interface BotView {
   id: string;
   /** The name the person gave the bot. User data: shown as is, never translated. */
@@ -30,6 +33,8 @@ export interface BotView {
   /** Fixed per bot, so filters never repaint it (BRAND.md §3). */
   color: PlanetColor;
   state: BotState;
+  /** While it waits: for what. */
+  wait?: Wait;
   /** Helpers at work on parts it handed them: its planet shows one moon for each. */
   helpers?: number;
 }

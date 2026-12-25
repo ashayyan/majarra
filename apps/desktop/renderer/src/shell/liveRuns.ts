@@ -1,6 +1,8 @@
 import type { RunEvent } from '../chat/chatState';
 import { toolAct, toolTarget, type ToolAct } from '../chat/tools';
-import { toolWords } from '../chat/toolWords';
+import { toolWants, toolWords } from '../chat/toolWords';
+import { fillTemplate } from '../galaxy/model';
+import { translate } from '../i18n';
 
 /**
  * Every run in progress, whatever chat it belongs to, from the same run.event stream the galaxy
@@ -42,6 +44,13 @@ export type RunsAction =
   /** Approvals that waited since before the app opened. */
   | { type: 'pending'; items: readonly { runId: string; threadId: string; botId: string | null; line: string; at: number }[] };
 
+/** What a question asks for, in one line: "Wants to run dir". */
+export function askLine(tool: string, summary: string): string {
+  if (toolAct(tool) === 'running') return fillTemplate(translate('toolWantsRun'), { command: summary });
+  // What some tools were called with comes as data, which says nothing to a person.
+  return summary === '' || /^[{[]/.test(summary) ? toolWants(tool) : `${toolWants(tool)}: ${summary}`;
+}
+
 /** What an event says the run does now; null when it says nothing about that. */
 function doingOf(event: RunEvent): Pick<LiveRun, 'doing' | 'act' | 'line' | 'tool'> | null {
   switch (event.type) {
@@ -54,7 +63,7 @@ function doingOf(event: RunEvent): Pick<LiveRun, 'doing' | 'act' | 'line' | 'too
       return act ? { doing: 'tool', act, line: target ?? '', tool } : { doing: 'tool', line: toolWords(event.name, 'doing'), tool };
     }
     case 'approval_request':
-      return { doing: 'waiting', line: event.summary };
+      return { doing: 'waiting', line: askLine(event.tool, event.summary) };
     default:
       return null;
   }

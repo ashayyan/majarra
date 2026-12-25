@@ -127,18 +127,20 @@ describe('helpers under the chat that asked (P8-B5)', () => {
     expect(railOrder(sorted).map((t) => t.id)).toEqual(['other', 'orphan', 'top', 'h1', 'h2']);
   });
 
-  it('shows the helpers as a labelled list under their chat, each marked as a helper, and opens one', async () => {
+  it('folds the role chats under their chat, each by its part alone, and opens one', async () => {
     const onSelect = vi.fn();
     const onLoaded = vi.fn();
     render(
       <ThreadList bridge={answering(threads)} onSelect={onSelect} onLoaded={onLoaded} />,
     );
-    const helpers = await screen.findByRole('list', { name: en.threadHelpers });
+    const fold = await screen.findByRole('button', { name: '2 role chats' });
+    expect(fold).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Research')).toBeNull();
+    await userEvent.click(fold);
+    const helpers = screen.getByRole('list', { name: en.threadRolesOf });
     const rows = within(helpers).getAllByRole('button');
-    expect(rows.map((r) => r.textContent)).toEqual([
-      expect.stringContaining(`${en.threadHelper}: Research (for Launch plan)`),
-      expect.stringContaining(`${en.threadHelper}: Copy (for Launch plan)`),
-    ]);
+    expect(rows.map((r) => r.querySelector('bdi')?.textContent)).toEqual(['Research', 'Copy']);
+    expect(rows[0]).toHaveAttribute('title', 'Research (for Launch plan)');
     // The helpers' list sits inside the asking chat's row.
     expect(helpers.closest('li')).toHaveTextContent('Launch plan');
     await userEvent.click(rows[0] as HTMLElement);
@@ -150,6 +152,11 @@ describe('helpers under the chat that asked (P8-B5)', () => {
       expect.objectContaining({ id: 'h1' }),
       expect.objectContaining({ id: 'h2' }),
     ]);
+  });
+
+  it('is open while one of them is on show', async () => {
+    render(<ThreadList bridge={answering(threads)} onSelect={vi.fn()} selectedId="h2" />);
+    expect(await screen.findByRole('button', { name: /^Copy/ })).toHaveAttribute('aria-current', 'true');
   });
 
   it('refuses a thread list whose parent is not text', async () => {

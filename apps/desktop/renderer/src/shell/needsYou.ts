@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { JobView, MajarraBridge, ThreadSummary } from '../bridge';
+import type { JobBlockKind, JobView, MajarraBridge, ParkedKind, ThreadSummary } from '../bridge';
 import { CHAT_READY } from '../chat/ready';
 import { usePlanDrafts } from '../chat/usePlanDrafts';
+import type { BotView, Wait } from '../galaxy/model';
 import { GOD_READY } from '../godmode/ready';
 import { useParked } from '../godmode/useParked';
+import type { MessageKey } from '../i18n';
 import { getJob, onJobUpdated } from '../jobs/api';
 import type { LiveRun } from './liveRuns';
 
@@ -14,8 +16,26 @@ export interface NeedsYou {
   line: string;
   /** Where it is answered: a card in the chat, or the chat's plan. */
   kind: 'approval' | 'plan';
+  /** What the person has to do. */
+  wait: Wait;
   /** When it began to wait, as Date.now(). */
   since: number;
+}
+
+/** What a stopped goal or a parked step waits for. */
+export function waitOf(kind: ParkedKind | JobBlockKind | null | undefined): Wait {
+  if (kind === 'login' || kind === 'connect') return 'signIn';
+  if (kind === 'payment' || kind === 'purchase' || kind === 'step') return 'approval';
+  return 'question';
+}
+
+/** A row under Needs you, in words: the chat, the bot when it is one's own, and what is wanted. The same everywhere. */
+export function needWords(need: NeedsYou, bots: readonly BotView[], threads: readonly ThreadSummary[], t: (key: MessageKey) => string) {
+  return {
+    bot: bots.find((b) => b.id === need.botId),
+    chat: threads.find((x) => x.id === need.threadId)?.title ?? t('chatNew'),
+    line: need.line || t('botStateWaiting'),
+  };
 }
 
 /** Chats asked for an open plan when the app opens, most recent first. */
@@ -65,11 +85,11 @@ export function useNeedsYou(bridge: MajarraBridge | null, threads: readonly Thre
       const botId = botOf.get(job.threadId);
       const atWork = job.helpers.filter((h) => h.status === 'running').length;
       if (botId && atWork > 0) helpers.set(botId, (helpers.get(botId) ?? 0) + atWork);
-      if (job.status === 'blocked') list.set(job.threadId, { threadId: job.threadId, botId: botOf.get(job.threadId) ?? null, line: job.block?.question ?? job.goal, kind: 'plan', since: Date.parse(job.updatedAt) });
+      if (job.status === 'blocked') list.set(job.threadId, { threadId: job.threadId, botId: botOf.get(job.threadId) ?? null, line: job.block?.question ?? job.goal, kind: 'plan', wait: waitOf(job.block?.kind), since: Date.parse(job.updatedAt) });
     }
     // One row for a chat: what stops its goal comes before a parked step or a plan to read.
     for (const need of [...parked, ...drafts]) if (!list.has(need.threadId)) list.set(need.threadId, need);
-    for (const run of runs) if (run.doing === 'waiting') list.set(run.threadId, { threadId: run.threadId, botId: run.botId, line: run.line ?? '', kind: 'approval', since: run.asked ?? run.since });
+    for (const run of runs) if (run.doing === 'waiting') list.set(run.threadId, { threadId: run.threadId, botId: run.botId ?? botOf.get(run.threadId) ?? null, line: run.line ?? '', kind: 'approval', wait: 'approval', since: run.asked ?? run.since });
     return { needs: [...list.values()], planRunning: [...jobs.values()].some((j) => j.status !== 'blocked'), helpers };
   }, [jobs, parked, drafts, runs, threads]);
 }

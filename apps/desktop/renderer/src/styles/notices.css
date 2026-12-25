@@ -20,7 +20,8 @@
 /* ---------- Notices ----------
    One tray for all of them. One notice shows at a time (shell/NoticeTray.tsx); asked for, the rest
    stand in rows between fine lines. The tray takes its own room in the shell, so it never lies over
-   a title or a control: at the foot of the sidebar, or under the view when the sidebar is a drawer. */
+   a title or a control and moves none: between the sidebar's list and its places, or under the view
+   when the sidebar is a drawer. */
 
 .app-notices {
   container: notices / inline-size;
@@ -44,13 +45,14 @@
 }
 
 .shell[data-side] > .app-notices {
-  grid-row: 3;
+  grid-row: 4;
   grid-column: 1;
   max-block-size: min(44vh, 300px);
-  margin: 0 10px 10px;
+  margin: var(--s-1) 10px;
 }
 
 .shell[data-side='drawer'] > .app-notices {
+  grid-row: 3;
   grid-column: 2 / -1;
   max-block-size: min(34vh, 260px);
   margin: 0 var(--s-2) var(--s-2);

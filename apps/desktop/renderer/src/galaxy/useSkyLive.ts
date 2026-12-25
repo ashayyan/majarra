@@ -4,7 +4,7 @@ import { listPendingApprovals, readRunEvent } from '../chat/api';
 import { endedAtLimit } from '../chat/chatState';
 import { botStates, COMET_MS, EMPTY_SKY, skyReducer, type Handoff } from './live';
 import type { BotState } from './model';
-import { NO_RUNS, runsReducer, type LiveRun } from '../shell/liveRuns';
+import { askLine, NO_RUNS, runsReducer, type LiveRun } from '../shell/liveRuns';
 
 /** Chats asked for waiting approvals when the app opens, most recent first. */
 const PENDING_THREADS = 20;
@@ -56,7 +56,7 @@ export function useSkyLive(bridge: MajarraBridge | null, threads: readonly Threa
     if (!bridge || entry.kind !== 'approval_decision' || runId === null || run?.doing !== 'waiting') return;
     const at = Date.now();
     void listPendingApprovals(bridge, run.threadId).then((all) => {
-      const left = all.filter((a) => a.runId === runId).map((a) => a.summary);
+      const left = all.filter((a) => a.runId === runId).map((a) => askLine(a.tool, a.summary));
       note({ type: 'answered', runId, approved: entry.summary.includes(': approved by '), left, at });
       if (left.length === 0) dispatch({ type: 'answered', runId });
     });
@@ -71,7 +71,7 @@ export function useSkyLive(bridge: MajarraBridge | null, threads: readonly Threa
     const at = Date.now();
     void Promise.all(
       threads.slice(0, PENDING_THREADS).map(async (t) =>
-        (await listPendingApprovals(bridge, t.id)).map((a) => ({ runId: a.runId, threadId: t.id, botId: t.botId ?? null, line: a.summary, at })),
+        (await listPendingApprovals(bridge, t.id)).map((a) => ({ runId: a.runId, threadId: t.id, botId: t.botId ?? null, line: askLine(a.tool, a.summary), at })),
       ),
     ).then((lists) => {
       const items = lists.flat();

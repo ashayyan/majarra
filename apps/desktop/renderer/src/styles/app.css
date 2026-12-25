@@ -160,13 +160,6 @@ pre {
   min-inline-size: 0;
 }
 
-/* A helper's chat sits under the chat that asked for it, indented from the start edge. */
-.thread-helpers {
-  margin-inline-start: 14px;
-  padding-inline-start: 6px;
-  border-inline-start: 1px solid var(--line);
-}
-
 .thread-title {
   overflow: hidden;
   text-align: start;

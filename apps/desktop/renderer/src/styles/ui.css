@@ -484,7 +484,7 @@ input[role='switch']:disabled {
   line-height: 17px;
 }
 
-.row-text > [data-needs-you] {
+.row-text [data-needs-you] {
   color: var(--sun);
 }
 

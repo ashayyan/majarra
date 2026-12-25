@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { MajarraBridge, ThreadSummary } from '../bridge';
-import type { NeedsYou } from '../shell/needsYou';
+import { waitOf, type NeedsYou } from '../shell/needsYou';
 import { getGodReport, type GodReportView } from './api';
 import { useGodView } from './watch';
 
@@ -18,7 +18,7 @@ function rowsOf(reports: readonly GodReportView[], threads: readonly ThreadSumma
       if (entry.kind !== 'parked' || entry.answer !== null) continue;
       const threadId = entry.threadId !== null && byId.has(entry.threadId) ? entry.threadId : home;
       if (threadId === null || rows.has(threadId)) continue;
-      rows.set(threadId, { threadId, botId: byId.get(threadId)?.botId ?? null, line: entry.text, kind: 'plan', since: Date.parse(entry.at) });
+      rows.set(threadId, { threadId, botId: byId.get(threadId)?.botId ?? null, line: entry.text, kind: 'plan', wait: waitOf(entry.parked), since: Date.parse(entry.at) });
     }
   }
   return [...rows.values()];

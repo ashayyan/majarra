@@ -106,7 +106,7 @@ test('home: a list of planets with their states; arrows in reading order; a plan
   // The approval left waiting before the app opened shows as a gold ring, said in words, and under the composer.
   await expect(list.getByRole('button', { name: 'Computer operator, Needs you' })).toBeVisible();
   const asks = page.getByRole('main').getByRole('region', { name: en.sideNeedsYou });
-  await expect(asks.getByRole('button', { name: /^rm -rf build/ })).toBeVisible();
+  await expect(asks.getByRole('button', { name: /Computer operator: Wants to run rm -rf build/ })).toBeVisible();
 
   // Live: a room member's run lights its planet, the next member's run flies a comet.
   await emit(page, run(BOTS[0]?.id ?? '', 'r1', 'text_delta', 0));

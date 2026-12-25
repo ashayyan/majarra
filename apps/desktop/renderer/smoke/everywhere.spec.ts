@@ -4,7 +4,7 @@ import { SAMPLE_BOTS, SAMPLE_ROOMS, SAMPLE_ROUTINES, SAMPLE_THREADS } from '../s
 import { sampleUsage } from '../src/usage/sampleUsage';
 import { expectNoAxeViolations } from './axe';
 import { sampleApp } from './sampleApp';
-import { openMore, openSide, planLine } from './side';
+import { openMore, openPlace, openSide, planLine } from './side';
 
 // Every screen, dialog and editor opens, from the palette and from the sidebar, with its title on
 // screen and something under it. A stylesheet that hides what it should show fails here.
@@ -122,7 +122,7 @@ for (const width of [1440, 390]) {
         [en.boardTitle, en.boardTitle],
         [en.connTitle, en.connTitle],
         [en.settingsTitle, en.settingsTitle],
-      ].map(([name = '', title = '']) => ({ name, title, open: async (page: Page) => (await openSide(page)).getByRole('button', { name, exact: true }).click() })),
+      ].map(([name = '', title = '']) => ({ name, title, open: (page: Page) => openPlace(page, name) })),
       ...[
         [en.teamTitle, en.teamTitle],
         [en.sideLogbook, en.logTitle],
@@ -171,7 +171,7 @@ for (const width of [1440, 390]) {
     });
 
     test('a routine from its row, and God mode from its chat', async ({ page }) => {
-      await (await openSide(page)).getByRole('button', { name: en.routinesNav, exact: true }).click();
+      await openPlace(page, en.routinesNav);
       await page.locator('.routine-row').first().click();
       await expectOpen(page, { title: /./, over: true }, 'a routine');
       await page.keyboard.press('Escape');

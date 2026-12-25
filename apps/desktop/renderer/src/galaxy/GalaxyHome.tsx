@@ -24,7 +24,7 @@ import { useMinute } from '../shell/useMinute';
 import { useWindowHeight } from '../shell/useWindowWidth';
 import type { EquippedView } from '../bridge';
 import { MenuList, type MenuEntry } from './MenuList';
-import { fillTemplate, formatUsd, helperWords, STATE_WORD, type BotState, type BotView, type RoomView } from './model';
+import { fillTemplate, formatUsd, helperWords, STATE_WORD, type BotState, type BotView, type RoomView, type Wait } from './model';
 import type { Handoff } from './live';
 import { SkyMenu } from './SkyMenu';
 import {
@@ -85,6 +85,7 @@ export interface GalaxyHomeProps {
 export function skySaying(bots: readonly BotView[], t: (key: MessageKey) => string): string {
   if (bots.length === 0) return t('galaxySayNoBots');
   const names = (state: BotState) => bots.filter((b) => b.state === state).map((b) => b.name);
+  const waits = (wait: Wait) => bots.filter((b) => b.state === 'waiting' && (b.wait ?? 'approval') === wait).map((b) => b.name);
   const line = (list: string[], one: MessageKey, many: MessageKey) =>
     list.length === 0
       ? []
@@ -94,7 +95,10 @@ export function skySaying(bots: readonly BotView[], t: (key: MessageKey) => stri
             : fillTemplate(t(many), { names: LIST.format(list) }),
         ];
   const parts = [
-    ...line(names('waiting'), 'galaxySayWaitingOne', 'galaxySayWaitingMany'),
+    ...line(waits('approval'), 'galaxySayWaitingOne', 'galaxySayWaitingMany'),
+    ...line(waits('question'), 'galaxySayQuestionOne', 'galaxySayQuestionMany'),
+    ...line(waits('signIn'), 'galaxySaySignInOne', 'galaxySaySignInMany'),
+    ...line(waits('plan'), 'galaxySayPlanOne', 'galaxySayPlanMany'),
     ...line(names('thinking'), 'galaxySayWorkingOne', 'galaxySayWorkingMany'),
     ...line(names('limit'), 'galaxySayLimitOne', 'galaxySayLimitMany'),
     ...line(names('error'), 'galaxySayErrorOne', 'galaxySayErrorMany'),

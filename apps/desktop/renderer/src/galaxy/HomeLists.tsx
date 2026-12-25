@@ -5,7 +5,7 @@ import { LineIcon } from '../icons/LineIcon';
 import { Planet } from '../planets/Planet';
 import { formatWhen } from '../routines/schedule';
 import { RoutineMark, type RoutineTarget } from '../routines/RoutineMark';
-import type { NeedsYou } from '../shell/needsYou';
+import { needWords, type NeedsYou } from '../shell/needsYou';
 import { sinceWords } from '../shell/shortWhen';
 import { useMinute } from '../shell/useMinute';
 import { LoadError } from '../states/Blocks';
@@ -105,9 +105,7 @@ function Needs({ needs, bots, threads, now, onOpen }: NeedsProps) {
     <Part heading="sideNeedsYou">
       <ul ref={list} className="rows">
         {shown.map((need) => {
-          const bot = bots.find((b) => b.id === need.botId);
-          const who = bot?.name ?? threads.find((x) => x.id === need.threadId)?.title ?? t('chatNew');
-          const line = need.line || t('botStateWaiting');
+          const { bot, chat, line } = needWords(need, bots, threads, t);
           return (
             <li key={need.threadId}>
               <button type="button" className="row home-row" title={line} onClick={() => onOpen(need)}>
@@ -115,9 +113,18 @@ function Needs({ needs, bots, threads, now, onOpen }: NeedsProps) {
                   {bot ? <Planet color={bot.color} id={bot.id} size={36} state="waiting" label={t('botStateWaiting')} moons={bot.helpers ?? 0} /> : <WorkMark state="waiting" />}
                 </span>
                 <span className="row-text">
-                  <span dir="auto">{line}</span> <Line who={who} rest={sinceWords(need.since, now, t)} />
+                  <span dir="auto">{chat}</span>{' '}
+                  <span>
+                    {bot && (
+                      <>
+                        <bdi>{bot.name}</bdi>:{' '}
+                      </>
+                    )}
+                    <bdi>{line}</bdi>
+                  </span>
                 </span>
-                <LineIcon name="chevron" className="row-end home-go" />
+                <span className="row-end">{sinceWords(need.since, now, t)}</span>
+                <LineIcon name="chevron" className="home-go" />
               </button>
             </li>
           );

@@ -53,7 +53,7 @@ import { useTeam, withId } from './shell/useTeam';
 import { useTodayUsage } from './shell/useTodayUsage';
 import { WorkPanel } from './shell/WorkPanel';
 import { createWorkPanelStore, usePanelOpen, WorkPanelContext } from './shell/workPanelStore';
-import { ThreadList } from './ThreadList';
+import { ownChats, ThreadList } from './ThreadList';
 import { TrophyUnlock } from './trophies/TrophyUnlock';
 import { useTrophies } from './trophies/useTrophies';
 
@@ -119,6 +119,8 @@ export function App({
   // Speed pass: fetch the terminal's code (left out of the start) once the shell is up and the window is idle.
   useEffect(() => preloadScreensWhenIdle(), []);
   const [threads, setThreads] = useState<readonly ThreadSummary[]>([]);
+  // Ctrl+1 to 9, the next chat and the palette pass over the chats of a team's roles.
+  const own = useMemo(() => ownChats(threads), [threads]);
   const [paletteOpen, setPaletteOpen] = useState(false);
   // P2-F3: what Majarra remembers. Needs the app bridge (memory lives in main).
   const [memoryOpen, setMemoryOpen] = useState(false);
@@ -141,14 +143,18 @@ export function App({
   const bots: readonly BotView[] = useMemo(
     () =>
       liveBots
-        ? liveBots.map((b) => ({
-            id: b.id,
-            name: b.name,
-            color: b.avatar,
+        ? liveBots.map((b) => {
             // A plan that waits for the person has no run of its own.
-            state: needs.some((n) => n.botId === b.id) ? 'waiting' : (sky.states.get(b.id) ?? galaxy.bots.find((g) => g.id === b.id)?.state ?? 'idle'),
-            helpers: helpers.get(b.id) ?? 0,
-          }))
+            const need = needs.find((n) => n.botId === b.id);
+            return {
+              id: b.id,
+              name: b.name,
+              color: b.avatar,
+              state: need ? 'waiting' : (sky.states.get(b.id) ?? galaxy.bots.find((g) => g.id === b.id)?.state ?? 'idle'),
+              ...(need && { wait: need.wait }),
+              helpers: helpers.get(b.id) ?? 0,
+            };
+          })
         : galaxy.bots,
     [liveBots, needs, helpers, sky.states, galaxy.bots],
   );
@@ -288,16 +294,18 @@ export function App({
         nav.newChat();
         return true;
       case 'thread': {
-        const thread = bridge ? threads[action.index] : undefined;
+        const thread = bridge ? own[action.index] : undefined;
         if (!thread) return false;
         nav.openThread(thread);
         return true;
       }
       case 'stepThread': {
-        if (!bridge || threads.length === 0) return false;
-        const at = threads.findIndex((th) => th.id === chat.threadId);
-        const next = at < 0 ? (action.by > 0 ? 0 : threads.length - 1) : (at + action.by + threads.length) % threads.length;
-        const thread = threads[next];
+        if (!bridge || own.length === 0) return false;
+        // A role's chat counts as the chat it works for.
+        const parent = threads.find((th) => th.id === chat.threadId)?.parentThreadId;
+        const at = own.findIndex((th) => th.id === chat.threadId || th.id === parent);
+        const next = at < 0 ? (action.by > 0 ? 0 : own.length - 1) : (at + action.by + own.length) % own.length;
+        const thread = own[next];
         if (!thread) return false;
         nav.openThread(thread);
         return true;
@@ -545,7 +553,7 @@ export function App({
                   : undefined
               }
               commands={appCommands({
-                threads: bridge ? threads : [],
+                threads: bridge ? own : [],
                 canChat: bridge !== null,
                 newChat: nav.newChat,
                 focusComposer,

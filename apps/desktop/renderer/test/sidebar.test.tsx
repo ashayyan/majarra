@@ -193,6 +193,91 @@ describe('sidebar: needs you', () => {
   });
 });
 
+describe('sidebar: every row under Needs you has one shape', () => {
+  const [general, researcher] = SAMPLE_BOTS;
+  const at = '2026-12-20T08:00:00.000Z';
+  const chat = (id: string, title: string, botId?: string) => ({ id, title, createdAt: at, updatedAt: at, ...(botId && { botId }) });
+
+  it('is the bot’s planet, the chat, the bot and what is wanted, also for a chat its bot only now began', async () => {
+    const { bridge } = setup({ threads: [chat('one', 'Delete the old invoices', researcher?.id)] });
+    await ready();
+    act(() => bridge.emit(runEvent('one', { type: 'approval_request', approvalId: 'a', toolCallId: 'c', tool: 'Bash', summary: 'dir', risk: 'high' })));
+    const row = within(within(side()).getByRole('list', { name: en.sideNeedsYou })).getByRole('button', { name: /^Delete the old invoices/ });
+    expect(row.querySelector('.planet')).not.toBeNull();
+    expect(row).toHaveTextContent(`${researcher?.name}: Wants to run dir`);
+  });
+
+  it('tells two chats of one bot apart by their names', async () => {
+    const job = (threadId: string, question: string) => ({
+      id: threadId, threadId, goal: threadId, status: 'blocked', budgetUsd: null, block: { kind: 'decision', question }, items: [], spentUsd: 0, spentEstimated: false,
+      usage: { inputTokens: 0, outputTokens: 0, workMs: 0, runs: 1 }, createdAt: at, updatedAt: at, helpers: [],
+    });
+    const { bridge } = setup({ threads: [chat('one', 'Launch plan', general?.id), chat('two', 'Menu', general?.id)] });
+    await ready();
+    act(() => {
+      bridge.emitJobUpdated(job('one', 'Which day?') as never);
+      bridge.emitJobUpdated(job('two', 'Which font?') as never);
+    });
+    const rows = within(within(side()).getByRole('list', { name: en.sideNeedsYou })).getAllByRole('button', { name: /Which/ });
+    expect(rows.map((r) => r.querySelector('.side-cut')?.textContent)).toEqual(['Launch plan', 'Menu']);
+    // Home says what kind of thing is waited for.
+    expect(screen.getByText(new RegExp(`^${general?.name} is waiting for your answer\\.`))).toBeInTheDocument();
+  });
+});
+
+describe('sidebar: a short window', () => {
+  it('keeps More, Settings and the plan, and has the other places first under More', async () => {
+    const tall = window.innerHeight;
+    Object.assign(window, { innerHeight: 800 });
+    try {
+      const { user } = setup();
+      await ready();
+      expect(within(side()).queryByRole('button', { name: en.libraryTitle })).toBeNull();
+      expect(within(side()).getByRole('button', { name: en.settingsTitle })).toBeInTheDocument();
+      const more = within(side()).getByRole('button', { name: en.sideMore });
+      await user.click(more);
+      const items = screen.getAllByRole('menuitem').map((i) => i.textContent);
+      expect(items).toEqual([en.routinesNav, en.boardTitle, en.libraryTitle, en.connTitle, ...MORE_PLACES.map((p) => en[p.name])]);
+      await user.click(screen.getByRole('menuitem', { name: en.libraryTitle }));
+      expect(await screen.findByRole('heading', { name: en.libraryTitle })).toBeInTheDocument();
+      expect(more).toHaveAttribute('aria-current', 'true');
+    } finally {
+      Object.assign(window, { innerHeight: tall });
+    }
+  });
+});
+
+describe('sidebar: the chats of a team’s roles', () => {
+  const at = (m: number) => new Date(Date.UTC(2026, 11, 20, 8, m)).toISOString();
+  const [bot] = SAMPLE_BOTS;
+  const threads = [
+    { id: 'top', title: 'Launch plan', createdAt: at(0), updatedAt: at(1), botId: bot?.id ?? '' },
+    { id: 'r1', title: 'Reviewer (for Launch plan)', createdAt: at(0), updatedAt: at(9), botId: bot?.id ?? '', parentThreadId: 'top' },
+    { id: 'r2', title: 'Builder (for Launch plan)', createdAt: at(0), updatedAt: at(8), botId: bot?.id ?? '', parentThreadId: 'top' },
+    { id: 'other', title: 'Other chat', createdAt: at(0), updatedAt: at(0) },
+  ];
+
+  it('take no number, no place in the palette and no line of the bot: only their chat does', async () => {
+    const { user } = setup({ threads });
+    await ready();
+    expect(within(side()).getByText(bot?.name ?? '', { selector: '.bot-name' }).closest('button')).toHaveTextContent('Launch plan');
+    await user.keyboard('{Control>}2{/Control}');
+    expect(await screen.findByRole('heading', { level: 2, name: 'Other chat' })).toBeInTheDocument();
+    await user.keyboard('{Control>}k{/Control}');
+    const recent = within(screen.getByRole('listbox')).getByRole('group', { name: en.threadsNav });
+    expect(within(recent).getAllByRole('option').map((o) => o.querySelector('bdi')?.textContent)).toEqual(['Launch plan', 'Other chat']);
+  });
+
+  it('stepping on from a role’s chat goes to the chat after its own', async () => {
+    const { user } = setup({ threads });
+    const list = await ready();
+    await user.click(within(list).getByRole('button', { name: '2 role chats' }));
+    await user.click(within(list).getByRole('button', { name: /^Builder/ }));
+    await user.keyboard('{Control>}{Tab}{/Control}');
+    expect(await screen.findByRole('heading', { level: 2, name: 'Other chat' })).toBeInTheDocument();
+  });
+});
+
 describe('sidebar: a bot', () => {
   it('says its live action, then its last chat, and opens to its recent chats', async () => {
     const [bot] = SAMPLE_BOTS;
