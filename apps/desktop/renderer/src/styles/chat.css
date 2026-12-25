@@ -78,6 +78,8 @@
 }
 
 .chat-log {
+  /* It holds what is placed in it: a label only for a screen reader would else stretch the page. */
+  position: relative;
   list-style: none;
   margin: 0;
   padding: 0;

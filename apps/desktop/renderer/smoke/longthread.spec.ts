@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
+import en from '../src/i18n/en.json' with { type: 'json' };
+import { chatApp, openChat, TALK } from './chatApp';
 
 // P1.5-F2: a 2,000-message thread against the real renderer build, with the preload stubbed at
 // the window.majarra boundary (as runpanel.spec.ts does). thread.get pages like main does, and
@@ -128,3 +130,33 @@ test('1280: a stored tool row fetches its input on open, once', async ({ page })
   await toggle.click();
   expect(await page.evaluate(() => (window as unknown as { __toolGets: string[] }).__toolGets.length)).toBe(1);
 });
+
+for (const width of [1280, 360]) {
+  test(`${width}: a chat longer than the window has one scroller, and the message box stays at the bottom`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const said = Array.from({ length: 24 }, (_, i) => [
+      { role: 'user' as const, text: `Question ${i}: why does the job time out?` },
+      { role: 'assistant' as const, text: `Reply ${i}: the runner waits for a port.\n\n- Free the port.\n- Run it again.` },
+    ]).flat();
+    await chatApp(page, { messages: { [TALK]: said } });
+    await openChat(page, TALK);
+    const box = page.getByRole('textbox', { name: en.chatPromptLabel });
+    await box.fill('And now?');
+    await box.press('Enter');
+    // A reply that ended here says what it took, also to a screen reader.
+    await expect(page.locator('.chat-log .chat-row').last().locator('.reply-chip[data-kind="time"]')).toBeAttached();
+    const scrollers = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('main, main *')]
+          .filter((el) => el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY))
+          .map((el) => el.className),
+      );
+    expect(await scrollers()).toEqual(['chat-log']);
+    const dock = page.locator('.chat-composer');
+    const before = await dock.boundingBox();
+    await dock.hover();
+    await page.mouse.wheel(0, 900);
+    await page.waitForTimeout(200);
+    expect(await dock.boundingBox()).toEqual(before);
+  });
+}
