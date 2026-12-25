@@ -16,7 +16,7 @@ import { JOB, PC_JOB, pc, readerOf, server } from './judge-places.js';
 
 /** A page whose buttons say what their selector says. */
 const button: StepContext['button'] = (target) => Promise.resolve({ label: target.replace(/^#/, ''), type: 'button', action: '', method: '', card: false });
-const PC: StepContext = { place: pc('powershell'), reader: readerOf({}, {}, true), left: 100, currency: 'SAR', passOpen: false, paymentReady: true, button };
+const PC: StepContext = { place: pc('powershell'), reader: readerOf({}, {}, true), left: 100, currency: 'SAR', paymentReady: true, button };
 const SERVER: StepContext = { ...PC, place: server, reader: readerOf({ [`${JOB}/clean.sh`]: 'rm -rf /opt/other' }) };
 const call = (tool: string, input: unknown, more: Partial<ApprovalCall> = {}): ApprovalCall => ({ tool, engineRisk: 'high', input, ...more });
 const judge = async (c: ApprovalCall, ctx: StepContext) => (await judgeStep(c, ctx)).verdict;
@@ -325,7 +325,7 @@ describe('the .env writer', () => {
 describe('a purchase the person approved', () => {
   const approved = { amount: 900, currency: 'SAR', seller: 'shop.example' };
   const over: StepContext = { ...PC, approved };
-  const at = (page: string, label = 'Pay now'): StepContext => ({ ...over, button: () => Promise.resolve({ label, type: 'button', action: '', method: '', card: false, page }) });
+  const at = (page: string, label = 'Pay now'): StepContext => ({ ...over, button: () => Promise.resolve({ label, type: 'button', action: '', method: '', card: false, page, totals: ['Total\nSAR 900.00'] }) });
   const press = (ctx: StepContext): Promise<string> => short(call(`mcp__majarra__${BROWSER_TOOL_PREFIX}click`, { target: '#pay' }), ctx);
 
   it('opens the pay button of its seller and no other', async () => {
@@ -432,9 +432,18 @@ describe('a click in the browser, by what the page says stands there', () => {
   const press = (said: Partial<ButtonInfo> | null, over: Partial<StepContext> = {}, target = 'button.btn-primary'): Promise<string> =>
     short(call(`mcp__majarra__${BROWSER_TOOL_PREFIX}click`, { target }), { ...PC, button: () => Promise.resolve(said === null ? null : { label: '', type: 'button', action: '', method: '', card: false, ...said }), ...over });
 
-  it.each(['Buy now', 'Donate', 'Book now', 'Start trial', 'Start your free trial', 'Upgrade plan', 'Place bid', 'Place your order', 'Subscribe', 'Renew', 'Reserve', 'Add funds'])('%s pays', async (label) => {
+  const counted: Partial<StepContext> = { passes: [{ amount: 30, currency: 'SAR' }] };
+  it.each(['Buy now', 'Donate', 'Book now', 'Place your order', 'Reserve'])('%s pays, and goes for a counted purchase that covers the total of the page', async (label) => {
     expect(await press({ label })).toBe('park:payment');
-    expect(await press({ label }, { passOpen: true })).toBe('pass');
+    expect(await press({ label }, counted)).toBe('park:payment');
+    expect(await press({ label, totals: ['Total\nSAR 30.00'] }, counted)).toBe('pass');
+    expect(await press({ label, totals: ['Total\nSAR 31.00'] }, counted)).toBe('park:payment');
+  });
+
+  // Paid again and again, or for more than the total says.
+  it.each(['Start trial', 'Start your free trial', 'Upgrade plan', 'Place bid', 'Subscribe', 'Renew', 'Add funds'])('%s pays, and waits whatever the page says', async (label) => {
+    expect(await press({ label })).toBe('park:payment');
+    expect(await press({ label, totals: ['Total\nSAR 30.00'] }, counted)).toBe('park:payment');
   });
 
   it('a form that takes money pays whatever its button says', async () => {
@@ -450,12 +459,12 @@ describe('a click in the browser, by what the page says stands there', () => {
   });
 
   it('one that cannot be read waits, with an open purchase too', async () => {
-    for (const passOpen of [false, true]) {
-      expect(await press(null, { passOpen })).toBe('park:step');
-      expect(await press({ label: ' ' }, { passOpen })).toBe('park:step');
-      expect(await press(null, { passOpen, button: () => Promise.reject(new Error('gone')) })).toBe('park:step');
+    for (const passes of [[], [{ amount: 30, currency: 'SAR' }]]) {
+      expect(await press(null, { passes })).toBe('park:step');
+      expect(await press({ label: ' ' }, { passes })).toBe('park:step');
+      expect(await press(null, { passes, button: () => Promise.reject(new Error('gone')) })).toBe('park:step');
     }
-    const blind: StepContext = { place: PC.place, reader: PC.reader, left: 100, currency: 'SAR', passOpen: false, paymentReady: true };
+    const blind: StepContext = { place: PC.place, reader: PC.reader, left: 100, currency: 'SAR', paymentReady: true };
     expect(await short(call(`mcp__majarra__${BROWSER_TOOL_PREFIX}click`, { target: '#a' }), blind)).toBe('park:step');
   });
 });
@@ -484,7 +493,10 @@ describe('what cannot be judged never goes', () => {
   });
 
   it('a pay button goes while a counted purchase is open', async () => {
-    expect(await short(call('mcp__majarra__web_browser__click', { target: 'Pay now' }), { ...PC, passOpen: true })).toBe('pass');
+    const open: StepContext = { ...PC, passes: [{ amount: 30, currency: 'SAR' }], button: () => Promise.resolve({ label: 'Pay now', type: 'button', action: '', method: '', card: false, totals: ['Total\nSAR 30.00'] }) };
+    expect(await short(call('mcp__majarra__web_browser__click', { target: '#pay' }), open)).toBe('pass');
+    // In an app of this PC nobody can read what the button pays.
+    expect(await short(call('mcp__majarra__pc_control__click', { name: 'Pay now' }), open)).toBe('park:payment');
   });
 });
 

@@ -516,6 +516,7 @@ export class GodMode {
       session.buying.set(key, { entryId: pass?.entryId ?? null, fingerprint: null });
       return { action: 'allow', pass: true };
     }
+    if (allowed && verdict.do === 'park' && verdict.buys !== undefined) return this.#buyAllowed(session, ctx, call, verdict.buys, fingerprint);
     // The person allowed a purchase that the cap or its currency would have kept.
     const spend = verdict.do === 'go' ? verdict.spend : allowed && verdict.do === 'park' && verdict.kind === 'payment' ? this.#readable(session, call) : undefined;
     if (spend === undefined) return { action: 'allow' };
@@ -523,14 +524,27 @@ export class GodMode {
     return { action: 'allow', spend };
   }
 
-  #buyApproved(session: Session, ctx: GodCallContext, call: ApprovalCall, [chat, purchase]: readonly [string, ApprovedPurchase], fingerprint: string | null): GodJudgement {
-    this.#made.add(purchase);
+  #buyApproved(session: Session, ctx: GodCallContext, call: ApprovalCall, [chat, purchase]: readonly [string, ApprovedPurchase], fingerprint: string | null, made: ApprovedPurchase = purchase): GodJudgement {
+    this.#made.add(made);
     session.approved.delete(chat);
     const { amount } = purchase;
     const { currency } = session.data;
     const entryId = this.#count(session, ctx.threadId, amount, stepText(call), fingerprint, purchase.currency);
     session.buying.set(callKey(ctx.runId, ctx.toolCallId), { entryId, fingerprint });
     return purchase.currency === currency ? { action: 'allow', spend: { amount, currency } } : { action: 'allow', pass: true };
+  }
+
+  /** The person looked at the page and allowed the pay button of a purchase: that purchase is made now, and not once more. */
+  #buyAllowed(session: Session, ctx: GodCallContext, call: ApprovalCall, { purchase, costs }: NonNullable<Extract<StepJudgement['verdict'], { do: 'park' }>['buys']>, fingerprint: string | null): GodJudgement {
+    const approved = this.#approvedFor(session, ctx.threadId);
+    if (approved?.[1] === purchase) return this.#buyApproved(session, ctx, call, [approved[0], { ...approved[1], amount: costs }], fingerprint, approved[1]);
+    const pass = this.#openPass(session, purchase);
+    session.passes = session.passes.filter((p) => p !== pass);
+    // What the page asks for on top of the sum that was counted.
+    const more = costs - purchase.amount;
+    const entryId = more > 0 ? this.#count(session, ctx.threadId, more, stepText(call), fingerprint) : (pass?.entryId ?? null);
+    session.buying.set(callKey(ctx.runId, ctx.toolCallId), { entryId, fingerprint: null });
+    return { action: 'allow', pass: true };
   }
 
   #refuse(session: Session, ctx: GodCallContext, call: ApprovalCall, floor: GodFloor): GodJudgement {
@@ -596,7 +610,6 @@ export class GodMode {
       reader: at?.reader ?? { read: () => Promise.resolve({ problem: 'missing' }), real: () => Promise.resolve(null) },
       left: this.#leftCents(session) / 100,
       currency: session.data.currency,
-      passOpen: this.#openPass(session) !== undefined,
       passes: session.passes.filter((pass) => pass.until > this.#now()).map((pass) => pass.sum),
       ...(approved && { approved }),
       paymentReady: this.#paymentReady(),

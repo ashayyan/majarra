@@ -1,8 +1,8 @@
 import type { ButtonInfo } from '../browser/field-guard.js';
 import { godScan, type ApprovalCall } from './approval-policy.js';
 import { GO, park, says, type StepContext, type StepJudgement } from './god-verdict.js';
-import { opensButton } from './pay-pass.js';
-import { sumsFit } from './said-sum.js';
+import { isSellersPage, pressing, type Pressing } from './pay-pass.js';
+import type { Sum } from './said-sum.js';
 import { isRecord } from './step-commands.js';
 
 /** What pressing something would do, by its words: in Majarra's browser and in the apps of this PC. */
@@ -20,20 +20,39 @@ const POST_WORDS = /\b(send|post|publish|tweet|reply|submit|share|invite)\b/i;
 const GONE_WORDS =
   /\b(delete|remove|destroy)[\s_-]+(this[\s_-]+|my[\s_-]+|your[\s_-]+)?(account|repository|repo|project|database|workspace|organi[sz]ation|site|domain|server)\b|\b(delete|erase)[\s_-]+(forever|permanently)\b|\bpermanently[\s_-]+delete\b/i;
 
-/** The answer for what these words say, or null when they say nothing that matters. */
-function pressing(words: readonly string[], ctx: StepContext, button?: ButtonInfo): StepJudgement | null {
-  if (words.some((w) => PAY_WORDS.test(w))) {
-    const paid = ctx.passes?.find((sum) => button === undefined || sumsFit(button.label, sum));
-    if (ctx.passOpen && (ctx.passes === undefined || paid !== undefined)) return says({ do: 'go', pass: true, ...(paid && { paid }) });
-    if (button && ctx.approved && opensButton(ctx.approved, button.page, button.label)) return says({ do: 'go', approved: true });
-    return park('payment', 'This button pays, and no purchase within the cap was counted for it.');
+const UNSEEN = 'Majarra could not see the total on this page, so it did not press the button. Look at the total in the browser. If it is right, allow this purchase, or press the button yourself.';
+const NOT_COUNTED = 'This button pays, and no purchase within the cap was counted for it.';
+const UNKNOWN_WORDS = 'This button pays, and Majarra cannot tell from its words that it pays only the sum of this purchase.';
+
+/** A pay button: it opens for the counted or the approved purchase that covers all of what it pays. */
+function paying(button: ButtonInfo, ctx: StepContext): StepJudgement {
+  const { approved, passes = [] } = ctx;
+  const held: { readonly purchase: Sum; readonly found: Pressing }[] = passes.map((purchase) => ({ purchase, found: pressing(button, purchase) }));
+  const paid = held.find(({ found }) => found.pays === 'fits');
+  if (paid) return says({ do: 'go', pass: true, paid: paid.purchase });
+  if (approved && isSellersPage(approved, button.page)) {
+    const found = pressing(button, approved);
+    if (found.pays === 'fits') return says({ do: 'go', approved: true });
+    held.push({ purchase: approved, found });
   }
+  const last = held.at(-1);
+  if (last === undefined) return park('payment', NOT_COUNTED);
+  const { purchase, found } = last;
+  if (found.pays === 'other') return park('payment', UNKNOWN_WORDS);
+  const costs = found.pays === 'higher' ? found.total : purchase.amount;
+  const why = found.pays === 'higher' ? `The total on this page is ${String(costs)} ${purchase.currency}, more than the ${String(purchase.amount)} ${purchase.currency} of this purchase.` : UNSEEN;
+  return says({ do: 'park', kind: 'payment', why, buys: { purchase, costs } });
+}
+
+/** The answer for what these words say, or null when they say nothing that matters. With no button read, nothing that pays goes. */
+function meaning(words: readonly string[], ctx: StepContext, button?: ButtonInfo): StepJudgement | null {
+  if (words.some((w) => PAY_WORDS.test(w))) return button === undefined ? park('payment', NOT_COUNTED) : paying(button, ctx);
   if (words.some((w) => GONE_WORDS.test(w))) return park('step', 'This button deletes something for good.');
   return words.some((w) => POST_WORDS.test(w)) ? says({ do: 'go', sent: true }) : null;
 }
 
 /** What the call itself says about what is pressed. */
-export const saidPress = (call: ApprovalCall, ctx: StepContext): StepJudgement => pressing(godScan.strings(call.input).map(({ value }) => value), ctx) ?? GO;
+export const saidPress = (call: ApprovalCall, ctx: StepContext): StepJudgement => meaning(godScan.strings(call.input).map(({ value }) => value), ctx) ?? GO;
 
 const NOT_READ = 'Majarra cannot read what this button says, so it cannot tell what it does.';
 
@@ -44,12 +63,12 @@ export async function browser(call: ApprovalCall, ctx: StepContext): Promise<Ste
   const button: ButtonInfo | null = typeof target === 'string' && ctx.button ? await ctx.button(target).catch(() => null) : null;
   const words = godScan.strings(call.input).map(({ value }) => value);
   if (button === null) {
-    const said = pressing(words, { ...ctx, passOpen: false });
+    const said = meaning(words, ctx);
     return said !== null && said.verdict.do === 'park' ? said : park('step', NOT_READ);
   }
   const submits = button.type === 'submit' || button.type === 'image';
   const pays = button.card || (submits && PAY_ADDRESS.test(button.action));
-  const judged = pressing([...words, button.label, ...(pays ? ['pay'] : []), ...(submits && button.method !== 'get' ? ['submit'] : [])], ctx, button);
+  const judged = meaning([...words, button.label, ...(pays ? ['pay'] : []), ...(submits && button.method !== 'get' ? ['submit'] : [])], ctx, button);
   if (judged !== null) return button.label.trim() === '' && judged.verdict.do === 'go' && !judged.verdict.pass && !judged.verdict.approved ? park('step', NOT_READ) : judged;
   return button.label.trim() === '' ? park('step', NOT_READ) : GO;
 }

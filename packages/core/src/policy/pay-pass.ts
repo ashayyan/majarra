@@ -1,5 +1,7 @@
-import { sameSum, sumsFit, type Sum } from './said-sum.js';
-import { spendAmount } from './spend-amount.js';
+import type { ButtonInfo } from '../browser/field-guard.js';
+import { totalsFit } from './page-total.js';
+import { labelSays, sameSum, type Sum } from './said-sum.js';
+import { spendAmount, unpacked } from './spend-amount.js';
 import { isRecord, norm } from './step-commands.js';
 
 /**
@@ -25,12 +27,32 @@ function isSeller(seller: string, said: string): boolean {
   return nameOf(seller) !== '' && nameOf(seller) === nameOf(said);
 }
 
-/** A pay button on the page `page`, an address the browser gave and not the page itself. */
-export function opensButton(approved: ApprovedPurchase, page: string | undefined, label: string): boolean {
-  const site = siteOf(approved.seller);
-  if (page === undefined || site === null || !/^https?:\/\//i.test(page)) return false;
-  return isSeller(site, page) && sumsFit(label, approved);
+/** Whether a page, by the address the browser gave and not the page itself, is the seller's. */
+export function isSellersPage({ seller }: ApprovedPurchase, page: string | undefined): boolean {
+  const site = siteOf(seller);
+  return page !== undefined && site !== null && /^https?:\/\//i.test(page) && isSeller(site, page);
 }
+
+/**
+ * What pressing a pay button would pay, held against a purchase: no more than it (`fits`), a page
+ * total that is more, words that Majarra does not know all of (`other`), or a button with no price
+ * on a page whose total cannot be read (`unseen`).
+ */
+export type Pressing = { readonly pays: 'fits' | 'other' | 'unseen' } | { readonly pays: 'higher'; readonly total: number };
+
+export function pressing({ label, totals }: Pick<ButtonInfo, 'label' | 'totals'>, sum: Sum): Pressing {
+  const said = labelSays(label, sum);
+  if (said === 'this') return { pays: 'fits' };
+  if (said === 'other') return { pays: 'other' };
+  const page = totalsFit(totals, sum);
+  if (page.says === 'higher') return { pays: 'higher', total: page.total };
+  // A sum with no currency on it may be in other money, so the page has to say it as well.
+  return { pays: page.says };
+}
+
+/** A pay button on a page of the seller that pays the approved sum or less. */
+export const opensButton = (approved: ApprovedPurchase, page: string | undefined, label: string, totals?: readonly string[] | null): boolean =>
+  isSellersPage(approved, page) && pressing({ label, totals: totals ?? null }, approved).pays === 'fits';
 
 /** What a field of a payment says, by its name. A name that is not here says nothing that can be trusted. */
 const PAID_TO = /^((pay|paid|send|transfer)?to|(merchant|seller|vendor|payee|recipient|beneficiary|supplier|creditor|shop|store)(name|url|site|website|domain)?|website|site|domain|url|(checkout|payment|product|order)url)$/;
@@ -39,6 +61,8 @@ const ON_TOP = /^((sales)?tax|taxes|vat|fees?|servicefee|shipping|delivery|gratu
 const PLAIN = /^((payment|purchase|order|charge|due)?amount|sum|value)(cents|minor|halalas|pence)?$/;
 const EACH = /^((unit|item)?(price|cost|amount)|(sub|order|cart|item|line)total)(cents|minor|halalas|pence)?$/;
 const IN_CENTS = /(cents|minor|halalas|pence)$/;
+/** Taken off: `spendAmount` holds it against the total. */
+const OFF = /^(discount|coupon|promo|voucher)(amount|value)?$/;
 const CURRENCY = /^currency(code)?$/;
 const HOW_MANY = /^(quantity|qty|seats|nights|tickets|copies|licen[cs]es)$/;
 /** Free words: they go along, and never say who is paid. */
@@ -72,6 +96,7 @@ function paidTo(input: unknown, sum: number): string[] | null {
         if (isRecord(v)) return known(v, thing, depth + 1);
         return isNumber(v) && (thing || sameSum(Number(v) / (IN_CENTS.test(key) ? 100 : 1), sum));
       }
+      if (OFF.test(key)) return isNumber(v);
       if (ON_TOP.test(key) || EACH.test(key)) return isRecord(v) ? known(v, true, depth + 1) : isNumber(v);
       if (CURRENCY.test(key)) return typeof v === 'string' && /^\s*[a-z]{3}\s*$/i.test(v);
       if (HOW_MANY.test(key)) return isNumber(v);
@@ -88,6 +113,6 @@ function paidTo(input: unknown, sum: number): string[] | null {
 export function opensTool(approved: ApprovedPurchase, server: string, input: unknown, cap: string): boolean {
   const spend = spendAmount(input);
   if (spend === null || spend.unsure !== undefined || !sameSum(spend.amount, approved.amount) || (spend.currency ?? cap) !== approved.currency) return false;
-  const to = paidTo(input, approved.amount);
+  const to = paidTo(unpacked(input), approved.amount);
   return to !== null && (to.length > 0 ? to : [server.replace(/^majarra\//, '')]).every((said) => isSeller(approved.seller, said));
 }

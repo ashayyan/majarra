@@ -185,9 +185,11 @@ describe('ElectronBotDriver', () => {
 
   it('hands over a button only whole, and never one that says too much', async () => {
     const said = { label: 'Buy now', type: 'submit', action: 'https://shop.example/checkout', method: 'post', card: true };
-    const { contents, calls } = fakeContents([{ ...said, extra: 'x' }, null, { ...said, card: 'yes' }, { ...said, label: 'x'.repeat(1_001) }]);
+    const { contents, calls } = fakeContents([{ ...said, extra: 'x', text: 'Lamp\nSAR 900\nSummary\nTotal\nSAR 900.00\nBuy now' }, { ...said, text: 5 }, null, { ...said, card: 'yes' }, { ...said, label: 'x'.repeat(1_001) }]);
     const driver = new ElectronBotDriver(contents);
-    expect(await driver.button('.btn')).toEqual(said);
+    // Of the page only the lines that name its total.
+    expect(await driver.button('.btn')).toEqual({ ...said, totals: ['Total\nSAR 900.00'] });
+    expect(await driver.button('.btn')).toEqual({ ...said, totals: null });
     expect(calls[0]).toBe(`js@${BOT_WORLD_ID}`);
     for (let i = 0; i < 3; i++) expect(await driver.button('.btn')).toBeNull();
   });

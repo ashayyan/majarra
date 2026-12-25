@@ -14,7 +14,8 @@ export type StepVerdict =
   | { readonly do: 'go'; readonly sent?: true; readonly pass?: true; readonly paid?: Sum; readonly approved?: true; readonly spend?: { readonly amount: number; readonly currency: GodModeCurrency } }
   | { readonly do: 'snapshot'; readonly copies: readonly Keep[]; readonly keeps?: readonly string[] }
   | { readonly do: 'send_back'; readonly note: string }
-  | { readonly do: 'park'; readonly kind: ParkedKind; readonly why: string }
+  /** `buys`: the counted or approved purchase this button is for, with what the page says it costs: an Allow once makes that one. */
+  | { readonly do: 'park'; readonly kind: ParkedKind; readonly why: string; readonly buys?: { readonly purchase: Sum; readonly costs: number } }
   | { readonly do: 'refuse'; readonly floor: GodFloor };
 
 export interface StepJudgement {
@@ -34,9 +35,7 @@ export interface StepContext {
   /** What is left of the cap. */
   readonly left: number;
   readonly currency: GodModeCurrency;
-  /** A counted purchase opened one pay button in the browser. */
-  readonly passOpen: boolean;
-  /** The sums of the counted purchases that are open: a button that names another one is not theirs. */
+  /** The sums of the counted purchases that are open: each lets one pay button in the browser through. */
   readonly passes?: readonly Sum[];
   /** A purchase over the cap that the person approved for this chat, not made yet. */
   readonly approved?: ApprovedPurchase;

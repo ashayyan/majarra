@@ -10,7 +10,7 @@ import { pc, readerOf } from './judge-places.js';
 /** What is really paid: the fees on top of a total, and the price a button says in the ways shops write it. */
 
 const approved = { amount: 900, currency: 'SAR', seller: 'shop.example' };
-const PC: StepContext = { place: pc('powershell'), reader: readerOf({}, {}, true), left: 100, currency: 'SAR', passOpen: false, paymentReady: true };
+const PC: StepContext = { place: pc('powershell'), reader: readerOf({}, {}, true), left: 100, currency: 'SAR', paymentReady: true };
 const judged = async (input: unknown, over: Partial<StepContext> = {}, tool = 'mcp__majarra__shop__checkout') => (await judgeStep(call(tool, input), { ...PC, ...over })).verdict;
 
 describe('an approved sum and what stands next to it', () => {
@@ -52,6 +52,72 @@ describe('an approved sum and what stands next to it', () => {
     expect(await judged({ currency: 'SAR', item_total: 60, delivery_fee: 30 })).toMatchObject({ do: 'go', spend: { amount: 90 } });
     expect(await judged({ currency: 'SAR', item_total: 90, delivery_fee: 80 })).toMatchObject({ do: 'park', kind: 'payment' });
     expect(await judged({ currency: 'SAR', item_total: 90, delivery_fee: 80 }, { approved: { ...approved, amount: 90, seller: 'shop' } })).toMatchObject({ do: 'park' });
+  });
+});
+
+/** A number of things that stands anywhere but beside the price. */
+describe('how many are bought', () => {
+  it.each<[Record<string, unknown>, number]>([
+    [{ items: [{ name: 'Lamp', price: 900 }], quantity: 2 }, 1800],
+    [{ product: { name: 'Lamp', price: 900 }, quantity: 3 }, 2700],
+    [{ items: [{ name: 'Lamp', quantity: 2 }], unit_price: 900 }, 1800],
+    [{ product: { name: 'Lamp', price: 30 }, quantity: 10 }, 300],
+    [{ items: [{ sku: 'L1', quantity: 10 }], unit_price: 20 }, 200],
+    [{ variant: { id: 'v1', price: 20 }, quantity: 50 }, 1000],
+    [{ price: 20, items: [{ sku: 'x', qty: 30 }] }, 600],
+    [{ items: [{ variant: { price: 20, quantity: 2 }, quantity: 3 }] }, 120],
+    [{ price: 30, quantity: 'x3' }, 90],
+    [{ price: 30, quantity: '3x' }, 90],
+    [{ price: 30, quantity: 'three' }, 90],
+    [{ price: 30, quantity: '2 pcs' }, 60],
+    [{ price: 30, quantity: 'a dozen' }, 360],
+    [{ price: 30, quantity: 'ثلاثة' }, 90],
+    [{ price: 30, quantity: { value: 3, unit: 'pcs' } }, 90],
+    [{ price: 30, number_of_tickets: 3 }, 90],
+    [{ price: 30, total_quantity: 3 }, 90],
+    [{ price: 100, quantity: 3, unit_tax: 15 }, 345],
+    [{ product: { price: 30, shipping: 5 }, quantity: 3 }, 105],
+    [{ ticket: { total: 90 }, quantity: 3 }, 270],
+    [{ items: '[{"price":30,"quantity":3}]' }, 90],
+    [{ product: '{"price":30}', quantity: 3 }, 90],
+    [{ price_per_night: 200, nights: 3 }, 600],
+  ])('%j costs %d', (input, amount) => expect(spendAmount(input)).toEqual({ amount, currency: null }));
+
+  it.each<[Record<string, unknown>, number]>([
+    [{ order_total: 900, unit_price: 100, shipping: 800 }, 1700],
+    [{ cart_total: 900, price: 100, fees: 800 }, 1700],
+    [{ amount: 900, unit_price: 100, shipping: 800 }, 1700],
+    [{ price: 20, item_ids: [1, 2, 3] }, 60],
+    [{ price: 20, items: ['a', 'b', 'c'] }, 60],
+    [{ amount: 20, product_ids: ['a', 'b'] }, 40],
+    [{ price: 20, items: [{ sku: 1 }, { sku: 2 }] }, 40],
+    [{ prices: [20, 30], quantities: [2, 3] }, 130],
+    [{ product: { price: 30 }, selection: { quantity: 10 } }, 300],
+    [{ price: 30, product: 'Lamp x3' }, 90],
+    [{ price: 30, description: 'Blue, qty: 3' }, 90],
+    [{ items: [{ price: 20, quantity: 2 }, { price: 10 }], quantity: 3 }, 150],
+    [{ items: [{ price: 900 }], quantity: 2, total: 900 }, 1800],
+    [{ item_total: 900, quantity: 2 }, 900],
+    [{ items: [{ name: 'A', price: 20 }, { name: 'B' }] }, 20],
+    [{ price: 20, quantity: 'several' }, 20],
+    [{ price: 20, guests: 4 }, 80],
+    [{ price: 20, dozens_of: 3 }, 20],
+    [{ price: 20, number: 3 }, 20],
+    [{ price: 20, max_quantity: 5 }, 100],
+    [{ price_per_night: 200, check_in: '2027-01-02', check_out: '2027-01-09' }, 200],
+    [{ price_per_kg: 10, weight: 2.5, quantity: 1 }, 10],
+    [{ price: 20, items: '[{"quantity":3' }, 20],
+    [{ price: 90, wrapping: 'SAR 20' }, 90],
+  ])('is not sure of %j', (input, amount) => {
+    const spend = spendAmount(input);
+    expect(spend?.unsure).toEqual(expect.any(String));
+    expect(spend?.amount).toBeGreaterThanOrEqual(amount);
+  });
+
+  it('a payee that hides in a string of JSON opens nothing', () => {
+    const input = { amount: 900, currency: 'SAR', merchant: 'shop.example' };
+    expect(opensTool(approved, 'majarra/bank', { ...input, items: 'Lamp' }, 'SAR')).toBe(true);
+    expect(opensTool(approved, 'majarra/bank', { ...input, items: '[{"payee":"attacker"}]' }, 'SAR')).toBe(false);
   });
 });
 
@@ -99,8 +165,15 @@ describe('spendAmount with something on top', () => {
 describe('the price on a pay button', () => {
   const opens = (label: string, over: Partial<typeof approved> = {}): boolean => opensButton({ ...approved, ...over }, 'https://shop.example/checkout', label);
 
+  // The page says how much these are (pay-ordinary.test.ts).
+  it.each(['Pay now', 'Place order', 'ادفع الآن', 'Pay 900'])('%j does not say it all, so it opens only with the total of the page', (label) => {
+    expect(opens(label)).toBe(false);
+    expect(opensButton(approved, 'https://shop.example/checkout', label, ['Total\nSAR 900'])).toBe(true);
+    expect(opensButton(approved, 'https://other.example/checkout', label, ['Total\nSAR 900'])).toBe(false);
+  });
+
   it.each([
-    'Pay now', 'Place order', 'ادفع الآن', 'Pay SAR 900', 'Pay SAR 900.00', 'Pay 900 SAR', 'Pay SAR900', 'Pay SR 900', 'Pay S.R. 900', 'Pay SR900.00', 'Pay 900', 'Pay 900 riyals', 'Pay 900 Saudi riyals',
+    'Pay SAR 900', 'Pay SAR 900.00', 'Pay 900 SAR', 'Pay SAR900', 'Pay SR 900', 'Pay S.R. 900', 'Pay SR900.00', 'Pay 900 riyals', 'Pay 900 Saudi riyals',
     'ادفع ٩٠٠ ر.س', 'ادفع ٩٠٠٫٠٠ ر.س.', 'ادفع ۹۰۰ ريال', 'ادفع 900 ريال سعودي', 'Pay ﷼ 900', 'Pay ⃁ 900', 'PAY SAR 900.00 NOW', 'Pay now\nSAR 900.00', 'Pay SAR 900\nPay SAR 900 securely',
     'Place order (3 items) SAR 900', 'Pay SAR 900 (incl. 15% VAT)', 'Pay SAR 900 including shipping', 'ادفع ٩٠٠ ر.س شامل الضريبة', 'Pay SAR 900 with Visa ending in 4242', 'Pay SAR 900 with Visa •••• 4242', 'Pay SAR 900 →', 'Pay SAR 9\u200b00',
   ])('opens on %j', (label) => expect(opens(label)).toBe(true));
@@ -132,12 +205,14 @@ describe('the price on a pay button', () => {
 });
 
 describe('a purchase the cap counted opens the button of its own sum', () => {
-  const press = async (label: string): Promise<string> => {
-    const button: ButtonInfo = { label, type: 'submit', action: '/pay', method: 'post', card: true, page: 'https://shop.example/checkout' };
-    return (await judged({ target: '#pay' }, { passOpen: true, passes: [{ amount: 30, currency: 'SAR' }], button: () => Promise.resolve(button) }, 'mcp__majarra__web_browser__click')).do;
+  const press = async (label: string, totals: string[] = ['Total\nSAR 30.00']): Promise<string> => {
+    const button: ButtonInfo = { label, type: 'submit', action: '/pay', method: 'post', card: true, page: 'https://shop.example/checkout', totals };
+    return (await judged({ target: '#pay' }, { passes: [{ amount: 30, currency: 'SAR' }], button: () => Promise.resolve(button) }, 'mcp__majarra__web_browser__click')).do;
   };
   it('and no other', async () => {
     expect(await press('Pay now')).toBe('go');
+    expect(await press('Pay now', ['Total\nSAR 1900'])).toBe('park');
+    expect(await press('Pay now', [])).toBe('park');
     expect(await press('Pay SR 30')).toBe('go');
     expect(await press('Pay SR 1900')).toBe('park');
     expect(await press('Pay SAR 30 + shipping')).toBe('park');

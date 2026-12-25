@@ -27,6 +27,8 @@ export interface ButtonInfo {
   readonly method: string;
   /** Its form asks for a card. */
   readonly card: boolean;
+  /** The lines of the page that name a total (page-total.ts). Null or absent: they cannot be read. */
+  readonly totals?: readonly string[] | null;
   /** The address of the page it stands on, from the browser and never from the page. */
   readonly page?: string;
 }

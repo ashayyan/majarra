@@ -529,7 +529,7 @@ God mode on again keeps the steps that wait, and its door opens the report while
 bot, a routine and a chat's title too; Sort keeps to its own list; a first message, goal or plan that is refused leaves
 no empty chat.
 
-Left open: a pay button that shows no price still opens for an approved purchase, and the total on the page is not read;
+Left open: a pay button with no price waits when the page's total cannot be read (an estimate, a total inside a frame);
 memory facts, board notes and a team's role texts are not checked for a pasted key; a title that was saved with a key
 before this fix keeps it; why a queued message was held back is forgotten when the app closes; ended God mode sessions
 and their reports are never deleted.

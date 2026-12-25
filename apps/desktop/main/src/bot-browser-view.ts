@@ -1,5 +1,5 @@
 import type { WebPreferences } from 'electron';
-import { BLANK, BOT_PARTITION, botAddressProblem, isBotPartition, type BrowserDriver, type ButtonInfo, type FieldInfo } from '@majarra/core';
+import { BLANK, BOT_PARTITION, PAGE_TEXT_MAX, botAddressProblem, isBotPartition, totalLines, type BrowserDriver, type ButtonInfo, type FieldInfo } from '@majarra/core';
 
 /**
  * The desktop side of Majarra's own browser (P11-B9). Pages the bots open live in their own
@@ -133,7 +133,7 @@ const LABEL_MAX = 1_000;
 /**
  * What a click at the target presses: the button or link around it, all it says to people who see
  * it and who do not, and the form it sends. A form's fields can take the names of its own members,
- * so those are read past the form.
+ * so those are read past the form. With it the visible text of the page, to find its total in.
  */
 const BUTTON = (t: string): string =>
   `(() => {
@@ -149,12 +149,14 @@ const BUTTON = (t: string): string =>
     const address = sends ? get(it, 'formaction') || get(form, 'action') : '';
     let action = '';
     try { action = sends ? new URL(address, document.baseURI).href : ''; } catch { action = address; }
+    const body = Element.prototype.closest.call(el, 'body');
     return {
       label: said.filter((s) => typeof s === 'string' && s.trim() !== '').join('\\n'),
       type: sends ? it.type : it instanceof HTMLAnchorElement ? 'link' : 'button',
       action,
       method: sends ? (get(it, 'formmethod') || get(form, 'method') || 'get').toLowerCase() : '',
       card: form !== null && all(form, 'input[autocomplete*="cc-"], iframe[src*="stripe"], iframe[src*="checkout"], iframe[name*="card"]').length > 0,
+      text: body ? body.innerText.slice(0, ${String(PAGE_TEXT_MAX + 1)}) : null,
     };
   })()`;
 
@@ -229,12 +231,15 @@ export class ElectronBotDriver implements BrowserDriver {
 
 const FIELD_KEYS = ['tag', 'type', 'autocomplete', 'name', 'id', 'label', 'placeholder', 'inputMode'] as const;
 
-/** The same for a button; null when an answer is missing or too long to be one, so nobody judges half of it. */
+/**
+ * The same for a button; null when an answer is missing or too long to be one, so nobody judges half
+ * of it. Of the page's text only the lines that name a total go on.
+ */
 function readButton(raw: unknown): ButtonInfo | null {
   if (raw === null || typeof raw !== 'object') return null;
-  const { label, type, action, method, card } = raw as Record<string, unknown>;
+  const { label, type, action, method, card, text } = raw as Record<string, unknown>;
   if (typeof label !== 'string' || typeof type !== 'string' || typeof action !== 'string' || typeof method !== 'string' || typeof card !== 'boolean') return null;
-  return label.length > LABEL_MAX ? null : { label, type: type.slice(0, 20), action: action.slice(0, 2_048), method: method.slice(0, 20), card };
+  return label.length > LABEL_MAX ? null : { label, type: type.slice(0, 20), action: action.slice(0, 2_048), method: method.slice(0, 20), card, totals: typeof text === 'string' ? totalLines(text) : null };
 }
 
 /** What the page answered is the page's word: keep only short strings under known keys. */

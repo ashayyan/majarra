@@ -8,7 +8,7 @@ import { judgeStep } from '../../src/policy/god-judge.js';
 import type { StepContext } from '../../src/policy/god-verdict.js';
 import { pc, readerOf, server } from './judge-places.js';
 
-const base = { left: 100, currency: 'SAR', passOpen: false, paymentReady: true } as const;
+const base = { left: 100, currency: 'SAR', paymentReady: true } as const;
 const onServer: StepContext = { ...base, place: server, reader: readerOf({}) };
 const onPc = (shell: Shell): StepContext => ({ ...base, place: pc(shell), reader: readerOf({}, {}, true) });
 const held = async (tool: string, input: unknown, ctx: StepContext): Promise<boolean> => {
