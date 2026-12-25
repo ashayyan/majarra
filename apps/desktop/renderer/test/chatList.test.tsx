@@ -25,7 +25,7 @@ async function openApp(options: MockBridgeOptions = {}, answers: Answers = {}) {
   const user = userEvent.setup();
   render(<App bridge={{ ...mock, invoke } as unknown as typeof mock} />);
   const list = await screen.findByRole('list', { name: en.threadsNav });
-  return { user, invoke, pushes, list };
+  return { user, mock, invoke, pushes, list };
 }
 const recent = () => screen.getByRole('list', { name: en.threadsNav });
 const rowOf = (title: string) => within(recent()).getByRole('button', { name: (name) => name.includes(title) && !name.startsWith(en.chatRowMore.split('{')[0] as string) });
@@ -64,6 +64,19 @@ describe("a chat's row", () => {
     await waitFor(() => expect(rowOf('Shop prices')).toHaveFocus());
   });
 
+  it('has the focus after its new name is saved, also when a frame is drawn before the row is back', async () => {
+    const { user } = await openApp();
+    await choose(user, first.title, en.chatRename);
+    const frame = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((draw) => {
+      draw(0);
+      return 0;
+    });
+    await user.keyboard('Shop prices{Enter}');
+    await waitFor(() => expect(rowOf('Shop prices')).toBeInTheDocument());
+    frame.mockRestore();
+    expect(rowOf('Shop prices')).toHaveFocus();
+  });
+
   it('keeps the words and says so when a new name is not saved', async () => {
     const { user } = await openApp({}, { 'thread.rename': () => ({ ok: false, error: { code: 'INTERNAL' } }) });
     await choose(user, first.title, en.chatRename);
@@ -86,6 +99,38 @@ describe("a chat's row", () => {
     await waitFor(() => expect(within(recent()).queryByText(second.title)).not.toBeInTheDocument());
     await user.click(screen.getByRole('button', { name: fillTemplate(en.chatGoneUndoOne, { name: second.title }) }));
     await waitFor(() => expect(rowOf(second.title)).toHaveFocus());
+  });
+
+  it('leaves an open chat that is archived, from its row and from its own menu', async () => {
+    const { user } = await openApp();
+    for (const chat of [first, second]) {
+      await user.click(rowOf(chat.title));
+      const heading = await screen.findByRole('heading', { name: chat.title });
+      if (chat === first) await choose(user, chat.title, en.chatArchive);
+      else {
+        await user.click(screen.getByRole('button', { name: en.chatMore }));
+        await user.click(screen.getByRole('menuitem', { name: en.chatArchive }));
+      }
+      await waitFor(() => expect(within(recent()).queryByText(chat.title)).not.toBeInTheDocument());
+      expect(heading).not.toBeInTheDocument();
+      expect(document.querySelector('[data-new-chat]')).toHaveAttribute('aria-current', 'page');
+      expect(document.activeElement).not.toBe(document.body);
+    }
+  });
+
+  it('takes the notice of an archived chat away once the chat is in the list again', async () => {
+    const { user, mock } = await openApp();
+    const undo = () => screen.queryByRole('button', { name: fillTemplate(en.chatGoneUndoOne, { name: second.title }) });
+    for (let time = 0; time < 2; time += 1) {
+      await choose(user, second.title, en.chatArchive);
+      await waitFor(() => expect(within(recent()).queryByText(second.title)).not.toBeInTheDocument());
+      expect(undo()).toBeInTheDocument();
+      // A message in it, from anywhere, brings it back, and the lists are read again.
+      await act(() => mock.invoke('thread.archive', { threadId: second.id, archived: false } as never));
+      await choose(user, first.title, time === 0 ? en.chatPin : en.chatUnpin);
+      await waitFor(() => expect(within(recent()).getByText(second.title)).toBeInTheDocument());
+      expect(undo()).not.toBeInTheDocument();
+    }
   });
 
   it('says so when a pin did not work', async () => {

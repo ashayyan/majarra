@@ -38,6 +38,16 @@ export function PutAwayNotices({ bridge, threads, onBack }: PutAwayNoticesProps)
     return () => clearTimeout(timer);
   }, [bridge, list, next]);
 
+  // A chat that is in the list again, because something was written in it, has nothing left to undo.
+  const left = useRef<readonly string[]>([]);
+  useEffect(() => {
+    const away = list.filter((x) => x.kind === 'deleted' || x.kind === 'archived').map((x) => x.threadId);
+    const here = away.filter((id) => threads.some((x) => x.id === id));
+    const again = here.filter((id) => left.current.includes(id));
+    left.current = away.filter((id) => !here.includes(id));
+    for (const id of again) dropPutAway(bridge, id);
+  }, [bridge, list, threads]);
+
   const listed = back !== null && threads.some((x) => x.id === back);
   useEffect(() => {
     if (!listed) return;

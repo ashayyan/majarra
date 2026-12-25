@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { MajarraBridge, ThreadSummary } from '../bridge';
 import { fillTemplate } from '../galaxy/model';
 import { useT } from '../i18n';
@@ -11,7 +11,7 @@ export interface ChatRowMenuProps {
   thread: ThreadSummary;
   /** The chat's name, pin or place changed: the lists are read again. */
   onRename: () => void;
-  /** These chats are gone: the one asked for, with its helpers. */
+  /** These chats left the list, deleted or archived: the one asked for, with its helpers. */
   onDeleted: (threadIds: readonly string[]) => void;
 }
 
@@ -29,6 +29,14 @@ export function ChatRowMenu({ bridge, thread, onRename, onDeleted }: ChatRowMenu
   const root = useRef<HTMLSpanElement>(null);
   const [renaming, setRenaming] = useState(false);
   const row = () => root.current?.closest('.side-row');
+  // The row is hidden while its name is written. It is back once the field is gone, and takes the
+  // focus the field had; where the person went elsewhere meanwhile, the focus stays there.
+  useLayoutEffect(() => {
+    if (!renaming) return undefined;
+    return () => {
+      if (document.activeElement === document.body) row()?.querySelector<HTMLElement>('[data-thread]')?.focus();
+    };
+  }, [renaming]);
   const { items, dialog } = useChatActions({
     bridge,
     thread,
@@ -68,12 +76,7 @@ export function ChatRowMenu({ bridge, thread, onRename, onDeleted }: ChatRowMenu
           bridge={bridge}
           chat={thread}
           onDone={(title) => {
-            const button = row()?.querySelector<HTMLElement>('[data-thread]');
             setRenaming(false);
-            // The row is hidden while its name is written.
-            requestAnimationFrame(() => {
-              if (document.activeElement === document.body) button?.focus();
-            });
             if (title !== null) onRename();
           }}
         />

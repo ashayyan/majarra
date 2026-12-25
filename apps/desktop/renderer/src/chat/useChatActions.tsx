@@ -13,8 +13,9 @@ interface ChatActionsInput {
   thread: ThreadSummary | undefined;
   /** Opens the field the chat's name is written in. */
   rename: () => void;
-  /** Its pin or place changed. */
+  /** Its pin changed. */
   onChanged: () => void;
+  /** These chats left the list: deleted, or archived. */
   onDeleted: (threadIds: readonly string[]) => void;
 }
 
@@ -24,17 +25,17 @@ export function useChatActions({ bridge, thread, rename, onChanged, onDeleted }:
   const [open, setOpen] = useState<'save' | 'delete' | null>(null);
   const close = () => setOpen(null);
   if (!bridge || !thread) return { items: [], dialog: null };
-  const change = (done: Promise<{ ok: boolean }>, after?: () => void) =>
-    void done.then((r) => {
-      if (!r.ok) return tellPutAway(bridge, 'failed', thread);
-      after?.();
-      onChanged();
-    });
+  const change = (done: Promise<{ ok: boolean }>, after: () => void) =>
+    void done.then((r) => (r.ok ? after() : tellPutAway(bridge, 'failed', thread)));
+  const archived = () => {
+    tellPutAway(bridge, 'archived', thread);
+    onDeleted([thread.id]);
+  };
   const pinned = thread.pinnedAt !== undefined;
   const items: RowMenuItem[] = [
     { id: 'rename', label: t('chatRename'), icon: 'edit', run: rename },
-    { id: 'pin', label: t(pinned ? 'chatUnpin' : 'chatPin'), icon: 'pin', run: () => change(pinChat(bridge, thread.id, !pinned)) },
-    { id: 'archive', label: t('chatArchive'), icon: 'archive', run: () => change(archiveChat(bridge, thread.id, true), () => tellPutAway(bridge, 'archived', thread)) },
+    { id: 'pin', label: t(pinned ? 'chatUnpin' : 'chatPin'), icon: 'pin', run: () => change(pinChat(bridge, thread.id, !pinned), onChanged) },
+    { id: 'archive', label: t('chatArchive'), icon: 'archive', run: () => change(archiveChat(bridge, thread.id, true), archived) },
     { id: 'save', label: t('chatSaveFile'), icon: 'download', run: () => setOpen('save') },
     { id: 'delete', label: t('chatDelete'), icon: 'trash', bad: true, run: () => setOpen('delete') },
   ];
